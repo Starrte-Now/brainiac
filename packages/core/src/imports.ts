@@ -143,6 +143,18 @@ const FILED_BY_CLAUDE: Readonly<Record<string, { readonly sensitive?: boolean }>
   "test scores.csv": { sensitive: true },
 };
 
+/** CSV rows as a list for a model to file: one line a row, each cell that has a value under its header. */
+const listed = (rows: readonly Record<string, string>[]) =>
+  rows
+    .map(
+      (row) =>
+        `- ${Object.entries(row)
+          .filter(([, value]) => value !== "")
+          .map(([key, value]) => `${key}: ${value}`)
+          .join("; ")}`,
+    )
+    .join("\n");
+
 /** Whether `files` (name to text, as in the export) look like a LinkedIn export. */
 export const isLinkedIn = (files: ReadonlyMap<string, string>): boolean =>
   [...files.keys()].some((name) => /^(positions|education)\.csv$/i.test(baseName(name)));
@@ -158,6 +170,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
   const notes: Draft[] = [];
   const inbox: InboxText[] = [];
   const left: { what: string; why: string }[] = [];
+  const undated: Record<string, string>[] = [];
   let other = 0;
   for (const [path, text] of files) {
     const name = baseName(path).toLowerCase();
@@ -176,6 +189,12 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         }
         const start = linkedInDate(started, false);
         const end = linkedInDate(finished, true);
+        // A Role needs the day it started, and LinkedIn gave a year or nothing: no note is made with a date
+        // nobody gave. The row goes to the person's Claude, which asks them.
+        if (start === undefined) {
+          undated.push(row);
+          continue;
+        }
         const title = `${role}, ${org}`;
         const body = periodSaid(started, finished) + (row["Description"] ?? "");
         notes.push({
@@ -207,18 +226,17 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         });
       }
     } else if (Object.hasOwn(FILED_BY_CLAUDE, name) && rows.length > 0) {
-      const lines = rows.map(
-        (row) =>
-          `- ${Object.entries(row)
-            .filter(([, value]) => value !== "")
-            .map(([key, value]) => `${key}: ${value}`)
-            .join("; ")}`,
-      );
-      const said = `From the person's LinkedIn export (${baseName(path)}), sent by brainiac import.\n\n${lines.join("\n")}\n`;
+      const said = `From the person's LinkedIn export (${baseName(path)}), sent by brainiac import.\n\n${listed(rows)}\n`;
       const what = `${baseName(path)}, ${rows.length} ${rows.length === 1 ? "row" : "rows"}`;
       if (scan(said).length > 0) left.push({ what, why: SECRET });
       else inbox.push({ label: what, text: said, ...FILED_BY_CLAUDE[name] });
     } else other++;
+  }
+  if (undated.length > 0) {
+    const what = `Positions.csv, ${undated.length} ${undated.length === 1 ? "role" : "roles"} without a start month`;
+    const said = `From the person's LinkedIn export (Positions.csv), sent by brainiac import. LinkedIn has no start month for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
+    if (scan(said).length > 0) left.push({ what, why: SECRET });
+    else inbox.push({ label: what, text: said });
   }
   if (other > 0)
     left.push({

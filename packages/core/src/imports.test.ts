@@ -105,6 +105,29 @@ describe("reading a LinkedIn export", () => {
   });
 });
 
+describe("a LinkedIn role with only a year", () => {
+  it("goes to the inbox for the person's Claude to ask about, never into a Role with a date nobody gave", () => {
+    const plan = fromLinkedIn(
+      new Map([
+        [
+          "Positions.csv",
+          "Company Name,Title,Description,Location,Started On,Finished On\nNorthvale City Library,Coding Club Volunteer,Saturday classes.,Northvale,2019,2020\nAcme Robotics,Intern,,Northvale,Jun 2025,Aug 2025\n",
+        ],
+      ]),
+    );
+    expect(plan.notes.map((note) => note.path)).toEqual(["facts/roles/intern-acme-robotics-2025.md"]);
+    expect(plan.inbox).toEqual([
+      {
+        label: "Positions.csv, 1 role without a start month",
+        text: expect.stringContaining(
+          "- Company Name: Northvale City Library; Title: Coding Club Volunteer; Description: Saturday classes.; Location: Northvale; Started On: 2019; Finished On: 2020",
+        ),
+      },
+    ]);
+    expect(plan.left).toEqual([]);
+  });
+});
+
 describe("reading an OKF vault", () => {
   const NADIA = join(import.meta.dirname, "../../../fixtures/nadia");
   const vault = new Map<string, string | undefined>(
