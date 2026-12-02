@@ -5,7 +5,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createAuth, type AuthConfig } from "./auth/config.ts";
-import { FIXTURE_STUDENT, serveDev, type SeedRecord } from "./dev.ts";
+import { FIXTURE_STUDENT, mcpTokenAccount, serveDev, type SeedRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
 const ORIGIN = "https://brainiac.test";
@@ -129,36 +129,50 @@ describe("dev sign-in", () => {
 
 const noRecord = async () => undefined;
 
-const mint = (config: AuthConfig, authorization: string) =>
+const mint = (config: AuthConfig, authorization: string, query = "") =>
   serveDev(
-    new Request(`${ORIGIN}/dev/token`, { method: "POST", headers: { authorization } }),
+    new Request(`${ORIGIN}/dev/token${query}`, { method: "POST", headers: { authorization } }),
     config,
     TOKEN,
     noRecord,
   );
 
+/** The token /dev/token answers for the account `query` names. */
+const minted = async (config: AuthConfig, query = "") => {
+  const body: unknown = await (await mint(config, `Bearer ${TOKEN}`, query)).json();
+  return body && typeof body === "object" && "access_token" in body ? String(body.access_token) : "";
+};
+
 // initialize calls no tool, so the record is never asked anything.
 const unused = () => Promise.reject(new Error("initialize reaches no record"));
 
 describe("dev token", () => {
-  it("mints an access token that /mcp accepts, and nothing without the dev token", async () => {
+  it("mints a static token that opens its own account's /mcp, and nothing without the dev token", async () => {
     const { config, auth } = setup();
     expect((await mint(config, "Bearer wrong")).status).toBe(404);
     const get = new Request(`${ORIGIN}/dev/token`, { headers: { authorization: `Bearer ${TOKEN}` } });
     expect((await serveDev(get, config, TOKEN, noRecord)).status).toBe(404);
-    const res = await mint(config, `Bearer ${TOKEN}`);
-    expect(res.status).toBe(200);
-    const body: unknown = await res.json();
-    const accessToken =
-      body && typeof body === "object" && "access_token" in body ? String(body.access_token) : "";
-    const records = { of: async () => ({ tool: unused, authenticate: unused }), byId: () => undefined };
-    const initialize = (devTokens: boolean) =>
+
+    const token = await minted(config);
+    const tagged = await minted(config, "?as=e2e-1");
+    // Static: asking again answers the same token, and each account has its own.
+    expect(await minted(config)).toBe(token);
+    expect(tagged).not.toBe(token);
+
+    const context = await auth.$context;
+    const idOf = async (email: string) => (await context.internalAdapter.findUserByEmail(email))?.user.id;
+    const opened: string[] = [];
+    const records = {
+      of: async (userId: string) => (opened.push(userId), { tool: unused, authenticate: unused }),
+      byId: () => undefined,
+    };
+    const initialize = (bearer: string, devToken = TOKEN, on = auth) =>
       serveMcp(
-        auth,
+        on,
         new Request(`${ORIGIN}/mcp`, {
           method: "POST",
           headers: {
-            authorization: `Bearer ${accessToken}`,
+            authorization: `Bearer ${bearer}`,
             "content-type": "application/json",
             accept: "application/json, text/event-stream",
           },
@@ -174,11 +188,19 @@ describe("dev token", () => {
           }),
         }),
         records,
-        { devTokens },
+        devToken ? { devAccount: (given) => mcpTokenAccount(given, devToken) } : {},
       );
-    expect((await initialize(true)).status).toBe(200);
-    // No consent stands behind a dev token, so where dev tokens aren't taken (prod) it is refused.
-    expect((await initialize(false)).status).toBe(401);
+    expect((await initialize(token)).status).toBe(200);
+    expect((await initialize(tagged)).status).toBe(200);
+    expect(opened).toEqual([await idOf(FIXTURE_STUDENT.email), await idOf("nadia.karim+e2e-1@example.edu")]);
+
+    // One account's token under another's tag, a token made from another dev token (a rotated one), any token where
+    // there is no dev sign-in (prod), and a right token on a stage that never made its account: all refused.
+    expect((await initialize(`brd_e2e-1_${token.slice("brd_".length)}`)).status).toBe(401);
+    expect((await initialize(token, "another-dev-token")).status).toBe(401);
+    expect((await initialize(token, "")).status).toBe(401);
+    expect((await initialize(token, TOKEN, setup().auth)).status).toBe(401);
+    expect(opened).toHaveLength(2);
   });
 });
 

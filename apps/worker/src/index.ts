@@ -434,9 +434,13 @@ export default {
       return withAuth(request, env, ctx, (auth) => auth.handler(request));
     if (pathname === "/mcp") {
       const { serveMcp } = await import("./mcp/handler.ts");
+      // Static dev tokens (dev.ts) exist only where dev sign-in does, and never on prod even if the token were bound.
+      const devToken = env.STAGE === "prod" ? undefined : env.DEV_SIGN_IN_TOKEN;
       return withAuth(request, env, ctx, (auth, pool) =>
         serveMcp(auth, request, records(env, pool), {
-          devTokens: Boolean(env.DEV_SIGN_IN_TOKEN) && env.STAGE !== "prod",
+          ...(devToken && {
+            devAccount: async (token) => (await import("./dev.ts")).mcpTokenAccount(token, devToken),
+          }),
         }),
       );
     }

@@ -41,12 +41,15 @@ export interface Records {
 }
 
 export interface McpOptions {
-  /** Takes dev.ts's `brainiac-dev` tokens, which have no consent behind them. Never on prod. */
-  readonly devTokens: boolean;
+  /**
+   * The address of the fixture account a static dev token (`brd_`, dev.ts) opens, if it is one of this stage's.
+   * Absent where there is no dev sign-in, so prod refuses every such token.
+   */
+  readonly devAccount?: (token: string) => Promise<string | undefined>;
 }
 
-/** The OAuth client id dev.ts signs its tokens for. */
-export const DEV_CLIENT = "brainiac-dev";
+/** The connection a static dev token speaks through: no OAuth client or consent stands behind it. */
+const DEV_CLIENT = "brainiac-dev";
 
 // Signing keys, cached per isolate for 5 minutes (every origin of a stage shares one key table). A token naming
 // a key we don't have refetches, at most every 30 seconds.
@@ -141,21 +144,27 @@ async function caller(
     if (!record || !connection) throw unauthorized("invalid access token", "invalid_token");
     return { record, via: { connectionId: connection.id } };
   }
+  if (token?.startsWith("brd_") && authorization?.scheme === "Bearer") {
+    const email = await options.devAccount?.(token);
+    const found = email ? await (await auth.$context).internalAdapter.findUserByEmail(email) : null;
+    const record = found && (await records.of(found.user.id));
+    // The account is made by /dev/token, so a token for one this stage never minted is refused like a wrong one.
+    if (!record) throw unauthorized("invalid access token", "invalid_token");
+    return { record, via: { oauthClientId: DEV_CLIENT } };
+  }
   const claims = await verify(auth, request, resource);
   const userId = String(claims.sub);
   const clientId = String(claims.azp);
-  if (!(options.devTokens && clientId === DEV_CLIENT)) {
-    const consent = await (
-      await auth.$context
-    ).adapter.findOne({
-      model: "oauthConsent",
-      where: [
-        { field: "userId", value: userId },
-        { field: "clientId", value: clientId },
-      ],
-    });
-    if (!consent) throw unauthorized("this app was disconnected", "invalid_token");
-  }
+  const consent = await (
+    await auth.$context
+  ).adapter.findOne({
+    model: "oauthConsent",
+    where: [
+      { field: "userId", value: userId },
+      { field: "clientId", value: clientId },
+    ],
+  });
+  if (!consent) throw unauthorized("this app was disconnected", "invalid_token");
   const record = await records.of(userId);
   if (!record) throw unauthorized("this record was deleted", "invalid_token");
   return { record, via: { oauthClientId: clientId } };

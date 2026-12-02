@@ -724,7 +724,7 @@ describe("MCP clients", () => {
         }),
       }),
       records,
-      { devTokens: false },
+      {},
     );
 
   const initialize = (auth: ReturnType<typeof setup>["auth"], accessToken?: string) =>
@@ -871,7 +871,7 @@ describe("MCP clients", () => {
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       }),
       using,
-      { devTokens: false },
+      {},
     );
     const text = await res.text();
     const data = text.split("\n").find((line) => line.startsWith("data:"));
@@ -1160,7 +1160,7 @@ describe("MCP clients", () => {
         auth,
         new Request(`${ORIGIN}${req.url}`, { method: "POST", headers, body: Buffer.concat(chunks) }),
         records,
-        { devTokens: false },
+        {},
       );
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));

@@ -2,7 +2,7 @@
 // Signs people and agents in to a dev stage as the fictional fixture student, like T3 Code's `t3 auth pairing
 // create` and `t3 auth session issue` (apps/worker/src/dev.ts serves the other end):
 //   vp run dev:sign-in --stage pr-12 [--as <tag>] [--next /path]   a link that signs a browser in; open it once
-//   vp run dev:token --stage pr-12 [--as <tag>]                     an access token for that stage's /mcp
+//   vp run dev:token --stage pr-12 [--as <tag>]                     that account's static token for /mcp
 // Both first fill a new account's empty record with the fixture student's notes (fixtures/nadia), so whoever
 // signs in tests against a real record, not an empty one; `--empty` skips that. `--stage local` is `vp run dev`,
 // `--stage standalone` is `vp run dev:standalone` (no Doppler: its token is fixed).
@@ -106,7 +106,10 @@ async function main() {
   console.log(JSON.stringify(await mcpToken(origin, token, values.as), null, 2));
 }
 
-/** A one-hour `/mcp` access token for the fixture account (the `as` one, if given), from /dev/token (dev.ts). */
+/**
+ * The static `/mcp` token of the fixture account (the `as` one, if given), from /dev/token (dev.ts), which makes the
+ * account on that stage if it is new there.
+ */
 export async function mcpToken(origin: string, token: string, as: string | undefined) {
   const res = await fetch(`${origin}/dev/token${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
     method: "POST",

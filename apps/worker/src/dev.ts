@@ -4,7 +4,10 @@
 //     fragment, which browsers never send, so request logs never see it: the page reads it, drops it from the
 //     address bar, POSTs it back in a header, and the answer sets the session cookie. The browser's own history list
 //     may still keep the link as opened, so treat it like a password.
-//   POST /dev/token[?as=<tag>], `authorization: Bearer <t>`   an access token for /mcp, for agents and scripts
+//   POST /dev/token[?as=<tag>], `authorization: Bearer <t>`   a static token for /mcp, for agents and scripts. It is
+//     an HMAC of the account's address under the dev token, so it never expires, works on every stage that shares
+//     the dev token once the account exists there (this route makes it), opens that one account's /mcp and nothing
+//     else, and ends when the dev token is rotated.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
 // `as` signs in a separate fixture account (nadia.karim+<tag>@example.edu), so an e2e run starts from a new one.
@@ -14,7 +17,6 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 
 import { type AuthConfig, authOptions, mcpResource } from "./auth/config.ts";
-import { DEV_CLIENT } from "./mcp/handler.ts";
 import { landing } from "./auth/pages.ts";
 import type { NoteClass } from "@brainiac/base";
 
@@ -80,9 +82,6 @@ async function seed(record: SeedRecord, notes: readonly SeedNote[]): Promise<Res
   return Response.json({ error: "the record refused the seed", result }, { status: 422 });
 }
 
-/** How long a dev access token for /mcp lasts. */
-const TOKEN_SECONDS = 60 * 60;
-
 const notFound = () => new Response("Not found", { status: 404 });
 
 // A separate instance, so the production config never carries Better Auth's test helpers.
@@ -107,6 +106,33 @@ const fixtureEmail = (tag: string | null) => {
   const [local, domain] = FIXTURE_STUDENT.email.split("@");
   return `${local}+${tag}@${domain}`;
 };
+
+const encoder = new TextEncoder();
+
+/** The static /mcp token of the fixture account at `email`: `brd_[<tag>_]<HMAC of the address under the dev token>`. */
+async function mcpToken(devToken: string, tag: string | null, email: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(devToken),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`mcp:${email}`)));
+  return `brd_${tag ? `${tag}_` : ""}${Array.from(mac, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * The address of the fixture account a static /mcp token opens, or undefined when `given` wasn't made from this
+ * stage's dev token. /mcp asks this for every `brd_` token (mcp/handler.ts), only where dev sign-in exists.
+ */
+export async function mcpTokenAccount(given: string, devToken: string): Promise<string | undefined> {
+  const found = /^brd_(?:(.+)_)?[0-9a-f]{64}$/.exec(given);
+  if (!found) return undefined;
+  const tag = found[1] ?? null;
+  const email = fixtureEmail(tag);
+  return email && (await matches(given, await mcpToken(devToken, tag, email))) ? email : undefined;
+}
 
 // Moves the fragment's token into a header, drops it from the address bar, then follows the answer.
 const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>Dev sign-in · Brainiac</title><p id="status">Signing in…</p>
@@ -171,25 +197,11 @@ export async function serveDev(
   }
 
   if (mint) {
-    const resource = mcpResource(url.origin);
-    // The claims /mcp checks (mcp/handler.ts), signed with this stage's own keys. No OAuth client or consent stands
-    // behind `brainiac-dev`, so /mcp lets it through without one, only where this route exists.
-    const { token: accessToken } = await auth.api.signJWT({
-      body: {
-        payload: {
-          sub: user.id,
-          azp: DEV_CLIENT,
-          iss: `${url.origin}/api/auth`,
-          aud: resource,
-          exp: Math.floor(Date.now() / 1000) + TOKEN_SECONDS,
-        },
-      },
-    });
+    // The account exists by now, which is all /mcp needs to take its token.
     return Response.json({
-      access_token: accessToken,
+      access_token: await mcpToken(token, url.searchParams.get("as"), email),
       token_type: "Bearer",
-      expires_in: TOKEN_SECONDS,
-      resource,
+      resource: mcpResource(url.origin),
     });
   }
 

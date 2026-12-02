@@ -32,7 +32,7 @@ links the main checkout's `.env`.
 | `vp run logs --stage <name>`        | A deployed stage's failed requests (`--ray <ref>`, `--since 2h`, `--tail`)                          |
 | `vp run prod-watch`                 | Prod's doctor and last day of failed requests, each new problem filed as an issue (`--dry-run`)     |
 | `vp run dev:sign-in --stage <name>` | A link that signs a browser in as the fixture student, her record seeded (`local`, `standalone`)    |
-| `vp run dev:token --stage <name>`   | An access token for that stage's `/mcp`, as the fixture student                                     |
+| `vp run dev:token --stage <name>`   | The fixture student's static token for that stage's `/mcp`                                          |
 | `vp run e2e --stage <name>`         | The scenarios in `scripts/scenarios` in a real browser (`--scenario`, `--headed`, `--evidence`)     |
 | `vp run scenarios:prove <scenario>` | Shows a scenario failing on `main` at `--at <step>` and passing on `--stage <name>`: a fix's proof  |
 
@@ -93,7 +93,13 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
 - **A browser:** `vp run dev:sign-in --stage pr-12` prints a link. Open it once, in your browser or the agent's,
   and you're the fictional fixture student, Nadia Karim (`nadia.karim@example.edu`). `--as <tag>` gives a
   separate fresh account (`nadia.karim+<tag>@example.edu`); `--next /path` picks where it lands.
-- **An agent or script calling `/mcp`:** `vp run dev:token --stage pr-12` prints a one-hour access token.
+- **An agent or script calling `/mcp`:** `vp run dev:token --stage pr-12` prints the account's static token
+  (`brd_...`). It never expires and is the same on every stage that shares the dev token, so a Claude agent keeps
+  one MCP config: `claude mcp add --transport http brainiac-pr-12 <origin>/mcp --header "Authorization: Bearer
+  <token>"`. Run `dev:token` once per stage first, since that is what makes the account there. `--as <tag>` gives
+  each agent its own account and token, so agents testing at once don't share a record. The token opens that one
+  account's `/mcp` and nothing else, as a new MCP client would: propose level, no sensitive notes. It ends when
+  `DEV_SIGN_IN_TOKEN` is rotated.
 - **Test data:** an empty record is a bad test, so both commands first fill a new account's empty record with
   Nadia's notes from `fixtures/nadia`, made by her through the record's own mutation path. A record that already
   holds notes is left alone. Her November IELTS score arrives unverified, since verifying takes her passkey;
