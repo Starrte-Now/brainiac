@@ -141,19 +141,32 @@ describe("brainiac import, on vaults people really have", () => {
     return { source, first, again, sql };
   };
 
-  it("takes an hq-shaped vault whole: its own types and field names, quoted types, links and reserved pages", async () => {
+  it("takes an hq-shaped vault's own types as they are, and says which of its notes don't fit a type Brainiac has", async () => {
     const { source, first, again } = await importing("hq-shaped");
-    expect(first.lines).toEqual(["Proposed 30 notes: each waits for you to accept or reject it."]);
+    // Its Decision, Signal, Place and Guide notes have no schema here yet and come in as they are. Its roles say
+    // `company` where a Role says `org`, and its Profile is the person, not a profile on a site.
+    expect(first.lines).toEqual([
+      "Proposed 26 notes: each waits for you to accept or reject it.",
+      "Not imported: 4 notes.",
+      "  facts/profile.md: site is required. Example: site: linkedin url is required. Example: url: https://www.linkedin.com/in/nadia-karim",
+      "  facts/roles/acme-intern-2025.md: org is required. Example: org: Acme Robotics",
+      "  facts/roles/fleetwise-engineer-2027.md: org is required. Example: org: Acme Robotics",
+      "  facts/roles/northvale-ta-2024.md: org is required. Example: org: Acme Robotics",
+    ]);
     expect(left(source)).toEqual([
       "1 other file: not notes, so left on disk: upload files on the site",
       "dashboard.md: it has no type",
     ]);
-    expect(again.lines[0]).toBe("Already in your record: 30 items.");
+    expect(again.lines[0]).toBe("Already in your record: 26 items.");
   });
 
-  it("keeps ID and money notes on the laptop, each for its own reason", async () => {
+  it("keeps ID and money notes on the laptop, each for its own reason, and refuses a role with only a year", async () => {
     const { source, first } = await importing("jobseeker");
-    expect(first.lines).toEqual(["Proposed 10 notes: each waits for you to accept or reject it."]);
+    expect(first.lines).toEqual([
+      "Proposed 9 notes: each waits for you to accept or reject it.",
+      "Not imported: 1 note.",
+      "  facts/roles/library-volunteer.md: start must be a date like 2026-11-02 (was a number). Example: start: 2026-11-02",
+    ]);
     expect(left(source)).toEqual([
       expect.stringMatching(/^facts\/roles\/payroll-note\.md: it prints an ID or account number/),
       expect.stringMatching(/^finance\/salary-history\.md: it's in identity\/ or finance\//),
@@ -163,8 +176,15 @@ describe("brainiac import, on vaults people really have", () => {
 
   it("gets through a messy vault: a Windows-saved note comes in, two copies that disagree are named, and again changes nothing", async () => {
     const { source, first, again, sql } = await importing("messy");
-    expect(first.failed).toBe(false);
-    expect(first.lines[0]).toBe("Proposed 12 notes: each waits for you to accept or reject it.");
+    expect(first.lines[0]).toBe("Proposed 10 notes: each waits for you to accept or reject it.");
+    // A role with its dates in words and an empty template don't meet the Role every record has.
+    expect(first.lines.slice(-3)).toEqual([
+      "Not imported: 2 notes.",
+      expect.stringMatching(
+        /^ {2}Rôles\/Stage d'été 2024\.md: start must be a date like 2026-11-02 \(was "June 2024"\)/,
+      ),
+      expect.stringMatching(/^ {2}templates\/role-template\.md: org is required/),
+    ]);
     // Saved with a byte-order mark and CRLF line endings.
     expect(source.plan.notes.map((note) => note.path)).toContain("facts/roles/windows-saved.md");
     // Whichever copy the folder lists first is proposed; the other is left out, and the person hears they differ.
@@ -181,8 +201,8 @@ describe("brainiac import, on vaults people really have", () => {
       "tabs.md: its front-matter isn't valid YAML",
     ]);
     const proposed = () => sql.all("SELECT id FROM proposals WHERE status = 'open'").length;
-    expect(proposed()).toBe(12);
-    expect(again.lines[0]).toBe("Already in your record: 14 items.");
-    expect(proposed()).toBe(12);
+    expect(proposed()).toBe(10);
+    expect(again.lines[0]).toBe("Already in your record: 12 items.");
+    expect(proposed()).toBe(10);
   });
 });

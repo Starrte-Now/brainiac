@@ -1,6 +1,7 @@
 import { type, type Type } from "arktype";
 import { parse, parseDocument } from "yaml";
 
+import { CATALOG } from "./growth.ts";
 import { isUlid } from "./ids.ts";
 import { isRelationPath } from "./paths.ts";
 
@@ -136,12 +137,33 @@ const EXAMPLES = {
     "[{need: IELTS 6.5 or higher, check: {type: TestScore, test: ielts-academic, field: overall, gte: 6.5, valid_on: deadline}}]",
 } satisfies Record<NonNullable<FieldSpec["kind"]>, string | number | boolean>;
 
+/** A catalog entry as a record's type at version 1. */
+function fromCatalog(id: string): TypeSpec {
+  const entry = CATALOG[id];
+  if (!entry) throw new Error(`The catalog has no ${id}.`);
+  const { name: _name, ...spec } = entry;
+  return { version: 1, ...spec, catalog: id };
+}
+
+/**
+ * The catalog types every record starts with: what a LinkedIn export, a CV and a first conversation are made of. A
+ * record without them took its first roles and degrees unchecked, and they then stood in the way of its first
+ * type of any kind. Unlike the other built-in types these are the person's to change with `organize`
+ * (a field, another test), from version 1.
+ */
+export const STARTER_TYPES: Manifest["types"] = {
+  Education: fromCatalog("education@1"),
+  Role: fromCatalog("role@1"),
+  TestScore: fromCatalog("test-score@1"),
+};
+
 /**
  * Types every record has, whatever its manifest says: what `add` captures into `inbox/` waits there as one of
  * these until an agent files it, and what an agent asks with `request_info` waits in `questions/`. A manifest
  * type of the same name wins.
  */
 export const BUILT_IN_TYPES: Manifest["types"] = {
+  ...STARTER_TYPES,
   // Something worth keeping that fits no type and doesn't earn one (growth.ts `newTypeIssues`): a fact with tags.
   Fact: {
     version: 1,
@@ -336,14 +358,27 @@ export interface Issue {
   readonly message: string;
 }
 
-/** Checks a note's front-matter against its type in the manifest. Empty means valid. */
-export function validate(manifest: Manifest, data: Readonly<Record<string, unknown>>): Issue[] {
+/** A record that has declared no types of its own: only the built-in ones apply. */
+export const NO_MANIFEST: Manifest = { schema_version: 1, types: {} };
+
+/**
+ * Checks a note's front-matter against its type in the manifest. Empty means valid. With `undeclared`, a note
+ * whose type the record doesn't have passes on its id alone: it has no schema yet (a vault the person brought
+ * with types of its own), which is a state the record keeps, not a mistake in the note.
+ */
+export function validate(
+  manifest: Manifest,
+  data: Readonly<Record<string, unknown>>,
+  { undeclared = false }: { readonly undeclared?: boolean } = {},
+): Issue[] {
   const issues = [check("id", ID, data["id"], ULID)];
-  const typeNames = Object.keys(manifest.types);
   const noteType = data["type"];
   // Own keys only: a note typed `constructor` must not find Object.prototype's.
   const types = { ...BUILT_IN_TYPES, ...manifest.types };
+  // Every type the record has, its own first: naming only the manifest's would send a Role to a record's one Visa.
+  const typeNames = [...new Set([...Object.keys(manifest.types), ...Object.keys(BUILT_IN_TYPES)])];
   const spec = typeof noteType === "string" && Object.hasOwn(types, noteType) ? types[noteType] : undefined;
+  if (!spec && undeclared) return issues.filter((issue) => issue !== undefined);
   if (!spec) {
     const choice: FieldSpec = {
       values: typeNames.length > 0 ? typeNames : ["(none declared)"],

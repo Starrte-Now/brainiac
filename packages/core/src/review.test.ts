@@ -63,6 +63,10 @@ const gre = (writing: number) =>
     sources: [{ resource: "../../documents/ielts-trf-2026.md" }],
   });
 
+/** What the detectors call impossible in the fixture record with that GRE score added. */
+const impossibleGre = (writing: number) =>
+  detect([...fixture, gre(writing)], manifest, NOW).filter((c) => c.detector === "impossible");
+
 /** A copy of a fixture note with some fields changed (undefined removes one). */
 const edited = (base: ReviewNote, changes: Record<string, unknown>): ReviewNote => ({
   ...base,
@@ -177,11 +181,11 @@ describe("detectors", () => {
   });
 
   it("reads a GRE's essay on its own scale: 0 to 6 in half points, not 130 to 170", () => {
-    const flagged = (writing: number) =>
-      detect([...fixture, gre(writing)], manifest, NOW).filter((c) => c.detector === "impossible");
-    expect(flagged(4.5)).toEqual([]);
-    expect(flagged(6.5)).toMatchObject([{ field: "sections", evidence: expect.stringContaining("0 to 6") }]);
-    expect(flagged(4.3)).toHaveLength(1);
+    expect(impossibleGre(4.5)).toEqual([]);
+    expect(impossibleGre(6.5)).toMatchObject([
+      { field: "sections", evidence: expect.stringContaining("0 to 6") },
+    ]);
+    expect(impossibleGre(4.3)).toHaveLength(1);
   });
 
   it("names spelled two ways, toward the spelling most notes use", () => {

@@ -3,10 +3,11 @@
 // both engines.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { parseManifest, parseNote, type PlanItem } from "@brainiac/core";
+import { parseManifest, parseNote, STARTER_TYPES, type PlanItem } from "@brainiac/core";
 
 import {
   getNote,
+  migrate,
   mutate,
   recordApproval,
   search,
@@ -45,6 +46,14 @@ const manifest = (sql: Sql) =>
 const typesNow = (sql: Sql) => parseManifest(manifest(sql)?.manifest ?? "").types;
 
 const [JP, TH] = ["01M6FACT00000000000000JP24", "01M6FACT00000000000000TH23"];
+const [DECISION, ROLE] = ["01M6DEC1S10N000000000000A1", "01M6R0FE00000000000000AC25"];
+const visa = { name: "Visa", base: 0, catalog: "visa@1" };
+
+/** A note the person made in a record that has no types of its own yet. */
+function kept(sql: Sql, path: string, raw: string) {
+  const result = mutate(sql, { op: "create", path, raw, class: "normal" }, PERSON_CTX);
+  ok(result.status === "applied", JSON.stringify(result));
+}
 const trip = { name: "Trip", base: 0, catalog: "trip@2" };
 
 export const organizeCases: Record<string, Case> = {
@@ -318,5 +327,100 @@ export const organizeCases: Record<string, Case> = {
       match(scoped, /## TestScore\n\n- \[ielts-academic · 8\.0/);
       ok(!scoped.includes("ielts-2025-03"), scoped);
       ok(n.ielts);
+    },
+
+  "a new record has Education, Role and TestScore: a role is checked and filed in its folder from its first note":
+    (sql) => {
+      migrate(sql);
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      equal(manifest(sql), undefined);
+      same(
+        Object.keys(call(sql, writer, "describe")["types"] as object).filter((name) => name in STARTER_TYPES),
+        ["Education", "Role", "TestScore"],
+      );
+      const role = { title: "Engineer", org: "Acme Robotics" };
+      const short = call(sql, writer, "create", { type: "Role", fields: role });
+      equal(short["status"], "invalid", JSON.stringify(short));
+      match(JSON.stringify(short["issues"]), /start is required/);
+      const whole = call(sql, writer, "create", { type: "Role", fields: { ...role, start: "2027-01-04" } });
+      equal(whole["status"], "applied", JSON.stringify(whole));
+      match(String(whole["path"]), /^facts\/roles\//);
+    },
+
+  "a record's first type isn't stopped by notes of types it never declared, nor by a field that failed already":
+    (sql) => {
+      migrate(sql);
+      // A vault's own type, brought in before the record had any: no schema, kept as it is.
+      kept(
+        sql,
+        "decisions/one-page-cv.md",
+        `---\nid: ${DECISION}\ntype: Decision\ntitle: The CV is one page\ndecided: 2026-01-04\n---\n`,
+      );
+      kept(
+        sql,
+        "facts/roles/acme.md",
+        `---\nid: ${ROLE}\ntype: Role\ntitle: Intern\norg: Acme Robotics\nstart: 2025-06-01\n---\n`,
+      );
+      // A role from before every write was checked: it has only a year for its start.
+      sql.all(
+        "UPDATE notes SET raw = replace(raw, 'start: 2025-06-01', 'start: 2025'), fm = replace(fm, '\"2025-06-01\"', '2025') WHERE id = ?",
+        ROLE,
+      );
+      equal(JSON.parse(getNote(sql, ROLE)?.fm ?? "{}").start, 2025);
+
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      const { done } = signed(sql, writer, { types: [visa] });
+      equal(done["status"], "applied", JSON.stringify(done));
+      same(Object.keys(typesNow(sql)), ["Visa"]);
+
+      // The Decision still has no schema, and stays the person's to edit; no write makes another such note.
+      const edited = mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: DECISION,
+          baseRev: 1,
+          ops: [{ op: "set", path: ["domain"], value: "writing" }],
+        },
+        PERSON_CTX,
+      );
+      equal(edited.status, "applied", JSON.stringify(edited));
+      const another = call(sql, writer, "create", {
+        type: "Decision",
+        fields: { title: "No photo on the CV" },
+      });
+      equal(another["status"], "invalid", JSON.stringify(another));
+      match(JSON.stringify(another["issues"]), /"field":"type"/);
+    },
+
+  "a starter type is the person's to change from version 1, and taking it from the catalog again changes nothing":
+    (sql) => {
+      migrate(sql);
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      const again = signed(sql, writer, { types: [{ name: "Role", base: 0, catalog: "role@1" }] }).done;
+      ok(again["status"] !== "invalid", JSON.stringify(again));
+      equal(manifest(sql), undefined);
+
+      const {
+        version: _version,
+        catalog: _catalog,
+        fields,
+        ...rest
+      } = STARTER_TYPES["Role"] ?? { version: 1, fields: {} };
+      const { done } = signed(sql, writer, {
+        types: [
+          {
+            name: "Role",
+            base: 1,
+            ...rest,
+            fields: { ...fields, team: { kind: "text", example: "Platform" } },
+          },
+        ],
+      });
+      equal(done["status"], "applied", JSON.stringify(done));
+      same([typesNow(sql)["Role"]?.version, typesNow(sql)["Role"]?.fields["team"]?.kind], [2, "text"]);
+      // A built-in type that isn't a starter stays Brainiac's.
+      const refused = call(sql, writer, "organize", { types: [{ name: "Fact", base: 0, fields: {} }] });
+      match(JSON.stringify(refused["issues"]), /built into Brainiac/);
     },
 };

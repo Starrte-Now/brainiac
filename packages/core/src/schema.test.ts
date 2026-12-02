@@ -69,10 +69,27 @@ describe("validate", () => {
     ]);
   });
 
-  it("lists the declared types when the type is unknown", () => {
-    expect(validate(manifest, { ...valid, type: "Trip" })).toEqual([
-      { field: "type", message: 'type must be "Fact" or "TestScore" (was "Trip"). Example: type: TestScore' },
-    ]);
+  it("lists every type the record has when the type is unknown: its own and the ones every record has", () => {
+    const [issue, ...rest] = validate(manifest, { ...valid, type: "Trip" });
+    expect(rest).toEqual([]);
+    expect(issue?.field).toBe("type");
+    // Naming only the manifest's would send a Role to a record whose one declared type is a Visa.
+    for (const name of ["TestScore", "Fact", "Role", "Education", "Paper"])
+      expect(issue?.message).toContain(`"${name}"`);
+    expect(issue?.message).toMatch(/\(was "Trip"\)\. Example: type: TestScore$/);
+  });
+
+  it("lets a type the record doesn't have pass on its id alone, when the caller keeps such notes", () => {
+    expect(
+      validate(manifest, { ...valid, type: "Decision", decided: "2026-01-04" }, { undeclared: true }),
+    ).toEqual([]);
+    expect(
+      validate(manifest, { type: "Decision" }, { undeclared: true }).map((issue) => issue.field),
+    ).toEqual(["id"]);
+    // A type it does have is checked all the same.
+    expect(
+      validate(manifest, { ...valid, overall: "high" }, { undeclared: true }).map((issue) => issue.field),
+    ).toEqual(["overall"]);
   });
 });
 

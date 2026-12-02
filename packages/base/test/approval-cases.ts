@@ -167,6 +167,7 @@ const superseding = (supersedes: string) =>
     "type: TestScore",
     "test: ielts-academic",
     "overall: 9",
+    "date: 2026-12-01",
     `supersedes: ${supersedes}`,
     "---",
     "",
@@ -858,7 +859,9 @@ export const approvalCases: Record<string, Case> = {
               "---",
               `id: ${ulid(LATER)}`,
               "type: TestScore",
+              "test: ielts-academic",
               "overall: 7",
+              "date: 2025-03-08",
               "verified: {by: human, fields: [overall]}",
               "---",
               "",
@@ -886,7 +889,9 @@ export const approvalCases: Record<string, Case> = {
               "---",
               `id: ${ids.bridge}`,
               "type: TestScore",
+              "test: ielts-academic",
               "overall: 6",
+              "date: 2025-09-13",
               "supersedes: IELTS-2025-03.md",
               "---",
               "",
@@ -942,7 +947,17 @@ export const approvalCases: Record<string, Case> = {
           const note = getNote(sql, noteId);
           ok(note);
           const { action } = step;
-          const fresh = (lines: string[]) => ["---", `id: ${ulid(LATER)}`, ...lines, "---", ""].join("\n");
+          // Each a whole TestScore, as the record's own type asks: the test and its date with the score.
+          const fresh = (lines: string[]) =>
+            [
+              "---",
+              `id: ${ulid(LATER)}`,
+              ...lines,
+              "test: ielts-academic",
+              "date: 2026-12-01",
+              "---",
+              "",
+            ].join("\n");
           const path = `${dir}facts/tests/new-${++made}.md`;
           const mutation: Mutation | undefined =
             action.kind === "patch"

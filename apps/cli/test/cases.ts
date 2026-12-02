@@ -1319,7 +1319,7 @@ const cases: Record<string, () => Promise<void>> = {
         C,
         "notes/c.md",
         "sensitive",
-        "type: TestScore\ntitle: IELTS\nsupersedes: a.md\n",
+        "type: TestScore\ntitle: IELTS\ntest: ielts-academic\noverall: 7.5\ndate: 2026-11-02\nsupersedes: a.md\n",
         "Writing held the transit score back.",
       ],
     ] as const;

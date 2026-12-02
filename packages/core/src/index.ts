@@ -65,6 +65,8 @@ export {
 } from "./profiles.ts";
 export {
   BUILT_IN_TYPES,
+  NO_MANIFEST,
+  STARTER_TYPES,
   FieldSpec,
   ManifestError,
   parseManifest,

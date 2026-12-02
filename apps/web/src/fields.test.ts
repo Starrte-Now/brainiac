@@ -74,8 +74,8 @@ describe("field form", () => {
       "toefl-ibt",
       "gre",
     ]);
-    // No manifest: the note's own keys, each with the kind its value has.
-    const plain = fieldsOf(parseNote(IELTS).data, null);
+    // A type the record has no schema for (a vault's own): the note's own keys, each with the kind its value has.
+    const plain = fieldsOf(parseNote(IELTS.replace("type: TestScore", "type: Exam")).data, null);
     expect(plain.find((f) => f.name === "overall")?.spec).toEqual({ kind: "number" });
     expect(plain.find((f) => f.name === "date")?.spec).toEqual({ kind: "date" });
     expect(plain.find((f) => f.name === "sections")?.editable).toBe(false);

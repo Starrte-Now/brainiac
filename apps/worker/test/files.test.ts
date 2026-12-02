@@ -332,7 +332,7 @@ describe("files", () => {
 describe("sensitive note edits", () => {
   const ID = "01M6ADBH80DEGPEVAAVR2625V1";
   const raw = (title: string) =>
-    `---\nid: ${ID}\ntype: TestScore\ntitle: ${title}\ntrf_number: "26GB001234KARN001A"\n---\nTook the test.\n`;
+    `---\nid: ${ID}\ntype: TestScore\ntitle: ${title}\ntest: ielts-academic\noverall: 8\ndate: 2026-11-02\ntrf_number: "26GB001234KARN001A"\n---\nTook the test.\n`;
   const save = (user: string, body: unknown, origin = SITE) =>
     mf.dispatchFetch(`${SITE}/api/notes/${ID}`, {
       method: "POST",

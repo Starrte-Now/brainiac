@@ -73,7 +73,7 @@ export const cases: Record<string, Case> = {
     const world = new World();
     world.seedRaw(
       "facts/roles/acme.md",
-      `---\nid: ${ROLE}\ntype: Role\ntitle: Intern, Acme Robotics\norg: Acme Robotics\n---\n`,
+      `---\nid: ${ROLE}\ntype: Role\ntitle: Intern, Acme Robotics\norg: Acme Robotics\nstart: 2025-06-01\n---\n`,
     );
     const laptop = world.device("laptop", undefined, open("laptop"));
     const phone = world.device("phone");
