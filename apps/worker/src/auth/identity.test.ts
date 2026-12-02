@@ -192,6 +192,67 @@ describe("what a passkey check allows", () => {
   });
 });
 
+/** Clerk's side, as its token reports it: whole minutes between a passkey check and the token's making. */
+const reported = (checkedSecondsAgo: number, tokenAge: number): readonly [number, number] => [
+  30,
+  Math.floor((checkedSecondsAgo - tokenAge) / 60),
+];
+
+describe("what a passkey check allows, for every age of the check", () => {
+  /** Every second from a minute in the future (a clock ahead of ours) to well past both windows. */
+  const ages = Array.from({ length: 800 }, (_, i) => (i - 60) * 1000);
+
+  it("never approves with a check too old to open a vault original, and gives up both at their limits", () => {
+    for (const age of ages) {
+      const asking = session(NOW - age);
+      // Approving is the narrower window, so a proof always comes with the wider one.
+      if (proofOf(asking, NOW)) expect(vouched(asking, NOW)).toBe(true);
+      expect(proofOf(asking, NOW) !== undefined).toBe(age < 2 * 60_000);
+      expect(vouched(asking, NOW)).toBe(age < 10 * 60_000);
+    }
+    expect(proofOf(session(), NOW)).toBeUndefined();
+    expect(vouched(session(), NOW)).toBe(false);
+  });
+
+  it("allows only what the check and the account's passkeys both allow, whatever the two say", async () => {
+    const answers = [undefined, 0, NOW - 1, NOW, NOW + 1, NOW + 72 * 60 * 60_000, Number.POSITIVE_INFINITY];
+    for (const age of ages.filter((_, i) => i % 7 === 0)) {
+      for (const at of answers) {
+        let calls = 0;
+        const asking = session(NOW - age);
+        const checked = await checkedOf(asking, async () => (calls++, at), NOW);
+        const hasWaited = at !== undefined && at <= NOW;
+        expect(checked.passkey).toBe(vouched(asking, NOW) && hasWaited);
+        expect(checked.proof !== undefined).toBe(proofOf(asking, NOW) !== undefined && hasWaited);
+        // A wait is named only for a session that would otherwise be let in, and never alongside being let in.
+        expect(checked.waitsUntil).toBe(
+          vouched(asking, NOW) && at !== undefined && at > NOW ? at : undefined,
+        );
+        // The account is calls about (a call to Clerk) only for a session whose check is recent enough to matter.
+        expect(calls).toBe(vouched(asking, NOW) ? 1 : 0);
+      }
+    }
+  });
+
+  it("counts a check as fresh for under three minutes: Clerk says its age in whole minutes, so two can be nearly three", async () => {
+    // Every second a check can be old, with a token made any second of its one-minute life.
+    for (let checkedSecondsAgo = 0; checkedSecondsAgo <= 400; checkedSecondsAgo++) {
+      for (let tokenAge = 0; tokenAge <= Math.min(59, checkedSecondsAgo); tokenAge++) {
+        const [, minutes] = reported(checkedSecondsAgo, tokenAge);
+        // identity.ts `passkeyAtOf`: the token's time less the minutes it reports.
+        const asking = session(NOW - tokenAge * 1000 - minutes * 60_000);
+        if (proofOf(asking, NOW)) expect(checkedSecondsAgo).toBeLessThan(180);
+        if (checkedSecondsAgo < 120) expect(proofOf(asking, NOW)).toBeDefined();
+      }
+    }
+    // The same through Clerk's own token: checked 170 seconds ago, on a token made 55 seconds ago, still approves.
+    const late = await signedIn({ fva: reported(170, 55), age: 55 });
+    expect(proofOf(late)).toBeDefined();
+    const tooLate = await signedIn({ fva: reported(185, 1), age: 1 });
+    expect(proofOf(tooLate)).toBeUndefined();
+  });
+});
+
 /** An OAuth access token as Clerk mints one for an MCP client that asked for `resource`. */
 function accessToken(resource: string | undefined, key = clerkKey) {
   const iat = Math.floor(Date.now() / 1000) - 1;

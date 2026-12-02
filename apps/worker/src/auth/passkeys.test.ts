@@ -118,3 +118,112 @@ describe("the wait on a new passkey", () => {
     expect(await at(BORN + HOUR, "phone")).toBe(BORN);
   });
 });
+
+/**
+ * The three statements `approvesAt` runs, over a plain map: Postgres is too slow to walk every short history with.
+ * The statements themselves are checked against Postgres above; this checks what the function does with them.
+ */
+function memory(recordMadeAt: number | undefined) {
+  const waits = new Map<string, number>();
+  const answer = (text: string, values: unknown[]): unknown[] => {
+    const [user, passkey, date] = values;
+    if (text.startsWith(`select "passkeyId"`))
+      return [...waits]
+        .filter(([key]) => key.startsWith(`${String(user)}/`))
+        .map(([key, until]) => ({
+          passkeyId: key.slice(String(user).length + 1),
+          approvesAt: new Date(until),
+        }));
+    if (text.startsWith(`select "createdAt"`))
+      return recordMadeAt === undefined ? [] : [{ createdAt: new Date(recordMadeAt) }];
+    if (text.startsWith(`insert into "passkey_waits"`) && date instanceof Date) {
+      // on conflict do nothing: the first date written stands.
+      if (!waits.has(`${String(user)}/${String(passkey)}`))
+        waits.set(`${String(user)}/${String(passkey)}`, date.getTime());
+      return [];
+    }
+    throw new Error(`a statement this store doesn't know: ${text}`);
+  };
+  const store: Db = {
+    // The rows are whatever shape the statement selects, which only the caller's type names.
+    query: async <Row>(text: string, values: unknown[]) => ({ rows: answer(text, values) as Row[] }),
+  };
+  return { store, waits };
+}
+
+/** Fails with the history that broke a rule, built only then: there are too many to describe each as it passes. */
+const must = (holds: boolean, say: () => string) => {
+  if (!holds) throw new Error(`A rule of the wait broke in ${say()}`);
+};
+
+describe("the wait on a new passkey, over every short history", () => {
+  const steps = [0, 30 * 60_000, 2 * HOUR, 73 * HOUR];
+  // One passkey alone, then a second beside it, then the first alone again: "b" alone would only rename "a".
+  const sets: readonly (readonly string[])[] = [[], ["a"], ["a", "b"]];
+  /** Every action: how long later it is, which passkeys the account has, and whether the notice can be sent. */
+  const actions = steps.flatMap((step) =>
+    sets.flatMap((passkeys) => [true, false].map((mail) => ({ step, passkeys, mail }))),
+  );
+  /** Every history of three actions. */
+  const histories = actions.flatMap((a) => actions.flatMap((b) => actions.map((c) => [a, b, c])));
+
+  it("never lets a passkey approve before it has waited 72 hours from a notice, unless it was there at sign-up", async () => {
+    let walked = 0;
+    for (const accountAge of [0, 10 * 24 * HOUR])
+      for (const recordAge of [undefined, 90 * 24 * HOUR]) {
+        // How old the account is for the sign-up hour: as old as the record it took over, if it took one.
+        const since = BORN - Math.max(accountAge, recordAge ?? 0);
+        for (const history of histories) {
+          walked++;
+          const { store, waits } = memory(recordAge === undefined ? undefined : BORN - recordAge);
+          const sent: number[] = [];
+          /** When each passkey was first on the account, and whether that was its sign-up hour. */
+          const first = new Map<string, number>();
+          let now = BORN + 5 * 60_000;
+          for (const { step, passkeys, mail } of history) {
+            now += step;
+            for (const id of passkeys) if (!first.has(id)) first.set(id, now);
+            const before = new Map(waits);
+            const told = sent.length;
+            const result = await approvesAt(
+              store,
+              NADIA,
+              { createdAt: BORN - accountAge, passkeys },
+              now,
+              async (until) => {
+                if (!mail) throw new Error("no email");
+                sent.push(until);
+              },
+            );
+            const say = () => JSON.stringify({ accountAge, recordAge, history, now: now - BORN, result });
+
+            // No passkey, no approving; any passkey, an answer.
+            must((result === undefined) === (passkeys.length === 0), say);
+            // A date, once written, never moves, and none is written for a passkey the account doesn't have.
+            for (const [key, until] of before) must(waits.get(key) === until, say);
+            for (const key of waits.keys()) must(first.has(key.split("/")[1] ?? "") === true, say);
+            // Approving is open only when every passkey was there in the sign-up hour or has waited out 72 hours.
+            if (result !== undefined && result <= now)
+              for (const id of passkeys) {
+                const seen = first.get(id) ?? now;
+                must((seen - since <= SIGN_UP_MS || now >= seen + WAIT_MS) === true, say);
+              }
+            // A date after its own writing is a wait, and every wait was told to the address first, to the minute.
+            for (const [key, until] of waits)
+              if (!before.has(key) && until > now) must(sent.includes(until), say);
+            // A notice goes out only for a passkey new to the record, and never in the sign-up hour.
+            if (sent.length > told) {
+              must(passkeys.some((id) => !before.has(`${NADIA}/${id}`)) === true, say);
+              must(now - since > SIGN_UP_MS === true, say);
+            }
+            // No end to the wait exactly when a new passkey's notice couldn't be sent, and then nothing is written.
+            const untold =
+              passkeys.some((id) => !before.has(`${NADIA}/${id}`)) && now - since > SIGN_UP_MS && !mail;
+            must((result === Number.POSITIVE_INFINITY) === untold, say);
+            if (untold) must(waits.size === before.size, say);
+          }
+        }
+      }
+    expect(walked).toBe(4 * actions.length ** 3);
+  });
+});

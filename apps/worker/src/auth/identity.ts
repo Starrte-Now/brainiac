@@ -22,7 +22,8 @@ interface Settings {
 const VOUCH_MS = 10 * 60_000;
 /**
  * How fresh a passkey check must be to approve a change (contract §4). Clerk reports its age in whole minutes on a
- * token that lives one, so a check from this minute or the last one counts.
+ * token that lives one, so a check from this minute or the last one counts: measured from the check itself that
+ * is always under three minutes, and can be more than two.
  */
 const APPROVE_MS = 2 * 60_000;
 

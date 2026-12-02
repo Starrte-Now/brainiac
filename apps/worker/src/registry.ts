@@ -12,18 +12,20 @@ export interface Db {
  * the winner's row in a statement of its own, so both get the same record.
  *
  * `verifiedEmail` is asked only on a person's first use. A record their account had before sign-in moved to Clerk
- * (`claim`) becomes theirs, so nobody starts over with an empty record.
+ * (`claim`) becomes theirs, so nobody starts over with an empty record. Every caller gives it, whichever way in the
+ * person's first request takes: one that made a record without asking would leave the old record unclaimable for
+ * good, since an owner who has a record takes none.
  */
 export async function baseOf(
   db: Db,
   ownerId: string,
   newId: () => string,
-  verifiedEmail?: () => Promise<string | undefined>,
+  verifiedEmail: () => Promise<string | undefined>,
 ): Promise<string | undefined> {
   const find = () => findBase(db, ownerId);
   let row = await find();
   if (!row) {
-    const email = await verifiedEmail?.();
+    const email = await verifiedEmail();
     if (email) row = await claim(db, ownerId, email);
   }
   if (!row) {
@@ -42,12 +44,20 @@ export async function baseOf(
  * infra/migrations/0001_auth.sql). Both sides proved the address, and signing in by a code to it was already the
  * way into that account. One statement, so two first requests can't both take it, and an owner who already has a
  * record takes none.
+ *
+ * It takes one record, never two. The old table held addresses as typed, so two accounts could differ only by
+ * case; taking both would break the one-record-an-owner rule and fail every request the person makes from then
+ * on. The account spelled as Clerk has the address comes first, then the older record. The other stays with its
+ * old owner: nothing is deleted.
  * shortcut: reads the old "user" table; delete this with that table, once everyone who had an account signed in.
  */
 async function claim(db: Db, ownerId: string, email: string) {
   const { rows } = await db.query<{ id: string; deletedAt: Date | null }>(
     `update "bases" set "ownerId" = $1
-     where "ownerId" in (select "id" from "user" where lower("email") = lower($2) and "emailVerified")
+     where "id" = (
+         select b."id" from "bases" b join "user" u on u."id" = b."ownerId"
+         where lower(u."email") = lower($2) and u."emailVerified"
+         order by (u."email" = $2) desc, b."createdAt", b."id" limit 1)
        and not exists (select 1 from "bases" where "ownerId" = $1)
      returning "id", "deletedAt"`,
     [ownerId, email],

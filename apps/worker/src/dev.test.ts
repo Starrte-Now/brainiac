@@ -248,6 +248,77 @@ describe("dev token", () => {
   });
 });
 
+describe("dev token, for every kind of tag", () => {
+  const hex = "0123456789abcdef".repeat(4);
+  /** Tags an account may have: every character class, both ends of the length, and ones shaped like a token. */
+  const tags = [
+    "a",
+    "e2e-1",
+    "E2E-1",
+    "0",
+    "-",
+    "a-b-c",
+    "x".repeat(40),
+    "brd",
+    "brd-abc",
+    hex.slice(0, 40),
+    "ABC",
+  ];
+  /** Tags that name no account: empty of sense, too long, or with a character that could bend the address. */
+  const refusedTags = ["x".repeat(41), "a_b", "a.b", "a+b", "a@b", "a/b", "a b", "ä", "a%0ab"];
+
+  it("gives each account one token that opens that account alone, and no token to a tag that isn't one", async () => {
+    const tokens = new Map<string, string>([["", await minted()]]);
+    for (const tag of tags) tokens.set(tag, await minted(`?as=${encodeURIComponent(tag)}`));
+    // One token an account, the same every time it is asked for.
+    expect(new Set(tokens.values()).size).toBe(tokens.size);
+    for (const [tag, token] of tokens)
+      expect(await minted(tag === "" ? "" : `?as=${encodeURIComponent(tag)}`)).toBe(token);
+
+    const users = new Set<string>();
+    for (const [tag, token] of tokens) {
+      const user = await mcpTokenUser(token, TOKEN);
+      // It opens the account it was made for: the fixture address with the tag, case kept.
+      expect(user).toBe(devUserId(tag === "" ? FIXTURE_STUDENT.email : `nadia.karim+${tag}@example.edu`));
+      users.add(String(user));
+      // Under any other tag, or none, the same secret part opens nothing.
+      const secret = token.slice(token.lastIndexOf("_") + 1);
+      for (const other of ["", ...tags].filter((name) => name !== tag))
+        expect(await mcpTokenUser(`brd_${other === "" ? "" : `${other}_`}${secret}`, TOKEN)).toBeUndefined();
+      // Nor does it with any one character of the secret part changed, or one dropped or added.
+      for (const at of [0, 31, 63]) {
+        const changed = `${secret.slice(0, at)}${secret[at] === "0" ? "1" : "0"}${secret.slice(at + 1)}`;
+        expect(await mcpTokenUser(token.replace(secret, changed), TOKEN)).toBeUndefined();
+      }
+      expect(await mcpTokenUser(token.slice(0, -1), TOKEN)).toBeUndefined();
+      expect(await mcpTokenUser(`${token}0`, TOKEN)).toBeUndefined();
+      expect(await mcpTokenUser(token.toUpperCase(), TOKEN)).toBeUndefined();
+    }
+    expect(users.size).toBe(tokens.size);
+
+    for (const tag of refusedTags) {
+      expect((await mint(`Bearer ${TOKEN}`, `?as=${encodeURIComponent(tag)}`)).status).toBe(404);
+      expect(await mcpTokenUser(`brd_${tag}_${hex}`, TOKEN)).toBeUndefined();
+    }
+  });
+
+  it("can't be mistaken for a dev session, nor a dev session for it, though one secret signs both", async () => {
+    const { signIn } = setup();
+    const session = cookieOf(await signIn("")).split("=")[1] ?? "";
+    const token = await minted();
+    // A session is three dotted parts a JWT signs over; a token is `brd_` and 64 hex digits over `mcp:<address>`.
+    expect(session.split(".")).toHaveLength(3);
+    expect(token).toMatch(/^brd_[0-9a-f]{64}$/);
+    expect(await mcpTokenUser(session, TOKEN)).toBeUndefined();
+    expect(await devSession(fromPage("/", `brainiac_dev=${token}`), TOKEN)).toBeUndefined();
+    // What a session's signature covers is base64url and a dot; what a token's covers has a colon and an at sign,
+    // which base64url has neither of. So no text signed for one is ever the text signed for the other.
+    const signed = session.split(".").slice(0, 2).join(".");
+    expect(signed).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    expect(`mcp:${FIXTURE_STUDENT.email}`).not.toMatch(/^[A-Za-z0-9_.-]+$/);
+  });
+});
+
 /** /dev/token with `query`, against one account's record. */
 function granting() {
   const base = stubRecord({ status: "applied" });

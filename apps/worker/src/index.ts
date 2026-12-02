@@ -80,9 +80,18 @@ const recordById = (env: Env, baseId: string) => {
   }
 };
 
-/** A signed-in person's record, from the base registry; undefined once it was deleted. */
+/**
+ * A person's record by their user id, from the base registry; undefined once it was deleted. For the ways in that
+ * have no session (an MCP client's token, a dev token): a person whose first request comes this way still gets the
+ * record they had before sign-in moved to Clerk.
+ */
 const recordOf = async (env: Env, pool: Pool, userId: string) => {
-  const baseId = await baseOf(pool, userId, () => env.BASE.newUniqueId().toString());
+  const baseId = await baseOf(
+    pool,
+    userId,
+    () => env.BASE.newUniqueId().toString(),
+    async () => (await identityOf(env)).emailOf(userId),
+  );
   return baseId === undefined ? undefined : recordById(env, baseId);
 };
 
