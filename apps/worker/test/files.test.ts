@@ -8,7 +8,6 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";
@@ -50,6 +49,9 @@ async function upload(user: string, bytes: Uint8Array, mime: string): Promise<st
   if (res.status !== 200) throw new Error(JSON.stringify(body));
   return body.file.sha256;
 }
+
+/** The same tab once its session checked a passkey just now, which is what an approval needs. */
+const proving = (user: string) => ({ cookie: `user=${user}; proof=1`, origin: SITE });
 
 const askToken = (user: string, sha256: string, passkey = false) =>
   mf.dispatchFetch(`${SITE}/api/files/${sha256}/token`, { method: "POST", headers: tab(user, passkey) });
@@ -186,24 +188,12 @@ describe("files", () => {
     expect(minted).toMatchObject({ status: "forbidden" });
   });
 
-  it("loosens a kind the person confirmed only with their passkey over that change", async () => {
+  it("loosens a kind the person confirmed only with their passkey check for that change", async () => {
     const sha256 = await upload("relabel", TRANSCRIPT, "text/plain");
-    const passkey = createAuthenticator(SITE);
-    const neon = {
-      credentialId: passkey.id,
-      publicKey: passkey.publicKey,
-      counter: 0,
-      approvesAt: new Date(0).toISOString(),
-      origin: SITE,
-    };
-    const kind = (body: object) =>
+    const kind = (body: object, proved = false) =>
       mf.dispatchFetch(`${SITE}/api/files/${sha256}/kind`, {
         method: "POST",
-        headers: {
-          ...tab("relabel"),
-          "content-type": "application/json",
-          "x-test-passkey": JSON.stringify(neon),
-        },
+        headers: { ...(proved ? proving("relabel") : tab("relabel")), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
     const classOf = async () => {
@@ -217,18 +207,15 @@ describe("files", () => {
     const asked = await kind({ kind: "transcript" });
     expect(asked.status).toBe(409);
     const { challenge } = (await asked.json()) as { challenge: string };
-    // Signed over another change, or by a passkey Neon doesn't hold for this person: the file stays in the vault.
-    expect(
-      (await kind({ kind: "transcript", response: passkey.authenticate({ challenge: "b3RoZXI" }) })).status,
-    ).toBe(400);
-    const stranger = createAuthenticator(SITE);
-    expect((await kind({ kind: "transcript", response: stranger.authenticate({ challenge }) })).status).toBe(
-      403,
-    );
-    // A signature over loosening to transcript doesn't loosen it to anything else.
-    expect((await kind({ kind: "cv", response: passkey.authenticate({ challenge }) })).status).not.toBe(200);
+    // Without a passkey check just now, or with one for another change: the file stays in the vault.
+    const unproved = await kind({ kind: "transcript", challenge });
+    expect(unproved.status).toBe(403);
+    expect(await unproved.json()).toMatchObject({ needsPasskey: true });
+    expect((await kind({ kind: "transcript", challenge: "b3RoZXI" }, true)).status).toBe(400);
+    // A check for loosening to transcript doesn't loosen it to anything else.
+    expect((await kind({ kind: "cv", challenge }, true)).status).toBe(400);
     expect(await classOf()).toBe("vault");
-    const signed = await kind({ kind: "transcript", response: passkey.authenticate({ challenge }) });
+    const signed = await kind({ kind: "transcript", challenge }, true);
     expect(signed.status).toBe(200);
     expect(await classOf()).toBe("sensitive");
   });
@@ -247,28 +234,16 @@ describe("files", () => {
     const ask = () => base.tool({ connectionId: agent.id }, "photos", { id: sidecar });
     expect(await ask()).toMatchObject({ ok: false });
 
-    const passkey = createAuthenticator(SITE);
-    const neon = {
-      credentialId: passkey.id,
-      publicKey: passkey.publicKey,
-      counter: 0,
-      approvesAt: new Date(0).toISOString(),
-      origin: SITE,
-    };
-    const share = (body: object) =>
+    const share = (body: object, proved = false) =>
       mf.dispatchFetch(`${SITE}/api/files/${file.sha256}/share`, {
         method: "POST",
-        headers: {
-          ...tab("photos"),
-          "content-type": "application/json",
-          "x-test-passkey": JSON.stringify(neon),
-        },
+        headers: { ...(proved ? proving("photos") : tab("photos")), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
     const asked = await share({ on: true });
     expect(asked.status).toBe(409);
     const { challenge } = (await asked.json()) as { challenge: string };
-    const shared = await share({ on: true, response: passkey.authenticate({ challenge }) });
+    const shared = await share({ on: true, challenge }, true);
     expect(shared.status).toBe(200);
     expect(await shared.json()).toMatchObject({ file: { shared: true, class: "unclassified" } });
 
@@ -314,26 +289,14 @@ describe("files", () => {
     const ask = () => base.tool({ connectionId: agent.id }, "photos", { id: sidecar });
     expect(await ask()).toMatchObject({ ok: false });
 
-    const passkey = createAuthenticator(SITE);
-    const neon = {
-      credentialId: passkey.id,
-      publicKey: passkey.publicKey,
-      counter: 0,
-      approvesAt: new Date(0).toISOString(),
-      origin: SITE,
-    };
-    const share = (body: object) =>
+    const share = (body: object, proved = false) =>
       mf.dispatchFetch(`${SITE}/api/files/${file.sha256}/share`, {
         method: "POST",
-        headers: {
-          ...tab("scans"),
-          "content-type": "application/json",
-          "x-test-passkey": JSON.stringify(neon),
-        },
+        headers: { ...(proved ? proving("scans") : tab("scans")), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
     const { challenge } = (await (await share({ on: true })).json()) as { challenge: string };
-    expect((await share({ on: true, response: passkey.authenticate({ challenge }) })).status).toBe(200);
+    expect((await share({ on: true, challenge }, true)).status).toBe(200);
 
     // The scan's page, the JPEG the PDF holds, opened from R2: never the PDF itself.
     const answer: object = await ask();
@@ -383,7 +346,7 @@ describe("sensitive note edits", () => {
     expect(await base.rev(ID)).toBe(2);
   });
 
-  it("to a verified value land once the person signs the plan the record answered with, and only that edit", async () => {
+  it("to a verified value land once the person approves the plan the record answered with, and only that edit", async () => {
     const base = await record("verified");
     const ielts = readFileSync(
       join(import.meta.dirname, "../../../fixtures/nadia/facts/tests/ielts-2026-11.md"),
@@ -402,30 +365,21 @@ describe("sensitive note edits", () => {
     expect(plan.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
     expect(await base.rev(ID)).toBe(1);
 
-    const passkey = createAuthenticator(SITE);
-    const neon = {
-      credentialId: passkey.id,
-      publicKey: passkey.publicKey,
-      counter: 0,
-      approvesAt: new Date(0).toISOString(),
-      origin: SITE,
-    };
-    const approved = await mf.dispatchFetch(`${SITE}/api/approve`, {
-      method: "POST",
-      headers: {
-        ...tab("verified"),
-        "content-type": "application/json",
-        "x-test-passkey": JSON.stringify(neon),
-      },
-      body: JSON.stringify({
-        items: plan.items,
-        response: passkey.authenticate({ challenge: plan.planHash }),
-      }),
-    });
+    const approve = (headers: Record<string, string>) =>
+      mf.dispatchFetch(`${SITE}/api/approve`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ items: plan.items }),
+      });
+    // A session that hasn't checked a passkey just now approves nothing: the page asks for one.
+    const unproved = await approve(tab("verified"));
+    expect(unproved.status).toBe(403);
+    expect(await unproved.json()).toMatchObject({ needsPasskey: true });
+    const approved = await approve(proving("verified"));
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);
 
-    // The approval lets through the change it was signed for, not another edit sent with it.
+    // The approval lets through the change it was given for, not another edit sent with it.
     const other = await save("verified", {
       raw: ielts.replace("overall: 8.0", "overall: 9.0"),
       baseRev: 1,

@@ -3,31 +3,33 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, type FileToken } from "@brainiac/base";
+import { isEmail, type FileToken, type Signature } from "@brainiac/base";
 import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 
-import type { Approver } from "./approvals.ts";
+import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
- * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. With
- * `passkey`, the session is read fresh from Neon and `passkey` says whether it proved a passkey that can approve in
- * the last 10 minutes (`vouchedUntil`), which an unclassified or vault file's original needs (contract §5). With
- * `approver` (a credential id from a signature), `approver` is that passkey as Neon holds it, if it is one of the
- * signed-in person's own: never a key or counter from the request.
+ * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. `passkey`
+ * says whether the session checked a passkey in the last 10 minutes, which an unclassified or vault file's original
+ * needs (contract §5). `proof` is there when it checked one just now, which an approval needs (contract §4): it
+ * comes from the session token (auth/identity.ts), never from the request's body.
  */
-export type Session = (opts?: { readonly passkey?: boolean; readonly approver?: string }) => Promise<
+export type Session = () => Promise<
   | {
       readonly userId: string;
       readonly baseId: string;
       readonly passkey: boolean;
-      readonly approver?: Approver;
+      readonly proof?: Signature;
     }
   | undefined
 >;
+
+/** What a request that approves gets when the session hasn't checked a passkey just now: the page asks for one. */
+const needsPasskey = () =>
+  json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403);
 
 /** The largest upload the site takes. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -68,7 +70,7 @@ export function routeSite(
   if (isUsercontent(request, env)) return serveUsercontent(request, env);
   const { pathname } = new URL(request.url);
   if (pathname.startsWith("/f/")) return Promise.resolve(failed(404, "Not found"));
-  if (!pathname.startsWith("/api/") || pathname.startsWith("/api/auth/")) return undefined;
+  if (!pathname.startsWith("/api/")) return undefined;
   return serveApi(request, env, session, pathname);
 }
 
@@ -81,14 +83,15 @@ async function serveApi(
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
   const file = /^\/api\/files\/([^/]+)\/(token|kind|share)$/.exec(pathname);
-  const token = post && file?.[2] === "token";
   // Every POST but an upload is JSON.
   const body: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
-  // Opening a review, or saving or filling a secret: the passkey that signed, as Neon holds it for this person.
-  const signed = pathname === "/api/review/open" && post ? signatureOf(body) : undefined;
-  const signer = post ? passkeyAnswer(body) : undefined;
-  const person = await session({ passkey: token, ...(signer && { approver: signer.id }) });
+  const person = await session();
   if (!person) return failed(401, "Sign in first.");
+  // The change the page says the person is approving (a first call answered it), with their passkey check.
+  const challenge = post ? field(body, "challenge") : undefined;
+  if (typeof challenge === "string" && !person.proof) return needsPasskey();
+  const signed: Signed | undefined =
+    typeof challenge === "string" && person.proof ? { challenge, signature: person.proof } : undefined;
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
@@ -107,6 +110,14 @@ async function serveApi(
   if (draft !== undefined && !post) return draftDownload(await record.draftRendering(draft), env.TYPST);
   const packet = /^\/api\/applications\/([0-9A-HJKMNP-TV-Z]{26})\/packet$/.exec(pathname)?.[1];
   if (packet !== undefined && !post) return packetDownload(await record.packet(packet), env.TYPST);
+  // The person ends an MCP client's connection (the account page's Disconnect): whatever they granted it is gone,
+  // and it starts again from the floor if it calls again.
+  if (pathname === "/api/apps/disconnect" && post) {
+    const clientId = field(body, "clientId");
+    if (typeof clientId !== "string" || clientId.length > 2048) return failed(400, "Say which app.");
+    await record.disconnectApp(clientId);
+    return json({ disconnected: true });
+  }
   // Drift checks of the person's own profiles: paid, so only the signed-in person starts one.
   if (pathname === "/api/profiles/check" && post) return json(await record.checkProfiles());
   const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/move)?$/.exec(pathname);
@@ -146,33 +157,31 @@ async function serveApi(
       ? json({ declined: true })
       : failed(404, "This approval isn't waiting any more.");
   }
-  // The person signed a plan a change came back `needsApproval` with: the change cites the approval once. A plan
-  // the record kept (`approvalId`) is signed as the record holds it; the site's own tab sends the items it got.
+  // The person approves a plan a change came back `needsApproval` with: the change cites the approval once. A plan
+  // the record kept (`approvalId`) is approved as the record holds it; the site's own tab sends the items it got.
   if (pathname === "/api/approve" && post) {
     const waiting = field(body, "approvalId");
-    if (typeof waiting === "string" && waiting.length <= 64) {
-      if (!signer) return failed(400, "Send your passkey's answer over the plan.");
-      if (!person.approver) return failed(403, "That passkey isn't one of yours.");
-      const approved = await record.approveWaiting(waiting, signer, person.approver);
-      return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
-    }
     const items = field(body, "items");
-    if (!signer || !Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS)
-      return failed(400, "Send the plan's items and your passkey's answer over its hash.");
-    if (!person.approver) return failed(403, "That passkey isn't one of yours.");
-    // The record hashes these items itself: a signature over any other plan doesn't check out.
-    const plan: PlanItem[] = items;
-    const approved = await record.approve(plan, signer, person.approver);
+    const kept = typeof waiting === "string" && waiting.length <= 64;
+    if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
+      return failed(400, "Send the plan's items, or the id of one waiting.");
+    if (!person.proof) return needsPasskey();
+    // The record hashes the items itself, so the approval covers that plan and no other.
+    const plan: PlanItem[] = Array.isArray(items) ? items : [];
+    const approved = kept
+      ? await record.approveWaiting(waiting, person.proof)
+      : await record.approve(plan, person.proof);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }
   if (pathname === "/api/review/open" && post) {
-    if (!signed) return failed(400, "Send the review's nonce and your passkey's answer.");
-    if (!person.approver) return failed(403, "That passkey isn't one of yours.");
-    const opened = await record.openReview(signed.nonce, signed.response, person.approver, PERSON);
+    const nonce = field(body, "nonce");
+    if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
+    if (!person.proof) return needsPasskey();
+    const opened = await record.openReview(nonce, person.proof, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
-    return serveSecrets(request, body, record, person.approver);
+    return serveSecrets(request, body, record, signed);
   if (pathname === "/api/files") {
     if (!post) {
       const files = await record.files(PERSON);
@@ -203,14 +212,8 @@ async function serveApi(
   if (file[2] === "share") {
     const on = field(body, "on");
     if (typeof on !== "boolean") return failed(400, "Say whether your agents may see this photo.");
-    if (signer && !person.approver) return failed(403, "That passkey isn't one of yours.");
-    const shared = await record.shareFile(
-      sha256,
-      on,
-      PERSON,
-      signer && person.approver && { response: signer, approver: person.approver },
-    );
-    // Letting agents see a photo loosens privacy: it needs a passkey signature over `challenge` (contract §4).
+    const shared = await record.shareFile(sha256, on, PERSON, signed);
+    // Letting agents see a photo loosens privacy: it needs the person's passkey check for `challenge` (contract §4).
     if ("status" in shared && shared.status === "needsApproval")
       return json({ needsApproval: true, challenge: shared.challenge }, 409);
     if ("status" in shared) return refusal(shared);
@@ -219,14 +222,8 @@ async function serveApi(
   if (file[2] === "kind") {
     const kind = typeof body === "object" && body !== null && "kind" in body ? body.kind : undefined;
     if (typeof kind !== "string") return failed(400, "Say what the file is, like transcript.");
-    if (signer && !person.approver) return failed(403, "That passkey isn't one of yours.");
-    const classified = await record.classifyFile(
-      sha256,
-      kind,
-      PERSON,
-      signer && person.approver && { response: signer, approver: person.approver },
-    );
-    // Loosening a kind the person confirmed needs a passkey signature over `challenge` (contract §4).
+    const classified = await record.classifyFile(sha256, kind, PERSON, signed);
+    // Loosening a kind the person confirmed needs their passkey check for `challenge` (contract §4).
     if ("status" in classified && classified.status === "needsApproval")
       return json({ needsApproval: true, challenge: classified.challenge }, 409);
     if ("status" in classified) return refusal(classified);
@@ -244,45 +241,25 @@ async function serveApi(
   return json({ url: `${env.USERCONTENT_ORIGIN}/f/${minted.token}`, expiresAt: minted.expiresAt });
 }
 
-/** The passkey's answer in a request body (`response`), if there is one; its shape only, the DO checks the rest. */
-function passkeyAnswer(body: unknown): AuthenticationResponseJSON | undefined {
-  if (typeof body !== "object" || body === null || !("response" in body)) return undefined;
-  const { response } = body;
-  if (typeof response !== "object" || response === null) return undefined;
-  if (!("id" in response) || typeof response.id !== "string") return undefined;
-  // SimpleWebAuthn checks every other part of the response against the passkey and the challenge.
-  return response as AuthenticationResponseJSON;
-}
-
-/** A review's nonce and the passkey's answer over it, from a request body. */
-function signatureOf(body: unknown) {
-  const response = passkeyAnswer(body);
-  if (!response || typeof body !== "object" || body === null || !("nonce" in body)) return undefined;
-  return typeof body.nonce === "string" ? { nonce: body.nonce, response } : undefined;
-}
-
 const field = (body: unknown, key: string): unknown =>
   typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
 
 /**
  * The person's secrets and the fills their agents asked for (secrets.ts), for the site and the browser extension.
  * `GET /api/secrets` lists names, domains and policies, never values; `POST /api/secrets` saves one
- * (`{ name, value?, domain?, policy?, response? }`); `POST /api/secrets` with `forget: true` removes it.
- * `GET /api/fills?url=` lists the fills waiting for that page; `POST /api/fills/<id>` (`{ url, response? }`) is the
+ * (`{ name, value?, domain?, policy?, challenge? }`); `POST /api/secrets` with `forget: true` removes it.
+ * `GET /api/fills?url=` lists the fills waiting for that page; `POST /api/fills/<id>` (`{ url, challenge? }`) is the
  * person pressing Fill there, and answers each field's value; `POST /api/fills/<id>/dismiss` turns one down. A
- * change that needs the person's passkey answers 409 with the challenge to sign.
+ * change that needs the person's passkey answers 409 with the challenge, which they send back once they checked one.
  */
 async function serveSecrets(
   request: Request,
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
-  approver: Approver | undefined,
+  signed: Signed | undefined,
 ): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const post = request.method === "POST";
-  const response = passkeyAnswer(body);
-  if (response && !approver) return failed(403, "That passkey isn't one of yours.");
-  const signed = response && approver && { response, approver };
   if (pathname === "/api/secrets") {
     if (!post) {
       const secrets = await record.secrets(PERSON);

@@ -65,24 +65,24 @@ const MOVED = "The page changed. Open Brainiac on it again and press Fill.";
 const page = (url: string) => url.split("#")[0];
 
 /**
- * Presses Fill on the tab; with the person's passkey answer once they've signed, then only if the tab is still at
- * `pressed`, the address it had when they pressed Fill.
+ * Presses Fill on the tab; with the challenge the person checked a passkey for on the site's page, then only if the
+ * tab is still at `pressed`, the address it had when they pressed Fill.
  */
 async function fill(
   tabId: number,
   fillId: string,
-  passkey?: { response: unknown; pressed: string },
+  passkey?: { challenge: string; pressed: string },
 ): Promise<Answer> {
   const url = await urlOf(tabId);
   if (!url || (passkey && page(url) !== page(passkey.pressed))) return { error: MOVED };
-  const response = passkey?.response;
+  const approved = passkey?.challenge;
   const { status, body } = await call(`/api/fills/${fillId}`, {
     url,
-    ...(response !== undefined && { response }),
+    ...(approved !== undefined && { challenge: approved }),
   });
   const challenge = body["challenge"];
   const host = body["host"];
-  if (status === 409 && typeof challenge === "string" && typeof host === "string" && response === undefined)
+  if (status === 409 && typeof challenge === "string" && typeof host === "string" && approved === undefined)
     return sign({ tabId, fillId, url }, challenge, host);
   const released = body["fields"];
   if (status !== 200 || !Array.isArray(released)) return errorOf(body, "That fill didn't go through.");
@@ -142,9 +142,10 @@ function relay(fillId: string) {
     const data: unknown = event.data;
     if (event.source !== window || typeof data !== "object" || data === null) return;
     if (!("type" in data) || data.type !== "brainiac:fill-signed") return;
-    if (!("fill" in data) || data.fill !== fillId || !("response" in data)) return;
+    if (!("fill" in data) || data.fill !== fillId) return;
+    if (!("challenge" in data) || typeof data.challenge !== "string") return;
     removeEventListener("message", onMessage);
-    void chrome.runtime.sendMessage({ kind: "signed", fillId, response: data.response });
+    void chrome.runtime.sendMessage({ kind: "signed", fillId, challenge: data.challenge });
   };
   addEventListener("message", onMessage);
 }
@@ -158,7 +159,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 });
 
 /** The person signed on the site's page: close it, go back to the portal, and fill it. */
-async function signed(sender: chrome.runtime.MessageSender, fillId: string, response: unknown) {
+async function signed(sender: chrome.runtime.MessageSender, fillId: string, challenge: string) {
   const waiting = await signing();
   const site = await siteOrigin();
   if (!waiting || waiting.fillId !== fillId || sender.tab?.id !== waiting.signTab || sender.origin !== site)
@@ -167,7 +168,7 @@ async function signed(sender: chrome.runtime.MessageSender, fillId: string, resp
   if (sender.tab.windowId !== undefined) await chrome.windows.remove(sender.tab.windowId).catch(() => {});
   const portal = await chrome.tabs.update(waiting.tabId, { active: true }).catch(() => undefined);
   if (portal?.windowId !== undefined) await chrome.windows.update(portal.windowId, { focused: true });
-  await show(await fill(waiting.tabId, fillId, { response, pressed: waiting.url }));
+  await show(await fill(waiting.tabId, fillId, { challenge, pressed: waiting.url }));
 }
 
 /** After a passkey fill the popup is gone: the badge says how it went, and the popup tells the rest next time. */
@@ -191,8 +192,9 @@ function askOf(message: object): Ask | undefined {
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (sender.id !== chrome.runtime.id || typeof message !== "object" || message === null) return false;
-  if ("kind" in message && message.kind === "signed" && "fillId" in message && "response" in message) {
-    if (typeof message.fillId === "string") void signed(sender, message.fillId, message.response);
+  if ("kind" in message && message.kind === "signed" && "fillId" in message && "challenge" in message) {
+    if (typeof message.fillId === "string" && typeof message.challenge === "string")
+      void signed(sender, message.fillId, message.challenge);
     return false;
   }
   // Only the extension's own pages ask anything else, never a content script in a web page.

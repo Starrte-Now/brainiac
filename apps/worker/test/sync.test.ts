@@ -10,7 +10,6 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
@@ -198,7 +197,7 @@ describe("sync over the Base DO's sockets", () => {
     // A new sensitive note reaches the person's tab; the agent's socket hears only that it isn't there.
     const SCORE = "01M6ADBH80DEGPEVAAVR2625V1";
     const IELTS = "facts/tests/ielts-2026-11.md";
-    // Unverified, so it lands without a passkey signature (approvals.test.ts covers those).
+    // Unverified, so it lands without the person's passkey (approvals.test.ts covers those).
     const score = readFileSync(join(import.meta.dirname, "../../../fixtures/nadia", IELTS), "utf8")
       .replace("26GB001234KARN001A", "CANARY-TRF-7Q3X")
       .replace(/^verified:.*\n/m, "");
@@ -401,30 +400,19 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
 });
 
 /**
- * The site's approval route as a tab of `user` posts to it, with the passkey Neon holds for them riding in the
- * fake session (harness.ts): `sign` is that passkey answering a challenge.
+ * The site's approval route as a tab of `user` posts to it. `proved`: their session checked a passkey just now
+ * (harness.ts, `proof=1`), which is what approving takes.
  */
-function approver(user: string) {
-  const authenticator = createAuthenticator(ORIGIN);
-  const neon = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0).toISOString(),
-    origin: ORIGIN,
-  };
-  const approve = (items: unknown, response: unknown, extra = {}) =>
-    mf.dispatchFetch(`${ORIGIN}/api/approve`, {
-      method: "POST",
-      headers: {
-        ...session(user),
-        "content-type": "application/json",
-        "x-test-passkey": JSON.stringify(neon),
-      },
-      body: JSON.stringify({ items, response, ...extra }),
-    });
-  return { approve, sign: (challenge: string) => authenticator.authenticate({ challenge }) };
-}
+const approve = (user: string, body: object, proved = true) =>
+  mf.dispatchFetch(`${ORIGIN}/api/approve`, {
+    method: "POST",
+    headers: {
+      cookie: `user=${user}${proved ? "; proof=1" : ""}`,
+      origin: ORIGIN,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
 
 describe("approving a blocked edit on the site", () => {
   it("lands the edit the plan shows, once, resent under a new clientSeq and changeId", async () => {
@@ -434,22 +422,18 @@ describe("approving a blocked edit on the site", () => {
     const refused = tab.next((m) => m.type === "result");
     tab.client.edit(id, ielts.replace("overall: 8.0", "overall: 8.5"));
     const first = await refused;
-    // Blocked with the plan to sign: the verified score, before and after.
+    // Blocked with the plan to approve: the verified score, before and after.
     const plan = tab.client.state.blocked.get(id)?.at(-1)?.needsApproval;
     if (!plan || first.type !== "result") throw new Error("not blocked for approval");
     expect(plan.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
     expect(await base.rev(id)).toBe(1);
 
-    const { approve, sign } = approver("approve");
-    const response = sign(plan.planHash);
-    // The items sent are the ones the record hashes: a signature over the plan shown approves no other plan.
-    const tampered = structuredClone(plan.items).map((item) => ({
-      ...item,
-      patch: { ...item.patch, fields: { overall: { before: 8, after: 9 } } },
-    }));
-    expect((await approve(tampered, response)).status).toBe(403);
+    // A session that hasn't checked a passkey just now approves nothing: the page asks for one.
+    const unproved = await approve("approve", { items: plan.items }, false);
+    expect(unproved.status).toBe(403);
+    expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     const landed = tab.next((m) => m.type === "result" && m.ok);
-    const approved = await approve(plan.items, sign(plan.planHash));
+    const approved = await approve("approve", { items: plan.items });
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);
 
@@ -466,12 +450,11 @@ describe("approving a blocked edit on the site", () => {
     expect(tab.client.state.blocked.get(id)).toBeUndefined();
     expect(await base.rev(id)).toBe(2);
 
-    // Used up: the same signature can't approve the plan again, or anything else.
-    expect((await approve(plan.items, response)).status).toBe(403);
-    expect((await approve(plan.items, sign(plan.planHash))).status).toBe(403);
+    // Used up: the plan can't be approved again.
+    expect((await approve("approve", { items: plan.items })).status).toBe(403);
   });
 
-  it("takes only a signature from one of the person's own passkeys, over this plan", async () => {
+  it("takes only the session's own passkey check, for this plan, in this record", async () => {
     const base = await record("approve-own");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
     const tab = await online("approve-own-tab", session("approve-own"));
@@ -480,26 +463,28 @@ describe("approving a blocked edit on the site", () => {
     await refused;
     const plan = tab.client.state.blocked.get(id)?.at(-1)?.needsApproval;
     if (!plan) throw new Error("not blocked for approval");
-    const own = approver("approve-own");
-    // A passkey Neon doesn't hold for this person, even with a body naming its key: the approver is Neon's.
-    const stranger = createAuthenticator(ORIGIN);
-    const named = {
-      approver: { credentialId: stranger.id, publicKey: stranger.publicKey, counter: 0, origin: ORIGIN },
-    };
-    expect(
-      (await own.approve(plan.items, stranger.authenticate({ challenge: plan.planHash }), named)).status,
-    ).toBe(403);
-    // Their own passkey signing something else.
-    expect((await own.approve(plan.items, own.sign("c29tZXRoaW5nIGVsc2U"))).status).toBe(403);
-    // Another person approving the same plan in their own record approves nothing here.
-    const other = approver("approve-other");
-    const elsewhere = await other.approve(plan.items, other.sign(plan.planHash));
-    const { approvalId } = (await elsewhere.json()) as { approvalId: string };
-    const again = tab.next((m) => m.type === "result");
-    tab.client.approved(id, plan.planHash, approvalId);
-    expect(await again).toMatchObject({ ok: false, needsApproval: { planHash: plan.planHash } });
+    // A body that names a proof of its own approves nothing: the check is the session's, never the request's.
+    const proof = { credentialId: "session-approve-own", counter: 0, assertion: "{}" };
+    expect((await approve("approve-own", { items: plan.items, proof, signed: proof }, false)).status).toBe(
+      403,
+    );
+    // The approval of another plan, and of this plan in another person's record, let nothing through here.
+    const tampered = structuredClone(plan.items).map((item) => ({
+      ...item,
+      patch: { ...item.patch, fields: { overall: { before: 8, after: 9 } } },
+    }));
+    for (const elsewhere of [
+      await approve("approve-own", { items: tampered }),
+      await approve("approve-other", { items: plan.items }),
+    ]) {
+      const { approvalId } = (await elsewhere.json()) as { approvalId: string };
+      expect(elsewhere.status).toBe(200);
+      const again = tab.next((m) => m.type === "result");
+      tab.client.approved(id, plan.planHash, approvalId);
+      expect(await again).toMatchObject({ ok: false, needsApproval: { planHash: plan.planHash } });
+    }
     expect(await base.rev(id)).toBe(1);
-    expect((await own.approve([], own.sign(plan.planHash))).status).toBe(400);
+    expect((await approve("approve-own", { items: [] })).status).toBe(400);
   });
 
   it("lands a laptop's blocked edit from the laptop once the person approves its plan on the site", async () => {
@@ -525,13 +510,10 @@ describe("approving a blocked edit on the site", () => {
     });
     expect(waiting?.items).toEqual(plan.items);
 
-    const { approve, sign } = approver("approve-laptop");
-    // A signature over another plan doesn't sign this one, whatever id it names.
-    expect(
-      (await approve(undefined, sign("c29tZXRoaW5nIGVsc2U"), { approvalId: waiting?.approvalId })).status,
-    ).toBe(403);
+    // Naming the waiting plan isn't approving it: without a passkey check just now it stays waiting.
+    expect((await approve("approve-laptop", { approvalId: waiting?.approvalId }, false)).status).toBe(403);
     const landed = laptop.next((m) => m.type === "result" && m.ok);
-    const approved = await approve(undefined, sign(plan.planHash), { approvalId: waiting?.approvalId });
+    const approved = await approve("approve-laptop", { approvalId: waiting?.approvalId });
     expect(approved.status).toBe(200);
     // The record tells the laptop, which sends the edit again on its own, under a new changeId.
     expect(await landed).toMatchObject({ ok: true, rev: 2 });
@@ -562,7 +544,7 @@ describe("approving a blocked edit on the site", () => {
     expect(held).toMatchObject({ status: "needsApproval" });
     const approvalId = String(held["approval_id"]);
     expect(held["link"]).toBe(`${ORIGIN}/approvals/${approvalId}`);
-    // Before the person signs, the id lets nothing through: the same plan, the same id, nothing changed.
+    // Before the person approves, the id lets nothing through: the same plan, the same id, nothing changed.
     expect(await tool({ ...call, approval_id: approvalId })).toMatchObject({
       status: "needsApproval",
       approval_id: approvalId,
@@ -570,16 +552,13 @@ describe("approving a blocked edit on the site", () => {
     expect(await base.rev(id)).toBe(1);
 
     // The agent's own token can't reach the site's approval routes.
-    const { approve, sign } = approver("approve-agent");
     for (const path of ["/api/approve", "/api/approvals"])
       expect(
         (
           await mf.dispatchFetch(`${ORIGIN}${path}`, {
             method: path === "/api/approve" ? "POST" : "GET",
             headers: { ...bearer(token), origin: ORIGIN, "content-type": "application/json" },
-            ...(path === "/api/approve" && {
-              body: JSON.stringify({ approvalId, response: sign(String(held["planHash"])) }),
-            }),
+            ...(path === "/api/approve" && { body: JSON.stringify({ approvalId }) }),
           })
         ).status,
       ).toBe(401);
@@ -590,7 +569,7 @@ describe("approving a blocked edit on the site", () => {
     ).approvals;
     expect(waiting).toMatchObject({ approvalId, planHash: held["planHash"] });
     expect(waiting?.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
-    expect((await approve(undefined, sign(String(held["planHash"])), { approvalId })).status).toBe(200);
+    expect((await approve("approve-agent", { approvalId })).status).toBe(200);
 
     expect(await tool({ ...call, approval_id: approvalId })).toMatchObject({ status: "applied", rev: 2 });
     expect(await base.noteRaw(id)).toContain("overall: 8.5");
@@ -697,7 +676,7 @@ describe("deciding proposals on the site", () => {
     expect(agent.received.some((text) => JSON.parse(text).type === "proposals")).toBe(false);
   });
 
-  it("accepting a change to a verified value takes the person's passkey, then lands once", async () => {
+  it("accepting a change to a verified value takes the person's passkey check, then lands once", async () => {
     const user = "proposals-verified";
     const base = await record(user);
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
@@ -718,8 +697,7 @@ describe("deciding proposals on the site", () => {
     expect(plan.needsApproval).toBe(true);
     expect(await base.rev(id)).toBe(1);
 
-    const { approve, sign } = approver(user);
-    const approved = await approve(plan.items, sign(plan.planHash));
+    const approved = await approve(user, { items: plan.items });
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);
     expect(await (await siteCall(user, path, { decision: "accept", approvalId })).json()).toEqual({

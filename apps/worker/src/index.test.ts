@@ -110,33 +110,6 @@ describe("worker", () => {
     );
     expect(res.status).toBe(200);
   });
-
-  it("keeps the database open until auth's setup is done, even when /mcp answers first", async () => {
-    // Better Auth starts its setup (seeding the /mcp resource) as soon as it is made. A request without a token got
-    // its 401 first, the pool ended, and the seed then failed and logged an error on every such request.
-    const work: Promise<unknown>[] = [];
-    const ctx = { waitUntil: (promise: Promise<unknown>) => void work.push(promise) } as ExecutionContext;
-    const env = {
-      STAGE: "pr-1",
-      HYPERDRIVE: { connectionString: "postgres://test" },
-      BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-to-pass",
-    } as Env;
-    // The failed seed logs through Better Auth's logger; that's expected here.
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      // Setup can't reach the database yet, so this returning at all shows the 401 doesn't wait for it.
-      const res = await worker.fetch(new Request("https://brainiac.test/mcp", { method: "POST" }), env, ctx);
-      expect(res.status).toBe(401);
-      const pool = pools.at(-1);
-      pool?.open();
-      await Promise.all(work);
-      expect(pool?.connects).toBeGreaterThan(0);
-      expect(pool?.connectsAfterEnd).toBe(0);
-      expect(pool?.ended).toBe(true);
-    } finally {
-      logged.mockRestore();
-    }
-  });
 });
 
 /** A stand-in for any binding that remembers every call made through it, however deep. */
@@ -161,12 +134,11 @@ describe("no route takes a base id from the request", () => {
     "/health/db",
     "/dev/sign-in",
     "/dev/token",
-    "/.well-known/oauth-authorization-server",
-    "/.well-known/openid-configuration",
     "/.well-known/oauth-protected-resource/mcp",
-    "/api/auth/get-session",
+    "/auth.js",
+    "/api/session",
+    "/api/apps/disconnect",
     "/mcp",
-    "/consent",
     "/account",
     "/sign-in",
     "/sync",
@@ -180,9 +152,8 @@ describe("no route takes a base id from the request", () => {
     const env = {
       STAGE: "pr-1",
       HYPERDRIVE: { connectionString: "postgres://test" },
-      BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-to-pass",
+      SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
       DEV_SIGN_IN_TOKEN: "not-the-one-sent",
-      TURNSTILE_SITE_KEY: "test",
       BASE: recorder(calls),
       BLOBS: recorder(calls),
       JOBS: recorder(calls),

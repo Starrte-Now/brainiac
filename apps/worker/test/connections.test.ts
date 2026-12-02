@@ -1,10 +1,9 @@
 // Connections through the real Base DO in workerd: the canary (a new connection sees no sensitive note until
-// the person's passkey grants the scope), grants signed by a software passkey, the hold and who decides.
+// the person's passkey check grants the scope), grants that name the connection's rev, the hold and who decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  grantHash,
   type Answer,
   type Connection,
   type Forbidden,
@@ -16,12 +15,9 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import type { Approver } from "../src/approvals.ts";
 import { accountPage } from "../src/auth/pages.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
-const ORIGIN = "https://brainiac.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");
 const IELTS = "facts/tests/ielts-2025-03.md";
@@ -64,23 +60,13 @@ async function created(base: DurableObjectStub<TestBase>, path: string, cls: "no
   return result.noteId;
 }
 
-function passkey() {
-  const authenticator = createAuthenticator(ORIGIN);
-  const approver: Approver = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0),
-    origin: ORIGIN,
-  };
-  return { authenticator, approver };
-}
+/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
 
-/** The person raises a connection on the site, signing its exact grants with their passkey. */
+/** The person raises a connection on the site, confirming its grants with their passkey. */
 async function raise(base: DurableObjectStub<TestBase>, connection: Connection, change: Partial<GrantPlan>) {
-  const { authenticator, approver } = passkey();
   const plan: GrantPlan = { ...connection, connectionId: connection.id, ...change };
-  const result = await base.grant(plan, authenticator.authenticate({ challenge: grantHash(plan) }), approver);
+  const result = await base.grant(plan, proof);
   if (!("connection" in result)) throw new Error(result.error);
   return result.connection;
 }
@@ -110,18 +96,19 @@ describe("connections", () => {
       issues: [{ field: "noteId", message: `No note with id ${ielts}.` }],
     });
 
-    // A signature over anything but these exact grants is refused, and changes nothing.
-    const { authenticator, approver } = passkey();
+    // Grants shown at another rev than the connection's are refused, and change nothing.
     const plan: GrantPlan = { ...connection, connectionId: connection.id, sensitive: true };
-    const wrong = authenticator.authenticate({ challenge: grantHash({ ...plan, level: "write" }) });
-    expect(await base.grant(plan, wrong, approver)).toHaveProperty("error");
+    const stale = { error: "This connection changed since you signed. Sign again." };
+    expect(await base.grant({ ...plan, rev: plan.rev + 1 }, proof)).toEqual(stale);
     expect(await seen()).toEqual([tum]);
 
-    expect(
-      await base.grant(plan, authenticator.authenticate({ challenge: grantHash(plan) }), approver),
-    ).toHaveProperty("connection.sensitive", true);
+    expect(await base.grant(plan, proof)).toHaveProperty("connection.sensitive", true);
     expect((await seen()).toSorted()).toEqual([ielts, tum].toSorted());
     expect(found(await base.search("held the score back", caller))).toEqual([ielts, tum]);
+    // Granting moved the connection on, so the same plan can't be sent again to undo a later tightening.
+    await base.restrict(connection.id, { sensitive: false });
+    expect(await base.grant(plan, proof)).toEqual(stale);
+    expect(await seen()).toEqual([tum]);
   });
 
   it("search embeds the question in the cloud, answers with the grants left when the model replies, and says when it is keyword-only", async () => {
@@ -232,7 +219,7 @@ describe("connections", () => {
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
 
-    const html = await accountPage("nadia@example.com", [], 0, [], activity).text();
+    const html = await accountPage("nadia@example.com", activity).text();
     expect(html).toContain("What your connections did");
     expect(html).toContain(`get: ${TUM}</span>`);
     // describe's summary of the person shows the open application, so its row names it too.

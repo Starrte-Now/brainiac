@@ -20,7 +20,6 @@ import {
   linkWork,
   profileWork,
   requestChecks,
-  kindHash,
   repoDeleted,
   syncRepos,
   type Repo,
@@ -37,7 +36,6 @@ import {
   rewrapDataKey,
   sealFile,
   shareFile,
-  shareHash,
   takeFileToken,
   unseal,
   viewFile,
@@ -77,7 +75,6 @@ import {
   disconnect,
   getConnection,
   grant,
-  grantHash,
   listNotes,
   mintToken,
   oauthConnection,
@@ -87,7 +84,6 @@ import {
   restrict,
   search,
   withdraw,
-  lastCounter,
   openReview,
   planHash,
   recordApproval,
@@ -143,12 +139,11 @@ import {
   reminderWork,
   type Reminder,
   type Waiting,
+  type Signature,
 } from "@brainiac/base";
 import { decodeClientMessage, type Manifest, type PlanItem, type ServerMessage } from "@brainiac/core";
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { DurableObject } from "cloudflare:workers";
 
-import { checkSignature, type Approver } from "./approvals.ts";
 import { polarApp } from "./billing.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
@@ -163,6 +158,16 @@ const RETRY_MS = 60_000;
  * read again for every message and push, so narrowing a connection reaches its open sockets at once.
  */
 export const ACTOR_HEADER = "x-brainiac-actor";
+
+/**
+ * The person's passkey check for one change: the `challenge` a first call answered, which names the exact change and
+ * the state it was asked in, and proof their session checked a passkey just now (auth/identity.ts `proofOf`). The
+ * record refuses it if the challenge no longer matches, so what they were shown is what lands.
+ */
+export interface Signed {
+  readonly challenge: string;
+  readonly signature: Signature;
+}
 
 /** What a socket remembers across hibernation. */
 interface Socket {
@@ -607,11 +612,8 @@ export class Base extends DurableObject<Env> {
     return connection !== undefined;
   }
 
-  /** Loosens a connection with the person's passkey over `grantHash(plan)` (contract §4). */
-  async grant(plan: GrantPlan, response: AuthenticationResponseJSON, approver: Approver): Promise<Granted> {
-    const signed = await this.check(response, grantHash(plan), approver);
-    // The check awaited: a change to the connection meanwhile moved its rev, which the plan names.
-    if ("error" in signed) return signed;
+  /** Loosens a connection with the person's passkey check (contract §4). The plan names the connection's rev. */
+  grant(plan: GrantPlan, signed: Signature): Granted {
     const result = grant(this.sql, plan, signed);
     // A grant can move or clear waiting releases: the alarm follows them.
     this.wake();
@@ -649,22 +651,16 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  // Approvals. Only the site's session route may call these, with the record owner's passkey loaded from Neon
-  // (`Approver`); no agent, token or MCP tool reaches them, so none can approve.
+  // Approvals. Only the site's session route may call these, with proof the person's session checked a passkey just
+  // now (`Signature`, from auth/identity.ts `proofOf`); no agent, token or MCP tool reaches them, so none can approve.
   // The site's routes (site.ts) call approve (`/api/approve`), startReview and openReview.
 
   /**
-   * Checks a passkey signature over `planHash(items)` and records it, for the change with that exact effect to
-   * cite once as `approvalId`. The items are the ones a `needsApproval` result returned.
+   * Records the person's passkey check against `planHash(items)`, for the change with that exact effect to cite once
+   * as `approvalId`. The items are the ones a `needsApproval` result returned.
    */
-  async approve(
-    items: readonly PlanItem[],
-    response: AuthenticationResponseJSON,
-    approver: Approver,
-  ): Promise<Approved> {
-    const signed = await this.check(response, planHash(items), approver);
-    // The check awaited: anything may have landed meanwhile, which the change's own plan hash catches.
-    const approved = "error" in signed ? signed : recordApproval(this.sql, items, signed, Date.now());
+  approve(items: readonly PlanItem[], signed: Signature): Approved {
+    const approved = recordApproval(this.sql, items, signed, Date.now());
     if ("approvalId" in approved)
       // Every sync client (a laptop's daemon, another tab) resends a blocked edit with this plan.
       this.push(() => ({
@@ -675,17 +671,13 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * Signs a plan the record kept waiting (`pend`) for an agent's or another device's change: the items are the
-   * record's own, never the page's, so the passkey signs exactly what the change will do.
+   * Approves a plan the record kept waiting (`pend`) for an agent's or another device's change: the items are the
+   * record's own, never the page's, so the approval covers exactly what the change will do.
    */
-  async approveWaiting(
-    approvalId: string,
-    response: AuthenticationResponseJSON,
-    approver: Approver,
-  ): Promise<Approved> {
+  approveWaiting(approvalId: string, signed: Signature): Approved {
     const items = waitingItems(this.sql, approvalId);
     if (!items) return { error: "This approval isn't waiting any more. Ask again for a new one." };
-    return this.approve(items, response, approver);
+    return this.approve(items, signed);
   }
 
   /** The plans waiting for the person's passkey (or the one `approvalId` names), for the site's Approvals page. */
@@ -703,25 +695,9 @@ export class Base extends DurableObject<Env> {
     return startReview(this.sql, noteIds, caller.actor, Date.now());
   }
 
-  /** Opens a review session once its nonce is signed: 10 minutes of verify, fix and undo on its notes. */
-  async openReview(
-    nonce: string,
-    response: AuthenticationResponseJSON,
-    approver: Approver,
-    caller: Caller,
-  ): Promise<Opened> {
-    const signed = await this.check(response, nonce, approver);
-    return "error" in signed ? signed : openReview(this.sql, nonce, caller.actor, signed, Date.now());
-  }
-
-  private check(response: AuthenticationResponseJSON, challenge: string, approver: Approver) {
-    return checkSignature(
-      response,
-      challenge,
-      approver,
-      lastCounter(this.sql, approver.credentialId),
-      Date.now(),
-    );
+  /** Opens a review session with the person's passkey check: 10 minutes of verify, fix and undo on its notes. */
+  openReview(nonce: string, signed: Signature, caller: Caller): Opened {
+    return openReview(this.sql, nonce, caller.actor, signed, Date.now());
   }
 
   // The vault (contract §5). Every upload is sealed with the record's data key before it reaches R2 and starts
@@ -805,29 +781,11 @@ export class Base extends DurableObject<Env> {
    * The person says what a file is. Only the site's session route may call this. Loosening a kind they confirmed
    * before needs their passkey over the `challenge` a first call returns.
    */
-  async classifyFile(
-    sha256: string,
-    kind: string,
-    caller: Caller,
-    signed?: { readonly response: AuthenticationResponseJSON; readonly approver: Approver },
-  ): Promise<Classified> {
-    let ctx = this.context(caller);
+  classifyFile(sha256: string, kind: string, caller: Caller, signed?: Signed): Classified {
+    const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    if (!signed) {
-      const result = classifyFile(this.sql, sha256, kind, ctx);
-      // A confirmation can enqueue a file job: the alarm dispatches it.
-      this.wake();
-      return result;
-    }
-    const file = getFile(this.sql, sha256);
-    if (!file) return { error: "No such file." };
-    const challenge = kindHash(file, kind);
-    const signature = await this.check(signed.response, challenge, signed.approver);
-    if ("error" in signature) return signature;
-    // The check awaited: a confirmation meanwhile bumped the file's rev, which the challenge names.
-    ctx = this.context(caller);
-    if ("status" in ctx) return ctx;
-    const result = classifyFile(this.sql, sha256, kind, ctx, { challenge, signature });
+    const result = classifyFile(this.sql, sha256, kind, ctx, signed);
+    // A confirmation can enqueue a file job: the alarm dispatches it.
     this.wake();
     return result;
   }
@@ -836,24 +794,10 @@ export class Base extends DurableObject<Env> {
    * The person lets their agents see a photo itself, or stops them. Only the site's session route may call this.
    * Letting them needs the person's passkey over the `challenge` a first call returns (contract §4).
    */
-  async shareFile(
-    sha256: string,
-    on: boolean,
-    caller: Caller,
-    signed?: { readonly response: AuthenticationResponseJSON; readonly approver: Approver },
-  ): Promise<Classified> {
-    let ctx = this.context(caller);
+  shareFile(sha256: string, on: boolean, caller: Caller, signed?: Signed): Classified {
+    const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    if (!signed || !on) return shareFile(this.sql, sha256, on, ctx);
-    const file = getFile(this.sql, sha256);
-    if (!file) return { error: "No such file." };
-    const challenge = shareHash(file);
-    const signature = await this.check(signed.response, challenge, signed.approver);
-    if ("error" in signature) return signature;
-    // The check awaited: a turn meanwhile counted in `shares`, which the challenge names.
-    ctx = this.context(caller);
-    if ("status" in ctx) return ctx;
-    return shareFile(this.sql, sha256, on, ctx, { challenge, signature });
+    return shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
   }
 
   /** Every file, as the caller may know it. */
@@ -904,26 +848,11 @@ export class Base extends DurableObject<Env> {
    * The person saves a secret or changes its domain or policy. Letting it fill without asking where it didn't
    * before needs their passkey over the `challenge` a first call returns.
    */
-  async saveSecret(
-    input: SecretInput,
-    caller: Caller,
-    signed?: { readonly response: AuthenticationResponseJSON; readonly approver: Approver },
-  ): Promise<SavedSecret> {
+  async saveSecret(input: SecretInput, caller: Caller, signed?: Signed): Promise<SavedSecret> {
     const key = await this.dataKey();
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    const first = saveSecret(this.sql, key, input, ctx);
-    if (!signed || !("challenge" in first)) return first;
-    const signature = await this.check(signed.response, first.challenge, signed.approver);
-    if ("error" in signature) return signature;
-    // The check awaited: a save meanwhile bumped the secret's rev, which the challenge names.
-    return saveSecret(
-      this.sql,
-      key,
-      input,
-      { ...ctx, now: Date.now() },
-      { challenge: first.challenge, signature },
-    );
+    return saveSecret(this.sql, key, input, ctx, signed);
   }
 
   forgetSecret(name: string, caller: Caller): { forgot: boolean } | Forbidden {
@@ -941,31 +870,11 @@ export class Base extends DurableObject<Env> {
    * The person presses Fill on the page at `url`: the fields' values, once, if the page is on every secret's saved
    * domain. An `ask` secret needs their passkey over the `challenge` a first call returns.
    */
-  async fill(
-    fillId: string,
-    url: string,
-    caller: Caller,
-    signed?: { readonly response: AuthenticationResponseJSON; readonly approver: Approver },
-  ): Promise<Released> {
+  async fill(fillId: string, url: string, caller: Caller, signed?: Signed): Promise<Released> {
     const key = await this.dataKey();
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    const first = releaseFill(this.sql, key, fillId, url, ctx);
-    if (!signed || !("challenge" in first)) return first;
-    const signature = await this.check(signed.response, first.challenge, signed.approver);
-    if ("error" in signature) return signature;
-    // The check awaited: the fill or a secret may have changed meanwhile, which the challenge names.
-    return releaseFill(
-      this.sql,
-      key,
-      fillId,
-      url,
-      { ...ctx, now: Date.now() },
-      {
-        challenge: first.challenge,
-        signature,
-      },
-    );
+    return releaseFill(this.sql, key, fillId, url, ctx, signed);
   }
 
   dismissFill(fillId: string, caller: Caller): { dismissed: boolean } | Forbidden {

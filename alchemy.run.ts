@@ -112,15 +112,20 @@ export default Alchemy.Stack(
           ? undefined
           : yield* vaultKey(generation - 1).pipe(Alchemy.RemovalPolicy.retain(prod));
 
-      // Without its own keys a non-prod stage uses Turnstile's published always-pass test keys; prod has no
-      // fallback, so sign-up there refuses until the real keys are set.
-      const turnstileTest = {
-        site: "1x00000000000000000000AA",
-        secret: "1x0000000000000000000000000000000AA",
-      };
-      const turnstileSite = (yield* optional("TURNSTILE_SITE_KEY")) ?? (prod ? "" : turnstileTest.site);
-      const turnstileSecret =
-        (yield* optional("TURNSTILE_SECRET_KEY")) ?? (prod ? undefined : turnstileTest.secret);
+      // Clerk signs people in (apps/worker/src/auth/identity.ts). Prod runs on Clerk's production instance and
+      // every other stage on the development one: a development key on prod would sign people in to accounts that
+      // aren't prod's, and a production key on a preview would let a preview act for real people. A prod deploy
+      // without its keys would leave nobody able to sign in, so it stops here instead.
+      const clerkKey = yield* optional("CLERK_PUBLISHABLE_KEY");
+      if (prod ? !clerkKey?.startsWith("pk_live_") : clerkKey?.startsWith("pk_live_")) {
+        return yield* Effect.die(
+          new Error(
+            prod
+              ? "Prod needs a production Clerk instance: set CLERK_PUBLISHABLE_KEY (pk_live_) and CLERK_SECRET_KEY in Doppler prd."
+              : `Stage ${stage} can't use a production Clerk key.`,
+          ),
+        );
+      }
       // Cloudflare Email Service sends from an address on a domain onboarded to it; until one exists, email
       // codes and recovery notices fail with a clear error.
       const emailFrom = yield* optional("EMAIL_FROM");
@@ -192,7 +197,7 @@ export default Alchemy.Stack(
         // The build's output hash is set whenever it memoizes, which it does by default.
         assets: { directory: web.outdir, hash: web.hash.output.as<string>() },
         // Strictly public fetch: a fetch to one of our own hostnames goes through Cloudflare's front door, not
-        // straight to an origin. The MCP client metadata fetch relies on it (apps/worker/src/auth/cimd-fetch.ts).
+        // straight to an origin. Kept from when the Worker fetched MCP clients' metadata itself; Clerk does that now.
         compatibility: { flags: ["nodejs_compat", "global_fetch_strictly_public"] },
         // The weekly questions email (apps/worker/src/digest.ts, DIGEST_CRON) and the GitHub connector's daily
         // sweep (apps/worker/src/connectors/github.ts, SWEEP_CRON).
@@ -215,19 +220,18 @@ export default Alchemy.Stack(
           ...(previousKey && { VAULT_KEY_PREVIOUS: previousKey }),
           JOBS: jobs,
           HYPERDRIVE: hyperdrive,
-          BETTER_AUTH_SECRET: authSecret,
+          // The same generated value Better Auth's sessions used: the connectors' sealed grants were made with it.
+          SIGNING_SECRET: authSecret,
           STAGE: stage,
           ...(usercontentOrigin && { USERCONTENT_ORIGIN: usercontentOrigin }),
           // Links in the weekly questions email (apps/worker/src/digest.ts); a stage without a domain sends none.
           ...(domain && { SITE_ORIGIN: `https://${domain}` }),
           // Dev sign-in as the fixture student (apps/worker/src/dev.ts); prod never gets it.
           ...(prod ? {} : yield* secretIf("DEV_SIGN_IN_TOKEN")),
-          TURNSTILE_SITE_KEY: turnstileSite,
-          ...(turnstileSecret && { TURNSTILE_SECRET_KEY: Redacted.make(turnstileSecret) }),
-          ...(yield* secretIf("GOOGLE_CLIENT_ID")),
-          ...(yield* secretIf("GOOGLE_CLIENT_SECRET")),
-          ...(yield* secretIf("GITHUB_CLIENT_ID")),
-          ...(yield* secretIf("GITHUB_CLIENT_SECRET")),
+          ...(yield* secretIf("CLERK_PUBLISHABLE_KEY")),
+          ...(yield* secretIf("CLERK_SECRET_KEY")),
+          // Optional: Clerk's public key, so no isolate fetches its key set (auth/identity.ts).
+          ...(yield* secretIf("CLERK_JWT_KEY")),
           // The GitHub connector's App (apps/worker/src/connectors/github.ts); off until all five are set.
           ...(yield* secretIf("GITHUB_APP_SLUG")),
           ...(yield* secretIf("GITHUB_APP_CLIENT_ID")),

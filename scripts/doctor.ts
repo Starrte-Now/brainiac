@@ -73,9 +73,6 @@ export const checks: Check[] = [
   },
 ];
 
-// Cloudflare's always-pass Turnstile key, which only non-prod stages may use (alchemy.run.ts).
-export const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
-
 const get = (url: string, init?: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
 
 /** What a signed-out visitor can see of a stage, each with the fix when it's wrong. */
@@ -85,9 +82,10 @@ export const stageChecks = (
   readLogs: () => Promise<unknown>,
   bindingNames: () => Promise<string[]>,
 ): Check[] => {
-  const signIn = get(`${origin}/sign-in`).then(async (res) => ({
+  // What a signed-out visitor's pages get for signing in (apps/worker/src/auth/pages.ts `authScript`).
+  const authScript = get(`${origin}/auth.js`).then(async (res) => ({
     status: res.status,
-    html: await res.text(),
+    js: await res.text(),
   }));
   return [
     {
@@ -141,41 +139,51 @@ export const stageChecks = (
       },
     },
     {
-      name: prod ? "Sign-in page uses a real Turnstile key" : "Sign-in page has a Turnstile key",
+      // A development Clerk instance on prod would let anyone with its dashboard in, and its accounts aren't prod's.
+      name: prod ? "Sign-in runs on a production Clerk instance" : "Sign-in runs on Clerk",
+      // A standalone server has no Clerk keys, and nobody signs in there but by the dev link.
+      optional: !prod,
       run: async () => {
-        const { status, html } = await signIn;
-        const key = /sitekey: "([^"]*)"/.exec(html)?.[1];
-        if (status !== 200) return `/sign-in answered ${status}.`;
+        const { status, js } = await authScript;
+        if (status !== 200) return `/auth.js answered ${status}.`;
+        const key = /"(pk_(?:live|test)_[^"]+)"/.exec(js)?.[1];
+        if (!key)
+          return "CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY aren't set for this stage (infra/README.md).";
         return (
-          (key && (!prod || key !== TURNSTILE_TEST_SITE_KEY)) ||
-          "TURNSTILE_SITE_KEY is missing or the test key, so sign-up refuses (infra/README.md)."
+          key.startsWith("pk_live_") === prod ||
+          `This stage has a ${prod ? "development" : "production"} Clerk key; ${prod ? "prod needs prd's" : "only prod may use prd's"} (infra/README.md).`
         );
       },
     },
     {
-      name: "Email codes on",
-      optional: !prod,
-      run: async () =>
-        !/<form id="email" hidden/.test((await signIn).html) ||
-        "EMAIL_FROM isn't set for this stage, so no email codes or recovery notices (infra/README.md).",
-    },
-    {
-      name: "Sign-up refuses without Turnstile",
+      name: "/mcp sends a client without a token to sign in",
       run: async () => {
-        const res = await get(`${origin}/api/auth/email-otp/send-verification-otp`, {
-          method: "POST",
-          headers: { "content-type": "application/json", origin },
-          body: JSON.stringify({ email: "doctor@example.com", type: "sign-in" }),
-        });
-        return res.status === 400 || `Expected 400 without a captcha token, got ${res.status}.`;
+        const res = await get(`${origin}/mcp`, { method: "POST" });
+        const challenge = res.headers.get("www-authenticate") ?? "";
+        return (
+          (res.status === 401 && challenge.includes(`${origin}/.well-known/oauth-protected-resource/mcp`)) ||
+          `Expected 401 naming the resource metadata, got ${res.status} "${challenge}".`
+        );
       },
     },
     {
       name: "OAuth metadata for MCP clients",
+      optional: !prod,
       run: async () => {
-        const res = await get(`${origin}/.well-known/oauth-authorization-server`);
-        const issuer = res.ok ? ((await res.json()) as { issuer?: string }).issuer : undefined;
-        return issuer === `${origin}/api/auth` || `Issuer is ${issuer ?? `missing (${res.status})`}.`;
+        const res = await get(`${origin}/.well-known/oauth-protected-resource/mcp`);
+        if (!res.ok) return `No protected-resource metadata (${res.status}): is Clerk set up for this stage?`;
+        const [issuer] =
+          ((await res.json()) as { authorization_servers?: string[] }).authorization_servers ?? [];
+        if (!issuer) return "The metadata names no authorization server.";
+        const server = await get(`${issuer}/.well-known/oauth-authorization-server`);
+        const metadata = server.ok
+          ? ((await server.json()) as { client_id_metadata_document_supported?: boolean })
+          : undefined;
+        return (
+          metadata?.client_id_metadata_document_supported === true ||
+          "Clerk doesn't publish support for client ID metadata documents, so MCP clients can't connect: turn on " +
+            "OAuth applications, Settings, Publish CIMD support in the Clerk dashboard (infra/README.md)."
+        );
       },
     },
     // Dev sign-in skips every check on who you are. Asking the route can't tell (a wrong token gets the same 404 as

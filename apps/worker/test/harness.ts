@@ -18,7 +18,6 @@ import {
 
 import { ownershipCode, type PlanItem } from "@brainiac/core";
 
-import type { Approver } from "../src/approvals.ts";
 import { Base, type JobMessage } from "../src/base.ts";
 import { cliLogin, cliLogout, openSync, type SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
@@ -305,31 +304,26 @@ const fakeSession =
     const user = /(?:^|; )user=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
     // The fixture student (fictional).
     if (user === undefined) return undefined;
-    return { email: "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
+    return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
   };
 
 /**
- * The site routes' session, faked the same way: `user=<name>` names the record, and `passkey=1` says the session
- * proved a passkey lately (Better Auth's part, tested in auth.test.ts). The person's one passkey, as Neon would
- * hold it, comes in `x-test-passkey` (JSON); it is the approver only for a signature by that credential.
+ * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
+ * a passkey in the last 10 minutes, and `proof=1` says it checked one just now, which is what an approval needs
+ * (auth/identity.ts decides both for a real session, tested in identity.test.ts).
  */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
-  async (opts) => {
+  async () => {
     const cookie = request.headers.get("cookie") ?? "";
     const user = /(?:^|; )user=([\w-]+)/.exec(cookie)?.[1];
     if (user === undefined) return undefined;
-    const proved = /(?:^|; )passkey=1(?:;|$)/.test(cookie);
-    const held = request.headers.get("x-test-passkey");
-    const passkey: (Omit<Approver, "approvesAt"> & { approvesAt: string }) | null = held && JSON.parse(held);
+    const proof = /(?:^|; )proof=1(?:;|$)/.test(cookie);
     return {
       userId: user,
       baseId: env.BASE.idFromName(user).toString(),
-      passkey: Boolean(opts?.passkey) && proved,
-      ...(passkey &&
-        opts?.approver === passkey.credentialId && {
-          approver: { ...passkey, approvesAt: new Date(passkey.approvesAt) },
-        }),
+      passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
+      ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
     };
   };
 

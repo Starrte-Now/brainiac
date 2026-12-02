@@ -31,7 +31,7 @@ function useSave(onSaved: () => void) {
     if (!asked) return undefined;
     const signed = await sign(asked.challenge);
     if ("error" in signed) return signed;
-    const saved = await saveSecret({ ...asked.input, response: signed.response });
+    const saved = await saveSecret({ ...asked.input, challenge: signed.challenge });
     if ("error" in saved) return saved;
     if ("challenge" in saved) return { error: "This secret changed since you signed. Sign again." };
     setAsked(undefined);

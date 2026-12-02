@@ -26,14 +26,16 @@ export interface Env {
   JOBS: Queue<JobMessage>;
   /** Postgres (this stage's Neon branch) for accounts and the base registry. */
   HYPERDRIVE: Hyperdrive;
-  /** Signs sessions and encrypts the JWT keys; generated per stage by alchemy.run.ts. */
-  BETTER_AUTH_SECRET: string;
-  TURNSTILE_SITE_KEY: string;
-  TURNSTILE_SECRET_KEY?: string;
-  GOOGLE_CLIENT_ID?: string;
-  GOOGLE_CLIENT_SECRET?: string;
-  GITHUB_CLIENT_ID?: string;
-  GITHUB_CLIENT_SECRET?: string;
+  /**
+   * Clerk, which signs people in and is the OAuth server MCP clients sign in through (auth/identity.ts). A stage
+   * without both keys (`vp run dev:standalone`) has only dev sign-in.
+   */
+  CLERK_PUBLISHABLE_KEY?: string;
+  CLERK_SECRET_KEY?: string;
+  /** Clerk's public key (PEM), so session tokens are checked without fetching its key set. Optional. */
+  CLERK_JWT_KEY?: string;
+  /** Signs the state of the connectors' OAuth round trips and seals their grants; generated per stage by alchemy.run.ts. */
+  SIGNING_SECRET: string;
   /** The GitHub App the connector runs as (connectors/github.ts); the connector is off until all five exist. */
   GITHUB_APP_SLUG?: string;
   GITHUB_APP_CLIENT_ID?: string;

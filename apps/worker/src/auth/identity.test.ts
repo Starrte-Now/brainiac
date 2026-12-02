@@ -1,0 +1,148 @@
+// Who a request speaks for, and what its passkey check allows. Clerk's SDK checks the tokens; these build them as
+// Clerk does (the claims of a real development session token), signed with a key made here and handed over as
+// CLERK_JWT_KEY, so nothing reaches Clerk.
+import { generateKeyPairSync } from "node:crypto";
+
+import { SignJWT } from "jose";
+import { describe, expect, it } from "vite-plus/test";
+
+import { serveDev } from "../dev.ts";
+import { frontendApi, identityOf, proofOf, vouched, type Who } from "./identity.ts";
+
+const ORIGIN = "https://brainiac.test";
+const FRONTEND_API = "https://example-1.clerk.accounts.dev";
+const DEV_TOKEN = "a-dev-sign-in-token-for-tests";
+
+const clerkKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const strangerKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+
+const env = {
+  STAGE: "pr-1",
+  CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${new URL(FRONTEND_API).host}$`)}`,
+  CLERK_SECRET_KEY: "sk_test_never-sent-anywhere",
+  CLERK_JWT_KEY: clerkKey.publicKey.export({ type: "spki", format: "pem" }).toString(),
+};
+
+interface Token {
+  /** Minutes since a first and a second factor were checked, -1 for never: Clerk's `fva`. */
+  readonly fva?: readonly [number, number];
+  /** The origin whose page the token was made for: Clerk's `azp`. */
+  readonly azp?: string;
+  readonly key?: typeof clerkKey;
+  /** Seconds ago it was made. A session token lives 60. */
+  readonly age?: number;
+}
+
+/** A session token as Clerk mints it, for `user_nadia`. */
+function sessionToken({ fva = [0, -1], azp = ORIGIN, key = clerkKey, age = 1 }: Token = {}) {
+  const iat = Math.floor(Date.now() / 1000) - age;
+  return (
+    new SignJWT({ fva, sid: "sess_1", sts: "active", v: 2, azp })
+      // `cat` is how Clerk's SDK tells a session token from its other tokens; this is the real one's.
+      .setProtectedHeader({ alg: "RS256", kid: "ins_test", typ: "JWT", cat: "cl_B7d4PD111AAA" })
+      .setSubject("user_nadia")
+      .setIssuer(FRONTEND_API)
+      .setIssuedAt(iat)
+      .setNotBefore(iat - 10)
+      .setExpirationTime(iat + 60)
+      .sign(key.privateKey)
+  );
+}
+
+/** The request a page of ours makes with `token` as its session. */
+const withToken = (token: string) =>
+  new Request(`${ORIGIN}/api/session`, { headers: { authorization: `Bearer ${token}`, origin: ORIGIN } });
+
+const who = async (token: Token = {}, settings: Parameters<typeof identityOf>[0] = env) =>
+  (await identityOf(settings)).who(withToken(await sessionToken(token)));
+
+/** Who it is, when the test needs there to be someone. */
+async function signedIn(token: Token): Promise<Who> {
+  const found = await who(token);
+  if (!found) throw new Error("the token signed nobody in");
+  return found;
+}
+
+describe("a Clerk session", () => {
+  it("signs in the person it names, for this origin's pages only", async () => {
+    expect(await who()).toEqual({ userId: "user_nadia", sessionId: "sess_1" });
+    // Another site on the same Clerk instance, a key that isn't Clerk's, and a token past its minute.
+    expect(await who({ azp: "https://evil.example" })).toBeUndefined();
+    expect(await who({ key: strangerKey })).toBeUndefined();
+    expect(await who({ age: 600 })).toBeUndefined();
+    expect(await (await identityOf(env)).who(new Request(`${ORIGIN}/api/session`))).toBeUndefined();
+  });
+
+  it("approves only just after a passkey check, and opens vault originals for ten minutes", async () => {
+    // Signed in by an email code a moment ago: a first factor is never enough.
+    const byEmail = await signedIn({ fva: [0, -1] });
+    expect(proofOf(byEmail)).toBeUndefined();
+    expect(vouched(byEmail)).toBe(false);
+
+    const justNow = await signedIn({ fva: [30, 0] });
+    expect(vouched(justNow)).toBe(true);
+    expect(proofOf(justNow)).toMatchObject({ credentialId: "sess_1", counter: 0 });
+    expect(JSON.parse(proofOf(justNow)?.assertion ?? "{}")).toMatchObject({
+      user: "user_nadia",
+      session: "sess_1",
+    });
+
+    const minutesAgo = await signedIn({ fva: [30, 4] });
+    expect(proofOf(minutesAgo)).toBeUndefined();
+    expect(vouched(minutesAgo)).toBe(true);
+
+    const longAgo = await signedIn({ fva: [30, 12] });
+    expect(proofOf(longAgo)).toBeUndefined();
+    expect(vouched(longAgo)).toBe(false);
+  });
+
+  it("is nobody on a stage without Clerk's keys", async () => {
+    expect(await who({}, { STAGE: "standalone" })).toBeUndefined();
+  });
+
+  it("reads Clerk's Frontend API from the publishable key", () => {
+    expect(frontendApi(env.CLERK_PUBLISHABLE_KEY)).toBe(FRONTEND_API);
+  });
+});
+
+/** The cookie the dev sign-in link sets for the fixture student. */
+const devCookie = async () => {
+  const res = await serveDev(
+    new Request(`${ORIGIN}/dev/sign-in`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${DEV_TOKEN}` },
+    }),
+    DEV_TOKEN,
+    async () => undefined,
+  );
+  return res.headers.get("set-cookie")?.split(";")[0] ?? "";
+};
+const asked = async (settings: Parameters<typeof identityOf>[0]) =>
+  (await identityOf(settings)).who(
+    new Request(`${ORIGIN}/api/session`, { headers: { cookie: await devCookie() } }),
+  );
+
+describe("a dev session", () => {
+  it("signs the fixture student in where dev sign-in exists, and never on prod", async () => {
+    const dev = { ...env, DEV_SIGN_IN_TOKEN: DEV_TOKEN };
+    expect((await asked(dev))?.userId).toBe("dev:nadia.karim@example.edu");
+    // Standalone: no Clerk at all, and the dev session still works.
+    expect((await asked({ STAGE: "standalone", DEV_SIGN_IN_TOKEN: DEV_TOKEN }))?.userId).toBe(
+      "dev:nadia.karim@example.edu",
+    );
+    expect(await asked(env)).toBeUndefined();
+    // Even if the dev token were ever bound there.
+    expect(await asked({ ...dev, STAGE: "prod" })).toBeUndefined();
+  });
+
+  it("names the fixture account's address without asking Clerk, and never on prod", async () => {
+    const dev = { STAGE: "pr-1", DEV_SIGN_IN_TOKEN: DEV_TOKEN };
+    const identity = await identityOf(dev);
+    expect(await identity.emailOf("dev:nadia.karim@example.edu")).toBe("nadia.karim@example.edu");
+    expect(await identity.emailsOf(["dev:nadia.karim+a@example.edu"])).toEqual(
+      new Map([["dev:nadia.karim+a@example.edu", "nadia.karim+a@example.edu"]]),
+    );
+    const prod = await identityOf({ ...dev, STAGE: "prod" });
+    expect(await prod.emailOf("dev:nadia.karim@example.edu")).toBeUndefined();
+  });
+});

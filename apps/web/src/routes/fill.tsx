@@ -53,7 +53,7 @@ function FillPasskey() {
   const approve = async () => {
     const answer = await sign(challenge);
     if ("error" in answer) return answer;
-    postMessage({ type: "brainiac:fill-signed", fill: id, response: answer.response }, location.origin);
+    postMessage({ type: "brainiac:fill-signed", fill: id, challenge: answer.challenge }, location.origin);
     setSigned(true);
     return undefined;
   };

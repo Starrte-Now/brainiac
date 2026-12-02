@@ -1,10 +1,9 @@
 // The vault through the real Base DO in workerd, with a real R2 bucket and Secrets Store: what lands in R2 is
-// sealed, agents get summaries, and loosening a confirmed kind takes the person's passkey.
+// sealed, agents get summaries, and loosening a confirmed kind takes the person's passkey check for that change.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  grantHash,
   unseal,
   type Classified,
   type Forbidden,
@@ -16,11 +15,8 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import type { Approver } from "../src/approvals.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
-const ORIGIN = "https://brainiac.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const human = { actor: "human" };
 
@@ -66,17 +62,8 @@ async function record(name: string) {
   return base;
 }
 
-function passkey() {
-  const authenticator = createAuthenticator(ORIGIN);
-  const approver: Approver = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0),
-    origin: ORIGIN,
-  };
-  return { authenticator, approver };
-}
+/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
 
 const fileOf = (result: Uploaded | Classified) => {
   if (!("file" in result) || !result.file) throw new Error(JSON.stringify(result));
@@ -104,8 +91,7 @@ describe("vault", () => {
     const base = await record("summary");
     const agent = await base.addConnection({ kind: "cli" });
     const plan: GrantPlan = { ...agent, connectionId: agent.id, level: "write", sensitive: true };
-    const { authenticator, approver } = passkey();
-    await base.grant(plan, authenticator.authenticate({ challenge: grantHash(plan) }), approver);
+    await base.grant(plan, proof);
     const caller = { actor: "agent", connectionId: agent.id };
     const uploaded = await base.upload(PASSPORT, { mime: "text/plain", kind: "certificate" }, caller);
     const file = fileOf(uploaded);
@@ -177,21 +163,18 @@ describe("vault", () => {
     expect((await bucket.list({ prefix: `blobs/${id}/` })).objects).toEqual([]);
   });
 
-  it("loosens a kind the person confirmed only with their passkey's signature over the change", async () => {
+  it("loosens a kind the person confirmed only with their passkey check for that change", async () => {
     const base = await record("relabel");
     const { sha256 } = fileOf(await base.upload(TRANSCRIPT, { mime: "text/plain", kind: "passport" }, human));
     const asked = await base.classifyFile(sha256, "transcript", human);
     if (!("challenge" in asked)) throw new Error(JSON.stringify(asked));
-    const { authenticator, approver } = passkey();
-    // A signature over something else is refused, and the file stays in the vault.
-    const wrong = authenticator.authenticate({ challenge: "c29tZXRoaW5nIGVsc2U" });
-    expect(
-      await base.classifyFile(sha256, "transcript", human, { response: wrong, approver }),
-    ).toHaveProperty("error");
+    // A check for another change is refused, and the file stays in the vault.
+    const wrong = { challenge: "c29tZXRoaW5nIGVsc2U", signature: proof };
+    expect(await base.classifyFile(sha256, "transcript", human, wrong)).toEqual({
+      error: "This file changed since you signed. Sign again.",
+    });
     expect(await base.file(sha256, human)).toMatchObject({ class: "vault" });
-    const response = authenticator.authenticate({ challenge: asked.challenge });
-    expect(fileOf(await base.classifyFile(sha256, "transcript", human, { response, approver })).class).toBe(
-      "sensitive",
-    );
+    const signed = { challenge: asked.challenge, signature: proof };
+    expect(fileOf(await base.classifyFile(sha256, "transcript", human, signed)).class).toBe("sensitive");
   });
 });

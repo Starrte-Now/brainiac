@@ -43,15 +43,23 @@ type Records = (baseId: string) => { questionDigest(): Promise<Digest | undefine
  * Sends this week's emails: one per live record whose owner has a verified address and something waiting. One
  * record failing never stops the rest; the failures are logged and counted.
  */
-export async function sendDigests(db: Db, records: Records, mail: Mailer, origin: string) {
-  const { rows } = await db.query<{ id: string; email: string }>(
-    `select "bases"."id", "user"."email" from "bases" join "user" on "user"."id" = "bases"."ownerId"
-     where "bases"."deletedAt" is null and "user"."emailVerified"`,
+export async function sendDigests(
+  db: Db,
+  emailsOf: (userIds: readonly string[]) => Promise<Map<string, string>>,
+  records: Records,
+  mail: Mailer,
+  origin: string,
+) {
+  const { rows } = await db.query<{ id: string; ownerId: string }>(
+    `select "id", "ownerId" from "bases" where "deletedAt" is null`,
     [],
   );
+  const emails = await emailsOf(rows.map((row) => row.ownerId));
   let sent = 0;
   let failed = 0;
-  for (const { id, email } of rows) {
+  for (const { id, ownerId } of rows) {
+    const email = emails.get(ownerId);
+    if (!email) continue;
     try {
       const digest = await records(id).questionDigest();
       if (!digest) continue;

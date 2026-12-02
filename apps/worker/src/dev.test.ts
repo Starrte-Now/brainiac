@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { memoryAdapter } from "better-auth/adapters/memory";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createAuth, type AuthConfig } from "./auth/config.ts";
-import { FIXTURE_STUDENT, mcpTokenAccount, serveDev, type SeedRecord } from "./dev.ts";
+import { devUserId, proofOf, vouched } from "./auth/identity.ts";
+import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev, type SeedRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
 const ORIGIN = "https://brainiac.test";
@@ -35,24 +34,6 @@ function stubRecord(answer: SeedAnswer) {
 }
 
 function setup(answer: SeedAnswer = { status: "applied" }) {
-  const config: AuthConfig = {
-    database: memoryAdapter({
-      user: [],
-      session: [],
-      account: [],
-      verification: [],
-      passkey: [],
-      jwks: [],
-      oauthClient: [],
-      oauthRefreshToken: [],
-      oauthAccessToken: [],
-      oauthConsent: [],
-    }),
-    baseURL: ORIGIN,
-    secret: "a-test-secret-that-is-long-enough-to-pass",
-    sendEmail: async () => {},
-  };
-  const auth = createAuth(config);
   /** Each person's record by user id, made on first use like the base registry's. */
   const bases = new Map<string, ReturnType<typeof stubRecord>>();
   const recordOf = async (userId: string) => {
@@ -67,35 +48,42 @@ function setup(answer: SeedAnswer = { status: "applied" }) {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
       }),
-      config,
       TOKEN,
       recordOf,
     );
-  /** Who the cookie from a sign-in belongs to, as the real auth handler sees it. */
-  const whoIs = async (res: Response) => {
-    const cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
-    const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
-    return session?.user.email;
-  };
-  return { config, auth, signIn, whoIs, bases, recordOf };
+  return { signIn, bases, recordOf };
 }
+
+/** The cookie a response set, as a browser sends it back. */
+const cookieOf = (res: Response) => res.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+/** A request from this origin's own page, carrying `cookie`. */
+const fromPage = (path: string, cookie: string, origin = ORIGIN) =>
+  new Request(`${ORIGIN}${path}`, { method: "POST", headers: { cookie, origin } });
+
+/** Who a response's cookie signs in, under the stage's dev token or another. */
+const whoIs = (res: Response, devToken = TOKEN) => devSession(fromPage("/", cookieOf(res)), devToken);
 
 describe("dev sign-in", () => {
   it("signs the holder of the token in as the fixture student", async () => {
-    const { signIn, whoIs } = setup();
+    const { signIn } = setup();
     const res = await signIn("");
     expect(res.status).toBe(200);
     expect(res.headers.get("set-cookie")).toMatch(/HttpOnly.*Secure.*Max-Age=\d+/);
-    expect(await whoIs(res.clone())).toBe(FIXTURE_STUDENT.email);
+    const who = await whoIs(res.clone());
+    expect(who?.userId).toBe(devUserId(FIXTURE_STUDENT.email));
     expect(await landsOn(res)).toBe(`${ORIGIN}/account`);
-    // Signing in again finds the same account rather than making another.
-    expect(await whoIs(await signIn(""))).toBe(FIXTURE_STUDENT.email);
+    // A new session of the same account, which can't approve: it has checked no passkey.
+    const again = await whoIs(await signIn(""));
+    expect(again?.userId).toBe(who?.userId);
+    expect(again?.sessionId).not.toBe(who?.sessionId);
+    expect(again && proofOf(again)).toBeUndefined();
   });
 
   it("serves the link's page without the token, and nothing without the right one", async () => {
-    const { config, signIn, recordOf } = setup();
+    const { signIn, recordOf } = setup();
     // The token stays in the link's fragment, so the page itself needs none and sets nothing.
-    const page = await serveDev(new Request(`${ORIGIN}/dev/sign-in?as=x`), config, TOKEN, recordOf);
+    const page = await serveDev(new Request(`${ORIGIN}/dev/sign-in?as=x`), TOKEN, recordOf);
     expect(page.status).toBe(200);
     expect(page.headers.get("set-cookie")).toBeNull();
     for (const token of ["", "wrong", `${TOKEN}x`]) {
@@ -106,8 +94,8 @@ describe("dev sign-in", () => {
   });
 
   it("makes a separate fixture account per tag, and refuses tags that aren't plain", async () => {
-    const { signIn, whoIs } = setup();
-    expect(await whoIs(await signIn("as=e2e-1"))).toBe("nadia.karim+e2e-1@example.edu");
+    const { signIn } = setup();
+    expect((await whoIs(await signIn("as=e2e-1")))?.userId).toBe(devUserId("nadia.karim+e2e-1@example.edu"));
     expect((await signIn(`as=${encodeURIComponent("x@evil.example")}`)).status).toBe(404);
   });
 
@@ -125,21 +113,59 @@ describe("dev sign-in", () => {
       expect(new URL(String(location)).origin).toBe(ORIGIN);
     }
   });
+
+  it("takes no session another dev token signed, a rotated one's included", async () => {
+    const { signIn } = setup();
+    const res = await signIn("");
+    expect(await whoIs(res.clone(), "the-dev-token-after-a-rotation")).toBeUndefined();
+    expect(await devSession(fromPage("/", "brainiac_dev=not-a-token"), TOKEN)).toBeUndefined();
+  });
+});
+
+describe("dev passkey", () => {
+  it("lets a dev session approve, only when its own page asks", async () => {
+    const { signIn, recordOf } = setup();
+    const cookie = cookieOf(await signIn(""));
+    const checked = await serveDev(fromPage("/dev/passkey", cookie), TOKEN, recordOf);
+    expect(checked.status).toBe(204);
+    const who = await whoIs(checked);
+    expect(who?.userId).toBe(devUserId(FIXTURE_STUDENT.email));
+    expect(who && vouched(who)).toBe(true);
+    expect(who && proofOf(who)).toMatchObject({ credentialId: who?.sessionId, counter: 0 });
+    // The check goes stale: it approves for two minutes and opens vault originals for ten.
+    const later = Date.now() + 3 * 60_000;
+    expect(who && proofOf(who, later)).toBeUndefined();
+    expect(who && vouched(who, later)).toBe(true);
+    expect(who && vouched(who, later + 10 * 60_000)).toBe(false);
+
+    // A browser sends the cookie with another site's request too, and no session means no check.
+    expect(
+      (await serveDev(fromPage("/dev/passkey", cookie, "https://evil.example"), TOKEN, recordOf)).status,
+    ).toBe(404);
+    expect((await serveDev(fromPage("/dev/passkey", ""), TOKEN, recordOf)).status).toBe(404);
+  });
+
+  it("signs out", async () => {
+    const { signIn, recordOf } = setup();
+    const cookie = cookieOf(await signIn(""));
+    const out = await serveDev(fromPage("/dev/sign-out", cookie), TOKEN, recordOf);
+    expect(out.status).toBe(204);
+    expect(out.headers.get("set-cookie")).toMatch(/^brainiac_dev=;.*Max-Age=0/);
+  });
 });
 
 const noRecord = async () => undefined;
 
-const mint = (config: AuthConfig, authorization: string, query = "") =>
+const mint = (authorization: string, query = "") =>
   serveDev(
     new Request(`${ORIGIN}/dev/token${query}`, { method: "POST", headers: { authorization } }),
-    config,
     TOKEN,
     noRecord,
   );
 
 /** The token /dev/token answers for the account `query` names. */
-const minted = async (config: AuthConfig, query = "") => {
-  const body: unknown = await (await mint(config, `Bearer ${TOKEN}`, query)).json();
+const minted = async (query = "") => {
+  const body: unknown = await (await mint(`Bearer ${TOKEN}`, query)).json();
   return body && typeof body === "object" && "access_token" in body ? String(body.access_token) : "";
 };
 
@@ -148,27 +174,23 @@ const unused = () => Promise.reject(new Error("initialize reaches no record"));
 
 describe("dev token", () => {
   it("mints a static token that opens its own account's /mcp, and nothing without the dev token", async () => {
-    const { config, auth } = setup();
-    expect((await mint(config, "Bearer wrong")).status).toBe(404);
+    expect((await mint("Bearer wrong")).status).toBe(404);
     const get = new Request(`${ORIGIN}/dev/token`, { headers: { authorization: `Bearer ${TOKEN}` } });
-    expect((await serveDev(get, config, TOKEN, noRecord)).status).toBe(404);
+    expect((await serveDev(get, TOKEN, noRecord)).status).toBe(404);
 
-    const token = await minted(config);
-    const tagged = await minted(config, "?as=e2e-1");
+    const token = await minted();
+    const tagged = await minted("?as=e2e-1");
     // Static: asking again answers the same token, and each account has its own.
-    expect(await minted(config)).toBe(token);
+    expect(await minted()).toBe(token);
     expect(tagged).not.toBe(token);
 
-    const context = await auth.$context;
-    const idOf = async (email: string) => (await context.internalAdapter.findUserByEmail(email))?.user.id;
     const opened: string[] = [];
     const records = {
       of: async (userId: string) => (opened.push(userId), { tool: unused, authenticate: unused }),
       byId: () => undefined,
     };
-    const initialize = (bearer: string, devToken = TOKEN, on = auth) =>
+    const initialize = (bearer: string, devToken = TOKEN) =>
       serveMcp(
-        on,
         new Request(`${ORIGIN}/mcp`, {
           method: "POST",
           headers: {
@@ -188,18 +210,25 @@ describe("dev token", () => {
           }),
         }),
         records,
-        devToken ? { devAccount: (given) => mcpTokenAccount(given, devToken) } : {},
+        devToken ? { devUser: (given) => mcpTokenUser(given, devToken) } : {},
       );
     expect((await initialize(token)).status).toBe(200);
     expect((await initialize(tagged)).status).toBe(200);
-    expect(opened).toEqual([await idOf(FIXTURE_STUDENT.email), await idOf("nadia.karim+e2e-1@example.edu")]);
+    expect(opened).toEqual([devUserId(FIXTURE_STUDENT.email), devUserId("nadia.karim+e2e-1@example.edu")]);
 
-    // One account's token under another's tag, a token made from another dev token (a rotated one), any token where
-    // there is no dev sign-in (prod), and a right token on a stage that never made its account: all refused.
-    expect((await initialize(`brd_e2e-1_${token.slice("brd_".length)}`)).status).toBe(401);
-    expect((await initialize(token, "another-dev-token")).status).toBe(401);
-    expect((await initialize(token, "")).status).toBe(401);
-    expect((await initialize(token, TOKEN, setup().auth)).status).toBe(401);
+    // One account's token under another's tag, a token made from another dev token (a rotated one), and any token
+    // where there is no dev sign-in (prod): all refused, with the challenge that sends a client to sign in.
+    const refused = [
+      await initialize(`brd_e2e-1_${token.slice("brd_".length)}`),
+      await initialize(token, "another-dev-token"),
+      await initialize(token, ""),
+    ];
+    for (const res of refused) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toContain(
+        `${ORIGIN}/.well-known/oauth-protected-resource/mcp`,
+      );
+    }
     expect(opened).toHaveLength(2);
   });
 });
@@ -223,9 +252,8 @@ const seedRequest = (body: unknown, authorization = `Bearer ${TOKEN}`, query = "
 
 describe("dev seed", () => {
   it("hands the notes to the account's own record as creates by the person", async () => {
-    const { config, bases, recordOf } = setup();
-    const seed = (...args: Parameters<typeof seedRequest>) =>
-      serveDev(seedRequest(...args), config, TOKEN, recordOf);
+    const { bases, recordOf } = setup();
+    const seed = (...args: Parameters<typeof seedRequest>) => serveDev(seedRequest(...args), TOKEN, recordOf);
     const notes = [note(ROLE), note(PERSON)];
 
     expect((await seed({ notes }, "Bearer wrong")).status).toBe(404);
@@ -242,16 +270,11 @@ describe("dev seed", () => {
 
   it("says how many notes a used record already held, and passes on a refusal", async () => {
     const used = setup({ status: "notEmpty", notes: 3 });
-    const kept = await serveDev(seedRequest({ notes: [note(ROLE)] }), used.config, TOKEN, used.recordOf);
+    const kept = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, used.recordOf);
     expect(await kept.json()).toEqual({ seeded: 0, existing: 3 });
 
     const refusing = setup({ status: "invalid" });
-    const refused = await serveDev(
-      seedRequest({ notes: [note(ROLE)] }),
-      refusing.config,
-      TOKEN,
-      refusing.recordOf,
-    );
+    const refused = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, refusing.recordOf);
     expect(refused.status).toBe(422);
     expect(await refused.json()).toMatchObject({ result: { status: "invalid" } });
   });

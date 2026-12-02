@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // `vp run e2e --stage <stage|local>`: runs the scenarios in scripts/scenarios against a stage in a real browser,
 // with no person signing in, like T3 Code's scenarios. Each scenario gets a fresh fixture account from the dev
-// sign-in link, its record seeded with the fixture student's notes unless it asks for an empty one, and Chrome's
-// virtual authenticator for its passkeys, so the ceremonies are the real ones.
+// sign-in link, its record seeded with the fixture student's notes unless it asks for an empty one. A dev session's
+// passkey check is the stage's stand-in (apps/worker/src/dev.ts), so no scenario reaches Clerk.
 //   --scenario <name>  run only this one (repeatable); the names are in scripts/scenarios/index.ts
 //   --headed           show the browser
 //   --evidence <dir>   save a screenshot after each step (default: only on failure, to the system temp dir)
@@ -43,7 +43,7 @@ async function runScenario(
   evidence: string | undefined,
 ): Promise<Outcome> {
   const scenario: Scenario = SCENARIOS[name];
-  // A new account each run: a first passkey on a new, verified account can approve at once, with no wait.
+  // A new account each run, so no run sees what another left.
   // Tags are at most 40 characters (dev.ts); the time stays whole so no two runs share an account.
   const tag = `${name.slice(0, 30)}-${Date.now().toString(36)}`;
   const { origin, url, token } = await signInLink(stage, { as: tag, next: scenario.next });
@@ -54,18 +54,6 @@ async function runScenario(
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
   if (evidence) mkdirSync(join(evidence, name), { recursive: true });
 
   let current = "seed the record";

@@ -1,13 +1,7 @@
-// The pages auth needs before the web app exists (#50): sign in or up, enroll passkeys, and let an MCP client
-// in. Plain HTML with a little inline script; the WebAuthn ceremonies use the browser's own JSON helpers.
+// The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
+// inline script. Signing in, passkeys and the prompt that checks one are Clerk's own components, which `/auth.js`
+// (below) loads and wraps as `brainiacAuth`, for these pages and the web app alike.
 import type { AuditCall, Connection, PlanView } from "@brainiac/base";
-
-import type { ConnectedApp } from "./connected-apps.ts";
-import { canApprove, type ApprovingPasskey } from "./approving.ts";
-
-/** What the account page asks for next: a first passkey is required, a second strongly suggested. */
-export const nextPasskeyStep = (passkeys: readonly unknown[]) =>
-  passkeys.length === 0 ? "enroll" : passkeys.length === 1 ? "second" : "none";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -54,28 +48,12 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:point
 </style></head><body><header><a href="/">${MARK}Brainiac</a></header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/arkieforge/brainiac">GitHub</a></footer>
+<script src="/auth.js"></script>
 <script>
-const api = async (path, init = {}) => {
-  const res = await fetch("/api/auth" + path, { ...init, headers: { "content-type": "application/json", ...init.headers } });
-  const body = await res.json().catch(() => null);
-  // The ref is the request's Cloudflare ray id, which finds its log lines: \`vp run logs --stage <stage> --ray <ref>\`.
-  const ref = res.headers.get("cf-ray")?.split("-")[0];
-  if (!res.ok) throw new Error(body?.message ?? "Something went wrong. Try again." + (ref ? " If it keeps happening, send us ref " + ref + "." : ""));
-  return body;
-};
 const run = (fn) => async (event) => {
-  event.preventDefault();
+  event?.preventDefault();
   document.getElementById("error").textContent = "";
   try { await fn(event); } catch (error) { document.getElementById("error").textContent = error.message; }
-};
-// An MCP client's sign-in arrives with the authorize request, signed by the server. Sent back with the sign-in,
-// it makes the server carry on to consent, so the page goes where the reply says instead of the account page.
-const oauthQuery = new URLSearchParams(location.search).has("sig") ? location.search.slice(1) : undefined;
-const next = (reply, fallback) => { location.href = reply?.redirect && reply.url ? reply.url : fallback; };
-const passkeySignIn = async () => {
-  const options = await api("/passkey/generate-authenticate-options");
-  const credential = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
-  return api("/passkey/verify-authentication", { method: "POST", body: JSON.stringify({ response: credential.toJSON(), oauth_query: oauthQuery }) });
 };
 ${script}
 </script></body></html>`,
@@ -89,152 +67,52 @@ ${script}
     },
   );
 
-export interface SignInPageOptions {
-  /** Where signing in lands, from `landing`: the account page, or the page that sent the person here. */
-  next: string;
-  turnstileSiteKey: string;
-  providers: readonly ("google" | "github")[];
-  /** Whether this stage can send email. Better Auth reports a code as sent even when sending failed. */
-  emailCodes: boolean;
-}
-
-export function signInPage({
-  next: landsOn,
-  turnstileSiteKey,
-  providers,
-  emailCodes,
-}: SignInPageOptions): Response {
-  const social = providers
-    .map(
-      (p) =>
-        `<button type="button" class="quiet wide" data-provider="${p}" aria-label="Continue with ${LOGINS[p].name}">${LOGINS[p].logo}${LOGINS[p].name}</button>`,
-    )
-    .join("");
-  // `data-start` marks what the code step hides, so the person sees only the code box until they back out.
+/**
+ * Sign in or up, in Clerk's component. `landsOn` is where it lands, from `landing`: the account page, or the page that
+ * sent the person here. A stage without Clerk's keys has only dev sign-in, and says so.
+ */
+export function signInPage(landsOn: string): Response {
   return page(
     "Sign in",
-    `<section data-start><button type="button" id="passkey" class="wide">${KEY}Sign in with a passkey</button></section>
-${emailCodes ? "" : '<p class="note" data-start>Email codes aren\'t set up on this server yet.</p>'}
-<div${emailCodes ? "" : " hidden"}><p class="or" data-start>or a code by email</p>
-<form id="email" data-start><label>Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>
-<button class="quiet wide">Email me a code</button><p class="note">New here? The code makes your account.</p></form>
-<form id="code" hidden><p>We sent a code to <b id="sent-to"></b>.</p><label>Code
-<input name="otp" required inputmode="numeric" autocomplete="one-time-code"></label><button class="wide">Continue</button>
-<p class="links"><button type="button" class="link" id="other-email">Use another email</button><button type="button" class="link" id="resend">Send again</button></p></form></div>
-<div id="turnstile"></div>
-${social ? `<p class="or" data-start>or</p><section class="pair" data-start>${social}</section>` : ""}`,
+    `<div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
-let widget;
-// Shown only when Cloudflare needs a click; it passes silently otherwise.
-window.onTurnstileLoad = () => { widget = turnstile.render("#turnstile", { sitekey: ${JSON.stringify(turnstileSiteKey)}, theme: "light", appearance: "interaction-only", size: "flexible" }); };
-const captcha = () => {
-  const token = turnstile.getResponse(widget);
-  turnstile.reset(widget);
-  if (!token) throw new Error("Wait a moment for the security check, then try again.");
-  return { "x-captcha-response": token };
-};
-const heading = document.querySelector("h1");
-const startHeading = heading.innerHTML;
-const codeStep = (on) => {
-  for (const el of document.querySelectorAll("[data-start]")) el.hidden = on;
-  document.getElementById("code").hidden = !on;
-  heading.innerHTML = on ? "Check your email" : startHeading;
-};
-let email;
-const sendCode = () => api("/email-otp/send-verification-otp", { method: "POST", headers: captcha(), body: JSON.stringify({ email, type: "sign-in" }) });
-document.getElementById("passkey").onclick = run(async () => next(await passkeySignIn(), landsOn));
-document.getElementById("email").onsubmit = run(async (event) => {
-  email = new FormData(event.target).get("email");
-  await sendCode();
-  document.getElementById("sent-to").textContent = email;
-  codeStep(true);
-  document.querySelector("#code input").focus();
-});
-document.getElementById("other-email").onclick = () => codeStep(false);
-document.getElementById("resend").onclick = run(async (event) => {
-  await sendCode();
-  event.target.textContent = "Sent again";
-});
-document.getElementById("code").onsubmit = run(async (event) => {
-  const otp = new FormData(event.target).get("otp");
-  next(await api("/sign-in/email-otp", { method: "POST", body: JSON.stringify({ email, otp, oauth_query: oauthQuery }) }), landsOn);
-});
-for (const button of document.querySelectorAll("[data-provider]")) {
-  button.onclick = run(async () => {
-    const { url } = await api("/sign-in/social", { method: "POST", headers: captcha(), body: JSON.stringify({ provider: button.dataset.provider, callbackURL: landsOn, oauth_query: oauthQuery }) });
-    location.href = url;
-  });
-}`,
-    `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>`,
+run(async () => {
+  await brainiacAuth.ready;
+  if (await brainiacAuth.signedIn()) location.replace(landsOn);
+  else if (!brainiacAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
+})();`,
+    "",
     "Sign in <span>to your record.</span>",
   );
 }
 
-// Phosphor's key (fill), as in the app.
-const KEY = `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216.57 39.43a80 80 0 0 0-132.66 81.35L28.69 176A15.86 15.86 0 0 0 24 187.31V216a16 16 0 0 0 16 16h32a8 8 0 0 0 8-8v-16h16a8 8 0 0 0 8-8v-16h16a8 8 0 0 0 5.66-2.34l9.56-9.57A79.73 79.73 0 0 0 160 176h.1a80 80 0 0 0 56.47-136.57ZM180 92a16 16 0 1 1 16-16 16 16 0 0 1-16 16Z"/></svg>`;
+/** An MCP client the person let in, as the record knows it: its connection, by the id the client identifies by. */
+const appOf = ({ connection }: Activity) =>
+  connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
-const LOGINS = {
-  google: {
-    name: "Google",
-    logo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.09A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.43.34-2.09V7.07H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.6 10.6 0 0 0 12 1 11 11 0 0 0 2.18 7.07l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/></svg>`,
-  },
-  github: {
-    name: "GitHub",
-    logo: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>`,
-  },
-};
+const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
 
-const PROMPTS = {
-  enroll:
-    "Add a passkey to finish signing up. It signs you in and approves important changes to your record, so nobody else can.",
-  second:
-    "Add a second passkey on another device or a security key. If you lose every passkey, getting approvals back takes a 72-hour wait.",
-  none: "",
-};
-
-/** `vouchedUntil`: when this session's passkey proof runs out (see `vouchedUntil` in recovery.ts). */
 export function accountPage(
-  email: string,
-  passkeys: readonly ApprovingPasskey[],
-  vouchedUntil: number,
-  apps: readonly ConnectedApp[],
+  email: string | undefined,
   connections: readonly Activity[] = [],
   github?: GithubSection,
   orcid?: OrcidSection,
   plan?: PlanSection,
-  now = new Date(),
 ): Response {
-  const step = nextPasskeyStep(passkeys);
-  const approving = passkeys.filter((p) => canApprove(p, now)).length;
-  const hasApproving = approving > 0;
-  // Sent as time left rather than a timestamp, so a wrong clock on the device doesn't matter.
-  const vouchLeftMs = Math.max(0, vouchedUntil - now.getTime());
-  const rows = passkeys
-    .map((p) => {
-      const status = canApprove(p, now)
-        ? "Can approve"
-        : p.approvesAt
-          ? `Can approve from ${p.approvesAt.toUTCString()}`
-          : "Can't approve";
-      return `<li><span>${escape(p.name ?? "Passkey")}<br><span class="note">${status}</span></span>
-<button type="button" class="quiet" data-remove="${escape(p.id)}" data-approves="${canApprove(p, now)}" data-last="${canApprove(p, now) && approving === 1}">Remove</button></li>`;
-    })
-    .join("");
-  const appRows = apps
-    .map((a) => {
-      const from = URL.canParse(a.clientId) ? new URL(a.clientId).host : a.clientId;
-      return `<li><span>${escape(a.name ?? from)}<br><span class="note">${escape(from)}, connected ${a.connectedAt.toUTCString()}</span></span>
-<button type="button" class="quiet" data-disconnect="${escape(a.clientId)}" data-name="${escape(a.name ?? from)}">Disconnect</button></li>`;
-    })
+  const appRows = connections
+    .map(appOf)
+    .filter((clientId) => clientId !== undefined)
+    .map(
+      (
+        clientId,
+      ) => `<li><span>${escape(hostOf(clientId))}<br><span class="note">${escape(clientId)}</span></span>
+<button type="button" class="quiet" data-disconnect="${escape(clientId)}" data-name="${escape(hostOf(clientId))}">Disconnect</button></li>`,
+    )
     .join("");
   const activityRows = connections
     .map(({ connection, calls }) => {
-      const app = apps.find((a) => a.clientId === connection.oauthClientId);
       const id = connection.oauthClientId;
-      const name =
-        connection.kind === "cli"
-          ? "Brainiac CLI"
-          : (app?.name ?? (id && URL.canParse(id) ? new URL(id).host : id));
+      const name = connection.kind === "cli" ? "Brainiac CLI" : id && hostOf(id);
       const grants = `${connection.level}${connection.sensitive ? ", sees sensitive notes" : ""}`;
       const items = calls.map(
         (call) =>
@@ -292,54 +170,24 @@ ${
       : "";
   return page(
     "Your account",
-    `<p>Signed in as ${escape(email)}.</p>
-<p id="signed-out" role="status" hidden>Passkey removed. Every other device and browser was signed out, including whoever added it. Sign in again on your own devices.</p>
-${step === "none" ? "" : `<section><p>${PROMPTS[step]}</p><button type="button" id="add">Add a passkey</button></section>`}
-${rows ? `<section><h2>Passkeys</h2><ul>${rows}</ul>${step === "none" ? '<button type="button" class="quiet" id="add">Add another passkey</button>' : ""}</section>` : ""}
-${appRows ? `<section><h2>Connected apps</h2><ul>${appRows}</ul><p class="note">A disconnected app can't renew its access, and loses it within an hour. Connecting it again asks you again.</p></section>` : ""}
+    `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
+<section><h2>Sign-in and passkeys</h2><button type="button" class="quiet" id="manage">Manage sign-in and passkeys</button>
+<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use.</p></section>
+${appRows ? `<section><h2>Connected apps</h2><ul>${appRows}</ul><p class="note">A disconnected app starts again from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}
 ${orcidSection}
 ${planSection}
 ${activityRows ? `<section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>` : ""}
 <button type="button" class="quiet" id="sign-out">Sign out</button>`,
-    `if (new URLSearchParams(location.search).has("signed-out")) {
-  document.getElementById("signed-out").hidden = false;
-  history.replaceState(null, "", location.pathname);
-}
-// Changing passkeys asks for one that can approve first (the proof lasts 10 minutes, and a security key can
-// take a while to find), so a new one needn't wait 72 hours. Someone who lost theirs can carry on when adding,
-// and the server applies the wait.
-const proofEnds = Date.now() + ${vouchLeftMs} - 120_000;
-const confirmPasskey = async (lostMessage) => {
-  if (!${hasApproving} || Date.now() < proofEnds) return;
-  try {
-    await passkeySignIn();
-  } catch (error) {
-    if (!lostMessage || !confirm(lostMessage)) throw error;
-  }
-};
-document.getElementById("add").onclick = run(async () => {
-  await confirmPasskey("Couldn't confirm with one of your passkeys. Lost them? Carry on, and the new passkey waits 72 hours before it can approve.");
-  const options = await api("/passkey/generate-register-options");
-  const credential = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) });
-  await api("/passkey/verify-registration", { method: "POST", body: JSON.stringify({ response: credential.toJSON() }) });
-  location.reload();
+    `document.getElementById("manage").onclick = run(async () => {
+  await brainiacAuth.ready;
+  if (!brainiacAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
 });
-for (const button of document.querySelectorAll("[data-remove]")) {
-  button.onclick = run(async () => {
-    if (button.dataset.last === "true" && !confirm("This is your last passkey that can approve. Without one you can't approve changes, and a new passkey waits 72 hours first. Remove it?")) return;
-    // A passkey that can't approve yet can go without proof; that's how you remove one you didn't add. With
-    // proof, removing one also signs out whoever added it.
-    await confirmPasskey(button.dataset.approves === "true" ? undefined : "Couldn't confirm with a passkey that can approve. Remove this one anyway? Whoever added it stays signed in.");
-    const reply = await api("/passkey/delete-passkey", { method: "POST", body: JSON.stringify({ id: button.dataset.remove }) });
-    if (reply?.signedOut) location.search = "?signed-out";
-    else location.reload();
-  });
-}
 for (const button of document.querySelectorAll("[data-disconnect]")) {
   button.onclick = run(async () => {
-    if (!confirm("Disconnect " + button.dataset.name + "? It can't renew its access on any device, and loses it within an hour.")) return;
-    await api("/connected-apps/disconnect", { method: "POST", body: JSON.stringify({ clientId: button.dataset.disconnect }) });
+    if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it.")) return;
+    const res = await fetch("/api/apps/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.disconnect }) });
+    if (!res.ok) throw new Error("Couldn't disconnect. Try again.");
     location.reload();
   });
 }
@@ -367,7 +215,8 @@ if (orcidUnlink) orcidUnlink.onclick = run(async () => {
   location.href = "/account";
 });
 document.getElementById("sign-out").onclick = run(async () => {
-  await api("/sign-out", { method: "POST", body: "{}" });
+  await brainiacAuth.ready;
+  await brainiacAuth.signOut();
   // The site's copy of the record (apps/web/src/record.ts) leaves with the session. Every open tab of the site
   // closes its socket and its connection to the copy first; one that doesn't answer in a few seconds (an old
   // build) keeps it until it closes, when the deletion still queued here goes through.
@@ -452,40 +301,8 @@ function describeNotes(call: AuditCall): string {
   );
 }
 
-export interface ConsentPageOptions {
-  email: string;
-  /** The client's own name for itself, from its metadata document. */
-  clientName: string | undefined;
-  /** The metadata URL the client identifies by. Its host is the part nobody else can claim. */
-  clientId: string;
-  redirectUri: string;
-}
-
-/** Shown once per client: whether an MCP client (claude.ai, Claude Code, ...) may use this account's record. */
-export function consentPage({ email, clientName, clientId, redirectUri }: ConsentPageOptions): Response {
-  const from = URL.canParse(clientId) ? new URL(clientId).host : clientId;
-  const returnsTo = URL.canParse(redirectUri) ? new URL(redirectUri).host : redirectUri;
-  return page(
-    "Connect an app",
-    `<p><strong>${escape(clientName ?? from)}</strong> wants to use your Brainiac record through Brainiac's tools.</p>
-<p class="note">It identifies as ${escape(from)} and returns to ${escape(returnsTo)}. You're signed in as ${escape(email)}.</p>
-<section><button type="button" id="allow">Allow</button> <button type="button" class="quiet" id="deny">Deny</button></section>`,
-    `const answer = (accept) => run(async () => next(await api("/oauth2/consent", { method: "POST", body: JSON.stringify({ accept, oauth_query: oauthQuery }) }), "/account"));
-document.getElementById("allow").onclick = answer(true);
-document.getElementById("deny").onclick = answer(false);`,
-  );
-}
-
-/** The consent page when its link wasn't one the server signed, or has expired. */
-export const consentExpired = () =>
-  page(
-    "Connect an app",
-    `<p>This link has expired. Go back to the app you were connecting and start again.</p>`,
-    "",
-  );
-
 export interface CliLoginOptions {
-  email: string;
+  email: string | undefined;
   /** The name the CLI gave its machine. The CLI says it, so the page shows it as a name, never as proof. */
   device: string;
   /** Where the CLI listens on this machine's loopback, and the value only it knows to expect back. */
@@ -498,7 +315,7 @@ export function cliLoginPage({ email, device, port, state }: CliLoginOptions): R
   return page(
     "Connect a laptop",
     `<p>The <strong>brainiac</strong> command on <strong>${escape(device)}</strong> wants to sync your Brainiac record.</p>
-<p class="note">Continue only if you just ran <code>brainiac login</code>. It won't see your sensitive notes unless you allow it. You're signed in as ${escape(email)}.</p>
+<p class="note">Continue only if you just ran <code>brainiac login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
 <form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
 <button>Connect</button></form>`,
     "",
@@ -529,3 +346,80 @@ export const cliLoginInvalid = () =>
     status: 400,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
+
+/**
+ * Clerk's script and the components it shows, which it ships apart. Pinned: `brainiacAuth.passkey` opens Clerk's
+ * passkey prompt by a call Clerk keeps internal, and the two are handed to each other by one too.
+ */
+const CLERK_JS = "6.48.1";
+const CLERK_UI = "1.46.0";
+
+/**
+ * `/auth.js`: `brainiacAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
+ * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
+ * it. `passkey()` has the person check a passkey, which an approval needs (contract §4), and says whether they did.
+ * `signIn(element, landsOn)` and `manage()` show Clerk's own components, and say false where there are none. A dev
+ * session (dev.ts) gets stand-ins that ask the stage instead of Clerk; a stage with neither gets ones that refuse.
+ */
+export function authScript(mode: {
+  readonly dev: boolean;
+  readonly clerk?: { key: string; frontendApi: string };
+}) {
+  const none = `{
+    ready: Promise.resolve(),
+    signedIn: async () => ${mode.dev},
+    fresh: async () => {},
+    passkey: async () => ${mode.dev ? '(await fetch("/dev/passkey", { method: "POST" })).ok' : "false"},
+    signOut: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} },
+    signIn: () => false,
+    manage: () => false,
+  }`;
+  const clerk =
+    mode.clerk &&
+    `(() => {
+    const load = (src, key) => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = ${JSON.stringify(`${mode.clerk.frontendApi}/npm/@clerk/`)} + src;
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      if (key) script.dataset.clerkPublishableKey = key;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Couldn't load sign-in. Check your connection and reload."));
+      document.head.append(script);
+    });
+    const ready = Promise.all([
+      load(${JSON.stringify(`ui@${CLERK_UI}/dist/ui.browser.js`)}),
+      load(${JSON.stringify(`clerk-js@${CLERK_JS}/dist/clerk.browser.js`)}, ${JSON.stringify(mode.clerk.key)}),
+    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }));
+    const fresh = async (force) => { await ready; await window.Clerk.session?.getToken({ skipCache: force === true }); };
+    return {
+      ready,
+      signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
+      fresh,
+      passkey: async () => {
+        await ready;
+        const checked = await new Promise((resolve) => window.Clerk.__internal_openReverification({
+          level: "second_factor",
+          afterVerification: () => resolve(true),
+          afterVerificationCancelled: () => resolve(false),
+        }));
+        // The next request must carry a token minted after the check, not the cached one from before it.
+        if (checked) await fresh(true);
+        return checked;
+      },
+      signOut: async () => { await ready; await window.Clerk.signOut(); },
+      signIn: (element, landsOn) => {
+        window.Clerk.mountSignIn(element, { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true });
+        return true;
+      },
+      manage: () => { window.Clerk.openUserProfile(); return true; },
+    };
+  })()`;
+  return new Response(`window.brainiacAuth = ${mode.dev || !clerk ? none : clerk};\n`, {
+    headers: {
+      "content-type": "text/javascript; charset=utf-8",
+      // It depends on the request's cookie (a dev session or not), so nothing may keep it.
+      "cache-control": "no-store",
+    },
+  });
+}

@@ -15,18 +15,15 @@ export interface Problem {
   body: string;
 }
 
-// The words in the Worker's routes, better-auth's included. Any other segment (an id, an email, a name, text a
+// The words in the Worker's routes. Any other segment (an id, an email, a name, text a
 // requester made up) shows as `:x`.
 // shortcut: a hand list, so a new route's words show as `:x` until added here; ray refs still find the request.
 const ROUTE_WORDS = new Set(
   (
-    "api auth approvals decline approve emails files fills profiles check proposals review open schema secrets " +
-    "session billing webhook cli login logout connectors github orcid installations repositories consent dev seed " +
-    "sign-in sign-out token health db vault mcp sync f n account questions fill .well-known openid-configuration " +
-    "oauth-authorization-server oauth-protected-resource oauth2 authorize userinfo register email-otp " +
-    "send-verification-otp verify-email passkey generate-register-options verify-registration " +
-    "generate-authenticate-options verify-authentication delete-passkey list-user-passkeys get-session " +
-    "forget-password doctor deep-link"
+    "api apps disconnect approvals decline approve emails files fills profiles check proposals review open schema " +
+    "secrets session billing webhook cli login logout connectors github orcid installations repositories dev seed " +
+    "sign-in sign-out passkey token auth.js health db vault mcp sync f n account questions fill .well-known " +
+    "oauth-protected-resource doctor deep-link"
   ).split(" "),
 );
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);

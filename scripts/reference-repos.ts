@@ -23,6 +23,6 @@ export const referenceRepos: ReferenceRepo[] = [
     versionOf: "alchemy",
     tag: (v) => `v${v}`,
   },
-  { id: "better-auth", url: "https://github.com/better-auth/better-auth.git", ref: "main" },
+  { id: "clerk", url: "https://github.com/clerk/javascript.git", ref: "main" },
   { id: "t3code", url: "https://github.com/pingdotgg/t3code.git", ref: "main" },
 ];

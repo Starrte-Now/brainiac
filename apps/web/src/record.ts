@@ -2,6 +2,7 @@
 // in this tab's IndexedDB slot so a returning visit shows the record before the socket is up. Every edit goes
 // through the client's mutate path; nothing here names a record, the session does. The store is keyed by the
 // signed-in account, so two people sharing a browser never share a copy.
+import { fresh } from "./auth.ts";
 import type { Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 import { openTabStore } from "@brainiac/sync/browser";
@@ -302,9 +303,14 @@ export async function loadProposals() {
   changed();
 }
 
-/** Same-origin JSON calls to the Worker's site routes (apps/worker/src/site.ts). */
-export const api = (path: string, init: RequestInit = {}) =>
-  fetch(path, { ...init, credentials: "same-origin" });
+/**
+ * Same-origin JSON calls to the Worker's site routes (apps/worker/src/site.ts), each with a session cookie that is
+ * still good (auth.ts): Clerk's lasts a minute.
+ */
+export const api = async (path: string, init: RequestInit = {}) => {
+  await fresh();
+  return fetch(path, { ...init, credentials: "same-origin" });
+};
 
 /** Lets go of this tab's copy: the socket, the client and its IndexedDB connection and slot. */
 async function stop() {

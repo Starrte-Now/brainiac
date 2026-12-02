@@ -44,9 +44,7 @@ export async function openSession(noteIds: readonly string[]): Promise<string | 
   const nonce: string = body.nonce;
   const signed = await sign(nonce);
   if ("error" in signed) return { error: "No passkey answered, so nothing was checked." };
-  const opened = await postJson("/api/review/open", { nonce, response: signed.response }).catch(
-    () => undefined,
-  );
+  const opened = await postJson("/api/review/open", { nonce }).catch(() => undefined);
   const answer = await opened?.json().catch(() => ({}));
   if (!opened?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
   session = { nonce, until: Date.now() + SESSION_MS, items: new Set(noteIds) };

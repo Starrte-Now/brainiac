@@ -8,7 +8,9 @@ import { ACTOR_HEADER } from "./base.ts";
 import type { Env } from "./env.ts";
 
 /** The signed-in person and their record's id (session, then registry); `undefined` when nobody is signed in. */
-export type SignedIn = () => Promise<{ readonly email: string; readonly baseId: string } | undefined>;
+export type SignedIn = () => Promise<
+  { readonly baseId: string; readonly email: () => Promise<string | undefined> } | undefined
+>;
 
 /** The actor a socket opened with the person's session speaks as. */
 const PERSON_ACTOR = "human";
@@ -98,7 +100,7 @@ export async function cliLogin(
     signIn.searchParams.set("next", url.pathname + url.search);
     return Response.redirect(signIn.toString(), 303);
   }
-  if (!post) return cliLoginPage({ email: person.email, device, port, state });
+  if (!post) return cliLoginPage({ email: await person.email(), device, port, state });
   const record = recordOf(env, person.baseId);
   if (!record) throw new Error(`The registry names a record that isn't one: ${person.baseId}`);
   return cliLoginDone({ port, state, token: await record.login() });

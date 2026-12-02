@@ -45,8 +45,8 @@ export interface SecretInput {
   /** What the person typed: a host or the portal's address, which the record turns into the host. */
   readonly domain?: string | null;
   readonly policy?: Policy;
-  /** The person's passkey answer over the challenge a `needsApproval` answer named. */
-  readonly response?: unknown;
+  /** The challenge a `needsApproval` answer named, sent back once the person checked a passkey for it. */
+  readonly challenge?: string;
 }
 
 export type Saved =
