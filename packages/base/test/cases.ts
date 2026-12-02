@@ -498,7 +498,10 @@ export const cases: Record<string, Case> = {
     same([keyword.mode, hitIds(keyword)], ["keyword", [role.id, tum.id]]);
     // A question embedded another way, or vectors from another model, can't be compared: keyword-only.
     equal(search(sql, AGENT, "telemetry", { vector: [0, 1, 0.1, 0] }).mode, "keyword");
+    // Written here as only the indexer writes vectors, which says so each time (`putChunks`): search holds them in
+    // memory until then.
     sql.all("UPDATE vectors SET model = 'another-model'");
+    sql.all("UPDATE meta SET value = 'vectors-changed-by-hand' WHERE key = 'chunks'");
     equal(search(sql, AGENT, "telemetry", { vector }).mode, "keyword");
   },
 

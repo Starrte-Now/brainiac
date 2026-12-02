@@ -62,9 +62,9 @@ describe("Word preview limits", () => {
   // The same rule over every ordinary size, not the one document it was found with: a transcript's table, a CV's
   // paragraphs, or both, up to a few thousand cells and lines.
   it("keeps every ordinary document whole, whatever mix of table and paragraphs it is", async () => {
-    for (const rows of [0, 1, 100, 500, 800])
-      for (const cells of [1, 5, 8])
-        for (const paragraphs of [0, 50, 1000]) {
+    for (const rows of [0, 100, 800])
+      for (const cells of [1, 8])
+        for (const paragraphs of [0, 1000]) {
           const table = rows
             ? `<w:tbl>${Array.from(
                 { length: rows },

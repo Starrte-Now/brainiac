@@ -42,6 +42,13 @@ export const fileOwner = (sha256: string) => `file:${sha256}`;
  * note that turned sensitive leave the normal index at once.
  */
 export function putChunks(sql: Sql, owner: string, rev: number, chunks: readonly ChunkInput[]): void {
+  // The only place chunks and vectors are written, so the only place the vectors held in memory go out of date.
+  // A new mark each time, never a count: a write that is rolled back takes its mark with it, and a count would
+  // come round again for a later write of something else.
+  sql.all(
+    "INSERT INTO meta (key, value) VALUES ('chunks', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    crypto.randomUUID(),
+  );
   sql.all("DELETE FROM vectors WHERE chunkId IN (SELECT id FROM chunks WHERE noteId = ?)", owner);
   for (const table of Object.values(FTS)) {
     sql.all(`DELETE FROM ${table} WHERE rowid IN (SELECT id FROM chunks WHERE noteId = ?)`, owner);
@@ -240,11 +247,12 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
 }
 
 /**
- * The visible chunks with an `EMBED_MODEL` vector, nearest the question first, by exact cosine over every one.
- * shortcut: every vector is read from SQLite for each question, so nothing has to stay in step with the index. A
- * 20k-chunk record is about 20 MB of the DO's 128 MB and 70 ms p95 of search in workerd, not counting the question's
- * embedding (a Workers AI call); the graph hop adds about 10 ms at 2k notes. Keep vectors in the DO's memory, or
- * read them in batches, if search nears its 150 ms budget (docs/operations/quality-bar.md) or a record its memory.
+ * The visible chunks with an `EMBED_MODEL` vector, nearest the question first, by exact cosine over every one: the
+ * best chunk of each note or page, as many as a ranking puts into the fusion.
+ *
+ * The vectors are held in memory between questions (`heldVectors`), which is most of what a question used to cost:
+ * reading 20k of them from SQLite with their joins took longer than comparing them. Who may see what is still
+ * asked of SQLite for every question, per note and file rather than per chunk, so nothing about privacy is held.
  */
 function nearestChunks(
   sql: Sql,
@@ -253,23 +261,236 @@ function nearestChunks(
   types: string | null,
   vector: readonly number[],
 ): Candidate[] {
-  return families
-    .flatMap((family) =>
-      sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
-        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
-        family,
-        types,
-        types,
-        EMBED_MODEL,
-      ),
-    )
-    .filter((row) => project(row, principal))
-    .flatMap(({ q, ...candidate }) => {
-      const similarity = cosine(vector, dequantize(q));
-      return similarity === undefined ? [] : [{ candidate, similarity }];
-    })
-    .toSorted((a, b) => b.similarity - a.similarity || a.candidate.chunkId - b.candidate.chunkId)
-    .map(({ candidate }) => candidate);
+  const held = heldVectors(sql);
+  return held
+    ? nearestHeld(sql, principal, families, types, vector, held)
+    : nearestStreamed(sql, principal, families, types, vector);
+}
+
+/** The best chunk of each note or page among `ranked`, best first, up to a ranking's pool. */
+function bestOfEach(
+  ranked: readonly { readonly candidate: Candidate; readonly similarity: number }[],
+): Candidate[] {
+  const seen = new Set<string>();
+  const best: Candidate[] = [];
+  for (const { candidate } of ranked.toSorted(
+    (a, b) => b.similarity - a.similarity || a.candidate.chunkId - b.candidate.chunkId,
+  )) {
+    const key = keyOf(candidate);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    best.push(candidate);
+    if (best.length === POOL) break;
+  }
+  return best;
+}
+
+/**
+ * Every vector read from SQLite for this one question: what a record too large to hold in memory falls back to, and
+ * what `nearestHeld` must agree with to the last bit (search-cases.ts).
+ */
+export function nearestStreamed(
+  sql: Sql,
+  principal: Principal,
+  families: readonly Family[],
+  types: string | null,
+  vector: readonly number[],
+): Candidate[] {
+  return bestOfEach(
+    families
+      .flatMap((family) =>
+        sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
+          `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
+          family,
+          types,
+          types,
+          EMBED_MODEL,
+        ),
+      )
+      .filter((row) => project(row, principal))
+      .flatMap(({ q, ...candidate }) => {
+        const similarity = cosine(vector, dequantize(q));
+        return similarity === undefined ? [] : [{ candidate, similarity }];
+      }),
+  );
+}
+
+/** One stored vector in memory: whose chunk it is, and where its numbers are. */
+interface Slot {
+  readonly chunkId: number;
+  readonly family: Family;
+  readonly fileSha: string | null;
+  readonly page: number | null;
+  readonly rev: number;
+  /** Where its components start in `Held.numbers`, and how many there are. */
+  readonly at: number;
+  readonly size: number;
+  /** Its length as a vector, worked out the first time it is compared (-1 until then). */
+  norm: number;
+}
+
+interface Held {
+  /** The `chunks` mark in `meta` when these were read: `putChunks` writes a new one. */
+  readonly version: string;
+  /** Every vector's components, one after another; absent for a record too large to hold. */
+  readonly numbers?: Int8Array;
+  readonly byOwner: ReadonlyMap<string, readonly Slot[]>;
+}
+
+/**
+ * The most vector bytes held per record: about 45k chunks of bge-m3, a third of a Durable Object's 128 MB. A
+ * larger record reads its vectors for each question, as every record once did.
+ */
+const HELD_BYTES = 48 * 1024 * 1024;
+
+/** A record's vectors, by its database handle: gone with the handle, and never shared between records. */
+const HELD = new WeakMap<Sql, Held>();
+
+/**
+ * The record's vectors in memory, read again only after `putChunks` wrote; `undefined` for a record too large to
+ * hold. A chunk's vector never changes (re-indexing a note makes new chunks), and a chunk whose note is gone is
+ * never asked for, so the mark `putChunks` leaves is the only thing that can make these stale.
+ */
+function heldVectors(sql: Sql): Held | undefined {
+  const version = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'chunks'")[0]?.value ?? "";
+  const have = HELD.get(sql);
+  if (have?.version === version) return have.numbers ? have : undefined;
+  const [{ bytes } = { bytes: 0 }] = sql.all<{ bytes: number }>(
+    "SELECT coalesce(sum(length(q)), 0) AS bytes FROM vectors WHERE model = ?",
+    EMBED_MODEL,
+  );
+  if (bytes > HELD_BYTES) {
+    HELD.set(sql, { version, byOwner: new Map() });
+    return undefined;
+  }
+  const numbers = new Int8Array(bytes);
+  const byOwner = new Map<string, Slot[]>();
+  let at = 0;
+  for (const row of sql.all<
+    Omit<Slot, "at" | "size" | "norm"> & { owner: string; q: ArrayBuffer | Uint8Array }
+  >(
+    `SELECT vectors.chunkId AS chunkId, chunks.noteId AS owner, chunks.family AS family, chunks.fileSha AS fileSha,
+       chunks.page AS page, chunks.rev AS rev, vectors.q AS q
+     FROM vectors JOIN chunks ON chunks.id = vectors.chunkId WHERE vectors.model = ?`,
+    EMBED_MODEL,
+  )) {
+    const stored = dequantize(row.q);
+    const size = stored.length;
+    numbers.set(stored, at);
+    const slot = {
+      chunkId: row.chunkId,
+      family: row.family,
+      fileSha: row.fileSha,
+      page: row.page,
+      rev: row.rev,
+      at,
+      size,
+      norm: -1,
+    };
+    const slots = byOwner.get(row.owner);
+    if (slots) slots.push(slot);
+    else byOwner.set(row.owner, [slot]);
+    at += size;
+  }
+  const held = { version, numbers, byOwner };
+  HELD.set(sql, held);
+  return held;
+}
+
+/**
+ * `nearestStreamed` from the vectors in memory. Each note and file the principal may see is read from SQLite now
+ * (its class, type and revision: the same checks, per owner), and only its chunks are compared.
+ */
+export function nearestHeld(
+  sql: Sql,
+  principal: Principal,
+  families: readonly Family[],
+  types: string | null,
+  vector: readonly number[],
+  held: Held | undefined = heldVectors(sql),
+): Candidate[] {
+  const numbers = held?.numbers;
+  if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector);
+  const question = Float64Array.from(vector);
+  const size = question.length;
+  const ranked: { candidate: Candidate; similarity: number }[] = [];
+  for (const family of families) {
+    // A file has no type, so a type-scoped principal sees none, as in `visible`.
+    const owners = sql.all<{ owner: string; class: Family; type: string | null; rev: number | null }>(
+      `SELECT id AS owner, class, type, rev FROM notes
+       WHERE deletedAt IS NULL AND class = ? AND (? IS NULL OR type IN (SELECT value FROM json_each(?)))
+       UNION ALL
+       SELECT 'file:' || sha256, class, NULL, NULL FROM files WHERE class = ? AND ? IS NULL`,
+      family,
+      types,
+      types,
+      family,
+      types,
+    );
+    for (const seen of owners) {
+      if (!project(seen, principal)) continue;
+      const { owner, rev } = seen;
+      const slots = held.byOwner.get(owner);
+      if (!slots) continue;
+      const files = rev === null;
+      // The best chunk of each note or page is all the fusion takes, so only that one is kept as it goes: one for
+      // a note, one a page for a file.
+      let lead: Slot | undefined;
+      let leadBy = 0;
+      const pages = files ? new Map<number, { slot: Slot; similarity: number }>() : undefined;
+      for (const slot of slots) {
+        if (slot.family !== family || slot.size !== size) continue;
+        // A file's own chunks are the ones named for its bytes; a note's are any it owns.
+        if (files && (slot.fileSha === null || owner !== fileOwner(slot.fileSha))) continue;
+        if (slot.norm < 0) {
+          let squares = 0;
+          for (let n = slot.at; n < slot.at + size; n++) squares += (numbers[n] ?? 0) * (numbers[n] ?? 0);
+          slot.norm = Math.sqrt(squares);
+        }
+        if (slot.norm === 0) continue;
+        // Added up in the order `cosine` adds them, so the two ways agree to the last bit; four to a turn of the
+        // loop, which is all the speed that order leaves.
+        let dot = 0;
+        let i = 0;
+        for (const from = slot.at; i + 3 < size; i += 4) {
+          dot += (numbers[from + i] ?? 0) * (question[i] ?? 0);
+          dot += (numbers[from + i + 1] ?? 0) * (question[i + 1] ?? 0);
+          dot += (numbers[from + i + 2] ?? 0) * (question[i + 2] ?? 0);
+          dot += (numbers[from + i + 3] ?? 0) * (question[i + 3] ?? 0);
+        }
+        for (; i < size; i++) dot += (numbers[slot.at + i] ?? 0) * (question[i] ?? 0);
+        const similarity = dot / slot.norm;
+        if (pages) {
+          const page = slot.page ?? 1;
+          const leads = pages.get(page);
+          if (
+            !leads ||
+            similarity > leads.similarity ||
+            (similarity === leads.similarity && slot.chunkId < leads.slot.chunkId)
+          )
+            pages.set(page, { slot, similarity });
+        } else if (!lead || similarity > leadBy || (similarity === leadBy && slot.chunkId < lead.chunkId)) {
+          lead = slot;
+          leadBy = similarity;
+        }
+      }
+      const bests = pages ? [...pages.values()] : lead ? [{ slot: lead, similarity: leadBy }] : [];
+      for (const { slot, similarity } of bests)
+        ranked.push({
+          similarity,
+          candidate: {
+            chunkId: slot.chunkId,
+            owner,
+            fileSha: slot.fileSha,
+            page: slot.page,
+            class: seen.class,
+            type: seen.type,
+            stale: rev !== null && slot.rev < rev ? 1 : 0,
+          },
+        });
+    }
+  }
+  return bestOfEach(ranked);
 }
 
 /** Cosine similarity, up to the question's own length, which is the same for every vector; undefined if the sizes differ. */
