@@ -4,7 +4,8 @@
 
 ```
 // People, sessions, passkeys and MCP clients' grants live in Clerk, not here. Better Auth's tables (user, session,
-// passkey, oauth*) are still in the schema from before the move, unread; drop them once nobody needs to look back.
+// passkey, oauth*) are still in the schema from before the move. Only `user` is read, once per person, to hand
+// them the record their old account owned (registry.ts `claim`); drop them all once everyone has signed in.
 bases        { id, ownerId, jurisdiction?, createdAt, deletedAt?, vaultKeyId? } // id: the Base DO's id (newUniqueId), as in CLI tokens; one per owner. vaultKeyId: the vault key the record last said wraps its data key (the rotation sweep)
 ```
 

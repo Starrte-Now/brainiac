@@ -28,6 +28,10 @@ beforeEach(async () => {
   );
 });
 
+/** The address Clerk verified for whoever is signing in. */
+const clerk = (email: string | undefined) => async () => email;
+const neverAsked = () => Promise.reject(new Error("asked for an address on a later request"));
+
 describe("the base registry", () => {
   it("gives two racing first lookups the same record", async () => {
     const inserts: string[] = [];
@@ -67,5 +71,33 @@ describe("the base registry", () => {
     const counted: Db = { query: (text, values) => (queries++, db.query(text, values)) };
     await baseOf(counted, ADA, newId);
     expect(queries).toBe(1);
+  });
+
+  it("hands a person the record their account had before sign-in moved to Clerk, once", async () => {
+    const before = await baseOf(db, ADA, newId);
+    // The same verified address, however it is cased: her old record, not a new one.
+    expect(await baseOf(db, "user_clerk_nadia", newId, clerk("Nadia.Karim@example.edu"))).toBe(before);
+    expect((await db.query(`select "id" from "bases"`)).rows).toHaveLength(1);
+    // It is hers alone now: nobody else proving that address later takes it from her.
+    const later = await baseOf(db, "user_clerk_later", newId, clerk("nadia.karim@example.edu"));
+    expect(later).not.toBe(before);
+    expect(await baseOf(db, "user_clerk_nadia", newId)).toBe(before);
+    // Once she has a record, her address is never asked for again.
+    expect(await baseOf(db, "user_clerk_nadia", newId, neverAsked)).toBe(before);
+  });
+
+  it("claims nothing for an address the old account never proved, or with no address at all", async () => {
+    await db.query(
+      `insert into "user" ("id", "name", "email", "emailVerified") values ('user-unproved', 'Nadia Karim', 'nadia.karim+unproved@example.edu', false)`,
+    );
+    const unproved = await baseOf(db, "user-unproved", newId);
+    const hers = await baseOf(db, ADA, newId);
+    const fresh = await baseOf(db, "user_clerk_1", newId, async () => "nadia.karim+unproved@example.edu");
+    expect(fresh).not.toBe(unproved);
+    expect(await baseOf(db, "user_clerk_2", newId, async () => undefined)).not.toBe(hers);
+    expect(await baseOf(db, "user_clerk_3", newId, async () => "nobody@example.edu")).not.toBe(hers);
+    // A deleted record stays deleted for whoever claims it: no new one in its place.
+    await db.query(`update "bases" set "deletedAt" = now() where "id" = $1`, [hers]);
+    expect(await baseOf(db, "user_clerk_4", newId, async () => "nadia.karim@example.edu")).toBeUndefined();
   });
 });

@@ -121,7 +121,12 @@ async function personOf(request: Request, env: Env, pool: Pool): Promise<Person 
   const identity = await identityOf(env);
   const who = await identity.who(request);
   if (!who) return undefined;
-  const baseId = await baseOf(pool, who.userId, () => env.BASE.newUniqueId().toString());
+  const baseId = await baseOf(
+    pool,
+    who.userId,
+    () => env.BASE.newUniqueId().toString(),
+    () => identity.emailOf(who.userId),
+  );
   return baseId === undefined ? undefined : { who, baseId, identity };
 }
 
