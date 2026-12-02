@@ -142,6 +142,7 @@ const Answer = type({
     status: "string",
     "path?": "string",
     "of?": "string",
+    "differs?": "string[]",
     "message?": "string",
     "issues?": type({ field: "string", message: "string" }).array(),
   }).array(),
@@ -199,7 +200,10 @@ export async function importSources(
     lines.push(`Already in your record: ${count(duplicate.length, "item")}.`);
     for (const twin of duplicate)
       lines.push(
-        `  ${twin.path === undefined ? `inbox text, as ${twin.of}` : twin.path === twin.of ? twin.path : `${twin.path}, as ${twin.of}`}`,
+        `  ${twin.path === undefined ? `inbox text, as ${twin.of}` : twin.path === twin.of ? twin.path : `${twin.path}, as ${twin.of}`}${
+          // Two copies of one item that say different things: the record kept its own, and the person must hear.
+          twin.differs?.length ? `. They disagree on ${twin.differs.join(", ")}: check which is right` : ""
+        }`,
       );
   }
   if (other.length > 0) {

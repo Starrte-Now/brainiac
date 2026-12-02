@@ -71,7 +71,14 @@ const as = (made: Connection, extra: Partial<ToolContext> = {}): ToolContext => 
   ...extra,
 });
 
-type Result = { status: string; path?: string; of?: string; proposal?: string; issues?: unknown };
+type Result = {
+  status: string;
+  path?: string;
+  of?: string;
+  differs?: string[];
+  proposal?: string;
+  issues?: unknown;
+};
 
 function importing(sql: Sql, ctx: ToolContext, args: Record<string, unknown>): Result[] {
   const answer = callTool(sql, "import", args, ctx);
@@ -86,6 +93,10 @@ const args = { notes: plan.notes, inbox: plan.inbox.map(({ text }) => ({ text })
 
 const openProposals = (sql: Sql) =>
   sql.all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open' ORDER BY id").map((p) => p.id);
+
+/** Another copy of the fixture's BSc, its university spelled in lower case, saying `cgpa`. */
+const copy = (cgpa: number, more = "") =>
+  `---\ntype: Education\ntitle: BSc (old copy)\ninstitution: northvale university\ndegree: BSc Computer Science\ncgpa: ${cgpa}\n${more}---\n`;
 
 export const importCases: Record<string, Case> = {
   "a LinkedIn export is proposed for the person, even from a write-level connection, and the record's own roles and schools are left out":
@@ -198,6 +209,40 @@ export const importCases: Record<string, Case> = {
       note.raw,
       `---\ntype: Award\ntitle: Dean's List   # spring\nid: ${note.id}\n---\n# Dean's List\n\nTop 5%.\n`,
     );
+  },
+
+  "a second copy of an item that says something else is left out, and names what the two disagree on": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const [stale, agreeing] = importing(sql, as(connection(sql, "write")), {
+      notes: [
+        { path: "old/education copy.md", raw: copy(3.74, "scale: 4\n") },
+        { path: "old/education again.md", raw: copy(3.82) },
+      ],
+    });
+    // The fixture's BSc says 3.82 out of 4. The title is a label, and the spelling of a name is no disagreement.
+    equal(stale?.status, "duplicate");
+    equal(stale?.of, "facts/education/bsc-northvale.md");
+    same(stale?.differs, ["cgpa"]);
+    same([agreeing?.status, agreeing?.differs], ["duplicate", undefined]);
+    equal(openProposals(sql).length, 0);
+  },
+
+  "a note with no title and no key is one item by where it is, so importing it again proposes nothing": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const template = { path: "templates/fact.md", raw: "---\ntype: Fact\ntags: [template]\n---\nFill in.\n" };
+    const ctx = as(connection(sql, "write"));
+    equal(importing(sql, ctx, { notes: [template] })[0]?.status, "proposed");
+    same(
+      importing(sql, ctx, { notes: [template] }).map(({ status, of }) => [status, of]),
+      [["duplicate", "templates/fact.md"]],
+    );
+    equal(openProposals(sql).length, 1);
   },
 
   "a connection without the sensitive scope can't import a sensitive note, and is never told of a hidden one":

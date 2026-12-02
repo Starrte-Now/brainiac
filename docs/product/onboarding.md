@@ -21,7 +21,9 @@ alone sends what the last scan read (`apps/cli/src/imports.ts`, mapping in `pack
 note arrives as a proposal for you to accept or reject on the site's Proposals page, even from a
 write-level connection.
 What the record already has (the same type key, like a role's org, title and start, or the same title) is left
-out, so importing twice changes nothing.
+out, so importing twice changes nothing. When the copy left out says something else than the one the record has
+(a CGPA of 3.71 in one file, 3.74 in another), the import names the fields they disagree on: nothing is picked
+for you.
 
 - **LinkedIn export** (the zip or its folder): each position is a Role and each school an Education. A month
   (`Jul 2025`) becomes its first day for a start and its last for an end; a year alone becomes no date. Either way the
@@ -36,6 +38,7 @@ out, so importing twice changes nothing.
   `finance/` stay on disk: upload those on the site. The record checks each note against its own types.
 - **CV** (`.pdf`, `.txt` or `.md`): its text goes to your inbox, and your Claude files it ("file my inbox", or
   `brainiac filing now`). Brainiac runs no model, so it never guesses roles from prose.
+- A note or a CV longer than 200,000 characters is left out with that reason, and the rest is imported.
 - Text that prints an ID or account number (the upload checks in `packages/core/src/checks.ts`) is never sent:
   upload that file on the site, where it goes into the vault. The folder this laptop syncs is refused, since it is
   the record already.

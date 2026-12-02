@@ -10,6 +10,7 @@ export {
   fromCv,
   fromLinkedIn,
   fromVault,
+  IMPORT_CHARS,
   isLinkedIn,
   linkedInDate,
   type Draft,

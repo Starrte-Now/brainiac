@@ -3,7 +3,15 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { csvRows, fromCv, fromLinkedIn, fromVault, isLinkedIn, linkedInDate } from "./imports.ts";
+import {
+  csvRows,
+  fromCv,
+  fromLinkedIn,
+  fromVault,
+  IMPORT_CHARS,
+  isLinkedIn,
+  linkedInDate,
+} from "./imports.ts";
 import { parseNote } from "./note.ts";
 
 const EXPORT = join(import.meta.dirname, "../../../fixtures/imports/linkedin-export");
@@ -135,6 +143,31 @@ describe("reading an OKF vault", () => {
       ],
     });
     expect(JSON.stringify([...files])).toBe(before);
+  });
+
+  it("says a finance note is left out for where it is, not for a number it doesn't print", () => {
+    const [left] = fromVault(
+      new Map([["finance/salary.md", "---\ntype: Fact\ntitle: Salary\n---\n61,000\n"]]),
+    ).left;
+    expect(left?.why).toMatch(/identity\/ or finance\//);
+    expect(left?.why).not.toMatch(/prints/);
+  });
+
+  it("leaves out a note too long for the record, and still imports the rest", () => {
+    const long = `---\ntype: Fact\ntitle: Pasted\n---\n${"x".repeat(IMPORT_CHARS)}`;
+    const plan = fromVault(
+      new Map([
+        ["big.md", long],
+        ["facts/roles/ta.md", "---\ntype: Role\ntitle: Teaching Assistant\n---\n"],
+      ]),
+    );
+    expect(plan.notes.map((note) => note.path)).toEqual(["facts/roles/ta.md"]);
+    expect(plan.left).toEqual([
+      { what: "big.md", why: expect.stringMatching(/longer than one note can be/) },
+    ]);
+    // A CV's text is held to the same length, with the line Brainiac puts before it.
+    expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS)).inbox).toEqual([]);
+    expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS - 100)).inbox).toHaveLength(1);
   });
 });
 
