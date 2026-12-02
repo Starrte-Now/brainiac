@@ -59,6 +59,18 @@ describe("the wait on a new passkey", () => {
     expect(notices).toEqual([waits]);
   });
 
+  it("makes a new Clerk account's passkey wait when it took over an old record", async () => {
+    // Her record is from before sign-in moved to Clerk. Whoever now controls her address signs up to Clerk with
+    // it, which hands them that record (registry.ts `claim`), and adds a passkey minutes later.
+    await db.query(`insert into "bases" ("id", "ownerId", "createdAt") values ('base-1', $1, $2)`, [
+      NADIA,
+      new Date(BORN - 90 * 24 * HOUR),
+    ]);
+    const minutesIn = BORN + 5 * 60_000;
+    expect(await at(minutesIn, "theirs")).toBe(minutesIn + WAIT_MS);
+    expect(notices).toEqual([minutesIn + WAIT_MS]);
+  });
+
   it("starts the wait at one minute past the sign-up hour", async () => {
     const late = BORN + SIGN_UP_MS + 60_000;
     expect(await at(late, "phone")).toBe(late + WAIT_MS);
@@ -93,6 +105,7 @@ describe("the wait on a new passkey", () => {
     ]);
     // Both saw no date and both sent a notice, so the race really ran: the first write stands for both.
     expect(notices).toHaveLength(2);
+    expect(first).toBe(late + WAIT_MS);
     expect(second).toBe(first);
     expect((await db.query(`select 1 from "passkey_waits"`)).rows).toHaveLength(1);
   });

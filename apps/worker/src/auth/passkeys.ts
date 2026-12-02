@@ -5,7 +5,11 @@
 // and whenever a session that just checked one asks to approve.
 import type { Db } from "../registry.ts";
 
-/** A passkey first seen while its account is this new approves at once: that is signing up. */
+/**
+ * A passkey first seen while its account is this new approves at once: that is signing up. An account that took
+ * over a record from before sign-in moved to Clerk (registry.ts `claim`) is as old as that record, or whoever
+ * controls an address could sign up to Clerk with it, inherit the record, and approve within the hour.
+ */
 export const SIGN_UP_MS = 60 * 60_000;
 /** How long any other new passkey waits. */
 export const WAIT_MS = 72 * 60 * 60_000;
@@ -46,7 +50,12 @@ export async function approvesAt(
   let known = await dates();
   const unseen = account.passkeys.filter((id) => !known.has(id));
   if (unseen.length > 0) {
-    const signingUp = now - account.createdAt <= SIGN_UP_MS;
+    const record = await db.query<{ createdAt: Date }>(
+      `select "createdAt" from "bases" where "ownerId" = $1`,
+      [userId],
+    );
+    const since = Math.min(account.createdAt, ...record.rows.map((row) => new Date(row.createdAt).getTime()));
+    const signingUp = now - since <= SIGN_UP_MS;
     const at = signingUp ? now : now + WAIT_MS;
     try {
       if (!signingUp) await notify(at);

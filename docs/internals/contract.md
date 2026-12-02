@@ -39,7 +39,7 @@ Sign-in is Clerk. Approving takes a passkey: you check one in Clerk's prompt, an
 - Using a secret whose policy is `ask`, submitting a form, and emailing anyone but you
 - Every `organize` run, and any change to the manifest, an undo's included: types, schema merges and new top-level areas
 
-**Losing your passkeys**: Clerk decides how a passkey is added. Someone who lost every passkey signs in by email and adds a new one, and it approves at once. The 72-hour wait with a notice, which kept whoever took over an email address from approving, went with the move to Clerk; "Security and privacy" lists it as open.
+**New passkeys wait**: a passkey added in your account's first hour approves at once, which is signing up. Any other waits 72 hours, with a notice to your address, and until it has waited or you remove it nothing on your record can be approved or opened as an original. So someone who takes over your email address and adds a passkey can approve nothing for three days, and you are told. Losing every passkey is the same wait: sign in by email, add a new one, and it approves after 72 hours.
 
 ## 5. Privacy classes
 
