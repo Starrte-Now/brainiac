@@ -5,11 +5,14 @@
 //   vp run dev:token --stage pr-12 [--as <tag>]                     that account's static token for /mcp
 //     [--level read|propose|write] [--sensitive] [--hold <days>]    and what its connection may do, which for a
 //                                                                   real person takes a passkey
+//   vp run dev:token --stage pr-12 [--as <tag>] --cli               a laptop token for that account, as `brainiac
+//                                                                   login` gets one: BRAINIAC_TOKEN for the CLI
 // Both first fill a new account's empty record with the fixture student's notes (fixtures/nadia), so whoever
 // signs in tests against a real record, not an empty one; `--empty` skips that. `--stage local` is `vp run dev`,
 // `--stage standalone` is `vp run dev:standalone` (no Doppler: its token is fixed).
 // `--as` picks a separate fixture account (nadia.karim+<tag>@example.edu). Prod has no dev sign-in, so this
 // refuses it.
+import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -89,6 +92,7 @@ async function main() {
       level: { type: "string" },
       sensitive: { type: "boolean" },
       hold: { type: "string" },
+      cli: { type: "boolean" },
     },
   });
   const [command] = positionals;
@@ -108,7 +112,40 @@ async function main() {
     console.log(url);
     return;
   }
+  if (values.cli) {
+    console.log(
+      JSON.stringify({ access_token: await cliToken(origin, token, values.as), server: origin }, null, 2),
+    );
+    return;
+  }
   console.log(JSON.stringify(await mcpToken(origin, token, values.as, values), null, 2));
+}
+
+/**
+ * A laptop token (`brn_`) for the fixture account, for what takes no dev token: the sync socket behind `brainiac
+ * daemon run`, and `brainiac mcp serve`. It is what `brainiac login` gets, with the dev session confirming in the
+ * page's place, so each call makes a new CLI connection, at the floor like any other.
+ */
+export async function cliToken(origin: string, token: string, as: string | undefined) {
+  const signIn = await fetch(`${origin}/dev/sign-in${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const cookie = signIn.headers.get("set-cookie")?.split(";")[0];
+  if (!signIn.ok || !cookie) throw new Error(`/dev/sign-in answered ${signIn.status}.`);
+  // The answer is the page that hands the token to the terminal's loopback port; nothing opens it, so no port is used.
+  const res = await fetch(`${origin}/cli/login`, {
+    method: "POST",
+    headers: { cookie, origin },
+    body: new URLSearchParams({
+      port: "49152",
+      state: randomBytes(24).toString("base64url"),
+      device: "dev token",
+    }),
+  });
+  const found = /brn_[\w.-]+/.exec(await res.text())?.[0];
+  if (!res.ok || !found) throw new Error(`/cli/login answered ${res.status} with no token.`);
+  return found;
 }
 
 /**

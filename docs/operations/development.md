@@ -101,6 +101,13 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
   account's `/mcp` and nothing else, as a new MCP client would: propose level, no sensitive notes. It ends when
   `DEV_SIGN_IN_TOKEN` is rotated. `--level write`, `--sensitive` and `--hold 0` set what its connection may do,
   which for a real person takes a passkey, so an agent can test a write or a sensitive note with no browser.
+- **The laptop's side** (`brainiac daemon run`, `brainiac mcp serve`, the sync socket) takes no dev token, only
+  the one `brainiac login` gets. `vp run dev:token --stage pr-12 --cli` prints one for the fixture account (`brn_...`),
+  with the dev session confirming in the page's place: set it as `BRAINIAC_TOKEN`, and give each run its own
+  `HOME`, since the CLI keeps its settings there. Each call makes a new CLI connection.
+- **Importing a folder:** `fixtures/vaults` holds her record as different people keep theirs (an hq-shaped vault,
+  a researcher, a job seeker, a messy one). `--empty` starts an account with nothing in it, and
+  `BRAINIAC_TOKEN=<token> bun apps/cli/src/main.ts import fixtures/vaults/messy --server <origin>` sends one in.
 - **Test data:** an empty record is a bad test, so both commands first fill a new account's empty record with
   Nadia's notes from `fixtures/nadia`, made by her through the record's own mutation path. A record that already
   holds notes is left alone. Her November IELTS score arrives unverified, since verifying takes her passkey;

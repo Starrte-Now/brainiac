@@ -106,3 +106,83 @@ describe("brainiac import", () => {
     expect(listNotes(sql, { type: "InboxItem" }).length).toBe(3);
   });
 });
+
+/** A new account's record, with no types of its own yet, and its own Claude's connection: write, sensitive scope. */
+function newRecord() {
+  const sql = nodeSql(new DatabaseSync(":memory:"));
+  migrate(sql);
+  const made = connect(sql, { kind: "cli" }, Date.UTC(2026, 10, 1));
+  sql.all("UPDATE connections SET level = 'write', sensitive = 1 WHERE id = ?", made.id);
+  const connection = { ...made, level: "write" as const, sensitive: true };
+  const call = async (args: unknown) => {
+    const answer = callTool(sql, "import", args, {
+      actor: `connection:${connection.id}`,
+      connection,
+      now: Date.UTC(2026, 11, 1),
+    });
+    if (!answer.ok) throw new Error(answer.error);
+    return answer.value;
+  };
+  return { sql, call };
+}
+
+/** What a source leaves out, as `what: why` lines in a fixed order: a folder lists its files in the OS's. */
+const left = (source: Source) => source.plan.left.map(({ what, why }) => `${what}: ${why}`).toSorted();
+
+// fixtures/vaults: the fixture student's record as different people keep theirs (fixtures/README.md). Every
+// expectation here was a defect found by importing them into separate accounts on a stage.
+describe("brainiac import, on vaults people really have", () => {
+  const VAULTS = join(FIXTURES, "vaults");
+  const importing = async (vault: string) => {
+    const source = await readSource(join(VAULTS, vault));
+    const { sql, call } = newRecord();
+    const first = await importSources([source], call);
+    const again = await importSources([source], call);
+    return { source, first, again, sql };
+  };
+
+  it("takes an hq-shaped vault whole: its own types and field names, quoted types, links and reserved pages", async () => {
+    const { source, first, again } = await importing("hq-shaped");
+    expect(first.lines).toEqual(["Proposed 30 notes: each waits for you to accept or reject it."]);
+    expect(left(source)).toEqual([
+      "1 other file: not notes, so left on disk: upload files on the site",
+      "dashboard.md: it has no type",
+    ]);
+    expect(again.lines[0]).toBe("Already in your record: 30 items.");
+  });
+
+  it("keeps ID and money notes on the laptop, each for its own reason", async () => {
+    const { source, first } = await importing("jobseeker");
+    expect(first.lines).toEqual(["Proposed 10 notes: each waits for you to accept or reject it."]);
+    expect(left(source)).toEqual([
+      expect.stringMatching(/^facts\/roles\/payroll-note\.md: it prints an ID or account number/),
+      expect.stringMatching(/^finance\/salary-history\.md: it's in identity\/ or finance\//),
+      expect.stringMatching(/^identity\/passport\.md: it prints an ID or account number/),
+    ]);
+  });
+
+  it("gets through a messy vault: a Windows-saved note comes in, two copies that disagree are named, and again changes nothing", async () => {
+    const { source, first, again, sql } = await importing("messy");
+    expect(first.failed).toBe(false);
+    expect(first.lines[0]).toBe("Proposed 12 notes: each waits for you to accept or reject it.");
+    // Saved with a byte-order mark and CRLF line endings.
+    expect(source.plan.notes.map((note) => note.path)).toContain("facts/roles/windows-saved.md");
+    // Whichever copy the folder lists first is proposed; the other is left out, and the person hears they differ.
+    const twins = first.lines.filter((line) => line.includes("They disagree on"));
+    expect(twins.map((line) => line.replace(/^.*They disagree on /, "")).toSorted()).toEqual([
+      "cgpa: check which is right",
+      "position: check which is right",
+    ]);
+    expect(left(source)).toEqual([
+      "2 other files: not notes, so left on disk: upload files on the site",
+      "Education.md: it has no type",
+      "cv notes.md: its front-matter isn't valid YAML",
+      "empty.md: it has no type",
+      "tabs.md: its front-matter isn't valid YAML",
+    ]);
+    const proposed = () => sql.all("SELECT id FROM proposals WHERE status = 'open'").length;
+    expect(proposed()).toBe(12);
+    expect(again.lines[0]).toBe("Already in your record: 14 items.");
+    expect(proposed()).toBe(12);
+  });
+});

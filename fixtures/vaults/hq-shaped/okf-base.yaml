@@ -1,0 +1,11 @@
+# Open Knowledge Format v0.2 manifest, as her own tools wrote it.
+schema_version: 1
+types:
+  Profile: {version: 1, fields: {name: {kind: text}, headline: {kind: text}}}
+  Education: {version: 1, folder: facts, fields: {institution: {kind: text}, degree: {kind: text}, cgpa: {kind: number}}}
+  Role: {version: 1, folder: facts/roles, fields: {company: {kind: text}, role: {kind: text}, start: {kind: date}}}
+  Paper: {version: 1, folder: facts/papers, fields: {doi: {kind: text}, author_position: {kind: number}}}
+  Award: {version: 1, folder: facts/awards, fields: {issuer: {kind: text}, category: {kind: text}}}
+  Decision: {version: 1, folder: decisions, fields: {decided: {kind: date}, domain: {kind: text}}}
+  Signal: {version: 1, folder: signals, fields: {stage: {kind: text}, priority: {kind: text}, due: {kind: date}}}
+  Place: {version: 1, folder: places, fields: {kind: {kind: text}, state: {kind: text}, checked: {kind: date}}}
