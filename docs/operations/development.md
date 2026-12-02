@@ -132,8 +132,8 @@ Worker ever has it bound.
   set of records; destroy that stage when done, since the Neon plan allows 10 branches.
 - **Each agent its own account.** `--as <tag>` on `dev:sign-in` and `dev:token` is a separate fixture account
   with its own record, and dev accounts never reach Clerk, so there is no limit on them.
-- **Scenarios.** `vp run e2e --stage <stage>` runs every scenario at once, each in its own browser context on a
-  fresh account. `vp run e2e:extension --stage <stage>` loads the built browser extension in Playwright's full
+- **Scenarios.** `vp run e2e --stage <stage>` runs every scenario at once on this machine's own server (one
+  after another on a deployed stage), each in its own browser context on a fresh account. `vp run e2e:extension --stage <stage>` loads the built browser extension in Playwright's full
   Chromium and fills a portal's login after a passkey approval.
 - **Trap: one checkout, one site build.** `vp run dev` and `vp run dev:standalone` both build the site into
   `apps/web/dist`, and `vp run destroy` deletes it. Run two servers from one checkout and the second build or a

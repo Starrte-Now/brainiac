@@ -97,8 +97,11 @@ async function runScenario(
 }
 
 /**
- * Runs `names` (every scenario when empty) on `stage` at once, one browser for all, and returns how each went. Each
- * has its own browser context and its own fresh account, so none sees another's.
+ * Runs `names` (every scenario when empty) on `stage`, one browser for all, and returns how each went. Each has its
+ * own browser context and its own fresh account, so none sees another's. On this machine's own server they run at
+ * once. On a deployed stage they run one after another: five pages loading at once there come up blank often
+ * enough to fail a run, though each passes alone.
+ * shortcut: why a deployed stage does that isn't known; run them at once there again once it is.
  */
 export async function runScenarios(
   stage: string,
@@ -108,7 +111,11 @@ export async function runScenarios(
   const browser = await chromium.launch({ headless: !opts.headed });
   try {
     const all = names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario);
-    return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
+    if (stage === "standalone" || stage === "local")
+      return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
+    const outcomes: Outcome[] = [];
+    for (const name of all) outcomes.push(await runScenario(browser, stage, name, opts.evidence));
+    return outcomes;
   } finally {
     await browser.close();
   }
