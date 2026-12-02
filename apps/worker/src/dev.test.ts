@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { devUserId, proofOf, vouched } from "./auth/identity.ts";
-import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev, type SeedRecord } from "./dev.ts";
+import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev, type DevRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
 const ORIGIN = "https://brainiac.test";
@@ -16,21 +16,36 @@ const landsOn = async (res: Response) => {
   return body && typeof body === "object" && "location" in body ? body.location : undefined;
 };
 
-type SeedAnswer = Awaited<ReturnType<SeedRecord["seedIfEmpty"]>>;
+type SeedAnswer = Awaited<ReturnType<DevRecord["seedIfEmpty"]>>;
 
 /**
  * A record that answers every seed with `answer` and keeps what it was asked. The real seedIfEmpty (all or none, only
  * while empty) is tested on the Base DO in workerd (test/base.test.ts); this tests the route around it.
  */
 function stubRecord(answer: SeedAnswer) {
-  const asked: Parameters<SeedRecord["seedIfEmpty"]>[] = [];
-  const record: SeedRecord = {
+  const asked: Parameters<DevRecord["seedIfEmpty"]>[] = [];
+  /** The dev token's connection once its first call made it, at the floor, and every grant asked of it. */
+  let connection: Awaited<ReturnType<DevRecord["activity"]>>[number]["connection"] | undefined;
+  const grants: Parameters<DevRecord["grant"]>[0][] = [];
+  const record: DevRecord = {
     seedIfEmpty: async (...args) => {
       asked.push(args);
       return answer;
     },
+    tool: async ({ oauthClientId }) => {
+      connection ??= { id: "c1", rev: 0, oauthClientId, level: "propose", sensitive: false, holdDays: 3 };
+    },
+    activity: async () => (connection ? [{ connection }] : []),
+    // As the record does: a plan made for another revision of the connection is refused.
+    grant: async (plan) => {
+      grants.push(plan);
+      if (!connection || plan.connectionId !== connection.id || plan.rev !== connection.rev)
+        return { error: "This connection changed since you signed. Sign again." };
+      connection = { ...connection, ...plan, rev: connection.rev + 1 };
+      return { connection };
+    },
   };
-  return { record, asked };
+  return { record, asked, grants };
 }
 
 function setup(answer: SeedAnswer = { status: "applied" }) {
@@ -230,6 +245,53 @@ describe("dev token", () => {
       );
     }
     expect(opened).toHaveLength(2);
+  });
+});
+
+/** /dev/token with `query`, against one account's record. */
+function granting() {
+  const base = stubRecord({ status: "applied" });
+  const ask = async (query: string, authorization = `Bearer ${TOKEN}`) => {
+    const res = await serveDev(
+      new Request(`${ORIGIN}/dev/token${query}`, { method: "POST", headers: { authorization } }),
+      TOKEN,
+      async () => base.record,
+    );
+    const body: unknown = await res.json().catch(() => undefined);
+    const connection = body && typeof body === "object" && "connection" in body ? body.connection : undefined;
+    return { status: res.status, connection };
+  };
+  return { ask, grants: base.grants };
+}
+
+describe("dev token grants", () => {
+  it("sets what the token's connection may do, and leaves what it wasn't asked to change", async () => {
+    const { ask, grants } = granting();
+    expect(await ask("?level=write&sensitive=1")).toEqual({
+      status: 200,
+      connection: { level: "write", sensitive: true, holdDays: 3 },
+    });
+    // Each grant names the connection as it is now, so a second one lands too; the scope it has stays.
+    expect(await ask("?hold=0")).toEqual({
+      status: 200,
+      connection: { level: "write", sensitive: true, holdDays: 0 },
+    });
+    expect(await ask("?level=read")).toEqual({
+      status: 200,
+      connection: { level: "read", sensitive: true, holdDays: 0 },
+    });
+    expect(grants.map((plan) => plan.rev)).toEqual([0, 1, 2]);
+  });
+
+  it("grants nothing it wasn't asked for, nothing it can't read, and nothing without the dev token", async () => {
+    const { ask, grants } = granting();
+    // A plain token: the record isn't even asked.
+    expect(await ask("")).toEqual({ status: 200, connection: undefined });
+    expect((await ask("?level=admin")).status).toBe(400);
+    expect((await ask("?hold=forever")).status).toBe(400);
+    expect((await ask("?level=write&hold=-1")).status).toBe(400);
+    expect((await ask("?level=write", "Bearer wrong")).status).toBe(404);
+    expect(grants).toEqual([]);
   });
 });
 

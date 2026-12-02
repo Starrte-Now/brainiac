@@ -2,8 +2,9 @@ import { vaultKeyId } from "@brainiac/base";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
-import { frontendApi, identityOf, proofOf, vouched, type Identity, type Who } from "./auth/identity.ts";
+import { checkedOf, frontendApi, identityOf, type Identity, type Who } from "./auth/identity.ts";
 import { accountPage, authScript, landing, signInPage, type Activity } from "./auth/pages.ts";
+import { approvesAt, newPasskeyNotice } from "./auth/passkeys.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
 import type { Env } from "./env.ts";
@@ -146,19 +147,36 @@ const signedIn =
       return person && { baseId: person.baseId, email: () => person.identity.emailOf(person.who.userId) };
     });
 
-/** The signed-in person for the site's routes (site.ts), with what their session's passkey check allows. */
+/**
+ * When the person's passkeys may approve (auth/passkeys.ts): `undefined` with none, a time still ahead while a new
+ * one waits. It reads their account from Clerk, gives passkeys seen for the first time their dates, and emails the
+ * person about one that waits. A dev session's fixture account has no passkeys to wait for.
+ */
+async function passkeysApproveAt(person: Person, env: Env, pool: Pool, origin: string) {
+  const { userId } = person.who;
+  const account = await person.identity.accountOf(userId);
+  if (!account) return 0;
+  return approvesAt(pool, userId, account, Date.now(), async (at) => {
+    if (!account.email) throw new Error("The account has no verified address to tell.");
+    await mailer(env)(newPasskeyNotice(account.email, at, `${origin}/account`));
+  });
+}
+
+/** The signed-in person for the site's routes (site.ts), and what their session's passkey check allows. */
 const siteSession =
   (request: Request, env: Env, ctx: ExecutionContext): Session =>
   () =>
     withDb(env, ctx, async (pool) => {
       const person = await personOf(request, env, pool);
       if (!person) return undefined;
-      const proof = proofOf(person.who);
       return {
         userId: person.who.userId,
         baseId: person.baseId,
-        passkey: vouched(person.who),
-        ...(proof && { proof }),
+        // Its own connection: the one above ends with this answer, and only some routes ask.
+        checked: () =>
+          withDb(env, ctx, (db) =>
+            checkedOf(person.who, () => passkeysApproveAt(person, env, db, new URL(request.url).origin)),
+          ),
       };
     });
 
@@ -373,8 +391,10 @@ export default {
         const person = await personOf(request, env, pool);
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
-        const [email, connections, blocked, installations, iD, view] = await Promise.all([
+        const [email, passkeysAt, connections, blocked, installations, iD, view] = await Promise.all([
           person.identity.emailOf(person.who.userId),
+          // Also where a passkey added since the last visit is first seen, and its wait starts.
+          passkeysApproveAt(person, env, pool, url.origin),
           record ? record.activity() : [],
           record ? record.blockedApps() : [],
           app ? linked(pool, person.baseId) : undefined,
@@ -385,6 +405,7 @@ export default {
         const activity: Activity[] = connections;
         return accountPage(
           email,
+          passkeysAt,
           activity,
           blocked.map((kept) => kept.oauthClientId),
           app && installations && { slug: app.slug, installations, outcome: url.searchParams.get("github") },
@@ -395,6 +416,17 @@ export default {
           },
           view && { view, paid: url.searchParams.get("billing") === "paid" },
         );
+      });
+    }
+    // The account page says a passkey was just added there (auth/pages.ts `authScript`), so its date starts now
+    // and not whenever the person next approves something.
+    if (pathname === "/account/passkeys" && request.method === "POST") {
+      if (request.headers.get("origin") !== url.origin) return new Response("Forbidden", { status: 403 });
+      return withDb(env, ctx, async (pool) => {
+        const person = await personOf(request, env, pool);
+        if (!person) return new Response("Sign in first", { status: 401 });
+        await passkeysApproveAt(person, env, pool, url.origin);
+        return new Response(null, { status: 204 });
       });
     }
     if (pathname === "/sync") return openSync(request, env, signedIn(request, env, ctx));

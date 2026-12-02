@@ -30,6 +30,13 @@ if (import.meta.main) {
   if (!run("doppler", ["setup", "--no-interactive"])) {
     console.warn("WARN: Doppler isn't set up here. See docs/operations/development.md#secrets.");
   }
+  // The browser the scenarios and browser tests drive, at the build this checkout's Playwright pins. Kept once per
+  // machine, so this downloads only when the pin moved; without it every one of them fails at launch.
+  if (!run("pnpm", ["exec", "playwright", "install", "--only-shell", "chromium"])) {
+    console.warn(
+      "WARN: Playwright's Chromium didn't install; `vp run e2e` and `vp run test:browser` won't run.",
+    );
+  }
   // This worktree's own sync script, aimed at the main checkout, so it works even when main is older.
   // The shared folder exists before cloning, so the link is made even if every clone fails offline.
   mkdirSync(join(main, ".repos"), { recursive: true });

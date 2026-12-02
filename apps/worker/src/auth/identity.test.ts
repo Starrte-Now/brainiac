@@ -7,7 +7,7 @@ import { SignJWT } from "jose";
 import { describe, expect, it } from "vite-plus/test";
 
 import { serveDev } from "../dev.ts";
-import { frontendApi, identityOf, proofOf, vouched, type Who } from "./identity.ts";
+import { checkedOf, frontendApi, identityOf, passkeyIds, proofOf, vouched, type Who } from "./identity.ts";
 
 const ORIGIN = "https://brainiac.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";
@@ -63,6 +63,18 @@ async function signedIn(token: Token): Promise<Who> {
   return found;
 }
 
+/**
+ * A passkey as Clerk's Backend API lists it (`Passkey` in its spec, 2026-08-20): no creation time, which is why
+ * passkeys.ts keeps its own.
+ */
+const passkey = (id: string) => ({
+  id,
+  object: "passkey",
+  name: "Phone",
+  last_used_at: 0,
+  verification: null,
+});
+
 describe("a Clerk session", () => {
   it("signs in the person it names, for this origin's pages only", async () => {
     expect(await who()).toEqual({ userId: "user_nadia", sessionId: "sess_1" });
@@ -100,6 +112,18 @@ describe("a Clerk session", () => {
     expect(await who({}, { STAGE: "standalone" })).toBeUndefined();
   });
 
+  it("reads a person's passkeys from Clerk's own JSON, and refuses a list it can't read", () => {
+    expect(passkeyIds({ id: "user_nadia", passkeys: [passkey("idn_1"), passkey("idn_2")] })).toEqual([
+      "idn_1",
+      "idn_2",
+    ]);
+    expect(passkeyIds({ id: "user_nadia", passkeys: [] })).toEqual([]);
+    // Nothing to go on is no passkeys; a list that isn't one must never read as "none waiting".
+    expect(passkeyIds({ id: "user_nadia" })).toEqual([]);
+    expect(() => passkeyIds({ passkeys: "idn_1" })).toThrow();
+    expect(() => passkeyIds({ passkeys: [{ name: "Phone" }] })).toThrow();
+  });
+
   it("reads Clerk's Frontend API from the publishable key", () => {
     expect(frontendApi(env.CLERK_PUBLISHABLE_KEY)).toBe(FRONTEND_API);
   });
@@ -121,6 +145,52 @@ const asked = async (settings: Parameters<typeof identityOf>[0]) =>
   (await identityOf(settings)).who(
     new Request(`${ORIGIN}/api/session`, { headers: { cookie: await devCookie() } }),
   );
+
+const NOW = Date.UTC(2026, 11, 2, 12);
+/** A session that last checked a passkey at `passkeyAt`, if it did. */
+const session = (passkeyAt?: number): Who => ({
+  userId: "user_nadia",
+  sessionId: "sess_1",
+  ...(passkeyAt !== undefined && { passkeyAt }),
+});
+/** Every passkey on the account waited long ago. */
+const waited = async () => NOW - 30 * 24 * 60 * 60_000;
+/** The account lookup of a session that must never need one. */
+const neverAsked = () => Promise.reject(new Error("asked about the account for a session with no check"));
+
+describe("what a passkey check allows", () => {
+  it("allows nothing without a recent check, and doesn't ask Clerk about the account for it", async () => {
+    expect(await checkedOf(session(), neverAsked, NOW)).toEqual({ passkey: false });
+    expect(await checkedOf(session(NOW - 11 * 60_000), neverAsked, NOW)).toEqual({ passkey: false });
+  });
+
+  it("approves just after a check and opens originals for ten minutes, once the account's passkeys have waited", async () => {
+    const fresh = await checkedOf(session(NOW - 30_000), waited, NOW);
+    expect(fresh.passkey).toBe(true);
+    expect(fresh.proof).toMatchObject({ credentialId: "sess_1" });
+    expect(await checkedOf(session(NOW - 5 * 60_000), waited, NOW)).toEqual({ passkey: true });
+  });
+
+  it("allows nothing while a passkey new to the account waits, and says until when", async () => {
+    const until = NOW + 71 * 60 * 60_000;
+    expect(await checkedOf(session(NOW - 30_000), async () => until, NOW)).toEqual({
+      passkey: false,
+      waitsUntil: until,
+    });
+    // The wait ends on its minute, not before.
+    expect(await checkedOf(session(NOW - 30_000), async () => NOW + 1, NOW)).toHaveProperty("waitsUntil");
+    expect(await checkedOf(session(NOW - 30_000), async () => NOW, NOW)).toHaveProperty("proof");
+    // Its notice couldn't be sent: it waits with no end yet.
+    expect(await checkedOf(session(NOW - 30_000), async () => Number.POSITIVE_INFINITY, NOW)).toEqual({
+      passkey: false,
+      waitsUntil: Number.POSITIVE_INFINITY,
+    });
+  });
+
+  it("allows nothing when the account has no passkey left, and asks for one rather than a wait", async () => {
+    expect(await checkedOf(session(NOW - 30_000), async () => undefined, NOW)).toEqual({ passkey: false });
+  });
+});
 
 /** An OAuth access token as Clerk mints one for an MCP client that asked for `resource`. */
 function accessToken(resource: string | undefined, key = clerkKey) {

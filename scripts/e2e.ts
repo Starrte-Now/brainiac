@@ -49,7 +49,7 @@ async function runScenario(
   const { origin, url, token } = await signInLink(stage, { as: tag, next: scenario.next });
   // Playwright quotes the URL it was loading in errors, and CI logs are public; the link carries the token.
   const redact = (text: string) => text.replaceAll(token, "***");
-  const account = { tag, agent: scriptedAgent(origin, token, tag) };
+  const account = { tag, agent: scriptedAgent(origin, token, tag, scenario.agent) };
 
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -96,7 +96,10 @@ async function runScenario(
   }
 }
 
-/** Runs `names` (every scenario when empty) on `stage`, one browser for all, and returns how each went. */
+/**
+ * Runs `names` (every scenario when empty) on `stage` at once, one browser for all, and returns how each went. Each
+ * has its own browser context and its own fresh account, so none sees another's.
+ */
 export async function runScenarios(
   stage: string,
   names: readonly ScenarioName[],
@@ -104,10 +107,8 @@ export async function runScenarios(
 ): Promise<Outcome[]> {
   const browser = await chromium.launch({ headless: !opts.headed });
   try {
-    const outcomes: Outcome[] = [];
-    for (const name of names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario))
-      outcomes.push(await runScenario(browser, stage, name, opts.evidence));
-    return outcomes;
+    const all = names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario);
+    return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
   } finally {
     await browser.close();
   }

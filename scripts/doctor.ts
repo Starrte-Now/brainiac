@@ -220,7 +220,7 @@ export const standalone = {
  * when it has one, and the rest are on workers.dev.
  */
 export async function stageOrigin(stage: string) {
-  if (stage === "local") return "http://localhost:1337";
+  if (stage === "local") return `http://localhost:${process.env.BRAINIAC_PORT ?? 1337}`;
   if (stage === "standalone") return `http://localhost:${standalone.port}`;
   const config = dopplerConfig(stage);
   const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);

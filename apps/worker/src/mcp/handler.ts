@@ -46,7 +46,7 @@ export interface McpOptions {
 }
 
 /** The connection a static dev token speaks through: no OAuth client or consent stands behind it. */
-const DEV_CLIENT = "brainiac-dev";
+export const DEV_CLIENT = "brainiac-dev";
 
 /** Where MCP clients connect, and what the protected-resource metadata names. */
 export const mcpResource = (origin: string) => `${origin}/mcp`;

@@ -73,6 +73,10 @@ export default Alchemy.Stack(
       const optional = Effect.fn(function* (key: string) {
         return Option.getOrUndefined(yield* Config.option(Config.String(key))) || undefined;
       });
+      // `vp run dev` listens here and on the three ports after it (OCR, Typst, the usercontent Worker). BRAINIAC_PORT
+      // moves all four, so a second checkout runs beside the first: give it its own `--stage` too, or the two share
+      // one Neon branch and one set of records.
+      const devPort = Number((yield* optional("BRAINIAC_PORT")) ?? 1337);
       const secretIf = Effect.fn(function* (key: string) {
         const value = yield* optional(key);
         return value ? { [key]: Redacted.make(value) } : {};
@@ -147,7 +151,7 @@ export default Alchemy.Stack(
       const usercontentOrigin = usercontent
         ? `https://${usercontent}`
         : dev
-          ? "http://usercontent.localhost:1337"
+          ? `http://usercontent.localhost:${devPort}`
           : undefined;
 
       // The site (apps/web), built to static files: its shell and assets. Rebuilt only when its files change.
@@ -169,7 +173,7 @@ export default Alchemy.Stack(
         // One image is two Tesseract passes, about a second each locally; room for slower CPUs and large scans.
         limits: { cpuMs: 60_000 },
         env: { IMAGES: Cloudflare.Images.Images() },
-        dev: { port: 1338 },
+        dev: { port: devPort + 1 },
       });
 
       // Typst for drafts (apps/typst): its own Worker, so the compiler's 28 MB of wasm stays out of the main one's
@@ -182,7 +186,7 @@ export default Alchemy.Stack(
         workersDev: false,
         // A CV compiles in well under a second locally; room for a long packet on a slower CPU.
         limits: { cpuMs: 30_000 },
-        dev: { port: 1339 },
+        dev: { port: devPort + 2 },
       });
 
       const worker = yield* Cloudflare.Worker("worker", {
@@ -190,8 +194,9 @@ export default Alchemy.Stack(
         ...(domain && usercontent && { domain: { name: domain, aliases: [usercontent] } }),
         main: "apps/worker/src/index.ts",
         // The site's own port under `vp run dev`: the dev scripts, usercontent.localhost and the docs all say 1337,
+        // or BRAINIAC_PORT where a second checkout runs beside the first,
         // so the helper Workers above, which start first, keep off it and this one fails rather than drift.
-        dev: { port: 1337, strictPort: true },
+        dev: { port: devPort, strictPort: true },
         // A path that is a built file is served straight from the edge; every other one runs the Worker, which
         // answers its own routes and hands the rest of the pages the web app's shell (apps/worker/src/index.ts).
         // The build's output hash is set whenever it memoizes, which it does by default.
@@ -269,7 +274,7 @@ export default Alchemy.Stack(
       });
       const site = yield* Cloudflare.Worker("marketing", {
         name: name("marketing"),
-        dev: { port: 1340 },
+        dev: { port: devPort + 3 },
         assets: { directory: marketing.outdir, hash: marketing.hash.output.as<string>() },
       });
 

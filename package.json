@@ -17,6 +17,7 @@
     "dev:sign-in": "node scripts/dev-auth.ts sign-in",
     "dev:token": "node scripts/dev-auth.ts token",
     "e2e": "node scripts/e2e.ts",
+    "e2e:extension": "node scripts/e2e-extension.ts",
     "scenarios:prove": "node scripts/prove-scenario.ts",
     "test:browser": "cd apps/web && vp test run --project browser",
     "eval:answers": "node evals/answers/run.ts",

@@ -3,6 +3,8 @@
 // create` and `t3 auth session issue` (apps/worker/src/dev.ts serves the other end):
 //   vp run dev:sign-in --stage pr-12 [--as <tag>] [--next /path]   a link that signs a browser in; open it once
 //   vp run dev:token --stage pr-12 [--as <tag>]                     that account's static token for /mcp
+//     [--level read|propose|write] [--sensitive] [--hold <days>]    and what its connection may do, which for a
+//                                                                   real person takes a passkey
 // Both first fill a new account's empty record with the fixture student's notes (fixtures/nadia), so whoever
 // signs in tests against a real record, not an empty one; `--empty` skips that. `--stage local` is `vp run dev`,
 // `--stage standalone` is `vp run dev:standalone` (no Doppler: its token is fixed).
@@ -84,6 +86,9 @@ async function main() {
       as: { type: "string" },
       next: { type: "string" },
       empty: { type: "boolean" },
+      level: { type: "string" },
+      sensitive: { type: "boolean" },
+      hold: { type: "string" },
     },
   });
   const [command] = positionals;
@@ -103,18 +108,33 @@ async function main() {
     console.log(url);
     return;
   }
-  console.log(JSON.stringify(await mcpToken(origin, token, values.as), null, 2));
+  console.log(JSON.stringify(await mcpToken(origin, token, values.as, values), null, 2));
 }
 
 /**
  * The static `/mcp` token of the fixture account (the `as` one, if given), from /dev/token (dev.ts), which makes the
  * account on that stage if it is new there.
  */
-export async function mcpToken(origin: string, token: string, as: string | undefined) {
-  const res = await fetch(`${origin}/dev/token${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
+export async function mcpToken(
+  origin: string,
+  token: string,
+  as: string | undefined,
+  grants: { level?: string | undefined; sensitive?: boolean | undefined; hold?: string | undefined } = {},
+) {
+  const query = new URLSearchParams({
+    ...(as && { as }),
+    ...(grants.level && { level: grants.level }),
+    ...(grants.sensitive && { sensitive: "1" }),
+    ...(grants.hold && { hold: grants.hold }),
+  });
+  const res = await fetch(`${origin}/dev/token?${query}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
   });
+  if (res.status === 400 || res.status === 409)
+    throw new Error(
+      `/dev/token refused the grants: ${JSON.stringify(await res.json().catch(() => undefined))}`,
+    );
   if (!res.ok)
     throw new Error(`/dev/token answered ${res.status}. Is the stage deployed with DEV_SIGN_IN_TOKEN?`);
   const body: unknown = await res.json();

@@ -86,14 +86,29 @@ run(async () => {
   );
 }
 
+/** What the account page says about the person's passkeys, when there is something to say. */
+function passkeyNote(passkeysAt: number | undefined, now = Date.now()): string {
+  if (passkeysAt === undefined)
+    return `<p role="status">You have no passkey yet, so you can't approve changes. Add one above.</p>`;
+  if (passkeysAt <= now) return "";
+  return Number.isFinite(passkeysAt)
+    ? `<p role="status">A passkey was added to your account. Nothing can be approved until ${new Date(passkeysAt).toUTCString()}. If you didn't add it, remove it above.</p>`
+    : `<p role="status">A passkey was added to your account, and we couldn't email you about it yet. Nothing can be approved until we can. Reload in a few minutes.</p>`;
+}
+
 /** An MCP client the person let in, as the record knows it: its connection, by the id the client identifies by. */
 const appOf = ({ connection }: Activity) =>
   connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
 const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
 
+/**
+ * `passkeysAt` is when the person's passkeys may approve (passkeys.ts `approvesAt`): `undefined` with none, a time
+ * still ahead while a new one waits.
+ */
 export function accountPage(
   email: string | undefined,
+  passkeysAt: number | undefined,
   connections: readonly Activity[] = [],
   blocked: readonly string[] = [],
   github?: GithubSection,
@@ -181,7 +196,7 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section><h2>Sign-in and passkeys</h2><button type="button" class="quiet" id="manage">Manage sign-in and passkeys</button>
-<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use.</p></section>
+<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use.</p>${passkeyNote(passkeysAt)}</section>
 ${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}
 ${orcidSection}
@@ -406,7 +421,16 @@ export function authScript(mode: {
     const ready = Promise.all([
       load(${JSON.stringify(`ui@${CLERK_UI}/dist/ui.browser.js`)}),
       load(${JSON.stringify(`clerk-js@${CLERK_JS}/dist/clerk.browser.js`)}, ${JSON.stringify(mode.clerk.key)}),
-    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }));
+    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } })).then(() => {
+      // A passkey added here starts its wait now (index.ts, /account/passkeys), and the account page says so.
+      const count = () => window.Clerk.user?.passkeys?.length ?? 0;
+      let seen = count();
+      window.Clerk.addListener(() => {
+        if (count() === seen) return;
+        seen = count();
+        fetch("/account/passkeys", { method: "POST" }).then(() => { if (location.pathname === "/account") location.reload(); });
+      });
+    });
     const fresh = async (force) => { await ready; await window.Clerk.session?.getToken({ skipCache: force === true }); };
     return {
       ready,

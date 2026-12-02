@@ -4,6 +4,8 @@
 // signed with the dev token, for the fixture accounts agents and scenarios use, so those never reach Clerk.
 import type { Signature } from "@brainiac/base";
 
+import type { Account } from "./passkeys.ts";
+
 /**
  * The settings identity reads (env.ts). Its own type, so the dev scripts that import dev.ts for its types don't pull
  * in the Worker's bindings.
@@ -51,6 +53,38 @@ export const proofOf = (who: Who, now = Date.now()): Signature | undefined =>
       }
     : undefined;
 
+/** What a session's passkey check allows right now. */
+export interface Checked {
+  /** It checked a passkey in the last 10 minutes, which an unclassified or vault file's original needs (contract §5). */
+  readonly passkey: boolean;
+  /** It checked one just now, which an approval needs (contract §4): the proof the record keeps. */
+  readonly proof?: Signature;
+  /**
+   * A passkey new to the account is still waiting (passkeys.ts), so nothing is allowed until then (ms since epoch;
+   * `Infinity` while its notice couldn't be sent).
+   */
+  readonly waitsUntil?: number;
+}
+
+/**
+ * What `who`'s passkey check allows. `approvesAt` says when the account's passkeys may approve (passkeys.ts): it is
+ * asked only for a session that checked one lately, since it costs a call to Clerk, and a session that didn't is
+ * allowed nothing whatever it would say.
+ */
+export async function checkedOf(
+  who: Who,
+  approvesAt: () => Promise<number | undefined>,
+  now = Date.now(),
+): Promise<Checked> {
+  if (!vouched(who, now)) return { passkey: false };
+  const at = await approvesAt();
+  // The session checked a passkey the account no longer has.
+  if (at === undefined) return { passkey: false };
+  if (at > now) return { passkey: false, waitsUntil: at };
+  const proof = proofOf(who, now);
+  return { passkey: true, ...(proof && { proof }) };
+}
+
 export interface Identity {
   /**
    * The signed-in person, or `undefined`. A page whose one-minute token ran out reads as signed out here, though
@@ -59,6 +93,11 @@ export interface Identity {
   who(request: Request): Promise<Who | undefined>;
   /** The person's verified primary address, for the pages and emails that name it. */
   emailOf(userId: string): Promise<string | undefined>;
+  /**
+   * The person's account as Clerk has it now, for the wait on new passkeys (passkeys.ts). `undefined` for a dev
+   * session's fixture account, which has no passkey and waits for nothing.
+   */
+  accountOf(userId: string): Promise<(Account & { readonly email: string | undefined }) | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
   /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
@@ -95,6 +134,25 @@ const passkeyAtOf = (issuedAt: number, ages: readonly [number, number] | null): 
   // A passkey is the only second factor Brainiac's Clerk instance turns on, so a second factor is a passkey.
   return second < 0 ? undefined : issuedAt * 1000 - second * 60_000;
 };
+
+/**
+ * The ids of a person's passkeys, from Clerk's own JSON for them (`passkeys: [{ id, ... }]` in its Backend API):
+ * the SDK's `User` leaves them out. A passkey without an id can't be told from another, so it throws.
+ */
+export function passkeyIds(user: object | null): string[] {
+  const passkeys: unknown = user && "passkeys" in user ? user.passkeys : [];
+  if (!Array.isArray(passkeys)) throw new Error("Clerk's user has no list of passkeys");
+  return passkeys.map((passkey: unknown) => {
+    if (
+      typeof passkey !== "object" ||
+      passkey === null ||
+      !("id" in passkey) ||
+      typeof passkey.id !== "string"
+    )
+      throw new Error("Clerk listed a passkey without an id");
+    return passkey.id;
+  });
+}
 
 /** Clerk's Backend API allows 500 users a page. */
 const PAGE = 500;
@@ -148,6 +206,10 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       },
     },
     emailOf: async (userId) => verified(await clerk.users.getUser(userId)),
+    async accountOf(userId) {
+      const user = await clerk.users.getUser(userId);
+      return { createdAt: user.createdAt, passkeys: passkeyIds(user.raw), email: verified(user) };
+    },
     async emailsOf(userIds) {
       const emails = new Map<string, string>();
       for (let at = 0; at < userIds.length; at += PAGE) {
@@ -183,6 +245,7 @@ export async function identityOf(env: Settings): Promise<Identity> {
     },
     ...(clerk?.oauth && { oauth: clerk.oauth }),
     emailOf: async (userId) => devEmail(userId) ?? clerk?.emailOf(userId),
+    accountOf: async (userId) => (devEmail(userId) ? undefined : clerk?.accountOf(userId)),
     async emailsOf(userIds) {
       const emails =
         (await clerk?.emailsOf(userIds.filter((id) => !devEmail(id)))) ?? new Map<string, string>();

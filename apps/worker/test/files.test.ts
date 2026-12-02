@@ -137,7 +137,14 @@ describe("files", () => {
     const unclassified = await upload("passkey", HTML, "text/html");
     const without = await askToken("passkey", unclassified);
     expect(without.status).toBe(403);
-    expect(await without.json()).toEqual({ needsPasskey: true });
+    expect(await without.json()).toMatchObject({ needsPasskey: true });
+    // A passkey check doesn't open it while a passkey new to the account is still waiting.
+    const waiting = await mf.dispatchFetch(`${SITE}/api/files/${unclassified}/token`, {
+      method: "POST",
+      headers: { cookie: `user=passkey; passkey=1; waits=${Date.now() + 60_000}`, origin: SITE },
+    });
+    expect(waiting.status).toBe(403);
+    expect(await waiting.json()).not.toHaveProperty("url");
     expect((await mf.dispatchFetch(await tokenUrl("passkey", unclassified, true))).status).toBe(200);
 
     const transcript = await upload("passkey", TRANSCRIPT, "text/plain");
@@ -375,6 +382,15 @@ describe("sensitive note edits", () => {
     const unproved = await approve(tab("verified"));
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
+    // A passkey new to the account is waiting: nothing is approved, and the page is told until when rather than
+    // sent to check a passkey again, which wouldn't help.
+    const until = Date.UTC(2026, 11, 13, 9);
+    const waiting = await approve({ cookie: `user=verified; proof=1; waits=${until}`, origin: SITE });
+    expect(waiting.status).toBe(403);
+    const told = (await waiting.json()) as { error: string; needsPasskey?: boolean };
+    expect(told.needsPasskey).toBeUndefined();
+    expect(told.error).toContain("Sun, 13 Dec 2026 09:00:00 GMT");
+    expect(await base.rev(ID)).toBe(1);
     const approved = await approve(proving("verified"));
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);

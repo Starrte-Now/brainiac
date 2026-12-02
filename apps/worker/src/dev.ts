@@ -7,6 +7,8 @@
 //   POST /dev/token[?as=<tag>], `authorization: Bearer <t>`   a static token for /mcp, for agents and scripts. It is
 //     an HMAC of the account's address under the dev token, so it never expires, works on every stage that shares
 //     the dev token, opens that one account's /mcp and nothing else, and ends when the dev token is rotated.
+//     `&level=read|propose|write`, `&sensitive=1` and `&hold=<days>` set what its connection may do, which for a
+//     real person takes a passkey: an agent can then test a write, or a sensitive note, with no browser.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
 //   POST /dev/passkey, with the dev session   stands in for the passkey check Clerk does for a real person
@@ -18,11 +20,12 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import type { NoteClass } from "@brainiac/base";
+import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
 import { jwtVerify, SignJWT } from "jose";
 
 import { devUserId, type Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
+import { DEV_CLIENT } from "./mcp/handler.ts";
 
 /** The fictional fixture student that tests, evals and screenshots use (fixtures/README.md). Never a real person. */
 export const FIXTURE_STUDENT = { email: "nadia.karim@example.edu", name: "Nadia Karim" };
@@ -34,12 +37,62 @@ export interface SeedNote {
   readonly class: NoteClass;
 }
 
-/** What seeding needs of a person's record: the Base DO's own method, over RPC. */
-export interface SeedRecord {
+/** What dev sign-in needs of a person's record: the Base DO's own methods, over RPC. */
+export interface DevRecord {
   seedIfEmpty(
     mutations: readonly ({ readonly op: "create" } & SeedNote)[],
     caller: { readonly actor: string },
   ): Promise<{ readonly status: string; readonly notes?: unknown }>;
+  tool(via: { readonly oauthClientId: string }, name: string, args: unknown): Promise<unknown>;
+  activity(): Promise<
+    readonly {
+      readonly connection: Grants &
+        Pick<GrantPlan, "rev"> & { readonly id: string; readonly oauthClientId: string | null };
+    }[]
+  >;
+  grant(
+    plan: GrantPlan,
+    signed: Signature,
+  ): Promise<{ readonly connection: Grants } | { readonly error: string }>;
+}
+
+/** What a connection may do. */
+type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays">;
+
+const LEVELS: readonly string[] = ["read", "propose", "write"] satisfies Level[];
+const isLevel = (level: string): level is Level => LEVELS.includes(level);
+
+/**
+ * Sets what the dev token's connection may do, as /dev/token's query asks, through the record's own grant: what a
+ * real person approves with a passkey, the holder of the dev token just says. A grant the query doesn't name stays
+ * as it is. Answers the connection's grants, or the Response that says why not.
+ */
+async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants | Response> {
+  const level = query.get("level");
+  const hold = query.get("hold");
+  if (level !== null && !isLevel(level))
+    return Response.json({ error: "level is read, propose or write" }, { status: 400 });
+  if (hold !== null && !/^\d{1,2}$/.test(hold))
+    return Response.json({ error: "hold is a whole number of days" }, { status: 400 });
+  // Its first call is what connects it.
+  await record.tool({ oauthClientId: DEV_CLIENT }, "describe", {});
+  const connection = (await record.activity()).find(
+    (a) => a.connection.oauthClientId === DEV_CLIENT,
+  )?.connection;
+  if (!connection) throw new Error("The dev token's connection didn't connect.");
+  const granted = await record.grant(
+    {
+      connectionId: connection.id,
+      rev: connection.rev,
+      level: level ?? connection.level,
+      sensitive: query.get("sensitive") === "1" || connection.sensitive,
+      holdDays: hold === null ? connection.holdDays : Number(hold),
+    },
+    { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
+  );
+  if ("error" in granted) return Response.json(granted, { status: 409 });
+  const { level: has, sensitive, holdDays } = granted.connection;
+  return { level: has, sensitive, holdDays };
 }
 
 /** The person, as the site speaks for them (site.ts). */
@@ -74,7 +127,7 @@ export interface Seeded {
  * new account, never one someone has been using. A seed the record refuses (a note that doesn't parse, or one that
  * would take the person's passkey) answers 422 with the record's reason, and nothing is made.
  */
-async function seed(record: SeedRecord, notes: readonly SeedNote[]): Promise<Response> {
+async function seed(record: DevRecord, notes: readonly SeedNote[]): Promise<Response> {
   const result = await record.seedIfEmpty(
     notes.map((note) => ({ op: "create", ...note })),
     PERSON,
@@ -197,7 +250,7 @@ fetch(location.href, { method: "POST", headers: { authorization: "Bearer " + tok
 export async function serveDev(
   request: Request,
   token: string,
-  recordOf: (userId: string) => Promise<SeedRecord | undefined>,
+  recordOf: (userId: string) => Promise<DevRecord | undefined>,
 ): Promise<Response> {
   const url = new URL(request.url);
   const post = request.method === "POST";
@@ -240,10 +293,19 @@ export async function serveDev(
   }
 
   if (mint) {
+    let connection: Grants | undefined;
+    if (["level", "sensitive", "hold"].some((name) => url.searchParams.has(name))) {
+      const record = await recordOf(userId);
+      if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
+      const granted = await grant(record, url.searchParams);
+      if (granted instanceof Response) return granted;
+      connection = granted;
+    }
     return Response.json({
       access_token: await mcpToken(token, tag, email),
       token_type: "Bearer",
       resource: `${url.origin}/mcp`,
+      ...(connection && { connection }),
     });
   }
 

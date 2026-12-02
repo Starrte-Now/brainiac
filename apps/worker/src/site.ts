@@ -3,33 +3,28 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, type FileToken, type Signature } from "@brainiac/base";
+import { isEmail, type FileToken } from "@brainiac/base";
 import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
 
+import type { Checked } from "./auth/identity.ts";
 import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
- * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. `passkey`
- * says whether the session checked a passkey in the last 10 minutes, which an unclassified or vault file's original
- * needs (contract §5). `proof` is there when it checked one just now, which an approval needs (contract §4): it
- * comes from the session token (auth/identity.ts), never from the request's body.
+ * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. `checked`
+ * says what their passkey check allows, from the session token and Clerk (auth/identity.ts), never from the
+ * request's body. Only a request that approves or opens an original asks: it costs a call to Clerk.
  */
 export type Session = () => Promise<
   | {
       readonly userId: string;
       readonly baseId: string;
-      readonly passkey: boolean;
-      readonly proof?: Signature;
+      checked(): Promise<Checked>;
     }
   | undefined
 >;
-
-/** What a request that approves gets when the session hasn't checked a passkey just now: the page asks for one. */
-const needsPasskey = () =>
-  json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403);
 
 /** The largest upload the site takes. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -44,6 +39,21 @@ const PERSON = { actor: "human" } as const;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const failed = (status: number, error: string) => json({ error }, status);
+
+/**
+ * What a request that needs a passkey check gets without one. A session that hasn't checked one just now is asked
+ * to (`needsPasskey`, and the page opens the prompt). One whose account has a new passkey waiting is told until
+ * when: checking again wouldn't help.
+ */
+const refused = ({ waitsUntil }: Checked) =>
+  waitsUntil === undefined
+    ? json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403)
+    : failed(
+        403,
+        Number.isFinite(waitsUntil)
+          ? `A passkey was added to your account, so nothing can be approved until ${new Date(waitsUntil).toUTCString()}. If you didn't add it, remove it on your account page.`
+          : "A passkey was added to your account, and we couldn't email you about it yet, so nothing can be approved. Try again in a few minutes.",
+      );
 
 /** The person pressing Fill or Dismiss on a fill an agent asked for, in the browser extension or on the site. */
 const FILL = /^\/api\/fills\/([0-9A-HJKMNP-TV-Z]{26})(\/dismiss)?$/;
@@ -89,9 +99,14 @@ async function serveApi(
   if (!person) return failed(401, "Sign in first.");
   // The change the page says the person is approving (a first call answered it), with their passkey check.
   const challenge = post ? field(body, "challenge") : undefined;
-  if (typeof challenge === "string" && !person.proof) return needsPasskey();
+  const approving = post && (pathname === "/api/approve" || pathname === "/api/review/open");
+  const checked: Checked =
+    typeof challenge === "string" || approving || (post && file?.[2] === "token")
+      ? await person.checked()
+      : { passkey: false };
+  if (typeof challenge === "string" && !checked.proof) return refused(checked);
   const signed: Signed | undefined =
-    typeof challenge === "string" && person.proof ? { challenge, signature: person.proof } : undefined;
+    typeof challenge === "string" && checked.proof ? { challenge, signature: checked.proof } : undefined;
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
@@ -171,19 +186,19 @@ async function serveApi(
     const kept = typeof waiting === "string" && waiting.length <= 64;
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
-    if (!person.proof) return needsPasskey();
+    if (!checked.proof) return refused(checked);
     // The record hashes the items itself, so the approval covers that plan and no other.
     const plan: PlanItem[] = Array.isArray(items) ? items : [];
     const approved = kept
-      ? await record.approveWaiting(waiting, person.proof)
-      : await record.approve(plan, person.proof);
+      ? await record.approveWaiting(waiting, checked.proof)
+      : await record.approve(plan, checked.proof);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }
   if (pathname === "/api/review/open" && post) {
     const nonce = field(body, "nonce");
     if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
-    if (!person.proof) return needsPasskey();
-    const opened = await record.openReview(nonce, person.proof, PERSON);
+    if (!checked.proof) return refused(checked);
+    const opened = await record.openReview(nonce, checked.proof, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
@@ -239,9 +254,9 @@ async function serveApi(
     return failed(503, "This stage has no usercontent domain, so it can't show files.");
   const minted: FileToken = await record.fileToken(sha256, PERSON, {
     origin: new URL(request.url).origin,
-    passkey: person.passkey,
+    passkey: checked.passkey,
   });
-  if ("status" in minted && minted.status === "needsPasskey") return json({ needsPasskey: true }, 403);
+  if ("status" in minted && minted.status === "needsPasskey") return refused(checked);
   if ("status" in minted) return refusal(minted);
   if ("error" in minted) return refusal(minted);
   return json({ url: `${env.USERCONTENT_ORIGIN}/f/${minted.token}`, expiresAt: minted.expiresAt });
