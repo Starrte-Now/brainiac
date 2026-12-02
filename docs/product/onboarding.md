@@ -23,7 +23,8 @@ write-level connection.
 What the record already has (the same type key, like a role's org, title and start, or the same title) is left
 out, so importing twice changes nothing. When the copy left out says something else than the one the record has
 (a CGPA of 3.71 in one file, 3.74 in another), the import names the fields they disagree on: nothing is picked
-for you.
+for you. Text your Claude already filed from the inbox isn't taken into it again while the record remembers it
+(30 days), and a note with no title, key or path is one item by what it says.
 
 - **LinkedIn export** (the zip or its folder): each position is a Role and each school an Education. A month
   (`Jul 2025`) becomes its first day for a start and its last for an end; a year alone becomes no date. Either way the

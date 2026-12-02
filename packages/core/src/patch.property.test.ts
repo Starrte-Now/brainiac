@@ -135,7 +135,41 @@ const read = (data: unknown, path: Path): unknown =>
 const noteFrom = (entries: readonly Entry[]) =>
   `---\n${entries.map((e) => e.decoration + e.text).join("")}---\n# Body\n`;
 
+/** The patched text, or the name of the refusal. */
+const attempt = (raw: string, op: PatchOp) => {
+  try {
+    return { out: patch(raw, [op]) };
+  } catch (error) {
+    return { refused: error instanceof Error ? error.name : String(error) };
+  }
+};
+
 describe("patch (property)", () => {
+  it("edits a note saved with a byte-order mark exactly as it edits the note without one, keeping the mark", () => {
+    const cases = frontMatter.chain((entries) => {
+      const topKeys = Object.keys(parseNote(noteFrom(entries)).data);
+      const target = fc.oneof(fc.constantFrom(...topKeys), word).map((key): Path => [key]);
+      const op: fc.Arbitrary<PatchOp> = fc.oneof(
+        fc.tuple(target, value).map(([path, v]) => ({ op: "set" as const, path, value: v })),
+        target.map((path) => ({ op: "unset" as const, path })),
+        fc
+          .string({ maxLength: 20 })
+          .map((content) => ({ op: "section" as const, heading: "Notes", content })),
+      );
+      // With front-matter, or a page that has none yet: the first field makes it.
+      return fc.tuple(fc.constantFrom(noteFrom(entries), "# Just a page\n", ""), op);
+    });
+    fc.assert(
+      fc.property(cases, ([raw, op]) => {
+        const plain = attempt(raw, op);
+        const marked = attempt(`\ufeff${raw}`, op);
+        expect(marked).toEqual("out" in plain ? { out: `\ufeff${plain.out}` } : plain);
+        expect(parseNote(`\ufeff${raw}`)).toEqual(parseNote(raw));
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
   it("changes only the bytes of the edited node, and the edit reads back", () => {
     const cases = frontMatter.chain((entries) => {
       const yaml = splitNote(noteFrom(entries)).yaml;

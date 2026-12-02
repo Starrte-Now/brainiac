@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -206,5 +207,140 @@ describe("reading a CV", () => {
     expect(secret.inbox).toEqual([]);
     expect(secret.left[0]?.why).toMatch(/vault/);
     expect(fromCv("scan.pdf", "  \n").left).toEqual([{ what: "scan.pdf", why: "it has no text to read" }]);
+  });
+});
+
+// One file of each kind a folder holds, and what must become of it.
+const fileKind = fc.constantFrom(
+  "typed",
+  "verified",
+  "marked",
+  "untyped",
+  "broken",
+  "secret",
+  "long",
+  "atLimit",
+  "attachment",
+  "manifest",
+);
+const folder = fc.constantFrom(
+  "",
+  "facts/roles/",
+  "facts/tests/",
+  "people/",
+  "identity/",
+  "finance/",
+  "deep/a/b/",
+);
+/** A typed note with `extra` front-matter lines and a body. */
+const factNote = (extra: string, body = "Body\n") => `---\ntype: Fact\ntitle: A fact\n${extra}---\n${body}`;
+const textOf = (kind: string): string | undefined => {
+  switch (kind) {
+    case "typed":
+      return factNote("");
+    case "verified":
+      return factNote("verified: {by: human, fields: [title]}\n");
+    case "marked":
+      return `\ufeff${factNote("").replaceAll("\n", "\r\n")}`;
+    case "untyped":
+      return "# A page\n";
+    case "broken":
+      return "---\ntype: [Role\n---\n";
+    case "secret":
+      return factNote("", "Pay to GB29NWBK60161331926819 by Friday\n");
+    case "long":
+      return factNote("", "x".repeat(IMPORT_CHARS));
+    case "atLimit": {
+      const head = factNote("", "");
+      return head + "x".repeat(IMPORT_CHARS - head.length);
+    }
+    case "manifest":
+      return "schema_version: 1\ntypes: {}\n";
+    default:
+      return undefined;
+  }
+};
+
+describe("reading a folder (property)", () => {
+  it("puts every file in exactly one place, sends nothing the record would refuse, and changes no byte it sends", () => {
+    const vault = fc.uniqueArray(fc.tuple(folder, fileKind, fc.integer({ min: 0, max: 99 })), {
+      selector: ([dir, , n]) => `${dir}${n}`,
+      maxLength: 12,
+    });
+    fc.assert(
+      fc.property(vault, (entries) => {
+        const files = new Map<string, string | undefined>(
+          entries.map(([dir, kind, n]) => [
+            kind === "manifest" ? "okf-base.yaml" : `${dir}${n}.${kind === "attachment" ? "pdf" : "md"}`,
+            textOf(kind),
+          ]),
+        );
+        const before = JSON.stringify([...files]);
+        const plan = fromVault(files);
+        expect(JSON.stringify([...files])).toBe(before);
+
+        const sent = plan.notes.map((note) => note.path);
+        const named = plan.left.map((item) => item.what).filter((what) => files.has(what));
+        const others = plan.left.find((item) => / other files?$/.test(item.what));
+        const attachments = [...files.keys()].filter((path) => path.endsWith(".pdf")).length;
+        // Each note is sent or named with its reason, never both, never neither; the rest are counted.
+        expect([...sent, ...named].toSorted()).toEqual(
+          [...files.keys()].filter((path) => path.endsWith(".md")).toSorted(),
+        );
+        expect(new Set([...sent, ...named]).size).toBe(sent.length + named.length);
+        expect(others?.what ?? "0 other files").toBe(
+          `${attachments} other file${attachments === 1 ? "" : "s"}`,
+        );
+        expect(plan.inbox).toEqual([]);
+
+        for (const note of plan.notes) {
+          const raw = files.get(note.path) ?? "";
+          // Byte for byte, but for a verified mark, which only the person gives in Brainiac.
+          expect(note.raw).toBe(raw.replace(/^verified: .*\r?\n/m, ""));
+          expect(note.raw.length).toBeLessThanOrEqual(IMPORT_CHARS);
+          expect(note.path).not.toMatch(/^(identity|finance)\//);
+          expect(note.raw).not.toContain("GB29NWBK60161331926819");
+          expect(note.sensitive ?? false).toBe(/^(facts\/tests|people)\//.test(note.path));
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+/** One cell of a generated CSV row. */
+const cell = (values: readonly string[]) => fc.constantFrom(...values);
+
+describe("reading a LinkedIn export (property)", () => {
+  it("accounts for every position once: a Role, a question for the inbox, or left out with its reason", () => {
+    const row = fc.record({
+      org: cell(["Acme Robotics", "Northvale University", ""]),
+      title: cell(["Intern", "Teaching Assistant", ""]),
+      description: cell(["", "Built things.", "Paid to GB29NWBK60161331926819"]),
+      started: cell(["Jun 2025", "2025-06-01", "2019", "", "last spring"]),
+      finished: cell(["Aug 2025", "", "2020"]),
+    });
+    fc.assert(
+      fc.property(fc.array(row, { maxLength: 8 }), (rows) => {
+        const csv = `Company Name,Title,Description,Location,Started On,Finished On\n${rows
+          .map((r) => `${r.org},${r.title},${r.description},Northvale,${r.started},${r.finished}\n`)
+          .join("")}`;
+        const plan = fromLinkedIn(new Map([["Positions.csv", csv]]));
+        const asked = [...plan.inbox.map((item) => item.label), ...plan.left.map((item) => item.what)]
+          .map((label) => /^Positions\.csv, (\d+) roles? without a start month$/.exec(label)?.[1])
+          .find((count) => count !== undefined);
+        const leftOut = plan.left.filter((item) => !item.what.endsWith("without a start month")).length;
+        expect(plan.notes.length + Number(asked ?? 0) + leftOut).toBe(rows.length);
+        for (const note of plan.notes) {
+          const { data } = parseNote(note.raw);
+          // A Role is only ever made with the three things the record's Role needs, and no date nobody gave.
+          expect(data).toMatchObject({ type: "Role", org: expect.any(String), title: expect.any(String) });
+          expect(String(data["start"])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          expect(note.raw).not.toContain("GB29NWBK60161331926819");
+        }
+        for (const item of plan.inbox) expect(item.text).not.toContain("GB29NWBK60161331926819");
+      }),
+      { numRuns: 500 },
+    );
   });
 });

@@ -423,4 +423,127 @@ export const organizeCases: Record<string, Case> = {
       const refused = call(sql, writer, "organize", { types: [{ name: "Fact", base: 0, fields: {} }] });
       match(JSON.stringify(refused["issues"]), /built into Brainiac/);
     },
+
+  "the run that added a type can't be undone from under the notes of that type, which are named": (sql) => {
+    migrate(sql);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const { done } = signed(sql, writer, { types: [visa] });
+    equal(done["status"], "applied", JSON.stringify(done));
+    const permit = call(sql, writer, "create", {
+      type: "Visa",
+      sensitive: true,
+      fields: { title: "Permit", country: "Germany", issued: "2026-04-01", expires: "2029-03-31" },
+    });
+    equal(permit["status"], "applied", JSON.stringify(permit));
+
+    // The undo would leave the permit with a type the record no longer has: not a note that never had a schema,
+    // one whose schema this change takes away.
+    const undo = { run: done["run"] };
+    const asked = call(sql, PERSON_CTX, "undo", undo);
+    equal(asked["status"], "invalid", JSON.stringify(asked));
+    match(
+      JSON.stringify(asked["issues"]),
+      /1 note wouldn't meet its type any more \(identity\/visas\/permit\.md\)/,
+    );
+    same(Object.keys(typesNow(sql)), ["Visa"]);
+
+    // With the note gone, the same undo takes the type back.
+    const gone = call(sql, writer, "update", { id: permit["id"], rev: permit["rev"], delete: true });
+    ok(["applied", "proposed", "needsApproval"].includes(String(gone["status"])), JSON.stringify(gone));
+  },
+
+  "once a record has types of its own, no write adds a note of a type it doesn't have, and the ones it has stay editable":
+    (sql) => {
+      migrate(sql);
+      kept(
+        sql,
+        "decisions/one-page-cv.md",
+        `---\nid: ${DECISION}\ntype: Decision\ntitle: The CV is one page\ndecided: 2026-01-04\n---\n`,
+      );
+      kept(
+        sql,
+        "facts/roles/acme.md",
+        `---\nid: ${ROLE}\ntype: Role\ntitle: Intern\norg: Acme Robotics\nstart: 2025-06-01\n---\n`,
+      );
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      equal(signed(sql, writer, { types: [visa] }).done["status"], "applied");
+
+      /** Every type in use that the record has no schema for. */
+      const unschooled = () =>
+        sql
+          .all<{ type: string | null }>("SELECT DISTINCT type FROM notes WHERE deletedAt IS NULL")
+          .map((row) => row.type)
+          .filter((type) => type !== null && !["Role", "Visa", "Fact"].includes(type))
+          .toSorted();
+      same(unschooled(), ["Decision"]);
+      const rev = (id: string) => getNote(sql, id)?.rev ?? 0;
+      const set = (id: string, field: string, value: string) =>
+        mutate(
+          sql,
+          { op: "patch", noteId: id, baseRev: rev(id), ops: [{ op: "set", path: [field], value }] },
+          PERSON_CTX,
+        );
+      const fresh = (type: string) =>
+        mutate(
+          sql,
+          {
+            op: "create",
+            path: `misc/${type.toLowerCase()}.md`,
+            raw: `---\nid: 01M6NEW000000000000000${type.slice(0, 2).toUpperCase().padEnd(4, "0")}\ntype: ${type}\ntitle: New\n---\n`,
+            class: "normal",
+          },
+          PERSON_CTX,
+        );
+
+      // Each way a write could bring in a type the record doesn't have: all refused, by the person as by an agent.
+      const refused = [
+        fresh("Signal"),
+        fresh("Decision"),
+        set(ROLE, "type", "Signal"),
+        set(DECISION, "type", "Signal"),
+        mutate(
+          sql,
+          {
+            op: "put",
+            noteId: ROLE,
+            baseRev: rev(ROLE),
+            raw: getNote(sql, ROLE)?.raw.replace("type: Role", "type: Job") ?? "",
+          },
+          PERSON_CTX,
+        ),
+      ];
+      for (const result of refused) {
+        equal(result.status, "invalid", JSON.stringify(result));
+        match(JSON.stringify(result), /"field":"type"/);
+      }
+      equal(call(sql, writer, "create", { type: "Signal", fields: { title: "New" } })["status"], "invalid");
+      equal(
+        (
+          call(sql, writer, "import", {
+            notes: [{ path: "signals/a.md", raw: "---\ntype: Signal\ntitle: A\n---\n" }],
+          })["results"] as { status: string }[]
+        )[0]?.status,
+        "invalid",
+      );
+      same(unschooled(), ["Decision"]);
+
+      // The note that has such a type keeps it through every edit: a field, a move, a delete and its undo.
+      equal(set(DECISION, "domain", "writing").status, "applied");
+      equal(
+        mutate(
+          sql,
+          { op: "move", noteId: DECISION, baseRev: rev(DECISION), path: "decisions/cv.md" },
+          PERSON_CTX,
+        ).status,
+        "applied",
+      );
+      const deleted = mutate(sql, { op: "delete", noteId: DECISION, baseRev: rev(DECISION) }, PERSON_CTX);
+      ok(deleted.status === "applied", JSON.stringify(deleted));
+      same(unschooled(), []);
+      equal(call(sql, PERSON_CTX, "undo", { run: deleted.runId })["status"], "applied");
+      same(unschooled(), ["Decision"]);
+      // And it may take a type the record has, when it fits one.
+      equal(set(DECISION, "type", "Fact").status, "applied");
+      same(unschooled(), []);
+    },
 };

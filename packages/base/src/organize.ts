@@ -230,13 +230,14 @@ export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | und
     .all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 2")
     .map((row) => parseManifest(row.manifest));
   if (!now) return [];
-  const failing = (manifest: typeof now, data: Readonly<Record<string, unknown>>) =>
-    validate(manifest, data, { undeclared: true }).map((issue) => issue.field);
   const notes = typed.first ? listNotes(sql) : typed.types.flatMap((type) => listNotes(sql, { type }));
   const broken = notes.filter((note) => {
     const data = JSON.parse(note.fm);
-    const before = new Set(failing(was ?? NO_MANIFEST, data));
-    return failing(now, data).some((field) => !before.has(field));
+    const before = validate(was ?? NO_MANIFEST, data).map((issue) => issue.field);
+    // A type the record never had is no schema lost. One it had and the change takes away (the undo of the run
+    // that added it) is: the note would be left with nothing to meet.
+    const after = validate(now, data, { undeclared: before.includes("type") }).map((issue) => issue.field);
+    return after.some((field) => !before.includes(field));
   });
   if (broken.length === 0) return [];
   const reader = principalOf(connection);

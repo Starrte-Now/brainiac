@@ -66,7 +66,8 @@ function applyOp(raw: string, op: PatchOp): string {
         : edit.append(op.path, op.value);
   if (yaml === parts.yaml) return raw;
   const closed = yaml === "" || yaml.endsWith("\n") ? yaml : `${yaml}\n`;
-  if (!parts.hasFrontMatter) return `---\n${closed}---\n${raw}`;
+  // Before the body is only a byte-order mark, if the file has one: it stays the file's first character.
+  if (!parts.hasFrontMatter) return `${raw.slice(0, parts.bodyStart)}---\n${closed}---\n${parts.body}`;
   return raw.slice(0, parts.yamlStart) + closed + raw.slice(parts.yamlStart + parts.yaml.length);
 }
 

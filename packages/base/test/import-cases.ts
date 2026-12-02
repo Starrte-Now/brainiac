@@ -1,7 +1,9 @@
 // Conformance cases for imports (imports.ts, through the `import` tool): what `brainiac import` sends waits as
 // proposals whatever the connection's level, what the record has is left out, and a vault's notes keep their bytes.
 // cases.ts runs them on both engines; packages/core/src/imports.test.ts covers reading the files.
-import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
+import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
+
+import fc from "fast-check";
 
 import { fromLinkedIn, fromVault, parseNote } from "@brainiac/core";
 
@@ -97,6 +99,57 @@ const openProposals = (sql: Sql) =>
 /** Another copy of the fixture's BSc, its university spelled in lower case, saying `cgpa`. */
 const copy = (cgpa: number, more = "") =>
   `---\ntype: Education\ntitle: BSc (old copy)\ninstitution: northvale university\ndegree: BSc Computer Science\ncgpa: ${cgpa}\n${more}---\n`;
+
+/** One thing a folder or an agent might send, written for run `r` so runs in the one record never meet. */
+const noteOf = (name: string, r: string): { raw: string; path?: string; sensitive?: boolean } => {
+  const at = (path: string, fields: string, body = "") => ({
+    path: `${r}/${path}`,
+    raw: `---\n${fields}---\n${body}`,
+  });
+  switch (name) {
+    case "fact":
+      return at("facts/a.md", `type: Fact\ntitle: Fact ${r}\ntags: [x]\n`);
+    case "fact-nameless":
+      return at("templates/t.md", "type: Fact\ntags: [template]\n", `Template ${r}\n`);
+    case "fact-nameless-nowhere":
+      return { raw: `---\ntype: Fact\ntags: [loose]\n---\nLoose ${r}\n` };
+    case "role":
+      return at("facts/roles/a.md", `type: Role\ntitle: Intern\norg: Acme ${r}\nstart: 2025-06-01\n`);
+    case "role-again-other-kind":
+      return at("old/role.md", `type: Role\ntitle: Intern\norg: acme ${r}\nstart: 2025-06-01\nkind: job\n`);
+    case "role-no-start":
+      return at("facts/roles/b.md", `type: Role\ntitle: Volunteer\norg: Library ${r}\n`);
+    case "education":
+      return at(
+        "facts/education/a.md",
+        `type: Education\ninstitution: Northvale ${r}\ndegree: BSc\ncgpa: 3.71\n`,
+      );
+    case "decision":
+      return at("decisions/a.md", `type: Decision\ntitle: Decision ${r}\n`);
+    case "paper":
+      return at("facts/papers/a.md", `type: Paper\ntitle: Paper ${r}\ndoi: "10.5555/${r}.1"\nposition: 1\n`);
+    case "paper-doi-capitals":
+      return at(
+        "facts/papers/b.md",
+        `type: Paper\ntitle: Camera ready ${r}\ndoi: "10.5555/${r.toUpperCase()}.1"\nposition: 2\n`,
+      );
+    case "no-type":
+      return at("notes/page.md", `title: Page ${r}\n`);
+    case "broken":
+      return at("notes/broken.md", "type: [Role\n");
+    default:
+      return {
+        ...at(
+          "facts/tests/a.md",
+          `type: TestScore\ntest: gre\noverall: 325\ndate: 2025-10-20\ntitle: GRE ${r}\n`,
+        ),
+        sensitive: true,
+      };
+  }
+};
+
+/** A note with neither key, title nor path, saying `body`. */
+const nameless = (body: string) => ({ notes: [{ raw: `---\ntype: Fact\ntags: [x]\n---\n${body}` }] });
 
 export const importCases: Record<string, Case> = {
   "a LinkedIn export is proposed for the person, even from a write-level connection, and the record's own roles and schools are left out":
@@ -294,5 +347,111 @@ export const importCases: Record<string, Case> = {
       }
       equal(listNotes(sql).length, notes);
       same(openProposals(sql), []);
+    },
+
+  "text that was filed from the inbox isn't taken into it again, and a note with no name is proposed once": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const ctx = as(connection(sql, "write"));
+    const cv = { inbox: [{ text: "A CV the person sent with brainiac import.\n\nNadia Karim\n" }] };
+    equal(importing(sql, ctx, cv)[0]?.status, "applied");
+    // Her Claude files it: the item is gone from the inbox, as `done` leaves it.
+    const taken = callTool(sql, "inbox", {}, ctx);
+    ok(taken.ok, JSON.stringify(taken));
+    const { lease, items } = taken.value as { lease: string; items: { id: string; path: string }[] };
+    ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
+    equal(listNotes(sql, { type: "InboxItem" }).length, 0);
+
+    const [again] = importing(sql, ctx, cv) as (Result & { message?: string })[];
+    same([again?.status, again?.of], ["duplicate", items[0]?.path]);
+    match(String(again?.message), /filed or deleted since/);
+    equal(listNotes(sql, { type: "InboxItem" }).length, 0);
+
+    // Neither key, title nor path: one item by what it says, whitespace around its text aside.
+    equal(importing(sql, ctx, nameless("No title, no path.\n"))[0]?.status, "proposed");
+    equal(importing(sql, ctx, nameless("No title, no path.\n\n"))[0]?.status, "duplicate");
+    equal(importing(sql, ctx, nameless("Something else.\n"))[0]?.status, "proposed");
+    equal(openProposals(sql).length, 2);
+  },
+
+  "importing the same things again changes nothing, whatever they are, before and after the person decides and files":
+    (sql) => {
+      migrate(sql);
+      const made = connect(sql, { kind: "cli" }, T0);
+      sql.all("UPDATE connections SET level = 'write', sensitive = 1 WHERE id = ?", made.id);
+      const writer = getConnection(sql, made.id);
+      ok(writer);
+      const ctx = as(writer);
+      let round = 0;
+
+      /** One thing a folder or an agent might send, written for run `r` so runs in the one record never meet. */
+      const kind = fc.constantFrom(
+        "fact",
+        "fact-nameless",
+        "fact-nameless-nowhere",
+        "role",
+        "role-again-other-kind",
+        "role-no-start",
+        "education",
+        "decision",
+        "paper",
+        "paper-doi-capitals",
+        "no-type",
+        "broken",
+        "score",
+      );
+      const counts = () => ({
+        notes: listNotes(sql).length,
+        proposals: openProposals(sql).length,
+        inbox: listNotes(sql, { type: "InboxItem" }).length,
+      });
+
+      fc.assert(
+        fc.property(
+          fc.array(kind, { maxLength: 8 }),
+          fc.array(fc.constantFrom("cv", "skills"), { maxLength: 3 }),
+          (kinds, texts) => {
+            const r = `r${++round}`;
+            const sent = {
+              notes: kinds.map((name) => noteOf(name, r)),
+              inbox: texts.map((text) => ({ text: `${text} of ${r}\n` })),
+            };
+            const first = importing(sql, ctx, sent);
+            for (const result of first)
+              ok(
+                ["proposed", "applied", "duplicate", "invalid"].includes(result.status),
+                JSON.stringify(result),
+              );
+            /** Importing it all again: nothing in the record moves, and nothing new is taken. */
+            const againChangesNothing = (when: string) => {
+              const before = counts();
+              const again = importing(sql, ctx, sent);
+              same(counts(), before, `${when}: ${JSON.stringify(sent)}`);
+              again.forEach((result, i) =>
+                equal(
+                  result.status,
+                  first[i]?.status === "invalid" ? "invalid" : "duplicate",
+                  `${when}: ${JSON.stringify([sent.notes[i] ?? sent.inbox[i - sent.notes.length], result])}`,
+                ),
+              );
+            };
+            againChangesNothing("at once");
+            // She accepts every proposal: the notes are in the record now, and are still found.
+            for (const id of openProposals(sql))
+              equal(decide(sql, id, "accept", { actor: "human", now: T0 }).status, "applied", id);
+            againChangesNothing("after she accepted");
+            // Her Claude files the inbox: the texts are gone from it, and aren't taken again.
+            const taken = callTool(sql, "inbox", { take: 20 }, ctx);
+            ok(taken.ok, JSON.stringify(taken));
+            const { lease, items } = taken.value as { lease: string; items: { id: string }[] };
+            if (items.length > 0)
+              ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
+            againChangesNothing("after the inbox was filed");
+          },
+        ),
+        { numRuns: 60, includeErrorInReport: true },
+      );
     },
 };

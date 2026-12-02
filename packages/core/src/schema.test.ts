@@ -1,6 +1,15 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ManifestError, parseManifest, validate } from "./schema.ts";
+import { CATALOG } from "./growth.ts";
+import {
+  BUILT_IN_TYPES,
+  ManifestError,
+  NO_MANIFEST,
+  parseManifest,
+  STARTER_TYPES,
+  validate,
+} from "./schema.ts";
 
 const manifest = parseManifest(`
 schema_version: 1
@@ -90,6 +99,80 @@ describe("validate", () => {
     expect(
       validate(manifest, { ...valid, overall: "high" }, { undeclared: true }).map((issue) => issue.field),
     ).toEqual(["overall"]);
+  });
+});
+
+describe("the types every record has", () => {
+  it("starts each record with the catalog's Education, Role and TestScore as they are there, at version 1", () => {
+    expect(Object.keys(STARTER_TYPES)).toEqual(["Education", "Role", "TestScore"]);
+    for (const [name, spec] of Object.entries(STARTER_TYPES)) {
+      const { name: entryName, ...entry } = CATALOG[spec.catalog ?? ""] ?? { name: "" };
+      expect(entryName).toBe(name);
+      expect(spec).toEqual({ version: 1, ...entry, catalog: spec.catalog });
+      expect(BUILT_IN_TYPES[name]).toBe(spec);
+    }
+  });
+
+  it("checks a note against the record's own type of a name, not the one every record starts with", () => {
+    // This manifest's TestScore knows two tests; the starter knows gre too.
+    const gre = { ...valid, test: "gre" };
+    expect(validate(NO_MANIFEST, gre)).toEqual([]);
+    expect(validate(manifest, gre).map((issue) => issue.field)).toEqual(["test"]);
+  });
+});
+
+/** The fields a list of issues names, in a fixed order. */
+const fieldsOf = (issues: readonly { readonly field: string }[]) =>
+  issues.map((issue) => issue.field).toSorted();
+
+describe("validate (property)", () => {
+  const anyValue = fc.oneof(
+    fc.constant(undefined),
+    fc.constant(null),
+    fc.integer({ min: -5, max: 400 }),
+    fc.constantFrom("ielts-academic", "gre", "2026-11-02", "June 2024", "Acme Robotics", "", "../a.md"),
+    fc.constant(["a"]),
+    fc.constant({ a: 1 }),
+  );
+  const note = fc.record({
+    id: fc.constantFrom("01M6ADBH80DEGPEVAAVR2625V1", "not-an-id", undefined),
+    type: fc.constantFrom(
+      "TestScore",
+      "Fact",
+      "Role",
+      "Education",
+      "Paper",
+      "Decision",
+      "testscore",
+      undefined,
+      5,
+    ),
+    test: anyValue,
+    overall: anyValue,
+    date: anyValue,
+    org: anyValue,
+    start: anyValue,
+    institution: anyValue,
+    degree: anyValue,
+  });
+
+  it("never finds more in a note when types the record doesn't have are let through, and the same when it has the type", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(manifest, NO_MANIFEST), note, (types, data) => {
+        const strict = validate(types, data);
+        const lenient = validate(types, data, { undeclared: true });
+        const declared =
+          typeof data.type === "string" && Object.hasOwn({ ...BUILT_IN_TYPES, ...types.types }, data.type);
+        if (declared) expect(lenient).toEqual(strict);
+        else {
+          // Only the id is left to check, and the strict reading adds exactly the one issue about the type.
+          expect(fieldsOf(lenient)).toEqual(fieldsOf(strict).filter((field) => field !== "type"));
+          expect(fieldsOf(strict).filter((field) => field === "type")).toEqual(["type"]);
+          expect(fieldsOf(lenient).every((field) => field === "id")).toBe(true);
+        }
+      }),
+      { numRuns: 3000 },
+    );
   });
 });
 

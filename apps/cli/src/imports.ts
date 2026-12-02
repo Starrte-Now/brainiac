@@ -198,13 +198,21 @@ export async function importSources(
     );
   if (duplicate.length > 0) {
     lines.push(`Already in your record: ${count(duplicate.length, "item")}.`);
-    for (const twin of duplicate)
-      lines.push(
-        `  ${twin.path === undefined ? `inbox text, as ${twin.of}` : twin.path === twin.of ? twin.path : `${twin.path}, as ${twin.of}`}${
-          // Two copies of one item that say different things: the record kept its own, and the person must hear.
-          twin.differs?.length ? `. They disagree on ${twin.differs.join(", ")}: check which is right` : ""
-        }`,
-      );
+    for (const twin of duplicate) {
+      const what =
+        twin.path === undefined
+          ? `inbox text, as ${twin.of}`
+          : twin.path === twin.of
+            ? twin.path
+            : `${twin.path}, as ${twin.of}`;
+      // Two copies of one item that say different things: the record kept its own, and the person must hear.
+      const differs = twin.differs?.length
+        ? `. They disagree on ${twin.differs.join(", ")}: check which is right`
+        : "";
+      // Text that went through the inbox already: said, so nobody waits for it to turn up there again.
+      const filed = twin.path === undefined && twin.message ? `. ${twin.message}` : "";
+      lines.push(`  ${what}${differs}${filed}`);
+    }
   }
   if (other.length > 0) {
     lines.push(`Not imported: ${count(other.length, "note")}.`);

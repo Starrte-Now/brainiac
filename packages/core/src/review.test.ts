@@ -186,6 +186,13 @@ describe("detectors", () => {
       { field: "sections", evidence: expect.stringContaining("0 to 6") },
     ]);
     expect(impossibleGre(4.3)).toHaveLength(1);
+    // Every score the essay can have, and every one beside them.
+    for (let tenths = -10; tenths <= 80; tenths++) {
+      const writing = tenths / 10;
+      expect(impossibleGre(writing).length, String(writing)).toBe(
+        writing >= 0 && writing <= 6 && tenths % 5 === 0 ? 0 : 1,
+      );
+    }
   });
 
   it("names spelled two ways, toward the spelling most notes use", () => {
