@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { baseOf, type Db } from "./registry.ts";
@@ -133,5 +134,101 @@ describe("the base registry", () => {
     // A deleted record stays deleted for whoever claims it: no new one in its place.
     await db.query(`update "bases" set "deletedAt" = now() where "id" = $1`, [hers]);
     expect(await baseOf(db, "user_clerk_4", newId, async () => "nadia.karim@example.edu")).toBeUndefined();
+  });
+
+  // The claim's rules over whatever the old accounts table holds: addresses in any case, proved or not, with a
+  // record, a deleted one or none; and people signing in through Clerk in any order, by any way in.
+  it("hands each old record to at most one person who proved its address, never fails, and never gives anyone two (property)", async () => {
+    let round = 0;
+    const spelling = fc.constantFrom("nadia.karim", "Nadia.Karim", "NADIA.KARIM", "amira.hadi");
+    const old = fc.record({
+      spelt: spelling,
+      proved: fc.boolean(),
+      record: fc.constantFrom("none", "live", "deleted"),
+    });
+    const arrival = fc.record({
+      who: fc.constantFrom("c1", "c2", "c3"),
+      spelt: fc.option(spelling, { nil: undefined }),
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.uniqueArray(old, { maxLength: 4, selector: (account) => account.spelt }),
+        fc.array(arrival, { maxLength: 6 }),
+        async (accounts, arrivals) => {
+          const r = `r${++round}`;
+          const address = (spelt: string) => `${spelt}+${r}@example.edu`;
+          /** Each old record, by its id: whose it was, and whether that account had proved its address. */
+          const records = new Map<string, { email: string; proved: boolean }>();
+          for (const [i, account] of accounts.entries()) {
+            const id = `old-${r}-${i}`;
+            await db.query(
+              `insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Nadia Karim', $2, $3)`,
+              [id, address(account.spelt), account.proved],
+            );
+            if (account.record === "none") continue;
+            const base = `base-${r}-${i}`;
+            await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $2, $3)`, [
+              base,
+              id,
+              account.record === "deleted" ? new Date() : null,
+            ]);
+            records.set(base, { email: address(account.spelt), proved: account.proved });
+          }
+          const owned = async () =>
+            (
+              await db.query<{ id: string; ownerId: string }>(
+                `select "id", "ownerId" from "bases" where "id" like $1 or "ownerId" like $2`,
+                [`base-${r}-%`, `clerk-${r}-%`],
+              )
+            ).rows;
+          const taken = new Map<string, string>();
+          for (const { who, spelt } of arrivals) {
+            const user = `clerk-${r}-${who}`;
+            const before = await owned();
+            // Never a failure, whatever the table holds: a failure here would meet every request the person makes.
+            await baseOf(
+              db,
+              user,
+              () => `new-${r}-${who}`,
+              async () => (spelt === undefined ? undefined : address(spelt)),
+            );
+            const after = await owned();
+            // One record an owner, always.
+            expect(new Set(after.map((row) => row.ownerId)).size).toBe(after.length);
+            const mine = after.filter((row) => row.ownerId === user);
+            expect(mine).toHaveLength(1);
+            const [got] = mine;
+            if (!got || before.some((row) => row.ownerId === user)) {
+              // Someone who has a record keeps exactly it: nothing else moves.
+              expect(after).toEqual(before);
+              continue;
+            }
+            const claimed = records.get(got.id);
+            if (claimed) {
+              // An old record goes only to someone who proved the address its account had proved, once.
+              expect(claimed.proved).toBe(true);
+              expect(spelt === undefined ? "" : address(spelt).toLowerCase()).toBe(
+                claimed.email.toLowerCase(),
+              );
+              expect(taken.has(got.id)).toBe(false);
+              taken.set(got.id, user);
+              expect(after).toHaveLength(before.length);
+            } else {
+              // A new record is made only when no proved old account with that address had one left to give.
+              const free = [...records].filter(
+                ([id, record]) =>
+                  record.proved &&
+                  !taken.has(id) &&
+                  spelt !== undefined &&
+                  record.email.toLowerCase() === address(spelt).toLowerCase(),
+              );
+              expect(free).toEqual([]);
+              expect(after).toHaveLength(before.length + 1);
+            }
+          }
+        },
+      ),
+      { numRuns: 60 },
+    );
   });
 });

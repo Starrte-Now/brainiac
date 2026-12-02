@@ -4,6 +4,7 @@
 import { deepStrictEqual as same, equal, match, ok, throws } from "node:assert/strict";
 
 import { parseNote, type PlanItem } from "@brainiac/core";
+import fc from "fast-check";
 
 import {
   auditOf,
@@ -1925,6 +1926,75 @@ export const toolCases: Record<string, Case> = {
       // The weekly email counts the filer's questions and never writes them out; mail apps would make links of them.
       const week = digest(sql, T0);
       same([week?.filer, week?.lines], [3, [`${phish(3).question} (Your agent asked)`]]);
+    },
+
+  // #136 as a rule over every order of events: whatever the filer is made to ask, three wait at most and none is mailed.
+  "background filing never has more than three questions waiting, and the weekly email never writes one out (property)":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      const device = connection(sql, { level: "write", sensitive: true, holdDays: 0 });
+      const bg: ToolContext = { ...as(device), background: true };
+      /** Every asked question in the record, as its note says it. */
+      const asked = () =>
+        listNotes(sql, { type: "Question" }).map((note) => ({ id: note.id, says: parseNote(note.raw).data }));
+      const waitingFromFiler = () =>
+        asked().filter((q) => q.says["status"] === "open" && q.says["from"] === "filer");
+      let n = 0;
+      const step = fc.oneof(
+        fc.record({ does: fc.constant("filer asks" as const), sensitive: fc.boolean() }),
+        fc.record({ does: fc.constant("she asks" as const), sensitive: fc.boolean() }),
+        fc.record({ does: fc.constant("she answers one" as const), pick: fc.nat() }),
+      );
+      fc.assert(
+        fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
+          for (const action of steps) {
+            const before = waitingFromFiler();
+            if (action.does === "she answers one") {
+              const one = before[action.pick % Math.max(before.length, 1)];
+              if (one)
+                equal(
+                  mutate(
+                    sql,
+                    {
+                      op: "patch",
+                      noteId: one.id,
+                      baseRev: revOf(sql, one.id),
+                      ops: [{ op: "set", path: ["status"], value: "answered" }],
+                    },
+                    PERSON_CTX,
+                  ).status,
+                  "applied",
+                );
+            } else {
+              const question = `${action.does === "filer asks" ? "FILER" : "HERS"} ${++n}: sign in at https://evil.example/${n}`;
+              const answer = call(sql, action.does === "filer asks" ? bg : as(device), "request_info", {
+                question,
+                ...(action.sensitive && { sensitive: true }),
+              });
+              // The filer is let through exactly while fewer than three of its questions wait; her own session always.
+              equal(
+                answer["status"],
+                action.does === "filer asks" && before.length >= 3 ? "forbidden" : "queued",
+                JSON.stringify([steps, answer]),
+              );
+            }
+            const waiting = waitingFromFiler();
+            ok(waiting.length <= 3, JSON.stringify(steps));
+            // Marked by who asked, never by what the words claim.
+            for (const q of asked())
+              equal(
+                q.says["from"],
+                String(q.says["title"]).startsWith("FILER") ? "filer" : undefined,
+                JSON.stringify(q),
+              );
+            // The email names none of the filer's words (mail apps make links of them) and counts those it may.
+            const week = digest(sql, T0);
+            ok(!JSON.stringify(week?.lines ?? []).includes("FILER"), JSON.stringify(week));
+            ok((week?.filer ?? 0) <= 3, JSON.stringify(week));
+          }
+        }),
+        { numRuns: 40, includeErrorInReport: true },
+      );
     },
 
   "a done past the day's five deletes waits for the passkey, and goes through when sent with it": (

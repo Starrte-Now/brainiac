@@ -4,6 +4,7 @@
 import { deepStrictEqual as same, equal, notEqual, ok, throws } from "node:assert/strict";
 
 import { parseNote, resolveFile } from "@brainiac/core";
+import fc from "fast-check";
 
 import {
   callTool,
@@ -58,6 +59,26 @@ const PASSPORT = [
   "XK12345679UTO0103141F3105043<<<<<<<<<<<<<<04",
   "",
 ].join("\n");
+/** ICAO 9303's check digit: each character's value times 7, 3, 1 in turn, summed, modulo 10. */
+const checkDigit = (text: string) =>
+  [...text].reduce((sum, char, i) => {
+    const value = char === "<" ? 0 : /\d/.test(char) ? Number(char) : char.charCodeAt(0) - 55;
+    return sum + value * (i % 3 === 0 ? 7 : i % 3 === 1 ? 3 : 1);
+  }, 0) % 10;
+
+/**
+ * The fixture student's `n`th passport: another document number and another expiry day, its check digits
+ * recomputed. The record tells one passport from another by issuer and expiry; 0 is the fixture's own.
+ */
+function passportOf(n: number): string {
+  const number = `XK${String(1234567 + n).padStart(7, "0")}`;
+  const day = new Date(Date.UTC(2031, 4, 4 + n)).toISOString().slice(2, 10).replaceAll("-", "");
+  const [born, personal] = ["0103141", `${"<".repeat(14)}0`];
+  const [numbered, expires] = [`${number}${checkDigit(number)}`, `${day}${checkDigit(day)}`];
+  const line = `${numbered}UTO${born}F${expires}${personal}`;
+  return PASSPORT.replace(/^XK.*$/m, `${line}${checkDigit(`${numbered}${born}${expires}${personal}`)}`);
+}
+
 const TRANSCRIPT = "Northvale University\nStudent ID: 2019331001\nCGPA 3.82 on a scale of 4\n";
 const STATEMENT = "Monthly statement\nIBAN: DE89 3704 0044 0532 0130 00\n";
 
@@ -443,6 +464,71 @@ export const vaultCases: Record<string, Case> = {
     equal(decide(sql, proposalOf(third).id, "reject", human).status, "rejected");
     same(secrets(), [name]);
   },
+
+  // #126 as a rule over every order of events: a passport number is in the vault exactly while something holds it.
+  "the vault holds a passport's number exactly while its proposal waits, its note lives, or the person kept it (property)":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const agent = connectionFor(sql);
+      // The generator makes real passports: the fixture's own second line, from its number.
+      equal(passportOf(0), PASSPORT);
+      const open = (sha256: string) =>
+        sql.all<{ id: string }>(
+          "SELECT id FROM proposals WHERE status = 'open' AND action LIKE ?",
+          `%passport.uto.${sha256.slice(0, 12)}%`,
+        )[0]?.id;
+      /** Every secret the vault should hold, across the runs so far: the record keeps what earlier runs left. */
+      const expected = new Set<string>();
+      let passports = 0;
+      const step = fc.record({
+        scan: fc.integer({ min: 0, max: 2 }),
+        does: fc.constantFrom("upload", "reject", "withdraw", "accept", "keep"),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { maxLength: 10 }), (steps) => {
+          const scans = new Map<
+            number,
+            { name: string; sha256: string; kept: boolean; state: "open" | "gone" | "live" }
+          >();
+          for (const { scan, does } of steps) {
+            const at = scans.get(scan);
+            if (does === "upload" && !at) {
+              // A passport of its own each time: another scan of one the record has as a note is never proposed.
+              const { sha256 } = upload(sql, key, passportOf(++passports), via(agent));
+              const name = `passport.uto.${sha256.slice(0, 12)}`;
+              scans.set(scan, { name, sha256, kept: false, state: "open" });
+              expected.add(name);
+            }
+            const id = at?.state === "open" ? open(at.sha256) : undefined;
+            if (at && id !== undefined) {
+              if (does === "keep") {
+                ok("secret" in saveSecret(sql, key, { name: at.name, domain: "visa.uto.example" }, human));
+                at.kept = true;
+              } else if (does === "reject" || does === "withdraw") {
+                const result =
+                  does === "reject" ? decide(sql, id, "reject", human) : withdraw(sql, id, via(agent));
+                equal(result.status, does === "reject" ? "rejected" : "withdrawn", JSON.stringify(result));
+                at.state = "gone";
+                // Turned down, the number goes with the proposal, unless the person made it theirs meanwhile.
+                if (!at.kept) expected.delete(at.name);
+              } else if (does === "accept") {
+                const result = decide(sql, id, "accept", human);
+                equal(result.status, "applied", JSON.stringify(result));
+                at.state = "live";
+              }
+            }
+            same(
+              sql
+                .all<{ name: string }>("SELECT name FROM secrets ORDER BY name")
+                .map((secret) => secret.name),
+              [...expected].toSorted(),
+              JSON.stringify(steps),
+            );
+          }
+        }),
+        { numRuns: 60, includeErrorInReport: true },
+      );
+    },
 
   "a rejected proposal never takes a secret something else names": (sql, fixtures) => {
     const key = record(sql, fixtures);

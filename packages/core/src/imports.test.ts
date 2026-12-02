@@ -344,3 +344,61 @@ describe("reading a LinkedIn export (property)", () => {
     );
   });
 });
+
+// A role's file name is made from its title. Trimming trailing dashes with a regex took time by the square of a
+// name of many dashes; the name is split instead (imports.ts `slug`).
+describe("naming a note's file (property)", () => {
+  it("makes a short, plain name from any title and company, however long or strange, and always comes back", () => {
+    /** A name as people and exports have them: words, accents, other scripts, and long runs of one mark. */
+    const name = fc.oneof(
+      fc.constantFrom(
+        "Intern",
+        "Société Générique",
+        "Ünïcödé Größe",
+        "নর্থভেল",
+        "R&D / Platform",
+        "C++ Engineer",
+      ),
+      fc
+        .tuple(
+          fc.constantFrom("-", "\u2013", " ", "_", ".", "/", "é", "A", "9", "- "),
+          fc.integer({ min: 1, max: 50_000 }),
+        )
+        .map(([unit, n]) => unit.repeat(n)),
+      fc
+        .tuple(
+          fc.constantFrom("Acme", "é", "Z"),
+          fc.constantFrom("-", " - ", "--"),
+          fc.integer({ min: 1, max: 20_000 }),
+        )
+        .map(([word, mark, n]) => `${word}${mark.repeat(n)}${word}`),
+    );
+    fc.assert(
+      fc.property(name, name, (org, title) => {
+        const csv = `Company Name,Title,Description,Location,Started On,Finished On\n${org},${title},,Northvale,Jun 2025,Aug 2025\n`;
+        const { notes, left } = fromLinkedIn(new Map([["Positions.csv", csv]]));
+        // A name that is only spaces is no name: the row is left out with that reason, never given a made-up one.
+        if (org.trim() === "" || title.trim() === "") {
+          expect([notes.length, left.length]).toEqual([0, 1]);
+          return;
+        }
+        // Names too long to be one note are left out for their length, and said so.
+        if (notes.length === 0) {
+          expect(left.map((item) => item.why)).toEqual([
+            expect.stringMatching(/longer than one note can be/),
+          ]);
+          expect(org.length + title.length).toBeGreaterThan(IMPORT_CHARS / 4);
+          return;
+        }
+        expect(notes).toHaveLength(1);
+        const [, file] = /^facts\/roles\/(.*)\.md$/.exec(notes[0]?.path ?? "") ?? [];
+        expect(file).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+        expect(file?.length).toBeLessThanOrEqual(60);
+        // The year it started is part of the name whenever there is room, so two roles at one place stay apart.
+        // (At 59 the name may be sixty characters cut at a dash, with the year beyond the cut.)
+        if ((file?.length ?? 60) < 59) expect(file).toMatch(/(^|-)2025$/);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});

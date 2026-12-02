@@ -3,7 +3,15 @@
 // both engines.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { parseManifest, parseNote, STARTER_TYPES, type PlanItem } from "@brainiac/core";
+import {
+  BUILT_IN_TYPES,
+  CATALOG,
+  parseManifest,
+  parseNote,
+  STARTER_TYPES,
+  type PlanItem,
+} from "@brainiac/core";
+import fc from "fast-check";
 
 import {
   getNote,
@@ -546,4 +554,141 @@ export const organizeCases: Record<string, Case> = {
       equal(set(DECISION, "type", "Fact").status, "applied");
       same(unschooled(), []);
     },
+
+  // The rule behind the first-type fix, over whatever a vault left in the record: no note of a type the record never
+  // declared, and no note that failed already, stands in the way of a type that has nothing to do with it.
+  "a record's first type is never refused for what it already holds (property)": (sql) => {
+    migrate(sql);
+    const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+    let n = 0;
+    const note = fc.record({
+      type: fc.constantFrom(
+        "Decision",
+        "Signal",
+        "Place",
+        "Guide",
+        "Journal",
+        "testscore",
+        "Role",
+        "Education",
+        "Fact",
+      ),
+      extra: fc.constantFrom(
+        "",
+        "decided: 2026-01-04\n",
+        "stage: open\n",
+        "state: drift\n",
+        "when: last spring\n",
+      ),
+      // A role or degree from before every write was checked: its required fields missing or not dates.
+      broken: fc.boolean(),
+    });
+    const anyType = fc.constantFrom(
+      { name: "Visa", base: 0, catalog: "visa@1" },
+      { name: "Trip", base: 0, catalog: "trip@2" },
+      { name: "Award", base: 0, catalog: "award@1" },
+      { name: "Course", base: 0, catalog: "course@1" },
+      { name: "Talk", base: 0, catalog: "talk@1" },
+    );
+    fc.assert(
+      fc.property(
+        fc.array(note, { maxLength: 6 }),
+        fc.uniqueArray(anyType, { minLength: 1, maxLength: 3, selector: (type) => type.name }),
+        (notes, types) => {
+          for (const { type, extra, broken } of notes) {
+            const id = `01M6PR0P${String(++n).padStart(18, "0")}`;
+            const whole =
+              type === "Role"
+                ? "org: Acme Robotics\nstart: 2025-06-01\n"
+                : type === "Education"
+                  ? "institution: Northvale University\ndegree: BSc\n"
+                  : "";
+            kept(
+              sql,
+              `vault/${n}.md`,
+              `---\nid: ${id}\ntype: ${type}\ntitle: Note ${n}\n${whole}${extra}---\n`,
+            );
+            if (broken && whole !== "")
+              sql.all(
+                "UPDATE notes SET raw = replace(replace(raw, 'start: 2025-06-01', 'start: 2025'), 'degree: BSc', 'grade: BSc'), fm = replace(replace(fm, '\"2025-06-01\"', '2025'), '\"degree\"', '\"grade\"') WHERE id = ?",
+                id,
+              );
+          }
+          // A dry run: the plan is judged and nothing is written, so the next run meets a record with no types too.
+          const planned = call(sql, writer, "organize", { types, dry_run: true });
+          equal(planned["status"], "needsApproval", JSON.stringify([notes, types, planned]).slice(0, 600));
+          equal(manifest(sql), undefined);
+        },
+      ),
+      { numRuns: 60, includeErrorInReport: true },
+    );
+  },
+
+  // The undo rule for every type the catalog has, each with a note built from the type's own examples.
+  "no catalog type can be undone from under a note of it, and each can once the note is gone": (sql) => {
+    migrate(sql);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const EXAMPLE = {
+      text: "Some text",
+      number: 8,
+      boolean: true,
+      date: "2026-11-02",
+      relation: "../people/dr-okafor.md",
+      list: ["a"],
+      mapping: { key: "value" },
+      requirements: [],
+    };
+    /** A call carried through the person's passkey when it asks for one. */
+    const through = (ctx: ToolContext, name: string, args: Record<string, unknown>) => {
+      const asked = call(sql, ctx, name, args);
+      if (asked["status"] !== "needsApproval") return asked;
+      const approved = recordApproval(sql, asked["items"] as PlanItem[], signature(), T0);
+      ok("approvalId" in approved, JSON.stringify(approved));
+      return call(sql, ctx, name, { ...args, approval_id: approved.approvalId });
+    };
+    /** The record's own version of a type, if it has one: a record has no manifest until its first type. */
+    const own = (name: string) => (manifest(sql) ? typesNow(sql)[name] : undefined);
+    const checked: string[] = [];
+    for (const [id, { name, fields }] of Object.entries(CATALOG)) {
+      // The types every record has aren't added by a run, so there is no run to undo.
+      if (Object.hasOwn(BUILT_IN_TYPES, name) || own(name)) continue;
+      const added = through(writer, "organize", { types: [{ name, base: 0, catalog: id }] });
+      equal(added["status"], "applied", `${id}: ${JSON.stringify(added)}`);
+      const needed = Object.fromEntries(
+        Object.entries(fields)
+          .filter(([, spec]) => spec.required)
+          .map(([field, spec]) => [field, spec.example ?? spec.values?.[0] ?? EXAMPLE[spec.kind ?? "text"]]),
+      );
+      const note = through(writer, "create", {
+        type: name,
+        sensitive: true,
+        fields: { title: `A ${name}`, ...needed },
+      });
+      equal(note["status"], "applied", `${id}: ${JSON.stringify(note)}`);
+
+      const refused = call(sql, PERSON_CTX, "undo", { run: added["run"] });
+      equal(refused["status"], "invalid", `${id}: ${JSON.stringify(refused)}`);
+      ok(
+        JSON.stringify(refused["issues"]).includes(String(note["path"])),
+        `${id}: ${JSON.stringify(refused)}`,
+      );
+      ok(own(name), id);
+
+      const gone = mutate(
+        sql,
+        { op: "delete", noteId: String(note["id"]), baseRev: getNote(sql, String(note["id"]))?.rev ?? 0 },
+        PERSON_CTX,
+      );
+      equal(gone.status, "applied", `${id}: ${JSON.stringify(gone)}`);
+      const undone = through(PERSON_CTX, "undo", { run: added["run"] });
+      equal(undone["status"], "applied", `${id}: ${JSON.stringify(undone)}`);
+      equal(own(name), undefined, id);
+      checked.push(name);
+    }
+    // Every catalog type but the ones built in.
+    equal(
+      checked.length,
+      Object.values(CATALOG).filter(({ name }) => !Object.hasOwn(BUILT_IN_TYPES, name)).length,
+    );
+  },
 };

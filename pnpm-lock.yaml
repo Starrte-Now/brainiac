@@ -440,6 +440,9 @@ importers:
       bun:
         specifier: 1.4.4
         version: 1.4.4
+      fast-check:
+        specifier: 4.10.2
+        version: 4.10.2
       miniflare:
         specifier: 4.20260730.0
         version: 4.20260730.0(@types/node@24.19.2)

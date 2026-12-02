@@ -3,6 +3,7 @@
 // CLERK_JWT_KEY, so nothing reaches Clerk.
 import { generateKeyPairSync } from "node:crypto";
 
+import fc from "fast-check";
 import { SignJWT } from "jose";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -289,6 +290,52 @@ describe("an MCP client's token from Clerk", () => {
     expect(await client(await accessToken(`${ORIGIN}/mcp`, strangerKey))).toBeUndefined();
     // A session token is for the site's own pages, never for /mcp.
     expect(await client(await sessionToken())).toBeUndefined();
+  });
+
+  // Clerk signs tokens for every OAuth client of its instance, and at first any of them opened /mcp. The rule, over
+  // every audience a token can carry: it opens this origin's /mcp exactly when it names it, to the letter.
+  it("opens /mcp exactly when the token names this origin's /mcp among its audiences (property)", async () => {
+    const mine = `${ORIGIN}/mcp`;
+    const audience = fc.constantFrom(
+      mine,
+      `${mine}/`,
+      `${mine}2`,
+      `${mine}?x=1`,
+      ORIGIN,
+      `${ORIGIN}/`,
+      `${ORIGIN}/MCP`,
+      mine.toUpperCase(),
+      mine.replace("https:", "http:"),
+      "https://other.example/mcp",
+      `https://evil.example/?${mine}`,
+      `${ORIGIN}.evil.example/mcp`,
+      "",
+      "*",
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.oneof(fc.constant(undefined), audience, fc.array(audience, { maxLength: 4 })),
+        async (aud) => {
+          const iat = Math.floor(Date.now() / 1000) - 1;
+          const token = await new SignJWT({
+            client_id: "https://claude.ai/oauth/client.json",
+            scope: "profile email",
+            ...(aud !== undefined && { aud }),
+          })
+            .setProtectedHeader({ alg: "RS256", kid: "ins_test", typ: "at+jwt" })
+            .setSubject("user_nadia")
+            .setIssuer(FRONTEND_API)
+            .setJti("oat_1")
+            .setIssuedAt(iat)
+            .setNotBefore(iat - 10)
+            .setExpirationTime(iat + 86_400)
+            .sign(clerkKey.privateKey);
+          const named = [aud].flat().includes(mine);
+          expect((await client(token))?.userId).toBe(named ? "user_nadia" : undefined);
+        },
+      ),
+      { numRuns: 120 },
+    );
   });
 
   it("has no OAuth server on a stage without Clerk", async () => {

@@ -151,6 +151,22 @@ const noteOf = (name: string, r: string): { raw: string; path?: string; sensitiv
 /** A note with neither key, title nor path, saying `body`. */
 const nameless = (body: string) => ({ notes: [{ raw: `---\ntype: Fact\ntags: [x]\n---\n${body}` }] });
 
+/** Each field unset or set, with spellings that are one value: case, and space around it. */
+const pick = <T>(...values: T[]) => fc.constantFrom<T | undefined>(undefined, ...values);
+
+/** A degree's note for run `r`, saying `fields`. */
+const says = (fields: Record<string, string | number | undefined>, r: string) =>
+  `---\ntype: Education\ninstitution: Northvale ${r}\ndegree: BSc Computer Science\n${Object.entries(fields)
+    .filter(([, v]) => v !== undefined)
+    .map(([field, v]) => `${field}: ${JSON.stringify(v)}\n`)
+    .join("")}---\n`;
+
+/** Whether two values are one value: text alike but for case and the space around it. */
+const alike = (a: string | number | undefined, b: string | number | undefined) =>
+  typeof a === "string" && typeof b === "string"
+    ? a.trim().toLowerCase() === b.trim().toLowerCase()
+    : a === b;
+
 export const importCases: Record<string, Case> = {
   "a LinkedIn export is proposed for the person, even from a write-level connection, and the record's own roles and schools are left out":
     (sql, fixtures) => {
@@ -454,4 +470,89 @@ export const importCases: Record<string, Case> = {
         { numRuns: 60, includeErrorInReport: true },
       );
     },
+
+  // The file name of a note sent without one is made from its title; a trailing-dash regex once took time by the
+  // square of a title of many dashes (notes.ts `slug`).
+  "a note sent without a path gets a short plain file name from any title, and is found again by that title (property)":
+    (sql) => {
+      migrate(sql);
+      const made = connect(sql, { kind: "cli" }, T0);
+      sql.all("UPDATE connections SET level = 'write' WHERE id = ?", made.id);
+      const writer = getConnection(sql, made.id);
+      ok(writer);
+      let round = 0;
+      const title = fc.oneof(
+        fc.constantFrom("Dean's List", "Société Générique", "নর্থভেল", "C++ / R&D", "2024"),
+        fc
+          .tuple(
+            fc.constantFrom("-", "\u2013", " - ", "_", ".", "é", "A"),
+            fc.integer({ min: 1, max: 30_000 }),
+          )
+          .map(([unit, n]) => unit.repeat(n)),
+        fc
+          .tuple(
+            fc.constantFrom("Acme", "Z"),
+            fc.constantFrom("-", "--", " - "),
+            fc.integer({ min: 1, max: 20_000 }),
+          )
+          .map(([word, mark, n]) => `${word}${mark.repeat(n)}${word}`),
+      );
+      fc.assert(
+        fc.property(title, (said) => {
+          // Each run's title is its own, so an earlier run's note is never the one found.
+          const named = `${said} r${++round}`;
+          const sent = { notes: [{ raw: `---\ntype: Fact\ntitle: ${JSON.stringify(named)}\n---\n` }] };
+          const [first] = importing(sql, as(writer), sent);
+          equal(first?.status, "proposed", JSON.stringify(first));
+          const [, file] = /^facts\/(.*)\.md$/.exec(first?.path ?? "") ?? [];
+          ok(
+            file !== undefined && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(file),
+            String(first?.path).slice(0, 120),
+          );
+          // Sixty characters of the title, and the end of the note's id when another note has that name already.
+          ok(file.length <= 60 + "-abc123".length, file);
+          same(
+            importing(sql, as(writer), sent).map(({ status, of }) => [status, of]),
+            [["duplicate", first?.path]],
+          );
+        }),
+        { numRuns: 80, includeErrorInReport: true },
+      );
+    },
+
+  "a second copy of an item names exactly the fields the two set differently, whatever they are (property)": (
+    sql,
+  ) => {
+    migrate(sql);
+    const made = connect(sql, { kind: "cli" }, T0);
+    sql.all("UPDATE connections SET level = 'write' WHERE id = ?", made.id);
+    const writer = getConnection(sql, made.id);
+    ok(writer);
+    let round = 0;
+    const fields = fc.record({
+      cgpa: pick(3.71, 3.74),
+      scale: pick(4, 5),
+      kind: pick("BSc", "bsc", " BSc ", "MSc"),
+      end: pick("2025-06-30", "2025-07-01"),
+      title: pick("BSc, Northvale", "Old copy"),
+    });
+    fc.assert(
+      fc.property(fields, fields, (kept, other) => {
+        const r = `r${++round}`;
+        equal(
+          importing(sql, as(writer), { notes: [{ path: `${r}/a.md`, raw: says(kept, r) }] })[0]?.status,
+          "proposed",
+        );
+        const [second] = importing(sql, as(writer), { notes: [{ path: `${r}/b.md`, raw: says(other, r) }] });
+        equal(second?.status, "duplicate", JSON.stringify(second));
+        // Exactly the fields both set, to different values; the title is a label, not a value.
+        const differ = (["cgpa", "scale", "kind", "end"] as const).filter(
+          (field) =>
+            kept[field] !== undefined && other[field] !== undefined && !alike(kept[field], other[field]),
+        );
+        equal(JSON.stringify(second?.differs ?? []), JSON.stringify(differ), JSON.stringify([kept, other]));
+      }),
+      { numRuns: 150, includeErrorInReport: true },
+    );
+  },
 };

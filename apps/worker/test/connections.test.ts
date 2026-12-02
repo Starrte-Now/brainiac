@@ -11,6 +11,7 @@ import {
   type MutationResult,
   type Results,
 } from "@brainiac/base";
+import fc from "fast-check";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -182,6 +183,59 @@ describe("connections", () => {
     const keyword = await base.search("held the score back", human);
     expect(keyword).toMatchObject({ mode: "keyword" });
     expect(found(keyword)).toEqual([ielts]);
+  });
+
+  // The rule behind "a disconnected app stays out", over every order of events: Clerk may go on issuing an app
+  // tokens for a day, so only the record's own memory keeps it out, and letting it back gives it nothing it had.
+  it("keeps a disconnected app out until the person lets it back, and then from the floor (property)", async () => {
+    const base = await record("apps-property");
+    let round = 0;
+    const step = fc.record({
+      app: fc.constantFrom("a", "b"),
+      does: fc.constantFrom("calls", "calls", "is disconnected", "is let back", "is raised"),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { maxLength: 10 }), async (steps) => {
+        const run = ++round;
+        // What the record should hold for each app: kept out or not, and raised above the floor or not.
+        const out = new Set<string>();
+        const raised = new Set<string>();
+        for (const { app, does } of steps) {
+          const id = `https://${app}.example/${run}/metadata.json`;
+          if (does === "calls") {
+            const answer = await base.tool({ oauthClientId: id }, "describe", {});
+            if (out.has(id)) {
+              expect(answer).toEqual({ ok: false, error: expect.stringContaining("disconnected this app") });
+              expect(await base.connectionFor(id)).toBeNull();
+            } else {
+              expect(answer).toHaveProperty("ok", true);
+              expect(await base.connectionFor(id)).toMatchObject(
+                raised.has(id) ? { level: "write", sensitive: true } : { level: "propose", sensitive: false },
+              );
+            }
+          } else if (does === "is disconnected") {
+            await base.disconnectApp(id);
+            out.add(id);
+            // Everything it was granted goes with the connection.
+            raised.delete(id);
+            expect(await base.connectionFor(id)).toBeNull();
+          } else if (does === "is let back") {
+            expect(await base.allowApp(id)).toBe(out.delete(id));
+          } else {
+            const connection = await base.connectionFor(id);
+            if (connection) {
+              await raise(base, connection, { level: "write", sensitive: true });
+              raised.add(id);
+            }
+          }
+          const kept = (await base.blockedApps()).map((blocked) => blocked.oauthClientId);
+          expect(kept.filter((blocked) => blocked.includes(`/${run}/`)).toSorted()).toEqual(
+            [...out].toSorted(),
+          );
+        }
+      }),
+      { numRuns: 30 },
+    );
   });
 
   it("a connection's actor and grants come from the record, and a disconnected one gets nothing", async () => {

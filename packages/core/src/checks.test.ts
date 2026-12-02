@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parsePassport, scan } from "./checks.ts";
@@ -220,5 +221,160 @@ describe("parsePassport", () => {
   it("reads an X for sex as printed", () => {
     const bottom = "XK12345679UTO0103141X3105043<<<<<<<<<<<<<<04";
     expect(parsePassport([MRZ[0], bottom].join("\n"), NOW)?.sex).toBe("X");
+  });
+});
+
+/** `unit` over and over, to at least `length` characters. */
+const times = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length));
+
+// The scanner's patterns were rewritten three times for inputs that made them crawl: column padding inside a
+// repeated group, a run of `#` that two parts of a pattern could both take, labels inside what a label captures.
+// Each fix has its example above. These are the rules behind them, over every text of those three shapes that the
+// scanner's own special pieces can make. A pattern that slows by the square of a run, or doubles per character,
+// doesn't come back before the test's time is up; one that reads it once takes milliseconds.
+describe("scan, on every text of the shapes that once made it crawl", () => {
+  const FINDINGS = ["mrz", "iban", "id-number", "account-number"];
+  /** The words a pattern starts from. */
+  const LABELS = [
+    "Passport",
+    "Passeport No.",
+    "national id",
+    "ssn",
+    "visa",
+    "Account",
+    "acct",
+    "A/C",
+    "IBAN",
+  ];
+  /** What may stand between a label and its number, and what a number or an MRZ line is made of. */
+  const BETWEEN = [
+    "no",
+    "number",
+    "n\u00b0",
+    "#",
+    "(UK)",
+    ":",
+    ".",
+    "-",
+    "_",
+    " ",
+    "\t",
+    "\u00a0",
+    "1",
+    "12",
+    "0123456789",
+    "XK",
+    "A",
+    "<",
+    "<<",
+  ];
+  /** Scans it, and holds the answer to the scanner's own promises: known findings, each once, in its order. */
+  const scanned = (text: string) => {
+    const found = scan(text);
+    expect(FINDINGS.filter((finding) => found.includes(finding as never))).toEqual(found);
+    return found;
+  };
+
+  it("answers after a label followed by a long run of any one piece", () => {
+    for (const label of LABELS)
+      for (const piece of BETWEEN) {
+        scanned(`${label}${times(piece, 60)}!`);
+        scanned(`${label}${times(piece, 100_000)}!`);
+      }
+  });
+
+  it("answers after a number followed by padding of any kind, then something that isn't a digit", () => {
+    for (const label of LABELS)
+      for (const gap of [" ", ": ", " no. ", " Number: ", " #"])
+        for (const digits of ["1", "12", "0123456789", "XK 1"])
+          for (const padding of [" ", "\t", "\u00a0", "-", "1", "1 ", " -", ". "])
+            for (const after of ["x", "Balance: 100.00", "!", ""])
+              scanned(`${label}${gap}${digits}${times(padding, 60)}${after}`);
+    for (const label of LABELS)
+      for (const padding of [" ", "\t", "\u00a0", "-", "1 "])
+        scanned(`${label}: 0123456789${times(padding, 200_000)}Balance: 100.00`);
+  });
+
+  it("answers when labels sit inside what a label would capture, over and over", () => {
+    for (const label of LABELS)
+      for (const mark of ["-", " ", " 1-", ": 1-", ": 1 ", "#"]) scanned(times(`${label}${mark}`, 400_000));
+  });
+});
+
+describe("scan (property)", () => {
+  const piece = fc.constantFrom(
+    "Passport",
+    "ssn",
+    "Account",
+    "acct",
+    "IBAN",
+    "no",
+    "#",
+    ":",
+    "-",
+    " ",
+    "\t",
+    "\n",
+    "1",
+    "0123456789",
+    "XK",
+    "<<",
+    "DE89",
+  );
+  /** Prose that names nothing: no digits, no MRZ filler, none of the labels. */
+  const prose = fc
+    .array(
+      fc.constantFrom(
+        "Thesis",
+        "on",
+        "low-resource",
+        "entity",
+        "recognition",
+        "supervised",
+        "by",
+        "Dr",
+        "Okafor",
+        ",",
+        ".",
+        "\n",
+        " ",
+      ),
+      { maxLength: 40 },
+    )
+    .map((words) => words.join(" "));
+
+  it("answers on any mix of its own special pieces, and only with findings it knows", () => {
+    fc.assert(
+      fc.property(
+        fc.array(piece, { maxLength: 400 }),
+        fc.constantFrom("text" as const, "ocr" as const),
+        (parts, read) => {
+          const found = scan(parts.join(""), read);
+          expect(
+            found.every((finding) => ["mrz", "iban", "id-number", "account-number"].includes(finding)),
+          ).toBe(true);
+          expect(new Set(found).size).toBe(found.length);
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
+  it("finds a number wherever it sits in other text, and nothing in text that has none", () => {
+    const planted = fc.constantFrom(
+      ["mrz", MRZ.join("\n")],
+      ["iban", "IBAN: DE89 3704 0044 0532 0130 00"],
+      ["iban", "Pay to GB29NWBK60161331926819 by Friday"],
+      ["id-number", "Passport No. XK1234567"],
+      ["id-number", "SSN 123-45-6789"],
+      ["account-number", "Account Number: 0123456789"],
+    );
+    fc.assert(
+      fc.property(prose, planted, prose, (before, [finding, text], after) => {
+        expect(scan(`${before}\n${text}\n${after}`)).toContain(finding);
+        expect(scan(`${before}\n${after}`)).toEqual([]);
+      }),
+      { numRuns: 300 },
+    );
   });
 });
