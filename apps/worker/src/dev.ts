@@ -25,7 +25,7 @@ import { jwtVerify, SignJWT } from "jose";
 
 import { devUserId, type Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
-import { DEV_CLIENT } from "./mcp/handler.ts";
+import { DEV_CLIENT } from "./mcp/resource.ts";
 
 /** The fictional fixture student that tests, evals and screenshots use (fixtures/README.md). Never a real person. */
 export const FIXTURE_STUDENT = { email: "nadia.karim@example.edu", name: "Nadia Karim" };

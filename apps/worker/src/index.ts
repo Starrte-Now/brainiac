@@ -24,7 +24,8 @@ import {
   type Deps,
 } from "./connectors/github.ts";
 import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./connectors/orcid.ts";
-import { mcpResource, RESOURCE_METADATA, type Records } from "./mcp/handler.ts";
+import type { Records } from "./mcp/handler.ts";
+import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
 import { baseOf, findBase } from "./registry.ts";
 import { routeSite, type Session } from "./site.ts";
 import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotation.ts";

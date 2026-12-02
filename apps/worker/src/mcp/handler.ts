@@ -5,6 +5,8 @@
 import { BACKGROUND_HEADER, tokenBase, type Answer, type Connection } from "@brainiac/base";
 import { serveTools } from "@brainiac/base/mcp";
 
+import { DEV_CLIENT, RESOURCE_METADATA } from "./resource.ts";
+
 /**
  * Which connection a call comes through: an MCP client's, by its OAuth client id, or a CLI connection's. A client
  * with nobody there says so (`BACKGROUND_HEADER`), which narrows the connection for the call.
@@ -44,15 +46,6 @@ export interface McpOptions {
    */
   readonly devUser?: (token: string) => Promise<string | undefined>;
 }
-
-/** The connection a static dev token speaks through: no OAuth client or consent stands behind it. */
-export const DEV_CLIENT = "brainiac-dev";
-
-/** Where MCP clients connect, and what the protected-resource metadata names. */
-export const mcpResource = (origin: string) => `${origin}/mcp`;
-
-/** Where a client reads which OAuth server guards `/mcp` (RFC 9728); index.ts serves it. */
-export const RESOURCE_METADATA = "/.well-known/oauth-protected-resource/mcp";
 
 const bearer = (request: Request) => /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
 
