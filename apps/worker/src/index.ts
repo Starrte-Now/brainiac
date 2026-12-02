@@ -368,9 +368,10 @@ export default {
         const person = await personOf(request, env, pool);
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
-        const [email, connections, installations, iD, view] = await Promise.all([
+        const [email, connections, blocked, installations, iD, view] = await Promise.all([
           person.identity.emailOf(person.who.userId),
           record ? record.activity() : [],
+          record ? record.blockedApps() : [],
           app ? linked(pool, person.baseId) : undefined,
           orcid && record ? record.orcid() : undefined,
           record?.plan(),
@@ -380,6 +381,7 @@ export default {
         return accountPage(
           email,
           activity,
+          blocked.map((kept) => kept.oauthClientId),
           app && installations && { slug: app.slug, installations, outcome: url.searchParams.get("github") },
           orcid && {
             linked: iD ?? null,

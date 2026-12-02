@@ -163,6 +163,19 @@ describe("connections", () => {
     await base.releaseEmbedding();
     expect(await late).toEqual({ ok: false, error: "This connection was disconnected." });
     expect(await base.connectionFor(app.oauthClientId)).toBeNull();
+    // It stays out: the OAuth server may still honour its token, which here opens nothing and connects nothing.
+    expect(await base.tool(app, "describe", {})).toEqual({
+      ok: false,
+      error: expect.stringContaining("disconnected this app"),
+    });
+    expect(await base.connectionFor(app.oauthClientId)).toBeNull();
+    expect(await base.blockedApps()).toMatchObject([{ oauthClientId: app.oauthClientId }]);
+    // Until the person lets it back in, when it starts again from the floor.
+    expect(await base.allowApp(app.oauthClientId)).toBe(true);
+    expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
+    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({ level: "propose", sensitive: false });
+    expect(await base.blockedApps()).toEqual([]);
+    expect(await base.allowApp(app.oauthClientId)).toBe(false);
 
     // Workers AI fails: keyword-only, and the answer says so.
     await base.failEmbedding();

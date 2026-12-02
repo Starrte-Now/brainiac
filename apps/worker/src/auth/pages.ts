@@ -95,6 +95,7 @@ const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId)
 export function accountPage(
   email: string | undefined,
   connections: readonly Activity[] = [],
+  blocked: readonly string[] = [],
   github?: GithubSection,
   orcid?: OrcidSection,
   plan?: PlanSection,
@@ -107,6 +108,14 @@ export function accountPage(
         clientId,
       ) => `<li><span>${escape(hostOf(clientId))}<br><span class="note">${escape(clientId)}</span></span>
 <button type="button" class="quiet" data-disconnect="${escape(clientId)}" data-name="${escape(hostOf(clientId))}">Disconnect</button></li>`,
+    )
+    .join("");
+  const blockedRows = blocked
+    .map(
+      (
+        clientId,
+      ) => `<li><span>${escape(hostOf(clientId))}<br><span class="note">Disconnected. It can't use your record.</span></span>
+<button type="button" class="quiet" data-allow="${escape(clientId)}">Allow again</button></li>`,
     )
     .join("");
   const activityRows = connections
@@ -173,7 +182,7 @@ ${
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section><h2>Sign-in and passkeys</h2><button type="button" class="quiet" id="manage">Manage sign-in and passkeys</button>
 <p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use.</p></section>
-${appRows ? `<section><h2>Connected apps</h2><ul>${appRows}</ul><p class="note">A disconnected app starts again from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
+${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}
 ${orcidSection}
 ${planSection}
@@ -185,9 +194,16 @@ ${activityRows ? `<section><h2>What your connections did</h2>${activityRows}<p c
 });
 for (const button of document.querySelectorAll("[data-disconnect]")) {
   button.onclick = run(async () => {
-    if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it.")) return;
+    if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it, and can't use your record until you allow it again.")) return;
     const res = await fetch("/api/apps/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.disconnect }) });
     if (!res.ok) throw new Error("Couldn't disconnect. Try again.");
+    location.reload();
+  });
+}
+for (const button of document.querySelectorAll("[data-allow]")) {
+  button.onclick = run(async () => {
+    const res = await fetch("/api/apps/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.allow }) });
+    if (!res.ok) throw new Error("Couldn't allow it. Try again.");
     location.reload();
   });
 }

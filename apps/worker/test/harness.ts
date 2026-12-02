@@ -113,7 +113,7 @@ export class TestBase extends Base {
 
   /**
    * Back to how the deploy before expiry reminders left a record: no reminders table, no proposals counter,
-   * manifest runs or approvals' askers (which came after), no jobs, no alarm.
+   * manifest runs, approvals' askers or disconnected apps (which came after), no jobs, no alarm.
    */
   async beforeReminders(): Promise<void> {
     this.sql.all("DROP TABLE reminders");
@@ -123,8 +123,9 @@ export class TestBase extends Base {
     for (const column of ["runId", "actor", "at"]) this.sql.all(`ALTER TABLE schema DROP COLUMN ${column}`);
     this.sql.all("DROP INDEX approvals_plan");
     this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
+    this.sql.all("DROP TABLE blocked_apps");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
     await this.ctx.storage.deleteAlarm();
   }
 
@@ -295,7 +296,7 @@ export class TestBase extends Base {
 }
 
 /**
- * Stands in for Better Auth and the registry, and only them: the cookie `user=<name>` is a session for the person
+ * Stands in for the identity layer (auth/identity.ts) and the registry, and only them: the cookie `user=<name>` is a session for the person
  * whose record is the one named `<name>`. The routes themselves are the real ones (devices.ts).
  */
 const fakeSession =

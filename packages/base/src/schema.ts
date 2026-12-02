@@ -401,6 +401,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     "ALTER TABLE approvals ADD COLUMN actor TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX approvals_plan ON approvals (planHash)",
   ],
+  // Apps the person disconnected (connections.ts `blockApp`). Whoever signs people in can go on issuing a
+  // disconnected app tokens the record can't recall, so the record keeps the app out itself until they let it back.
+  ["CREATE TABLE blocked_apps (oauthClientId TEXT PRIMARY KEY, at INTEGER NOT NULL)"],
 ];
 
 /** The SQL schema version this code writes. */

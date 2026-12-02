@@ -1,6 +1,11 @@
 import {
   activity,
+  allowApp,
   authenticate,
+  blockApp,
+  blockedApps,
+  isBlocked,
+  type BlockedApp,
   callTool,
   questionOf,
   canSee,
@@ -339,6 +344,11 @@ export class Base extends DurableObject<Env> {
     name: string,
     args: unknown,
   ): Promise<Answer> {
+    if ("oauthClientId" in via && isBlocked(this.sql, via.oauthClientId))
+      return {
+        ok: false,
+        error: `The person disconnected this app from their record. They can let it back in on ${via.origin ?? "the site"}/account.`,
+      };
     const found =
       "oauthClientId" in via
         ? connect(this.sql, { kind: "oauth", oauthClientId: via.oauthClientId }, Date.now())
@@ -402,10 +412,23 @@ export class Base extends DurableObject<Env> {
     return { ...rest, value: said, images: shown.images };
   }
 
-  /** Ends an MCP client's connection when the person disconnects the app, so it can't come back with its grants. */
+  /**
+   * The person disconnects an MCP client (the account page): its connection ends, and the record refuses it until
+   * `allowApp`, whatever tokens it still holds.
+   */
   disconnectApp(oauthClientId: string): void {
-    const connection = oauthConnection(this.sql, oauthClientId);
-    if (connection) this.disconnect(connection.id);
+    const ended = blockApp(this.sql, oauthClientId, Date.now());
+    if (ended) this.resync(ended.id, 4001, "This connection was disconnected.");
+  }
+
+  /** The person lets a disconnected app back in, to connect again from the floor. */
+  allowApp(oauthClientId: string): boolean {
+    return allowApp(this.sql, oauthClientId);
+  }
+
+  /** The apps the person disconnected and hasn't let back in, for the account page. */
+  blockedApps(): BlockedApp[] {
+    return blockedApps(this.sql);
   }
 
   /** The record's manifest (its types and their fields), for the site's forms; null until it has one. */

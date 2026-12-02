@@ -38,7 +38,11 @@ async function call(
     }),
   }).catch(() => undefined);
   if (!res) return { status: 0, body: { error: "Brainiac can't be reached. Check you're online." } };
-  if (res.status === 401) return { status: 401, body: { error: `Sign in to Brainiac at ${site} first.` } };
+  // Clerk's session cookie lives a minute and only an open tab of the site renews it, so signed in or not, the fix
+  // is the same.
+  // shortcut: needs a Brainiac tab open; upgrade to Clerk's extension session sync when that gets in people's way.
+  if (res.status === 401)
+    return { status: 401, body: { error: `Open Brainiac at ${site} in a tab and sign in, then try again.` } };
   const answer: unknown = await res.json().catch(() => ({}));
   return { status: res.status, body: typeof answer === "object" && answer !== null ? { ...answer } : {} };
 }

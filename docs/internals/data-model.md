@@ -3,9 +3,8 @@
 ## Neon (shared across users)
 
 ```
-user, session, account, verification, passkey                  // Better Auth core + passkey plugin
-oauthClient, oauthAccessToken, oauthRefreshToken, oauthConsent  // Better Auth MCP / OAuth provider; a CIMD
-oauthResource, oauthClientResource, oauthClientAssertion        //   client's row is keyed by its metadata URL
+// People, sessions, passkeys and MCP clients' grants live in Clerk, not here. Better Auth's tables (user, session,
+// passkey, oauth*) are still in the schema from before the move, unread; drop them once nobody needs to look back.
 bases        { id, ownerId, jurisdiction?, createdAt, deletedAt?, vaultKeyId? } // id: the Base DO's id (newUniqueId), as in CLI tokens; one per owner. vaultKeyId: the vault key the record last said wraps its data key (the rotation sweep)
 ```
 
@@ -46,7 +45,7 @@ vectors      { chunkId PK, model, q BLOB }                          // int8, exa
 edges        { fromId, toId, rel }                                 // empty: search reads edges from notes.fm when it follows them (retrieval.md)
 schema       { version, manifest TEXT, runId?, actor?, at? }        // the OKF manifest (not the SQL schema), a row per version, in the run that changed it
 file_tokens  { hash PK, sha256, origin, expiresAt }                  // single-use, one minute: opens one file's original on usercontent.<domain> for the site origin that asked; brf_<base id>_<secret>, stored as a hash
-tokens       { id, connectionId, hash, expiresAt, revokedAt? }       // CLI tokens, brn_<base id>_<secret>, stored as a hash of the whole token; OAuth tokens resolve to a connection through their consent record, so refresh rotation keeps the grant
+tokens       { id, connectionId, hash, expiresAt, revokedAt? }       // CLI tokens, brn_<base id>_<secret>, stored as a hash of the whole token; an MCP client's OAuth token (Clerk's) resolves to a connection by its client id
 secrets      { name PK, ciphertext, policy, domain }                // ciphertext: sealed with the data key (meta.dataKey, itself wrapped by the stage's VAULT_KEY), base64
 audit        { id, at, actor, tool, noteIds, secretName?, approvalId? }
 ```

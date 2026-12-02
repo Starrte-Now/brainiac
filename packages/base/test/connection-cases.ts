@@ -17,7 +17,6 @@ import {
   getConnection,
   getNote,
   grant,
-  grantHash,
   migrate,
   mintToken,
   openReview,
@@ -26,7 +25,6 @@ import {
   pending,
   PERSON,
   proposalsRev,
-  planHash,
   recordApproval,
   releaseDue,
   restrict,
@@ -175,8 +173,6 @@ export const connectionCases: Record<string, Case> = {
     ok("error" in grant(sql, plan, signature));
     ok("error" in grant(sql, plan, signed()));
     equal(getConnection(sql, cli.id)?.level, "read");
-    // A grant's hash can never be a note plan's.
-    ok(grantHash({ ...plan, rev: 2 }) !== planHash([]));
   },
 
   "canary: a connection sees and changes no sensitive note until the scope is granted": (sql, fixtures) => {

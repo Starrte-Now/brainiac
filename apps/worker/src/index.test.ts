@@ -77,16 +77,14 @@ describe("worker", () => {
   });
 
   it("sends plain HTTP to HTTPS before auth runs, keeping the method, path and query", async () => {
-    // Over http, Better Auth's MCP plugin refused the http resource URL and every /api/auth request 500ed.
+    // Passkeys and Secure cookies need HTTPS, so nothing is answered over http.
     const res = await worker.fetch(
-      new Request("http://brainiac.test/api/auth/email-otp/send-verification-otp?x=1", { method: "POST" }),
+      new Request("http://brainiac.test/api/apps/disconnect?x=1", { method: "POST" }),
       {} as Env,
       {} as ExecutionContext,
     );
     expect(res.status).toBe(308);
-    expect(res.headers.get("location")).toBe(
-      "https://brainiac.test/api/auth/email-otp/send-verification-otp?x=1",
-    );
+    expect(res.headers.get("location")).toBe("https://brainiac.test/api/apps/disconnect?x=1");
   });
 
   it("has no dev sign-in on prod, even with a token bound", async () => {

@@ -16,7 +16,7 @@ API key.
 - **Tracker**: issues grouped by milestone (M0 record + sync, M1 retrieval + filing + trust,
   M2 applications, M3 hands-off) with an epic per milestone.
 - **Stack**: Cloudflare Workers, Durable Objects (one per record, SQLite), R2, Queues and Workflows; Neon;
-  self-hosted Better Auth; deployed with [Alchemy](https://alchemy.run). TypeScript throughout.
+  Clerk for sign-in; deployed with [Alchemy](https://alchemy.run). TypeScript throughout.
 
 ## Develop
 

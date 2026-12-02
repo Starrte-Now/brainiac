@@ -122,6 +122,50 @@ const asked = async (settings: Parameters<typeof identityOf>[0]) =>
     new Request(`${ORIGIN}/api/session`, { headers: { cookie: await devCookie() } }),
   );
 
+/** An OAuth access token as Clerk mints one for an MCP client that asked for `resource`. */
+function accessToken(resource: string | undefined, key = clerkKey) {
+  const iat = Math.floor(Date.now() / 1000) - 1;
+  return new SignJWT({
+    client_id: "https://claude.ai/oauth/client.json",
+    scope: "profile email",
+    ...(resource && { aud: resource }),
+  })
+    .setProtectedHeader({ alg: "RS256", kid: "ins_test", typ: "at+jwt" })
+    .setSubject("user_nadia")
+    .setIssuer(FRONTEND_API)
+    .setJti("oat_1")
+    .setIssuedAt(iat)
+    .setNotBefore(iat - 10)
+    .setExpirationTime(iat + 86_400)
+    .sign(key.privateKey);
+}
+
+/** Whose record a request to /mcp with `token` opens, and for which client. */
+const client = async (token: string) =>
+  (await identityOf(env)).oauth?.client(
+    new Request(`${ORIGIN}/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` } }),
+  );
+
+describe("an MCP client's token from Clerk", () => {
+  it("opens the record of the person it names, only when it was issued for this origin's /mcp", async () => {
+    expect(await client(await accessToken(`${ORIGIN}/mcp`))).toEqual({
+      userId: "user_nadia",
+      clientId: "https://claude.ai/oauth/client.json",
+    });
+    // A token Clerk issued to some other client of the same instance, for another resource or for none.
+    expect(await client(await accessToken("https://other.example/mcp"))).toBeUndefined();
+    expect(await client(await accessToken(undefined))).toBeUndefined();
+    expect(await client(await accessToken(`${ORIGIN}/mcp`, strangerKey))).toBeUndefined();
+    // A session token is for the site's own pages, never for /mcp.
+    expect(await client(await sessionToken())).toBeUndefined();
+  });
+
+  it("has no OAuth server on a stage without Clerk", async () => {
+    expect((await identityOf({ STAGE: "standalone" })).oauth).toBeUndefined();
+    expect((await identityOf(env)).oauth?.issuer).toBe(FRONTEND_API);
+  });
+});
+
 describe("a dev session", () => {
   it("signs the fixture student in where dev sign-in exists, and never on prod", async () => {
     const dev = { ...env, DEV_SIGN_IN_TOKEN: DEV_TOKEN };

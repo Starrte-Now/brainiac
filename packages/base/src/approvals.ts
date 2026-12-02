@@ -1,8 +1,9 @@
 // Approvals (contract §4): a change whose effect alters, clears or deletes a verified value, or sets
-// verification, lands only with a passkey signature over its plan hash, or inside a review session the person
-// signed. Loosening privacy (a sensitive note made normal) needs its own plan-hash signature. The DO checks
-// the signature (it holds the passkey's key); this module judges effects, hashes plans and keeps each
-// signature to one use, in the mutation's own transaction, so cloud and local judge alike.
+// verification, lands only with the person's approval of its plan hash, or inside a review session they
+// opened. Loosening privacy (a sensitive note made normal) needs its own approval. An approval is a `Signature`:
+// the Worker's proof that the person's session checked a passkey just now (apps/worker/src/auth/identity.ts). This
+// module judges effects, hashes plans and keeps each approval to one use, in the mutation's own transaction, so
+// cloud and local judge alike.
 import { createHash, randomBytes } from "node:crypto";
 
 import { deepEqual, isUlid, PathError, pathKey, resolveRelation, type PlanItem } from "@brainiac/core";
@@ -31,7 +32,7 @@ export interface Effect {
 /** What a change needs signed before it may land. */
 export interface Unsigned {
   readonly status: "needsApproval";
-  /** The WebAuthn challenge to sign: base64url SHA-256 over `items`. */
+  /** What the person approves: base64url SHA-256 over `items`. */
   readonly planHash: string;
   readonly items: readonly PlanItem[];
 }
@@ -271,14 +272,18 @@ export function settle(
   return { status: "needsApproval", planHash: hash, items };
 }
 
-/** A passkey assertion the DO has checked: who signed, the counter it reported, and the raw response. */
+/**
+ * Proof the person checked a passkey for one approval, as the Worker made it from their session: the session it
+ * was (`credentialId`), a counter (0: the rows below keep each approval to one use), and what was checked, kept
+ * with the approval as its record (`assertion`).
+ */
 export interface Signature {
   readonly credentialId: string;
   readonly counter: number;
   readonly assertion: string;
 }
 
-/** The highest counter the record has seen from this passkey; the DO checks the next assertion against it. */
+/** The highest counter the record has seen from this credential. */
 export function lastCounter(sql: Sql, credentialId: string): number {
   const [row] = sql.all<{ counter: number }>(
     "SELECT counter FROM passkey_keys WHERE credentialId = ?",
@@ -288,14 +293,13 @@ export function lastCounter(sql: Sql, credentialId: string): number {
 }
 
 /**
- * Takes a passkey's counter forward, or refuses an assertion that doesn't move it (a replay or a cloned key).
- * Authenticators that keep no counter always report 0; those rely on the one-use rows instead.
+ * Takes a credential's counter forward, or refuses a proof that doesn't move it. A proof from a session always
+ * reports 0 and relies on the one-use rows instead; the counter is for a credential that keeps one.
  */
 export function advance(sql: Sql, signature: Signature): boolean {
   const last = lastCounter(sql, signature.credentialId);
   if ((signature.counter > 0 || last > 0) && signature.counter <= last) return false;
   sql.all(
-    // The key itself stays in Neon, where the Worker reads it for each check; the record keeps the counter.
     `INSERT INTO passkey_keys (credentialId, publicKey, counter) VALUES (?, '', ?)
      ON CONFLICT (credentialId) DO UPDATE SET counter = excluded.counter`,
     signature.credentialId,

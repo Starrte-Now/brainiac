@@ -104,9 +104,11 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
   Nadia's notes from `fixtures/nadia`, made by her through the record's own mutation path. A record that already
   holds notes is left alone. Her November IELTS score arrives unverified, since verifying takes her passkey;
   verify it on the site to test that flow. `--empty` skips the seed.
-- **Passkeys and approvals:** a dev session starts with no passkey. Add one on `/account` with Chrome's virtual
-  authenticator (DevTools → More tools → WebAuthn) or a real one; on a fresh `--as` account the first one can
-  approve at once, as on any new account. `vp run e2e` does this on its own.
+- **Passkeys and approvals:** a dev session is a fixture account with no Clerk user behind it, so it has no
+  passkey. Where the site would open Clerk's passkey prompt, it asks the stage instead (`POST /dev/passkey`), and
+  the session then counts as having checked one for two minutes. Pressing Approve on the site does that for you,
+  and `vp run e2e` relies on it. To test Clerk's own sign-in and passkey prompt, sign in at `/sign-in` as a real
+  Clerk user of the development instance.
 
 The token rides in the link's `#fragment`, which the browser never sends, so request logs never see it, and the
 page drops it from the address bar. Your browser's own history may still keep the link, so treat it like a password and never paste one into an issue, PR or chat. Prod has none: the
@@ -124,14 +126,16 @@ for the server and `--stage standalone` alike.
 - **Signing in:** `vp run dev:sign-in --stage standalone`, `dev:token` and `vp run e2e --stage standalone` work
   as [above](#signing-in-while-you-work). Its token is fixed and public (`standalone` in `scripts/doctor.ts`):
   the server listens on loopback only and holds nothing but fixture data.
-- **The same as a stage:** the record, sync, `/mcp`, passkeys and approvals, uploads to R2 and the vault, the jobs
-  queue, and OCR and Typst, whose Workers run locally too.
+- **The same as a stage:** the record, sync, `/mcp` with a dev token, approvals with the dev session's passkey
+  stand-in, uploads to R2 and the vault, the jobs queue, and OCR and Typst, whose Workers run locally too.
 - **Different:**
   - Search is keyword only, and an uploaded PDF stays unread: Workers AI has no local stand-in.
-  - Email codes and notices print to the server's console instead of sending. Asking for a code needs the
-    network, for Turnstile's test keys.
-  - Google and GitHub sign-in, the GitHub and ORCID connectors, drift checks, link snapshots and billing are off,
-    as on any stage without their settings.
+  - It has no Clerk keys, so nobody signs in but by the dev link and no MCP client can sign in through OAuth.
+    `doppler run -- vp run dev:standalone` gives it the development instance's keys, and then both work, on any
+    port, with no cloud stage.
+  - Emails print to the server's console instead of sending.
+  - The GitHub and ORCID connectors, drift checks, link snapshots and billing are off, as on any stage without
+    their settings.
   - Everything is in memory: stopping the server ends every account and record, so sign in again after a restart.
   - Connections share one PGlite session, so transactions aren't isolated from each other: a write can be rolled
     back with another connection's open transaction. A connection that goes away mid-transaction has its
@@ -142,7 +146,7 @@ for the server and `--stage standalone` alike.
 ## Reference repos
 
 `.repos/` holds shallow checkouts of the libraries we lean on, so agents can read real source instead of
-guessing: `effect` and `alchemy` (each at the tag of the version we install), `better-auth`, and `t3code`
+guessing: `effect` and `alchemy` (each at the tag of the version we install), `clerk`, and `t3code`
 (for the renderer glue we copy). `.repos/` is gitignored, excluded from lint, format, tests and editor
 search, and never imported.
 

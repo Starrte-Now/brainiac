@@ -118,6 +118,12 @@ async function serveApi(
     await record.disconnectApp(clientId);
     return json({ disconnected: true });
   }
+  // The way back: a disconnected app may connect again, from the floor.
+  if (pathname === "/api/apps/allow" && post) {
+    const clientId = field(body, "clientId");
+    if (typeof clientId !== "string" || clientId.length > 2048) return failed(400, "Say which app.");
+    return json({ allowed: await record.allowApp(clientId) });
+  }
   // Drift checks of the person's own profiles: paid, so only the signed-in person starts one.
   if (pathname === "/api/profiles/check" && post) return json(await record.checkProfiles());
   const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/move)?$/.exec(pathname);

@@ -137,6 +137,12 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
             throw new Error(`Clerk: ${state.reason} ${state.message}`);
           return undefined;
         }
+        // Clerk signs tokens for every OAuth client of its instance. Only one a client asked for by naming this
+        // origin's /mcp as its resource (the `aud` claim) is for us; an opaque token names none, and is refused.
+        const { decodeJwt } = await import("jose");
+        const token = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+        const audience = token.split(".").length === 3 ? decodeJwt(token).aud : undefined;
+        if (![audience].flat().includes(`${new URL(request.url).origin}/mcp`)) return undefined;
         const auth = state.toAuth();
         return { userId: auth.userId, clientId: auth.clientId };
       },
