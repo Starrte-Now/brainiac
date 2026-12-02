@@ -352,8 +352,11 @@ function setSection(body: string, heading: string, content: string, level: numbe
     }
   }
   if (found) return replaceSection(body, found.end, body.length, content, false);
-  const gap = body === "" ? "" : body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
-  return `${body}${gap}${"#".repeat(level)} ${heading.trim()}\n\n${trimLineBreaks(content)}\n`;
+  // A code fence nobody closed runs to the end of the note, so a heading added after it would be code, and never
+  // found again: each later edit of the section would add another. The fence is closed first.
+  const open = fence === undefined ? body : `${body}${body.endsWith("\n") ? "" : "\n"}${fence}\n`;
+  const gap = open === "" ? "" : open.endsWith("\n\n") ? "" : open.endsWith("\n") ? "\n" : "\n\n";
+  return `${open}${gap}${"#".repeat(level)} ${heading.trim()}\n\n${trimLineBreaks(content)}\n`;
 }
 
 /**

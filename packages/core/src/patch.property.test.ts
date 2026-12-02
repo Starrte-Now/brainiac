@@ -144,7 +144,57 @@ const attempt = (raw: string, op: PatchOp) => {
   }
 };
 
+// A note's body as people write it: headings of every level, one that ends in `#`, one inside a code fence, and
+// lines of nothing but hashes and spaces. The heading reader was a regex that a line like those could stall;
+// it is a plain scan now (patch.ts `parseHeading`).
+const bodyLine = fc.oneof(
+  fc.constantFrom(
+    "# Notes\n",
+    "## Notes\n",
+    "## Plan\n",
+    "### Plan\n",
+    "## C#\n",
+    "## Closed ##\n",
+    "```\n",
+    "~~~~\n",
+    "## in a fence\n",
+    "\n",
+    "Ask Dr Okafor in January.\n",
+    "- a list item\n",
+  ),
+  fc
+    .tuple(fc.constantFrom("#", " ", "\t", "# ", " #"), fc.integer({ min: 1, max: 4000 }))
+    .map(([unit, n]) => `${unit.repeat(n)}\n`),
+);
+const sectionOf = (heading: string, content: string): PatchOp => ({ op: "section", heading, content });
+
 describe("patch (property)", () => {
+  it("sets a section so that setting it again changes nothing, and the last text set is the one that stays", () => {
+    fc.assert(
+      fc.property(
+        fc.array(bodyLine, { maxLength: 14 }),
+        fc.constantFrom("Notes", "Plan", "C#", "Closed", "New one", "in a fence"),
+        // Text with no heading of its own: one at the section's level or above would end the section there, so the
+        // text set would not be the text the section holds.
+        fc.array(fc.constantFrom("First line.", "", "#not a heading", "- item", "#".repeat(300)), {
+          maxLength: 4,
+        }),
+        fc.string({ maxLength: 30 }).filter((text) => !text.includes("\n") && !text.includes("#")),
+        (lines, heading, said, other) => {
+          const raw = `---\ntype: Fact\n---\n${lines.join("")}`;
+          const content = said.join("\n");
+          const once = patch(raw, [sectionOf(heading, content)]);
+          // The front-matter is never the body's to touch.
+          expect(once.startsWith("---\ntype: Fact\n---\n")).toBe(true);
+          expect(patch(once, [sectionOf(heading, content)])).toBe(once);
+          // Something else in between leaves no trace once the first text is set again.
+          expect(patch(patch(once, [sectionOf(heading, other)]), [sectionOf(heading, content)])).toBe(once);
+        },
+      ),
+      { numRuns: 1000 },
+    );
+  });
+
   it("edits a note saved with a byte-order mark exactly as it edits the note without one, keeping the mark", () => {
     const cases = frontMatter.chain((entries) => {
       const topKeys = Object.keys(parseNote(noteFrom(entries)).data);
