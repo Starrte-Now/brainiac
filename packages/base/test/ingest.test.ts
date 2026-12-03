@@ -91,6 +91,13 @@ describe("needsReading", () => {
   });
 });
 
+/** A JPEG 2000 picture under `filter`. */
+const jpx = (filter: string) =>
+  [
+    "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter " + filter + " >>",
+    Buffer.from([0, 0]),
+  ] as const;
+
 /** A PDF of these objects (dictionaries, and streams as `[dictionary, bytes]`); no xref, which nothing here reads. */
 function pdf(...objects: (string | readonly [string, Uint8Array])[]): Uint8Array {
   const parts = objects.flatMap((object, i) =>
@@ -279,6 +286,11 @@ describe("pdfHidesText", () => {
     );
   });
 
+  it("takes a file of a quarter of a million strings for one built to spend memory, and says so at once", () => {
+    const strings = Buffer.from(`%PDF-1.7\n1 0 obj\n<< ${"() ".repeat(250_000)}>>\nendobj\n%%EOF\n`);
+    expect([pdfHidesText(strings), pdfTextUnseen(strings)]).toEqual([true, true]);
+  });
+
   // Patterns that could backtrack would hang here.
   it("judges a long run of comment marks after BI", () => {
     expect(pdfHidesText(pdf(PAGE, text(`q BI${"%".repeat(50_000)}`)))).toBe(false);
@@ -314,6 +326,14 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, text("BT (BI analyst, ID verification systems) Tj ET"), image))).toBe(
       false,
     );
+    // A link's description is its own `/Contents`, a string: it names no page's content.
+    const link =
+      "<< /Type /Annot /Subtype /Link /Contents (My portfolio) /A << /URI (https://example.edu) >> >>";
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, link))).toBe(false);
+    // A JPEG 2000 picture, its filter alone or in an array, and a reference whose `R` follows with no space.
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, jpx("/JPXDecode")))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, jpx("[/JPXDecode]")))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN.replace("2 0 R", "2 0R"), TEXT, image))).toBe(false);
     // With no content named it can't tell a picture from a page, so a picture it can't open counts as unseen.
     expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(true);
     // The fixture student's transcript with its university's logo: the file hides text, its text layer is its own.

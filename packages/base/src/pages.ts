@@ -171,17 +171,23 @@ interface Lexed {
  * `endstream` and recorded.
  */
 function lex(text: string, streams: boolean): Lexed {
+  // Past this many strings, comments and streams, a file is taken for one built to spend memory, and counts as lost
+  // (unclosed too): far more than a real PDF's dictionaries or a page's content hold.
+  const MAX_SKIPS = 200_000;
+  let skips = 0;
   const parts: string[] = [];
   const found: [number, number, number][] = [];
   let eofs = 0;
   let from = 0;
   let unclosed = false;
   const skip = (i: number, end: number) => {
+    skips++;
     parts.push(text.slice(from, i), " ");
     from = end;
     return end - 1;
   };
   for (let i = 0; i < text.length; i++) {
+    if (skips > MAX_SKIPS) return { syntax: "", streams: found, eofs, lost: true, unclosed: true };
     const c = text[i];
     if (c === "%") {
       if (text.startsWith("%%EOF", i)) eofs++;
@@ -328,7 +334,9 @@ const FLATE_IN_ARRAY = new RegExp(`/(?:FlateDecode|Fl)(?=$|${TOKEN_EDGE})`, "g")
 // for the caller to treat as unknown.
 const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
 // What follows `/Contents`, read forward from it: a reference, or an array of them.
-const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}+R`, "y");
+// `R` may follow its generation with no space, as a reader splits `0R`.
+const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}*R(?=$|${TOKEN_EDGE})`, "y");
+const AFTER_CONTENTS = new RegExp(`${WS}*(?:$|/|>>|\\(|<(?!<))`, "y");
 const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
 const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
@@ -409,6 +417,12 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
   return found;
 }
 
+/** The filters a stream's `/Filter` names, alone or in an array, without their slashes. */
+const filterNames = (dictionary: Map<string, string[]>) =>
+  (dictionary.get("/Filter") ?? []).flatMap((value) =>
+    value.startsWith("[") ? [...value.matchAll(NAME)].map(([, name = ""]) => name) : [value.slice(1)],
+  );
+
 /**
  * Whether a stream is a picture a reader only paints as pixels: exactly one `/Subtype`, `/Image`, no `/Type` but
  * `/XObject`, a `/Width`, a `/Height` and a `/BitsPerComponent` or `/ImageMask` (or JPEG 2000's own), and none of an object stream's `/N`
@@ -422,7 +436,7 @@ const isPicture = (dictionary: Map<string, string[]>) =>
   // A JPEG 2000 picture may leave its depth to its own data.
   (dictionary.has("/BitsPerComponent") ||
     dictionary.has("/ImageMask") ||
-    dictionary.get("/Filter")?.join() === "/JPXDecode") &&
+    filterNames(dictionary).includes("JPXDecode")) &&
   !dictionary.has("/N") &&
   !dictionary.has("/First");
 
@@ -512,6 +526,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
         at = CONTENT_REF.lastIndex;
         return true;
       };
+      // An annotation's `/Contents` is its description, a string (blanked here, or `(`/`<` in a stream of
+      // objects): followed by a name, the dictionary's end, or a string, it names no page's content.
+      AFTER_CONTENTS.lastIndex = at;
+      if (AFTER_CONTENTS.test(plain)) continue;
       ARRAY_OPEN.lastIndex = at;
       if (ARRAY_OPEN.exec(plain)) {
         at = ARRAY_OPEN.lastIndex;
