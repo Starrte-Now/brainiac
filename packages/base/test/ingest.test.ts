@@ -248,6 +248,17 @@ describe("pdfHidesText", () => {
     expect(pdfHidesText(later)).toBe(true);
   });
 
+  // Each stream's dictionary is found by looking back from it, not from the file's last header, so a file of many
+  // streams after one header is read once.
+  it("answers on a file of thirty thousand streams after a single header", () => {
+    const streams = "<< >>\nstream\nq Q\nendstream\n".repeat(32_000);
+    const many = Buffer.from(
+      `%PDF-1.7\n1 0 obj\n<< /Type /Page /Contents 1 0 R >>\n${streams}endobj\n%%EOF\n`,
+    );
+    expect(typeof pdfTextUnseen(many)).toBe("boolean");
+    expect(pdfJpegs(many)).toEqual([]);
+  });
+
   // Patterns that could backtrack would hang here.
   it("judges a long run of comment marks after BI", () => {
     expect(pdfHidesText(pdf(PAGE, text(`q BI${"%".repeat(50_000)}`)))).toBe(false);
@@ -344,6 +355,28 @@ describe("pdfTextUnseen", () => {
         ],
         ["<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >>", Buffer.from("BT 3 Tr (x) Tj ET")],
       ),
+      // An operand at the end of one content stream and `Tr` at the start of the next, which a reader joins.
+      pdf("<< /Type /Page /Contents [2 0 R 3 0 R] >>", text("BT /F1 12 Tf 3"), text("Tr (x) Tj ET")),
+      // A form whose subtype is given indirectly, as a reader resolves it, drawn by the page.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        text("q /Fm1 Do Q"),
+        ["<< /Subtype 4 0 R /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        "/Form",
+      ),
+      // The same object twice, as an incremental save leaves it: it can't tell which one a page draws.
+      Buffer.concat([
+        pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
+          "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >>",
+          Buffer.from("BT 3 Tr (x) Tj ET"),
+        ]),
+        Buffer.from("3 0 obj\n<< /Length 2 >>\nstream\nq Q\nendstream\nendobj\n"),
+      ]),
+      // A Type3 font draws its glyphs with content streams no page names.
+      pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, "<< /Type /Font /Subtype /Type3 >>", [
+        "<< /Filter /FlateDecode >>",
+        deflateSync("BT 3 Tr (x) Tj ET"),
+      ]),
       // A dictionary closed before its end isn't read as a picture.
       pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
         "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >> >> /Subtype /Form >>",

@@ -336,12 +336,25 @@ const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})${WS}*(\\[[^\\]]*\\]|\\
 const REF = new RegExp(`(\\d+)${WS}+\\d+${WS}+R`, "g");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const OBJECT = new RegExp(`(\\d+)${WS}+\\d+${WS}+obj(?![^]*${WS}\\d+${WS}+\\d+${WS}+obj)`);
-// A page's dictionary, to count against the `/Contents` found.
-const PAGE_TYPE = new RegExp(`/Type${WS}*/Page(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
 const TOKEN = new RegExp(`/(?:(?!${TOKEN_EDGE}).)*|(?:(?!${TOKEN_EDGE}).)+`, "y");
 // A stream dictionary longer than this isn't read for whether it is an image: it is checked like content.
 const DICTIONARY_MAX = 64 * 1024;
+
+/**
+ * Each stream with where its object's `obj` header is (-1 if none): the last one between the previous stream's end and
+ * this stream's `stream` keyword, no further back than `DICTIONARY_MAX`, so a file of many streams is read once, not
+ * once a stream from its last header.
+ */
+function headed(raw: string, streams: Lexed["streams"]) {
+  let previous = 0;
+  return streams.map(([start, end, keyword]) => {
+    const from = Math.max(previous, keyword - DICTIONARY_MAX - 32);
+    previous = end;
+    const at = raw.slice(from, keyword).lastIndexOf("obj");
+    return { start, end, keyword, object: at === -1 ? -1 : from + at };
+  });
+}
 
 /**
  * A stream dictionary's top-level entries (its strings and comments blanked), read in one pass as key and value
@@ -400,9 +413,41 @@ const isPicture = (dictionary: Map<string, string[]>) =>
   !dictionary.has("/N") &&
   !dictionary.has("/First");
 
-/** Whether a reader draws a stream by itself, wherever a page uses it: a form (annotations' looks too), or a pattern. */
-const isDrawn = (dictionary: Map<string, string[]>) =>
-  dictionary.get("/Subtype")?.includes("/Form") === true || dictionary.has("/PatternType");
+// A Type3 font (its glyphs are content streams no page names) or a `/Subtype` given indirectly, anywhere.
+const TYPE3_OR_INDIRECT = new RegExp(`/Subtype${WS}*(?:/Type3(?=$|${TOKEN_EDGE})|\\d)`);
+// A font program's own subtypes; the others carry `/Length1`, `/Length2` or `/Length3`.
+const FONT_FILES: ReadonlySet<string> = new Set(["/Type1C", "/CIDFontType0C", "/OpenType"]);
+
+/**
+ * Whether a stream is one that draws nothing whatever a page does with it: a font program, metadata, a stream of
+ * objects or of cross-references, or a colour profile, each by plain names it can read. Anything else, an unknown
+ * kind or one named indirectly (`/Subtype 5 0 R`, which a reader resolves), may be drawn, and is read for hidden text.
+ */
+function drawsNothing(dictionary: Map<string, string[]>): boolean {
+  const one = (key: string) => {
+    const values = dictionary.get(key);
+    return values?.length === 1 ? values[0] : values === undefined ? null : "?";
+  };
+  const subtype = one("/Subtype");
+  const type = one("/Type");
+  if (
+    subtype === "/Form" ||
+    dictionary.has("/PatternType") ||
+    subtype === "R" ||
+    type === "R" ||
+    subtype === "?"
+  )
+    return false;
+  if (
+    ["/Length1", "/Length2", "/Length3"].some((key) => dictionary.has(key)) ||
+    (subtype && FONT_FILES.has(subtype))
+  )
+    return true;
+  if (type === "/Metadata" || type === "/XRef") return true;
+  if (type === "/ObjStm") return dictionary.has("/N") && dictionary.has("/First");
+  // A colour profile: its number of components, and no type or subtype of its own.
+  return subtype === null && type === null && dictionary.has("/N") && !dictionary.has("/First");
+}
 /**
  * Whether a page's content may draw text unseen: a `Tr` whose operand isn't a painted mode (`+3` and `3.0` are 3 to a
  * reader; anything not a number counts), read token by token in one pass. Content with an inline image, or a
@@ -413,7 +458,8 @@ function unseenIn(content: string): boolean {
   if (inlineImage(content)) return true;
   const { syntax, unclosed } = lex(content, false);
   if (unclosed) return true;
-  let before = "";
+  // A stream that opens with `Tr` takes its operand from the stream before it, which a reader joins to it.
+  let before = "?";
   for (const [token] of syntax.matchAll(CONTENT_TOKEN)) {
     if (token === "Tr" && !PAINTED.has(Number(before))) return true;
     before = token;
@@ -442,16 +488,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
   let budget = INFLATED_MAX;
   // The streams pages name as their content, from the dictionaries outside streams and inside object streams;
-  // `undefined` once one can't be read as references. And how many pages and `/Contents` were seen, so a page whose
-  // contents went unseen leaves nothing out.
+  // `undefined` once one can't be read as references. A page without `/Contents` draws nothing.
   let contents: Set<number> | undefined = new Set<number>();
-  let pagesSeen = 0;
-  let contentsSeen = 0;
   const named = (text: string) => {
-    const plain = unescaped(text);
-    pagesSeen += [...plain.matchAll(PAGE_TYPE)].length;
-    for (const [, value] of plain.matchAll(CONTENTS)) {
-      contentsSeen++;
+    for (const [, value] of unescaped(text).matchAll(CONTENTS)) {
       if (value === undefined) contents = undefined;
       else for (const [, n = ""] of value.matchAll(REF)) contents?.add(Number(n));
     }
@@ -470,8 +510,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     return budget < 0 ? undefined : depth === 0 ? latin1(inflated) : decoded(inflated, depth - 1);
   };
   named(syntax);
-  const all = streams.map(([start, end, keyword]) => {
-    const object = raw.lastIndexOf("obj", keyword);
+  const all = headed(raw, streams).map(({ start, end, keyword, object }) => {
     const dictionary =
       object === -1 ? undefined : entries(unescaped(lex(raw.slice(object + 3, keyword), false).syntax));
     const number = Number(OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1]);
@@ -483,7 +522,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     return {
       number,
       picture,
-      drawn: dictionary === undefined || isDrawn(dictionary),
+      drawn: dictionary === undefined || (!picture && !drawsNothing(dictionary)),
       text,
       data: bytes.subarray(start, end),
     };
@@ -492,15 +531,17 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (all.some(({ text }) => text === undefined)) return true;
   // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
   // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs. When it can't tell
-  // (a page whose contents it can't read, fewer `/Contents` than pages, a Type3 font, whose glyphs are content
+  // (a page whose contents it can't read, none found at all, a Type3 font, whose glyphs are content
   // streams), it reads every stream, pixels included.
   const known = new Set(all.map(({ number }) => number));
+  const dictionaries = unescaped(syntax) + all.map(({ text }) => text ?? "").join(" ");
   const sure =
     contents !== undefined &&
     contents.size > 0 &&
-    contentsSeen >= pagesSeen &&
     [...contents].every((n) => known.has(n)) &&
-    !/\/Subtype\s*\/Type3\b/.test(unescaped(syntax) + all.map(({ text }) => text ?? "").join(""));
+    // Each stream its own object: a number given twice (an incremental save) leaves which one a page draws open.
+    known.size === all.length &&
+    !TYPE3_OR_INDIRECT.test(dictionaries);
   const pages = sure ? contents : undefined;
   return all.some(({ number, picture, drawn, text, data }) => {
     if (pages && !pages.has(number) && !drawn) return false;
@@ -521,8 +562,7 @@ const MAX_JPEGS = 4;
 export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Uint8Array[] {
   const raw = latin1(bytes);
   const jpegs: Uint8Array[] = [];
-  for (const [start, end, keyword] of lex(raw, true).streams) {
-    const object = raw.lastIndexOf("obj", keyword);
+  for (const { start, end, keyword, object } of headed(raw, lex(raw, true).streams)) {
     const dictionary = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
     if (!/\/Filter\s*(?:\/DCTDecode|\[\s*\/DCTDecode\s*\])/.test(dictionary)) continue;
     // Without the line break a writer puts before `endstream`.

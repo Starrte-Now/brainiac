@@ -443,6 +443,15 @@ export const ingestCases: Record<string, Case> = {
       equal(installFile(sql, key, fileJob(sql, unread).id, unreadCv, vectors(1), T0), "installed");
       same([getFile(sql, unread)?.textConsent, getFile(sql, unread)?.textRead], [0, 1]);
       same(hitIds(search(sql, PERSON, "rowing")), []);
+
+      // The person uploading the same bytes again with a kind is a first confirmation, and consents.
+      const again = uploadPdf(sql, key, "again CV", human);
+      const againCv = { ...text(["Hobbies: fencing"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, again).id, againCv, [], T0), "installed");
+      equal(getFile(sql, again)?.textRead, 1);
+      equal(uploadPdf(sql, key, "again CV", human, "cv"), again);
+      equal(installFile(sql, key, fileJob(sql, again).id, againCv, vectors(1), T0), "installed");
+      same(hitIds(search(sql, PERSON, "fencing")), [again]);
     },
 
   "a cleared plain-text file is indexed as one page, read whole": (sql, fixtures) => {
