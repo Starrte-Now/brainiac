@@ -1245,12 +1245,14 @@ export const cases: Record<string, Case> = {
     sql.all("ALTER TABLE approvals DROP COLUMN actor");
     sql.all("DROP TABLE blocked_apps");
     sql.all("INSERT INTO audit (at, actor, tool, noteIds) VALUES (1, 'connection:old', 'get', '[]')");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 16));
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 17));
     // The bug: a fragment matched inside other words.
     same(hitIds(search(sql, AGENT, "কম")), [id]);
     sql.all("ALTER TABLE files DROP COLUMN textRead");
     sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    same(migrate(sql), { from: SCHEMA_VERSION - 16, to: SCHEMA_VERSION });
+    for (const trigger of ["files_added", "files_changed", "files_removed"])
+      sql.all(`DROP TRIGGER ${trigger}`);
+    same(migrate(sql), { from: SCHEMA_VERSION - 17, to: SCHEMA_VERSION });
     // A row from before the background mark reads as a foreground call.
     same(sql.all("SELECT background FROM audit"), [{ background: 0 }]);
     same(hitIds(search(sql, AGENT, "কম্পিউটার")), [id]);
@@ -1277,13 +1279,15 @@ export const cases: Record<string, Case> = {
       putChunks(sql, id, 1, chunkNote(note));
       return id;
     });
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
     same(hitIds(search(sql, PERSON, "mentoring")), []);
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
-    // The migration after it adds a column search reads, so it goes only now.
+    // The migrations after it add a column search reads and the files counter's triggers, so they go only now.
     sql.all("ALTER TABLE files DROP COLUMN textRead");
     sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
+    for (const trigger of ["files_added", "files_changed", "files_removed"])
+      sql.all(`DROP TRIGGER ${trigger}`);
+    same(migrate(sql), { from: SCHEMA_VERSION - 3, to: SCHEMA_VERSION });
     same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
     // What was folded stays folded: nothing stops matching while a record waits for a re-index it no longer needs.
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);

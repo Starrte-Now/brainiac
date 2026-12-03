@@ -132,8 +132,8 @@ describe("review saves", () => {
   });
 });
 
-describe("the manifest", () => {
-  it("is read again when the record says it changed, when the tab comes back online, and once live after a failed read", async () => {
+describe("the manifest and the file list", () => {
+  it("are read again when the record says they changed, when the tab comes back online, and once live after a failed read", async () => {
     vi.resetModules();
     localStorage.setItem("brainiac:user", "ada");
     const opened: (FakeSocket & { sent: string[] })[] = [];
@@ -150,6 +150,7 @@ describe("the manifest", () => {
     // Each read of the schema answers with the record's manifest as of then; the first, at start, fails.
     let types: Record<string, object> = { Fact: { version: 1, fields: {} } };
     let schemaReads = 0;
+    let listed: object[] = [];
     vi.stubGlobal("WebSocket", Socket);
     vi.stubGlobal("fetch", async (path: string) => {
       if (path === "/api/session") return Response.json({ user: "ada" });
@@ -157,16 +158,19 @@ describe("the manifest", () => {
         if (++schemaReads === 1) throw new TypeError("Failed to fetch");
         return Response.json({ manifest: { schema_version: 1, types } });
       }
-      return Response.json({ files: [], proposals: [] });
+      return Response.json({ files: listed, proposals: [] });
     });
     const record = await import("./record.ts");
-    // A mounted component reading the manifest as a form does: each wait settles when it renders with that type.
+    // A mounted component reading the manifest as a form does, and the file list as the file pane does: each wait
+    // settles when it renders with that type, or a file of that name.
     const waits: [string, () => void][] = [];
     const shows = (type: string) => new Promise<void>((resolve) => waits.push([type, resolve]));
     function Probe() {
-      const has = record.useRecord().manifest?.types ?? {};
+      const { manifest, files } = record.useRecord();
+      const has = manifest?.types ?? {};
       useEffect(() => {
-        for (const [type, resolve] of waits) if (type in has) resolve();
+        for (const [type, resolve] of waits)
+          if (type in has || files.some((file) => file.name === type)) resolve();
       });
       return null;
     }
@@ -198,6 +202,14 @@ describe("the manifest", () => {
     await trip;
     expect(schemaReads).toBe(3);
 
+    // A file job finished somewhere else: the socket says the files changed, and the file pane reads them again.
+    listed = [
+      { sha256: "ab".repeat(32), name: "nadia-karim-cv.pdf", class: "unclassified", text: "waiting" },
+    ];
+    const cv = shows("nadia-karim-cv.pdf");
+    socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "files" }) }));
+    await cv;
+
     // Changed again while the tab was offline: the push went to nobody, so coming back reads it again.
     socket.dispatchEvent(new Event("close"));
     types = { ...types, Visa: { version: 1, folder: "identity/visas", fields: {} } };
@@ -205,6 +217,6 @@ describe("the manifest", () => {
     window.dispatchEvent(new Event("online"));
     await live();
     await visa;
-    expect(schemaReads).toBe(4);
+    expect(schemaReads).toBe(5);
   });
 });

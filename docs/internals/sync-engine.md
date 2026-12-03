@@ -40,6 +40,7 @@ approved { approvals: [{ planHash, approvalId }] } // plans the person signed th
 gap      { clientId, highWater }        // resend from highWater + 1
 reset    { clientId, clientSeq?, reason } // two machines share this id; no clientSeq: another actor owns it
 proposals {}                            // the person's sockets only: the open proposals changed, so the site asks /api/proposals again
+files {}                                // the person's sockets only: their files changed (an upload, a file job, a confirmed kind), so the site asks /api/files again
 manifest {}                             // every socket: the manifest changed (organize, undo); the site asks /api/schema, a daemon says hello again
 ```
 

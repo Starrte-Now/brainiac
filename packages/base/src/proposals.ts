@@ -291,10 +291,13 @@ export function pending(sql: Sql, reader: Principal): Pending[] {
 }
 
 /** Counts every change to any proposal (a trigger keeps it): when it moves, the person's open lists are stale. */
-export function proposalsRev(sql: Sql): number {
-  const [row] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'proposals'");
-  return Number(row?.value ?? 0);
-}
+export const proposalsRev = (sql: Sql): number => counter(sql, "proposals");
+
+/** Counts every change to any file (a trigger keeps it): when it moves, the person's open file lists are stale. */
+export const filesRev = (sql: Sql): number => counter(sql, "files");
+
+const counter = (sql: Sql, key: "proposals" | "files") =>
+  Number(sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value ?? 0);
 
 /** Withdraws one of the caller's own open proposals; nothing more is in an agent's hands. */
 export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {

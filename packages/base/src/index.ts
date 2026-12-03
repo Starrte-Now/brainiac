@@ -128,6 +128,7 @@ export {
   decide,
   pending,
   proposalsRev,
+  filesRev,
   releaseDue,
   withdraw,
   type Decided,

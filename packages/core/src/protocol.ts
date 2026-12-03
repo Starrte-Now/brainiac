@@ -180,6 +180,11 @@ export type ServerMessage =
    */
   | { readonly type: "proposals" }
   /**
+   * The record's files changed: an upload, a file job's checks or text, a confirmed kind. Only the person's sockets
+   * get it, and it names nothing; the site then reads its file list again (`/api/files`).
+   */
+  | { readonly type: "files" }
+  /**
    * The record's manifest changed (an organize run, or an undo of one). It names nothing, so no change carries
    * manifest bytes: the site reads it again (`/api/schema`), and a connection's client (a laptop's daemon) says
    * hello again on the same socket, and its welcome carries the manifest. Sent to every socket.

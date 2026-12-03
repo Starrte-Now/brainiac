@@ -77,6 +77,7 @@ import {
   type Email,
   pending,
   proposalsRev,
+  filesRev,
   disconnect,
   getConnection,
   grant,
@@ -238,8 +239,8 @@ export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
   /** The record's data key, unwrapped once per instance; reading the vault key is the only I/O it costs. */
   #dataKey: Promise<Uint8Array> | undefined;
-  /** The proposals counter the person's sockets last heard about (`proposalsRev`). */
-  #proposals: number;
+  /** The proposals and files counters the person's sockets last heard about (`proposalsRev`, `filesRev`). */
+  #heard: Record<"proposals" | "files", number>;
   /** The manifest version every socket last heard about (`manifestVersion`). */
   #manifest: number;
 
@@ -250,7 +251,7 @@ export class Base extends DurableObject<Env> {
     // when chunking or the embedding model changed. A migration can add background work (expiry reminders), so the
     // alarm is re-armed after one; the weekly questions email wakes every record, so none waits longer than a week.
     const { from, to } = migrate(this.sql);
-    this.#proposals = proposalsRev(this.sql);
+    this.#heard = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
     this.#manifest = manifestVersion(this.sql);
     if (reindex(this.sql) || from !== to) this.wake();
     // Plan limits apply only on a stage that can take payment (billing.ts), so nobody is refused before Pro exists.
@@ -1141,7 +1142,7 @@ export class Base extends DurableObject<Env> {
     const seq = currentSeq(this.sql);
     releaseDue(this.sql, now);
     if (currentSeq(this.sql) > seq) this.push((reader) => changesSince(this.sql, seq, reader));
-    this.#tellProposals();
+    this.#tellPerson();
     const due = dueJobs(this.sql, now);
     if (due.length > 0) {
       try {
@@ -1171,23 +1172,26 @@ export class Base extends DurableObject<Env> {
   private wake(): void {
     const at = nextWake(this.sql, Date.now());
     void (at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at));
-    this.#tellProposals();
+    this.#tellPerson();
     this.#tellManifest();
   }
 
   /**
-   * Tells the person's open tabs their proposals changed, once per change, after the write that changed them. Every
-   * write is followed by `wake`, so this one read covers every way a proposal comes, goes or turns into a conflict.
-   * Connections' sockets never hear it: an agent has no proposals to decide.
+   * Tells the person's open tabs their proposals or their files changed, once per change, after the write that
+   * changed them. Every write is followed by `wake`, so these reads cover every way a proposal comes, goes or turns
+   * into a conflict, and every way a file is uploaded, checked, read or confirmed. Connections' sockets never hear
+   * them: an agent has no proposals to decide and no file list on screen.
    */
-  #tellProposals(): void {
-    const rev = proposalsRev(this.sql);
-    if (rev === this.#proposals) return;
-    this.#proposals = rev;
-    const text = JSON.stringify({ type: "proposals" } satisfies ServerMessage);
-    for (const ws of this.ctx.getWebSockets()) {
-      const socket: Socket | null = ws.deserializeAttachment();
-      if (socket?.clientId && !socket.actor.startsWith("connection:")) ws.send(text);
+  #tellPerson(): void {
+    const now = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
+    for (const type of ["proposals", "files"] as const) {
+      if (now[type] === this.#heard[type]) continue;
+      this.#heard[type] = now[type];
+      const text = JSON.stringify({ type } satisfies ServerMessage);
+      for (const ws of this.ctx.getWebSockets()) {
+        const socket: Socket | null = ws.deserializeAttachment();
+        if (socket?.clientId && !socket.actor.startsWith("connection:")) ws.send(text);
+      }
     }
   }
 

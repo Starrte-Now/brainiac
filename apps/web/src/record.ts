@@ -154,8 +154,9 @@ function connect() {
     const message: ServerMessage = JSON.parse(event.data);
     // The record's proposals changed: one came, went, or turned into a conflict.
     if (message.type === "proposals") return void loadProposals();
-    // Its manifest changed (organize): forms and checks take the new types without a reload.
-    if (message.type === "manifest") return void refresh();
+    // Its manifest changed (organize), or its files did (a file job's checks, a confirmed kind): forms, checks and
+    // the file pane take them without a reload.
+    if (message.type === "manifest" || message.type === "files") return void refresh();
     client?.receive(message);
     // Live once the client took the record's answer to its hello (what changed, or all of it): before that, this
     // tab holds only its stored copy, without the sensitive notes it never keeps. An answer it set aside (one an

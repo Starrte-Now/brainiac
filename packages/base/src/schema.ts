@@ -423,6 +423,17 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     "ALTER TABLE files ADD COLUMN textRead INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE files ADD COLUMN textConsent INTEGER NOT NULL DEFAULT 0",
   ],
+  // A counter every change to a file bumps (its checks, its text's state, its kind, its path), so the record tells the
+  // person's open tabs their file list changed without reading the files on each write.
+  [
+    "INSERT OR IGNORE INTO meta (key, value) VALUES ('files', '0')",
+    `CREATE TRIGGER files_added AFTER INSERT ON files
+     BEGIN UPDATE meta SET value = value + 1 WHERE key = 'files'; END`,
+    `CREATE TRIGGER files_changed AFTER UPDATE ON files
+     BEGIN UPDATE meta SET value = value + 1 WHERE key = 'files'; END`,
+    `CREATE TRIGGER files_removed AFTER DELETE ON files
+     BEGIN UPDATE meta SET value = value + 1 WHERE key = 'files'; END`,
+  ],
 ];
 
 /** The SQL schema version this code writes. */
