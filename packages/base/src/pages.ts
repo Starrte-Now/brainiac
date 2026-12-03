@@ -169,8 +169,11 @@ const inlineImage = (text: string) => {
 interface Lexed {
   /** Literal strings, hex strings and comments blanked out, and stream data left out. */
   readonly syntax: string;
-  /** Each stream's data, as offsets into the text, and where its `stream` keyword is. */
-  readonly streams: readonly (readonly [start: number, end: number, keyword: number])[];
+  /**
+   * Each stream's data, as offsets into the text, where its `stream` keyword is, and whether its data holds an object
+   * header outside its own strings (`objectInData`), which a reader reaching objects by offset may read there.
+   */
+  readonly streams: readonly (readonly [start: number, end: number, keyword: number, objects: boolean])[];
   /** `%%EOF` markers: one per revision (two in a linearized file). */
   readonly eofs: number;
   /**
@@ -185,8 +188,8 @@ interface Lexed {
    */
   readonly unclosed: boolean;
   /**
-   * An object header inside a comment, a stream's data, or a string that holds something for it to draw (`objectIn`),
-   * all of which this skips: a reader that reaches objects by offset may read one there that this never accounts for.
+   * An object header inside a comment, or a string that holds something for it to draw (`objectIn`), both of which
+   * this skips (a stream's data says so in `streams`): a reader that reaches objects by offset may read one there that this never accounts for.
    */
   readonly hidden: boolean;
   /** Where each string, comment and stream's data it skipped starts and ends, in order: `[start, end, start, end…]`. */
@@ -209,7 +212,7 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
   let hidden = false;
   let skips = 0;
   const parts: string[] = [];
-  const found: [number, number, number][] = [];
+  const found: [number, number, number, boolean][] = [];
   const skipped: number[] = [];
   let eofs = 0;
   let from = 0;
@@ -271,8 +274,7 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
       lengths = 0;
       length = undefined;
       if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden, skipped };
-      found.push([start, end, i]);
-      hidden ||= objectInData(text.slice(start, end));
+      found.push([start, end, i, objectInData(text.slice(start, end))]);
       i = skip(i, end + "endstream".length);
     } else if (streams && c === "/" && text.startsWith("/Length", i)) {
       LENGTH_AT.lastIndex = i;
@@ -469,7 +471,7 @@ const DICTIONARY_MAX = 64 * 1024;
  */
 function headed(raw: string, streams: Lexed["streams"]) {
   let previous = 0;
-  return streams.map(([start, end, keyword]) => {
+  return streams.map(([start, end, keyword, objects]) => {
     const from = Math.max(previous, keyword - DICTIONARY_MAX - 32);
     previous = end;
     const { syntax, lost } = lex(raw.slice(from, keyword), false);
@@ -479,6 +481,7 @@ function headed(raw: string, streams: Lexed["streams"]) {
     return {
       start,
       end,
+      objects,
       number: last ? Number(last[1]) : Number.NaN,
       dictionary: last ? unescaped(syntax.slice(last.index + last[0].length)) : undefined,
     };
@@ -607,7 +610,7 @@ const FONT_FILES: ReadonlySet<string> = new Set(["/Type1C", "/CIDFontType0C", "/
 
 /**
  * Whether a stream is one that draws nothing whatever a page does with it: a font program, metadata, a stream of
- * objects or of cross-references, or a colour profile, each by plain names it can read. Anything else, an unknown
+ * objects or of cross-references, an attached file, or a colour profile, each by plain names it can read. Anything else, an unknown
  * kind or one named indirectly (`/Subtype 5 0 R`, which a reader resolves), may be drawn, and is read for hidden text.
  */
 function drawsNothing(dictionary: Map<string, string[]>): boolean {
@@ -623,7 +626,8 @@ function drawsNothing(dictionary: Map<string, string[]>): boolean {
     (subtype && FONT_FILES.has(subtype))
   )
     return true;
-  if (type === "/Metadata" || type === "/XRef") return true;
+  // An attached file is never drawn: a page that names it as content still has it read.
+  if (type === "/Metadata" || type === "/XRef" || type === "/EmbeddedFile") return true;
   if (type === "/ObjStm") return dictionary.has("/N") && dictionary.has("/First");
   // A colour profile: its number of components, and no type or subtype of its own.
   return subtype === null && type === null && dictionary.has("/N") && !dictionary.has("/First");
@@ -766,6 +770,8 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
       if ((skipped[mid * 2] ?? 0) <= at) low = mid + 1;
       else high = mid - 1;
     }
+    // A member at a skipped region's very start is a string object, or a comment a reader steps over to the syntax
+    // after it, which this reads: only one starting inside a region is unread.
     const inside = high >= 0 && at > (skipped[high * 2] ?? 0) && at < (skipped[high * 2 + 1] ?? 0);
     if (at >= text.length || inside) return false;
   }
@@ -774,7 +780,8 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
 }
 // One pair of a stream of objects' header: a number and its member's offset.
 const MEMBER = new RegExp(`${WS}*\\d+${WS}+(\\d+)`, "y");
-const HEADER_END = new RegExp(`${WS}*`, "y");
+// Whitespace and comments, as qpdf's QDF writes one before `/First`; a reader's parser skips both.
+const HEADER_END = new RegExp(`(?:${WS}|%[^\\r\\n]*)*`, "y");
 
 /**
  * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
@@ -870,8 +877,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const heads = headed(raw, streams);
   // Each stream framed as a reader frames it: by its `/Length` (a number, or an object holding one), and with no
   // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
-  // A reader reaches objects by offset, inside a comment or another stream's data too: an object header there,
-  // which this skipped, is one it can't account for.
+  // A reader reaches objects by offset, inside a comment or a string too: an object header there, which this skipped,
+  // is one it can't account for. (In a stream's data, below.)
   if (hidden) return true;
   for (const { start, end, dictionary = "" } of heads) {
     const lengths = [...dictionary.matchAll(LENGTH)];
@@ -881,8 +888,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     if (length === undefined || start + length > end || raw.slice(start + length, end).trim() !== "")
       return true;
   }
-  const all = heads.map(({ start, end, number, dictionary: plain }) => {
+  const all = heads.map(({ start, end, objects, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
+    const attachment = dictionary?.get("/Type")?.join() === "/EmbeddedFile";
     const picture = dictionary !== undefined && isPicture(dictionary);
     // Its filters as its own top-level `/Filter` names them, each Flate: one given indirectly, alone or in an array,
     // or a `/Filter` given twice, can't be known.
@@ -923,6 +931,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     if ((!opened || (predicted && !xref)) && !picture) contents = undefined;
     return {
       number,
+      objects,
+      attachment,
       picture,
       opened: opened && !predicted,
       filters,
@@ -933,6 +943,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   });
   // Past the budget: it can't say what the rest draws.
   if (all.some(({ text }) => text === undefined)) return true;
+  // An object header in a stream's data, unless the stream is an attached file: an attached PDF (pypdf embeds one
+  // uncompressed) is full of its own headers, framed by its `/Length` like any data.
+  if (all.some(({ objects, attachment }) => objects && !attachment)) return true;
   // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
   // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs; a Type3 font's glyphs
   // are streams of no kind it knows, so they are read too. When it can't tell (a page whose contents it can't read,

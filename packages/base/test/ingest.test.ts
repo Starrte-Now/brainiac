@@ -314,6 +314,7 @@ describe("pdfHidesText", () => {
     expect(typeof pdfTextUnseen(pdf(PAGE, text(content)))).toBe("boolean");
   });
 
+  // Within the Worker's 128 MB only if the header is read pair by pair: checked under that heap, not here.
   it("answers on a stream of objects whose header runs to millions of pairs", () => {
     const pairs = deflateSync("12 34 ".repeat(2_000_000));
     for (const dictionary of [
@@ -450,6 +451,15 @@ describe("pdfTextUnseen", () => {
         pdf(DRAWN, TEXT, image, ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", title]),
       ),
     ).toBe(false);
+    // The same as qpdf's QDF writes it, a comment before its first member.
+    const qdf = deflateSync("9 0\n%% Object stream: object 9, index 0\n(Nadia Karim CV)");
+    const qdfStream = ["<< /Type /ObjStm /N 1 /First 40 /Filter /FlateDecode >>", qdf] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, qdfStream))).toBe(false);
+    // A writing sample attached as an uncompressed PDF, as pypdf attaches one: its own headers are its own.
+    const sample = Buffer.from(
+      "%PDF-1.4\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n2 0 obj\n<< /Length 9 >>\nstream\nBT ET q Q\nendstream\nendobj\n%%EOF\n",
+    );
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, ["<< /Type /EmbeddedFile >>", sample]))).toBe(false);
     const packed = deflateSync("9 0 << /Subject (Audited PDF /Contents references) >>");
     const objects = ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", packed] as const;
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, objects))).toBe(false);
