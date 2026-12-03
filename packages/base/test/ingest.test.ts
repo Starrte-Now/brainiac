@@ -289,6 +289,12 @@ describe("pdfHidesText", () => {
   it("takes a file of a quarter of a million strings for one built to spend memory, and says so at once", () => {
     const strings = Buffer.from(`%PDF-1.7\n1 0 obj\n<< ${"() ".repeat(250_000)}>>\nendobj\n%%EOF\n`);
     expect([pdfHidesText(strings), pdfTextUnseen(strings)]).toEqual([true, true]);
+    // Inside a stream, as a font's binary might hold them: the read of what it names is strict too.
+    const packed = pdf(PAGE, [
+      "<< /Filter /FlateDecode >>",
+      deflateSync(Buffer.concat([Buffer.from([0xff]), Buffer.from("() ".repeat(250_000))])),
+    ]);
+    expect(pdfHidesText(packed)).toBe(true);
   });
 
   // Patterns that could backtrack would hang here.

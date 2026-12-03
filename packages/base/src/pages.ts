@@ -255,7 +255,10 @@ const opens = (text: string) => lex(text, false).unclosed || names(text);
 
 /** Whether text from a PDF names anything in `HIDING`, a `/Subtype` outside `SHOWN`, or an inline image. */
 function names(text: string): boolean {
-  const plain = unescaped(lex(text, false).syntax);
+  const lexed = lex(text, false);
+  // Text read only so far (past the lexer's cap) is taken to name anything.
+  if (lexed.lost) return true;
+  const plain = unescaped(lexed.syntax);
   if (inlineImage(plain)) return true;
   for (const [, name = ""] of plain.matchAll(NAME)) if (HIDING.has(name)) return true;
   // A subtype that isn't a plain name (a comment or a reference in its place) isn't one of `SHOWN` either.
@@ -357,9 +360,10 @@ function headed(raw: string, streams: Lexed["streams"]) {
   return streams.map(([start, end, keyword]) => {
     const from = Math.max(previous, keyword - DICTIONARY_MAX - 32);
     previous = end;
-    const { syntax } = lex(raw.slice(from, keyword), false);
+    const { syntax, lost } = lex(raw.slice(from, keyword), false);
     let last: RegExpExecArray | undefined;
-    for (const found of syntax.matchAll(HEADER)) last = found;
+    // A window read only so far has no header it can trust: no number, no dictionary, so the stream is unknown.
+    if (!lost) for (const found of syntax.matchAll(HEADER)) last = found;
     return {
       start,
       end,
