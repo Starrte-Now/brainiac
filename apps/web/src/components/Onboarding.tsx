@@ -106,8 +106,8 @@ function Panel({ step }: { readonly step: Step }) {
       return (
         <>
           <p>
-            Review shows the shakiest fact first. Confirm or correct it; this ticks itself once a fact shows
-            as checked.
+            Review shows the shakiest fact first. Confirm it and give it a source; this ticks itself once an
+            item shows as checked.
           </p>
           <div className="task-acts">
             <Link to="/review" className="button">
@@ -164,6 +164,8 @@ export function Checklist({
     // Checked counts need the record's schema, so nothing is decided before it arrives.
     if (status !== "live" || !schemaLoaded || !fresh || offered) return;
     if (checked > 0) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
+    // ⌘K got there first: two modals would fight over focus, and the checklist still offers the tour.
+    else if (document.querySelector(".palette")) setLive({ offered: true });
     else setLive({ tour: "intro", offered: true });
   }, [status, schemaLoaded, fresh, offered, checked]);
   const steps = stepsOf({ items, files, checked, saved });
@@ -358,9 +360,10 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       )
         before.focus({ preventScroll: true });
       else
-        document
-          .querySelector<HTMLElement>('[data-row="tour"]:not([inert] *) > button, [data-tour="find"]')
-          ?.focus({ preventScroll: true });
+        (
+          document.querySelector<HTMLElement>('[data-row="tour"]:not([inert] *) > button') ??
+          document.querySelector<HTMLElement>('[data-tour="find"]')
+        )?.focus({ preventScroll: true });
     },
     [before],
   );
@@ -460,15 +463,13 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       >
         <div className="coach-who">
           <PipDetectiveSticker size={38} aria-hidden className="pip-sticker" />
-          <motion.div
-            key={at}
-            aria-live="polite"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <h2 id="coach-title">{title}</h2>
-            <p>{body}</p>
-          </motion.div>
+          {/* The live region stays mounted so each stop's new text is announced; only its content is keyed. */}
+          <div aria-live="polite">
+            <motion.div key={at} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+              <h2 id="coach-title">{title}</h2>
+              <p>{body}</p>
+            </motion.div>
+          </div>
         </div>
         <footer>
           {at >= 0 && (

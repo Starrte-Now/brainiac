@@ -141,3 +141,22 @@ it("leaving the overview ends the tour", async () => {
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   await vi.waitFor(() => expect(tourOpen()).toBe(false));
 });
+
+it("the first-visit offer doesn't open over ⌘K", async () => {
+  const palette = document.createElement("div");
+  palette.className = "palette";
+  document.body.append(palette);
+  try {
+    await using screen = await render(
+      <>
+        {checklist}
+        <Tour phone={false} />
+      </>,
+    );
+    await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
+    expect(tourOpen()).toBe(false);
+    expect(page.getByRole("dialog").elements()).toEqual([]);
+  } finally {
+    palette.remove();
+  }
+});
