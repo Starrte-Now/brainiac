@@ -418,6 +418,12 @@ describe("pdfTextUnseen", () => {
       false,
     );
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Subject (PDF obj and stream parsing) >>"))).toBe(false);
+    const subject = "<< /Subject (PDF parsing workshop: tracing 12 0 obj and stream offsets) >>";
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, subject))).toBe(false);
+    // Nor a page that prints a subtype given by reference, compressed or not.
+    const lookup = "BT /F1 12 Tf (Implemented /Subtype 5 0 R lookup for PDF imports.) Tj ET";
+    expect(pdfTextUnseen(pdf(DRAWN, text(lookup), image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, ["<< >>", Buffer.from(lookup)], image))).toBe(false);
     // Uncompressed page text that prints a header, and a title whose word holds "stream", are only words.
     const plain = ["<< >>", Buffer.from("BT /F1 12 Tf (Wrote a parser for 12 0 obj headers) Tj ET")] as const;
     expect(pdfTextUnseen(pdf(DRAWN, plain, image))).toBe(false);
@@ -579,6 +585,28 @@ describe("pdfTextUnseen", () => {
         ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
         "<< /Title (9 0 obj << /Type /Page /Contents 3 0 R >> endobj) >>",
       ),
+      // The same, its name escaped, or its header written with no space before `obj`, as a reader still reads them.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+        "<< /Title (9 0 obj << /Type /Page /Cont#65nts 3 0 R >> endobj) >>",
+      ),
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        "<< /Title (9 0obj << >> stream BT 3 Tr (x) Tj ET endstream) >>",
+      ),
+      // A page in a string inside a stream of objects, which reaches it by offset with no header at all.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+        [
+          "<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>",
+          deflateSync("9 1 (<< /Type /Page /Contents 3 0 R >>)"),
+        ],
+      ),
       // The same, its header split by a comment as a reader would still read it.
       pdf(
         "<< /Type /Page /Contents 2 0 R >>",
@@ -650,6 +678,7 @@ describe("pdfHidesText and pdfTextUnseen, on every content of the shapes that on
     "/Subtype",
     "/Image",
     "#61",
+    "/W 1 ",
     "q",
     "8",
     "x",

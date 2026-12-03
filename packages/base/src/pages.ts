@@ -417,13 +417,16 @@ const LENGTH_AT = new RegExp(LENGTH.source, "y");
 // An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
 /**
- * Whether a string may hold an object a reader could be sent to: an object's header, as a reader reads one from its
- * offset (comments between its parts), and a stream or a page's `/Contents` for it to draw. A title that prints
- * "12 0 obj", or "obj and stream parsing", holds no such object; one hand-built to hide content does.
+ * Whether a string may hold an object a reader could be sent to: an object's header and its dictionary, as a reader
+ * reads them from its offset (comments between their parts, names unescaped), and a stream or a page's `/Contents`
+ * for it to draw. A title that prints "12 0 obj and stream offsets" holds no such object; one hand-built to hide
+ * content does.
  */
-const objectIn = (literal: string) =>
-  (STREAM_WORD.test(literal) || literal.includes("/Contents")) &&
-  HEADER_INSIDE.test(literal.replace(/%[^\r\n]*/g, " "));
+function objectIn(literal: string): boolean {
+  const plain = unescaped(literal);
+  if (!STREAM_WORD.test(plain) && !plain.includes("/Contents")) return false;
+  return OBJECT_BODY.test(plain.replace(/%[^\r\n]*/g, " "));
+}
 /**
  * Whether a stream's data holds an object header a reader could be sent to: any header outside the data's own strings,
  * unless the data is XMP. An uncompressed page that prints "12 0 obj" in its text, or an XMP title that says it, is
@@ -438,8 +441,11 @@ function objectInData(data: string): boolean {
 }
 // The keyword `stream` as a word of its own, not "livestream" or "streams".
 const STREAM_WORD = /(?<![A-Za-z])stream(?![A-Za-z])/;
-// An object's header, wherever it is; anchored, so a run of digits is read once.
-const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
+// An object's header, wherever it is; anchored, so a run of digits is read once. A reader splits `0obj` after the
+// number, so no space need come before `obj`.
+const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}*obj(?=$|${TOKEN_EDGE})`);
+// The same, opening the dictionary every object a page can draw has.
+const OBJECT_BODY = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}*obj${WS}*<<`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -677,10 +683,16 @@ function withoutInlineImages(content: string): string | undefined {
 
 /** Where an inline image whose keys are `keys` and whose data starts at `data` ends, past its `EI`. */
 function inlineEnd(content: string, keys: string, data: number): number | undefined {
-  const given = [...unescaped(keys).matchAll(NAME)].map(([, name = ""]) => name);
-  const key = given.findIndex((name) => name === "F" || name === "Filter");
-  // The first filter is the one its data is written in.
-  const first = key === -1 ? undefined : given[key + 1];
+  // The first filter is the one its data is written in. Names are walked, not collected: an image can have millions.
+  let first: string | undefined;
+  let key = false;
+  for (const [, name = ""] of unescaped(keys).matchAll(NAME)) {
+    if (key) {
+      first = name;
+      break;
+    }
+    key = name === "F" || name === "Filter";
+  }
   const [mark, after] =
     first === "A85" || first === "ASCII85Decode"
       ? ["~", ASCII85_END]
@@ -758,8 +770,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   // Read forward from each `/Contents` only as far as its value goes, and not at all once one can't be read, so no
   // file makes this scan past its own text more than once. Read from syntax (strings and comments blanked), so a CV
   // that prints "/Contents" names nothing; a page written in a comment or a string is a header there (`hidden`).
-  const named = (source: string) => {
-    const plain = unescaped(source);
+  const named = (plain: string) => {
     for (const key of plain.matchAll(CONTENTS)) {
       if (contents === undefined) return;
       let at = key.index + "/Contents".length;
@@ -811,7 +822,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     }
     return latin1(current);
   };
-  named(syntax);
+  const outside = unescaped(syntax);
+  named(outside);
+  // A `/Subtype` given indirectly, outside what pages print: what any stream is can't be known.
+  let indirect = INDIRECT_SUBTYPE.test(outside);
   const heads = headed(raw, streams);
   // Each stream framed as a reader frames it: by its `/Length` (a number, or an object holding one), and with no
   // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
@@ -852,9 +866,15 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     const text = picture || !opened || predicted ? "" : decoded(data, filters);
     if (text !== undefined) {
       const lexed = lex(text, false);
+      const keys = unescaped(lexed.syntax);
       // Read only so far: what it names can't be known.
       if (lexed.lost) contents = undefined;
-      else named(lexed.syntax);
+      else named(keys);
+      indirect ||= INDIRECT_SUBTYPE.test(keys);
+      // A stream of objects reaches each by offset, inside a string or not: a `/Contents` there may be a page's.
+      const count = (within: string) => within.match(CONTENTS)?.length ?? 0;
+      if (dictionary?.get("/Type")?.join() === "/ObjStm" && count(unescaped(text)) !== count(keys))
+        contents = undefined;
     }
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
     // page draws.
@@ -878,7 +898,6 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const known = new Set<number>();
   const repeated = new Set<number>();
   for (const { number } of all) (known.has(number) ? repeated : known).add(number);
-  const dictionaries = unescaped(syntax) + all.map(({ text }) => text ?? "").join(" ");
   const sure =
     contents !== undefined &&
     contents.size > 0 &&
@@ -888,7 +907,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     [...repeated].every(
       (n) => !contents?.has(n) && all.every(({ number, picture }) => number !== n || picture),
     ) &&
-    !INDIRECT_SUBTYPE.test(dictionaries);
+    !indirect;
   const pages = sure ? contents : undefined;
   return all.some(({ number, picture, opened, drawn, text, data, filters }) => {
     if (pages && !pages.has(number) && !drawn) return false;
