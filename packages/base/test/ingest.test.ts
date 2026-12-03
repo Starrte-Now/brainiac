@@ -722,6 +722,18 @@ describe("pdfTextUnseen", () => {
         Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X (/F /A85) ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
       ]),
       pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /F /AHx /F /AHx ID 00> EI Q BT (x) Tj ET")]),
+      // A string value before the filter, which a reader pairs as one value; and an array whose first element isn't
+      // a name, which names no filter it knows.
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from(
+          "q BI /W 1 /H 1 /BPC 8 /CS /G /X (s) /Y /F /A85 /Z ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI",
+        ),
+      ]),
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /F [1 /A85] ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+      ]),
       // `/F` as another key's value, so the name after it is a key a reader never takes for a filter.
       pdf(PAGE, [
         "<< >>",

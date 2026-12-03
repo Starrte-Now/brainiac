@@ -705,14 +705,25 @@ function inlineEnd(content: string, keys: string, data: number): number | undefi
   // The first filter is the one its data is written in, read as a reader reads the keys: pairs of key and value, with
   // strings and comments set aside, so no string or value can plant a decoy. Keys it can't read as pairs (or too
   // many), a filter given twice, or one that isn't a name or an array of names leave its end unknown.
-  const { syntax, unclosed } = lex(keys, false);
-  const dictionary = unclosed ? undefined : entries(`<< ${unescaped(syntax)} >>`);
+  const { unclosed, skipped } = lex(keys, false);
+  if (unclosed) return undefined;
+  // Each string stays one value (`0`), so the keys pair as a reader pairs them; a comment is only whitespace.
+  const parts: string[] = [];
+  let from = 0;
+  for (let k = 0; k < skipped.length; k += 2) {
+    const start = skipped[k] ?? 0;
+    parts.push(keys.slice(from, start), keys[start] === "%" ? " " : " 0 ");
+    from = skipped[k + 1] ?? start;
+  }
+  parts.push(keys.slice(from));
+  const dictionary = entries(`<< ${unescaped(parts.join(""))} >>`);
   if (dictionary === undefined) return undefined;
   const given = [...(dictionary.get("/F") ?? []), ...(dictionary.get("/Filter") ?? [])];
   if (given.length > 1) return undefined;
   const [value] = given;
+  // An array's first element is the filter its data is in, and must be a name.
   const first = value?.startsWith("[")
-    ? value.matchAll(NAME).next().value?.[1]
+    ? FIRST_IN_ARRAY.exec(value)?.[1]
     : value?.startsWith("/")
       ? value.slice(1)
       : undefined;
@@ -793,6 +804,7 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
 // A file specification's embedded files (no nested dictionary, within a dictionary's length), and each one's reference.
 const EMBEDDED = new RegExp(`/EF${WS}*<<([^<>]{0,1024})>>`, "g");
 const FILE_REF = new RegExp(`/(?:F|UF|DOS|Mac|Unix)${WS}*(\\d+)${WS}+\\d+${WS}*R`, "g");
+const FIRST_IN_ARRAY = new RegExp(`^\\[${WS}*/(${TOKEN_CHAR}+)`);
 // One pair of a stream of objects' header: a number and its member's offset.
 const MEMBER = new RegExp(`${WS}*\\d+${WS}+(\\d+)`, "y");
 // Whitespace and comments, as qpdf's QDF writes one before `/First`; a reader's parser skips both.
