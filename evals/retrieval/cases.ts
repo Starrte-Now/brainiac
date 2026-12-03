@@ -104,6 +104,8 @@ const FIRST = "#151";
 const LARGER = "the larger record";
 /** What a real agent typed into `search` on a test vault (2 December 2026), where no note held all four words. */
 const AGENT_SEARCH = "an agent's own search";
+/** A question in one language about a note in another: the person writes Bangla and English, and so do their notes. */
+const ACROSS = "the record's two languages";
 /** Files the person uploaded: an old CV with a headshot, whose printed text is searched, and a scan, whose isn't. */
 const UPLOADS = "the record's uploads";
 
@@ -624,6 +626,30 @@ export const CASES: readonly Case[] = [
     question: "Which travel document do I hold?",
     answers: [NOTE.passport],
     search: "travel document",
+  },
+  {
+    id: "olympiad-in-english",
+    source: ACROSS,
+    kind: "guard",
+    question: "Did I win a prize in a maths competition?",
+    answers: [NOTE.olympiad],
+    search: "maths competition prize",
+  },
+  {
+    id: "cgpa-in-bangla",
+    source: ACROSS,
+    kind: "guard",
+    question: "আমার স্নাতক ডিগ্রির সিজিপিএ কত?",
+    answers: [NOTE.bsc],
+    search: "স্নাতক সিজিপিএ",
+  },
+  {
+    id: "english-test-in-bangla",
+    source: ACROSS,
+    kind: "guard",
+    question: "ইংরেজি ভাষার পরীক্ষায় আমার স্কোর কত?",
+    answers: [NOTE.ielts2026],
+    search: "ইংরেজি পরীক্ষার স্কোর",
   },
   {
     id: "cv-hobbies",

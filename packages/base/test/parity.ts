@@ -26,7 +26,7 @@ export const QUESTIONS = [
   "CANARY-BODY-7Q3X",
 ];
 
-/** A stand-in for bge-m3 that is the same on every engine: how often each letter occurs. */
+/** A stand-in for the embedding model that is the same on every engine: how often each letter occurs. */
 const embed = (text: string) =>
   Array.from("abcdefghijklmnopqrstuvwxyz", (letter) => text.toLowerCase().split(letter).length - 1);
 

@@ -1,4 +1,4 @@
-// The test harness (test/harness.ts) as bench.ts loads it into workerd, with embeddings as wide as bge-m3's. The
+// The test harness (test/harness.ts) as bench.ts loads it into workerd, with embeddings as wide as the model's. The
 // harness's stand-in makes 4 numbers, and search reads and compares every stored vector, so a narrow one would leave
 // most of a real search's cost out.
 import { quantize, type ChunkInput } from "@brainiac/base";
@@ -7,8 +7,8 @@ import { TestBase } from "../test/harness.ts";
 
 export { default } from "../test/harness.ts";
 
-/** bge-m3's width (`EMBED_MODEL`). */
-const DIMS = 1024;
+/** `EMBED_MODEL`'s width. */
+const DIMS = 768;
 
 /** A vector `DIMS` wide, the same for the same text. Its values are noise: only its width changes what search costs. */
 function embedding(text: string): number[] {
@@ -27,7 +27,9 @@ export class BenchBase extends TestBase {
   /** Questions, embedded at the real width. */
   protected override models() {
     return {
-      run: async (_model: string, inputs: { text: string[] }) => ({ data: inputs.text.map(embedding) }),
+      run: async (_model: string, inputs: { input: string[] }) => ({
+        data: inputs.input.map((text) => ({ embedding: embedding(text) })),
+      }),
     };
   }
 

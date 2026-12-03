@@ -354,9 +354,13 @@ const models = {
     const data = `# ${file.name}\n## Contents\n${pages.map((p, i) => `### Page ${i + 1}\n${p}\n\n`).join("")}`;
     return { id: "1", name: file.name, mimeType: "application/pdf", format: "markdown", tokens: 1, data };
   },
-  async run(_model: string, inputs: { text: string[] }) {
+  async run(_model: string, inputs: { input: string[] }) {
+    // Without the model's task prefix, so the same text makes the same numbers as a document and as a question.
+    const plain = (t: string) => t.replace(/^(?:task: search result \| query|title: none \| text): /, "");
     return {
-      data: inputs.text.map((t) => [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1]),
+      data: inputs.input.map(plain).map((t) => ({
+        embedding: [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1],
+      })),
     };
   },
 } satisfies Models;

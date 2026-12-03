@@ -155,6 +155,7 @@ export {
   chunkNote,
   dequantize,
   EMBED_MODEL,
+  embedText,
   LONG_BODY,
   fileOwner,
   putChunks,

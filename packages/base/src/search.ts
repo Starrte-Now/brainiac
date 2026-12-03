@@ -18,8 +18,33 @@ const FTS = { normal: "chunks_fts_normal", sensitive: "chunks_fts_sensitive" } a
 /** How notes and files are cut into chunks (`chunkNote`, `chunkFile`) and folded for FTS5 (`fold`). Bump it when that changes, to re-index. */
 export const CHUNKS = "chunks-2";
 
-/** The embedding model (Workers AI). Every vector is stored with it, so a model change can re-embed. */
-export const EMBED_MODEL = "@cf/baai/bge-m3";
+/**
+ * The embedding model (Workers AI). Every vector is stored with it, so a model change can re-embed. EmbeddingGemma
+ * over bge-m3: on the retrieval eval it finds more of what a question means and nothing less, in English and in
+ * Bangla, at a seventh of the price and 768 numbers a vector instead of 1,024 (evals/retrieval/README.md).
+ */
+export const EMBED_MODEL = "@cf/google/embeddinggemma-2";
+
+/**
+ * The most UTF-8 bytes of a text `EMBED_MODEL` is given. It refuses more than 8,192 tokens and counts at most a token
+ * a byte (a rare character is four), so this fits whatever the script, with room for its prefix. English is cut only
+ * past some 7,000 characters, where a long section's start stands for it; its words are all searched by keyword.
+ */
+const EMBED_BYTES = 7_000;
+
+/**
+ * A text as `EMBED_MODEL` takes it: a chunk as a document, a question as a search, with the prefixes the model was
+ * trained on, which the two must share.
+ */
+export function embedText(as: "document" | "query", text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  // A character the cut splits decodes as one replacement character, which goes.
+  const cut =
+    bytes.length <= EMBED_BYTES
+      ? text
+      : new TextDecoder().decode(bytes.subarray(0, EMBED_BYTES)).replace(/\uFFFD$/, "");
+  return as === "query" ? `task: search result | query: ${cut}` : `title: none | text: ${cut}`;
+}
 
 export interface ChunkInput {
   readonly family: Family;
@@ -680,7 +705,7 @@ interface Held {
 }
 
 /**
- * The most vector bytes held per record: about 45k chunks of bge-m3, a third of a Durable Object's 128 MB. A
+ * The most vector bytes held per record: about 65k chunks of 768 numbers, a third of a Durable Object's 128 MB. A
  * larger record reads its vectors for each question, as every record once did.
  */
 const HELD_BYTES = 48 * 1024 * 1024;
@@ -1249,7 +1274,7 @@ export function chunkFile(
 
 /**
  * An embedding as int8, scaled so its largest component is ±127. Cosine similarity ignores scale, so the scale
- * isn't kept; bge-m3's unit vectors keep a cosine above 0.999 against the original.
+ * isn't kept; unit vectors keep a cosine above 0.999 against the original.
  */
 export function quantize(vector: readonly number[]): Uint8Array {
   const max = Math.max(...vector.map(Math.abs)) || 1;

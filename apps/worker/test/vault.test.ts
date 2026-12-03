@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  EMBED_MODEL,
   unseal,
   type Classified,
   type Forbidden,
@@ -123,7 +124,7 @@ describe("vault", () => {
     expect(await base.file(sha256, human)).toMatchObject({ class: "sensitive", checks: "clean" });
     expect(pages(await base.search("transit", human))).toEqual([`${sha256}#p2`, `${sha256}#p1`]);
     // Its two pages, and its sidecar note.
-    expect(await base.vectorModels()).toEqual(Array(3).fill("@cf/baai/bge-m3"));
+    expect(await base.vectorModels()).toEqual(Array(3).fill(EMBED_MODEL));
     // A cleared file is sensitive: a connection without the scope finds nothing.
     const agent = await base.addConnection({ kind: "cli" });
     expect(found(await base.search("transit", { actor: "agent", connectionId: agent.id }))).toEqual([]);

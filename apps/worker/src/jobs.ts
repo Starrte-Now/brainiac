@@ -2,6 +2,7 @@ import {
   chunkFile,
   chunkNote,
   EMBED_MODEL,
+  embedText,
   extracts,
   isImage,
   needsReading,
@@ -36,8 +37,8 @@ export interface Models {
   toMarkdown(file: MarkdownDocument, options?: ConversionRequestOptions): Promise<ConversionResponse>;
   run(
     model: typeof EMBED_MODEL,
-    inputs: { text: string[]; truncate_inputs: boolean },
-  ): Promise<{ readonly data?: number[][] }>;
+    inputs: { input: string[] },
+  ): Promise<{ readonly data?: readonly { readonly embedding: number[] }[] }>;
 }
 
 /**
@@ -166,7 +167,7 @@ function oneAtATime(ocr: Ocr): Ocr {
   };
 }
 
-// Workers AI takes up to 100 texts per bge-m3 call.
+// Texts per embedding call: each has its own 8,192-token window.
 const BATCH = 100;
 
 /**
@@ -180,11 +181,12 @@ async function embed(
   const vectors: Uint8Array[] = [];
   if (!ai) return vectors;
   for (let i = 0; i < chunks.length; i += BATCH) {
-    const text = chunks.slice(i, i + BATCH).map((chunk) => `${chunk.header}\n${chunk.text}`);
-    // Too long for the model is cut, not refused: the chunk's text is still searchable whole by keyword.
-    const { data } = await ai.run(EMBED_MODEL, { text, truncate_inputs: true });
-    if (data?.length !== text.length) throw new Error(`${EMBED_MODEL} returned ${data?.length} vectors`);
-    vectors.push(...data.map(quantize));
+    const input = chunks
+      .slice(i, i + BATCH)
+      .map((chunk) => embedText("document", `${chunk.header}\n${chunk.text}`));
+    const { data } = await ai.run(EMBED_MODEL, { input });
+    if (data?.length !== input.length) throw new Error(`${EMBED_MODEL} returned ${data?.length} vectors`);
+    vectors.push(...data.map(({ embedding }) => quantize(embedding)));
   }
   return vectors;
 }

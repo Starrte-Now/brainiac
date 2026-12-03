@@ -60,8 +60,8 @@ them unseen:
 
 | Run          | Route              | Over      | Floor | Measured                |
 | ------------ | ------------------ | --------- | ----- | ----------------------- |
-| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12                |
-| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 (now 19 of 25) |
+| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 (now 11 of 13) |
+| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 (now 25 of 28) |
 
 Keyword-only guards are measured and not gated: what only meaning finds is what offline costs. Offline only `search`
 answers (`ask` refuses there), so the keyword `ask` rows are the cloud's `ask` before a record is embedded.
@@ -75,7 +75,7 @@ vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```
 
 Keyword-only calls nothing and is what CI runs, as a test (`cases.test.ts`) and as this command. `--hybrid` is the
-cloud's ranking: it embeds every chunk and question with `@cf/baai/bge-m3` on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
+cloud's ranking: it embeds every chunk and question with the record's model (`EMBED_MODEL`) on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`) exactly as the record's jobs and `ask` do, then runs the same `packages/base` search the
 Durable Object runs. It costs well under a cent of Workers AI neurons. A run of chosen cases (`--case`) measures
 them and is held to no gate. `--out` gets `results.ndjson` (one row per case and route, with the paths shown) and

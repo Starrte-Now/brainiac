@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import {
   chunkNote,
   EMBED_MODEL,
+  embedText,
   listNotes,
   putChunks,
   quantize,
@@ -32,11 +33,14 @@ if (unknown.length > 0) throw new Error(`No case named ${unknown.join(", ")}.`);
 const cases = values.case ? CASES.filter((c) => values.case?.includes(c.id)) : CASES;
 const mode = values.hybrid ? "hybrid" : "keyword";
 
-// Workers AI takes up to 100 texts per bge-m3 call.
+// Texts per embedding call, as the jobs consumer sends them.
 const BATCH = 100;
 
-/** Workers AI over its REST API: the model the record embeds with, on the account's own token. */
-async function embed(texts: readonly string[]): Promise<number[][]> {
+/**
+ * Workers AI over its REST API: the model the record embeds with, on the account's own token, each text as a chunk or
+ * a question (`embedText`), as the jobs consumer and the record send them.
+ */
+async function embed(as: "document" | "query", texts: readonly string[]): Promise<number[][]> {
   const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
   const token = process.env["CLOUDFLARE_API_TOKEN"];
   if (!account || !token)
@@ -48,12 +52,12 @@ async function embed(texts: readonly string[]): Promise<number[][]> {
       {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ text: texts.slice(i, i + BATCH), truncate_inputs: true }),
+        body: JSON.stringify({ input: texts.slice(i, i + BATCH).map((text) => embedText(as, text)) }),
       },
     );
     if (!response.ok) throw new Error(`${EMBED_MODEL}: ${response.status} ${await response.text()}`);
-    const { result } = (await response.json()) as { result: { data: number[][] } };
-    vectors.push(...result.data);
+    const { result } = (await response.json()) as { result: { data: { embedding: number[] }[] } };
+    vectors.push(...result.data.map(({ embedding }) => embedding));
   }
   if (vectors.length !== texts.length) throw new Error(`${EMBED_MODEL} returned ${vectors.length} vectors`);
   return vectors;
@@ -76,7 +80,10 @@ async function embedRecord(sql: Sql) {
     ...notes,
     ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
   ];
-  const vectors = await embed(owners.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)));
+  const vectors = await embed(
+    "document",
+    owners.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)),
+  );
   let at = 0;
   for (const { owner, rev, chunks } of owners)
     putChunks(
@@ -102,7 +109,7 @@ const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : []
 const vectorOf = new Map<string, number[]>();
 if (values.hybrid) {
   await embedRecord(sql);
-  (await embed(questions)).forEach((vector, i) => vectorOf.set(questions[i] ?? "", vector));
+  (await embed("query", questions)).forEach((vector, i) => vectorOf.set(questions[i] ?? "", vector));
 }
 
 const retrieved = asked.flatMap(({ c, route, words }) => {
