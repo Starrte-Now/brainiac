@@ -2199,7 +2199,7 @@ h2 {
   height: 10px;
 }
 .tick path {
-  stroke: var(--accent-ink);
+  stroke: var(--bg-raised);
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -2275,15 +2275,6 @@ h2 {
   gap: 6px;
   margin: 0 12px 10px 38px;
 }
-.task-acts code {
-  font: 11.5px var(--mono);
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 3px 6px;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
 .checklist-chip {
   flex: none;
   margin: 8px;
@@ -2293,27 +2284,17 @@ h2 {
   background: var(--bg-raised);
   text-align: left;
 }
-.checklist-chip .grow,
 .coach .grow {
   flex: 1;
 }
-.chip-ring {
-  flex: none;
-  rotate: -90deg;
-}
-.chip-ring circle {
-  fill: none;
-  stroke: var(--bg-hover);
-  stroke-width: 2.5;
-}
-.chip-ring circle + circle {
-  stroke: var(--ok);
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  transition: stroke-dashoffset 600ms var(--ease);
-}
 
-/* The tour: a spotlight cut out of the dimmed page, and Pip's card a beat behind it. */
+/* The tour: a spotlight cut out of the dimmed page, and Pip's card a beat behind it. Modal: the layer catches
+   every click outside the card. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
 .tour-spot {
   position: fixed;
   z-index: 40;

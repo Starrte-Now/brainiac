@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
-import { Compass, House, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
+import { Compass, House, ListChecks, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
-import { startTour } from "../onboarding.ts";
+import { save, startTour } from "../onboarding.ts";
 import { notesOf, useRecord } from "../record.ts";
 
 const PAGES = [
@@ -93,6 +93,19 @@ function Results({ close }: { readonly close: () => void }) {
             <Compass size={15} />
             <span>Take the tour</span>
           </Row>
+          <Row
+            value="Getting started"
+            index={PAGES.length + 1}
+            selected={value === "Getting started"}
+            onSelect={() => {
+              close();
+              save((s) => ({ ...s, hidden: false, dismissed: false }));
+              void navigate({ to: "/" });
+            }}
+          >
+            <ListChecks size={15} />
+            <span>Getting started</span>
+          </Row>
         </Command.Group>
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
@@ -102,7 +115,7 @@ function Results({ close }: { readonly close: () => void }) {
               <Row
                 key={note.id}
                 value={rowValue}
-                index={index + PAGES.length + 1}
+                index={index + PAGES.length + 2}
                 selected={value === rowValue}
                 onSelect={() => {
                   close();

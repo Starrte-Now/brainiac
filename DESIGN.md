@@ -125,10 +125,10 @@ overview's numbers. Mono for paths, labels, badges, keys and the markdown source
   `bg-hover`. The bars are measured from fictional sample markup, never from the record, so Skullet has nothing of a
   person's record to remember in `localStorage`. Each region is its own skeleton with a screen-reader label.
 - **Onboarding** (`Onboarding.tsx`): a getting-started checklist under the overview's health (and in its empty
-  state) with five steps, ticked from the record where the site can see them and by the person where it can't; it
-  hides to a ring chip at the foot of the sidebar. A tour dims the page around one part at a time with Pip's card a
-  beat behind, offered once on a first visit. Motion glides on `GLIDE` (no overshoot); only the open row's action
-  takes the accent.
+  state) with four steps, ticked from the record where the site can see them and by the person where it can't; it
+  hides to a "Getting started" button at the foot of the sidebar, and ⌘K brings it back too. A modal tour dims the
+  page around one part at a time with Pip's card a beat behind, offered once to a new record. Motion glides on
+  `GLIDE` (no overshoot); nothing in the checklist takes the accent.
 - **Status**: a dot (green live, amber offline) that pings once when the record's copy of a note moves to a new revision; on phones the dot
   alone unless offline.
 

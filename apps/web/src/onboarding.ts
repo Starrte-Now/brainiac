@@ -8,7 +8,6 @@ const STEPS = [
   { id: "connect", title: "Connect your Claude" },
   { id: "add", title: "Put something in your record" },
   { id: "check", title: "Check one fact" },
-  { id: "laptop", title: "Keep a copy on your laptop", tag: "optional" },
 ] as const;
 export type StepId = (typeof STEPS)[number]["id"];
 
@@ -17,12 +16,12 @@ export interface Saved {
   readonly tour?: "done" | "skipped";
   readonly hidden?: boolean;
   readonly dismissed?: boolean;
-  /** Steps the person ticked themselves: the site can't see their connections or laptop. */
+  /** Steps the person ticked themselves: the site can't see their connections. */
   readonly ticked: readonly StepId[];
 }
 
 /** Steps the site can't see happen, so only the person's own tick marks them done. */
-const TICKABLE: ReadonlySet<StepId> = new Set(["connect", "laptop"]);
+const TICKABLE: ReadonlySet<StepId> = new Set(["connect"]);
 
 /**
  * Each step and whether it's done, from true sources only: the record's own items, files and checks, the tour as
@@ -44,7 +43,6 @@ export function stepsOf({
     connect: saved.ticked.includes("connect"),
     add: items > 0 || files > 0,
     check: checked > 0,
-    laptop: saved.ticked.includes("laptop"),
   };
   return STEPS.map((step) => ({ ...step, done: done[step.id], tickable: TICKABLE.has(step.id) }));
 }
@@ -126,6 +124,8 @@ export const setLive = (change: Partial<Live>) => {
   changed();
 };
 export const startTour = () => setLive({ tour: "run", offered: true });
+/** Whether the tour is showing; it is modal, so other shortcuts wait. */
+export const tourOpen = () => live.tour !== undefined;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

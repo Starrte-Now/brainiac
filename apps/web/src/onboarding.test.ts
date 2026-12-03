@@ -11,20 +11,14 @@ describe("stepsOf", () => {
   it("is done only from the record's counts, the finished tour and the person's ticks", () => {
     expect(done({ items: 0, files: 0, checked: 0, saved: { ticked: [] } })).toEqual([]);
     expect(done({ items: 0, files: 1, checked: 0, saved: { ticked: [] } })).toEqual(["add"]);
-    expect(done({ items: 3, files: 0, checked: 1, saved: { tour: "skipped", ticked: ["laptop"] } })).toEqual([
+    expect(done({ items: 3, files: 0, checked: 1, saved: { tour: "skipped", ticked: [] } })).toEqual([
       "add",
       "check",
-      "laptop",
     ]);
     expect(done({ items: 0, files: 0, checked: 0, saved: { tour: "done", ticked: ["connect"] } })).toEqual([
       "tour",
       "connect",
     ]);
-  });
-
-  it("lets the person tick only what the site can't see", () => {
-    const steps = stepsOf({ items: 0, files: 0, checked: 0, saved: { ticked: [] } });
-    expect(steps.filter((step) => step.tickable).map((step) => step.id)).toEqual(["connect", "laptop"]);
   });
 });
 
@@ -56,7 +50,7 @@ describe("the per-device store", () => {
   it("still works for this visit when storage throws", () => {
     vi.stubGlobal("localStorage", { getItem: fail, setItem: fail });
     expect(savedFor("lin")).toEqual({ ticked: [] });
-    tick("laptop", true, "lin");
-    expect(savedFor("lin").ticked).toEqual(["laptop"]);
+    tick("connect", true, "lin");
+    expect(savedFor("lin").ticked).toEqual(["connect"]);
   });
 });

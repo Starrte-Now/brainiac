@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
-import { savedFor, setLive } from "../onboarding.ts";
+import { save, savedFor, setLive, startTour } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
 
 // A live, empty record: the first visit the checklist and tour are for.
@@ -37,9 +37,8 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
     </>,
   );
   await screen.getByRole("button", { name: "Hide getting started" }).click();
-  const chip = screen.getByRole("button", { name: /Getting started/ });
+  const chip = screen.getByRole("button", { name: "Getting started" });
   await expect.element(chip).toBeVisible();
-  expect(chip.element().textContent).toContain("0/5");
   await chip.click();
   await expect.element(chip).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "Hide getting started" })).toBeVisible();
@@ -75,5 +74,39 @@ it("Not now on the first-visit offer remembers it and opens the tour's row", asy
   await expect
     .element(screen.getByRole("button", { name: /30-second tour/ }))
     .toHaveAttribute("aria-expanded", "true");
+  expect(savedFor().tour).toBe("skipped");
+});
+
+it("a hidden checklist is not a tour stop", async () => {
+  save((s) => ({ ...s, hidden: true }));
+  startTour();
+  await using screen = await render(
+    <>
+      <div data-tour="side">Notes</div>
+      {checklist}
+      <Tour phone={false} />
+    </>,
+  );
+  // The sidebar is the only stop left, so it's also the last.
+  await expect.element(screen.getByRole("button", { name: "Got it" })).toBeVisible();
+  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Your record lives here");
+});
+
+it("Escape skips the tour, but not an Escape something else already handled", async () => {
+  setLive({ row: null });
+  await using screen = await render(
+    <>
+      {checklist}
+      <Tour phone={false} />
+    </>,
+  );
+  const dialog = screen.getByRole("dialog");
+  await expect.element(dialog).toBeVisible();
+  const handled = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+  handled.preventDefault();
+  dispatchEvent(handled);
+  await expect.element(dialog).toBeVisible();
+  dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await expect.element(dialog).not.toBeInTheDocument();
   expect(savedFor().tour).toBe("skipped");
 });

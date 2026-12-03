@@ -26,6 +26,7 @@ import { PipDetectiveSticker } from "stick-it-up";
 import { Drawer } from "vaul";
 
 import { BASE, calm, SPRING } from "../motion.ts";
+import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord, type Status } from "../record.ts";
 import { Files } from "./Files.tsx";
 import { ChecklistChip, Tour } from "./Onboarding.tsx";
@@ -119,7 +120,7 @@ export function Shell({
   useEffect(() => void start(), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;
       event.preventDefault();
       setPalette((open) => !open);
     };

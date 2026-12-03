@@ -3,13 +3,13 @@ import {
   CaretRight,
   Compass,
   FileArrowUp,
-  Laptop,
+  ListChecks,
   Minus,
   PlugsConnected,
   SealCheck,
   type Icon,
 } from "@phosphor-icons/react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
@@ -26,31 +26,20 @@ import {
   type StepId,
 } from "../onboarding.ts";
 import { useRecord } from "../record.ts";
-import { overviewOf } from "../review.ts";
 
 const ICONS: Record<StepId, Icon> = {
   tour: Compass,
   connect: PlugsConnected,
   add: FileArrowUp,
   check: SealCheck,
-  laptop: Laptop,
 };
 
 /** Copies `text`, and says so on the button until the next press. */
-function CopyButton({
-  text,
-  primary,
-  children,
-}: {
-  readonly text: string;
-  readonly primary?: boolean;
-  readonly children: ReactNode;
-}) {
+function CopyButton({ text, children }: { readonly text: string; readonly children: ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className={primary ? "primary" : undefined}
       onClick={() =>
         void navigator.clipboard.writeText(text).then(
           () => setCopied(true),
@@ -66,7 +55,7 @@ function CopyButton({
 /** After a tick draws, the next unfinished row opens. */
 const openNext = () => setTimeout(() => setLive({ row: undefined }), calm() ? 0 : 280);
 
-/** What an open row says and offers. Only its primary action takes the accent. */
+/** What an open row says and offers. Nothing here takes the accent: the page keeps its one. */
 function Panel({ step }: { readonly step: Step }) {
   const mark = step.tickable && (
     <button
@@ -86,7 +75,7 @@ function Panel({ step }: { readonly step: Step }) {
         <>
           <p>Pip points out where your notes, Review and your Claude's questions live.</p>
           <div className="task-acts">
-            <button type="button" className="primary" onClick={startTour}>
+            <button type="button" onClick={startTour}>
               Start tour
             </button>
           </div>
@@ -100,9 +89,7 @@ function Panel({ step }: { readonly step: Step }) {
             your secrets.
           </p>
           <div className="task-acts">
-            <CopyButton primary text={`${location.origin}/mcp`}>
-              Copy connector URL
-            </CopyButton>
+            <CopyButton text={`${location.origin}/mcp`}>Copy connector URL</CopyButton>
             {mark}
           </div>
         </>
@@ -118,8 +105,8 @@ function Panel({ step }: { readonly step: Step }) {
       return (
         <>
           <p>
-            Review shows the shakiest fact first. Confirm, correct or flag it; this ticks itself after the
-            first.
+            Review shows the shakiest fact first. Confirm or correct it; this ticks itself once a fact shows
+            as checked.
           </p>
           <div className="task-acts">
             <Link to="/review" className="button">
@@ -128,21 +115,6 @@ function Panel({ step }: { readonly step: Step }) {
           </div>
         </>
       );
-    case "laptop": {
-      const install = `curl -fsSL ${location.origin}/install.sh | sh`;
-      return (
-        <>
-          <p>The brainiac CLI keeps a folder of your notes in sync, and answers offline.</p>
-          <div className="task-acts">
-            <code translate="no">{install}</code>
-            <CopyButton primary text={install}>
-              Copy
-            </CopyButton>
-            {mark}
-          </div>
-        </>
-      );
-    }
   }
 }
 
@@ -173,7 +145,7 @@ function Task({ step, open }: { readonly step: Step; readonly open: boolean }) {
   );
 }
 
-/** Getting started on the overview: five steps, ticked from the record where the site can see them. */
+/** Getting started on the overview: four steps, ticked from the record where the site can see them. */
 export function Checklist({
   items,
   files,
@@ -183,7 +155,15 @@ export function Checklist({
   readonly files: number;
   readonly checked: number;
 }) {
-  const { saved, row } = useOnboarding();
+  const { status } = useRecord();
+  const { saved, row, offered } = useOnboarding();
+  // A first visit gets the tour's offer; an established record seen on a new device gets neither offer nor checklist.
+  const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
+  useLayoutEffect(() => {
+    if (status !== "live" || !fresh || offered) return;
+    if (checked > 0) save((s) => ({ ...s, dismissed: true }));
+    else setLive({ tour: "intro", offered: true });
+  }, [status, fresh, offered, checked]);
   const steps = stepsOf({ items, files, checked, saved });
   const count = steps.filter((step) => step.done).length;
   const all = count === steps.length;
@@ -206,7 +186,7 @@ export function Checklist({
               <p>
                 {all
                   ? "Nothing else to set up. Pip keeps the next step on this page."
-                  : "Five small steps. The ones Pip can see tick themselves."}
+                  : "Four small steps. The ones Pip can see tick themselves."}
               </p>
             </div>
             <span className="checklist-count">
@@ -234,32 +214,23 @@ export function Checklist({
   );
 }
 
-/** The hidden checklist, at the foot of the sidebar; pressing it brings the checklist back. */
+/** The hidden checklist's way back, at the foot of the sidebar on every page. */
 export function ChecklistChip() {
-  const { client, manifest, files } = useRecord();
   const { saved } = useOnboarding();
-  if (!saved.hidden || saved.dismissed || !client) return null;
-  const { counts } = overviewOf(client, manifest, Date.now());
-  const steps = stepsOf({ items: counts.items, files: files.length, checked: counts.checked, saved });
-  const count = steps.filter((step) => step.done).length;
+  const navigate = useNavigate();
+  if (!saved.hidden || saved.dismissed) return null;
   return (
-    <motion.button
+    <button
       type="button"
       className="checklist-chip"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...GLIDE, delay: 0.12 }}
-      onClick={() => save((s) => ({ ...s, hidden: false }))}
+      onClick={() => {
+        save((s) => ({ ...s, hidden: false }));
+        void navigate({ to: "/" });
+      }}
     >
-      <svg className="chip-ring" width="20" height="20" viewBox="0 0 20 20" aria-hidden>
-        <circle cx="10" cy="10" r="8" />
-        <circle cx="10" cy="10" r="8" pathLength={1} style={{ strokeDashoffset: 1 - count / steps.length }} />
-      </svg>
-      <span className="grow">Getting started</span>
-      <span className="checklist-count">
-        {count}/{steps.length}
-      </span>
-    </motion.button>
+      <ListChecks size={16} aria-hidden />
+      Getting started
+    </button>
   );
 }
 
@@ -296,7 +267,9 @@ const STOPS = [
 const targetOf = (name: string | undefined) =>
   name ? document.querySelector<HTMLElement>(`[data-tour="${name}"]`) : null;
 const shown = (name: string) => {
-  const box = targetOf(name)?.getBoundingClientRect();
+  const element = targetOf(name);
+  if (element?.closest("[data-shut]")) return false;
+  const box = element?.getBoundingClientRect();
   return box !== undefined && box.width > 0 && box.height > 0;
 };
 
@@ -349,7 +322,9 @@ const finish = () => {
 };
 
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
-  const [stops] = useState(() => STOPS.filter((stop) => shown(stop.target)));
+  // Measured when the tour leaves the intro, so parts of the overview that render late still count.
+  const [stops, setStops] = useState<readonly (typeof STOPS)[number][]>([]);
+  const measure = () => STOPS.filter((stop) => shown(stop.target));
   const [at, setAt] = useState(intro ? -1 : 0);
   const [tuck, setTuck] = useState<{ x: number; y: number }>();
   const [height, setHeight] = useState(180);
@@ -362,30 +337,50 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   const pos = phone ? { x: 0, y: 0 } : place(box, height);
 
+  // Focus goes back where it was when the tour ends, or to the tour's row if that place is gone or inert.
+  const [before] = useState(() => document.activeElement);
   useLayoutEffect(() => setHeight(card.current?.offsetHeight ?? 180));
-  useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
-  // Focus goes back where it was when the tour ends.
-  useEffect(() => {
-    const before = document.activeElement;
-    return () => {
-      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
-    };
+  useLayoutEffect(() => {
+    if (!intro) setStops(measure());
+    // Only on mount: a tour started without the intro measures straight away.
   }, []);
+  useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
+  useEffect(
+    () => () => {
+      if (before instanceof HTMLElement && before.isConnected && !before.closest("[inert]"))
+        before.focus({ preventScroll: true });
+      else document.querySelector<HTMLElement>('[data-row="tour"] > button')?.focus({ preventScroll: true });
+    },
+    [before],
+  );
 
   // Leaving early tucks the card into the checklist's tour row, so it's clear where the tour went.
   const skip = () => {
+    if (tuck) return;
     save((s) => ({ ...s, tour: s.tour === "done" ? "done" : "skipped" }));
-    const row = document.querySelector('[data-row="tour"]')?.getBoundingClientRect();
+    const element = document.querySelector('[data-row="tour"]');
+    const row = element?.getBoundingClientRect();
     const from = card.current?.getBoundingClientRect();
-    if (!row || !from || row.height === 0) return setLive({ tour: undefined, row: "tour" });
+    // With nowhere visible to tuck into, the card just fades.
+    if (
+      !row ||
+      !from ||
+      row.height === 0 ||
+      element?.closest("[data-shut]") ||
+      row.bottom < 0 ||
+      row.top > innerHeight
+    )
+      return setLive({ tour: undefined, row: "tour" });
     setTuck({
       x: pos.x + row.left + 60 - (from.left + from.width / 2),
       y: pos.y + row.top + row.height / 2 - (from.top + from.height / 2),
     });
   };
   const go = (next: number) => {
-    if (next >= stops.length) return finish();
-    if (stops[next]?.target === "checklist") {
+    const list = at < 0 ? measure() : stops;
+    if (at < 0) setStops(list);
+    if (next >= list.length) return finish();
+    if (list[next]?.target === "checklist") {
       // Rows fold so the spotlight lands on the checklist at rest, with the tour already ticked.
       save((s) => ({ ...s, tour: "done" }));
       setLive({ row: null });
@@ -393,11 +388,25 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     setAt(next);
   };
 
+  const latest = useRef(skip);
+  latest.current = skip;
+  // Modal: Escape skips, and Tab cycles through the card's buttons only.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && skip();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") return latest.current();
+      if (event.key !== "Tab") return;
+      const buttons = [...(card.current?.querySelectorAll("button") ?? [])];
+      if (buttons.length === 0) return;
+      event.preventDefault();
+      const index = buttons.findIndex((button) => button === document.activeElement);
+      const next = index < 0 ? 0 : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+    };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  });
+  }, []);
+  const glide = calm() ? { duration: 0 } : GLIDE;
 
   const title = stop?.title ?? "Welcome. I'm Pip.";
   const body =
@@ -409,14 +418,14 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         initial={{ opacity: 0, ...spot }}
         animate={{ opacity: tuck ? 0 : 1, ...spot }}
         exit={{ opacity: 0 }}
-        transition={GLIDE}
+        transition={glide}
       />
       <motion.div
         ref={card}
         className={phone ? "coach sheet" : "coach"}
         role="dialog"
+        aria-modal="true"
         aria-labelledby="coach-title"
-        aria-live="polite"
         initial={{ opacity: 0, x: pos.x, y: pos.y + 8, scale: 0.98 }}
         animate={
           tuck
@@ -425,12 +434,17 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         }
         exit={{ opacity: 0, scale: 0.98 }}
         // The card trails the spotlight a beat.
-        transition={{ ...GLIDE, delay: tuck ? 0 : 0.04 }}
+        transition={{ ...glide, delay: tuck || calm() ? 0 : 0.04 }}
         onAnimationComplete={() => tuck && setLive({ tour: undefined, row: "tour" })}
       >
         <div className="coach-who">
           <PipDetectiveSticker size={38} aria-hidden className="pip-sticker" />
-          <motion.div key={at} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+          <motion.div
+            key={at}
+            aria-live="polite"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
             <h2 id="coach-title">{title}</h2>
             <p>{body}</p>
           </motion.div>
@@ -445,7 +459,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
           )}
           <span className="grow" />
           {/* The last stop has nothing left to skip: Got it ends the tour. */}
-          {at < stops.length - 1 && (
+          {(at < 0 || at < stops.length - 1) && (
             <button type="button" className="ghost" onClick={skip}>
               {at < 0 ? "Not now" : "Skip"}
             </button>
@@ -466,16 +480,10 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
 /**
  * The tour: the page dims around one part at a time while Pip says what it is. Offered once on a first visit to
- * the overview; the checklist and ⌘K start it again.
+ * a new record's overview (the checklist decides); the checklist and ⌘K start it again.
  */
 export function Tour({ phone }: { readonly phone: boolean }) {
-  const { status, client } = useRecord();
-  const { saved, tour, offered } = useOnboarding();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const first = status === "live" && client !== undefined && !saved.tour && !saved.dismissed;
-  useEffect(() => {
-    if (first && !offered && pathname === "/") setLive({ tour: "intro", offered: true });
-  }, [first, offered, pathname]);
+  const { tour } = useOnboarding();
   return (
     <AnimatePresence>{tour && <Coach key="tour" intro={tour === "intro"} phone={phone} />}</AnimatePresence>
   );
