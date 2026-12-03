@@ -264,8 +264,8 @@ const STOPS = [
   },
   {
     target: "find",
-    title: "Jump anywhere",
-    body: "⌘K finds any note by its title, and takes you to every page.",
+    title: "Jump to any note",
+    body: "⌘K finds any note by its title.",
   },
   {
     target: "checklist",
