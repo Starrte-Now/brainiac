@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
-import { House, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
+import { Compass, House, ListChecks, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
+import { save, setLive } from "../onboarding.ts";
 import { notesOf, useRecord } from "../record.ts";
 
 const PAGES = [
@@ -80,6 +81,35 @@ function Results({ close }: { readonly close: () => void }) {
               <span>{page.label}</span>
             </Row>
           ))}
+          <Row
+            value="Take the tour"
+            index={PAGES.length}
+            selected={value === "Take the tour"}
+            onSelect={() => {
+              close();
+              void navigate({ to: "/" }).then(() => setLive({ tour: "intro", offered: true }));
+            }}
+          >
+            <Compass size={15} />
+            <span>Take the tour</span>
+          </Row>
+          <Row
+            value="Getting started"
+            index={PAGES.length + 1}
+            selected={value === "Getting started"}
+            onSelect={() => {
+              close();
+              // Settling the tour too keeps an established record's first-visit check from putting it away again.
+              save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+              // On a long overview it comes back above the fold, so bring it into view.
+              void navigate({ to: "/" }).then(() =>
+                document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
+              );
+            }}
+          >
+            <ListChecks size={15} />
+            <span>Getting started</span>
+          </Row>
         </Command.Group>
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
@@ -89,7 +119,7 @@ function Results({ close }: { readonly close: () => void }) {
               <Row
                 key={note.id}
                 value={rowValue}
-                index={index + PAGES.length}
+                index={index + PAGES.length + 2}
                 selected={value === rowValue}
                 onSelect={() => {
                   close();

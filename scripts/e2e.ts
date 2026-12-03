@@ -52,6 +52,17 @@ async function runScenario(
   const account = { tag, agent: scriptedAgent(origin, token, tag, scenario.agent) };
 
   const context = await browser.newContext();
+  // Every run is a new account, which gets the modal first-visit tour; scenarios test other flows, so each starts
+  // with it settled, whatever the account's id.
+  await context.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (this: Storage, key: string) {
+      const value = getItem.call(this, key);
+      return value === null && key.startsWith("brainiac:onboarding:")
+        ? JSON.stringify({ tour: "skipped", ticked: [] })
+        : value;
+    };
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
   if (evidence) mkdirSync(join(evidence, name), { recursive: true });

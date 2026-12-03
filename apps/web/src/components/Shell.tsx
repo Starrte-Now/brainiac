@@ -26,8 +26,10 @@ import { PipDetectiveSticker } from "stick-it-up";
 import { Drawer } from "vaul";
 
 import { BASE, calm, SPRING } from "../motion.ts";
+import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord, type Status } from "../record.ts";
 import { Files } from "./Files.tsx";
+import { ChecklistChip, Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
 import { Pip } from "./Pip.tsx";
 import { Tree } from "./Tree.tsx";
@@ -82,6 +84,7 @@ function FindButton({ onOpen }: { readonly onOpen: () => void }) {
     <motion.button
       type="button"
       className="find"
+      data-tour="find"
       aria-label="Go to a note"
       style={{ x, y }}
       onPointerMove={lean}
@@ -117,7 +120,7 @@ export function Shell({
   useEffect(() => void start(), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;
       event.preventDefault();
       setPalette((open) => !open);
     };
@@ -158,6 +161,7 @@ export function Shell({
     <>
       <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
+      <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );
   return (
@@ -187,7 +191,7 @@ export function Shell({
             <PipDetectiveSticker size={26} aria-hidden className="brand-pip" />
             <span className="brand-name">Brainiac</span>
           </Link>
-          <nav>
+          <nav data-tour="nav">
             {NAV.map(({ to, label, icon: Nav }) => {
               const here = pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
               return (
@@ -219,10 +223,13 @@ export function Shell({
             </Drawer.Portal>
           </Drawer.Root>
         ) : (
-          <aside className="side">{side}</aside>
+          <aside className="side" data-tour="side">
+            {side}
+          </aside>
         )}
         <main className="main">{children}</main>
         <Palette open={palette} onOpenChange={setPalette} />
+        <Tour phone={phone} />
         <Toaster position="bottom-center" theme="light" />
       </div>
     </MotionConfig>

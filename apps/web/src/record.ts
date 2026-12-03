@@ -97,7 +97,8 @@ const setStatus = (next: Status) => {
   changed();
 };
 
-const remembered = () => {
+/** The account this device last signed in as; per-device settings (onboarding) are kept under it. */
+export const remembered = () => {
   try {
     return localStorage.getItem(LAST_USER) ?? undefined;
   } catch {
