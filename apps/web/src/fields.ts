@@ -3,6 +3,7 @@
 // comments and quoting included. Input is checked against the type's schema before anything is sent.
 import {
   BUILT_IN_TYPES,
+  NO_MANIFEST,
   parseNote,
   patch,
   splitNote,
@@ -41,8 +42,8 @@ function inferred(value: unknown): FieldSpec {
 
 const kindOf = (spec: FieldSpec): Kind | "choice" => (spec.values ? "choice" : (spec.kind ?? "text"));
 
-/** The type's schema in the record's manifest, if it declares one. */
-function typeSpec(manifest: Manifest | null, type: unknown): Types[string] | undefined {
+/** The type's schema: the record's manifest, then the built-in types every record has. */
+export function typeSpec(manifest: Manifest | null, type: unknown): Types[string] | undefined {
   const types: Types = { ...BUILT_IN_TYPES, ...manifest?.types };
   return typeof type === "string" && Object.hasOwn(types, type) ? types[type] : undefined;
 }
@@ -109,13 +110,12 @@ export function editField(
   if (value === undefined) delete next[field.name];
   else next[field.name] = value;
   // Without a schema for the type, check this one field as a type of its own.
-  const schema: Manifest =
-    manifest && typeSpec(manifest, data["type"])
-      ? manifest
-      : {
-          schema_version: 1,
-          types: { [String(data["type"] ?? "Note")]: { version: 1, fields: { [field.name]: field.spec } } },
-        };
+  const schema: Manifest = typeSpec(manifest, data["type"])
+    ? (manifest ?? NO_MANIFEST)
+    : {
+        schema_version: 1,
+        types: { [String(data["type"] ?? "Note")]: { version: 1, fields: { [field.name]: field.spec } } },
+      };
   const issue = validate(schema, { ...next, type: next["type"] ?? "Note" }).find(
     (i) => i.field === field.name,
   );

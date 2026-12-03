@@ -167,7 +167,7 @@ export function Proposals() {
       </header>
       {proposals.length === 0 && (
         <div className="empty">
-          <Pip sticker="coffee" say="No proposals. What your agents and connectors suggest shows up here." />
+          <Pip sticker="coffee" say="What your agents and connectors suggest shows up here." />
         </div>
       )}
       <ul ref={list}>

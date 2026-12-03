@@ -6,6 +6,7 @@ import { commitField, editField, inputOf, type Approval, type Field, type SaveOn
 import { calm } from "../motion.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
+import { Switch } from "./Switch.tsx";
 
 /** How long typing pauses before a text field's edit is sent. */
 const TYPING_MS = 400;
@@ -128,15 +129,8 @@ function FieldInput({
       </select>
     );
   else if (spec.kind === "boolean")
-    control = (
-      <input
-        id={id}
-        type="checkbox"
-        disabled={disabled}
-        checked={field.value === true}
-        onChange={(event) => commit(event.currentTarget.checked)}
-      />
-    );
+    // A yes/no field saves the moment it flips, like a setting, so it's a switch.
+    control = <Switch id={id} disabled={disabled} checked={field.value === true} onCheckedChange={commit} />;
   else
     control = (
       <input
@@ -202,9 +196,12 @@ export function FieldForm({
   client,
   noteId,
   manifest,
+  schema,
   disabled,
 }: {
   readonly disabled: boolean;
+  /** The note's type has a schema, in the record's manifest or built in. */
+  readonly schema: boolean;
   readonly fields: readonly Field[];
   readonly client: SyncClient;
   readonly noteId: string;
@@ -212,7 +209,7 @@ export function FieldForm({
 }) {
   return (
     <section className="fields" aria-label="Fields">
-      <h2>{manifest ? "Fields" : "Fields (no schema for this type yet)"}</h2>
+      <h2>{schema ? "Fields" : "Fields (no schema for this type yet)"}</h2>
       {fields.map((field) => (
         <FieldInput
           key={field.name}

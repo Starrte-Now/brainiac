@@ -21,6 +21,7 @@ import {
   editField,
   fieldsOf,
   tickRequirement,
+  typeSpec,
   withBody,
   type Field,
   type SaveOnline,
@@ -79,6 +80,9 @@ describe("field form", () => {
     expect(plain.find((f) => f.name === "overall")?.spec).toEqual({ kind: "number" });
     expect(plain.find((f) => f.name === "date")?.spec).toEqual({ kind: "date" });
     expect(plain.find((f) => f.name === "sections")?.editable).toBe(false);
+    // A record with no manifest of its own still has the built-in types' schemas, so the form says it has one.
+    expect(typeSpec(null, "Application")?.fields).toHaveProperty("deadline");
+    expect(typeSpec(null, "Exam")).toBeUndefined();
   });
 
   it("sends a put that changes only the edited field's node, every other byte as it was", async () => {
