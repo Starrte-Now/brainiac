@@ -273,6 +273,12 @@ describe("pdfHidesText", () => {
     expect(typeof pdfTextUnseen(keys)).toBe("boolean");
   });
 
+  it("answers on a megabyte of object headers that never open a dictionary's close", () => {
+    expect(typeof pdfHidesText(Buffer.from(`%PDF-1.7\n${"1 0 obj<<".repeat(110_000)}\n%%EOF\n`))).toBe(
+      "boolean",
+    );
+  });
+
   // Patterns that could backtrack would hang here.
   it("judges a long run of comment marks after BI", () => {
     expect(pdfHidesText(pdf(PAGE, text(`q BI${"%".repeat(50_000)}`)))).toBe(false);
@@ -386,11 +392,12 @@ describe("pdfTextUnseen", () => {
       ),
       // An operand at the end of one content stream and `Tr` at the start of the next, which a reader joins.
       pdf("<< /Type /Page /Contents [2 0 R 3 0 R] >>", text("BT /F1 12 Tf 3"), text("Tr (x) Tj ET")),
-      // A form whose subtype is given indirectly, as a reader resolves it, drawn by the page.
+      // A form whose subtype is given indirectly, as a reader resolves it, drawn by the page, though it looks like a
+      // font program.
       pdf(
         "<< /Type /Page /Contents 2 0 R >>",
         text("q /Fm1 Do Q"),
-        ["<< /Subtype 4 0 R /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        ["<< /Subtype 4 0 R /Length1 9 /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
         "/Form",
       ),
       // The same object twice, as an incremental save leaves it: it can't tell which one a page draws.
@@ -401,11 +408,39 @@ describe("pdfTextUnseen", () => {
         ]),
         Buffer.from("3 0 obj\n<< /Length 2 >>\nstream\nq Q\nendstream\nendobj\n"),
       ]),
-      // A Type3 font draws its glyphs with content streams no page names.
+      // A Type3 font draws its glyphs with content streams no page names, whatever they say they are.
       pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, "<< /Type /Font /Subtype /Type3 >>", [
-        "<< /Filter /FlateDecode >>",
+        "<< /Length1 9 /Filter /FlateDecode >>",
         deflateSync("BT 3 Tr (x) Tj ET"),
       ]),
+      // A number written against `Tr`, which a reader splits from it.
+      pdf("<< /Type /Page /Contents 2 0 R >>", text("BT /F1 12 Tf 3Tr 72 700 Td (x) Tj ET")),
+      // A content stream whose filter is an array holding a reference, which it can't know.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        ["<< /Filter [4 0 R] >>", Buffer.from("4254203320547220")],
+        "<< >>",
+        "/ASCIIHexDecode",
+      ),
+      // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
+      // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be
+      // skipped as metadata. Read right, there are two 3s, and it can't tell which the page draws.
+      Buffer.concat([
+        pdf("<< /Type /Page /Contents [2 0 R 3 0 R] >>", TEXT, ["<< >>", Buffer.from("q Q")]),
+        Buffer.from(
+          "3 0 obj\n% 9 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\nBT 3 Tr (x) Tj ET\nendstream\nendobj\n",
+        ),
+      ]),
+      // A stream it can't open that calls itself cross-references may hold the page that draws hidden text.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        [
+          "<< /Type /XRef /Filter /ASCIIHexDecode >>",
+          Buffer.from("3c3c202f54797065202f50616765202f436f6e74656e74732034203020523e3e>"),
+        ],
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+      ),
       // A dictionary closed before its end isn't read as a picture.
       pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
         "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >> >> /Subtype /Form >>",

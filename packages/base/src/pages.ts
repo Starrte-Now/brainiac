@@ -305,7 +305,8 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
   if (lost || names(syntax)) return true;
   // An incremental save keeps what it replaced, which `toMarkdown` doesn't read: one revision only, or two in a
   // linearized file, whose first object says so and which writes its first page's cross-reference separately.
-  const first = /\d+\s+\d+\s+obj\s*<<([\s\S]*?)>>/.exec(syntax)?.[1] ?? "";
+  // Only the file's start is read for it, where a linearized file says so: on all of it this pattern can crawl.
+  const first = /\d+\s+\d+\s+obj\s*<<([\s\S]*?)>>/.exec(syntax.slice(0, 1024))?.[1] ?? "";
   if (eofs > (/\/Linearized\b/.test(unescaped(first)) ? 2 : 1)) return true;
   return streams.some(([start, end]) => hides(bytes.subarray(start, end), 3));
 }
@@ -313,30 +314,15 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
 // What this opens: Flate, and nothing at all. A stream it must read under any other filter (ASCII85, LZW, a
 // picture's) can't be read here, so it counts as unseen; a picture or a font under one is never read anyway.
 const OPENED: ReadonlySet<string> = new Set(["FlateDecode", "Fl"]);
-const FILTERS: ReadonlySet<string> = new Set([
-  ...OPENED,
-  "LZWDecode",
-  "LZW",
-  "RunLengthDecode",
-  "RL",
-  "ASCII85Decode",
-  "A85",
-  "ASCIIHexDecode",
-  "AHx",
-  "DCTDecode",
-  "DCT",
-  "JPXDecode",
-  "JBIG2Decode",
-  "CCITTFaxDecode",
-  "CCF",
-  "Crypt",
-]);
 // The text render modes a reader paints: fill, stroke, both, and each with clipping. `3 Tr` and `7 Tr` paint nothing.
 const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 // A page's tokens, one pass: each delimiter on its own, each run between them one token.
-const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|(?:(?!${TOKEN_EDGE}).)+`, "g");
+// A number is a token of its own, as a reader splits `3Tr` into `3` and `Tr`.
+const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|(?:(?![+\\-.0-9])(?!${TOKEN_EDGE}).)+`, "g");
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
+// A stream dictionary's `/Filter` array, its contents.
+const FILTER_ARRAY = new RegExp(`/Filter${WS}*\\[([^\\]]*)\\]`);
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
 // for the caller to treat as unknown.
 const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
@@ -345,24 +331,32 @@ const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}+R`, "y");
 const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
 const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
-const OBJECT = new RegExp(`(\\d+)${WS}+\\d+${WS}+obj(?![^]*${WS}\\d+${WS}+\\d+${WS}+obj)`);
+const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
 const TOKEN = new RegExp(`/(?:(?!${TOKEN_EDGE}).)*|(?:(?!${TOKEN_EDGE}).)+`, "y");
 // A stream dictionary longer than this isn't read for whether it is an image: it is checked like content.
 const DICTIONARY_MAX = 64 * 1024;
 
 /**
- * Each stream with where its object's `obj` header is (-1 if none): the last one between the previous stream's end and
- * this stream's `stream` keyword, no further back than `DICTIONARY_MAX`, so a file of many streams is read once, not
- * once a stream from its last header.
+ * Each stream with its object's number and dictionary text (strings and comments blanked): from the last `N G obj`
+ * between the previous stream's end and this stream's `stream` keyword, read with strings and comments set aside, so a
+ * header written inside one is never taken for the object's own, and no further back than `DICTIONARY_MAX`, so a file
+ * of many streams is read once. No header: number `NaN`, no dictionary.
  */
 function headed(raw: string, streams: Lexed["streams"]) {
   let previous = 0;
   return streams.map(([start, end, keyword]) => {
     const from = Math.max(previous, keyword - DICTIONARY_MAX - 32);
     previous = end;
-    const at = raw.slice(from, keyword).lastIndexOf("obj");
-    return { start, end, keyword, object: at === -1 ? -1 : from + at };
+    const { syntax } = lex(raw.slice(from, keyword), false);
+    let last: RegExpExecArray | undefined;
+    for (const found of syntax.matchAll(HEADER)) last = found;
+    return {
+      start,
+      end,
+      number: last ? Number(last[1]) : Number.NaN,
+      dictionary: last ? unescaped(syntax.slice(last.index + last[0].length)) : undefined,
+    };
   });
 }
 
@@ -446,14 +440,7 @@ function drawsNothing(dictionary: Map<string, string[]>): boolean {
   };
   const subtype = one("/Subtype");
   const type = one("/Type");
-  if (
-    subtype === "/Form" ||
-    dictionary.has("/PatternType") ||
-    subtype === "R" ||
-    type === "R" ||
-    subtype === "?"
-  )
-    return false;
+  if (subtype === "/Form" || dictionary.has("/PatternType") || type === "R" || subtype === "?") return false;
   if (
     ["/Length1", "/Length2", "/Length3"].some((key) => dictionary.has(key)) ||
     (subtype && FONT_FILES.has(subtype))
@@ -494,8 +481,8 @@ function unseenIn(content: string): boolean {
  * the whole inflate budget, but only when no page names it as its content: a stream's own dictionary is never
  * trusted to say it isn't a page.
  * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart, nor is text painted
- * transparent (an alpha of 0) or white on white, nor text under a filter other than Flate (ASCII85, LZW); add the
- * paint order, the graphics state or the filter if one turns up.
+ * transparent (an alpha of 0) or white on white; add the
+ * paint order or the graphics state if one turns up.
  */
 export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const raw = latin1(bytes);
@@ -545,22 +532,28 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     return budget < 0 ? undefined : depth === 0 ? latin1(inflated) : decoded(inflated, depth - 1);
   };
   named(syntax);
-  const all = headed(raw, streams).map(({ start, end, keyword, object }) => {
-    const plain = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
-    const dictionary = object === -1 ? undefined : entries(plain);
-    const number = Number(OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1]);
+  const all = headed(raw, streams).map(({ start, end, number, dictionary: plain }) => {
+    const dictionary = plain === undefined ? undefined : entries(plain);
     const picture = dictionary !== undefined && isPicture(dictionary);
-    // Its filters as its own dictionary names them; one given indirectly can't be known.
+    // Its filters as its own dictionary names them, each Flate: one given indirectly, alone or in an array, can't be
+    // known.
+    const filters = plain === undefined ? undefined : FILTER_ARRAY.exec(plain)?.[1];
     const opened =
       dictionary !== undefined &&
-      !dictionary.get("/Filter")?.includes("R") &&
-      [...plain.matchAll(NAME)].every(([, name = ""]) => !FILTERS.has(name) || OPENED.has(name));
+      (dictionary.get("/Filter") ?? []).every((value) =>
+        value === "<<>>"
+          ? filters !== undefined &&
+            filters.split(/[\s\0]+/).every((name) => name === "" || OPENED.has(name.slice(1)))
+          : OPENED.has(value.slice(1)),
+      );
     const data = bytes.subarray(start, end);
     // Pixels are never decoded: a large headshot would spend the whole budget. Everything it can open is, for the
     // `/Contents` object streams hold, and its own operators; a stream of objects it can't open leaves them unknown.
     const text = picture || !opened ? "" : decoded(data, 3);
     if (text !== undefined) named(text);
-    if (!opened && dictionary?.get("/Type")?.includes("/ObjStm") !== false) contents = undefined;
+    // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
+    // page draws.
+    if (!opened && !picture) contents = undefined;
     return {
       number,
       picture,
@@ -606,8 +599,7 @@ const MAX_JPEGS = 4;
 export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Uint8Array[] {
   const raw = latin1(bytes);
   const jpegs: Uint8Array[] = [];
-  for (const { start, end, keyword, object } of headed(raw, lex(raw, true).streams)) {
-    const dictionary = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
+  for (const { start, end, dictionary = "" } of headed(raw, lex(raw, true).streams)) {
     if (!/\/Filter\s*(?:\/DCTDecode|\[\s*\/DCTDecode\s*\])/.test(dictionary)) continue;
     // Without the line break a writer puts before `endstream`.
     let last = end;
