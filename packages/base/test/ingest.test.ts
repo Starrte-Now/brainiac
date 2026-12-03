@@ -309,6 +309,11 @@ describe("pdfHidesText", () => {
     );
   });
 
+  it("answers on a page of two hundred thousand BI operators after an inline image", () => {
+    const content = `BT (CV) Tj ET q BI /W 1 /H 1 /BPC 8 /CS /G ID x EI Q ${"BI ".repeat(200_000)}`;
+    expect(typeof pdfTextUnseen(pdf(PAGE, text(content)))).toBe("boolean");
+  });
+
   it("answers on a token of ten million characters, in a page and in a name", () => {
     expect(pdfTextUnseen(pdf(PAGE, text(`BT (x) Tj ET ${"A".repeat(10_000_000)}`)))).toBe(false);
     expect(typeof pdfHidesText(pdf(PAGE, TEXT, `<< /${"A".repeat(10_000_000)} 1 >>`))).toBe("boolean");
@@ -394,6 +399,25 @@ describe("pdfTextUnseen", () => {
       text(`q BI /W 1 /H 1 /BPC 8 /CS /G ID \x28\xff EI Q BT /F1 12 Tf ${after} (CV) Tj ET`);
     expect(pdfTextUnseen(pdf(DRAWN, inline(""), image))).toBe(false);
     expect(pdfTextUnseen(pdf(DRAWN, inline("3 Tr"), image))).toBe(true);
+    // The same after a line that prints "Power BI", the photo in ASCII85 broken into lines as ReportLab writes it: a
+    // line of its data can start "EI", and its `~>` can be split by a line break.
+    const powerBi = (after: string) =>
+      text(
+        `BT (Skills: Power BI, SQL) Tj ET q BI /W 1 /H 1 /BPC 8 /CS /DeviceRGB /F [/A85 /DCT] ID\ns4IA0\nEI(8O~\n>\nEI\nQ BT /F1 12 Tf ${after} (CV) Tj ET`,
+      );
+    expect(pdfTextUnseen(pdf(DRAWN, powerBi(""), image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, powerBi("3 Tr"), image))).toBe(true);
+    // Words a CV prints aren't structure: "/Contents" on a page, "endstream" on an uncompressed one (its length given
+    // directly or by reference), "obj" and "stream" in a title.
+    expect(pdfTextUnseen(pdf(DRAWN, text("BT (Built a PDF /Contents array reader) Tj ET"), image))).toBe(
+      false,
+    );
+    const printed = Buffer.from("BT /F1 12 Tf (Kafka endstream consumers) Tj ET");
+    expect(pdfTextUnseen(pdf(DRAWN, ["<< >>", printed], image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, ["<< /Length 4 0 R >>", printed], image, `${printed.length}`))).toBe(
+      false,
+    );
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Subject (PDF obj and stream parsing) >>"))).toBe(false);
     // Uncompressed page text that prints a header, and a title whose word holds "stream", are only words.
     const plain = ["<< >>", Buffer.from("BT /F1 12 Tf (Wrote a parser for 12 0 obj headers) Tj ET")] as const;
     expect(pdfTextUnseen(pdf(DRAWN, plain, image))).toBe(false);
@@ -548,6 +572,13 @@ describe("pdfTextUnseen", () => {
         TEXT,
         "<< /Title (9 0 obj << >> stream BT 3 Tr (x) Tj ET endstream) >>",
       ),
+      // A page there, naming as its content a stream labelled metadata.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+        "<< /Title (9 0 obj << /Type /Page /Contents 3 0 R >> endobj) >>",
+      ),
       // The same, its header split by a comment as a reader would still read it.
       pdf(
         "<< /Type /Page /Contents 2 0 R >>",
@@ -601,10 +632,11 @@ describe("pdfTextUnseen", () => {
 // The inline-image patterns once backtracked on long runs (pages.ts `BI`). The rule, over every page content the
 // operators and marks around them can make: the check answers, and it answers the same for the same drawing
 // whatever is written around it.
-describe("pdfHidesText, on every content of the shapes that once made it crawl", () => {
+describe("pdfHidesText and pdfTextUnseen, on every content of the shapes that once made them crawl", () => {
   const PIECES = [
     "%",
     "BI",
+    "BI ",
     "ID",
     "EI",
     " ",
@@ -624,11 +656,13 @@ describe("pdfHidesText, on every content of the shapes that once made it crawl",
   ];
 
   it("answers after a drawing operator followed by a long run of any one piece", () => {
-    for (const start of ["q BI", "q 8BI", "BT (x) Tj ET", "/Subtype", "q BI /W 1 ID"])
+    for (const start of ["q BI", "q 8BI", "BT (x) Tj ET", "/Subtype", "q BI /W 1 ID", "q BI ID x EI Q "])
       for (const piece of PIECES) {
         const content = `${start}${piece.repeat(Math.ceil(100_000 / piece.length))}`;
-        expect(typeof pdfHidesText(pdf(PAGE, text(content)))).toBe("boolean");
-        expect(typeof pdfHidesText(pdf(PAGE, ["<< /Length 1 >>", Buffer.from(content)]))).toBe("boolean");
+        for (const file of [pdf(PAGE, text(content)), pdf(PAGE, ["<< /Length 1 >>", Buffer.from(content)])]) {
+          expect(typeof pdfHidesText(file)).toBe("boolean");
+          expect(typeof pdfTextUnseen(file)).toBe("boolean");
+        }
       }
   });
 

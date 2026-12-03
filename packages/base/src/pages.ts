@@ -185,8 +185,8 @@ interface Lexed {
    */
   readonly unclosed: boolean;
   /**
-   * An object header inside a comment or a stream's data, both of which this skips: a reader that reaches objects by
-   * offset may read one there that this never accounts for. (Not inside a string: a title can say "12 0 obj".)
+   * An object header inside a comment, a stream's data, or a string that holds something for it to draw (`objectIn`),
+   * all of which this skips: a reader that reaches objects by offset may read one there that this never accounts for.
    */
   readonly hidden: boolean;
 }
@@ -195,9 +195,10 @@ interface Lexed {
  * Reads PDF text the way a reader tokenizes it, in one pass: strings (nesting and backslash escapes honored), hex
  * strings and comments are skipped, so the words a page prints (`SAT/AP`, `Data stream processing`) are never
  * taken for names, operators or stream keywords. With `streams`, a `stream` keyword's data is skipped to its
- * `endstream` and recorded.
+ * `endstream` and recorded: the one its dictionary's `/Length` reaches, as a reader frames it (`held` resolves a length
+ * given by reference), else the first after it.
  */
-function lex(text: string, streams: boolean): Lexed {
+function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number | undefined>): Lexed {
   // Past this many strings, comments and streams, a file is taken for one built to spend memory, and counts as lost
   // (unclosed too): far more than a real PDF's dictionaries or a page's content hold.
   const MAX_SKIPS = 100_000;
@@ -210,6 +211,9 @@ function lex(text: string, streams: boolean): Lexed {
   let eofs = 0;
   let from = 0;
   let unclosed = false;
+  // The `/Length`s seen since the last stream, and the last one's value, if known.
+  let lengths = 0;
+  let length: number | undefined;
   const skip = (i: number, end: number) => {
     skips++;
     parts.push(text.slice(from, i), " ");
@@ -252,11 +256,27 @@ function lex(text: string, streams: boolean): Lexed {
       // The keyword's line break is required; a bare CR or anything else leaves where its data starts unknown.
       const eol = after.startsWith("\r\n") ? 2 : after.startsWith("\n") ? 1 : 0;
       const start = i + 6 + eol;
-      const end = eol === 0 ? -1 : text.indexOf("endstream", start);
+      // Framed by its one `/Length`, so an uncompressed page that prints "endstream" isn't cut there.
+      let end = -1;
+      if (eol !== 0 && lengths === 1 && length !== undefined) {
+        let at = start + length;
+        while (at < text.length && WHITE.test(text[at] ?? "")) at++;
+        if (text.startsWith("endstream", at)) end = at;
+      }
+      if (eol !== 0 && end === -1) end = text.indexOf("endstream", start);
+      lengths = 0;
+      length = undefined;
       if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden };
       found.push([start, end, i]);
       hidden ||= objectInData(text.slice(start, end));
       i = skip(i, end + "endstream".length);
+    } else if (streams && c === "/" && text.startsWith("/Length", i)) {
+      LENGTH_AT.lastIndex = i;
+      const given = LENGTH_AT.exec(text);
+      if (given) {
+        lengths++;
+        length = given[0].endsWith("R") ? held?.get(given[1] ?? "") : Number(given[1]);
+      }
     }
   }
   parts.push(text.slice(from));
@@ -358,8 +378,8 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
   return streams.some(([start, end]) => hides(bytes.subarray(start, end), 3));
 }
 
-// What this opens: Flate, and nothing at all. A stream it must read under any other filter (ASCII85, LZW, a
-// picture's) can't be read here, so it counts as unseen; a picture or a font under one is never read anyway.
+// What this opens: Flate, ASCII85 and hex. A stream it must read under any other filter (LZW, a picture's) can't be
+// read here, so it counts as unseen; a picture or a font under one is never read anyway.
 const OPENED: ReadonlySet<string> = new Set([
   "FlateDecode",
   "Fl",
@@ -377,8 +397,7 @@ const CONTENT_CHAR = "[^\\x00\\t\\n\\f\\r ()<>[\\]{}/%+\\-.0-9]";
 const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|${CONTENT_CHAR}+`, "g");
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
-// A stream dictionary's `/Filter` array, its contents.
-// Each Flate name in a `/Filter` array, to see that nothing else is in it.
+// Each name a `/Filter` array may hold for a stream this opens, to see that nothing else is in it.
 const FLATE_IN_ARRAY = new RegExp(
   `/(?:FlateDecode|Fl|ASCII85Decode|A85|ASCIIHexDecode|AHx)(?=$|${TOKEN_EDGE})`,
   "g",
@@ -389,20 +408,22 @@ const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
 // What follows `/Contents`, read forward from it: a reference, or an array of them.
 // `R` may follow its generation with no space, as a reader splits `0R`.
 const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}*R(?=$|${TOKEN_EDGE})`, "y");
-const AFTER_CONTENTS = new RegExp(`${WS}*(?:$|/|>>|\\(|<(?!<))`, "y");
+const AFTER_CONTENTS = new RegExp(`${WS}*(?:$|/|>>)`, "y");
 const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
 const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
 // A stream's own length, as a number or a reference.
 const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}*R)?(?=$|${TOKEN_EDGE})`, "g");
+const LENGTH_AT = new RegExp(LENGTH.source, "y");
 // An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
-// An object's header, wherever it is; anchored, so a run of digits is read once.
 /**
- * Whether a string may hold an object a reader could be sent to: the word `obj` (its header, however split) and a
- * stream for it to draw. A title that prints "12 0 obj" holds no stream; one hand-built to hide content does.
+ * Whether a string may hold an object a reader could be sent to: an object's header, as a reader reads one from its
+ * offset (comments between its parts), and a stream or a page's `/Contents` for it to draw. A title that prints
+ * "12 0 obj", or "obj and stream parsing", holds no such object; one hand-built to hide content does.
  */
 const objectIn = (literal: string) =>
-  /(?<![A-Za-z])obj(?![A-Za-z])/.test(literal) && STREAM_WORD.test(literal);
+  (STREAM_WORD.test(literal) || literal.includes("/Contents")) &&
+  HEADER_INSIDE.test(literal.replace(/%[^\r\n]*/g, " "));
 /**
  * Whether a stream's data holds an object header a reader could be sent to: any header outside the data's own strings,
  * unless the data is XMP. An uncompressed page that prints "12 0 obj" in its text, or an XMP title that says it, is
@@ -417,6 +438,7 @@ function objectInData(data: string): boolean {
 }
 // The keyword `stream` as a word of its own, not "livestream" or "streams".
 const STREAM_WORD = /(?<![A-Za-z])stream(?![A-Za-z])/;
+// An object's header, wherever it is; anchored, so a run of digits is read once.
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
@@ -564,8 +586,8 @@ const isPicture = (dictionary: Map<string, string[]>) =>
   !dictionary.has("/N") &&
   !dictionary.has("/First");
 
-// A `/Subtype` given indirectly, anywhere. (A Type3 font's glyphs are streams of no kind it knows, so it reads them.)
-const TYPE3_OR_INDIRECT = new RegExp(`/Subtype${WS}*\\d`);
+// A `/Subtype` given indirectly, anywhere: what any stream is can't be known.
+const INDIRECT_SUBTYPE = new RegExp(`/Subtype${WS}*\\d`);
 // A font program's own subtypes; the others carry `/Length1`, `/Length2` or `/Length3`.
 const FONT_FILES: ReadonlySet<string> = new Set(["/Type1C", "/CIDFontType0C", "/OpenType"]);
 
@@ -592,33 +614,96 @@ function drawsNothing(dictionary: Map<string, string[]>): boolean {
   // A colour profile: its number of components, and no type or subtype of its own.
   return subtype === null && type === null && dictionary.has("/N") && !dictionary.has("/First");
 }
+// PDF whitespace, and what ends a token, one character each.
+const WHITE = new RegExp(WS);
+const EDGE = new RegExp(TOKEN_EDGE);
+// The `EI` that ends an inline image's data: after whitespace, a token of its own.
+const INLINE_END = new RegExp(`${WS}EI(?=$|${TOKEN_EDGE})`, "g");
+// The same right after hex data's `>`, or after ASCII85's `~`, which writers may break from its `>` with a line break.
+// Neither is a character of the data itself, so the first one is its end.
+const HEX_END = new RegExp(`${WS}*EI(?=$|${TOKEN_EDGE})`, "y");
+const ASCII85_END = new RegExp(`${WS}*>${WS}*EI(?=$|${TOKEN_EDGE})`, "y");
+
+/** Whether `text` has the operator `name` at `at`: no letter before it, and what may follow it after. */
+const operatorAt = (text: string, at: number, name: string, after: RegExp) =>
+  text.startsWith(name, at) &&
+  !/[A-Za-z]/.test(text[at - 1] ?? "") &&
+  (at + name.length === text.length || after.test(text[at + name.length] ?? ""));
+
 /**
- * Whether a page's content may draw text unseen: a `Tr` whose operand isn't a painted mode (`+3` and `3.0` are 3 to a
- * reader; anything not a number counts), read token by token in one pass. Content with an inline image, or a
- * string left open, counts too: a picture's bytes can open a string here that a reader never sees, and hide the
- * operators after it.
- */
-/**
- * A page's content with each inline image's data (`ID` to `EI`) cut out, as a reader skips it, so the text around a
- * photo is still read; `undefined` when an image's end can't be found.
+ * A page's content with each inline image (`BI` to its `EI`) cut out, as a reader skips its data, so the text around
+ * a photo is still read; `undefined` when an image's end can't be found. One pass: `BI` and `ID` count only among the
+ * operators, so a CV that prints "Power BI" isn't cut there, and an image under ASCII85 or hex ends only after its
+ * data's own end mark, since that data can hold " EI" before it.
  */
 function withoutInlineImages(content: string): string | undefined {
-  let out = "";
+  const parts: string[] = [];
   let from = 0;
-  for (;;) {
-    const image = INLINE_START.exec(content.slice(from));
-    if (!image) return out + content.slice(from);
-    const data = from + image.index + image[0].length;
-    const end = INLINE_END.exec(content.slice(data));
-    if (!end) return undefined;
-    out += content.slice(from, from + image.index) + " ";
-    from = data + end.index + end[0].length;
+  // Where the `BI` being read began; -1 among the page's operators.
+  let image = -1;
+  for (let i = 0; i < content.length; i++) {
+    const c = content[i];
+    if (c === "%") {
+      while (i + 1 < content.length && content[i + 1] !== "\n" && content[i + 1] !== "\r") i++;
+    } else if (c === "(") {
+      let depth = 0;
+      for (; i < content.length; i++) {
+        const d = content[i];
+        if (d === "\\") i++;
+        else if (d === "(") depth++;
+        else if (d === ")" && --depth === 0) break;
+      }
+    } else if (c === "<") {
+      if (content[i + 1] === "<") i++;
+      else {
+        const close = content.indexOf(">", i);
+        i = close === -1 ? content.length : close;
+      }
+    } else if (image === -1) {
+      if (operatorAt(content, i, "BI", EDGE)) image = i;
+    } else if (operatorAt(content, i, "ID", WHITE)) {
+      const end = inlineEnd(content, content.slice(image + 2, i), i + 3);
+      if (end === undefined) return undefined;
+      parts.push(content.slice(from, image), " ");
+      from = end;
+      i = end - 1;
+      image = -1;
+    }
   }
+  if (image !== -1) return undefined;
+  parts.push(content.slice(from));
+  return parts.join("");
 }
-// An inline image's `BI` … `ID` and the whitespace that starts its data; the `EI` that ends it, on its own.
-const INLINE_START = /(?<![A-Za-z])BI(?![A-Za-z])[^]*?(?<![A-Za-z])ID\s/;
-const INLINE_END = /\sEI(?![A-Za-z])/;
 
+/** Where an inline image whose keys are `keys` and whose data starts at `data` ends, past its `EI`. */
+function inlineEnd(content: string, keys: string, data: number): number | undefined {
+  const given = [...unescaped(keys).matchAll(NAME)].map(([, name = ""]) => name);
+  const key = given.findIndex((name) => name === "F" || name === "Filter");
+  // The first filter is the one its data is written in.
+  const first = key === -1 ? undefined : given[key + 1];
+  const [mark, after] =
+    first === "A85" || first === "ASCII85Decode"
+      ? ["~", ASCII85_END]
+      : first === "AHx" || first === "ASCIIHexDecode"
+        ? [">", HEX_END]
+        : [];
+  if (mark === undefined || after === undefined) {
+    // The `ID`'s own whitespace may stand before it: an image of no bytes.
+    INLINE_END.lastIndex = data - 1;
+    return INLINE_END.exec(content) ? INLINE_END.lastIndex : undefined;
+  }
+  const at = content.indexOf(mark, data);
+  if (at === -1) return undefined;
+  after.lastIndex = at + 1;
+  return after.test(content) ? after.lastIndex : undefined;
+}
+
+/**
+ * Whether a page's content may draw text unseen: a `Tr` whose operand isn't a painted mode (`+3` and `3.0` are 3 to a
+ * reader; anything not a number counts), read token by token in one pass. Each inline image's data is cut out first,
+ * as a reader skips it; one whose end can't be found, or a string left open, counts as unseen: a picture's bytes can
+ * open a string here that a reader never sees, and hide the operators after it.
+ */
 function unseenIn(content: string): boolean {
   // Strings set aside first, so a page that prints "BI" and "ID" isn't taken for one drawing an inline image.
   let lexed = lex(content, false);
@@ -626,7 +711,7 @@ function unseenIn(content: string): boolean {
     const pixels = withoutInlineImages(content);
     if (pixels === undefined) return true;
     lexed = lex(pixels, false);
-    if (lexed.unclosed || inlineImage(lexed.syntax)) return true;
+    if (lexed.unclosed) return true;
   }
   const { syntax } = lexed;
   // A stream that opens with `Tr` takes its operand from the stream before it, which a reader joins to it.
@@ -654,7 +739,15 @@ function unseenIn(content: string): boolean {
  */
 export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const raw = latin1(bytes);
-  const { syntax, streams, lost, hidden } = lex(raw, true);
+  // Objects that are only a number, which a length can refer to; one defined twice can't be known. Read over every
+  // byte, so a second definition hidden where this doesn't read makes the length unknown.
+  const held = new Map<string, number | undefined>();
+  for (const [, n = "", value = ""] of raw.matchAll(HELD_NUMBER)) {
+    held.set(n, held.has(n) ? undefined : Number(value));
+    // Far more objects that are only a number than any real file's lengths: one built to spend memory.
+    if (held.size > 100_000) return true;
+  }
+  const { syntax, streams, lost, hidden } = lex(raw, true, held);
   if (lost) return true;
   // Encrypted, nothing in it can be read.
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (name === "Encrypt") return true;
@@ -663,9 +756,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   // `undefined` once one can't be read as references. A page without `/Contents` draws nothing.
   let contents: Set<number> | undefined = new Set<number>();
   // Read forward from each `/Contents` only as far as its value goes, and not at all once one can't be read, so no
-  // file makes this scan past its own text more than once.
-  const named = (text: string) => {
-    const plain = unescaped(text);
+  // file makes this scan past its own text more than once. Read from syntax (strings and comments blanked), so a CV
+  // that prints "/Contents" names nothing; a page written in a comment or a string is a header there (`hidden`).
+  const named = (source: string) => {
+    const plain = unescaped(source);
     for (const key of plain.matchAll(CONTENTS)) {
       if (contents === undefined) return;
       let at = key.index + "/Contents".length;
@@ -677,8 +771,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
         at = CONTENT_REF.lastIndex;
         return true;
       };
-      // An annotation's `/Contents` is its description, a string (blanked here, or `(`/`<` in a stream of
-      // objects): followed by a name, the dictionary's end, or a string, it names no page's content.
+      // An annotation's `/Contents` is its description, a string (blanked here): followed by a name or the
+      // dictionary's end, it names no page's content.
       AFTER_CONTENTS.lastIndex = at;
       if (AFTER_CONTENTS.test(plain)) continue;
       ARRAY_OPEN.lastIndex = at;
@@ -717,23 +811,13 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     }
     return latin1(current);
   };
-  // Every dictionary a reader can be sent to through the cross-references, wherever it sits: a comment, a string, a
-  // picture's bytes.
-  named(raw);
+  named(syntax);
   const heads = headed(raw, streams);
   // Each stream framed as a reader frames it: by its `/Length` (a number, or an object holding one), and with no
   // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
   // A reader reaches objects by offset, inside a comment or another stream's data too: an object header there,
   // which this skipped, is one it can't account for.
   if (hidden) return true;
-  // A length object defined twice can't be known.
-  const held = new Map<string, number | undefined>();
-  // Over every byte, so a second definition hidden where this doesn't read makes the length unknown.
-  for (const [, n = "", value = ""] of raw.matchAll(HELD_NUMBER)) {
-    held.set(n, held.has(n) ? undefined : Number(value));
-    // Far more objects that are only a number than any real file's lengths: one built to spend memory.
-    if (held.size > 100_000) return true;
-  }
   for (const { start, end, dictionary = "" } of heads) {
     const lengths = [...dictionary.matchAll(LENGTH)];
     if (lengths.length !== 1) return true;
@@ -766,7 +850,12 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
     const filters = dictionary === undefined ? [] : filterNames(dictionary);
     const text = picture || !opened || predicted ? "" : decoded(data, filters);
-    if (text !== undefined) named(text);
+    if (text !== undefined) {
+      const lexed = lex(text, false);
+      // Read only so far: what it names can't be known.
+      if (lexed.lost) contents = undefined;
+      else named(lexed.syntax);
+    }
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
     // page draws.
     if ((!opened || (predicted && !xref)) && !picture) contents = undefined;
@@ -783,9 +872,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   // Past the budget: it can't say what the rest draws.
   if (all.some(({ text }) => text === undefined)) return true;
   // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
-  // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs. When it can't tell
-  // (a page whose contents it can't read, none found at all, a Type3 font, whose glyphs are content
-  // streams), it reads every stream, pixels included.
+  // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs; a Type3 font's glyphs
+  // are streams of no kind it knows, so they are read too. When it can't tell (a page whose contents it can't read,
+  // none found at all, a subtype given indirectly), it reads every stream, pixels included.
   const known = new Set<number>();
   const repeated = new Set<number>();
   for (const { number } of all) (known.has(number) ? repeated : known).add(number);
@@ -799,7 +888,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     [...repeated].every(
       (n) => !contents?.has(n) && all.every(({ number, picture }) => number !== n || picture),
     ) &&
-    !TYPE3_OR_INDIRECT.test(dictionaries);
+    !INDIRECT_SUBTYPE.test(dictionaries);
   const pages = sure ? contents : undefined;
   return all.some(({ number, picture, opened, drawn, text, data, filters }) => {
     if (pages && !pages.has(number) && !drawn) return false;
