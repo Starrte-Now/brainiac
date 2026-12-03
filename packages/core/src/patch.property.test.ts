@@ -135,7 +135,91 @@ const read = (data: unknown, path: Path): unknown =>
 const noteFrom = (entries: readonly Entry[]) =>
   `---\n${entries.map((e) => e.decoration + e.text).join("")}---\n# Body\n`;
 
+/** The patched text, or the name of the refusal. */
+const attempt = (raw: string, op: PatchOp) => {
+  try {
+    return { out: patch(raw, [op]) };
+  } catch (error) {
+    return { refused: error instanceof Error ? error.name : String(error) };
+  }
+};
+
+// A note's body as people write it: headings of every level, one that ends in `#`, one inside a code fence, and
+// lines of nothing but hashes and spaces. The heading reader was a regex that a line like those could stall;
+// it is a plain scan now (patch.ts `parseHeading`).
+const bodyLine = fc.oneof(
+  fc.constantFrom(
+    "# Notes\n",
+    "## Notes\n",
+    "## Plan\n",
+    "### Plan\n",
+    "## C#\n",
+    "## Closed ##\n",
+    "```\n",
+    "~~~~\n",
+    "## in a fence\n",
+    "\n",
+    "Ask Dr Okafor in January.\n",
+    "- a list item\n",
+  ),
+  fc
+    .tuple(fc.constantFrom("#", " ", "\t", "# ", " #"), fc.integer({ min: 1, max: 4000 }))
+    .map(([unit, n]) => `${unit.repeat(n)}\n`),
+);
+const sectionOf = (heading: string, content: string): PatchOp => ({ op: "section", heading, content });
+
 describe("patch (property)", () => {
+  it("sets a section so that setting it again changes nothing, and the last text set is the one that stays", () => {
+    fc.assert(
+      fc.property(
+        fc.array(bodyLine, { maxLength: 14 }),
+        fc.constantFrom("Notes", "Plan", "C#", "Closed", "New one", "in a fence"),
+        // Text with no heading of its own: one at the section's level or above would end the section there, so the
+        // text set would not be the text the section holds.
+        fc.array(fc.constantFrom("First line.", "", "#not a heading", "- item", "#".repeat(300)), {
+          maxLength: 4,
+        }),
+        fc.string({ maxLength: 30 }).filter((text) => !text.includes("\n") && !text.includes("#")),
+        (lines, heading, said, other) => {
+          const raw = `---\ntype: Fact\n---\n${lines.join("")}`;
+          const content = said.join("\n");
+          const once = patch(raw, [sectionOf(heading, content)]);
+          // The front-matter is never the body's to touch.
+          expect(once.startsWith("---\ntype: Fact\n---\n")).toBe(true);
+          expect(patch(once, [sectionOf(heading, content)])).toBe(once);
+          // Something else in between leaves no trace once the first text is set again.
+          expect(patch(patch(once, [sectionOf(heading, other)]), [sectionOf(heading, content)])).toBe(once);
+        },
+      ),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("edits a note saved with a byte-order mark exactly as it edits the note without one, keeping the mark", () => {
+    const cases = frontMatter.chain((entries) => {
+      const topKeys = Object.keys(parseNote(noteFrom(entries)).data);
+      const target = fc.oneof(fc.constantFrom(...topKeys), word).map((key): Path => [key]);
+      const op: fc.Arbitrary<PatchOp> = fc.oneof(
+        fc.tuple(target, value).map(([path, v]) => ({ op: "set" as const, path, value: v })),
+        target.map((path) => ({ op: "unset" as const, path })),
+        fc
+          .string({ maxLength: 20 })
+          .map((content) => ({ op: "section" as const, heading: "Notes", content })),
+      );
+      // With front-matter, or a page that has none yet: the first field makes it.
+      return fc.tuple(fc.constantFrom(noteFrom(entries), "# Just a page\n", ""), op);
+    });
+    fc.assert(
+      fc.property(cases, ([raw, op]) => {
+        const plain = attempt(raw, op);
+        const marked = attempt(`\ufeff${raw}`, op);
+        expect(marked).toEqual("out" in plain ? { out: `\ufeff${plain.out}` } : plain);
+        expect(parseNote(`\ufeff${raw}`)).toEqual(parseNote(raw));
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
   it("changes only the bytes of the edited node, and the edit reads back", () => {
     const cases = frontMatter.chain((entries) => {
       const yaml = splitNote(noteFrom(entries)).yaml;

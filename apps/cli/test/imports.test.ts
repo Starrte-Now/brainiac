@@ -106,3 +106,103 @@ describe("brainiac import", () => {
     expect(listNotes(sql, { type: "InboxItem" }).length).toBe(3);
   });
 });
+
+/** A new account's record, with no types of its own yet, and its own Claude's connection: write, sensitive scope. */
+function newRecord() {
+  const sql = nodeSql(new DatabaseSync(":memory:"));
+  migrate(sql);
+  const made = connect(sql, { kind: "cli" }, Date.UTC(2026, 10, 1));
+  sql.all("UPDATE connections SET level = 'write', sensitive = 1 WHERE id = ?", made.id);
+  const connection = { ...made, level: "write" as const, sensitive: true };
+  const call = async (args: unknown) => {
+    const answer = callTool(sql, "import", args, {
+      actor: `connection:${connection.id}`,
+      connection,
+      now: Date.UTC(2026, 11, 1),
+    });
+    if (!answer.ok) throw new Error(answer.error);
+    return answer.value;
+  };
+  return { sql, call };
+}
+
+/** What a source leaves out, as `what: why` lines in a fixed order: a folder lists its files in the OS's. */
+const left = (source: Source) => source.plan.left.map(({ what, why }) => `${what}: ${why}`).toSorted();
+
+// fixtures/vaults: the fixture student's record as different people keep theirs (fixtures/README.md). Every
+// expectation here was a defect found by importing them into separate accounts on a stage.
+describe("brainiac import, on vaults people really have", () => {
+  const VAULTS = join(FIXTURES, "vaults");
+  const importing = async (vault: string) => {
+    const source = await readSource(join(VAULTS, vault));
+    const { sql, call } = newRecord();
+    const first = await importSources([source], call);
+    const again = await importSources([source], call);
+    return { source, first, again, sql };
+  };
+
+  it("takes an hq-shaped vault's own types as they are, and says which of its notes don't fit a type Brainiac has", async () => {
+    const { source, first, again } = await importing("hq-shaped");
+    // Its Decision, Signal, Place and Guide notes have no schema here yet and come in as they are. Its roles say
+    // `company` where a Role says `org`, and its Profile is the person, not a profile on a site.
+    expect(first.lines).toEqual([
+      "Proposed 26 notes: each waits for you to accept or reject it.",
+      "Not imported: 4 notes.",
+      "  facts/profile.md: site is required. Example: site: linkedin url is required. Example: url: https://www.linkedin.com/in/nadia-karim",
+      "  facts/roles/acme-intern-2025.md: org is required. Example: org: Acme Robotics",
+      "  facts/roles/fleetwise-engineer-2027.md: org is required. Example: org: Acme Robotics",
+      "  facts/roles/northvale-ta-2024.md: org is required. Example: org: Acme Robotics",
+    ]);
+    expect(left(source)).toEqual([
+      "1 other file: not notes, so left on disk: upload files on the site",
+      "dashboard.md: it has no type",
+    ]);
+    expect(again.lines[0]).toBe("Already in your record: 26 items.");
+  });
+
+  it("keeps ID and money notes on the laptop, each for its own reason, and refuses a role with only a year", async () => {
+    const { source, first } = await importing("jobseeker");
+    expect(first.lines).toEqual([
+      "Proposed 9 notes: each waits for you to accept or reject it.",
+      "Not imported: 1 note.",
+      "  facts/roles/library-volunteer.md: start must be a date like 2026-11-02 (was a number). Example: start: 2026-11-02",
+    ]);
+    expect(left(source)).toEqual([
+      expect.stringMatching(/^facts\/roles\/payroll-note\.md: it prints an ID or account number/),
+      expect.stringMatching(/^finance\/salary-history\.md: it's in identity\/ or finance\//),
+      expect.stringMatching(/^identity\/passport\.md: it prints an ID or account number/),
+    ]);
+  });
+
+  it("gets through a messy vault: a Windows-saved note comes in, two copies that disagree are named, and again changes nothing", async () => {
+    const { source, first, again, sql } = await importing("messy");
+    expect(first.lines[0]).toBe("Proposed 10 notes: each waits for you to accept or reject it.");
+    // A role with its dates in words and an empty template don't meet the Role every record has.
+    expect(first.lines.slice(-3)).toEqual([
+      "Not imported: 2 notes.",
+      expect.stringMatching(
+        /^ {2}Rôles\/Stage d'été 2024\.md: start must be a date like 2026-11-02 \(was "June 2024"\)/,
+      ),
+      expect.stringMatching(/^ {2}templates\/role-template\.md: org is required/),
+    ]);
+    // Saved with a byte-order mark and CRLF line endings.
+    expect(source.plan.notes.map((note) => note.path)).toContain("facts/roles/windows-saved.md");
+    // Whichever copy the folder lists first is proposed; the other is left out, and the person hears they differ.
+    const twins = first.lines.filter((line) => line.includes("They disagree on"));
+    expect(twins.map((line) => line.replace(/^.*They disagree on /, "")).toSorted()).toEqual([
+      "cgpa: check which is right",
+      "position: check which is right",
+    ]);
+    expect(left(source)).toEqual([
+      "2 other files: not notes, so left on disk: upload files on the site",
+      "Education.md: it has no type",
+      "cv notes.md: its front-matter isn't valid YAML",
+      "empty.md: it has no type",
+      "tabs.md: its front-matter isn't valid YAML",
+    ]);
+    const proposed = () => sql.all("SELECT id FROM proposals WHERE status = 'open'").length;
+    expect(proposed()).toBe(10);
+    expect(again.lines[0]).toBe("Already in your record: 12 items.");
+    expect(proposed()).toBe(10);
+  });
+});

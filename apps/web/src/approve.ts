@@ -1,25 +1,21 @@
-// Approvals on the site (contract §4): the person's passkey signs exactly the change the record asked about,
-// a plan's hash or a file kind's challenge. The record checks the signature against its own hash of what it was
-// sent, and Neon's copy of the passkey, never one named here.
+// Approvals on the site (contract §4): the person checks a passkey, and the request that follows names exactly the
+// change the record asked about, a plan's items or a challenge. The record ties the approval to that change; the
+// session's own token, never anything sent from here, says the passkey was checked.
 import type { PlanItem } from "@brainiac/core";
 
+import { passkey } from "./auth.ts";
 import { api } from "./record.ts";
 
 const NO_ANSWER = "No passkey answered, so nothing was approved.";
 
-/** The person's passkey answering `challenge`, as JSON for the record to check, or why there is none. */
+/**
+ * Has the person check a passkey to approve `challenge`, the change a `needsApproval` answer named. What comes back
+ * goes in the request that approves it.
+ */
 export async function sign(
   challenge: string,
-): Promise<{ readonly response: unknown } | { readonly error: string }> {
-  let credential: Credential | null;
-  try {
-    credential = await navigator.credentials.get({
-      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON({ challenge, userVerification: "required" }),
-    });
-  } catch {
-    return { error: NO_ANSWER };
-  }
-  return credential instanceof PublicKeyCredential ? { response: credential.toJSON() } : { error: NO_ANSWER };
+): Promise<{ readonly challenge: string } | { readonly error: string }> {
+  return (await passkey()) ? { challenge } : { error: NO_ANSWER };
 }
 
 /** Signs the plan a `needsApproval` result named and has the record keep the approval for the change to cite. */
@@ -32,7 +28,7 @@ export async function approvePlan(
   const res = await api("/api/approve", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ items, response: signed.response }),
+    body: JSON.stringify({ items }),
   }).catch(() => undefined);
   const body = await res?.json().catch(() => ({}));
   if (!res) return { error: "You're offline, so nothing was approved." };
@@ -78,7 +74,7 @@ export async function approveWaiting(
   const res = await api("/api/approve", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ approvalId: plan.approvalId, response: signed.response }),
+    body: JSON.stringify({ approvalId: plan.approvalId }),
   }).catch(() => undefined);
   const body = await res?.json().catch(() => ({}));
   if (!res) return { error: "You're offline, so nothing was approved." };

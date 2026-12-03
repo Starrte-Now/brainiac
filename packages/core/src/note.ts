@@ -17,17 +17,21 @@ const FRONT_MATTER = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
 
 /** Splits raw note text; the stored form is always this raw text, never a re-serialization. */
 export function splitNote(raw: string): NoteParts {
-  const match = raw.startsWith("---") ? FRONT_MATTER.exec(raw) : null;
+  // Windows editors save a byte-order mark as a file's first character. It stays in the raw text and is part of
+  // neither the front-matter nor the body: the offsets step over it, so every edit leaves it first.
+  const bom = raw.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const text = bom ? raw.slice(bom) : raw;
+  const match = text.startsWith("---") ? FRONT_MATTER.exec(text) : null;
   if (!match || match.index !== 0) {
-    return { yaml: "", yamlStart: 0, body: raw, bodyStart: 0, hasFrontMatter: false };
+    return { yaml: "", yamlStart: bom, body: text, bodyStart: bom, hasFrontMatter: false };
   }
   const yaml = match[1] ?? "";
-  const yamlStart = raw.indexOf("\n") + 1;
+  const yamlStart = bom + text.indexOf("\n") + 1;
   return {
     yaml,
     yamlStart,
-    body: raw.slice(match[0].length),
-    bodyStart: match[0].length,
+    body: text.slice(match[0].length),
+    bodyStart: bom + match[0].length,
     hasFrontMatter: true,
   };
 }

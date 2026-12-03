@@ -1,22 +1,31 @@
 // Dev sign-in, Brainiac's version of T3 Code's reusable dev credential. A stage that has DEV_SIGN_IN_TOKEN
-// (Doppler `dev` only) signs whoever holds it in as the fictional fixture student, with no email code or passkey:
+// (Doppler `dev` only) lets whoever holds it be the fictional fixture student, with no Clerk account at all:
 //   /dev/sign-in[?as=<tag>][&next=/path]#token=<t>   a link to open once per browser. The token rides in the
 //     fragment, which browsers never send, so request logs never see it: the page reads it, drops it from the
-//     address bar, POSTs it back in a header, and the answer sets the session cookie. The browser's own history list
-//     may still keep the link as opened, so treat it like a password.
-//   POST /dev/token[?as=<tag>], `authorization: Bearer <t>`   an access token for /mcp, for agents and scripts
+//     address bar, POSTs it back in a header, and the answer sets a dev session cookie. The browser's own history
+//     list may still keep the link as opened, so treat it like a password.
+//   POST /dev/token[?as=<tag>], `authorization: Bearer <t>`   a static token for /mcp, for agents and scripts. It is
+//     an HMAC of the account's address under the dev token, so it never expires, works on every stage that shares
+//     the dev token, opens that one account's /mcp and nothing else, and ends when the dev token is rotated.
+//     `&level=read|propose|write`, `&sensitive=1` and `&hold=<days>` set what its connection may do, which for a
+//     real person takes a passkey: an agent can then test a write, or a sensitive note, with no browser.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
-// `as` signs in a separate fixture account (nadia.karim+<tag>@example.edu), so an e2e run starts from a new one.
+//   POST /dev/passkey, with the dev session   stands in for the passkey check Clerk does for a real person
+//     (auth/identity.ts): the session then counts as having just checked one, so a scenario can approve a change
+//   POST /dev/sign-out, with the dev session   ends it
+// `as` is a separate fixture account (nadia.karim+<tag>@example.edu), so an e2e run starts from a new one. A dev
+// session is a JWT signed with the dev token, so a fixture account is nothing but its address: no Clerk user, no
+// row anywhere until its record is first used.
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
-// token there, index.ts refuses /dev/ when STAGE is prod, and the deploy doctor fails if prod's Worker has it bound.
-import { betterAuth } from "better-auth";
-import { testUtils } from "better-auth/plugins";
+// token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
+// Worker has it bound.
+import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
+import { jwtVerify, SignJWT } from "jose";
 
-import { type AuthConfig, authOptions, mcpResource } from "./auth/config.ts";
-import { DEV_CLIENT } from "./mcp/handler.ts";
+import { devUserId, type Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
-import type { NoteClass } from "@brainiac/base";
+import { DEV_CLIENT } from "./mcp/resource.ts";
 
 /** The fictional fixture student that tests, evals and screenshots use (fixtures/README.md). Never a real person. */
 export const FIXTURE_STUDENT = { email: "nadia.karim@example.edu", name: "Nadia Karim" };
@@ -28,12 +37,62 @@ export interface SeedNote {
   readonly class: NoteClass;
 }
 
-/** What seeding needs of a person's record: the Base DO's own method, over RPC. */
-export interface SeedRecord {
+/** What dev sign-in needs of a person's record: the Base DO's own methods, over RPC. */
+export interface DevRecord {
   seedIfEmpty(
     mutations: readonly ({ readonly op: "create" } & SeedNote)[],
     caller: { readonly actor: string },
   ): Promise<{ readonly status: string; readonly notes?: unknown }>;
+  tool(via: { readonly oauthClientId: string }, name: string, args: unknown): Promise<unknown>;
+  activity(): Promise<
+    readonly {
+      readonly connection: Grants &
+        Pick<GrantPlan, "rev"> & { readonly id: string; readonly oauthClientId: string | null };
+    }[]
+  >;
+  grant(
+    plan: GrantPlan,
+    signed: Signature,
+  ): Promise<{ readonly connection: Grants } | { readonly error: string }>;
+}
+
+/** What a connection may do. */
+type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays">;
+
+const LEVELS: readonly string[] = ["read", "propose", "write"] satisfies Level[];
+const isLevel = (level: string): level is Level => LEVELS.includes(level);
+
+/**
+ * Sets what the dev token's connection may do, as /dev/token's query asks, through the record's own grant: what a
+ * real person approves with a passkey, the holder of the dev token just says. A grant the query doesn't name stays
+ * as it is. Answers the connection's grants, or the Response that says why not.
+ */
+async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants | Response> {
+  const level = query.get("level");
+  const hold = query.get("hold");
+  if (level !== null && !isLevel(level))
+    return Response.json({ error: "level is read, propose or write" }, { status: 400 });
+  if (hold !== null && !/^\d{1,2}$/.test(hold))
+    return Response.json({ error: "hold is a whole number of days" }, { status: 400 });
+  // Its first call is what connects it.
+  await record.tool({ oauthClientId: DEV_CLIENT }, "describe", {});
+  const connection = (await record.activity()).find(
+    (a) => a.connection.oauthClientId === DEV_CLIENT,
+  )?.connection;
+  if (!connection) throw new Error("The dev token's connection didn't connect.");
+  const granted = await record.grant(
+    {
+      connectionId: connection.id,
+      rev: connection.rev,
+      level: level ?? connection.level,
+      sensitive: query.get("sensitive") === "1" || connection.sensitive,
+      holdDays: hold === null ? connection.holdDays : Number(hold),
+    },
+    { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
+  );
+  if ("error" in granted) return Response.json(granted, { status: 409 });
+  const { level: has, sensitive, holdDays } = granted.connection;
+  return { level: has, sensitive, holdDays };
 }
 
 /** The person, as the site speaks for them (site.ts). */
@@ -68,7 +127,7 @@ export interface Seeded {
  * new account, never one someone has been using. A seed the record refuses (a note that doesn't parse, or one that
  * would take the person's passkey) answers 422 with the record's reason, and nothing is made.
  */
-async function seed(record: SeedRecord, notes: readonly SeedNote[]): Promise<Response> {
+async function seed(record: DevRecord, notes: readonly SeedNote[]): Promise<Response> {
   const result = await record.seedIfEmpty(
     notes.map((note) => ({ op: "create", ...note })),
     PERSON,
@@ -80,16 +139,7 @@ async function seed(record: SeedRecord, notes: readonly SeedNote[]): Promise<Res
   return Response.json({ error: "the record refused the seed", result }, { status: 422 });
 }
 
-/** How long a dev access token for /mcp lasts. */
-const TOKEN_SECONDS = 60 * 60;
-
 const notFound = () => new Response("Not found", { status: 404 });
-
-// A separate instance, so the production config never carries Better Auth's test helpers.
-const devAuth = (config: AuthConfig) => {
-  const options = authOptions(config);
-  return betterAuth({ ...options, plugins: [...options.plugins, testUtils()] });
-};
 
 const digest = async (text: string) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -108,6 +158,80 @@ const fixtureEmail = (tag: string | null) => {
   return `${local}+${tag}@${domain}`;
 };
 
+const encoder = new TextEncoder();
+
+/** The static /mcp token of the fixture account at `email`: `brd_[<tag>_]<HMAC of the address under the dev token>`. */
+async function mcpToken(devToken: string, tag: string | null, email: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(devToken),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`mcp:${email}`)));
+  return `brd_${tag ? `${tag}_` : ""}${Array.from(mac, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * The user id of the fixture account a static /mcp token opens, or undefined when `given` wasn't made from this
+ * stage's dev token. /mcp asks this for every `brd_` token (mcp/handler.ts), only where dev sign-in exists.
+ */
+export async function mcpTokenUser(given: string, devToken: string): Promise<string | undefined> {
+  const found = /^brd_(?:(.+)_)?[0-9a-f]{64}$/.exec(given);
+  if (!found) return undefined;
+  const tag = found[1] ?? null;
+  const email = fixtureEmail(tag);
+  return email && (await matches(given, await mcpToken(devToken, tag, email))) ? devUserId(email) : undefined;
+}
+
+/** The dev session's cookie. Not Clerk's `__session`, which Clerk's script rewrites on every page it runs on. */
+const COOKIE = "brainiac_dev";
+/** A dev session lasts a week: long enough for a day's testing, and a stolen one opens only fixture data. */
+const SESSION_SECONDS = 7 * 24 * 60 * 60;
+
+const cookieOf = (request: Request) =>
+  new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(request.headers.get("cookie") ?? "")?.[1];
+
+/** A dev session for `userId`, as a Set-Cookie value. `passkeyAt` is when it last passed /dev/passkey, if it did. */
+async function sessionCookie(devToken: string, request: Request, userId: string, passkeyAt?: number) {
+  const session = await new SignJWT({ ...(passkeyAt !== undefined && { passkeyAt }) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setJti(crypto.randomUUID())
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_SECONDS}s`)
+    .sign(encoder.encode(devToken));
+  const secure = new URL(request.url).protocol === "https:" ? ["Secure"] : [];
+  return [
+    `${COOKIE}=${session}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    ...secure,
+    `Max-Age=${SESSION_SECONDS}`,
+  ].join("; ");
+}
+
+/** The fixture account a request's dev session is for, if it has one this stage's dev token signed. */
+export async function devSession(request: Request, devToken: string): Promise<Who | undefined> {
+  const session = cookieOf(request);
+  if (!session) return undefined;
+  try {
+    const { payload } = await jwtVerify(session, encoder.encode(devToken), { algorithms: ["HS256"] });
+    if (!payload.sub || !payload.jti) return undefined;
+    const passkeyAt: unknown = payload["passkeyAt"];
+    return {
+      userId: payload.sub,
+      sessionId: payload.jti,
+      ...(typeof passkeyAt === "number" && { passkeyAt }),
+    };
+  } catch {
+    // Expired, or signed with a dev token since rotated: signed out.
+    return undefined;
+  }
+}
+
 // Moves the fragment's token into a header, drops it from the address bar, then follows the answer.
 const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>Dev sign-in · Brainiac</title><p id="status">Signing in…</p>
 <script>
@@ -125,12 +249,12 @@ fetch(location.href, { method: "POST", headers: { authorization: "Bearer " + tok
  */
 export async function serveDev(
   request: Request,
-  config: AuthConfig,
   token: string,
-  recordOf: (userId: string) => Promise<SeedRecord | undefined>,
+  recordOf: (userId: string) => Promise<DevRecord | undefined>,
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (url.pathname === "/dev/sign-in" && request.method === "GET") {
+  const post = request.method === "POST";
+  if (url.pathname === "/dev/sign-in" && !post) {
     return new Response(SIGN_IN_PAGE, {
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -138,71 +262,55 @@ export async function serveDev(
       },
     });
   }
-  const signIn = url.pathname === "/dev/sign-in" && request.method === "POST";
-  const mint = url.pathname === "/dev/token" && request.method === "POST";
-  const seeding = url.pathname === "/dev/seed" && request.method === "POST";
+  // The two a signed-in page calls, with its dev session and no token: only this origin's own pages, since a
+  // browser sends the cookie with any site's request.
+  if (post && (url.pathname === "/dev/passkey" || url.pathname === "/dev/sign-out")) {
+    const who = await devSession(request, token);
+    if (!who || request.headers.get("origin") !== url.origin) return notFound();
+    const cookie =
+      url.pathname === "/dev/passkey"
+        ? await sessionCookie(token, request, who.userId, Date.now())
+        : `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+    return new Response(null, { status: 204, headers: { "set-cookie": cookie } });
+  }
+  const signIn = url.pathname === "/dev/sign-in" && post;
+  const mint = url.pathname === "/dev/token" && post;
+  const seeding = url.pathname === "/dev/seed" && post;
   const given = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  const email = fixtureEmail(url.searchParams.get("as"));
+  const tag = url.searchParams.get("as");
+  const email = fixtureEmail(tag);
   // A wrong token looks the same as no dev sign-in at all.
   if (!(signIn || mint || seeding) || !given || !email || !(await matches(given, token))) return notFound();
-  const notes = seeding ? seedNotes(await request.json().catch(() => undefined)) : undefined;
-  if (seeding && !notes)
-    return Response.json({ error: "expected { notes: [{ path, raw, class }] }" }, { status: 400 });
+  const userId = devUserId(email);
 
-  const auth = devAuth(config);
-  const context = await auth.$context;
-  const find = async () => (await context.internalAdapter.findUserByEmail(email))?.user;
-  const user =
-    (await find()) ??
-    (await context.test
-      .saveUser(context.test.createUser({ email, name: FIXTURE_STUDENT.name, emailVerified: true }))
-      // Two first requests for one account (a seed and a sign-in at once) both find none and both insert; the
-      // loser's insert fails on the unique email, and it takes the winner's account.
-      .catch(async (error: unknown) => {
-        const winner = await find();
-        if (!winner) throw error;
-        return winner;
-      }));
-
-  if (notes) {
-    const record = await recordOf(user.id);
+  if (seeding) {
+    const notes = seedNotes(await request.json().catch(() => undefined));
+    if (!notes)
+      return Response.json({ error: "expected { notes: [{ path, raw, class }] }" }, { status: 400 });
+    const record = await recordOf(userId);
     if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
     return seed(record, notes);
   }
 
   if (mint) {
-    const resource = mcpResource(url.origin);
-    // The claims /mcp checks (mcp/handler.ts), signed with this stage's own keys. No OAuth client or consent stands
-    // behind `brainiac-dev`, so /mcp lets it through without one, only where this route exists.
-    const { token: accessToken } = await auth.api.signJWT({
-      body: {
-        payload: {
-          sub: user.id,
-          azp: DEV_CLIENT,
-          iss: `${url.origin}/api/auth`,
-          aud: resource,
-          exp: Math.floor(Date.now() / 1000) + TOKEN_SECONDS,
-        },
-      },
-    });
+    let connection: Grants | undefined;
+    if (["level", "sensitive", "hold"].some((name) => url.searchParams.has(name))) {
+      const record = await recordOf(userId);
+      if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
+      const granted = await grant(record, url.searchParams);
+      if (granted instanceof Response) return granted;
+      connection = granted;
+    }
     return Response.json({
-      access_token: accessToken,
+      access_token: await mcpToken(token, tag, email),
       token_type: "Bearer",
-      expires_in: TOKEN_SECONDS,
-      resource,
+      resource: `${url.origin}/mcp`,
+      ...(connection && { connection }),
     });
   }
 
-  const [cookie] = (await context.test.login({ userId: user.id })).cookies;
-  if (!cookie) throw new Error("Better Auth made no session cookie");
-  const attributes = [
-    "Path=/",
-    "HttpOnly",
-    `SameSite=${cookie.sameSite}`,
-    ...(cookie.secure ? ["Secure"] : []),
-    // Lasts as long as the session, like a real sign-in's cookie.
-    ...(cookie.expires ? [`Max-Age=${cookie.expires - Math.floor(Date.now() / 1000)}`] : []),
-  ];
-  const headers = new Headers({ "set-cookie": [`${cookie.name}=${cookie.value}`, ...attributes].join("; ") });
-  return Response.json({ location: landing(url.searchParams.get("next"), url.origin) }, { headers });
+  return Response.json(
+    { location: landing(url.searchParams.get("next"), url.origin) },
+    { headers: { "set-cookie": await sessionCookie(token, request, userId) } },
+  );
 }

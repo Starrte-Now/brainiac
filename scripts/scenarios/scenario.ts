@@ -12,8 +12,21 @@ export interface Scenario {
   readonly empty?: boolean;
   /** Where the dev sign-in link lands. */
   readonly next?: string;
+  /**
+   * What the account's agent may do, where the scenario needs more than the floor every MCP client starts at
+   * (propose, no sensitive notes): the dev token sets it (apps/worker/src/dev.ts), as her passkey would for a real one.
+   */
+  readonly agent?: Grants;
   /** In order. Each waits for what it shows; with `--evidence` the runner screenshots the page after it. */
   readonly steps: readonly Step[];
+}
+
+/** A connection's grants, as `vp run dev:token` takes them. */
+export interface Grants {
+  readonly level?: "read" | "propose" | "write";
+  readonly sensitive?: boolean;
+  /** Days a change to an existing value of a held type waits before it applies; "0" for at once. */
+  readonly hold?: string;
 }
 
 export interface Step {

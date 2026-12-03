@@ -1,11 +1,15 @@
+import agentApproval from "./agent-approval.ts";
 import agentProposal from "./agent-proposal.ts";
-import passkeySignIn from "./passkey-sign-in.ts";
+import disconnectApp from "./disconnect-app.ts";
+import passkeyApproval from "./passkey-approval.ts";
 import type { Scenario } from "./scenario.ts";
 import seededRecord from "./seeded-record.ts";
 
 /** Every scenario by the name `vp run e2e --scenario` and `vp run scenarios:prove` take. Add a new one here. */
 export const SCENARIOS = {
+  "agent-approval": agentApproval,
   "agent-proposal": agentProposal,
-  "passkey-sign-in": passkeySignIn,
+  "disconnect-app": disconnectApp,
+  "passkey-approval": passkeyApproval,
   "seeded-record": seededRecord,
 } satisfies Record<string, Scenario>;

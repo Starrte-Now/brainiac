@@ -5,6 +5,7 @@
 // alone, which works because /mcp is stateless (packages/base/src/mcp.ts `serveTools`); a session-keeping server
 // would need the handshake first.
 import { mcpToken } from "../dev-auth.ts";
+import type { Grants } from "./scenario.ts";
 
 /** One tool call's answer: the tool's JSON value when it succeeded, else its error text. */
 export type ToolAnswer =
@@ -57,12 +58,12 @@ function answerOf(response: unknown): ToolAnswer {
  * The agent of the fixture account tagged `as` on `origin`, signed in with a `/mcp` token minted from the dev
  * sign-in token on its first call, so a scenario that never uses it costs nothing.
  */
-export function scriptedAgent(origin: string, devToken: string, as: string): Agent {
+export function scriptedAgent(origin: string, devToken: string, as: string, grants: Grants = {}): Agent {
   let accessToken: Promise<string> | undefined;
   let id = 0;
   return {
     async call(name, args) {
-      accessToken ??= mcpToken(origin, devToken, as).then((minted) => minted.access_token);
+      accessToken ??= mcpToken(origin, devToken, as, grants).then((minted) => minted.access_token);
       const request = ++id;
       const res = await fetch(`${origin}/mcp`, {
         method: "POST",

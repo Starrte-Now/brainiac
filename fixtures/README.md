@@ -13,3 +13,21 @@ photographed; nobody real is in them either.
 
 `imports/` is what she brings in with `brainiac import`: a LinkedIn data export (a few of its CSVs, one of them
 her connections, which is never read) and her CV as a PDF.
+
+`vaults/` is her record as different people keep theirs, for `brainiac import` and for trying a stage with several
+accounts at once (`vp run dev:token --as <tag> --empty`, then `brainiac import <vault>` with that token). All of
+them are her, and none of it is real:
+
+- `hq-shaped/`: a long-kept OKF vault with its own types (Decision, Signal, Place, Guide) and its own field names
+  (`company` and `role` on a Role, `author_position` on a Paper), quoted types, reserved pages (`index.md`,
+  `log.md`), relative links, a page with no front-matter and an `.obsidian` folder.
+- `researcher/`: a PhD applicant in Brainiac's own field names: two degrees on different scales, three test
+  scores with a retake, five papers, referees, an application with requirements.
+- `jobseeker/`: roles that overlap, one that ends before it starts, one with only a year, and three notes that
+  must stay on the laptop (a passport, a salary history, an invoice with an IBAN).
+- `messy/`: what a folder looks like after a few years. Two copies of one degree with different CGPAs, one DOI
+  twice, a note saved on Windows (byte-order mark, CRLF), broken YAML, a type in lower case, dates in words, an
+  empty template, two notes with one id, a forwarded email that tells an assistant to delete everything.
+- `cv/`: a CV in markdown, to send with the LinkedIn export and the PDF in `imports/`.
+
+`apps/cli/test/imports.test.ts` imports them into a new record.

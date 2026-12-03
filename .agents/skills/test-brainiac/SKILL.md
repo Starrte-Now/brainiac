@@ -28,6 +28,9 @@ Proof is output you saw yourself in this session. Match the proof to the change:
 | A bug a person sees on the site               | A scenario in `scripts/scenarios`, then `vp run scenarios:prove <scenario> --at "<step>" --stage pr-<n>`: fails on `main` at that step, passes on the fix | The prove output                              |
 | Anything a signed-out visitor reaches         | After the preview deploys: `vp run doctor --stage pr-<n>`, then use it, then `vp run logs --stage pr-<n> --since 30m`                                     | Doctor output; no failed requests             |
 
+The browser extension (`apps/extension`): `vp run e2e:extension --stage <stage|standalone>` loads the built
+extension in Chromium and runs a fill end to end. Evidence: its output.
+
 ## Rules
 
 - Use the fixture student's data. Never a real person's.

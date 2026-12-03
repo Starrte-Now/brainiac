@@ -1,6 +1,6 @@
-// Review mode through the real site routes (site.ts) and the real Base DO in workerd, with real WebAuthn
-// assertions from a software passkey. One signature opens a session; each "Correct" is an approval inside it,
-// only for the notes it was opened over, and only with a passkey of the person's own.
+// Review mode through the real site routes (site.ts) and the real Base DO in workerd; harness.ts fakes only the
+// session. One passkey check opens a session; each "Correct" is an approval inside it, only for the notes it was
+// opened over, and only in the record it was started in.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,7 +9,6 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";
@@ -37,41 +36,36 @@ async function record(name: string) {
   return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
 }
 
-/** The person's passkey, and the headers a tab of theirs sends: Neon's copy of the passkey rides in the fake. */
+/** A tab of the person's. `proved`: their session checked a passkey just now (harness.ts, `proof=1`). */
 function person(user: string) {
-  const authenticator = createAuthenticator(SITE);
-  const neon = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0).toISOString(),
-    origin: SITE,
-  };
-  const headers = {
-    cookie: `user=${user}`,
-    origin: SITE,
-    "content-type": "application/json",
-    "x-test-passkey": JSON.stringify(neon),
-  };
-  const post = (path: string, body: unknown) =>
-    mf.dispatchFetch(`${SITE}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
-  /** Starts a session over `noteIds` and signs it, as the review page does. */
-  const open = async (noteIds: readonly string[]) => {
-    const { nonce } = (await (await post("/api/review", { noteIds })).json()) as { nonce: string };
-    const res = await post("/api/review/open", {
-      nonce,
-      response: authenticator.authenticate({ challenge: nonce }),
+  const post = (path: string, body: unknown, proved = false) =>
+    mf.dispatchFetch(`${SITE}${path}`, {
+      method: "POST",
+      headers: {
+        cookie: `user=${user}${proved ? "; proof=1" : ""}`,
+        origin: SITE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
     });
-    expect(await res.json()).toEqual({ review: nonce });
+  /** Starts a session over `noteIds`, as the review page does; the nonce still waits to be opened. */
+  const start = async (noteIds: readonly string[]) => {
+    const { nonce } = (await (await post("/api/review", { noteIds })).json()) as { nonce: string };
     return nonce;
   };
-  return { authenticator, post, open };
+  /** Starts a session and opens it with the person's passkey check. */
+  const open = async (noteIds: readonly string[]) => {
+    const nonce = await start(noteIds);
+    expect(await (await post("/api/review/open", { nonce }, true)).json()).toEqual({ review: nonce });
+    return nonce;
+  };
+  return { post, start, open };
 }
 
 const verified = (raw: string, rev: number) => patch(raw, verifyOps(parseNote(raw).data, null, rev, NOW));
 
 describe("review mode", () => {
-  it("one signature lets Correct verify, and undo, each note it was opened over", async () => {
+  it("one passkey check lets Correct verify, and undo, each note it was opened over", async () => {
     const base = await record("correct");
     const [role = ""] = await base.seed([
       { path: "facts/roles/acme-intern-2025.md", raw: ROLE, class: "normal" },
@@ -86,7 +80,7 @@ describe("review mode", () => {
     const correct = await post(`/api/notes/${role}`, { raw: verified(ROLE, 1), baseRev: 1, review });
     expect(await correct.json()).toEqual({ rev: 2 });
     expect(await base.actorOf(role)).toBe("human");
-    // Undo puts the text back, clearing verification, on the same signature.
+    // Undo puts the text back, clearing verification, in the same session.
     const undo = await post(`/api/notes/${role}`, { raw: ROLE, baseRev: 2, review });
     expect(await undo.json()).toEqual({ rev: 3 });
   });
@@ -115,28 +109,25 @@ describe("review mode", () => {
     expect(await base.rev(role)).toBe(1);
   });
 
-  it("opens only with a signature from one of the person's own passkeys, over that nonce", async () => {
-    await record("signer");
-    const { post } = person("signer");
-    const { nonce } = (await (
-      await post("/api/review", { noteIds: ["01M6AGSCW0VCVQ4638KZVD05RK"] })
-    ).json()) as {
-      nonce: string;
-    };
-    // A passkey Neon doesn't hold for this person.
-    const stranger = createAuthenticator(SITE);
-    const res = await post("/api/review/open", {
-      nonce,
-      response: stranger.authenticate({ challenge: nonce }),
-    });
-    expect(res.status).toBe(403);
-    // Their own passkey, signing something else.
-    const own = person("signer");
-    const wrong = await own.post("/api/review/open", {
-      nonce,
-      response: own.authenticator.authenticate({ challenge: "not-the-nonce" }),
-    });
-    expect(wrong.status).toBe(403);
+  it("opens only with the person's passkey check, for a nonce their own record gave, once", async () => {
+    const base = await record("signer");
+    const [role = ""] = await base.seed([
+      { path: "facts/roles/acme-intern-2025.md", raw: ROLE, class: "normal" },
+    ]);
+    const { post, start } = person("signer");
+    const nonce = await start([role]);
+    // A session that hasn't checked a passkey just now is asked to, and the nonce opens nothing meanwhile.
+    const unproved = await post("/api/review/open", { nonce });
+    expect(unproved.status).toBe(403);
+    expect(await unproved.json()).toMatchObject({ needsPasskey: true });
+    expect(
+      (await post(`/api/notes/${role}`, { raw: verified(ROLE, 1), baseRev: 1, review: nonce })).status,
+    ).toBe(409);
+    // Another person's passkey check opens nothing here: the nonce is this record's.
+    expect((await person("other").post("/api/review/open", { nonce }, true)).status).toBe(403);
+    expect((await post("/api/review/open", { nonce: "not-the-nonce" }, true)).status).toBe(403);
+    expect((await post("/api/review/open", { nonce }, true)).status).toBe(200);
+    expect((await post("/api/review/open", { nonce }, true)).status).toBe(403);
     expect((await post("/api/review", { noteIds: ["not an id"] })).status).toBe(400);
   });
 });

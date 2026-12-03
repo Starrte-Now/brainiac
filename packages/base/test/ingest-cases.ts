@@ -5,6 +5,7 @@ import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 
 import { ulid } from "@brainiac/core";
+import fc from "fast-check";
 
 import {
   classifyFile,
@@ -39,6 +40,7 @@ import {
   type Context,
   type Sql,
 } from "../src/index.ts";
+import { nearestHeld, nearestStreamed } from "../src/search.ts";
 import { AGENT, hitIds, type Case, type Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -101,6 +103,10 @@ const flatePdf = (stream: Uint8Array) =>
     stream,
     Buffer.from("\nendstream\n"),
   ]);
+
+/** Fails unless a write was applied. */
+const applied = (result: { readonly status: string }) =>
+  equal(result.status, "applied", JSON.stringify(result));
 
 export const ingestCases: Record<string, Case> = {
   "a PDF is extracted before its checks run, and only a cleared one's pages are searched": (
@@ -470,4 +476,108 @@ export const ingestCases: Record<string, Case> = {
     same(hitIds(search(sql, PERSON, "built the old way")), []);
     equal(dueJobs(sql, T0).length, 1);
   },
+
+  // Search holds a record's vectors in memory between questions. Whatever happens to the record in between, that
+  // must answer exactly what reading every vector from SQLite for the question answers: the same chunks, in the
+  // same order, with the same marks, for the person, an agent and a connection scoped to one type.
+  "the nearest chunks from memory are the ones read from SQLite, whatever was indexed, hidden, edited or deleted since (property)":
+    (sql) => {
+      migrate(sql);
+      const person = { actor: "human", now: T0 };
+      let made = 0;
+      const live: { id: string; rev: number; sensitive: boolean }[] = [];
+      const component = fc.integer({ min: -4, max: 4 });
+      /** A chunk's vector: usually as wide as the question, sometimes not, sometimes all zeros. */
+      const stored = fc.oneof(
+        fc.array(component, { minLength: 8, maxLength: 8 }),
+        fc.array(component, { minLength: 8, maxLength: 8 }),
+        fc.constant([0, 0, 0, 0, 0, 0, 0, 0]),
+        fc.array(component, { minLength: 4, maxLength: 4 }),
+      );
+      const step = fc.oneof(
+        fc.record({
+          does: fc.constant("add" as const),
+          type: fc.constantFrom("Fact", "Project"),
+          sensitive: fc.boolean(),
+        }),
+        fc.record({
+          does: fc.constant("index" as const),
+          pick: fc.nat(),
+          // Indexed as the note's class says, or (a job that raced a change of class) as the other family.
+          asItsClass: fc.boolean(),
+          vectors: fc.array(stored, { maxLength: 4 }),
+        }),
+        fc.record({
+          does: fc.constantFrom("hide" as const, "edit" as const, "delete" as const),
+          pick: fc.nat(),
+        }),
+        fc.record({
+          does: fc.constant("ask" as const),
+          question: fc.array(fc.double({ min: -1, max: 1, noNaN: true }), { minLength: 8, maxLength: 8 }),
+        }),
+      );
+      fc.assert(
+        fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
+          for (const action of steps) {
+            const note = "pick" in action ? live[action.pick % Math.max(live.length, 1)] : undefined;
+            if (action.does === "add") {
+              const id = ulid(T0 + ++made);
+              const raw = `---\nid: ${id}\ntype: ${action.type}\ntitle: Note ${made}\n---\nBody\n`;
+              const cls = action.sensitive ? "sensitive" : "normal";
+              applied(mutate(sql, { op: "create", path: `notes/n${made}.md`, raw, class: cls }, person));
+              live.push({ id, rev: 1, sensitive: action.sensitive });
+            } else if (action.does === "ask") {
+              for (const principal of [
+                PERSON,
+                { sensitive: false },
+                { sensitive: false, types: ["Fact"] },
+                { sensitive: true, types: ["Project"] },
+              ]) {
+                const families = principal.sensitive
+                  ? (["normal", "sensitive"] as const)
+                  : (["normal"] as const);
+                const types = "types" in principal ? JSON.stringify(principal.types) : null;
+                same(
+                  nearestHeld(sql, principal, families, types, action.question),
+                  nearestStreamed(sql, principal, families, types, action.question),
+                  JSON.stringify([steps, principal]),
+                );
+              }
+            } else if (!note) {
+              continue;
+            } else if (action.does === "index") {
+              const family = note.sensitive === action.asItsClass ? "sensitive" : "normal";
+              putChunks(
+                sql,
+                note.id,
+                note.rev,
+                action.vectors.map((vector, i) => ({
+                  family,
+                  header: "Note",
+                  text: `chunk ${i}`,
+                  vector: quantize(vector),
+                })),
+              );
+            } else if (action.does === "hide" && !note.sensitive) {
+              applied(
+                mutate(
+                  sql,
+                  { op: "classify", noteId: note.id, baseRev: note.rev, class: "sensitive" },
+                  person,
+                ),
+              );
+              Object.assign(note, { rev: note.rev + 1, sensitive: true });
+            } else if (action.does === "edit") {
+              const ops = [{ op: "set" as const, path: ["tags"], value: [`t${++made}`] }];
+              applied(mutate(sql, { op: "patch", noteId: note.id, baseRev: note.rev, ops }, person));
+              note.rev++;
+            } else if (action.does === "delete") {
+              applied(mutate(sql, { op: "delete", noteId: note.id, baseRev: note.rev }, person));
+              live.splice(live.indexOf(note), 1);
+            }
+          }
+        }),
+        { numRuns: 120, includeErrorInReport: true },
+      );
+    },
 };

@@ -21,21 +21,30 @@ alone sends what the last scan read (`apps/cli/src/imports.ts`, mapping in `pack
 note arrives as a proposal for you to accept or reject on the site's Proposals page, even from a
 write-level connection.
 What the record already has (the same type key, like a role's org, title and start, or the same title) is left
-out, so importing twice changes nothing.
+out, so importing twice changes nothing. When the copy left out says something else than the one the record has
+(a CGPA of 3.71 in one file, 3.74 in another), the import names the fields they disagree on: nothing is picked
+for you. Text your Claude already filed from the inbox isn't taken into it again while the record remembers it
+(30 days), and a note with no title, key or path is one item by what it says.
 
 - **LinkedIn export** (the zip or its folder): each position is a Role and each school an Education. A month
   (`Jul 2025`) becomes its first day for a start and its last for an end; a year alone becomes no date. Either way the
   note's text says what LinkedIn wrote (`LinkedIn says Sep 2025 to now.`), and the values stay unverified until you
-  check them. Skills, certifications, projects, publications, honors, languages, courses,
+  check them. A position with no start month can't be a Role, which needs the day it started, so it goes to your
+  inbox with the rest, and your Claude asks you when it began. Skills, certifications, projects, publications, honors, languages, courses,
   volunteering and test scores go to your inbox as text for your Claude to file. Connections, messages and the
   rest are about other people or LinkedIn itself, and are never read.
 - **OKF vault** (a folder): each note with a `type` goes as it is, at its own path and with its own id, except a
   `verified` mark, since only you verify a value in Brainiac. Notes in `facts/tests/`, `history/`, `health/` and
   `people/` arrive sensitive, which takes a connection you granted the sensitive scope; without it they are
   left out with that reason. Notes without a type, files that aren't notes, and anything in `identity/` or
-  `finance/` stay on disk: upload those on the site. The record checks each note against its own types.
+  `finance/` stay on disk: upload those on the site. The record checks each note against its own types, and
+  every record has Education, Role and TestScore from the start: a role that says `company` where a Role says
+  `org`, or has only a year for its start, comes back with that reason and stays on disk. A note of a type the
+  record doesn't have (your vault's own Decision or Signal) is taken as it is while the record has no types of
+  its own; the site shows it has no schema yet, until your Claude gives it one with `organize`.
 - **CV** (`.pdf`, `.txt` or `.md`): its text goes to your inbox, and your Claude files it ("file my inbox", or
   `brainiac filing now`). Brainiac runs no model, so it never guesses roles from prose.
+- A note or a CV longer than 200,000 characters is left out with that reason, and the rest is imported.
 - Text that prints an ID or account number (the upload checks in `packages/core/src/checks.ts`) is never sent:
   upload that file on the site, where it goes into the vault. The folder this laptop syncs is refused, since it is
   the record already.

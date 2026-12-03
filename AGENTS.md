@@ -76,7 +76,7 @@ contributor is working from.
 - **note**: one markdown file with typed front-matter. **type**: its schema (Role, TestScore, ...).
 - **connection**: an agent or CLI's access to a record, with a level (read, propose, write) and scopes.
 - **proposal**: a change waiting for the person; **held** proposals apply on their own after the hold window.
-- **approval**: a passkey signature over the exact change, required for the list in the contract.
+- **approval**: the person's passkey check, recorded against the exact change, required for the list in the contract.
 - **local copy**: a laptop folder kept in sync by the daemon.
 
 ## The ways to hurt yourself

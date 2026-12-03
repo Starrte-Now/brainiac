@@ -1,12 +1,11 @@
-// Form filling through the real Base DO and site routes in workerd, with a real Secrets Store vault key and real
-// WebAuthn assertions from a software passkey: an agent's fill_form answer never holds a secret's value, and the
-// value leaves only to the person's own session, on the saved domain, after their passkey for an `ask` secret.
+// Form filling through the real Base DO and site routes in workerd, with a real Secrets Store vault key; harness.ts
+// fakes only the session. An agent's fill_form answer never holds a secret's value, and the value leaves only to the
+// person's own session, on the saved domain, after their passkey check for that fill when the secret is `ask`.
 import { EXTENSION_ORIGIN } from "@brainiac/core";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";
@@ -38,34 +37,22 @@ async function record(name: string) {
 }
 
 /**
- * The person's passkey and a signed-in tab of theirs (or their browser extension, by `origin`); Neon's copy of the
- * passkey rides in the fake session.
+ * A signed-in tab of the person's (or their browser extension, by `origin`). `proved`: their session checked a
+ * passkey just now (harness.ts, `proof=1`), which the extension's requests carry too, since the cookie is the site's.
  */
-function person(user: string, origin = SITE, authenticator = createAuthenticator(SITE)) {
-  const neon = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0).toISOString(),
-    origin: SITE,
-  };
-  const headers = {
-    cookie: `user=${user}`,
-    origin,
-    "content-type": "application/json",
-    "x-test-passkey": JSON.stringify(neon),
-  };
-  const post = async (path: string, body: unknown) => {
+function person(user: string, origin = SITE) {
+  const headers = { cookie: `user=${user}`, origin, "content-type": "application/json" };
+  const post = async (path: string, body: unknown, proved = false) => {
     const res = await mf.dispatchFetch(`${SITE}${path}`, {
       method: "POST",
-      headers,
+      headers: proved ? { ...headers, cookie: `${headers.cookie}; proof=1` } : headers,
       body: JSON.stringify(body),
     });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   const get = async (path: string) =>
     (await (await mf.dispatchFetch(`${SITE}${path}`, { headers })).json()) as Record<string, unknown>;
-  return { authenticator, post, get };
+  return { post, get };
 }
 
 /** A write connection for the person's own Claude, as if they granted it (grants are tested elsewhere). */
@@ -90,7 +77,7 @@ const FIELDS = [
 ];
 
 describe("form filling", () => {
-  it("an agent asks, and only the person's Fill with their passkey puts the secret in the page", async () => {
+  it("an agent asks, and only the person's Fill with their passkey check puts the secret in the page", async () => {
     const base = await record("fill");
     const you = person("fill");
     expect(
@@ -114,17 +101,14 @@ describe("form filling", () => {
     expect(listed).toMatchObject({ fills: [{ id: fill, fields: FIELDS }] });
     expect(JSON.stringify(listed)).not.toContain(PASSWORD);
 
-    // Pressing Fill on a lookalike gets nothing; on the page, it asks for the passkey over where it goes.
+    // Pressing Fill on a lookalike gets nothing; on the page, it asks for the passkey, naming where it goes.
     const phish = await you.post(`/api/fills/${fill}`, { url: "https://campus.tum.de.login-check.example/" });
     expect(phish.status).toBe(400);
     expect(phish.body["error"]).toMatch(/only imitates campus\.tum\.de/);
     const ask = await you.post(`/api/fills/${fill}`, { url: PAGE });
     expect(ask).toMatchObject({ status: 409, body: { needsApproval: true, host: "campus.tum.de" } });
     const challenge = String(ask.body["challenge"]);
-    const filled = await you.post(`/api/fills/${fill}`, {
-      url: PAGE,
-      response: you.authenticator.authenticate({ challenge }),
-    });
+    const filled = await you.post(`/api/fills/${fill}`, { url: PAGE, challenge }, true);
     expect(filled).toEqual({
       status: 200,
       body: {
@@ -135,28 +119,27 @@ describe("form filling", () => {
       },
     });
     // Once.
-    const again = await you.post(`/api/fills/${fill}`, {
-      url: PAGE,
-      response: you.authenticator.authenticate({ challenge }),
-    });
+    const again = await you.post(`/api/fills/${fill}`, { url: PAGE, challenge }, true);
     expect(again.status).toBe(400);
   });
 
-  it("a signature from someone else's passkey, or a page on another origin, releases nothing", async () => {
+  it("a fill without a passkey check, a check for another fill, or a page on another origin, releases nothing", async () => {
     const base = await record("strangers");
     const you = person("strangers");
     await you.post("/api/secrets", { name: "portal.tum", value: PASSWORD, domain: "campus.tum.de" });
     const fillForm = await agentOf(base);
     const fill = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
+    const other = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
     const { body } = await you.post(`/api/fills/${fill}`, { url: PAGE });
     const challenge = String(body["challenge"]);
 
-    const stranger = createAuthenticator(SITE);
-    const forged = await you.post(`/api/fills/${fill}`, {
-      url: PAGE,
-      response: stranger.authenticate({ challenge }),
-    });
-    expect(forged.status).toBe(403);
+    // Naming the challenge isn't the check: the session has to have made one just now.
+    const unproved = await you.post(`/api/fills/${fill}`, { url: PAGE, challenge });
+    expect(unproved).toMatchObject({ status: 403, body: { needsPasskey: true } });
+    // The check the person made for one fill releases no other.
+    const moved = await you.post(`/api/fills/${other}`, { url: PAGE, challenge }, true);
+    expect(moved.status).toBe(400);
+    expect(JSON.stringify([unproved, moved])).not.toContain(PASSWORD);
 
     // The portal's own page can't ask the site for the values, even with the person's cookie.
     const cross = await mf.dispatchFetch(`${SITE}/api/fills/${fill}`, {
@@ -165,28 +148,29 @@ describe("form filling", () => {
       body: JSON.stringify({ url: PAGE }),
     });
     expect(cross.status).toBe(403);
-    // Still waiting for the person.
+    // Both still wait for the person, listed by id.
     expect(await you.get(`/api/fills?url=${encodeURIComponent(PAGE)}`)).toMatchObject({
-      fills: [{ id: fill }],
+      fills: [fill, other].toSorted().map((id) => ({ id })),
     });
   });
 
   it("the browser extension presses Fill and Dismiss with the person's cookie, and reaches no other route", async () => {
     const base = await record("extension");
     const you = person("extension");
-    const extension = person("extension", EXTENSION_ORIGIN, you.authenticator);
+    const extension = person("extension", EXTENSION_ORIGIN);
     await you.post("/api/secrets", { name: "portal.tum", value: PASSWORD, domain: "campus.tum.de" });
     const fillForm = await agentOf(base);
     const fill = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
     const other = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
 
-    // The ask comes back to the extension; the site's page signs it (extensions can't assert for its rpId).
+    // The ask comes back to the extension; the person checks their passkey on the site, which the session carries.
     const ask = await extension.post(`/api/fills/${fill}`, { url: PAGE });
     expect(ask).toMatchObject({ status: 409, body: { needsApproval: true, host: "campus.tum.de" } });
-    const filled = await extension.post(`/api/fills/${fill}`, {
-      url: PAGE,
-      response: you.authenticator.authenticate({ challenge: String(ask.body["challenge"]) }),
-    });
+    const filled = await extension.post(
+      `/api/fills/${fill}`,
+      { url: PAGE, challenge: String(ask.body["challenge"]) },
+      true,
+    );
     expect(filled.body).toMatchObject({ fields: [{}, { field: "Password", value: PASSWORD }] });
     expect((await extension.post(`/api/fills/${other}/dismiss`, {})).body).toEqual({ dismissed: true });
 
@@ -208,17 +192,17 @@ describe("form filling", () => {
     expect((await stranger.post(`/api/fills/${third}/dismiss`, {})).status).toBe(403);
   });
 
-  it("making a secret fill without asking takes the passkey; then Fill needs none, and dismiss turns one down", async () => {
+  it("making a secret fill without asking takes a passkey check; then Fill needs none, and dismiss turns one down", async () => {
     const base = await record("allow");
     const you = person("allow");
     await you.post("/api/secrets", { name: "portal.tum", value: PASSWORD, domain: "campus.tum.de" });
     const loosen = await you.post("/api/secrets", { name: "portal.tum", policy: "allow" });
     expect(loosen).toMatchObject({ status: 409, body: { needsApproval: true } });
-    const allowed = await you.post("/api/secrets", {
-      name: "portal.tum",
-      policy: "allow",
-      response: you.authenticator.authenticate({ challenge: String(loosen.body["challenge"]) }),
-    });
+    const allowed = await you.post(
+      "/api/secrets",
+      { name: "portal.tum", policy: "allow", challenge: String(loosen.body["challenge"]) },
+      true,
+    );
     expect(allowed.body).toEqual({
       secret: { name: "portal.tum", domain: "campus.tum.de", policy: "allow" },
     });

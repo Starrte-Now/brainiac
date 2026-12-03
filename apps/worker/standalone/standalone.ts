@@ -16,7 +16,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { Miniflare, Response } from "miniflare";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { standalone, TURNSTILE_TEST_SITE_KEY } from "../../../scripts/doctor.ts";
+import { standalone } from "../../../scripts/doctor.ts";
 import { ocrWorker } from "../../../scripts/ocr-worker.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
 import { servePostgres } from "./postgres.ts";
@@ -52,6 +52,9 @@ const folderAssets = <W extends { assets: { directory: string } }>({ assets, ...
 });
 
 const origin = `http://localhost:${port}`;
+const { CLERK_PUBLISHABLE_KEY: key, CLERK_SECRET_KEY: secret } = process.env;
+// Only ever a development instance's: this server is for fixture data.
+const clerk = key?.startsWith("pk_test_") && secret ? { key, secret } : undefined;
 const mf = new Miniflare({
   // Loopback only: the dev sign-in token here is public, so nothing off this machine may reach the server.
   host: "127.0.0.1",
@@ -86,13 +89,13 @@ const mf = new Miniflare({
       },
       bindings: {
         STAGE: "standalone",
-        BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
+        SIGNING_SECRET: randomBytes(32).toString("base64url"),
+        // None by default, so nobody signs in here but by the dev link. With them (`doppler run -- vp run
+        // dev:standalone`) people sign in through Clerk's development instance, to test that side with no cloud stage.
+        ...(clerk && { CLERK_PUBLISHABLE_KEY: clerk.key, CLERK_SECRET_KEY: clerk.secret }),
         DEV_SIGN_IN_TOKEN: standalone.token,
         USERCONTENT_ORIGIN: `http://usercontent.localhost:${port}`,
         EMAIL_FROM: "brainiac@localhost",
-        // Cloudflare's published always-pass test keys, as every non-prod stage without its own (alchemy.run.ts).
-        TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY,
-        TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
       },
     },
     folderAssets(await ocrWorker()),

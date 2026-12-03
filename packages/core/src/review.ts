@@ -110,13 +110,16 @@ const TESTS: Readonly<
       readonly overall: readonly [number, number];
       readonly section: readonly [number, number];
       readonly step: number;
+      /** The essay section, when it is scored on a scale of its own: its bounds and step. */
+      readonly writing?: { readonly bounds: readonly [number, number]; readonly step: number };
     }
   >
 > = {
   "ielts-academic": { overall: [0, 9], section: [0, 9], step: 0.5 },
   "ielts-general": { overall: [0, 9], section: [0, 9], step: 0.5 },
   "toefl-ibt": { overall: [0, 120], section: [0, 30], step: 1 },
-  gre: { overall: [260, 340], section: [130, 170], step: 1 },
+  // Analytical Writing is scored 0 to 6 in half points, unlike Verbal and Quantitative.
+  gre: { overall: [260, 340], section: [130, 170], step: 1, writing: { bounds: [0, 6], step: 0.5 } },
 };
 
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
@@ -421,11 +424,11 @@ function impossible(note: ReviewNote, add: Add) {
   const test = str(data["test"]);
   const range = test !== undefined && Object.hasOwn(TESTS, test) ? TESTS[test] : undefined;
   if (!range || test === undefined) return;
-  const outside = (value: number, [lo, hi]: readonly [number, number]) =>
-    value < lo || value > hi || Math.abs(value / range.step - Math.round(value / range.step)) > 1e-9;
+  const outside = (value: number, [lo, hi]: readonly [number, number], step = range.step) =>
+    value < lo || value > hi || Math.abs(value / step - Math.round(value / step)) > 1e-9;
   const overall = data["overall"];
-  const off = (value: number, bounds: readonly [number, number]) =>
-    `${value} isn't a ${test} score (${bounds[0]} to ${bounds[1]}${range.step < 1 ? ` in steps of ${range.step}` : ""})`;
+  const off = (value: number, bounds: readonly [number, number], step = range.step) =>
+    `${value} isn't a ${test} score (${bounds[0]} to ${bounds[1]}${step < 1 ? ` in steps of ${step}` : ""})`;
   if (typeof overall === "number" && outside(overall, range.overall))
     add({
       noteId: note.id,
@@ -436,13 +439,19 @@ function impossible(note: ReviewNote, add: Add) {
     });
   const sections = data["sections"];
   if (!isRecord(sections)) return;
-  const bad = Object.entries(sections).find(([, v]) => typeof v === "number" && outside(v, range.section));
+  const scaleOf = (section: string) =>
+    range.writing && /writing|^awa$/i.test(section)
+      ? range.writing
+      : { bounds: range.section, step: range.step };
+  const bad = Object.entries(sections).find(
+    ([name, v]) => typeof v === "number" && outside(v, scaleOf(name).bounds, scaleOf(name).step),
+  );
   if (bad)
     add({
       noteId: note.id,
       detector: "impossible",
       field: "sections",
-      evidence: `${bad[0]} ${off(Number(bad[1]), range.section)}`,
+      evidence: `${bad[0]} ${off(Number(bad[1]), scaleOf(bad[0]).bounds, scaleOf(bad[0]).step)}`,
       related: [],
     });
   // IELTS: the overall band is the mean of the four sections, rounded to the nearest half (a quarter rounds up).

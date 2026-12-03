@@ -1,6 +1,7 @@
-// Expiry reminder emails against real Postgres (PGlite) with every migration deploys apply. When a reminder is due
-// and what it may name is proved in packages/base (reminders-cases.ts); this is who gets one, what it says, and the
-// queue consumer handing it over and marking it sent.
+// Expiry reminder emails against real Postgres (PGlite) with every migration deploys apply; the owner's address
+// comes from the identity layer (auth/identity.ts), faked here. When a reminder is due and what it may name is proved
+// in packages/base (reminders-cases.ts); this is who gets one, what it says, and the queue consumer handing it over
+// and marking it sent.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,6 +16,8 @@ import { remind, reminderEmail } from "./reminders.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://brainiac.example";
+/** Who has a verified address, as the identity layer answers. */
+const emailOf = async (userId: string) => (userId === "ada+unverified" ? undefined : `${userId}@example.edu`);
 const REMINDER: Reminder = {
   lines: ["APS certificate expires 2026-12-20, in 30 days"],
   private: 1,
@@ -24,25 +27,20 @@ const REMINDER: Reminder = {
   ],
 };
 
-it("emails a live record's verified owner, and nobody else", async () => {
+it("emails a live record's owner at their verified address, and nobody else", async () => {
   const db = new PGlite();
   for (const file of readdirSync(MIGRATIONS).toSorted())
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   // Fictional people, tagged as `vp run dev:sign-in --as` makes them.
-  for (const [tag, verified, deleted] of [
-    ["ada", true, null],
-    ["ada+unverified", false, null],
-    ["ada+gone", true, "2026-11-01"],
+  for (const [tag, deleted] of [
+    ["ada", null],
+    ["ada+unverified", null],
+    ["ada+gone", "2026-11-01"],
   ] as const) {
-    await db.query(`insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Ada', $2, $3)`, [
-      tag,
-      `${tag}@example.edu`,
-      verified,
-    ]);
     await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $1, $2)`, [tag, deleted]);
   }
   const mail: { to: string }[] = [];
-  const send = remind(db, async (message) => void mail.push(message), ORIGIN);
+  const send = remind(db, emailOf, async (message) => void mail.push(message), ORIGIN);
   for (const base of ["ada", "ada+unverified", "ada+gone", "nobody"]) await send(base, REMINDER);
   // Nothing left to say (renewed or superseded since): no email, not even a lookup.
   await send("ada", { lines: [], private: 0, covered: REMINDER.covered });

@@ -12,7 +12,9 @@ migration is for the record's own tables. Read [record format](../../../docs/int
 ## A type or a field
 
 1. **Pick where it lives.** `BUILT_IN_TYPES` in `packages/core/src/schema.ts` is for types every record has because
-   Brainiac's own code needs them (Draft, Question, Application). `CATALOG` in `packages/core/src/growth.ts` is for
+   Brainiac's own code needs them (Draft, Question, Application), and `STARTER_TYPES` there for the catalog types
+   every record starts with because its own importers write them (Education, Role, TestScore); those stay the
+   person's to change through `organize`. `CATALOG` in `packages/core/src/growth.ts` is for
    vetted types a record takes through `organize`; never edit a shipped entry, add `name@<next>`, because records
    keep the entry they took. A person's own types live in their manifest and change only through `organize`, which
    they sign. Code never writes a person's manifest.

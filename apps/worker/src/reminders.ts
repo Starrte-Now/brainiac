@@ -35,14 +35,13 @@ export type Remind = (baseId: string, reminder: Reminder) => Promise<void>;
  * superseded since), or whose owner has no verified address, sends nothing.
  */
 export const remind =
-  (db: Db, mail: Mailer, origin: string): Remind =>
+  (db: Db, emailOf: (userId: string) => Promise<string | undefined>, mail: Mailer, origin: string): Remind =>
   async (baseId, reminder) => {
     if (reminder.lines.length === 0 && reminder.private === 0) return;
-    const { rows } = await db.query<{ email: string }>(
-      `select "user"."email" from "bases" join "user" on "user"."id" = "bases"."ownerId"
-       where "bases"."id" = $1 and "bases"."deletedAt" is null and "user"."emailVerified"`,
+    const { rows } = await db.query<{ ownerId: string }>(
+      `select "ownerId" from "bases" where "id" = $1 and "deletedAt" is null`,
       [baseId],
     );
-    const [owner] = rows;
-    if (owner) await mail(reminderEmail(owner.email, reminder, origin));
+    const email = rows[0] && (await emailOf(rows[0].ownerId));
+    if (email) await mail(reminderEmail(email, reminder, origin));
   };

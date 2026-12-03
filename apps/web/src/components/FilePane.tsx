@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
+import { passkey } from "../auth.ts";
 import { api, refresh, useRecord, type FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { fileLabel } from "./Files.tsx";
@@ -34,22 +35,9 @@ const KINDS = [
   "bank-statement",
 ];
 
-/**
- * A passkey check, as the account page does it: Better Auth's passkey sign-in, which marks this session as having
- * proved a passkey for the next 10 minutes (apps/worker/src/auth/recovery.ts).
- */
+/** A passkey check, which lets this session open originals for the next 10 minutes (contract §5). */
 async function checkPasskey() {
-  const options = await (await api("/api/auth/passkey/generate-authenticate-options")).json();
-  const credential = await navigator.credentials.get({
-    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
-  });
-  if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey answered.");
-  const res = await api("/api/auth/passkey/verify-authentication", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ response: credential.toJSON() }),
-  });
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? "The passkey check failed.");
+  if (!(await passkey())) throw new Error("No passkey answered.");
 }
 
 type Opened =
@@ -172,7 +160,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
   const [message, setMessage] = useState<string>();
   /** The kind change waiting for the person's passkey, and the challenge the record gave for it. */
   const [asked, setAsked] = useState<{ readonly kind: string; readonly challenge: string }>();
-  const send = async (body: { readonly kind: string; readonly response?: unknown }) => {
+  const send = async (body: { readonly kind: string; readonly challenge?: string }) => {
     const res = await api(`/api/files/${file.sha256}/kind`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -193,7 +181,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
     if (!asked) return undefined;
     const signed = await sign(asked.challenge);
     if ("error" in signed) return signed;
-    const { res, answer } = await send({ kind: asked.kind, response: signed.response });
+    const { res, answer } = await send({ kind: asked.kind, challenge: signed.challenge });
     if (!res?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
     setAsked(undefined);
     setMessage(undefined);
@@ -249,7 +237,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   const what = file.mime === "application/pdf" ? "scan" : "photo";
   const [message, setMessage] = useState<string>();
   const [challenge, setChallenge] = useState<string>();
-  const send = async (body: { readonly on: boolean; readonly response?: unknown }) => {
+  const send = async (body: { readonly on: boolean; readonly challenge?: string }) => {
     const res = await api(`/api/files/${file.sha256}/share`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -269,7 +257,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
     if (!challenge) return undefined;
     const signed = await sign(challenge);
     if ("error" in signed) return signed;
-    const { res, answer } = await send({ on: true, response: signed.response });
+    const { res, answer } = await send({ on: true, challenge: signed.challenge });
     if (!res?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
     setChallenge(undefined);
     setMessage(undefined);

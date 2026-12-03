@@ -6,6 +6,7 @@ import {
   findClash,
   isRelationPath,
   isUlid,
+  NO_MANIFEST,
   NoteParseError,
   normalizePath,
   parseManifest,
@@ -341,13 +342,17 @@ function nextSeq(sql: Sql): number {
 }
 
 /**
- * Front-matter checks every write passes: an unchanged ULID id, and the manifest's types when there is one (the
- * record's latest, or `manifest` when given).
+ * Front-matter checks every write passes: an unchanged ULID id, and the note's type, built in or from the record's
+ * manifest (its latest, or `manifest` when given). `was` is the note before this write, for one that changes a note.
+ *
+ * A type the record doesn't have has no schema to check. That passes while the record has no manifest (a vault
+ * brought in with types of its own), and for a note that had the type already, so those notes stay editable after
+ * the record's first manifest. Once there is a manifest, no write makes another: new types come through organize.
  */
 function check(
   sql: Sql,
   raw: string,
-  id?: string,
+  was?: Pick<NoteRow, "id" | "type">,
   manifest?: string,
 ): Issue[] | Readonly<Record<string, unknown>> {
   let data: Readonly<Record<string, unknown>>;
@@ -357,17 +362,16 @@ function check(
     if (error instanceof NoteParseError) return [{ field: "front-matter", message: error.message }];
     throw error;
   }
-  if (id !== undefined && data["id"] !== id) return [{ field: "id", message: "A note's id never changes." }];
+  if (was !== undefined && data["id"] !== was.id)
+    return [{ field: "id", message: "A note's id never changes." }];
   const [schema] =
     manifest === undefined
       ? sql.all<{ manifest: string }>("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1")
       : [{ manifest }];
   // shortcut: the manifest is parsed per write; cache it in the DO when profiles show it.
-  const issues = schema
-    ? validate(parseManifest(schema.manifest), data)
-    : typeof data["id"] === "string" && isUlid(data["id"])
-      ? []
-      : [{ field: "id", message: "id must be a ULID. Example: id: 01JD7QA1ZK8M3V5X6Y7Z8A9BCD" }];
+  const issues = validate(schema ? parseManifest(schema.manifest) : NO_MANIFEST, data, {
+    undeclared: !schema || (was !== undefined && (was.type ?? undefined) === data["type"]),
+  });
   return issues.length > 0 ? issues : data;
 }
 
@@ -644,7 +648,7 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
   if (raw === note.raw && !deleted) {
     return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
   }
-  const data = check(sql, raw, note.id);
+  const data = check(sql, raw, note);
   if (Array.isArray(data)) return { status: "invalid", issues: data };
   const taken = deleted ? findClash(livePaths(sql), note.path) : undefined;
   if (taken !== undefined) return invalid("path", `${note.path} is taken since this note was deleted.`);
@@ -693,12 +697,12 @@ function move(
     );
   const live = new Set(others.map(pathKey));
   const raw = movedText(note.raw, note.path, path, live);
-  const data = check(sql, raw, note.id);
+  const data = check(sql, raw, note);
   if (Array.isArray(data)) return { status: "invalid", issues: data };
   const referrers = namers(sql, note)
     .map((referrer) => ({ referrer, text: renamedIn(referrer.raw, referrer.path, note.path, path) }))
     // A relation is checked only as text, so a rewrite can't leave its note failing its type; checked anyway.
-    .filter(({ referrer, text }) => text !== referrer.raw && !Array.isArray(check(sql, text, referrer.id)));
+    .filter(({ referrer, text }) => text !== referrer.raw && !Array.isArray(check(sql, text, referrer)));
   // A connection never rewrites a note it can't see: the change, or the approval it needs, would show it. A sync
   // move carries no connection, only what its sender may read.
   const sees = (other: NoteRow) =>
@@ -984,9 +988,13 @@ function undoing(
       const typed = revertTypes(sql, runId, undo, undoRunId);
       if ("issues" in typed) throw new Held({ status: "invalid", issues: typed.issues });
       manifest = typed.item;
-      const fails = (raw: string, id: string) =>
-        Array.isArray(check(sql, raw, id)) &&
-        (!typed.item || !left || Array.isArray(check(sql, raw, id, left.manifest)));
+      const fails = (raw: string, id: string) => {
+        const was = getNote(sql, id);
+        return (
+          Array.isArray(check(sql, raw, was)) &&
+          (!typed.item || !left || Array.isArray(check(sql, raw, was, left.manifest)))
+        );
+      };
       const undone = new Set<string>();
       // Notes the run created or restored: undoing deletes them, so their class stays as it is (a sensitive one
       // stays so, never a normal tombstone made from it).

@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { ulid } from "@brainiac/core";
 
-import { advance, canonical, type Signature } from "./approvals.ts";
+import { advance, type Signature } from "./approvals.ts";
 import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
 import { PERSON, project, type Principal } from "./project.ts";
@@ -122,6 +122,42 @@ export function connect(
   });
 }
 
+/** An MCP client the person disconnected and hasn't let back in. */
+export interface BlockedApp {
+  readonly oauthClientId: string;
+  readonly at: number;
+}
+
+/** The apps the person disconnected, newest first: the way to see them and let one back in. */
+export const blockedApps = (sql: Sql): BlockedApp[] =>
+  sql.all<BlockedApp>("SELECT oauthClientId, at FROM blocked_apps ORDER BY at DESC, oauthClientId");
+
+export const isBlocked = (sql: Sql, oauthClientId: string): boolean =>
+  sql.all("SELECT 1 FROM blocked_apps WHERE oauthClientId = ?", oauthClientId).length > 0;
+
+/**
+ * The person disconnects an MCP client: its connection ends with everything they granted it, and it stays out. The
+ * OAuth server (Clerk) may still hold its sign-in and issue it tokens for up to a day at a time, which the record
+ * can't recall, so the record refuses the app itself until `allowApp`. Returns the connection it ended, if any.
+ */
+export function blockApp(sql: Sql, oauthClientId: string, now: number): Connection | undefined {
+  return sql.transaction(() => {
+    const connection = oauthConnection(sql, oauthClientId);
+    if (connection) disconnect(sql, connection.id);
+    sql.all(
+      "INSERT INTO blocked_apps (oauthClientId, at) VALUES (?, ?) ON CONFLICT (oauthClientId) DO NOTHING",
+      oauthClientId,
+      now,
+    );
+    return connection;
+  });
+}
+
+/** Lets a disconnected app back in: its next call connects it again at the floor. False if it wasn't kept out. */
+export const allowApp = (sql: Sql, oauthClientId: string): boolean =>
+  sql.all("DELETE FROM blocked_apps WHERE oauthClientId = ? RETURNING oauthClientId", oauthClientId).length >
+  0;
+
 /** Ends a connection and every token it has. Its open proposals stay for the person, and no longer apply on their own. */
 export function disconnect(sql: Sql, id: string): void {
   sql.transaction(() => {
@@ -178,15 +214,6 @@ export interface GrantPlan {
   readonly holdDays: number;
 }
 
-/**
- * The WebAuthn challenge for a grant: exactly the plan's fields, whatever else the object carries. Tagged, so it
- * can never equal a note plan's hash.
- */
-export const grantHash = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
-  createHash("sha256")
-    .update(canonical({ grant: { connectionId, rev, level, sensitive, holdDays } }))
-    .digest("base64url");
-
 export type Granted = { readonly connection: Connection } | { readonly error: string };
 
 function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | undefined {
@@ -224,8 +251,8 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
 }
 
 /**
- * Applies grants the person signed (`grantHash(plan)`, checked by the DO). Refused if the connection changed
- * since the plan was made, or if the passkey signature was used before.
+ * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was
+ * made: the plan names the rev it was shown at.
  */
 export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted {
   return sql.transaction((): Granted => {

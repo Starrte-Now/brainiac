@@ -18,7 +18,6 @@ import {
 
 import { ownershipCode, type PlanItem } from "@brainiac/core";
 
-import type { Approver } from "../src/approvals.ts";
 import { Base, type JobMessage } from "../src/base.ts";
 import { cliLogin, cliLogout, openSync, type SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
@@ -114,7 +113,7 @@ export class TestBase extends Base {
 
   /**
    * Back to how the deploy before expiry reminders left a record: no reminders table, no proposals counter,
-   * manifest runs or approvals' askers (which came after), no jobs, no alarm.
+   * manifest runs, approvals' askers or disconnected apps (which came after), no jobs, no alarm.
    */
   async beforeReminders(): Promise<void> {
     this.sql.all("DROP TABLE reminders");
@@ -124,8 +123,9 @@ export class TestBase extends Base {
     for (const column of ["runId", "actor", "at"]) this.sql.all(`ALTER TABLE schema DROP COLUMN ${column}`);
     this.sql.all("DROP INDEX approvals_plan");
     this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
+    this.sql.all("DROP TABLE blocked_apps");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
     await this.ctx.storage.deleteAlarm();
   }
 
@@ -296,7 +296,7 @@ export class TestBase extends Base {
 }
 
 /**
- * Stands in for Better Auth and the registry, and only them: the cookie `user=<name>` is a session for the person
+ * Stands in for the identity layer (auth/identity.ts) and the registry, and only them: the cookie `user=<name>` is a session for the person
  * whose record is the one named `<name>`. The routes themselves are the real ones (devices.ts).
  */
 const fakeSession =
@@ -305,31 +305,33 @@ const fakeSession =
     const user = /(?:^|; )user=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
     // The fixture student (fictional).
     if (user === undefined) return undefined;
-    return { email: "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
+    return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
   };
 
 /**
- * The site routes' session, faked the same way: `user=<name>` names the record, and `passkey=1` says the session
- * proved a passkey lately (Better Auth's part, tested in auth.test.ts). The person's one passkey, as Neon would
- * hold it, comes in `x-test-passkey` (JSON); it is the approver only for a signature by that credential.
+ * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
+ * a passkey in the last 10 minutes, `proof=1` says it checked one just now, which is what an approval needs, and
+ * `waits=<ms>` says a passkey new to the account waits until then, which holds both (index.ts decides all three for
+ * a real session, from auth/identity.ts and auth/passkeys.ts, which have their own tests).
  */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
-  async (opts) => {
+  async () => {
     const cookie = request.headers.get("cookie") ?? "";
     const user = /(?:^|; )user=([\w-]+)/.exec(cookie)?.[1];
     if (user === undefined) return undefined;
-    const proved = /(?:^|; )passkey=1(?:;|$)/.test(cookie);
-    const held = request.headers.get("x-test-passkey");
-    const passkey: (Omit<Approver, "approvesAt"> & { approvesAt: string }) | null = held && JSON.parse(held);
+    const proof = /(?:^|; )proof=1(?:;|$)/.test(cookie);
+    const waits = /(?:^|; )waits=(\d+)/.exec(cookie)?.[1];
     return {
       userId: user,
       baseId: env.BASE.idFromName(user).toString(),
-      passkey: Boolean(opts?.passkey) && proved,
-      ...(passkey &&
-        opts?.approver === passkey.credentialId && {
-          approver: { ...passkey, approvesAt: new Date(passkey.approvesAt) },
-        }),
+      checked: async () =>
+        waits === undefined
+          ? {
+              passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
+              ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
+            }
+          : { passkey: false, waitsUntil: Number(waits) },
     };
   };
 

@@ -8,8 +8,10 @@ import {
   deepEqual,
   mergeType,
   newTypeIssues,
+  NO_MANIFEST,
   parseManifest,
   setType,
+  STARTER_TYPES,
   validate,
   type Issue,
   type PlanItem,
@@ -48,13 +50,16 @@ export function manifestVersion(sql: Sql): number {
 
 const typesOf = (row: SchemaRow | undefined) => (row ? parseManifest(row.manifest).types : {});
 
+/** A starter type as every record has it until its manifest changes it (core `STARTER_TYPES`), at version 1. */
+const starter = (name: string) => (Object.hasOwn(STARTER_TYPES, name) ? STARTER_TYPES[name] : undefined);
+
 /** The type as the record had it at `version`, from the manifest's history. */
 function typeAt(sql: Sql, name: string, version: number): TypeSpec | undefined {
   for (const row of sql.all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC")) {
     const spec = typesOf(row)[name];
     if (spec?.version === version) return spec;
   }
-  return undefined;
+  return version === 1 ? starter(name) : undefined;
 }
 
 /** What a schema step did: the plan item for the manifest (none when nothing changed) and the types it changed. */
@@ -122,7 +127,8 @@ export function changeTypes(
     const { name, base } = change;
     const field = `types.${name}`;
     const fail = (message: string) => issues.push({ field, message });
-    const current = Object.hasOwn(now, name) ? now[name] : undefined;
+    // A starter type is the record's from the start, so a change to it is made from its version 1.
+    const current = Object.hasOwn(now, name) ? now[name] : starter(name);
     let draft: TypeDraft;
     if ("catalog" in change) {
       const entry = CATALOG[change.catalog];
@@ -212,14 +218,27 @@ export function revertTypes(
 }
 
 /**
- * The live notes of `types` (every type, after a record's first manifest) that no longer meet their type, as issues:
- * named when `connection` may see them, counted when it can't, so a change never says what a hidden note holds.
+ * The live notes of `types` (every type, after a record's first manifest) that the change to the types stops
+ * meeting theirs, as issues: named when `connection` may see them, counted when it can't, so a change never says
+ * what a hidden note holds. Only what the change breaks counts. A note whose type the record never declared has no
+ * schema before or after (a vault's own Decision or Signal), and a field that failed already is not this change's
+ * doing; neither may stand in the way of a type that has nothing to do with it.
  */
 export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Issue[] {
   if (typed.types.length === 0) return [];
-  const manifest = parseManifest(latest(sql)?.manifest ?? "");
+  const [now, was] = sql
+    .all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 2")
+    .map((row) => parseManifest(row.manifest));
+  if (!now) return [];
   const notes = typed.first ? listNotes(sql) : typed.types.flatMap((type) => listNotes(sql, { type }));
-  const broken = notes.filter((note) => validate(manifest, JSON.parse(note.fm)).length > 0);
+  const broken = notes.filter((note) => {
+    const data = JSON.parse(note.fm);
+    const before = validate(was ?? NO_MANIFEST, data).map((issue) => issue.field);
+    // A type the record never had is no schema lost. One it had and the change takes away (the undo of the run
+    // that added it) is: the note would be left with nothing to meet.
+    const after = validate(now, data, { undeclared: before.includes("type") }).map((issue) => issue.field);
+    return after.some((field) => !before.includes(field));
+  });
   if (broken.length === 0) return [];
   const reader = principalOf(connection);
   const seen = broken.filter((note) => project(note, reader)).map((note) => note.path);

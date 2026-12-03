@@ -10,6 +10,7 @@ export {
   fromCv,
   fromLinkedIn,
   fromVault,
+  IMPORT_CHARS,
   isLinkedIn,
   linkedInDate,
   type Draft,
@@ -64,6 +65,8 @@ export {
 } from "./profiles.ts";
 export {
   BUILT_IN_TYPES,
+  NO_MANIFEST,
+  STARTER_TYPES,
   FieldSpec,
   ManifestError,
   parseManifest,

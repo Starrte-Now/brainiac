@@ -3,6 +3,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { ulid, type ClientMessage, type ServerMessage } from "@brainiac/core";
+import fc from "fast-check";
 
 import {
   changesSince,
@@ -649,6 +650,65 @@ export const privacyCases: Record<string, Case> = {
     equal(serve(sql, hello("agent", null), other, PERSON).replies[0]?.type, "welcome");
     same(serve(sql, hello("agent", null), ctx, AGENT).replies, [refusal]);
   },
+
+  // #125 as a rule over every order of events, not the one sequence the bug was found with.
+  "whoever uses a client id first owns it, in every order: anyone else gets a reset and changes nothing (property)":
+    (sql, fixtures) => {
+      const { ids } = record(sql, fixtures);
+      const role = ids[ROLE];
+      ok(role);
+      let round = 0;
+      const actors = ["connection:a", "connection:b", "human"] as const;
+      const step = fc.record({
+        actor: fc.constantFrom(...actors),
+        client: fc.constantFrom("x", "y"),
+        // A hello, or a write under a number the id may or may not have reached, acknowledging some or all.
+        write: fc.option(
+          fc.record({ seq: fc.integer({ min: 1, max: 3 }), acked: fc.integer({ min: 0, max: 3 }) }),
+        ),
+      });
+      fc.assert(
+        fc.property(fc.array(step, { maxLength: 10 }), (steps) => {
+          const run = ++round;
+          const owner = new Map<string, string>();
+          for (const { actor, client, write } of steps) {
+            // Each run's ids are its own: the record keeps every id it ever saw.
+            const clientId = `${client}-${run}`;
+            const before: number | undefined = getNote(sql, role)?.rev;
+            const message: ClientMessage =
+              write === null
+                ? hello(clientId, null)
+                : {
+                    type: "mutate",
+                    clientId,
+                    clientSeq: write.seq,
+                    changeId: `c-${run}-${actor}-${write.seq}`,
+                    ackedUpTo: write.acked,
+                    noteId: role,
+                    baseRev: 1,
+                    change: { kind: "put", raw: "---\nid: [NOT-A-NOTE\n---\n", base: "" },
+                  };
+            const { replies } = serve(sql, message, { actor, now: T0 }, actor === "human" ? PERSON : AGENT);
+            if (!owner.has(clientId)) owner.set(clientId, actor);
+            const refusal = {
+              type: "reset",
+              clientId,
+              reason: "This client id belongs to another connection.",
+            };
+            if (owner.get(clientId) === actor)
+              ok(!JSON.stringify(replies).includes(refusal.reason), JSON.stringify(steps));
+            else same(replies, [refusal], JSON.stringify(steps));
+            // The write is never a note: nobody's message, owner's or not, moves the role.
+            equal(getNote(sql, role)?.rev, before);
+            equal(
+              sql.all<{ actor: string }>("SELECT actor FROM clients WHERE clientId = ?", clientId)[0]?.actor,
+              owner.get(clientId),
+            );
+          }
+        }),
+        { numRuns: 80, includeErrorInReport: true },
+      );
+    },
 
   // Nothing changed in the record, so the feed after the cursor is empty: only a snapshot shows the difference.
   "a client whose principal changed since its cursor gets a snapshot": (sql, fixtures) => {

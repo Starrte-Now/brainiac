@@ -13,7 +13,7 @@
   </g>
   <rect x="10" y="118" width="980" height="62" fill="#111" stroke="#ffb000"/>
   <text x="22" y="140" fill="#fff" font-size="13">One Worker  ·  &lt;domain&gt; (site, /mcp)  ·  usercontent.&lt;domain&gt; (sandboxed, no cookies)</text>
-  <text x="22" y="160" fill="#a3a3a3" font-size="11">TanStack Start UI · Better Auth sessions · /v1 API · MCP (OAuth) · WebSocket upgrade · uploads · authorized file reads · queue consumer · Workflows</text>
+  <text x="22" y="160" fill="#a3a3a3" font-size="11">TanStack Start UI · Clerk sessions · /v1 API · MCP (OAuth) · WebSocket upgrade · uploads · authorized file reads · queue consumer · Workflows</text>
   <text x="22" y="174" fill="#a3a3a3" font-size="11">base id always comes from the session or token (tokens carry it), never from the URL</text>
   <g stroke="#a3a3a3" fill="none" marker-end="url(#ar3)">
     <line x1="260" y1="180" x2="260" y2="226"/><line x1="660" y1="180" x2="660" y2="226"/><line x1="880" y1="180" x2="880" y2="226"/>
@@ -38,7 +38,7 @@
   <text x="10" y="450" fill="#8a8a8a" font-size="11">SERVICES</text>
   <g font-size="11" fill="#fff">
     <rect x="10" y="458" width="236" height="52" fill="#111" stroke="#444"/><text x="22" y="478">Workers AI</text><text x="22" y="496" fill="#a3a3a3">toMarkdown · bge-m3 embeddings</text>
-    <rect x="258" y="458" width="236" height="52" fill="#111" stroke="#444"/><text x="270" y="478">Better Auth (in the Worker)</text><text x="270" y="496" fill="#a3a3a3">passkeys · MCP OAuth</text>
+    <rect x="258" y="458" width="236" height="52" fill="#111" stroke="#444"/><text x="270" y="478">Clerk</text><text x="270" y="496" fill="#a3a3a3">sign-in · passkeys · MCP OAuth</text>
     <rect x="506" y="458" width="236" height="52" fill="#111" stroke="#444"/><text x="518" y="478">Browser Rendering · Images</text><text x="518" y="496" fill="#a3a3a3">link snapshots · thumbnails</text>
     <rect x="754" y="458" width="236" height="52" fill="#111" stroke="#444"/><text x="766" y="478">Polar · Resend · treg</text><text x="766" y="496" fill="#a3a3a3">billing · email · paid data</text>
   </g>

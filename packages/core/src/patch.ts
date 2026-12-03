@@ -66,7 +66,8 @@ function applyOp(raw: string, op: PatchOp): string {
         : edit.append(op.path, op.value);
   if (yaml === parts.yaml) return raw;
   const closed = yaml === "" || yaml.endsWith("\n") ? yaml : `${yaml}\n`;
-  if (!parts.hasFrontMatter) return `---\n${closed}---\n${raw}`;
+  // Before the body is only a byte-order mark, if the file has one: it stays the file's first character.
+  if (!parts.hasFrontMatter) return `${raw.slice(0, parts.bodyStart)}---\n${closed}---\n${parts.body}`;
   return raw.slice(0, parts.yamlStart) + closed + raw.slice(parts.yamlStart + parts.yaml.length);
 }
 
@@ -351,8 +352,11 @@ function setSection(body: string, heading: string, content: string, level: numbe
     }
   }
   if (found) return replaceSection(body, found.end, body.length, content, false);
-  const gap = body === "" ? "" : body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
-  return `${body}${gap}${"#".repeat(level)} ${heading.trim()}\n\n${trimLineBreaks(content)}\n`;
+  // A code fence nobody closed runs to the end of the note, so a heading added after it would be code, and never
+  // found again: each later edit of the section would add another. The fence is closed first.
+  const open = fence === undefined ? body : `${body}${body.endsWith("\n") ? "" : "\n"}${fence}\n`;
+  const gap = open === "" ? "" : open.endsWith("\n\n") ? "" : open.endsWith("\n") ? "\n" : "\n\n";
+  return `${open}${gap}${"#".repeat(level)} ${heading.trim()}\n\n${trimLineBreaks(content)}\n`;
 }
 
 /**

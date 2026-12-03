@@ -12,6 +12,7 @@ import {
   parseNote,
   patch,
   PathError,
+  sameValue,
   splitNote,
   ulid,
   type PlanItem,
@@ -20,7 +21,7 @@ import {
 import { principalOf, type Connection } from "./connections.ts";
 import { manifestOf } from "./hold.ts";
 import { mutate, type Context, type MutationResult } from "./mutate.ts";
-import { freeAt, freePath, getNote, listNotes } from "./notes.ts";
+import { freeAt, freePath, getNote, listNotes, type NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
@@ -38,17 +39,31 @@ export interface ImportText {
 }
 
 export type Imported =
-  /** `of`: the path of the note, proposal or inbox item it matches. */
-  | { readonly status: "duplicate"; readonly path?: string; readonly of: string }
+  /**
+   * `of`: the path of the note, proposal or inbox item it matches. `differs`: the fields both set to different
+   * values, so the person hears that two copies disagree (a CGPA of 3.71 here, 3.74 there) rather than one
+   * being kept in silence.
+   */
+  | {
+      readonly status: "duplicate";
+      readonly path?: string;
+      readonly of: string;
+      readonly differs?: readonly string[];
+      readonly message?: string;
+    }
   | { readonly path?: string; readonly result: MutationResult };
 
 const fold = (value: unknown) =>
   typeof value === "string" ? value.normalize("NFKC").toLowerCase().trim() : value;
 
-/** What makes two notes of a type one item: its key's values when it has a key and they are all set, else its title. */
+/**
+ * What makes two notes of a type one item: its key's values when it has a key and they are all set, else its title,
+ * else where it is (a template nobody named yet), so importing it again doesn't propose it again.
+ */
 function identity(
   keys: Readonly<Record<string, readonly string[]>>,
   data: Readonly<Record<string, unknown>>,
+  path: string | undefined,
 ) {
   const type = data["type"];
   if (typeof type !== "string") return undefined;
@@ -56,8 +71,33 @@ function identity(
   const values = key?.map((field) => data[field]);
   if (key && values?.every((value) => value !== undefined && value !== null))
     return JSON.stringify([type, key, values.map(fold)]);
-  return typeof data["title"] === "string" ? JSON.stringify([type, "title", fold(data["title"])]) : undefined;
+  if (typeof data["title"] === "string") return JSON.stringify([type, "title", fold(data["title"])]);
+  return path === undefined ? undefined : JSON.stringify([type, "path", fold(path)]);
 }
+
+/**
+ * A note with neither key, title nor path is one item by everything it says: the same fields and text sent twice
+ * is the same note, or each import of it would propose it again.
+ */
+const sameText = (data: Readonly<Record<string, unknown>>, body: string) => {
+  const { id: _id, verified: _verified, ...says } = data;
+  return JSON.stringify(["text", says, body.trim()]);
+};
+
+/** Fields that say nothing about the item itself: its id here, the label it goes by, and who checked which values. */
+const NOT_ITS_VALUES = new Set(["id", "title", "verified"]);
+
+/** The fields `a` and `b` both set, to different values. */
+const differing = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) =>
+  Object.keys(a).filter(
+    (field) =>
+      !NOT_ITS_VALUES.has(field) &&
+      a[field] !== undefined &&
+      a[field] !== null &&
+      b[field] !== undefined &&
+      b[field] !== null &&
+      !sameValue(fold(a[field]), fold(b[field])),
+  );
 
 const after = (item: PlanItem): Record<string, unknown> =>
   Object.fromEntries(Object.entries(item.patch.fields).map(([field, change]) => [field, change.after]));
@@ -82,12 +122,17 @@ export function importInto(
   const keys = Object.fromEntries(
     Object.entries(types).flatMap(([name, spec]) => (spec.key ? [[name, spec.key]] : [])),
   );
-  // Every item the caller may see, by identity, to the path that has it.
-  const known = new Map<string, string>();
+  // Every item the caller may see, by identity, to the path that has it and what it says.
+  const known = new Map<string, { path: string; data: Readonly<Record<string, unknown>> }>();
+  const learn = (id: string | undefined, path: string, data: Readonly<Record<string, unknown>>) => {
+    if (id !== undefined && !known.has(id)) known.set(id, { path, data });
+  };
   for (const note of listNotes(sql))
     if (project(note, reader)) {
-      const id = identity(keys, JSON.parse(note.fm));
-      if (id !== undefined && !known.has(id)) known.set(id, note.path);
+      const data = JSON.parse(note.fm);
+      learn(identity(keys, data, note.path), note.path, data);
+      if (identity(keys, data, undefined) === undefined)
+        learn(sameText(data, splitNote(note.raw).body), note.path, data);
     }
   const proposedIds = new Set<string>();
   for (const row of sql.all<{ patch: string }>(
@@ -97,13 +142,10 @@ export function importInto(
       if (item.baseRev !== 0 || item.patch.live?.after !== true) continue;
       proposedIds.add(item.noteId);
       const data = after(item);
-      const id = identity(keys, data);
-      if (
-        id !== undefined &&
-        project({ class: item.class, type: String(data["type"]) }, reader) &&
-        !known.has(id)
-      )
-        known.set(id, item.path);
+      if (!project({ class: item.class, type: String(data["type"]) }, reader)) continue;
+      learn(identity(keys, data, item.path), item.path, data);
+      if (identity(keys, data, undefined) === undefined)
+        learn(sameText(data, item.patch.body?.after ?? ""), item.path, data);
     }
 
   const results: Imported[] = [];
@@ -124,13 +166,26 @@ export function importInto(
       results.push(invalid(note.path, "type", "A note needs a type. Example: type: Role"));
       continue;
     }
-    const twin = identity(keys, data);
-    const seen = twin === undefined ? undefined : known.get(twin);
+    const twin = identity(keys, data, note.path) ?? sameText(data, splitNote(note.raw).body);
+    const seen = known.get(twin);
     const given = data["id"];
     const same = typeof given === "string" && isUlid(given) ? getNote(sql, given) : undefined;
-    const of = seen ?? (same && same.deletedAt === null && project(same, reader) ? same.path : undefined);
-    if (of !== undefined) {
-      results.push({ status: "duplicate", ...(note.path !== undefined && { path: note.path }), of });
+    const has =
+      seen ??
+      (same && same.deletedAt === null && project(same, reader)
+        ? { path: same.path, data: JSON.parse(same.fm) as Readonly<Record<string, unknown>> }
+        : undefined);
+    if (has !== undefined) {
+      const differs = differing(data, has.data);
+      results.push({
+        status: "duplicate",
+        ...(note.path !== undefined && { path: note.path }),
+        of: has.path,
+        ...(differs.length > 0 && {
+          differs,
+          message: `It is the same item as ${has.path}, but the two disagree on ${differs.join(", ")}. Nothing changed: ask the person which is right.`,
+        }),
+      });
       continue;
     }
     // A note's own id is kept unless another note (even a deleted or hidden one) or an open proposal has it.
@@ -155,16 +210,21 @@ export function importInto(
       { op: "create", path, raw, class: note.sensitive ? "sensitive" : "normal" },
       { ...ctx, connection },
     );
-    if (result.status === "proposed" && twin !== undefined) known.set(twin, path);
+    if (result.status === "proposed") known.set(twin, { path, data });
     if (result.status === "proposed") proposedIds.add(id);
     results.push({ path, result });
   }
 
-  const texts = new Map(
-    listNotes(sql, { type: "InboxItem" })
-      .filter((item) => project(item, reader))
-      .map((item) => [splitNote(item.raw).body.trim(), item.path]),
-  );
+  // Inbox items the caller may see, by their text. Ones filed or deleted since count while the record still has
+  // them (a tombstone, 30 days): a CV sent again after it was filed must not go through the inbox a second time.
+  const texts = new Map<string, { path: string; gone: boolean }>();
+  for (const item of sql.all<NoteRow>(
+    "SELECT * FROM notes WHERE type = 'InboxItem' ORDER BY deletedAt IS NOT NULL, path",
+  )) {
+    const body = splitNote(item.raw).body.trim();
+    if (project(item, reader) && !texts.has(body))
+      texts.set(body, { path: item.path, gone: (item.deletedAt ?? null) !== null });
+  }
   for (const { text, sensitive } of inbox) {
     if (sensitive && !reader.sensitive) {
       results.push({ result: BLIND });
@@ -172,7 +232,13 @@ export function importInto(
     }
     const twin = texts.get(text.trim());
     if (twin !== undefined) {
-      results.push({ status: "duplicate", of: twin });
+      results.push({
+        status: "duplicate",
+        of: twin.path,
+        ...(twin.gone && {
+          message: "This text was in the inbox before, and has been filed or deleted since.",
+        }),
+      });
       continue;
     }
     const id = ulid(ctx.now);
@@ -189,7 +255,7 @@ export function importInto(
       { op: "create", path, raw, class: sensitive ? "sensitive" : "normal" },
       { actor: ctx.actor, now: ctx.now, reader },
     );
-    if (result.status === "applied") texts.set(text.trim(), path);
+    if (result.status === "applied") texts.set(text.trim(), { path, gone: false });
     results.push({ path, result });
   }
   return results;

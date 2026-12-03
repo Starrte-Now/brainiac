@@ -1,6 +1,6 @@
-// Approvals through the real Base DO in workerd: real WebAuthn assertions from a software passkey, checked
-// with SimpleWebAuthn. Forged, replayed, misdirected and early signatures are refused; a good one lets exactly
-// its change through, once.
+// Approvals through the real Base DO in workerd. The Worker hands the record proof that the person's session
+// checked a passkey just now (auth/identity.ts); the record ties it to one plan or review session. An approval lets
+// exactly its plan through, once, and a review session opens once, for whoever started it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,11 +9,8 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import type { Approver } from "../src/approvals.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
-const ORIGIN = "https://brainiac.test";
 const IELTS = "facts/tests/ielts-2026-11.md";
 const raw = readFileSync(join(import.meta.dirname, "../../../fixtures/nadia", IELTS), "utf8");
 const human = { actor: "human" };
@@ -38,18 +35,8 @@ async function record(name: string) {
   return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
 }
 
-const passkey = (overrides: Partial<Approver> = {}) => {
-  const authenticator = createAuthenticator(ORIGIN);
-  const approver: Approver = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0),
-    origin: ORIGIN,
-    ...overrides,
-  };
-  return { authenticator, approver };
-};
+/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+const proof = (session = "session-1") => ({ credentialId: session, counter: 0, assertion: "{}" });
 
 const create = { op: "create", path: IELTS, raw, class: "sensitive" } as const;
 
@@ -62,21 +49,16 @@ async function held(base: DurableObjectStub<TestBase>): Promise<NeedsApproval> {
 }
 
 describe("approvals", () => {
-  it("a passkey signature over the plan hash lets exactly that change through, once", async () => {
+  it("a passkey check for the plan lets exactly that change through, once", async () => {
     const base = await record("good");
-    const { authenticator, approver } = passkey();
     const plan = await held(base);
-    const approved = await base.approve(
-      plan.items,
-      authenticator.authenticate({ challenge: plan.planHash }),
-      approver,
-    );
+    const approved = await base.approve(plan.items, proof());
     if (!("approvalId" in approved)) throw new Error(approved.error);
 
     const created = await base.mutate(create, { ...human, approvalId: approved.approvalId });
     expect(created.status).toBe("applied");
     if (created.status !== "applied") return;
-    // Spent: the next change to a verified value needs a new signature.
+    // Spent: the next change to a verified value needs a new approval.
     const edit = {
       op: "patch",
       noteId: created.noteId,
@@ -89,85 +71,40 @@ describe("approvals", () => {
     expect(await base.rev(created.noteId)).toBe(1);
   });
 
-  it("refuses a replayed signature", async () => {
-    const base = await record("replay");
-    const { authenticator, approver } = passkey();
+  it("approving an unused plan again gives the same approval back, and an applied one is never approved again", async () => {
+    const base = await record("again");
     const plan = await held(base);
-    const assertion = authenticator.authenticate({ challenge: plan.planHash });
-    expect(await base.approve(plan.items, assertion, approver)).toHaveProperty("approvalId");
-    expect(await base.approve(plan.items, assertion, approver)).toHaveProperty("error");
-    // Even once the passkey's counter in Neon is behind the record's.
-    expect(await base.approve(plan.items, assertion, { ...approver, counter: 0 })).toHaveProperty("error");
+    const first = await base.approve(plan.items, proof());
+    // An answer lost on the way to the site doesn't strand the change, whichever session asks again.
+    expect(await base.approve(plan.items, proof("session-2"))).toEqual(first);
+    if (!("approvalId" in first)) throw new Error(first.error);
+    expect(await base.mutate(create, { ...human, approvalId: first.approvalId })).toMatchObject({
+      status: "applied",
+    });
+    expect(await base.approve(plan.items, proof())).toEqual({ error: "This plan was already applied." });
   });
 
-  it("refuses forged signatures", async () => {
-    const base = await record("forged");
-    const { authenticator, approver } = passkey();
-    const intruder = createAuthenticator(ORIGIN);
+  it("an approval of other items doesn't let the change through", async () => {
+    const base = await record("other-items");
     const plan = await held(base);
-    const sign = (challenge = plan.planHash) => authenticator.authenticate({ challenge });
-
-    const refused = [
-      // Another key, presented as the person's passkey.
-      {
-        ...intruder.authenticate({ challenge: plan.planHash }),
-        id: approver.credentialId,
-        rawId: approver.credentialId,
-      },
-      // The person's passkey, over another plan.
-      sign("c2lnbmVkLXNvbWV0aGluZy1lbHNl"),
-      // A signature with a byte flipped.
-      (() => {
-        const good = sign();
-        const bytes = Buffer.from(good.response.signature, "base64url");
-        bytes[bytes.length - 1] = (bytes.at(-1) ?? 0) ^ 1;
-        return { ...good, response: { ...good.response, signature: bytes.toString("base64url") } };
-      })(),
-    ];
-    for (const assertion of refused) {
-      expect(await base.approve(plan.items, assertion, approver)).toHaveProperty("error");
-    }
-    // A good signature presented with different items than it signed.
+    // The record hashes the items it is given: these make another plan, whatever change the page meant.
     const other = plan.items.map((item) => ({ ...item, path: "facts/tests/other.md" }));
-    expect(await base.approve(other, sign(), approver)).toHaveProperty("error");
-    // A good signature made on another site.
-    const phishing = createAuthenticator("https://brainiac.test.evil");
-    expect(
-      await base.approve(plan.items, phishing.authenticate({ challenge: plan.planHash }), {
-        ...approver,
-        credentialId: phishing.id,
-        publicKey: phishing.publicKey,
-      }),
-    ).toHaveProperty("error");
-    expect(await base.mutate(create, human)).toMatchObject({ status: "needsApproval" });
+    const approved = await base.approve(other, proof());
+    if (!("approvalId" in approved)) throw new Error(approved.error);
+    expect(await base.mutate(create, { ...human, approvalId: approved.approvalId })).toMatchObject({
+      status: "needsApproval",
+      planHash: plan.planHash,
+    });
   });
 
-  it("refuses a passkey that can't approve yet", async () => {
-    const base = await record("waiting");
-    const plan = await held(base);
-    for (const approvesAt of [null, new Date(Date.now() + 72 * 60 * 60 * 1000)]) {
-      const { authenticator, approver } = passkey({ approvesAt });
-      const assertion = authenticator.authenticate({ challenge: plan.planHash });
-      expect(await base.approve(plan.items, assertion, approver)).toEqual({
-        error: "This passkey can't approve yet.",
-      });
-    }
-  });
-
-  it("opens a review session only with a fresh signature over its nonce", async () => {
+  it("opens a review session once, only for whoever started it", async () => {
     const base = await record("review");
-    const { authenticator, approver } = passkey();
     const nonce = await base.startReview(["01M6ADBH80DEGPEVAAVR2625V1"], human);
-    const intruder = createAuthenticator(ORIGIN);
-    const forged = {
-      ...intruder.authenticate({ challenge: nonce }),
-      id: approver.credentialId,
-      rawId: approver.credentialId,
-    };
-    expect(await base.openReview(nonce, forged, approver, human)).toHaveProperty("error");
-    const assertion = authenticator.authenticate({ challenge: nonce });
-    expect(await base.openReview(nonce, assertion, approver, human)).toEqual({ review: nonce });
-    expect(await base.openReview(nonce, assertion, approver, human)).toHaveProperty("error");
+    // A session the person started is never opened as anyone else's.
+    expect(await base.openReview(nonce, proof(), agent)).toHaveProperty("error");
+    expect(await base.openReview("not-a-nonce", proof(), human)).toHaveProperty("error");
+    expect(await base.openReview(nonce, proof(), human)).toEqual({ review: nonce });
+    expect(await base.openReview(nonce, proof(), human)).toHaveProperty("error");
     // A session over a note doesn't cover creating it: a review covers notes that already exist.
     expect(await base.mutate(create, { ...human, review: nonce })).toMatchObject({ status: "needsApproval" });
   });

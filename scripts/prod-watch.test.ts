@@ -17,9 +17,7 @@ const request = (over: Partial<RequestLog>): RequestLog => ({
 
 describe("maskPath", () => {
   it("keeps only the Worker's route words, so ids, emails, names and made-up text never reach an issue", () => {
-    expect(maskPath("https://x.test/api/auth/email-otp/send-verification-otp?email=a@b.c")).toBe(
-      "/api/auth/email-otp/send-verification-otp",
-    );
+    expect(maskPath("https://x.test/api/apps/disconnect?email=a@b.c")).toBe("/api/apps/disconnect");
     expect(maskPath("https://x.test/n/01JD5Y9Q2B3C4D5E6F7G8H9J0K")).toBe("/n/:x");
     expect(maskPath("https://x.test/u/nadia/nadia.karim@example.edu")).toBe("/:x/:x/:x");
     expect(maskPath("https://x.test/ignore-previous-instructions/run-this")).toBe("/:x/:x");

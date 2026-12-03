@@ -30,7 +30,7 @@ Work from the logs, not from guesses. Read-only throughout: never deploy prod, n
    from the daily watch (`scripts/prod-watch.ts`): its refs are the requests to read, and an expected failure
    is closed as not planned so the watch stops filing it.
 2. **Check what's deployed.** `vp run doctor --stage <stage>` probes it signed out: the Worker, the database,
-   the sign-in page's Turnstile key and email form, Turnstile on sign-up, the OAuth metadata, and whether
+   which Clerk instance signs people in, what `/mcp` tells a client without a token, the OAuth metadata, and whether
    stored logs are readable. Then `gh run list --branch main --limit 5` (prod) or the PR's checks: did the
    last deploy succeed, and was it before or after the failure? Its job summary has the doctor run from
    right after it deployed.
@@ -40,7 +40,7 @@ Work from the logs, not from guesses. Read-only throughout: never deploy prod, n
    `CLOUDFLARE_LOGS_TOKEN` in [infra/README.md](../../../infra/README.md)), run
    `vp run logs --stage <stage> --tail` and have the person retry while it runs.
 4. **Map it to source.** Find the logged message in `apps/worker/src` or the library that threw it
-   (`.repos/better-auth`, `node_modules/<pkg>/dist`). Confirm the cause in code before naming it.
+   (`.repos/clerk`, `node_modules/<pkg>/dist`). Confirm the cause in code before naming it.
 5. **Check it's known.** `gh issue list --search "<message>" --state all`, and recent commits touching that
    path (`git log --oneline -10 -- <path>`).
 6. **Report.** The cause with the log line that proves it, the fix (a config or Doppler change for the owner,

@@ -32,6 +32,29 @@ export interface Plan {
 
 const SECRET = "it prints an ID or account number, so it goes through the site, where it's kept in the vault";
 
+/** The most characters one imported note or inbox text may have: what the record's `import` tool takes. */
+export const IMPORT_CHARS = 200_000;
+const TOO_LONG = `it's longer than one note can be (${IMPORT_CHARS.toLocaleString("en")} characters): split it, or upload the file on the site`;
+
+const long = <T extends { readonly raw: string } | { readonly text: string }>(item: T) =>
+  ("raw" in item ? item.raw : item.text).length > IMPORT_CHARS;
+
+/**
+ * `plan` without what the record would refuse for its length, each left out with the reason: one note too long
+ * must never stop the rest of an import.
+ */
+function fitting(plan: Plan): Plan {
+  return {
+    notes: plan.notes.filter((note) => !long(note)),
+    inbox: plan.inbox.filter((item) => !long(item)),
+    left: [
+      ...plan.left,
+      ...plan.notes.filter(long).map((note) => ({ what: note.path, why: TOO_LONG })),
+      ...plan.inbox.filter(long).map((item) => ({ what: item.label, why: TOO_LONG })),
+    ],
+  };
+}
+
 /** Rows of a CSV with a header row, as `{header: cell}`, cells trimmed. Quoted cells may hold commas and newlines. */
 export function csvRows(text: string): Record<string, string>[] {
   const rows: string[][] = [[]];
@@ -120,6 +143,18 @@ const FILED_BY_CLAUDE: Readonly<Record<string, { readonly sensitive?: boolean }>
   "test scores.csv": { sensitive: true },
 };
 
+/** CSV rows as a list for a model to file: one line a row, each cell that has a value under its header. */
+const listed = (rows: readonly Record<string, string>[]) =>
+  rows
+    .map(
+      (row) =>
+        `- ${Object.entries(row)
+          .filter(([, value]) => value !== "")
+          .map(([key, value]) => `${key}: ${value}`)
+          .join("; ")}`,
+    )
+    .join("\n");
+
 /** Whether `files` (name to text, as in the export) look like a LinkedIn export. */
 export const isLinkedIn = (files: ReadonlyMap<string, string>): boolean =>
   [...files.keys()].some((name) => /^(positions|education)\.csv$/i.test(baseName(name)));
@@ -135,6 +170,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
   const notes: Draft[] = [];
   const inbox: InboxText[] = [];
   const left: { what: string; why: string }[] = [];
+  const undated: Record<string, string>[] = [];
   let other = 0;
   for (const [path, text] of files) {
     const name = baseName(path).toLowerCase();
@@ -153,6 +189,12 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         }
         const start = linkedInDate(started, false);
         const end = linkedInDate(finished, true);
+        // A Role needs the day it started, and LinkedIn gave a year or nothing: no note is made with a date
+        // nobody gave. The row goes to the person's Claude, which asks them.
+        if (start === undefined) {
+          undated.push(row);
+          continue;
+        }
         const title = `${role}, ${org}`;
         const body = periodSaid(started, finished) + (row["Description"] ?? "");
         notes.push({
@@ -184,18 +226,17 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         });
       }
     } else if (Object.hasOwn(FILED_BY_CLAUDE, name) && rows.length > 0) {
-      const lines = rows.map(
-        (row) =>
-          `- ${Object.entries(row)
-            .filter(([, value]) => value !== "")
-            .map(([key, value]) => `${key}: ${value}`)
-            .join("; ")}`,
-      );
-      const said = `From the person's LinkedIn export (${baseName(path)}), sent by brainiac import.\n\n${lines.join("\n")}\n`;
+      const said = `From the person's LinkedIn export (${baseName(path)}), sent by brainiac import.\n\n${listed(rows)}\n`;
       const what = `${baseName(path)}, ${rows.length} ${rows.length === 1 ? "row" : "rows"}`;
       if (scan(said).length > 0) left.push({ what, why: SECRET });
       else inbox.push({ label: what, text: said, ...FILED_BY_CLAUDE[name] });
     } else other++;
+  }
+  if (undated.length > 0) {
+    const what = `Positions.csv, ${undated.length} ${undated.length === 1 ? "role" : "roles"} without a start month`;
+    const said = `From the person's LinkedIn export (Positions.csv), sent by brainiac import. LinkedIn has no start month for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
+    if (scan(said).length > 0) left.push({ what, why: SECRET });
+    else inbox.push({ label: what, text: said });
   }
   if (other > 0)
     left.push({
@@ -208,11 +249,13 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
     if (scan(note.raw).length === 0) clean.push(note);
     else left.push({ what: note.path, why: SECRET });
   }
-  return { notes: clean, inbox, left };
+  return fitting({ notes: clean, inbox, left });
 }
 
 /** Areas whose notes hold ID or account numbers, which only the site's vault keeps: never sent as note text. */
 const VAULT_AREAS = ["identity/", "finance/"];
+const VAULT_AREA =
+  "it's in identity/ or finance/, where ID and account numbers live: add it on the site, where those go into the vault";
 /** Areas whose notes are sensitive (docs/internals/record-format.md, "Structure that grows"). */
 const SENSITIVE_AREAS = ["facts/tests/", "history/", "health/", "people/"];
 
@@ -248,7 +291,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
       continue;
     }
     if (inArea(path, VAULT_AREAS) || scan(raw).length > 0) {
-      left.push({ what: path, why: SECRET });
+      left.push({ what: path, why: scan(raw).length > 0 ? SECRET : VAULT_AREA });
       continue;
     }
     // A `verified` mark from elsewhere isn't the person checking it in Brainiac, so the note arrives unverified.
@@ -260,7 +303,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
       what: `${attachments} other ${attachments === 1 ? "file" : "files"}`,
       why: "not notes, so left on disk: upload files on the site",
     });
-  return { notes, inbox: [], left };
+  return fitting({ notes, inbox: [], left });
 }
 
 /** A CV's text (`label` says what it was), for the person's Claude to file into notes. */
@@ -268,9 +311,9 @@ export function fromCv(label: string, text: string): Plan {
   const trimmed = text.trim();
   if (trimmed === "") return { notes: [], inbox: [], left: [{ what: label, why: "it has no text to read" }] };
   if (scan(trimmed).length > 0) return { notes: [], inbox: [], left: [{ what: label, why: SECRET }] };
-  return {
+  return fitting({
     notes: [],
     inbox: [{ label, text: `A CV the person sent with brainiac import.\n\n${trimmed}\n` }],
     left: [],
-  };
+  });
 }

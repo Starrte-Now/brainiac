@@ -59,6 +59,29 @@ describe("Word preview limits", () => {
     expect(await result.part("word/document.xml")).toContain("After the table");
   });
 
+  // The same rule over every ordinary size, not the one document it was found with: a transcript's table, a CV's
+  // paragraphs, or both, up to a few thousand cells and lines.
+  it("keeps every ordinary document whole, whatever mix of table and paragraphs it is", async () => {
+    for (const rows of [0, 100, 800])
+      for (const cells of [1, 8])
+        for (const paragraphs of [0, 1000]) {
+          const table = rows
+            ? `<w:tbl>${Array.from(
+                { length: rows },
+                (_, row) =>
+                  `<w:tr>${Array.from({ length: cells }, (_, cell) => `<w:tc>${paragraph(`r${row}c${cell}`)}</w:tc>`).join("")}</w:tr>`,
+              ).join("")}</w:tbl>`
+            : "";
+          const text = Array.from({ length: paragraphs }, (_, line) => paragraph(`Line ${line}`)).join("");
+          for (const body of [`${table}${text}`, `${text}${table}`]) {
+            const result = await prepared(await wordFile(`${body}${paragraph("The last line")}`));
+            const where = `${rows} rows of ${cells}, ${paragraphs} paragraphs`;
+            expect(result.truncated, where).toBe(false);
+            expect(await result.part("word/document.xml"), where).toContain("The last line");
+          }
+        }
+  });
+
   it("keeps the list and style definitions of a long document", async () => {
     const levels = Array.from(
       { length: 9 },

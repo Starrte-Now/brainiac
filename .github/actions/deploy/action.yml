@@ -62,8 +62,9 @@ runs:
         { echo "### Doctor"; echo '```'; cat doctor.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit $status
     # The scenarios (scripts/scenarios) through the real pages with no person: a fresh dev sign-in account per
-    # scenario, its record seeded with the fixture student's notes, and Chrome's virtual authenticator for its
-    # passkey ceremonies (scripts/e2e.ts).
+    # scenario, its record seeded with the fixture student's notes, and the stage's stand-in for the passkey check
+    # (scripts/e2e.ts). Then the browser extension's fill, with the built extension loaded (scripts/e2e-extension.ts),
+    # which is why this installs the full Chromium and not only its headless shell.
     - if: inputs.e2e == 'true'
       shell: bash
       env:
@@ -71,10 +72,11 @@ runs:
         STAGE: ${{ inputs.stage }}
       run: |
         set -o pipefail
-        node_modules/.bin/playwright install --with-deps --only-shell chromium >/dev/null
+        node_modules/.bin/playwright install --with-deps chromium >/dev/null
         # The dev sign-in link carries the token; mask it in case anything prints the link.
         doppler run -- sh -c 'echo "::add-mask::$DEV_SIGN_IN_TOKEN"'
         status=0
         doppler run -- node scripts/e2e.ts --stage "$STAGE" 2>&1 | tee e2e.log || status=$?
+        doppler run -- node scripts/e2e-extension.ts --stage "$STAGE" 2>&1 | tee -a e2e.log || status=$?
         { echo "### e2e"; echo '```'; cat e2e.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit $status

@@ -9,6 +9,7 @@ import {
   FieldSpec,
   findClash,
   findQuestions,
+  IMPORT_CHARS,
   valueAt,
   normalizePath,
   parseNote,
@@ -854,11 +855,11 @@ const create = tool(
 
 const ImportNote = type({
   "+": "reject",
-  raw: "string <= 200000",
+  raw: `string <= ${IMPORT_CHARS}`,
   "path?": "string | null",
   "sensitive?": "boolean | null",
 });
-const ImportText = type({ "+": "reject", text: "string <= 200000", "sensitive?": "boolean | null" });
+const ImportText = type({ "+": "reject", text: `string <= ${IMPORT_CHARS}`, "sensitive?": "boolean | null" });
 
 const importTool = tool(
   `Bring in what the person already has elsewhere, for them to review: brainiac import sends a LinkedIn export's roles and schools, an OKF vault's notes and a CV's text. notes are whole markdown files with front-matter and a type, each with the path it goes to; every one waits as a proposal for the person, whatever your level, and a sensitive one needs the sensitive scope. inbox takes text to file later, like add. What the record already has (a note or open proposal of that type with the same key fields or title, or an inbox item with the same text) comes back as duplicate, so importing again changes nothing. For one new note, use create.`,

@@ -13,6 +13,8 @@ export const Route = createRootRoute({
       { title: "Brainiac" },
     ],
     links: [{ rel: "stylesheet", href: styles }],
+    // `brainiacAuth` (auth.ts), which the Worker serves: before the app, so its first request has a good session.
+    scripts: [{ src: "/auth.js" }],
   }),
   shellComponent: Shell,
   component: Outlet,

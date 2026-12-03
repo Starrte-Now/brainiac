@@ -52,6 +52,21 @@ const note = (path: string, data: Record<string, unknown>): ReviewNote => {
   const id = ulid();
   return { id, path, data: { id, ...data } };
 };
+/** A GRE score whose essay section says `writing`. */
+const gre = (writing: number) =>
+  note("facts/tests/gre.md", {
+    type: "TestScore",
+    test: "gre",
+    overall: 325,
+    sections: { verbal: 158, quantitative: 167, writing },
+    date: "2025-10-20",
+    sources: [{ resource: "../../documents/ielts-trf-2026.md" }],
+  });
+
+/** What the detectors call impossible in the fixture record with that GRE score added. */
+const impossibleGre = (writing: number) =>
+  detect([...fixture, gre(writing)], manifest, NOW).filter((c) => c.detector === "impossible");
+
 /** A copy of a fixture note with some fields changed (undefined removes one). */
 const edited = (base: ReviewNote, changes: Record<string, unknown>): ReviewNote => ({
   ...base,
@@ -163,6 +178,21 @@ describe("detectors", () => {
       verified: undefined,
     });
     expect(found([...fixture, retake]).filter((c) => /conflict|duplicate/.test(c))).toEqual([]);
+  });
+
+  it("reads a GRE's essay on its own scale: 0 to 6 in half points, not 130 to 170", () => {
+    expect(impossibleGre(4.5)).toEqual([]);
+    expect(impossibleGre(6.5)).toMatchObject([
+      { field: "sections", evidence: expect.stringContaining("0 to 6") },
+    ]);
+    expect(impossibleGre(4.3)).toHaveLength(1);
+    // Every score the essay can have, and every one beside them.
+    for (let tenths = -10; tenths <= 80; tenths++) {
+      const writing = tenths / 10;
+      expect(impossibleGre(writing).length, String(writing)).toBe(
+        writing >= 0 && writing <= 6 && tenths % 5 === 0 ? 0 : 1,
+      );
+    }
   });
 
   it("names spelled two ways, toward the spelling most notes use", () => {

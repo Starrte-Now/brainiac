@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
+import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -254,6 +255,64 @@ describe("pdfHidesText", () => {
   it("stops inflating at a limit, and counts that as hiding text", () => {
     const bomb = deflateSync(Buffer.alloc(17 * 1024 * 1024));
     expect(pdfHidesText(pdf(PAGE, ["<< /Filter /FlateDecode >>", bomb]))).toBe(true);
+  });
+});
+
+// The inline-image patterns once backtracked on long runs (pages.ts `BI`). The rule, over every page content the
+// operators and marks around them can make: the check answers, and it answers the same for the same drawing
+// whatever is written around it.
+describe("pdfHidesText, on every content of the shapes that once made it crawl", () => {
+  const PIECES = [
+    "%",
+    "BI",
+    "ID",
+    "EI",
+    " ",
+    "\n",
+    "\0",
+    "(",
+    ")",
+    "<",
+    ">",
+    "/",
+    "/Subtype",
+    "/Image",
+    "#61",
+    "q",
+    "8",
+    "x",
+  ];
+
+  it("answers after a drawing operator followed by a long run of any one piece", () => {
+    for (const start of ["q BI", "q 8BI", "BT (x) Tj ET", "/Subtype", "q BI /W 1 ID"])
+      for (const piece of PIECES) {
+        const content = `${start}${piece.repeat(Math.ceil(100_000 / piece.length))}`;
+        expect(typeof pdfHidesText(pdf(PAGE, text(content)))).toBe("boolean");
+        expect(typeof pdfHidesText(pdf(PAGE, ["<< /Length 1 >>", Buffer.from(content)]))).toBe("boolean");
+      }
+  });
+
+  it("finds an inline image wherever it sits among text, and none in text alone (property)", () => {
+    const words = fc
+      .array(
+        fc.constantFrom("BT", "/F1 12 Tf", "72 720 Td", "(Semester 1 GPA 3.1) Tj", "ET", "q", "Q", "\n"),
+        {
+          maxLength: 30,
+        },
+      )
+      .map((ops) => ops.join(" "));
+    fc.assert(
+      fc.property(
+        words,
+        words,
+        fc.constantFrom("BI /W 1 /H 1 ID x EI", "BI\n/W 1\nID\nxx\nEI"),
+        (before, after, image) => {
+          expect(pdfHidesText(pdf(PAGE, text(`${before} ${image} ${after}`)))).toBe(true);
+          expect(pdfHidesText(pdf(PAGE, text(`${before} ${after}`)))).toBe(false);
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });
 

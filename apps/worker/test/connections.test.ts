@@ -1,10 +1,9 @@
 // Connections through the real Base DO in workerd: the canary (a new connection sees no sensitive note until
-// the person's passkey grants the scope), grants signed by a software passkey, the hold and who decides.
+// the person's passkey check grants the scope), grants that name the connection's rev, the hold and who decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  grantHash,
   type Answer,
   type Connection,
   type Forbidden,
@@ -12,16 +11,14 @@ import {
   type MutationResult,
   type Results,
 } from "@brainiac/base";
+import fc from "fast-check";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import type { Approver } from "../src/approvals.ts";
 import { accountPage } from "../src/auth/pages.ts";
-import { createAuthenticator } from "../src/auth/test-authenticator.ts";
 import type { TestBase } from "./harness.ts";
 
-const ORIGIN = "https://brainiac.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");
 const IELTS = "facts/tests/ielts-2025-03.md";
@@ -64,23 +61,13 @@ async function created(base: DurableObjectStub<TestBase>, path: string, cls: "no
   return result.noteId;
 }
 
-function passkey() {
-  const authenticator = createAuthenticator(ORIGIN);
-  const approver: Approver = {
-    credentialId: authenticator.id,
-    publicKey: authenticator.publicKey,
-    counter: 0,
-    approvesAt: new Date(0),
-    origin: ORIGIN,
-  };
-  return { authenticator, approver };
-}
+/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
 
-/** The person raises a connection on the site, signing its exact grants with their passkey. */
+/** The person raises a connection on the site, confirming its grants with their passkey. */
 async function raise(base: DurableObjectStub<TestBase>, connection: Connection, change: Partial<GrantPlan>) {
-  const { authenticator, approver } = passkey();
   const plan: GrantPlan = { ...connection, connectionId: connection.id, ...change };
-  const result = await base.grant(plan, authenticator.authenticate({ challenge: grantHash(plan) }), approver);
+  const result = await base.grant(plan, proof);
   if (!("connection" in result)) throw new Error(result.error);
   return result.connection;
 }
@@ -110,18 +97,19 @@ describe("connections", () => {
       issues: [{ field: "noteId", message: `No note with id ${ielts}.` }],
     });
 
-    // A signature over anything but these exact grants is refused, and changes nothing.
-    const { authenticator, approver } = passkey();
+    // Grants shown at another rev than the connection's are refused, and change nothing.
     const plan: GrantPlan = { ...connection, connectionId: connection.id, sensitive: true };
-    const wrong = authenticator.authenticate({ challenge: grantHash({ ...plan, level: "write" }) });
-    expect(await base.grant(plan, wrong, approver)).toHaveProperty("error");
+    const stale = { error: "This connection changed since you signed. Sign again." };
+    expect(await base.grant({ ...plan, rev: plan.rev + 1 }, proof)).toEqual(stale);
     expect(await seen()).toEqual([tum]);
 
-    expect(
-      await base.grant(plan, authenticator.authenticate({ challenge: grantHash(plan) }), approver),
-    ).toHaveProperty("connection.sensitive", true);
+    expect(await base.grant(plan, proof)).toHaveProperty("connection.sensitive", true);
     expect((await seen()).toSorted()).toEqual([ielts, tum].toSorted());
     expect(found(await base.search("held the score back", caller))).toEqual([ielts, tum]);
+    // Granting moved the connection on, so the same plan can't be sent again to undo a later tightening.
+    await base.restrict(connection.id, { sensitive: false });
+    expect(await base.grant(plan, proof)).toEqual(stale);
+    expect(await seen()).toEqual([tum]);
   });
 
   it("search embeds the question in the cloud, answers with the grants left when the model replies, and says when it is keyword-only", async () => {
@@ -176,12 +164,78 @@ describe("connections", () => {
     await base.releaseEmbedding();
     expect(await late).toEqual({ ok: false, error: "This connection was disconnected." });
     expect(await base.connectionFor(app.oauthClientId)).toBeNull();
+    // It stays out: the OAuth server may still honour its token, which here opens nothing and connects nothing.
+    expect(await base.tool(app, "describe", {})).toEqual({
+      ok: false,
+      error: expect.stringContaining("disconnected this app"),
+    });
+    expect(await base.connectionFor(app.oauthClientId)).toBeNull();
+    expect(await base.blockedApps()).toMatchObject([{ oauthClientId: app.oauthClientId }]);
+    // Until the person lets it back in, when it starts again from the floor.
+    expect(await base.allowApp(app.oauthClientId)).toBe(true);
+    expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
+    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({ level: "propose", sensitive: false });
+    expect(await base.blockedApps()).toEqual([]);
+    expect(await base.allowApp(app.oauthClientId)).toBe(false);
 
     // Workers AI fails: keyword-only, and the answer says so.
     await base.failEmbedding();
     const keyword = await base.search("held the score back", human);
     expect(keyword).toMatchObject({ mode: "keyword" });
     expect(found(keyword)).toEqual([ielts]);
+  });
+
+  // The rule behind "a disconnected app stays out", over every order of events: Clerk may go on issuing an app
+  // tokens for a day, so only the record's own memory keeps it out, and letting it back gives it nothing it had.
+  it("keeps a disconnected app out until the person lets it back, and then from the floor (property)", async () => {
+    const base = await record("apps-property");
+    let round = 0;
+    const step = fc.record({
+      app: fc.constantFrom("a", "b"),
+      does: fc.constantFrom("calls", "calls", "is disconnected", "is let back", "is raised"),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { maxLength: 10 }), async (steps) => {
+        const run = ++round;
+        // What the record should hold for each app: kept out or not, and raised above the floor or not.
+        const out = new Set<string>();
+        const raised = new Set<string>();
+        for (const { app, does } of steps) {
+          const id = `https://${app}.example/${run}/metadata.json`;
+          if (does === "calls") {
+            const answer = await base.tool({ oauthClientId: id }, "describe", {});
+            if (out.has(id)) {
+              expect(answer).toEqual({ ok: false, error: expect.stringContaining("disconnected this app") });
+              expect(await base.connectionFor(id)).toBeNull();
+            } else {
+              expect(answer).toHaveProperty("ok", true);
+              expect(await base.connectionFor(id)).toMatchObject(
+                raised.has(id) ? { level: "write", sensitive: true } : { level: "propose", sensitive: false },
+              );
+            }
+          } else if (does === "is disconnected") {
+            await base.disconnectApp(id);
+            out.add(id);
+            // Everything it was granted goes with the connection.
+            raised.delete(id);
+            expect(await base.connectionFor(id)).toBeNull();
+          } else if (does === "is let back") {
+            expect(await base.allowApp(id)).toBe(out.delete(id));
+          } else {
+            const connection = await base.connectionFor(id);
+            if (connection) {
+              await raise(base, connection, { level: "write", sensitive: true });
+              raised.add(id);
+            }
+          }
+          const kept = (await base.blockedApps()).map((blocked) => blocked.oauthClientId);
+          expect(kept.filter((blocked) => blocked.includes(`/${run}/`)).toSorted()).toEqual(
+            [...out].toSorted(),
+          );
+        }
+      }),
+      { numRuns: 30 },
+    );
   });
 
   it("a connection's actor and grants come from the record, and a disconnected one gets nothing", async () => {
@@ -232,7 +286,7 @@ describe("connections", () => {
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
 
-    const html = await accountPage("nadia@example.com", [], 0, [], activity).text();
+    const html = await accountPage("nadia@example.com", 0, activity).text();
     expect(html).toContain("What your connections did");
     expect(html).toContain(`get: ${TUM}</span>`);
     // describe's summary of the person shows the open application, so its row names it too.

@@ -7,15 +7,10 @@
     "test": "vp test run --dir ."
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.22",
-    "@better-auth/mcp": "1.7.22",
-    "@better-auth/oauth-provider": "1.7.22",
-    "@better-auth/passkey": "1.7.22",
     "@brainiac/base": "workspace:*",
     "@brainiac/core": "workspace:*",
-    "@simplewebauthn/server": "13.3.3",
+    "@clerk/backend": "3.34.0",
     "arktype": "2.2.9",
-    "better-auth": "1.7.22",
     "jose": "6.2.17",
     "pg": "8.23.1"
   },
@@ -25,6 +20,7 @@
     "@electric-sql/pglite": "0.5.16",
     "@types/pg": "8.23.1",
     "bun": "1.4.4",
+    "fast-check": "4.10.2",
     "miniflare": "4.20260730.0"
   }
 }

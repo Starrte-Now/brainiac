@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Env } from "./index.ts";
 
@@ -77,16 +78,14 @@ describe("worker", () => {
   });
 
   it("sends plain HTTP to HTTPS before auth runs, keeping the method, path and query", async () => {
-    // Over http, Better Auth's MCP plugin refused the http resource URL and every /api/auth request 500ed.
+    // Passkeys and Secure cookies need HTTPS, so nothing is answered over http.
     const res = await worker.fetch(
-      new Request("http://brainiac.test/api/auth/email-otp/send-verification-otp?x=1", { method: "POST" }),
+      new Request("http://brainiac.test/api/apps/disconnect?x=1", { method: "POST" }),
       {} as Env,
       {} as ExecutionContext,
     );
     expect(res.status).toBe(308);
-    expect(res.headers.get("location")).toBe(
-      "https://brainiac.test/api/auth/email-otp/send-verification-otp?x=1",
-    );
+    expect(res.headers.get("location")).toBe("https://brainiac.test/api/apps/disconnect?x=1");
   });
 
   it("has no dev sign-in on prod, even with a token bound", async () => {
@@ -110,30 +109,172 @@ describe("worker", () => {
     );
     expect(res.status).toBe(200);
   });
+});
 
-  it("keeps the database open until auth's setup is done, even when /mcp answers first", async () => {
-    // Better Auth starts its setup (seeding the /mcp resource) as soon as it is made. A request without a token got
-    // its 401 first, the pool ended, and the seed then failed and logged an error on every such request.
-    const work: Promise<unknown>[] = [];
-    const ctx = { waitUntil: (promise: Promise<unknown>) => void work.push(promise) } as ExecutionContext;
-    const env = {
-      STAGE: "pr-1",
-      HYPERDRIVE: { connectionString: "postgres://test" },
-      BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-to-pass",
-    } as Env;
-    // The failed seed logs through Better Auth's logger; that's expected here.
+// Two fixed bugs as rules over every request, not the one each was found with. Sign-in over plain HTTP answered
+// 500 on every request (#75); and a quick answer once ended the database pool while work that needed it was still
+// to come (#84).
+describe("for any request", () => {
+  const segment = fc.stringMatching(/^[a-zA-Z0-9._~-]{1,12}$/);
+  const path = fc.oneof(
+    fc.constantFrom(
+      "/",
+      "/health",
+      "/health/db",
+      "/dev/sign-in",
+      "/dev/token",
+      "/dev/passkey",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/auth.js",
+      "/api/session",
+      "/api/approve",
+      "/api/apps/disconnect",
+      "/mcp",
+      "/account",
+      "/account/passkeys",
+      "/sign-in",
+      "/sync",
+      "/cli/login",
+      "/billing/checkout",
+      "/connectors/github/callback",
+    ),
+    fc.array(segment, { minLength: 1, maxLength: 4 }).map((parts) => `/${parts.join("/")}`),
+  );
+  const query = fc.oneof(
+    fc.constant(""),
+    fc
+      .array(fc.tuple(segment, segment), { minLength: 1, maxLength: 3 })
+      .map((pairs) => `?${pairs.map(([key, value]) => `${key}=${value}`).join("&")}`),
+  );
+  const method = fc.constantFrom("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD");
+  /** Names that are not this machine, some made to look like it. */
+  const elsewhere = fc.oneof(
+    fc.constantFrom(
+      "brainiac.test",
+      "brainiac-pr-12.example.workers.dev",
+      "usercontent.brainiac.test",
+      "localhost.evil.example",
+      "notlocalhost",
+      "127.0.0.1.evil.example",
+      "10.0.0.7",
+      "[2001:db8::1]",
+    ),
+    fc
+      .tuple(segment, fc.constantFrom("test", "example", "dev"))
+      .map(([name, tld]) => `${name}.${tld}`.toLowerCase()),
+  );
+  const here = fc.constantFrom("localhost", "127.0.0.1", "[::1]", "usercontent.localhost", "a.b.localhost");
+  const port = fc.constantFrom("", ":1337", ":8787");
+  const calls: unknown[][] = [];
+  const env = {
+    STAGE: "pr-1",
+    HYPERDRIVE: { connectionString: "postgres://test" },
+    SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
+    BASE: recorder(calls),
+    BLOBS: recorder(calls),
+    JOBS: recorder(calls),
+  } as Env;
+
+  it("over plain HTTP from anywhere but this machine, answers only a redirect to the same place on HTTPS", async () => {
+    await fc.assert(
+      fc.asyncProperty(elsewhere, port, path, query, method, async (host, at, where, asked, how) => {
+        calls.length = 0;
+        const made = pools.length;
+        const res = await worker.fetch(
+          new Request(`http://${host}${at}${where}${asked}`, { method: how }),
+          env,
+          {} as ExecutionContext,
+        );
+        expect(res.status).toBe(308);
+        expect(res.headers.get("location")).toBe(new URL(`https://${host}${at}${where}${asked}`).toString());
+        // Nothing ran first: no record, file store or queue was reached, and no database pool was made.
+        expect(calls).toEqual([]);
+        expect(pools.length).toBe(made);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("on prod, answers nothing under /dev/ and takes no dev token or dev session, even with the token bound", async () => {
+    const token = "a-dev-sign-in-token-bound-by-mistake";
+    const prod = { ...env, STAGE: "prod", DEV_SIGN_IN_TOKEN: token } as Env;
+    FakePool.openAtOnce = true;
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.oneof(
+            fc.constantFrom("sign-in", "token", "seed", "passkey", "sign-out", ""),
+            segment,
+            fc.array(segment, { minLength: 2, maxLength: 3 }).map((parts) => parts.join("/")),
+          ),
+          query,
+          method,
+          fc.constantFrom(`Bearer ${token}`, "Bearer wrong", undefined),
+          async (under, asked, how, authorization) => {
+            calls.length = 0;
+            const res = await worker.fetch(
+              new Request(`https://brainiac.test/dev/${under}${asked}`, {
+                method: how,
+                headers: { ...(authorization && { authorization }), origin: "https://brainiac.test" },
+              }),
+              prod,
+              {} as ExecutionContext,
+            );
+            expect(res.status).toBe(404);
+            expect(res.headers.get("set-cookie")).toBeNull();
+            // No record was reached for it.
+            expect(calls).toEqual([]);
+          },
+        ),
+        { numRuns: 200 },
+      );
+    } finally {
+      FakePool.openAtOnce = false;
+    }
+  });
+
+  it("never sends this machine's own plain HTTP to HTTPS, and never uses a database pool after ending it", async () => {
+    FakePool.openAtOnce = true;
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      // Setup can't reach the database yet, so this returning at all shows the 401 doesn't wait for it.
-      const res = await worker.fetch(new Request("https://brainiac.test/mcp", { method: "POST" }), env, ctx);
-      expect(res.status).toBe(401);
-      const pool = pools.at(-1);
-      pool?.open();
-      await Promise.all(work);
-      expect(pool?.connects).toBeGreaterThan(0);
-      expect(pool?.connectsAfterEnd).toBe(0);
-      expect(pool?.ended).toBe(true);
+      await fc.assert(
+        fc.asyncProperty(
+          fc.oneof(here, elsewhere),
+          fc.boolean(),
+          port,
+          path,
+          query,
+          method,
+          async (host, secure, at, where, asked, how) => {
+            // Over HTTPS anywhere, or plain HTTP here: the request is served, whatever comes of it.
+            fc.pre(secure || /(^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/.test(host));
+            const made = pools.length;
+            const work: Promise<unknown>[] = [];
+            const ctx = {
+              waitUntil: (promise: Promise<unknown>) => void work.push(promise),
+            } as ExecutionContext;
+            const res = await worker
+              .fetch(
+                new Request(`${secure ? "https" : "http"}://${host}${at}${where}${asked}`, { method: how }),
+                env,
+                ctx,
+              )
+              .catch((error: unknown) => {
+                if (error instanceof Error && error.message === "no database in tests") return undefined;
+                throw error;
+              });
+            if (res && !secure) expect(res.headers.get("location") ?? "").not.toMatch(/^https:/);
+            await Promise.allSettled(work);
+            for (const pool of pools.slice(made)) {
+              expect(pool.connectsAfterEnd).toBe(0);
+              expect(pool.ended).toBe(true);
+            }
+          },
+        ),
+        { numRuns: 300 },
+      );
     } finally {
+      FakePool.openAtOnce = false;
       logged.mockRestore();
     }
   });
@@ -161,12 +302,11 @@ describe("no route takes a base id from the request", () => {
     "/health/db",
     "/dev/sign-in",
     "/dev/token",
-    "/.well-known/oauth-authorization-server",
-    "/.well-known/openid-configuration",
     "/.well-known/oauth-protected-resource/mcp",
-    "/api/auth/get-session",
+    "/auth.js",
+    "/api/session",
+    "/api/apps/disconnect",
     "/mcp",
-    "/consent",
     "/account",
     "/sign-in",
     "/sync",
@@ -180,9 +320,8 @@ describe("no route takes a base id from the request", () => {
     const env = {
       STAGE: "pr-1",
       HYPERDRIVE: { connectionString: "postgres://test" },
-      BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-to-pass",
+      SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
       DEV_SIGN_IN_TOKEN: "not-the-one-sent",
-      TURNSTILE_SITE_KEY: "test",
       BASE: recorder(calls),
       BLOBS: recorder(calls),
       JOBS: recorder(calls),

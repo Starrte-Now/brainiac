@@ -1,5 +1,6 @@
-// The weekly questions email against real Postgres (PGlite) with every migration deploys apply. What a record
-// lets an email say is proved in packages/base (tool-cases.ts); this is who gets one and what it looks like.
+// The weekly questions email against real Postgres (PGlite) with every migration deploys apply; the owners'
+// addresses come from the identity layer (auth/identity.ts), faked here. What a record lets an email say is proved
+// in packages/base (tool-cases.ts); this is who gets one and what it looks like.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,25 +12,23 @@ import { digestEmail, sendDigests } from "./digest.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://brainiac.example";
+/** Who has a verified address, as the identity layer answers: everyone asked about but one. */
+const emailsOf = async (userIds: readonly string[]) =>
+  new Map(userIds.filter((id) => id !== "ada+unverified").map((id) => [id, `${id}@example.edu`]));
 
-it("emails each live record's verified owner who has questions waiting, and nobody else", async () => {
+it("emails each live record's owner who has a verified address and questions waiting, and nobody else", async () => {
   const db = new PGlite();
   for (const file of readdirSync(MIGRATIONS).toSorted())
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   // Fictional people, tagged as `vp run dev:sign-in --as` makes them.
   const people = [
-    ["ada", true, null],
-    ["ada+quiet", true, null],
-    ["ada+unverified", false, null],
-    ["ada+gone", true, "2026-11-01"],
-    ["ada+broken", true, null],
+    ["ada", null],
+    ["ada+quiet", null],
+    ["ada+unverified", null],
+    ["ada+gone", "2026-11-01"],
+    ["ada+broken", null],
   ] as const;
-  for (const [tag, verified, deleted] of people) {
-    await db.query(`insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Ada', $2, $3)`, [
-      tag,
-      `${tag}@example.edu`,
-      verified,
-    ]);
+  for (const [tag, deleted] of people) {
     await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $1, $2)`, [tag, deleted]);
   }
   const waiting: Digest = {
@@ -41,6 +40,7 @@ it("emails each live record's verified owner who has questions waiting, and nobo
   const mail: { to: string; subject: string; text: string }[] = [];
   const result = await sendDigests(
     db,
+    emailsOf,
     (id) => ({
       questionDigest: () => {
         if (id === "ada+broken") throw new Error("the record is down");
