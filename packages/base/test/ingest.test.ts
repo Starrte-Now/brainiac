@@ -495,6 +495,12 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(page, TEXT, headshot))).toBe(false);
     // With no page naming its contents it can't tell pixels from a page, so it reads the picture too, and gives up.
     expect(pdfTextUnseen(pdf(PAGE, TEXT, headshot))).toBe(true);
+    // Nor does an attachment no page draws, however large it inflates (PyMuPDF compresses a writing sample so).
+    const large = [
+      "<< /Type /EmbeddedFile /Filter /FlateDecode >>",
+      deflateSync(Buffer.alloc(17 * 1024 * 1024)),
+    ] as const;
+    expect(pdfTextUnseen(pdf(page, TEXT, image, large))).toBe(false);
   });
 
   it("flags text a reader never paints: the reading scanning software lays under a page's picture", () => {

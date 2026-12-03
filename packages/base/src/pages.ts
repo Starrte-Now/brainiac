@@ -930,20 +930,21 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
           : OPENED.has(value.slice(1)),
       );
     const data = bytes.subarray(start, end);
-    // Pixels are never decoded: a large headshot would spend the whole budget. Everything it can open is, for the
-    // `/Contents` object streams hold, and its own operators; a stream of objects it can't open leaves them unknown.
-    // A predictor (`/DecodeParms`) is a decoding step this doesn't take, so such a stream isn't opened either. A
-    // cross-reference stream a reader can't take for objects (no `/N`, `/First`) holds no dictionaries.
+    // Only a stream of objects is decoded here, for the `/Contents` it holds; every other stream only when it is read
+    // below, so a large attachment or headshot no page draws never spends the budget a page's text needs. A stream of
+    // objects it can't open leaves them unknown. A predictor (`/DecodeParms`) is a decoding step this doesn't take, so
+    // such a stream isn't opened either. A cross-reference stream a reader can't take for objects (no `/N`, `/First`)
+    // holds no dictionaries.
     const predicted = dictionary !== undefined && (dictionary.has("/DecodeParms") || dictionary.has("/DP"));
     const xref =
       dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
     const filters = dictionary === undefined ? [] : filterNames(dictionary);
-    const text = picture || !opened || predicted ? "" : decoded(data, filters);
     // A reader takes objects from a stream only as a stream of objects, which needs `/First` to find them (whatever
     // the stream calls itself): only one is read for the pages' `/Contents` and an indirect `/Subtype`. Any other
     // stream's words (a page printing "/Contents", XMP saying "/Subtype 5 0 R") are only words.
     const members =
       dictionary !== undefined && (dictionary.has("/First") || dictionary.get("/Type")?.join() === "/ObjStm");
+    const text = members && !picture && opened && !predicted ? decoded(data, filters) : "";
     if (text !== undefined && members) {
       const lexed = lex(text, false);
       const keys = unescaped(lexed.syntax);
@@ -963,6 +964,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       objects,
       attachment,
       fileLike,
+      members,
       picture,
       opened: opened && !predicted,
       filters,
@@ -997,10 +999,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     !indirect;
   const pages = sure ? contents : undefined;
   return all.some((stream) => {
-    const { number, picture, opened, drawn, text, data, filters } = stream;
+    const { number, members, opened, drawn, text, data, filters } = stream;
     if (pages && !pages.has(number) && (!drawn || isAttached(stream))) return false;
     if (!opened) return true;
-    const content = picture ? decoded(data, filters) : text;
+    const content = members ? text : decoded(data, filters);
     return content === undefined || unseenIn(content);
   });
 }
