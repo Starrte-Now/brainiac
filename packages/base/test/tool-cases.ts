@@ -1990,20 +1990,23 @@ export const toolCases: Record<string, Case> = {
             }
             const waiting = waitingFromFiler();
             ok(waiting.length <= 3, JSON.stringify(steps));
-            // Marked by who asked, never by what the words claim.
-            for (const q of asked())
-              equal(
-                q.says["from"],
-                String(q.says["title"]).startsWith("FILER") ? "filer" : undefined,
-                JSON.stringify(q),
-              );
             // The email names none of the filer's words (mail apps make links of them) and counts those it may.
             const week = digest(sql, T0);
             ok(!JSON.stringify(week?.lines ?? []).includes("FILER"), JSON.stringify(week));
             ok((week?.filer ?? 0) <= 3, JSON.stringify(week));
           }
+          // Marked by who asked, never by what the words claim. Once a run, not once a step: the record keeps every
+          // run's questions, and who asked a question never changes after it is asked.
+          for (const q of asked())
+            equal(
+              q.says["from"],
+              String(q.says["title"]).startsWith("FILER") ? "filer" : undefined,
+              JSON.stringify(q),
+            );
         }),
-        { numRuns: 40, includeErrorInReport: true },
+        // Every run adds to one record, which each step reads whole, so the cost grows with the square of the runs:
+        // twenty reach the cap many times over and stay well inside a slow runner's time.
+        { numRuns: 20, includeErrorInReport: true },
       );
     },
 
