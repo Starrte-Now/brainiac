@@ -329,8 +329,6 @@ const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 // Each `Tr` and the token before it, whatever it is: `+3` and `3.0` are 3 to a reader, and anything that isn't a
 // number counts as unseen.
 const TR = new RegExp(`(\\S+)[\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`, "g");
-// An image XObject's dictionary: its stream is pixels.
-const IMAGE = new RegExp(`/Subtype[\\x00\\t\\n\\f\\r ]*/Image(?=$|${TOKEN_EDGE})`);
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
@@ -339,14 +337,54 @@ const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})${WS}*(\\[[^\\]]*\\]|\\
 const REF = new RegExp(`(\\d+)${WS}+\\d+${WS}+R`, "g");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const OBJECT = new RegExp(`(\\d+)${WS}+\\d+${WS}+obj(?![^]*${WS}\\d+${WS}+\\d+${WS}+obj)`);
-/** A dictionary's own entries, with every dictionary and array inside it blanked: what its top-level keys say. */
-function topLevel(dictionary: string): string {
-  let inner = dictionary.trim().replace(/^<<|>>$/g, " ");
-  for (let before = ""; before !== inner;) {
-    before = inner;
-    inner = inner.replace(/<<[^<>]*>>|\[[^[\]]*\]/g, " ");
+// A page's dictionary, to count against the `/Contents` found.
+const PAGE_TYPE = new RegExp(`/Type${WS}*/Page(?=$|${TOKEN_EDGE})`, "g");
+// One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
+const TOKEN = new RegExp(`/(?:(?!${TOKEN_EDGE}).)*|(?:(?!${TOKEN_EDGE}).)+`, "y");
+// A stream dictionary longer than this isn't read for whether it is an image: it is checked like content.
+const DICTIONARY_MAX = 64 * 1024;
+
+/**
+ * Whether a stream's dictionary (its strings and comments blanked) makes it a picture a reader only paints as pixels:
+ * read in one pass as top-level key and value pairs, each nested dictionary or array one value, it has exactly one
+ * `/Subtype`, `/Image`, and no `/Type` but `/XObject`. Anything it can't read so, or too long, isn't one.
+ */
+function isPicture(dictionary: string): boolean {
+  const text = dictionary.trim();
+  if (!text.startsWith("<<") || text.length > DICTIONARY_MAX) return false;
+  const tokens: string[] = [];
+  let depth = 0;
+  for (let i = 2; i < text.length && depth >= 0;) {
+    const opening = text.startsWith("<<", i) ? 2 : text[i] === "[" ? 1 : 0;
+    const closing = text.startsWith(">>", i) ? 2 : text[i] === "]" ? 1 : 0;
+    if (opening) {
+      if (depth++ === 0) tokens.push("<<>>");
+      i += opening;
+    } else if (closing) {
+      depth--;
+      i += closing;
+    } else if (/[\s\0]/.test(text[i] ?? "")) {
+      i++;
+    } else {
+      TOKEN.lastIndex = i;
+      const token = TOKEN.exec(text)?.[0] ?? text[i] ?? "";
+      if (depth === 0) tokens.push(token);
+      i += Math.max(token.length, 1);
+    }
   }
-  return inner;
+  const subtypes: string[] = [];
+  for (let k = 0; k < tokens.length;) {
+    const key = tokens[k] ?? "";
+    if (!key.startsWith("/")) return false;
+    // A value is one token, or a reference: two numbers and `R`.
+    const reference =
+      /^\d+$/.test(tokens[k + 1] ?? "") && /^\d+$/.test(tokens[k + 2] ?? "") && tokens[k + 3] === "R";
+    const value = reference ? "" : (tokens[k + 1] ?? "");
+    if (key === "/Subtype") subtypes.push(value);
+    if (key === "/Type" && value !== "/XObject") return false;
+    k += reference ? 4 : 2;
+  }
+  return subtypes.length === 1 && subtypes[0] === "/Image";
 }
 const unseenIn = (content: string) =>
   [...lex(content, false).syntax.matchAll(TR)].some(([, operand = ""]) => !PAINTED.has(Number(operand)));
@@ -372,10 +410,16 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
   let budget = INFLATED_MAX;
   // The streams pages name as their content, from the dictionaries outside streams and inside object streams;
-  // `undefined` once one can't be read as references.
+  // `undefined` once one can't be read as references. And how many pages and `/Contents` were seen, so a page whose
+  // contents went unseen (a dictionary inside a stream taken for pixels) leaves nothing skipped.
   let contents: Set<number> | undefined = new Set<number>();
+  let pagesSeen = 0;
+  let contentsSeen = 0;
   const named = (text: string) => {
-    for (const [, value] of unescaped(text).matchAll(CONTENTS)) {
+    const plain = unescaped(text);
+    pagesSeen += [...plain.matchAll(PAGE_TYPE)].length;
+    for (const [, value] of plain.matchAll(CONTENTS)) {
+      contentsSeen++;
       if (value === undefined) contents = undefined;
       else for (const [, n = ""] of value.matchAll(REF)) contents?.add(Number(n));
     }
@@ -403,14 +447,18 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     const number = OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1];
     return {
       data: bytes.subarray(start, end),
-      image: IMAGE.test(topLevel(dictionary)),
+      image: isPicture(dictionary),
       number: Number(number),
     };
   });
   if (all.some(({ image, data }) => !image && unseen(data, 3))) return true;
-  // Every page's content named, and each a stream here: an image no page names is only pixels.
+  // Every page's content named, and each a stream here: an image no page names is only pixels. Fewer `/Contents`
+  // than pages, or none at all, and nothing is skipped.
   const known = new Set(all.map(({ number }) => number));
-  const pages = contents && [...contents].every((n) => known.has(n)) ? contents : undefined;
+  const pages =
+    contents && contents.size > 0 && contentsSeen >= pagesSeen && [...contents].every((n) => known.has(n))
+      ? contents
+      : undefined;
   return all.some(({ image, number, data }) => image && (!pages || pages.has(number)) && unseen(data, 3));
 }
 

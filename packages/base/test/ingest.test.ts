@@ -284,7 +284,10 @@ describe("pdfTextUnseen", () => {
       "<< /Type /XObject /Subtype /Image /Filter /FlateDecode >>",
       deflateSync(Buffer.alloc(17 * 1024 * 1024)),
     ] as const;
-    expect(pdfTextUnseen(pdf(PAGE, TEXT, headshot))).toBe(false);
+    const page = "<< /Type /Page /Contents 2 0 R /Resources << /XObject << /Im1 3 0 R >> >> >>";
+    expect(pdfTextUnseen(pdf(page, TEXT, headshot))).toBe(false);
+    // With no page naming its contents it can't tell pixels from a page, so it reads the picture too, and gives up.
+    expect(pdfTextUnseen(pdf(PAGE, TEXT, headshot))).toBe(true);
   });
 
   it("flags text a reader never paints: the reading scanning software lays under a page's picture", () => {
@@ -319,6 +322,17 @@ describe("pdfTextUnseen", () => {
         "<< /Filter /FlateDecode >>",
         deflateSync(`BT 3 Tr (x) Tj ET ${"q Q ".repeat(500)}`).subarray(0, 40),
       ]),
+      // Labelled an image only by a value, or twice over, or with another type: not taken for pixels.
+      pdf(
+        "<< /Type /Page /Contents 3 0 R >>",
+        ["<< /Alt /Subtype /Subtype /Form /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        ["<< /Filter /FlateDecode >>", deflateSync("q /Fm1 Do Q")],
+      ),
+      pdf(
+        "<< /Type /Page /Contents 3 0 R >>",
+        ["<< /Subtype /Image /Subtype /Form /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        ["<< /Filter /FlateDecode >>", deflateSync("q /Fm1 Do Q")],
+      ),
       // A page whose content list it can't follow: no image is taken for only pixels.
       pdf("<< /Type /Page /Contents 2 0 R >>", "[3 0 R]", [
         "<< /Subtype /Image /Filter /FlateDecode >>",
