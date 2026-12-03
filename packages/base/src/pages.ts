@@ -702,21 +702,21 @@ function withoutInlineImages(content: string): string | undefined {
 
 /** Where an inline image whose keys are `keys` and whose data starts at `data` ends, past its `EI`. */
 function inlineEnd(content: string, keys: string, data: number): number | undefined {
-  // The first filter is the one its data is written in, read from the keys with strings and comments set aside, so
-  // none can plant a decoy. A filter given twice, or as anything but a name or an array of names, leaves its end
-  // unknown. Keys are walked, not collected: an image can have millions.
+  // The first filter is the one its data is written in, read as a reader reads the keys: pairs of key and value, with
+  // strings and comments set aside, so no string or value can plant a decoy. Keys it can't read as pairs (or too
+  // many), a filter given twice, or one that isn't a name or an array of names leave its end unknown.
   const { syntax, unclosed } = lex(keys, false);
-  if (unclosed) return undefined;
-  const plain = unescaped(syntax);
-  let first: string | undefined;
-  let given = 0;
-  for (const found of plain.matchAll(FILTER_KEY)) {
-    if (++given > 1) return undefined;
-    FILTER_VALUE.lastIndex = found.index + found[0].length;
-    const value = FILTER_VALUE.exec(plain);
-    if (!value) return undefined;
-    first = value[1] ?? value[2];
-  }
+  const dictionary = unclosed ? undefined : entries(`<< ${unescaped(syntax)} >>`);
+  if (dictionary === undefined) return undefined;
+  const given = [...(dictionary.get("/F") ?? []), ...(dictionary.get("/Filter") ?? [])];
+  if (given.length > 1) return undefined;
+  const [value] = given;
+  const first = value?.startsWith("[")
+    ? value.matchAll(NAME).next().value?.[1]
+    : value?.startsWith("/")
+      ? value.slice(1)
+      : undefined;
+  if (value !== undefined && first === undefined) return undefined;
   const [mark, after] =
     first === "A85" || first === "ASCII85Decode"
       ? ["~", ASCII85_END]
@@ -793,9 +793,6 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
 // A file specification's embedded files (no nested dictionary, within a dictionary's length), and each one's reference.
 const EMBEDDED = new RegExp(`/EF${WS}*<<([^<>]{0,1024})>>`, "g");
 const FILE_REF = new RegExp(`/(?:F|UF|DOS|Mac|Unix)${WS}*(\\d+)${WS}+\\d+${WS}*R`, "g");
-// An inline image's filter key, and its value: a name, or an array whose first name is the filter its data is in.
-const FILTER_KEY = new RegExp(`/(?:F|Filter)(?=$|${TOKEN_EDGE})`, "g");
-const FILTER_VALUE = new RegExp(`${WS}*(?:/(${TOKEN_CHAR}+)|\\[${WS}*/(${TOKEN_CHAR}+))`, "y");
 // One pair of a stream of objects' header: a number and its member's offset.
 const MEMBER = new RegExp(`${WS}*\\d+${WS}+(\\d+)`, "y");
 // Whitespace and comments, as qpdf's QDF writes one before `/First`; a reader's parser skips both.
