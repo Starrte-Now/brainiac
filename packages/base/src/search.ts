@@ -311,8 +311,8 @@ const MAX_SLOTS = 16;
 
 /**
  * The most phrases read under a type scope (a glossary term's spellings are one each), the question's first. There
- * each costs a join for every chunk holding it, to count the ones the reader sees, and every such chunk is scored,
- * seen or not: three is what keeps a search of a 20k-chunk record under its 150 ms. A number, not a share of the
+ * each costs a row read for every chunk holding it, to count the ones the reader sees, and the chunks scored are
+ * scored seen or not: three is what keeps a search of a 20k-chunk record under its 150 ms. A number, not a share of the
  * record: how many chunks a reader can't see must never decide which of its words are read.
  */
 const MAX_SCOPED_PHRASES = 3;
@@ -322,9 +322,11 @@ const MAX_SPELLINGS = 4;
 
 /**
  * The most (word, chunk) pairs one question scores. Each costs a row and a `bm25` call, so this is what bounds a
- * long question on a large record: some 40 ms in workerd. The rarest words are scored first, and they say most.
+ * question of common words on a large record: one pass over the quality bar's 20k chunks and a little more, which
+ * is what a search has to spare of its 150 ms on a slow machine. The rarest words are scored first, and they say
+ * most; a word in most chunks says next to nothing, and is the one left out.
  */
-const MAX_HITS = 60_000;
+const MAX_HITS = 24_000;
 
 /**
  * The keyword ranking of the notes and pages holding any of the question's `slots`:
@@ -354,15 +356,26 @@ function keywordRanking(
   const scoped = types !== null;
   /**
    * How many chunks of a family hold a query, or how many it has: of the whole table, which FTS5 counts without
-   * reading a row, or of what the reader `sees`, which takes a join for each row.
+   * reading a row, or of what a type scope `sees`, which takes a row read for each chunk. A file has no type, so a
+   * scope sees none.
    */
   const count = (family: Family, match: string | undefined, sees: boolean) =>
     sql.all<{ n: number }>(
-      `SELECT count(*) AS n FROM ${FTS[family]}${sees ? visible(`${FTS[family]}.rowid`) : " WHERE 1"}${
-        match === undefined ? "" : ` AND ${FTS[family]} MATCH ?`
-      }`,
-      ...(sees ? [family, types, types] : []),
+      !sees
+        ? `SELECT count(*) AS n FROM ${FTS[family]}${match === undefined ? "" : ` WHERE ${FTS[family]} MATCH ?`}`
+        : match === undefined
+          ? `SELECT count(*) AS n FROM notes JOIN chunks ON chunks.noteId = notes.id
+             WHERE chunks.family = ? AND notes.deletedAt IS NULL AND notes.class = ?
+               AND notes.type IN (SELECT value FROM json_each(?))`
+          : // Counted a note at a time: a row to look up for each note, not for each of its chunks.
+            `SELECT coalesce(sum(held.n), 0) AS n
+             FROM (SELECT chunks.noteId AS owner, count(*) AS n
+                   FROM ${FTS[family]} JOIN chunks ON chunks.id = ${FTS[family]}.rowid
+                   WHERE ${FTS[family]} MATCH ? AND chunks.family = ? GROUP BY chunks.noteId) AS held
+             JOIN notes ON notes.id = held.owner AND notes.deletedAt IS NULL
+             WHERE notes.class = ? AND notes.type IN (SELECT value FROM json_each(?))`,
       ...(match === undefined ? [] : [match]),
+      ...(sees ? [family, family, types] : []),
     )[0]?.n ?? 0;
   const tables = families.map((family) => ({ family, size: count(family, undefined, false) }));
   const size = scoped
@@ -408,7 +421,9 @@ function keywordRanking(
     if (slot.seen === 0) continue;
     const costOf = (phrases: typeof slot.phrases) => phrases.reduce((sum, phrase) => sum + phrase.seen, 0);
     const phrases = cost + costOf(slot.phrases) > MAX_HITS ? slot.phrases.slice(0, 1) : slot.phrases;
-    const fits = cost + costOf(phrases) <= MAX_HITS;
+    // The rarest is scored whatever it costs, by one spelling at least: one pass over a table at most, and a word
+    // every chunk holds still finds them.
+    const fits = slots.length === 0 || cost + costOf(phrases) <= MAX_HITS;
     complete &&= fits && phrases === slot.phrases;
     if (!fits) continue;
     slots.push({ ...slot, phrases });
@@ -456,11 +471,27 @@ function keywordRanking(
            SELECT ${FTS[family]}.rowid AS id, terms.slot AS slot, terms.weight AS weight,
              CAST(bm25(${FTS[family]}) * terms.scale * 1e9 AS INTEGER) / 1e9 AS part
            FROM terms JOIN ${FTS[family]} ON ${FTS[family]} MATCH terms.phrase),
-         scored AS (
-           SELECT id, sum(1 << slot) AS slots, sum(weight) AS held, sum(part) AS score FROM ${bySlot} GROUP BY id)
-         SELECT ${CANDIDATE}, scored.slots AS slots, scored.score AS score
-         FROM scored ${visible("scored.id")} GROUP BY chunks.noteId, chunks.page ORDER BY max(${BEST}) DESC`,
+         scored AS (${
+           // One phrase names a chunk once, and grouping them costs a quarter of the statement.
+           terms.length === 1
+             ? "SELECT id, 1 << slot AS slots, weight AS held, part AS score FROM hits"
+             : `SELECT id, sum(1 << slot) AS slots, sum(weight) AS held, sum(part) AS score FROM ${bySlot} GROUP BY id`
+         }),
+         best AS MATERIALIZED (
+           SELECT chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
+             chunks.rev AS rev, scored.slots AS slots, scored.score AS score, max(${BEST}) AS best
+           FROM scored JOIN chunks ON chunks.id = scored.id WHERE chunks.family = ?
+           GROUP BY chunks.noteId, chunks.page)
+         SELECT best.chunkId AS chunkId, best.owner AS owner, best.fileSha AS fileSha, best.page AS page,
+           coalesce(notes.class, files.class) AS class, notes.type AS type,
+           coalesce(best.rev < notes.rev, 0) AS stale, best.slots AS slots, best.score AS score
+         FROM best
+         LEFT JOIN notes ON notes.id = best.owner AND notes.deletedAt IS NULL
+         LEFT JOIN files ON files.sha256 = best.fileSha AND best.owner = 'file:' || best.fileSha
+         WHERE coalesce(notes.class, files.class) = ? AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))
+         ORDER BY best.best DESC`,
         JSON.stringify(terms),
+        family,
         family,
         types,
         types,

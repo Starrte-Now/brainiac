@@ -520,15 +520,15 @@ export const cases: Record<string, Case> = {
       seq: 500,
       class: "normal",
     });
-    // Every spelling of both terms, and "beacon", in each of a long note's nine thousand sections. The first term
-    // costs 36,000 pairs of the 60,000. The second doesn't fit whole, so only the spelling asked is scored, for
-    // 9,000. That leaves room for "beacon", at 9,001.
+    // Every spelling of both terms, and "beacon", in each of a long note's 3,600 sections. The first term costs
+    // 14,400 pairs of the 24,000. The second doesn't fit whole, so only the spelling asked is scored, for 3,600.
+    // That leaves room for "beacon", at 3,601.
     const all = "alfa alfa1 alfa2 alfa3 bravo bravo1 bravo2 bravo3 beacon";
     putChunks(
       sql,
       role.id,
       role.rev,
-      Array.from({ length: 9_000 }, (_, i) => ({
+      Array.from({ length: 3_600 }, (_, i) => ({
         family: "normal" as const,
         header: `[Role › Part ${i}]`,
         text: all,
@@ -538,6 +538,20 @@ export const cases: Record<string, Case> = {
     same(hitIds(search(sql, AGENT, "alfa bravo beacon")), [role.id, tum.id]);
     // A spelling the budget left out is still a word the long note holds: it is said to hold every one.
     same(search(sql, AGENT, "alfa bravo beacon").hits[0]?.matched, "words");
+    // A word in more chunks than the whole budget is still scored when it is the rarest asked.
+    const bsc = byPath(sql, BSC);
+    ok(bsc);
+    putChunks(
+      sql,
+      bsc.id,
+      bsc.rev,
+      Array.from({ length: 24_001 }, () => ({
+        family: "normal" as const,
+        header: "[Education]",
+        text: "zulu",
+      })),
+    );
+    same(hitIds(search(sql, AGENT, "zulu")), [bsc.id]);
   },
 
   "a type scope's ranking can't be moved by a word in a note of another type": (sql, fixtures) => {
