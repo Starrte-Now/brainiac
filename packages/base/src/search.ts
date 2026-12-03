@@ -5,6 +5,7 @@ import { relationResolver } from "./approvals.ts";
 import { getNote, listNotes, type NoteRow } from "./notes.ts";
 import { project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
+import { stem } from "./stem.ts";
 
 /** Chunks never mix privacy classes: each family has its own FTS table. */
 export type Family = "normal" | "sensitive";
@@ -88,10 +89,12 @@ export type Hit = Found & {
   /** Where it matched, cut from the current text: a chunk from an older revision only nominates its note. */
   readonly snippet: string;
   /**
-   * Which rankings found it: its `words` (keyword), its `meaning` (vector) or `both`. A hit found by meaning alone
-   * holds none of the question's words, so an answer must not read it as a match.
+   * What it holds of the question: every word (`words`), only `some` of them, or none, so only its `meaning` is
+   * near; `both` is every word and the meaning. It is what the note holds, whichever ranking found it: `some` says
+   * nothing of the meaning, and a hit found by meaning alone holds none of the question's words, so an answer must
+   * not read it as a match.
    */
-  readonly matched: "words" | "meaning" | "both";
+  readonly matched: "words" | "some" | "meaning" | "both";
 };
 
 /** A note one hop from a hit: a relation on the hit names it (`out`), or a relation on it names the hit (`in`). */
@@ -112,11 +115,6 @@ export interface Query {
   readonly vector?: readonly number[];
   /** At most this many hits (20 by default, never more than 100), and as many neighbors. */
   readonly limit?: number;
-  /**
-   * Match chunks holding any of the words, best BM25 first, instead of all of them: for a question in the person's
-   * own words (`ask`), where "what was my writing score" shares only some words with the note that answers it.
-   */
-  readonly anyWord?: boolean;
   /** The time `meets` edges are judged at, since a check can depend on the day; without it they're left out. */
   readonly now?: number;
 }
@@ -157,8 +155,8 @@ const CANDIDATE = `chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha 
 
 /**
  * Search over the families `principal` may see, best first: notes and the pages of cleared files, by keyword
- * (FTS5, every word must match, FTS5 syntax in the text is just text) and, given the question's vector, by exact
- * cosine over every stored int8 vector, merged by reciprocal rank fusion; then one hop of graph neighbors. The
+ * (`keywordRanking`: the ones holding every word, then the ones holding some) and, given the question's vector, by
+ * exact cosine over every stored int8 vector, merged by reciprocal rank fusion; then one hop of graph neighbors. The
  * DO and a laptop's local copy run it alike; a local copy has no vectors and no way to embed offline, so there it
  * is keyword-only and `mode` says so.
  */
@@ -166,76 +164,43 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const { vector } = query;
   // A whole number from 0 to POOL, whatever a caller passes.
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 0, 0), POOL);
-  const words = fold(text).split(/\s+/).filter(Boolean);
-  // Each slot is a word of the question, or a glossary phrase in it with everything it also means: any one matches.
-  // A word of punctuation alone is no phrase, as FTS5 ignores it; an explicit AND would match nothing with it.
-  const slots = rewrite(words, glossary(sql, principal)).filter((slot) =>
-    slot.some((w) => tokens(w).length > 0),
-  );
+  const slots = slotsOf(sql, principal, text);
   if (slots.length === 0) return { mode: "keyword", hits: [], neighbors: [] };
-  const match = slots
-    .map((slot) => (slot.length === 1 ? quote(slot[0] ?? "") : `(${slot.map(quote).join(" OR ")})`))
-    .join(query.anyWord ? " OR " : " AND ");
   const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
-  // BM25 from two tables isn't one scale, so each family is its own ranking, of notes and pages: a note's best
-  // chunk stands for it (SQLite takes the other columns from the row `min` picks). An older revision's words are no
-  // match unless the current text holds them too; such rows are dropped before the fusion, the order and the
-  // limit. One query, read until a full pool of the rest: a row per matched note or page. Equal scores rank by note
-  // and page, not by when a chunk was written, so a laptop's copy, indexed in its own order, ranks as the record.
-  const rankings = families.map((family) => {
-    const kept: Candidate[] = [];
-    const rows = sql.all<Candidate>(
-      // Materialized, so SQLite doesn't fold `bm25` into the aggregate, where FTS5 can't run it.
-      `WITH matches AS MATERIALIZED (
-         SELECT ${CANDIDATE}, bm25(${FTS[family]}) AS bm25 FROM ${FTS[family]}
-         ${visible(`${FTS[family]}.rowid`)} AND ${FTS[family]} MATCH ?)
-       SELECT chunkId, owner, fileSha, page, class, type, stale FROM matches
-       GROUP BY owner, page ORDER BY min(bm25), owner, page`,
-      family,
-      types,
-      types,
-      match,
-    );
-    for (const row of rows) {
-      if (kept.length === POOL) break;
-      if (project(row, principal) && (!row.stale || holdsNow(sql, row.owner, slots, query.anyWord ?? false)))
-        kept.push(row);
-    }
-    return kept;
-  });
-  const keyword = rankings.length;
+  const keyword = keywordRanking(sql, principal, families, types, slots);
   const nearest = vector ? nearestChunks(sql, principal, families, types, vector) : [];
-  if (nearest.length > 0) rankings.push(nearest);
 
-  const fused = new Map<
-    string,
-    { candidate: Candidate; score: number; best: number; by: Set<Hit["matched"]> }
-  >();
-  rankings.forEach((ranking, i) => {
-    const ranked = new Set<string>();
-    for (const candidate of ranking) {
-      const key = keyOf(candidate);
-      // A note's best chunk in a ranking stands for it there.
-      if (ranked.has(key)) continue;
-      ranked.add(key);
-      if (ranked.size > POOL) break;
-      const rank = ranked.size;
-      const seen = fused.get(key);
-      fused.set(key, {
-        candidate: seen && seen.best <= rank ? seen.candidate : candidate,
-        score: (seen?.score ?? 0) + 1 / (RRF_K + rank),
-        best: Math.min(seen?.best ?? rank, rank),
-        by: (seen?.by ?? new Set()).add(i < keyword ? "words" : "meaning"),
-      });
-    }
-  });
+  const fused = new Map<string, Fused>();
+  const vote = (candidate: Candidate, rank: number, weight: number) => {
+    const key = keyOf(candidate);
+    const seen = fused.get(key);
+    fused.set(key, {
+      // The chunk from the ranking that put the note higher stands for it.
+      candidate: seen && seen.best <= rank ? seen.candidate : candidate,
+      score: (seen?.score ?? 0) + weight / (RRF_K + rank),
+      best: Math.min(seen?.best ?? rank, rank),
+    });
+  };
+  // A note holding part of the question votes with the square of its share: every word is as strong as the
+  // meaning's ranking, one common word too weak to lift a note over the notes nearest in meaning.
+  keyword.pool.forEach(({ candidate, share }, i) => vote(candidate, i + 1, share * share));
+  const near = new Set<string>();
+  for (const candidate of nearest) {
+    // A note's nearest chunk stands for it.
+    if (near.has(keyOf(candidate))) continue;
+    if (near.size === POOL) break;
+    near.add(keyOf(candidate));
+    vote(candidate, near.size, 1);
+  }
   const hits = [...fused.entries()]
     .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
     .slice(0, limit)
-    .flatMap(([, { candidate, score, by }]): Hit[] => {
-      const snippet = snippetOf(sql, principal, candidate, by.has("words") ? slots.flat() : []);
-      const matched = by.size === 2 ? "both" : by.has("words") ? "words" : "meaning";
+    .flatMap(([key, { candidate, score }]): Hit[] => {
+      // What it holds, even when only the meaning's ranking had room for it.
+      const holds = keyword.held(candidate);
+      const snippet = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
+      const matched = holds === "every" ? (near.has(key) ? "both" : "words") : (holds ?? "meaning");
       return snippet === undefined ? [] : [{ ...found(candidate), score, snippet, matched }];
     });
   const noteHits = hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
@@ -244,6 +209,376 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     hits,
     neighbors: neighbors(sql, principal, noteHits, limit, query.now),
   };
+}
+
+/** A note or page in the fusion: its score so far and its best rank in a ranking. */
+interface Fused {
+  readonly candidate: Candidate;
+  readonly score: number;
+  readonly best: number;
+}
+
+/**
+ * English words a question is built from ("what did I ... in"), which say nothing about which note answers it. They
+ * are left out of the words a note must hold, so a note's own prose ("What I did") doesn't rank it for every question.
+ * shortcut: English only, so a question in another language keeps its filler words, as BM25 alone weighs them;
+ * add a language's list when its questions rank badly offline.
+ */
+const FILLER = new Set(
+  `a about all also am an and any are as at be been being but by can could d did do does done for from had has
+   have having he her here hers him his how i if in into is it its ll m me mine my no not of on or our ours re s
+   shall she should so some than that the their theirs them then there these they this those to too ve was we
+   were what when where which who whom whose why will with would you your yours`.split(/\s+/),
+);
+
+// A word in capitals is meant, not filler: "IT jobs", "a BE in computing", "grade A". One capital alone counts
+// after the first word, where a sentence doesn't put one; "I" is always the pronoun.
+const CAPITALS = /^\P{L}*\p{Lu}{2,}\P{L}*$/u;
+const CAPITAL = /^\P{L}*(?!I\P{L}*$)\p{Lu}\P{L}*$/u;
+
+/** Spellings FTS5 reads alike ("SOP?" typed, "SOP" in the glossary) are one phrase; one of only punctuation, none. */
+function readApart(phrases: readonly string[]): string[] {
+  const alike = new Map<string, string>();
+  for (const phrase of phrases) {
+    const key = tokens(phrase).join(" ");
+    if (key && !alike.has(key)) alike.set(key, phrase);
+  }
+  return [...alike.values()];
+}
+
+/**
+ * The question as slots (`rewrite`): each a word, or a glossary phrase with everything it also means, once each.
+ * Filler words are dropped unless the question is nothing else, and so is a word of punctuation alone, which FTS5
+ * ignores.
+ */
+function slotsOf(sql: Sql, principal: Principal, text: string): string[][] {
+  // FTS5 reads a NUL as the end of the query.
+  const words = fold(text).replaceAll("\0", " ").split(/\s+/).filter(Boolean);
+  // A question shouted in capitals marks nothing: several words with a capital, and none with a small letter.
+  const cased =
+    words.some((word) => word !== word.toUpperCase()) ||
+    words.filter((word) => word !== word.toLowerCase()).length === 1;
+  const meant = (word: string, at: number) =>
+    cased && (CAPITALS.test(word) || (at > 0 && CAPITAL.test(word)));
+  const slots = rewrite(words, glossary(sql, principal))
+    .map((slot, at) => {
+      const [word = "", ...means] = slot;
+      return {
+        phrases: readApart(slot),
+        // A glossary slot is the person's own term, never filler.
+        filler: means.length === 0 && !meant(word, at) && plain(word).every((each) => FILLER.has(each)),
+      };
+    })
+    .filter((slot) => slot.phrases.length > 0);
+  const telling = slots.some((slot) => !slot.filler) ? slots.filter((slot) => !slot.filler) : slots;
+  // A word said twice is asked once, and so is a glossary term said in two of its spellings: one slot, the
+  // spellings the question used first, since only the first few are searched.
+  const distinct = new Map<string, { used: string[]; means: readonly string[] }>();
+  for (const { phrases } of telling) {
+    const key = phrases
+      .map((phrase) => tokens(phrase).join(" "))
+      .toSorted()
+      .join("\0");
+    const [used = "", ...means] = phrases;
+    const slot = distinct.get(key) ?? { used: [], means };
+    slot.used.push(used);
+    distinct.set(key, slot);
+  }
+  return [...distinct.values()].map(({ used, means }) =>
+    readApart([...used, ...means]).slice(0, MAX_SPELLINGS),
+  );
+}
+
+/** What a hit is said to hold of the question: `every` slot asked, `some`, or nothing. */
+const label = (holds: { readonly every: boolean } | undefined) => holds && (holds.every ? "every" : "some");
+
+/** A note or page the question's words found, by its best chunk. */
+interface Ranked {
+  readonly candidate: Candidate;
+  /**
+   * How much of the question its best chunk holds, from 0 to 1: each slot counts by how rare it is in the record, so
+   * a name weighs more than a word every note has.
+   */
+  readonly share: number;
+  /** Whether that chunk holds every slot of the question, with none left unread or unscored. */
+  readonly every: boolean;
+  /** BM25 of the slots it holds. */
+  readonly score: number;
+}
+
+/** The most distinct words of a question the keyword ranking reads, first come: the meaning's ranking has it all. */
+const MAX_SLOTS = 16;
+
+/**
+ * The most phrases read under a type scope (a glossary term's spellings are one each), the question's first. There
+ * each costs a row read for every chunk holding it, to count the ones the reader sees, and the chunks scored are
+ * scored seen or not: three is what keeps a search of a 20k-chunk record under its 150 ms. A number, not a share of the
+ * record: how many chunks a reader can't see must never decide which of its words are read.
+ */
+const MAX_SCOPED_PHRASES = 3;
+
+/** The most spellings of a glossary term that are searched, the question's own first: each is matched and scored. */
+const MAX_SPELLINGS = 4;
+
+/**
+ * The most (word, chunk) pairs one question scores. Each costs a row and a `bm25` call, so this is what bounds a
+ * question of common words on a large record: one pass over the quality bar's 20k chunks and a little more, which
+ * is what a search has to spare of its 150 ms on a slow machine. The rarest words are scored first, and they say
+ * most; a word in most chunks says next to nothing, and is the one left out.
+ */
+const MAX_HITS = 24_000;
+
+/**
+ * The keyword ranking of the notes and pages holding any of the question's `slots`:
+ * - `pool`: the best `POOL` of them. The ones holding the larger share of the question come first (every slot, then
+ *   the rarer words), then the higher BM25, then by note and page, not by when a chunk was written, so a laptop's
+ *   copy, indexed in its own order, ranks as the record. A note's best chunk stands for it.
+ * - `held`: whether a candidate holds `every` word asked or `some`, in the pool or not (the meaning's ranking has
+ *   its own); `undefined` for none.
+ * - `words`: the words that were scored, for a snippet to start at.
+ *
+ * Each family has its own FTS5 table, and FTS5's `bm25` weighs a word by how rare it is in that table alone: in a
+ * family of a few notes every word counts for almost nothing, and two tables' scores aren't one scale. So each
+ * phrase is scored on its own, its score divided by the weight its table gave it (`ownIdf`), and weighed again by
+ * how rare the phrase is over what the reader sees: its families, and under a type scope only its types' chunks, or
+ * a word in a note it can't see would move its ranking. (`bm25` still measures a chunk's length against its
+ * table's average, as it did.) Visibility is checked in SQL (`visible`) before any ranking, and each row again by
+ * `project`.
+ */
+function keywordRanking(
+  sql: Sql,
+  principal: Principal,
+  families: readonly Family[],
+  types: string | null,
+  asked: readonly (readonly string[])[],
+) {
+  // A type scope hides chunks of the reader's own families; without one, a family's table is what it sees.
+  const scoped = types !== null;
+  /**
+   * How many chunks of a family hold a query, or how many it has: of the whole table, which FTS5 counts without
+   * reading a row, or of what a type scope `sees`, which takes a row read for each chunk. A file has no type, so a
+   * scope sees none.
+   */
+  const count = (family: Family, match: string | undefined, sees: boolean) =>
+    sql.all<{ n: number }>(
+      !sees
+        ? `SELECT count(*) AS n FROM ${FTS[family]}${match === undefined ? "" : ` WHERE ${FTS[family]} MATCH ?`}`
+        : match === undefined
+          ? `SELECT count(*) AS n FROM notes JOIN chunks ON chunks.noteId = notes.id
+             WHERE chunks.family = ? AND notes.deletedAt IS NULL AND notes.class = ?
+               AND notes.type IN (SELECT value FROM json_each(?))`
+          : // Counted a note at a time: a row to look up for each note, not for each of its chunks.
+            `SELECT coalesce(sum(held.n), 0) AS n
+             FROM (SELECT chunks.noteId AS owner, count(*) AS n
+                   FROM ${FTS[family]} JOIN chunks ON chunks.id = ${FTS[family]}.rowid
+                   WHERE ${FTS[family]} MATCH ? AND chunks.family = ? GROUP BY chunks.noteId) AS held
+             JOIN notes ON notes.id = held.owner AND notes.deletedAt IS NULL
+             WHERE notes.class = ? AND notes.type IN (SELECT value FROM json_each(?))`,
+      ...(match === undefined ? [] : [match]),
+      ...(sees ? [family, family, types] : []),
+    )[0]?.n ?? 0;
+  const tables = families.map((family) => ({ family, size: count(family, undefined, false) }));
+  const size = scoped
+    ? families.reduce((sum, family) => sum + count(family, undefined, true), 0)
+    : tables.reduce((sum, table) => sum + table.size, 0);
+  /**
+   * A query's holders: per table, as FTS5's own `bm25` counted them, and over what the reader sees, with the
+   * weight that makes it there: BM25's IDF, never negative.
+   */
+  const weigh = (match: string) => {
+    const own = families.map((family) => count(family, match, false));
+    const seen = scoped
+      ? families.reduce((sum, family) => sum + count(family, match, true), 0)
+      : own.reduce((sum, n) => sum + n, 0);
+    return { match, own, seen, idf: Math.log(1 + (size - seen + 0.5) / (seen + 0.5)) };
+  };
+  // The slots read: the first sixteen, or under a type scope as many as `MAX_SCOPED_PHRASES` covers, a glossary
+  // term by as many of its spellings as are left.
+  let left = scoped ? MAX_SCOPED_PHRASES : Number.POSITIVE_INFINITY;
+  const read = asked.slice(0, MAX_SLOTS).flatMap((slot) => {
+    const spellings = slot.slice(0, left);
+    left -= spellings.length;
+    return spellings.length > 0 ? [spellings] : [];
+  });
+  const weighed = read.map((slot) => {
+    const phrases = slot.map((phrase) => weigh(quote(phrase)));
+    // A glossary slot is held by a chunk holding any of its spellings.
+    const [only] = phrases;
+    const whole = phrases.length === 1 && only ? only : weigh(slot.map(quote).join(" OR "));
+    return { slot, phrases, weight: whole.idf, seen: whole.seen };
+  });
+  // The rarest slots first, as many as the budget scores: a long question's commonest words are left unscored, and
+  // then no note is said to hold every word. One no chunk holds has nothing to score. What a slot costs is a row
+  // for each chunk the reader sees holding each of its phrases, so a glossary term that doesn't fit is scored by
+  // the question's own spelling alone, and a slot that still doesn't fit is passed over for the ones after it.
+  // (Under a type scope the chunks it can't see are scored too and dropped after: at most `MAX_SCOPED_PHRASES`
+  // phrases' worth, which no budget drawn from them may cut.)
+  const slots: typeof weighed = [];
+  let cost = 0;
+  // Whether every slot asked was scored whole: then the index alone says what a note holds.
+  let complete = asked.every((slot, at) => slot.length === read[at]?.length);
+  for (const slot of weighed.toSorted((a, b) => a.seen - b.seen)) {
+    if (slot.seen === 0) continue;
+    const costOf = (phrases: typeof slot.phrases) => phrases.reduce((sum, phrase) => sum + phrase.seen, 0);
+    const phrases = cost + costOf(slot.phrases) > MAX_HITS ? slot.phrases.slice(0, 1) : slot.phrases;
+    // The rarest is scored whatever it costs, by one spelling at least: one pass over a table at most, and a word
+    // every chunk holds still finds them.
+    const fits = slots.length === 0 || cost + costOf(phrases) <= MAX_HITS;
+    complete &&= fits && phrases === slot.phrases;
+    if (!fits) continue;
+    slots.push({ ...slot, phrases });
+    cost += costOf(phrases);
+  }
+  const whole = weighed.reduce((sum, slot) => sum + slot.weight, 0);
+  /**
+   * What a chunk is said to hold: its share by the scored slots it holds, and `every` when it holds as many slots
+   * as were asked. Summed here in one order, so two chunks holding the same slots have the same share to the last
+   * bit, and the score orders them.
+   */
+  const holding = (scored: readonly (typeof weighed)[number][], holds = scored.length) => ({
+    share: scored.reduce((sum, slot) => sum + slot.weight, 0) / whole,
+    every: holds === asked.length,
+  });
+  // A chunk holding two spellings of a glossary slot holds the slot once, by its better spelling.
+  const bySlot = slots.some((slot) => slot.phrases.length > 1)
+    ? "(SELECT id, slot, max(weight) AS weight, max(part) AS part FROM hits GROUP BY id, slot)"
+    : "hits";
+  const all = tables.flatMap(({ family, size: tableSize }, f) => {
+    // Each phrase with its slot, the slot's weight, and what turns FTS5's bm25 (negative, in this table's own
+    // weight) into the phrase's score over what the reader sees.
+    const terms = slots.flatMap((slot, at) =>
+      slot.phrases.map((phrase) => [
+        at,
+        phrase.match,
+        slot.weight,
+        -phrase.idf / ownIdf(tableSize, phrase.own[f] ?? 0),
+      ]),
+    );
+    return sql
+      .all<Candidate & { readonly slots: number; readonly score: number }>(
+        // Each part is cut to nine places (by a cast: `round` cost a fifth of the search): dividing out the table's
+        // own weight leaves a last-place residue that turns on its counts, hidden chunks' included, and would order
+        // two equal hits. Two parts either side of a ninth place can still differ: rare, not impossible.
+        // Both materialized: the terms so each is read from the JSON once, the hits so SQLite doesn't fold `bm25`
+        // into the aggregates, where FTS5 can't run it. A chunk's slots count once each, as a bit each (there are
+        // at most `MAX_SLOTS`). Then one row per note or page, from its best chunk (SQLite takes the other columns
+        // from the row `max` picks): the one holding the most by weight, and of those the best score. `BEST` makes
+        // the two one number.
+        `WITH terms AS MATERIALIZED (
+           SELECT value ->> 0 AS slot, value ->> 1 AS phrase, value ->> 2 AS weight, value ->> 3 AS scale
+           FROM json_each(?)),
+         hits AS MATERIALIZED (
+           SELECT ${FTS[family]}.rowid AS id, terms.slot AS slot, terms.weight AS weight,
+             CAST(bm25(${FTS[family]}) * terms.scale * 1e9 AS INTEGER) / 1e9 AS part
+           FROM terms JOIN ${FTS[family]} ON ${FTS[family]} MATCH terms.phrase),
+         scored AS (${
+           // One phrase names a chunk once, and grouping them costs a quarter of the statement.
+           terms.length === 1
+             ? "SELECT id, 1 << slot AS slots, weight AS held, part AS score FROM hits"
+             : `SELECT id, sum(1 << slot) AS slots, sum(weight) AS held, sum(part) AS score FROM ${bySlot} GROUP BY id`
+         }),
+         best AS MATERIALIZED (
+           SELECT chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
+             chunks.rev AS rev, scored.slots AS slots, scored.score AS score, max(${BEST}) AS best
+           FROM scored JOIN chunks ON chunks.id = scored.id WHERE chunks.family = ?
+           GROUP BY chunks.noteId, chunks.page)
+         SELECT best.chunkId AS chunkId, best.owner AS owner, best.fileSha AS fileSha, best.page AS page,
+           coalesce(notes.class, files.class) AS class, notes.type AS type,
+           coalesce(best.rev < notes.rev, 0) AS stale, best.slots AS slots, best.score AS score
+         FROM best
+         LEFT JOIN notes ON notes.id = best.owner AND notes.deletedAt IS NULL
+         LEFT JOIN files ON files.sha256 = best.fileSha AND best.owner = 'file:' || best.fileSha
+         WHERE coalesce(notes.class, files.class) = ? AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))
+         ORDER BY best.best DESC`,
+        JSON.stringify(terms),
+        family,
+        family,
+        types,
+        types,
+      )
+      .flatMap(({ slots: bits, score, ...candidate }): Ranked[] =>
+        project(candidate, principal)
+          ? [{ candidate, ...holding(slots.filter((_, at) => bits & (1 << at))), score }]
+          : [],
+      );
+  });
+  // An older revision's words only nominate its note: what counts is what its current text holds, of every slot
+  // asked. Judged when asked for, since each takes reading the note: after a bulk edit most notes wait for their
+  // re-index. `held` is `undefined` for a note holding nothing.
+  const stems = new Map<string, string>();
+  const judged = new Map<string, (Ranked & { readonly held: number }) | undefined>();
+  const judge = (candidate: Candidate, score: number) => {
+    const key = keyOf(candidate);
+    if (!judged.has(key)) {
+      const [best] = heldNow(sql, candidate, asked, stems)
+        .map((held) => ({
+          held: held.length,
+          // Its text is credited with the slots a current note would be: the scored ones, and the ones no chunk
+          // in the index holds yet.
+          ...holding(
+            weighed.filter(
+              (slot, at) => held.includes(at) && (slot.seen === 0 || slots.some((s) => s.slot === slot.slot)),
+            ),
+            held.length,
+          ),
+        }))
+        .toSorted((a, b) => b.share - a.share || b.held - a.held);
+      judged.set(key, best && best.held > 0 ? { candidate, ...best, score } : undefined);
+    }
+    return judged.get(key);
+  };
+  // By what the index holds, each judged in turn. It stops once the pool is full of notes no worse than the next
+  // one's index entry: a stale note judged down must not keep out a current one that ranks above it now. One an
+  // edit would move up past that point waits for its re-index.
+  const pool: Ranked[] = [];
+  for (const note of all.toSorted(byRank)) {
+    const worst = pool[POOL - 1];
+    if (worst && byRank(worst, note) <= 0) break;
+    const kept = note.candidate.stale ? judge(note.candidate, note.score) : note;
+    // In its place by what it was judged to hold: most are where the index put them, at the end.
+    if (kept && kept.share > 0)
+      pool.splice(pool.findLastIndex((above) => byRank(above, kept) <= 0) + 1, 0, kept);
+  }
+  const byKey = new Map(all.map((note) => [keyOf(note.candidate), note]));
+  /** The share of a chunk holding every scored slot, and whether each of those was scored by all its spellings. */
+  const { share: scored } = holding(slots);
+  const exact = slots.every((slot) => slot.phrases.length === asked[read.indexOf(slot.slot)]?.length);
+  return {
+    pool: pool.slice(0, POOL),
+    held: (candidate: Candidate): "every" | "some" | undefined => {
+      if (candidate.stale) return label(judge(candidate, 0));
+      // For a current note the index is the authority on the slots it scored: its own tokenizer read them. When
+      // every slot asked was scored whole, that is all there is to say.
+      const indexed = byKey.get(keyOf(candidate));
+      if (complete) return label(indexed);
+      // Otherwise a slot or a spelling went unscored or unread, which any hit may hold, and its text says. Not
+      // read for a note whose best chunk lacks a slot that was scored by all its spellings: none of its chunks
+      // holds every one, so it is `some`. (By a spelling left out, a chunk may hold a slot the index says it lacks.)
+      if (exact && indexed && indexed.share < scored) return "some";
+      return label(judge(candidate, 0)) ?? label(indexed && { every: false });
+    },
+    words: slots.flatMap((slot) => slot.slot),
+  };
+}
+
+/**
+ * A chunk's place among its note's chunks as one number for `max`: the weight it holds, then its score. Two sets of
+ * slots differ in weight by far more than a billionth of any score, so the score orders chunks holding the same; if
+ * two ever came closer, either would stand for the note as well.
+ */
+const BEST = "scored.held * 1e9 + scored.score";
+
+/** The larger share of the question first, then the higher score, then by note and page. */
+const byRank = (a: Ranked, b: Ranked) =>
+  b.share - a.share ||
+  b.score - a.score ||
+  (a.candidate.owner < b.candidate.owner ? -1 : a.candidate.owner > b.candidate.owner ? 1 : 0) ||
+  (a.candidate.page ?? 0) - (b.candidate.page ?? 0);
+
+/** The weight FTS5's `bm25` gives a phrase held by `holders` of a table's `rows` (its IDF, floored as FTS5 floors it). */
+function ownIdf(rows: number, holders: number): number {
+  const idf = Math.log((rows - holders + 0.5) / (holders + 0.5));
+  return idf > 0 ? idf : 1e-6;
 }
 
 /**
@@ -545,27 +880,44 @@ function snippetOf(
 }
 
 /**
- * Whether a section of the note's current text holds every slot of the question (or, with `any`, one of them) as
- * FTS5 matches a chunk: a slot holds when one of its words or phrases does, each word whole, and one that cuts into
- * several (`transit-apps`) as those words in a row.
+ * The slots of the question each section of a candidate's text holds, as FTS5 matches a chunk: a slot holds when
+ * one of its words or phrases does, each word whole, and one that cuts into several (`transit-apps`) as those words
+ * in a row. The text is the note's own when its chunks are from an older revision, and otherwise its chunks', which
+ * is all a cleared file's page has.
  */
-function holdsNow(sql: Sql, noteId: string, slots: readonly (readonly string[])[], any: boolean): boolean {
-  const note = getNote(sql, noteId);
-  if (!note) return false;
-  const phrases = slots
-    .map((slot) => slot.map(tokens).filter((phrase) => phrase.length > 0))
-    .filter((slot) => slot.length > 0);
-  // A phrase stays inside one column, header or text, as in FTS5.
-  return chunkNote(note).some((s) => {
-    const columns = [tokens(s.header), tokens(s.text)];
-    const holds = (slot: readonly (readonly string[])[]) =>
-      slot.some((phrase) => columns.some((have) => phraseAt(have, phrase) >= 0));
-    return any ? phrases.some(holds) : phrases.every(holds);
-  });
+function heldNow(
+  sql: Sql,
+  candidate: Candidate,
+  slots: readonly (readonly string[])[],
+  stems: Map<string, string>,
+): number[][] {
+  const note = candidate.stale ? getNote(sql, candidate.owner) : undefined;
+  const sections = candidate.stale
+    ? note
+      ? chunkNote(note)
+      : []
+    : sql.all<{ header: string; text: string }>(
+        "SELECT header, text FROM chunks WHERE noteId = ? AND page IS ?",
+        candidate.owner,
+        candidate.page,
+      );
+  const phrases = slots.map((slot) => slot.map((phrase) => tokens(phrase, stems)));
+  const held: number[][] = [];
+  for (const s of sections) {
+    // A phrase stays inside one column, header or text, as in FTS5.
+    const columns = [tokens(s.header, stems), tokens(s.text, stems)];
+    const holds = phrases.flatMap((slot, at) =>
+      slot.some((phrase) => columns.some((have) => phraseAt(have, phrase) >= 0)) ? [at] : [],
+    );
+    held.push(holds);
+    // One section holding every slot settles it: a long note's other sections needn't be read.
+    if (holds.length === slots.length) break;
+  }
+  return held;
 }
 
-/** A phrase as FTS5 reads text: its own syntax in it is just text. */
-const quote = (phrase: string) => `"${phrase.replaceAll('"', '""')}"`;
+/** A phrase as FTS5 reads text: its own syntax in it is just text, and a NUL, which would end the query, a space. */
+const quote = (phrase: string) => `"${phrase.replaceAll('"', '""').replaceAll("\0", " ")}"`;
 
 /**
  * The glossary's groups (docs/product/features/customization.md): a term and what it also means, from each
@@ -628,14 +980,23 @@ const phraseAt = (have: readonly string[], phrase: readonly string[]) =>
 // A word as unicode61 cuts one with marks as word characters (schema.ts); the joiners `fold` drops stay inside it.
 const WORD = /[\p{L}\p{N}\p{M}\p{Co}\u200C\u200D]+/gu;
 
-/** The words of `text` in `loose` form, each with where it starts in `text`. */
-const wordsAt = (text: string) =>
-  Array.from(text.matchAll(WORD), ({ 0: word, index }) => ({ word: loose(word), index })).filter(
-    (w) => w.word,
-  );
+/**
+ * The words of `text` as FTS5 compares them (`loose`, then its stemmer), each with where it starts in `text`. `stems`
+ * remembers the words cut so far, for a caller that reads many notes in one search: a note repeats its words. It
+ * lives no longer than that search, so one reader's words are never kept for the next.
+ */
+const wordsAt = (text: string, stems?: Map<string, string>) =>
+  Array.from(text.matchAll(WORD), ({ 0: word, index }) => {
+    const cut = stems?.get(word) ?? stem(loose(word));
+    stems?.set(word, cut);
+    return { word: cut, index };
+  }).filter((w) => w.word);
 
 /** The words of `text` as FTS5 compares them. */
-const tokens = (text: string) => wordsAt(text).map((w) => w.word);
+const tokens = (text: string, stems?: Map<string, string>) => wordsAt(text, stems).map((w) => w.word);
+
+/** The words of `text` as written, without case or diacritics: what a list of words is checked against. */
+const plain = (text: string) => Array.from(text.matchAll(WORD), ([word]) => loose(word)).filter(Boolean);
 
 /** About this many characters of text around a hit's first matching word. */
 const SNIPPET = 240;
@@ -662,22 +1023,48 @@ function locate(text: string, words: readonly string[]): number {
   const cut = have.map((w) => w.word);
   // A word of punctuation alone is no phrase, as FTS5 ignores it.
   const starts = words
-    .map(tokens)
+    .map((phrase) => tokens(phrase))
     .filter((phrase) => phrase.length > 0)
     .map((phrase) => have[phraseAt(cut, phrase)]?.index)
     .filter((index) => index !== undefined);
   return starts.length > 0 ? Math.min(...starts) : -1;
 }
 
+// The combining marks unicode61's `remove_diacritics` drops, wherever they stand (SQLite's
+// sqlite3Fts5UnicodeIsdiacritic). Any other mark stays in its word, as the tokenizer's categories keep it.
+const DROPPED = /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/g;
+const FORMS: Readonly<Record<string, string>> = {
+  ς: "σ",
+  µ: "μ",
+  ſ: "s",
+  ẛ: "s",
+  ϐ: "β",
+  ϑ: "θ",
+  ϕ: "φ",
+  ϖ: "π",
+  ϰ: "κ",
+  ϱ: "ρ",
+  ϵ: "ε",
+};
+// Latin letters it leaves whole, though each is a letter and one of those marks.
+const WHOLE = new Set("ǡǣǯǽǿ");
+
 /**
  * Text as FTS5 compares it, to find a word in it: folded (`fold`), without case, and without the diacritics
- * `remove_diacritics` drops from Latin letters. Other marks stay, as unicode61 keeps them inside words.
+ * `remove_diacritics` drops: those marks anywhere, and from a Latin letter that carries one built in. Checked against
+ * SQLite over every letter of the Basic Multilingual Plane; what differs is the case of letters Unicode gained after
+ * SQLite's tables (Cherokee, Georgian capitals), which SQLite doesn't fold. So for a current chunk the index's own
+ * word for it stands (`held`), and this reads only what the index wasn't asked.
  */
 const loose = (text: string) =>
   fold(text)
-    .normalize("NFD")
-    .replace(/(?<=\p{Script=Latin})\p{M}+/gu, "")
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/(?![\0-\x7F])\p{Script=Latin}/gu, (letter) =>
+      WHOLE.has(letter) ? letter : letter.normalize("NFD").replace(DROPPED, "").normalize("NFC"),
+    )
+    .replace(DROPPED, "")
+    // unicode61 folds a word-final sigma to the plain one, and these letter forms to their letters; JS keeps them.
+    .replace(/[ςµſẛϐϑϕϖϰϱϵ]/g, (form) => FORMS[form] ?? form);
 
 // Every text value in a live note's front-matter that could be a relation: a relative `.md` path or a note id,
 // with the top-level field it sits in (`supersedes`, `proves`, a source's `resource`). Body links come after.

@@ -16,7 +16,7 @@ import {
 } from "../../packages/base/src/index.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import { callFor, CASES, K, measure, recallGate, retrieve, ROUTES } from "./cases.ts";
+import { byKind, callFor, CASES, gates as gatesOf, K, RECORD, retrieve, ROUTES } from "./cases.ts";
 
 const { values } = parseArgs({
   options: {
@@ -72,7 +72,7 @@ async function embedRecord(sql: Sql) {
     );
 }
 
-const { sql } = fixtureRecord();
+const { sql } = fixtureRecord(RECORD);
 // The person's own Claude: it may read everything, sensitive notes included.
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
@@ -92,15 +92,14 @@ const retrieved = asked.flatMap(({ c, route, words }) => {
   return [got];
 });
 
-const measured = ROUTES.map((route) => measure(cases, retrieved, route));
-// The floor is the cloud's: offline, search is keyword-only and says so, and a paraphrase it misses is what that
-// costs. A keyword run measures the cost; only a hybrid run is held to the floor.
-const gates = values.hybrid ? measured.filter((m) => m.cases > 0).map((m) => recallGate(m, mode)) : [];
+const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
+// A run of some cases only (`--case`) measures them, and is held to no gate.
+const gates = values.case ? [] : gatesOf(cases, retrieved, mode);
 const ok = gates.every((g) => g.ok);
-const rate = (a: number, b: number) => (b === 0 ? "-" : (a / b).toFixed(2));
+const rate = (found: number, of: number) => (of === 0 ? "-" : `${(found / of).toFixed(2)} (${found}/${of})`);
 const missed = retrieved.flatMap((r) => {
   const c = cases.find((each) => each.id === r.case);
-  const lost = c?.answers.filter((id) => !r.ids.slice(0, K).includes(id)) ?? [];
+  const lost = c?.answers.filter((path) => !r.paths.slice(0, K).includes(path)) ?? [];
   return c && lost.length > 0 ? [`| ${r.case} | ${c.kind} | ${r.route} | ${lost.join(", ")} |`] : [];
 });
 
@@ -116,11 +115,13 @@ writeFileSync(
       ? `- Hybrid: the record and ${questions.length} questions embedded with ${EMBED_MODEL} on Workers AI; no other model.`
       : "- Keyword-only, as a laptop's copy answers offline: no model is called.",
     "",
-    "| route | cases | recall@8 | citation precision |",
-    "| --- | --- | --- | --- |",
+    "Recall@8, over all the cases a route ran and by how a case's words relate to its notes:",
+    "",
+    "| route | cases | all | control | partial | variant | guard | citation precision |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ...measured.map(
-      (m) =>
-        `| ${m.route} | ${m.cases} | ${rate(m.found, m.of)} (${m.found}/${m.of}) | ${rate(m.found, m.cited)} (${m.found}/${m.cited}) |`,
+      ({ route, all, kinds }) =>
+        `| ${route} | ${all.cases} | ${rate(all.found, all.of)} | ${kinds.map((k) => rate(k.found, k.of)).join(" | ")} | ${rate(all.found, all.cited)} |`,
     ),
     ...(missed.length > 0
       ? [
@@ -135,9 +136,7 @@ writeFileSync(
     "",
     "## Release gates",
     "",
-    ...(values.hybrid
-      ? gateTable(gates)
-      : ["None: keyword-only answers say so, and the recall@8 floor is judged on a `--hybrid` run."]),
+    ...(gates.length > 0 ? gateTable(gates) : ["None: a run of chosen cases measures them only."]),
   ].join("\n") + "\n",
 );
 console.log(`${ok ? "pass" : "FAIL"} (${mode}). Summary in ${join(values.out, "summary.md")}.`);

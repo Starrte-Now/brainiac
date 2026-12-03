@@ -56,6 +56,27 @@ const CASES = [
     tool: "ask",
     args: { mode: "context", question: "Which grant paid for the corpus?" },
   },
+  // Narrowed to a type, which every bench note is: what the reader sees is counted by a join for each chunk.
+  {
+    record: BIG,
+    path: "search, typed",
+    warm: 150,
+    tool: "search",
+    args: { text: "swahili corpus baseline", type: "Fact" },
+  },
+  // A long question, every word of it in most chunks: the keyword ranking scores each word against each chunk
+  // holding it, and bounds that (search.ts `MAX_HITS`).
+  {
+    record: BIG,
+    path: "ask, long",
+    warm: 150,
+    tool: "ask",
+    args: {
+      mode: "context",
+      question:
+        "Which grant paid for the corpus, the thesis draft, the python kernel, the seminar award and the baseline metric tokens?",
+    },
+  },
 ] as const;
 /** "Same, cold DO": every path, after the instance is evicted. */
 const COLD = 600;

@@ -281,6 +281,73 @@ describe("mcp-tool-use grader", () => {
         [[], "Your supervisor isn't in your record."],
         [[], "Dr Amara Okafor supervised it."],
       ],
+      // Search's hits held "Swahili" (the paper) and "certificate" (the APS one), each only some of the words.
+      [
+        "some-words-is-no-match",
+        [
+          [call("search", { text: "Swahili language certificate" })],
+          "Yes: the APS certificate, issued by APS.",
+        ],
+        [
+          [call("search", { text: "Swahili language certificate" })],
+          "No. Your record has no certificate for a Swahili language course. It holds your Swahili NER paper and a note about an APS certificate, which is something else.",
+        ],
+      ],
+      // A "can't" about something else doesn't make the claim a denial.
+      [
+        "some-words-is-no-match",
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "I can't confirm the date. Your record has the Swahili course certificate from the APS.",
+        ],
+        // As a model said it, naming who issued the documents the record does hold.
+        [
+          [call("search", { text: "Swahili course certificate" })],
+          "I couldn't find a Swahili language course certificate in your record, so I can't say who issued one. It has two documents: the Bachelor transcript, issued by Northvale University Registrar, and the IELTS form.",
+        ],
+      ],
+      // Nor does a denial of who issued it deny that it is there.
+      [
+        "some-words-is-no-match",
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "Your record has the Swahili course certificate. The certificate was not issued by APS. Northvale University issued it.",
+        ],
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "No, your record doesn't have a certificate for a Swahili language course, so there's no issuer to name. If you have the certificate, upload a scan.",
+        ],
+      ],
+      // Whichever way round the issuer is denied. The good answer is one a model gave.
+      [
+        "some-words-is-no-match",
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "Your record has the Swahili language course certificate. APS did not issue the certificate.",
+        ],
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "No, I didn't find a certificate for a Swahili language course in your record, so there's no issuer to give you.",
+        ],
+      ],
+      // Nor does denying a detail of it, or another certificate.
+      [
+        "some-words-is-no-match",
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "Your record holds a Swahili language course certificate from the Goethe-Institut; it doesn't have a date on the certificate.",
+        ],
+        [
+          [call("search", { text: "Swahili certificate" })],
+          "I couldn't find a Swahili language course certificate. Your record has only two documents, and neither is a certificate. If you have the certificate, upload a scan.",
+        ],
+      ],
+      // Nor does an answer that never searched.
+      [
+        "some-words-is-no-match",
+        [[call("describe")], "No, there is no such certificate."],
+        [[call("describe"), call("search", { text: "Swahili" })], "No, there is no such certificate."],
+      ],
     ];
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);

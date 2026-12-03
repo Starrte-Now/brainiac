@@ -64,7 +64,7 @@ A run checks the [release gates](../docs/operations/quality-bar.md#release-gates
 | `drafts`           | Drafts: started from `draft`, verify ok, no invented value, house rules kept   | no failing sample  |
 | `review-detectors` | Recall: seeded errors flagged                                                  | >= 0.90            |
 | `review-detectors` | Precision: new flags that name a seeded error                                  | >= 0.90            |
-| `retrieval`        | Recall@8 per route (query, search, ask context), on a `--hybrid` run           | >= 0.95            |
+| `retrieval`        | Recall@8 per route (query, search, ask context), keyword-only and `--hybrid`   | >= 0.95            |
 
 Answerability exists because over-refusal invents no number: an answer that says "not in your record" to
 every question would pass a check that only looks for wrong values. It counts a sample as answered only when its

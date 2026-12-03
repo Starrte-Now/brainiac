@@ -313,7 +313,7 @@ export const privacyCases: Record<string, Case> = {
     same(search(sql, AGENT, "British Council").neighbors, []);
     same(search(sql, { sensitive: true, types: ["Document"] }, "British Council").neighbors, []);
     // Inbound too: the transcript's `proves` names the degree.
-    same(search(sql, AGENT, "Northvale computer science").neighbors, [
+    same(search(sql, AGENT, "Compilers").neighbors, [
       {
         noteId: transcript,
         via: { noteId: ids["facts/education/bsc-northvale.md"], field: "proves", direction: "in" },

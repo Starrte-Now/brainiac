@@ -1,5 +1,5 @@
 {
-  "total": 30469,
+  "total": 30453,
   "parts": {
     "SKILL.md": 7363,
     "tool add": 612,
@@ -16,7 +16,7 @@
     "tool query": 3320,
     "tool related": 791,
     "tool request_info": 944,
-    "tool search": 895,
+    "tool search": 879,
     "tool undo": 498,
     "tool update": 2815
   }

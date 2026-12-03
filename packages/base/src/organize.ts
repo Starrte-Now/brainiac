@@ -275,7 +275,7 @@ export function selfTest(sql: Sql, reader: Principal, noteIds: readonly string[]
   const asked = questions.slice(0, SELF_TEST);
   const missed = asked.filter(
     ({ question, note }) =>
-      !search(sql, reader, question, { anyWord: true, limit: 8, now }).hits.some(
+      !search(sql, reader, question, { limit: 8, now }).hits.some(
         (hit) => "noteId" in hit && hit.noteId === note,
       ),
   );

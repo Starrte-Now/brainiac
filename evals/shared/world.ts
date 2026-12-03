@@ -45,11 +45,15 @@ export const signature = () => ({
   assertion: `{"n":${signatures}}`,
 });
 
+/** The folders whose notes the person keeps sensitive. */
+const SENSITIVE = ["facts/tests/", "identity/", "finance/"];
+
 /**
- * A new in-memory record holding the fixture student's notes as the person made them, test scores sensitive,
+ * A new in-memory record holding the fixture student's notes (and those of each `more` folder) as the person made
+ * them, test scores, identity and finance sensitive,
  * indexed as a laptop's copy is (keyword only: no model embeds here). Returns note ids by path.
  */
-export function fixtureRecord() {
+export function fixtureRecord(...more: readonly string[]) {
   const sql = nodeSql(new DatabaseSync(":memory:"));
   migrate(sql);
   sql.all(
@@ -57,14 +61,17 @@ export function fixtureRecord() {
     readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"),
   );
   const ids: Record<string, string> = {};
-  for (const path of readdirSync(FIXTURES, { recursive: true, encoding: "utf8" }).filter((p) =>
-    p.endsWith(".md"),
-  )) {
+  const files = [FIXTURES, ...more].flatMap((dir) =>
+    readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((p) => p.endsWith(".md"))
+      .map((path) => ({ path, raw: readFileSync(join(dir, path), "utf8") })),
+  );
+  for (const { path, raw } of files) {
     const mutation = {
       op: "create",
       path,
-      raw: readFileSync(join(FIXTURES, path), "utf8"),
-      class: path.startsWith("facts/tests/") ? "sensitive" : "normal",
+      raw,
+      class: SENSITIVE.some((folder) => path.startsWith(folder)) ? "sensitive" : "normal",
     } as const;
     let result = mutate(sql, mutation, PERSON);
     // The November score arrives verified, which takes the person's passkey.

@@ -1525,7 +1525,7 @@ const KEYWORD_ONLY =
   "Keyword-only: meaning took no part (offline, or nothing is embedded yet), so a miss may only mean the record uses other words.";
 
 const searchTool = tool(
-  `Search the record's notes and the text of its cleared files, by words and by meaning, when query can't name the fields. A hit found by words holds every word; matched says whether it holds the words, only their meaning, or both. mode "keyword" means meaning took no part (offline, or nothing embedded yet), so a miss may only mean other words. type narrows to one type. related lists notes one link away from a hit, with the field that links them (direction "out": the hit's field names it; "in": its field names the hit). Snippets are from the current text; get a note before you quote its values.`,
+  `Search the record's notes and its cleared files' text, by words and by meaning, when query can't name the fields. matched says what a hit holds: "words" every word, "some" of them, "meaning" none (only near in meaning), "both". mode "keyword": meaning took no part (offline or not embedded yet), so a miss may mean other words. type narrows to one type. related lists notes one link away from a hit, with the field that links them (direction "out": the hit's field names it; "in": its field names the hit). Snippets are from the current text; get a note before you quote its values.`,
   type({
     "+": "reject",
     text: "string",
@@ -1660,7 +1660,6 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
   if (question.trim() === "") return fail("question is empty: send what the person asked.");
   const reader = principal(ctx);
   const results = search(sql, reader, question, {
-    anyWord: true,
     limit,
     now: ctx.now,
     ...(ctx.vector && { vector: ctx.vector }),

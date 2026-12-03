@@ -404,6 +404,18 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // Apps the person disconnected (connections.ts `blockApp`). Whoever signs people in can go on issuing a
   // disconnected app tokens the record can't recall, so the record keeps the app out itself until they let it back.
   ["CREATE TABLE blocked_apps (oauthClientId TEXT PRIMARY KEY, at INTEGER NOT NULL)"],
+  // A word finds its other forms ("courses" a "course", "mentoring" a "mentor"): Porter's stemmer cuts English
+  // endings and leaves every other script's words as they are. Same names and columns again, so the previous Worker
+  // still reads and writes them. Refilled with the text each table held, which is the chunks' text already folded
+  // (search.ts `fold`), so nothing stops matching and no record has to re-index.
+  (["normal", "sensitive"] as const).flatMap((family) => [
+    `CREATE TABLE fts_kept_${family} AS SELECT rowid AS id, header, text FROM chunks_fts_${family}`,
+    `DROP TABLE chunks_fts_${family}`,
+    `CREATE VIRTUAL TABLE chunks_fts_${family} USING fts5(header, text,
+      tokenize = "porter unicode61 remove_diacritics 2 categories 'L* N* Co M*'")`,
+    `INSERT INTO chunks_fts_${family} (rowid, header, text) SELECT id, header, text FROM fts_kept_${family}`,
+    `DROP TABLE fts_kept_${family}`,
+  ]),
 ];
 
 /** The SQL schema version this code writes. */

@@ -113,7 +113,8 @@ export class TestBase extends Base {
 
   /**
    * Back to how the deploy before expiry reminders left a record: no reminders table, no proposals counter,
-   * manifest runs, approvals' askers or disconnected apps (which came after), no jobs, no alarm.
+   * manifest runs, approvals' askers or disconnected apps (which came after), no jobs, no alarm. The stemming
+   * migration after those only makes the search tables again.
    */
   async beforeReminders(): Promise<void> {
     this.sql.all("DROP TABLE reminders");
@@ -125,7 +126,7 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
     this.sql.all("DROP TABLE blocked_apps");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
     await this.ctx.storage.deleteAlarm();
   }
 
