@@ -39,9 +39,13 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await screen.getByRole("button", { name: "Hide getting started" }).click();
   const chip = screen.getByRole("button", { name: "Getting started" });
   await expect.element(chip).toBeVisible();
+  // Focus follows each way in and out, so a keyboard never lands on an inert or removed button.
+  await expect.element(chip).toHaveFocus();
   await chip.click();
   await expect.element(chip).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("button", { name: "Hide getting started" })).toBeVisible();
+  const hide = screen.getByRole("button", { name: "Hide getting started" });
+  await expect.element(hide).toBeVisible();
+  await expect.element(hide).toHaveFocus();
 });
 
 it("a step the person ticked can be unticked", async () => {
@@ -50,6 +54,7 @@ it("a step the person ticked can be unticked", async () => {
   await connect.click();
   await screen.getByRole("button", { name: "Mark done" }).click();
   await expect.element(connect).toHaveAccessibleName(/\(done\)/);
+  await expect.element(connect).toHaveFocus();
   // Ticking opens the next unfinished step; going back to this one offers the way out.
   await expect
     .element(screen.getByRole("button", { name: /30-second tour/ }))

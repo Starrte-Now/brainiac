@@ -12,6 +12,7 @@ import {
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
@@ -64,7 +65,10 @@ function Panel({ step }: { readonly step: Step }) {
       className="ghost"
       onClick={() => {
         tick(step.id, !step.done);
-        if (!step.done) openNext();
+        if (step.done) return;
+        // This button goes when the row closes, so focus waits on the row, which now reads done.
+        document.querySelector<HTMLElement>(`[data-row="${step.id}"] > button`)?.focus();
+        openNext();
       }}
     >
       {step.done ? "Mark not done" : "Mark done"}
@@ -202,7 +206,14 @@ export function Checklist({
               className="ghost"
               aria-label={all ? undefined : "Hide getting started"}
               title={all ? undefined : "Hide for now"}
-              onClick={() => save((s) => (all ? { ...s, dismissed: true } : { ...s, hidden: true }))}
+              onClick={() => {
+                flushSync(() => save((s) => (all ? { ...s, dismissed: true } : { ...s, hidden: true })));
+                // The checklist turns inert, so focus follows it to its way back, or to ⌘K on a phone.
+                (
+                  document.querySelector<HTMLElement>(".checklist-chip:not([inert] *)") ??
+                  document.querySelector<HTMLElement>('[data-tour="find"]')
+                )?.focus();
+              }}
             >
               {all ? "Dismiss" : <Minus size={14} />}
             </button>
@@ -229,9 +240,12 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
       type="button"
       className="checklist-chip"
       onClick={() => {
-        save((s) => ({ ...s, hidden: false }));
+        flushSync(() => save((s) => ({ ...s, hidden: false })));
         onOpen();
-        void navigate({ to: "/" });
+        // The chip goes as the checklist comes back, so focus moves onto it.
+        void navigate({ to: "/" }).then(() =>
+          document.querySelector<HTMLElement>('[data-tour="checklist"] header button')?.focus(),
+        );
       }}
     >
       <ListChecks size={16} aria-hidden />
