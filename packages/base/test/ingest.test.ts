@@ -422,6 +422,15 @@ describe("pdfTextUnseen", () => {
         "<< >>",
         "/ASCIIHexDecode",
       ),
+      // Its own `/Filter` array, not one nested in another value, says what it is under; and one given twice is unknown.
+      pdf("<< /Type /Page /Contents 2 0 R >>", [
+        "<< /X << /Filter [/FlateDecode] >> /Filter [/ASCIIHexDecode] >>",
+        Buffer.from("4254203320547220"),
+      ]),
+      pdf("<< /Type /Page /Contents 2 0 R >>", [
+        "<< /Filter /FlateDecode /Filter /ASCIIHexDecode >>",
+        Buffer.from("4254203320547220"),
+      ]),
       // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
       // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be
       // skipped as metadata. Read right, there are two 3s, and it can't tell which the page draws.

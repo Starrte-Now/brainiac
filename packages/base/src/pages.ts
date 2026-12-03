@@ -322,7 +322,8 @@ const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|(?:(?![+\\-.0-9])(?
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A stream dictionary's `/Filter` array, its contents.
-const FILTER_ARRAY = new RegExp(`/Filter${WS}*\\[([^\\]]*)\\]`);
+// Each Flate name in a `/Filter` array, to see that nothing else is in it.
+const FLATE_IN_ARRAY = new RegExp(`/(?:FlateDecode|Fl)(?=$|${TOKEN_EDGE})`, "g");
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
 // for the caller to treat as unknown.
 const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
@@ -371,14 +372,16 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
   const tokens: string[] = [];
   let depth = 0;
   let i = 2;
+  // Where the nested value being read began: it becomes one token, its own text.
+  let nested = 0;
   while (i < text.length && depth >= 0) {
     const opening = text.startsWith("<<", i) ? 2 : text[i] === "[" ? 1 : 0;
     const closing = text.startsWith(">>", i) ? 2 : text[i] === "]" ? 1 : 0;
     if (opening) {
-      if (depth++ === 0) tokens.push("<<>>");
+      if (depth++ === 0) nested = i;
       i += opening;
     } else if (closing) {
-      depth--;
+      if (--depth === 0) tokens.push(text.slice(nested, i + closing));
       i += closing;
     } else if (/[\s\0]/.test(text[i] ?? "")) {
       i++;
@@ -535,15 +538,15 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const all = headed(raw, streams).map(({ start, end, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
     const picture = dictionary !== undefined && isPicture(dictionary);
-    // Its filters as its own dictionary names them, each Flate: one given indirectly, alone or in an array, can't be
-    // known.
-    const filters = plain === undefined ? undefined : FILTER_ARRAY.exec(plain)?.[1];
+    // Its filters as its own top-level `/Filter` names them, each Flate: one given indirectly, alone or in an array,
+    // or a `/Filter` given twice, can't be known.
+    const filter = dictionary?.get("/Filter") ?? [];
     const opened =
       dictionary !== undefined &&
-      (dictionary.get("/Filter") ?? []).every((value) =>
-        value === "<<>>"
-          ? filters !== undefined &&
-            filters.split(/[\s\0]+/).every((name) => name === "" || OPENED.has(name.slice(1)))
+      filter.length <= 1 &&
+      filter.every((value) =>
+        value.startsWith("[")
+          ? value.slice(1, -1).replace(FLATE_IN_ARRAY, "").trim() === ""
           : OPENED.has(value.slice(1)),
       );
     const data = bytes.subarray(start, end);
