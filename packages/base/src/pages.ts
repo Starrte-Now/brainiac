@@ -310,7 +310,8 @@ function isText(data: Uint8Array): boolean {
 }
 
 /** An XMP metadata packet: XML, not PDF syntax, which draws nothing, so its words (`SAT/AP`) are only words. */
-const isXmp = (text: string) => /^(?:\uFEFF|\xEF\xBB\xBF)?\s*<(?:\?xpacket|\?xml|x:xmpmeta)\b/.test(text);
+const isXmp = (text: string) =>
+  /^(?:\uFEFF|\xEF\xBB\xBF)?\s*<(?:\?xpacket|\?xml|x:xmpmeta|rdf:RDF)\b/.test(text);
 
 /** Whether a stream's text, read as PDF, leaves a string open or names anything that hides text. */
 const opens = (text: string) => lex(text, false).unclosed || names(text);
@@ -743,22 +744,20 @@ function unseenIn(content: string): boolean {
 }
 
 /**
- * Whether every member of a stream of objects starts where `lex` read syntax: its `/N` and `/First` plain numbers,
- * its header `N` pairs of object number and offset, and each `/First` plus offset outside every string, comment and
- * stream's data it skipped (`skipped`, in order).
+ * Whether every member of a stream of objects starts where `lex` read syntax: its `/N` and `/First` plain numbers, its
+ * header that many pairs of object number and offset (read one at a time, so a long header costs no memory) and
+ * nothing more before `/First`, and each `/First` plus offset outside every string, comment and stream's data it
+ * skipped (`skipped`, in order). A member that starts where a string does is a string object, read as one.
  */
 function membersRead(text: string, dictionary: Map<string, string[]>, skipped: readonly number[]): boolean {
   const count = Number(dictionary.get("/N")?.join());
   const first = Number(dictionary.get("/First")?.join());
   if (!Number.isInteger(count) || !Number.isInteger(first) || first < 0 || first > text.length) return false;
-  const numbers = text
-    .slice(0, first)
-    .split(new RegExp(`${WS}+`))
-    .filter((n) => n !== "");
-  if (numbers.length !== count * 2 || !numbers.every((n) => /^\d+$/.test(n))) return false;
-  return numbers.every((offset, i) => {
-    if (i % 2 === 0) return true;
-    const at = first + Number(offset);
+  MEMBER.lastIndex = 0;
+  for (let k = 0; k < count; k++) {
+    const member = MEMBER.exec(text);
+    if (!member || MEMBER.lastIndex > first) return false;
+    const at = first + Number(member[1]);
     // The last skipped region starting at or before `at`, by binary search over the starts.
     let low = 0;
     let high = skipped.length / 2 - 1;
@@ -767,9 +766,15 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
       if ((skipped[mid * 2] ?? 0) <= at) low = mid + 1;
       else high = mid - 1;
     }
-    return at < text.length && (high < 0 || at >= (skipped[high * 2 + 1] ?? 0));
-  });
+    const inside = high >= 0 && at > (skipped[high * 2] ?? 0) && at < (skipped[high * 2 + 1] ?? 0);
+    if (at >= text.length || inside) return false;
+  }
+  HEADER_END.lastIndex = MEMBER.lastIndex;
+  return HEADER_END.exec(text) !== null && HEADER_END.lastIndex === first;
 }
+// One pair of a stream of objects' header: a number and its member's offset.
+const MEMBER = new RegExp(`${WS}*\\d+${WS}+(\\d+)`, "y");
+const HEADER_END = new RegExp(`${WS}*`, "y");
 
 /**
  * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
@@ -900,22 +905,18 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
     const filters = dictionary === undefined ? [] : filterNames(dictionary);
     const text = picture || !opened || predicted ? "" : decoded(data, filters);
-    // XMP is XML, from which a reader takes no objects: its words ("/Subtype 5 0 R" in a description) are only words.
-    if (text !== undefined && !isXmp(text)) {
+    // A reader takes objects from a stream only as a stream of objects, which needs `/First` to find them (whatever
+    // the stream calls itself): only one is read for the pages' `/Contents` and an indirect `/Subtype`. Any other
+    // stream's words (a page printing "/Contents", XMP saying "/Subtype 5 0 R") are only words.
+    const members =
+      dictionary !== undefined && (dictionary.has("/First") || dictionary.get("/Type")?.join() === "/ObjStm");
+    if (text !== undefined && members) {
       const lexed = lex(text, false);
       const keys = unescaped(lexed.syntax);
-      // Read only so far: what it names can't be known.
-      if (lexed.lost) contents = undefined;
+      // Read only so far, or a member it can't place: what it names can't be known.
+      if (lexed.lost || !membersRead(text, dictionary, lexed.skipped)) contents = undefined;
       else named(keys);
       indirect ||= INDIRECT_SUBTYPE.test(keys);
-      // A stream of objects (or any stream a reader may take for one) reaches each member by its offset: one that starts
-      // inside a string or a comment is an object this never read.
-      if (
-        dictionary !== undefined &&
-        (dictionary.has("/First") || dictionary.get("/Type")?.join() === "/ObjStm") &&
-        !membersRead(text, dictionary, lexed.skipped)
-      )
-        contents = undefined;
     }
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
     // page draws.

@@ -314,6 +314,15 @@ describe("pdfHidesText", () => {
     expect(typeof pdfTextUnseen(pdf(PAGE, text(content)))).toBe("boolean");
   });
 
+  it("answers on a stream of objects whose header runs to millions of pairs", () => {
+    const pairs = deflateSync("12 34 ".repeat(2_000_000));
+    for (const dictionary of [
+      "<< /Type /ObjStm /N 1 /First 12000000 /Filter /FlateDecode >>",
+      "<< /N 1 /First 12000000 /Filter /FlateDecode >>",
+    ])
+      expect(typeof pdfTextUnseen(pdf(PAGE, TEXT, [dictionary, pairs]))).toBe("boolean");
+  });
+
   it("answers on a token of ten million characters, in a page and in a name", () => {
     expect(pdfTextUnseen(pdf(PAGE, text(`BT (x) Tj ET ${"A".repeat(10_000_000)}`)))).toBe(false);
     expect(typeof pdfHidesText(pdf(PAGE, TEXT, `<< /${"A".repeat(10_000_000)} 1 >>`))).toBe("boolean");
@@ -428,6 +437,19 @@ describe("pdfTextUnseen", () => {
     const xmp = `<?xpacket begin=""?><dc:description>${lookup}; /Contents arrays</dc:description>`;
     const metadata = ["<< /Type /Metadata /Subtype /XML /Filter /FlateDecode >>", deflateSync(xmp)] as const;
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, metadata))).toBe(false);
+    // XMP written as bare RDF, as PyMuPDF can write it, uncompressed.
+    const rdf = [
+      "<< /Type /Metadata /Subtype /XML >>",
+      Buffer.from(`<rdf:RDF>${lookup}; /Contents arrays</rdf:RDF>`),
+    ] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, rdf))).toBe(false);
+    // An object that is only a string, packed into a stream of objects as qpdf packs an indirect title.
+    const title = deflateSync("9 0 (Nadia Karim CV)");
+    expect(
+      pdfTextUnseen(
+        pdf(DRAWN, TEXT, image, ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", title]),
+      ),
+    ).toBe(false);
     const packed = deflateSync("9 0 << /Subject (Audited PDF /Contents references) >>");
     const objects = ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", packed] as const;
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, objects))).toBe(false);
@@ -648,7 +670,7 @@ describe("pdfTextUnseen", () => {
         "<< /Type /Page /Contents 2 0 R >>",
         TEXT,
         [
-          "<< /Type /XRef /Filter /ASCIIHexDecode >>",
+          "<< /Type /XRef /Filter /LZWDecode >>",
           Buffer.from("3c3c202f54797065202f50616765202f436f6e74656e74732034203020523e3e>"),
         ],
         ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
