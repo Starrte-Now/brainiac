@@ -19,6 +19,7 @@ import {
   save,
   setLive,
   startTour,
+  tourOpen,
   stepsOf,
   tick,
   useOnboarding,
@@ -161,7 +162,7 @@ export function Checklist({
   const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
     if (status !== "live" || !fresh || offered) return;
-    if (checked > 0) save((s) => ({ ...s, dismissed: true }));
+    if (checked > 0) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
     else setLive({ tour: "intro", offered: true });
   }, [status, fresh, offered, checked]);
   const steps = stepsOf({ items, files, checked, saved });
@@ -215,7 +216,7 @@ export function Checklist({
 }
 
 /** The hidden checklist's way back, at the foot of the sidebar on every page. */
-export function ChecklistChip() {
+export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
   const { saved } = useOnboarding();
   const navigate = useNavigate();
   if (!saved.hidden || saved.dismissed) return null;
@@ -225,6 +226,7 @@ export function ChecklistChip() {
       className="checklist-chip"
       onClick={() => {
         save((s) => ({ ...s, hidden: false }));
+        onOpen();
         void navigate({ to: "/" });
       }}
     >
@@ -347,7 +349,12 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
   useEffect(
     () => () => {
-      if (before instanceof HTMLElement && before.isConnected && !before.closest("[inert]"))
+      if (
+        before instanceof HTMLElement &&
+        before !== document.body &&
+        before.isConnected &&
+        !before.closest("[inert]")
+      )
         before.focus({ preventScroll: true });
       else document.querySelector<HTMLElement>('[data-row="tour"] > button')?.focus({ preventScroll: true });
     },
@@ -393,7 +400,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   // Modal: Escape skips, and Tab cycles through the card's buttons only.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || !tourOpen()) return;
       if (event.key === "Escape") return latest.current();
       if (event.key !== "Tab") return;
       const buttons = [...(card.current?.querySelectorAll("button") ?? [])];

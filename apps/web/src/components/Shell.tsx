@@ -161,7 +161,7 @@ export function Shell({
     <>
       <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
-      <ChecklistChip />
+      <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );
   return (

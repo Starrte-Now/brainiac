@@ -33,7 +33,7 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await using screen = await render(
     <>
       {checklist}
-      <ChecklistChip />
+      <ChecklistChip onOpen={() => {}} />
     </>,
   );
   await screen.getByRole("button", { name: "Hide getting started" }).click();
@@ -109,4 +109,13 @@ it("Escape skips the tour, but not an Escape something else already handled", as
   dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   await expect.element(dialog).not.toBeInTheDocument();
   expect(savedFor().tour).toBe("skipped");
+});
+
+it("an established record starts with the checklist put away, and reopening it sticks", async () => {
+  await using screen = await render(<Checklist items={3} files={0} checked={1} />);
+  await vi.waitFor(() => expect(savedFor().dismissed).toBe(true));
+  // What ⌘K's "Getting started" does.
+  save((s) => ({ ...s, hidden: false, dismissed: false }));
+  await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
+  expect(savedFor().dismissed).toBe(false);
 });

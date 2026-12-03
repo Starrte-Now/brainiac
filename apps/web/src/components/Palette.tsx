@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
-import { save, startTour } from "../onboarding.ts";
+import { save, setLive } from "../onboarding.ts";
 import { notesOf, useRecord } from "../record.ts";
 
 const PAGES = [
@@ -87,7 +87,7 @@ function Results({ close }: { readonly close: () => void }) {
             selected={value === "Take the tour"}
             onSelect={() => {
               close();
-              void navigate({ to: "/" }).then(startTour);
+              void navigate({ to: "/" }).then(() => setLive({ tour: "intro", offered: true }));
             }}
           >
             <Compass size={15} />
