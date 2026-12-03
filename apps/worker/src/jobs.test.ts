@@ -76,7 +76,7 @@ const pdfOf = (content: string, picture: boolean) =>
       "3 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj",
       ...(picture
         ? [
-            "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode >>\nstream\n\xff\xd8\nendstream\nendobj",
+            "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode /Length 2 >>\nstream\nAB\nendstream\nendobj",
           ]
         : []),
       "%%EOF\n",

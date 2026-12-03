@@ -98,13 +98,18 @@ const jpx = (filter: string) =>
     Buffer.from([0, 0]),
   ] as const;
 
-/** A PDF of these objects (dictionaries, and streams as `[dictionary, bytes]`); no xref, which nothing here reads. */
+/**
+ * A PDF of these objects (dictionaries, and streams as `[dictionary, bytes]`); no xref, which nothing here reads. A
+ * stream gets its `/Length`, as every writer gives it, unless its dictionary names one.
+ */
 function pdf(...objects: (string | readonly [string, Uint8Array])[]): Uint8Array {
   const parts = objects.flatMap((object, i) =>
     typeof object === "string"
       ? [Buffer.from(`${i + 1} 0 obj\n${object}\nendobj\n`)]
       : [
-          Buffer.from(`${i + 1} 0 obj\n${object[0]}\nstream\n`),
+          Buffer.from(
+            `${i + 1} 0 obj\n${object[0].includes("/Length ") ? object[0] : object[0].replace(/^<</, `<< /Length ${object[1].length}`)}\nstream\n`,
+          ),
           Buffer.from(object[1]),
           Buffer.from("\nendstream\nendobj\n"),
         ],
@@ -319,9 +324,7 @@ describe("pdfTextUnseen", () => {
 
   it("passes text a page prints beside a picture, as software writes a CV or a transcript with a crest", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image))).toBe(false);
-    expect(pdfTextUnseen(pdf(DRAWN, ["<< /Length 11 >>", Buffer.from("BT 0 Tr (x) Tj ET")], image))).toBe(
-      false,
-    );
+    expect(pdfTextUnseen(pdf(DRAWN, ["<< >>", Buffer.from("BT 0 Tr (x) Tj ET")], image))).toBe(false);
     // A logo under a filter it can't open is still only a picture; the page's text is read.
     const ascii85 = [
       "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter [/ASCII85Decode /FlateDecode] >>",
@@ -365,7 +368,7 @@ describe("pdfTextUnseen", () => {
   it("flags text a reader never paints: the reading scanning software lays under a page's picture", () => {
     const flagged = [
       pdf(PAGE, text("BT 3 Tr /F1 12 Tf (Semester 1 GPA 3.7) Tj ET"), image),
-      pdf(PAGE, ["<< /Length 20 >>", Buffer.from("BT\n3 Tr\n(x) Tj ET")], image),
+      pdf(PAGE, ["<< >>", Buffer.from("BT\n3 Tr\n(x) Tj ET")], image),
       // Clipping only, and compressed twice.
       pdf(PAGE, text("BT 7 Tr (x) Tj ET"), image),
       // However the number is written, and with no picture at all: words on a page nobody sees aren't the page.
@@ -456,6 +459,26 @@ describe("pdfTextUnseen", () => {
       pdf("<< /Type /Page /Contents 2 0 R >>", [
         "<< /Filter /FlateDecode /Filter /ASCIIHexDecode >>",
         Buffer.from("4254203320547220"),
+      ]),
+      // A page a reader reaches through the cross-references, written where only bytes are read: in a comment.
+      Buffer.concat([
+        pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
+          "<< /Type /Metadata /Subtype /XML >>",
+          Buffer.from("BT 3 Tr (x) Tj ET"),
+        ]),
+        Buffer.from("% 9 0 obj << /Type /Page /Contents 3 0 R >> endobj\n"),
+      ]),
+      // A page's content under a predictor, a decoding step it doesn't take.
+      pdf("<< /Type /Page /Contents 2 0 R >>", [
+        "<< /Filter /FlateDecode /DecodeParms << /Predictor 2 /Columns 4 >> >>",
+        deflateSync("BT 3 Tr (x) Tj ET"),
+      ]),
+      // A stream whose `/Length` runs past its first `endstream`, over another stream a reader then reads as its own.
+      pdf("<< /Type /Page /Contents 2 0 R >>", ["<< /Length 90 >>", Buffer.from("q Q")]),
+      // Another stream's keyword inside a stream's data.
+      pdf("<< /Type /Page /Contents 2 0 R >>", [
+        "<< >>",
+        Buffer.from("q Q\n5 0 obj << >> stream\nBT 3 Tr (x) Tj ET"),
       ]),
       // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
       // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be

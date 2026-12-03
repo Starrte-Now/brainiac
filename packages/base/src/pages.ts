@@ -342,6 +342,12 @@ const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}*R(?=$|${TOKEN_EDGE})
 const AFTER_CONTENTS = new RegExp(`${WS}*(?:$|/|>>|\\(|<(?!<))`, "y");
 const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
 const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
+// A stream's own length, as a number or a reference.
+const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}+R)?(?=$|${TOKEN_EDGE})`, "g");
+// An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
+const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
+// Another stream's keyword inside a stream's data, which a reader framing by length may read as its own.
+const STREAM_INSIDE = /(?<![A-Za-z])stream\r?\n/;
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -556,8 +562,25 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     budget -= inflated.byteLength;
     return budget < 0 ? undefined : depth === 0 ? latin1(inflated) : decoded(inflated, depth - 1);
   };
-  named(syntax);
-  const all = headed(raw, streams).map(({ start, end, number, dictionary: plain }) => {
+  // Every dictionary a reader can be sent to through the cross-references, wherever it sits: a comment, a string, a
+  // picture's bytes.
+  named(raw);
+  const heads = headed(raw, streams);
+  // Each stream framed as a reader frames it: by its `/Length` (a number, or an object holding one), and with no
+  // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
+  const held = new Map(
+    Array.from(syntax.matchAll(HELD_NUMBER), ([, n = "", value = ""]) => [n, Number(value)] as const),
+  );
+  for (const { start, end, dictionary = "" } of heads) {
+    const lengths = [...dictionary.matchAll(LENGTH)];
+    if (lengths.length !== 1) return true;
+    const [whole = "", n = ""] = lengths[0] ?? [];
+    const length = whole.endsWith("R") ? held.get(n) : Number(n);
+    if (length === undefined || start + length > end || raw.slice(start + length, end).trim() !== "")
+      return true;
+    if (STREAM_INSIDE.test(raw.slice(start, end))) return true;
+  }
+  const all = heads.map(({ start, end, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
     const picture = dictionary !== undefined && isPicture(dictionary);
     // Its filters as its own top-level `/Filter` names them, each Flate: one given indirectly, alone or in an array,
@@ -574,15 +597,20 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     const data = bytes.subarray(start, end);
     // Pixels are never decoded: a large headshot would spend the whole budget. Everything it can open is, for the
     // `/Contents` object streams hold, and its own operators; a stream of objects it can't open leaves them unknown.
-    const text = picture || !opened ? "" : decoded(data, 3);
+    // A predictor (`/DecodeParms`) is a decoding step this doesn't take, so such a stream isn't opened either. A
+    // cross-reference stream a reader can't take for objects (no `/N`, `/First`) holds no dictionaries.
+    const predicted = dictionary !== undefined && (dictionary.has("/DecodeParms") || dictionary.has("/DP"));
+    const xref =
+      dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
+    const text = picture || !opened || predicted ? "" : decoded(data, 3);
     if (text !== undefined) named(text);
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
     // page draws.
-    if (!opened && !picture) contents = undefined;
+    if ((!opened || (predicted && !xref)) && !picture) contents = undefined;
     return {
       number,
       picture,
-      opened,
+      opened: opened && !predicted,
       drawn: dictionary === undefined || (!picture && !drawsNothing(dictionary)),
       text,
       data,
