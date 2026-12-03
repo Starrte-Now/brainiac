@@ -666,6 +666,12 @@ describe("pdfTextUnseen", () => {
         ["<< /Type /XObject /Subtype /Form /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
         "<< /Type /Filespec /EF << /F 3 0 R >> >>",
       ),
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /PatternType 1 /PaintType 1 /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        "<< /Type /Filespec /EF << /F 3 0 R >> >>",
+      ),
       // A page in a string after a percent sign, which a reader starting at its header never sees.
       pdf(
         "<< /Type /Page /Contents 2 0 R >>",

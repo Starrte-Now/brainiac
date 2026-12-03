@@ -908,7 +908,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   }
   const all = heads.map(({ start, end, objects, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
-    // What may be an attached file: nothing a page can draw (a form, a pattern), whatever points at it.
+    // What may be an attached file: not a form or a pattern, which a page draws whatever points at it. (A stream with no
+    // subtype that a reader draws another way, a Type3 glyph or an appearance, pointed at by a hand-built `/EF`, is
+    // within the stated limit.)
     const subtype = dictionary?.get("/Subtype");
     const fileLike =
       dictionary !== undefined &&
