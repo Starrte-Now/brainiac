@@ -377,10 +377,10 @@ const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}*R)?(?=$|${TOKEN
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
 // An object's header, wherever it is; anchored, so a run of digits is read once.
 /**
- * Whether a string holds an object a reader could be sent to: a header and a stream for it to draw. A title that
- * prints "12 0 obj" holds no stream; one hand-built to hide content in a string does.
+ * Whether a string may hold an object a reader could be sent to: the word `obj` (its header, however split) and a
+ * stream for it to draw. A title that prints "12 0 obj" holds no stream; one hand-built to hide content does.
  */
-const objectIn = (literal: string) => HEADER_INSIDE.test(literal) && /stream/.test(literal);
+const objectIn = (literal: string) => /(?<![A-Za-z])obj(?![A-Za-z])/.test(literal) && /stream/.test(literal);
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");

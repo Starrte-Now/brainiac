@@ -539,6 +539,12 @@ describe("pdfTextUnseen", () => {
         TEXT,
         "<< /Title (9 0 obj << >> stream BT 3 Tr (x) Tj ET endstream) >>",
       ),
+      // The same, its header split by a comment as a reader would still read it.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        "<< /Title (9 0 %x\nobj << >> stream BT 3 Tr (x) Tj ET) >>",
+      ),
       // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
       // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be
       // skipped as metadata. Read right, there are two 3s, and it can't tell which the page draws.
