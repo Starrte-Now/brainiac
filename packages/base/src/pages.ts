@@ -211,6 +211,7 @@ function lex(text: string, streams: boolean): Lexed {
     } else if (c === "<") {
       const close = text.indexOf(">", i);
       if (close === -1) unclosed = true;
+      hidden ||= objectIn(text.slice(i, close === -1 ? text.length : close + 1));
       i = skip(i, close === -1 ? text.length : close + 1);
     } else if (c === "(") {
       let depth = 0;
@@ -222,6 +223,7 @@ function lex(text: string, streams: boolean): Lexed {
         else if (d === ")" && --depth === 0) break;
       }
       if (at >= text.length) unclosed = true;
+      hidden ||= objectIn(text.slice(i, Math.min(at + 1, text.length)));
       i = skip(i, Math.min(at + 1, text.length));
     } else if (streams && c === "s" && text.startsWith("stream", i) && !/[A-Za-z]/.test(text[i - 1] ?? "")) {
       const after = text.slice(i + 6, i + 8);
@@ -374,6 +376,11 @@ const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}*R)?(?=$|${TOKEN
 // An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
 // An object's header, wherever it is; anchored, so a run of digits is read once.
+/**
+ * Whether a string holds an object a reader could be sent to: a header and a stream for it to draw. A title that
+ * prints "12 0 obj" holds no stream; one hand-built to hide content in a string does.
+ */
+const objectIn = (literal: string) => HEADER_INSIDE.test(literal) && /stream/.test(literal);
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");

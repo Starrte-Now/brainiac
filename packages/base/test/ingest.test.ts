@@ -533,6 +533,12 @@ describe("pdfTextUnseen", () => {
         "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >>",
         Buffer.from("AB 9 0 obj << >> stream\rBT 3 Tr (x) Tj ET"),
       ]),
+      // An object a reader reaches by offset inside a string: a header and a stream for it.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        "<< /Title (9 0 obj << >> stream BT 3 Tr (x) Tj ET endstream) >>",
+      ),
       // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
       // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be
       // skipped as metadata. Read right, there are two 3s, and it can't tell which the page draws.
