@@ -324,20 +324,30 @@ const UNOPENED = new Set([
   "Crypt",
   "Encrypt",
 ]);
-// `3 Tr` and `7 Tr`: text a reader never paints.
-const UNSEEN = new RegExp(`(?<![\\d.+-])[37][\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`);
+// The text render modes a reader paints: fill, stroke, both, and each with clipping. `3 Tr` and `7 Tr` paint nothing.
+const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
+// Each `Tr` and the token before it, whatever it is: `+3` and `3.0` are 3 to a reader, and anything that isn't a
+// number counts as unseen.
+const TR = new RegExp(`(\\S+)[\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`, "g");
+// An image XObject's dictionary: its stream is pixels.
+const IMAGE = new RegExp(`/Subtype[\\x00\\t\\n\\f\\r ]*/Image(?=$|${TOKEN_EDGE})`);
+const unseenIn = (content: string) =>
+  [...lex(content, false).syntax.matchAll(TR)].some(([, operand = ""]) => !PAINTED.has(Number(operand)));
 
 /**
  * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
- * software lays its own reading of a page under the picture of it. That text is OCR's guess (a grade misread, a
- * line missed), so it never stands for the page. A PDF that prints its text and also holds a picture (a CV with a
- * headshot, a transcript with a crest) passes: `pdfHidesText` keeps the file itself from clearing, and its text
- * is still what the page says. It errs toward true: content it can't open counts as unseen.
- * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart; add the paint order
- * if one turns up.
+ * software lays its own reading of a page under the picture of it, and how a page can carry words nobody sees. That
+ * text is OCR's guess (a grade misread, a line missed) or hidden, so it never stands for the page, with a picture or
+ * without. A PDF that prints its text and also holds a picture (a CV with a headshot, a transcript with a crest)
+ * passes: `pdfHidesText` keeps the file itself from clearing, and its text is still what the page says. It errs
+ * toward true: content it can't open counts as unseen. An image's own stream is skipped: pixels hold no text
+ * operators, and a large headshot would spend the whole inflate budget.
+ * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart, nor is text under a
+ * filter other than Flate (ASCII85, LZW); add the paint order or the filter if one turns up.
  */
 export function pdfTextUnseen(bytes: Uint8Array): boolean {
-  const { syntax, streams, lost } = lex(latin1(bytes), true);
+  const raw = latin1(bytes);
+  const { syntax, streams, lost } = lex(raw, true);
   if (lost) return true;
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
   let budget = INFLATED_MAX;
@@ -348,13 +358,18 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       inflated = inflateSync(data, { maxOutputLength: budget + 1 });
     } catch (error) {
       if (error instanceof RangeError) return true;
-      // Not deflate: a page's content as it is, or a picture's bytes, where the operator all but never spells out.
-      return UNSEEN.test(lex(latin1(data), false).syntax);
+      // Not deflate: a page's content as it is.
+      return unseenIn(latin1(data));
     }
     budget -= inflated.byteLength;
     return budget < 0 || depth === 0 || unseen(inflated, depth - 1);
   };
-  return streams.some(([start, end]) => unseen(bytes.subarray(start, end), 3));
+  const image = (keyword: number) => {
+    const object = raw.lastIndexOf("obj", keyword);
+    const dictionary = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
+    return IMAGE.test(dictionary);
+  };
+  return streams.some(([start, end, keyword]) => !image(keyword) && unseen(bytes.subarray(start, end), 3));
 }
 
 // A passport's page, an ID card's two sides: more than a few JPEGs would hold a batch's other jobs behind OCR (one

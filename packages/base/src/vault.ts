@@ -237,10 +237,15 @@ export interface FileRow {
    * person to confirm the file's kind, 2 once they did and it is searched (`textClass`). 0 for every other file.
    */
   readonly textRead: 0 | 1 | 2;
+  /**
+   * 1 once the person confirmed its kind while the site told them such text is searched: at upload, or with "Confirm
+   * kind". A confirmation from before that rule (a file uploaded or confirmed then) is no consent, so it stays 0.
+   */
+  readonly textConsent: 0 | 1;
 }
 
 const COLUMNS =
-  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead";
+  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent";
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
@@ -326,7 +331,9 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
       path: file.path,
       name: file.name,
       shared: file.sharedAt !== null,
-      ...(file.textRead > 0 && { text: textClass(file) ? "searched" : "waiting" }),
+      // Only while it is unclassified: a vault kind or a finding keeps it from search whatever the person confirms.
+      ...(file.textRead > 0 &&
+        file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
     };
   }
   if (file.class === "unclassified") return { sha256, class: file.class, summary: UNCLASSIFIED };
@@ -413,9 +420,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         sharedAt: null,
         shares: 0,
         textRead: 0,
+        textConsent: confirmedAt === null ? 0 : 1,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -436,6 +444,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.sharedAt,
         row.shares,
         row.textRead,
+        row.textConsent,
       );
       followUp(sql, row);
       const sidecar = placed(sql, row, upload, ctx);
@@ -668,7 +677,8 @@ export function kindHash(file: FileRow, kind: string): string {
 /**
  * The person says what a file is. That clears a file the checks found clean, or keeps it in the vault; it never
  * takes a file the checks found something in out of the vault. Changing a confirmed kind in a way that hands
- * agents more needs the person's passkey over `kindHash` (checked by the DO); tightening never does.
+ * agents more, its text made searchable included, needs the person's passkey over `kindHash` (checked by the DO);
+ * tightening never does.
  */
 export function classifyFile(
   sql: Sql,
@@ -684,7 +694,8 @@ export function classifyFile(
     const file = getFile(sql, sha256);
     if (!file) return { error: "No such file." };
     const next = classOf({ checks: file.checks, kind, confirmedAt: ctx.now });
-    if (file.confirmedAt !== null && RANK[next] < RANK[file.class]) {
+    const after = { class: next, textRead: file.textRead === 1 ? 2 : file.textRead };
+    if (file.confirmedAt !== null && reach(after) < reach(file)) {
       const challenge = kindHash(file, kind);
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge) return { error: "This file changed since you signed. Sign again." };
@@ -695,12 +706,12 @@ export function classifyFile(
 }
 
 function confirm(sql: Sql, file: FileRow, kind: string, now: number): { file: FileView | undefined } {
-  // Confirming a file whose text was read beside a picture lets that text be searched.
+  // Confirming under this rule is consent to search text read beside a picture, now or once it is read.
   const textRead = file.textRead === 1 ? 2 : file.textRead;
-  const next = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead };
+  const next: FileRow = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead, textConsent: 1 };
   const updated = { ...next, class: classOf(next) };
   sql.all(
-    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ? WHERE sha256 = ?",
+    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ?, textConsent = 1 WHERE sha256 = ?",
     kind,
     now,
     updated.class,
@@ -1008,13 +1019,16 @@ const cleared = <F extends Pick<FileRow, "class">>(file: F): file is F & { class
 
 /**
  * The class a file's pages are searched at, if they are: a cleared file's own. A file whose text the checks read
- * whole and found clean, and whose kind the person confirmed after that (`textRead` 2), is searched as sensitive
+ * whole and found clean, and whose kind the person confirmed under this rule (`textConsent`, so `textRead` 2), is searched as sensitive
  * though it shows more than that text and so stays unclassified: what search holds of it is exactly what the checks
  * read, and the file itself, with whatever its picture shows, still opens only for the person. search.ts
  * `FILE_CLASS` is this in SQL.
  */
 const textClass = (file: Pick<FileRow, "class" | "textRead">): "normal" | "sensitive" | undefined =>
   cleared(file) ? file.class : file.class === "unclassified" && file.textRead === 2 ? "sensitive" : undefined;
+
+/** How much agents could read of a file: its pages' search class when they are searched, its own class else. */
+const reach = (file: Pick<FileRow, "class" | "textRead">) => RANK[textClass(file) ?? file.class];
 
 /**
  * After a file is recorded or confirmed, in the same transaction: a file whose class changed leaves search at
@@ -1151,14 +1165,8 @@ export function installFile(
         noteId = writePassport(sql, key, file.sha256, passport, ctx).noteId;
       }
     }
-    // Searched once the person confirms the kind, or at once when they did at upload. One confirmed before its text
-    // was read beside a picture (by an older extraction) was confirmed as unsearched, so it waits for them again.
-    const textRead =
-      !more || unreadText || findings.length > 0
-        ? 0
-        : file.textRead === 2 || (file.confirmedAt !== null && file.pipelineVersion === 0)
-          ? 2
-          : 1;
+    // Searched once the person consented (`textConsent`), else waiting for them to.
+    const textRead = !more || unreadText || findings.length > 0 ? 0 : file.textConsent === 1 ? 2 : 1;
     const next: FileRow = { ...file, checks, findings: JSON.stringify(findings), noteId, textRead };
     const updated = {
       ...next,

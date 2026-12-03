@@ -1249,6 +1249,7 @@ export const cases: Record<string, Case> = {
     // The bug: a fragment matched inside other words.
     same(hitIds(search(sql, AGENT, "কম")), [id]);
     sql.all("ALTER TABLE files DROP COLUMN textRead");
+    sql.all("ALTER TABLE files DROP COLUMN textConsent");
     same(migrate(sql), { from: SCHEMA_VERSION - 16, to: SCHEMA_VERSION });
     // A row from before the background mark reads as a foreground call.
     same(sql.all("SELECT background FROM audit"), [{ background: 0 }]);
@@ -1281,6 +1282,7 @@ export const cases: Record<string, Case> = {
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
     // The migration after it adds a column search reads, so it goes only now.
     sql.all("ALTER TABLE files DROP COLUMN textRead");
+    sql.all("ALTER TABLE files DROP COLUMN textConsent");
     same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
     same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
     // What was folded stays folded: nothing stops matching while a record waits for a re-index it no longer needs.

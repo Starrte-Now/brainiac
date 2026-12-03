@@ -24,17 +24,16 @@ const NOTE: NoteRow = {
   deadline: null,
   expires: null,
 };
-const WORK: Record<string, JobWork> = {
-  note: { kind: "index", note: NOTE },
-  pdf: {
-    kind: "file",
-    sha256: "ab".repeat(32),
-    mime: "application/pdf",
-    fileKind: null,
-    bytes: new TextEncoder().encode("%PDF-1.7\n"),
-    embed: true,
-  },
-};
+const PDF = {
+  kind: "file",
+  sha256: "ab".repeat(32),
+  mime: "application/pdf",
+  fileKind: null,
+  bytes: new TextEncoder().encode("%PDF-1.7\n"),
+  embed: true,
+} as const satisfies JobWork;
+const file = (bytes: Uint8Array): JobWork => ({ ...PDF, bytes });
+const WORK: Record<string, JobWork> = { note: { kind: "index", note: NOTE }, pdf: PDF };
 
 it("without Workers AI, installs a note's chunks without vectors and leaves a PDF unread", async () => {
   const installed: unknown[] = [];
@@ -64,4 +63,61 @@ it("without Workers AI, installs a note's chunks without vectors and leaves a PD
   expect(acked.toSorted()).toEqual(["note", "pdf"]);
   expect(installed).toContainEqual(["note", true, false]);
   expect(installed).toContainEqual(["pdf", { text: undefined, pages: undefined }, []]);
+});
+
+/** A one-page PDF of `content` (a page's drawing operators), with a JPEG beside it when `picture` is set. */
+const pdfOf = (content: string, picture: boolean) =>
+  new TextEncoder().encode(
+    [
+      "%PDF-1.7",
+      "1 0 obj\n<< /Type /Page /Resources << /Font << /F1 3 0 R >> >> >>\nendobj",
+      `2 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj`,
+      "3 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj",
+      ...(picture
+        ? [
+            "4 0 obj\n<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>\nstream\n\xff\xd8\nendstream\nendobj",
+          ]
+        : []),
+      "%%EOF\n",
+    ].join("\n"),
+  );
+
+it("gives a CV's printed text its pages beside its headshot, and invisible text none, and embeds each page as a document", async () => {
+  const files: Record<string, JobWork> = {
+    cv: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true)),
+    hidden: file(pdfOf("BT 3 Tr /F1 12 Tf (Hobbies: chess) Tj ET", false)),
+  };
+  const installed = new Map<string, Extracted>();
+  const embedded: string[] = [];
+  const record = {
+    jobInput: async (jobId: string) => files[jobId],
+    installFile: async (jobId: string, extracted: Extracted) => void installed.set(jobId, extracted),
+  };
+  const batch = {
+    messages: Object.keys(files).map((jobId) => ({
+      body: { base: "ada", jobId },
+      ack: () => {},
+      retry: () => {},
+    })),
+  } as unknown as MessageBatch<JobMessage>;
+  // What toMarkdown reads of either: the words, whether a reader paints them or not.
+  const AI = {
+    toMarkdown: async () => ({
+      format: "markdown",
+      data: "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n",
+    }),
+    run: async (_model: string, inputs: { input: string[] }) => {
+      embedded.push(...inputs.input);
+      return { data: inputs.input.map(() => ({ embedding: [1, 0, 0] })) };
+    },
+  };
+  const env = {
+    BASE: { idFromString: (id: string) => id, get: () => record },
+    OCR: { read: async () => undefined },
+    AI,
+  };
+  await consume(batch, env as unknown as Parameters<typeof consume>[1]);
+  expect(installed.get("cv")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
+  expect(installed.get("hidden")?.pages).toBeUndefined();
+  expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });

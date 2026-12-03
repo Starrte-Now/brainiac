@@ -126,6 +126,7 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
     this.sql.all("DROP TABLE blocked_apps");
     this.sql.all("ALTER TABLE files DROP COLUMN textRead");
+    this.sql.all("ALTER TABLE files DROP COLUMN textConsent");
     this.sql.all("DELETE FROM jobs");
     this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
     await this.ctx.storage.deleteAlarm();
@@ -343,6 +344,9 @@ const fakeSiteSession =
  * (fixtures/scans) it reads one page per page object: one line standing for its text if it has fonts, blank if it
  * has none (a scan). The tests that upload one check what OCR made of its images, not its text layer.
  */
+// Without the model's task prefix, so the same text makes the same numbers as a document and as a question.
+const plain = (t: string) => t.replace(/^(?:task: search result \| query|title: none \| text): /, "");
+
 const models = {
   async toMarkdown(file: MarkdownDocument): Promise<ConversionResponse> {
     const bytes = await file.blob.arrayBuffer();
@@ -355,8 +359,6 @@ const models = {
     return { id: "1", name: file.name, mimeType: "application/pdf", format: "markdown", tokens: 1, data };
   },
   async run(_model: string, inputs: { input: string[] }) {
-    // Without the model's task prefix, so the same text makes the same numbers as a document and as a question.
-    const plain = (t: string) => t.replace(/^(?:task: search result \| query|title: none \| text): /, "");
     return {
       data: inputs.input.map(plain).map((t) => ({
         embedding: [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1],

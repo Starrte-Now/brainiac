@@ -380,7 +380,10 @@ export const ingestCases: Record<string, Case> = {
       classifyFile(sql, sha256, "bank-statement", human);
       equal(getFile(sql, sha256)?.class, "vault");
       same(pagesOf(PERSON), []);
-      same(sql.all("SELECT id FROM chunks WHERE noteId = ?", fileOwner(sha256)), []);
+      // And the person isn't told confirming would make it searchable.
+      const vaulted = getFile(sql, sha256);
+      const seen = vaulted && viewFile(undefined, vaulted);
+      ok(seen && !("text" in seen), JSON.stringify(seen));
 
       // What the checks find in its text keeps it in the vault, picture or not.
       const iban = uploadPdf(sql, key, "statement", human, "cv");
@@ -400,17 +403,24 @@ export const ingestCases: Record<string, Case> = {
       }
       same(hitIds(search(sql, PERSON, "Northvale")), []);
 
-      // One the person confirmed while such text wasn't searched (an older extraction) waits for them to confirm it
-      // again: they confirmed it as a file agents saw nothing of.
+      // One confirmed before this rule, read since or still waiting for its first extraction, has no consent (the
+      // migration leaves it 0): it waits, and confirming it again hands agents its text, so that needs a passkey.
       const older = uploadPdf(sql, key, "older CV", human, "cv");
-      sql.all("UPDATE files SET pipelineVersion = 2 WHERE sha256 = ?", older);
+      sql.all("UPDATE files SET textConsent = 0 WHERE sha256 = ?", older);
       const olderCv = { ...text(["Hobbies: orienteering"]), more: true };
       equal(installFile(sql, key, fileJob(sql, older).id, olderCv, vectors(1), T0), "installed");
       equal(getFile(sql, older)?.textRead, 1);
       same(hitIds(search(sql, PERSON, "orienteering")), []);
-      ok("file" in classifyFile(sql, older, "cv", human));
+      const asked = classifyFile(sql, older, "cv", human);
+      ok("status" in asked && asked.status === "needsApproval", JSON.stringify(asked));
+      equal(getFile(sql, older)?.textRead, 1);
+      const signature = { credentialId: "passkey-1", counter: 7, assertion: "{}" };
+      ok("file" in classifyFile(sql, older, "cv", human, { challenge: asked.challenge, signature }));
       equal(installFile(sql, key, fileJob(sql, older).id, olderCv, vectors(1), T0), "installed");
       same(hitIds(search(sql, PERSON, "orienteering")), [older]);
+      // Tightening it back needs nothing.
+      ok("file" in classifyFile(sql, older, "passport", human));
+      same(hitIds(search(sql, PERSON, "orienteering")), []);
     },
 
   "a cleared plain-text file is indexed as one page, read whole": (sql, fixtures) => {

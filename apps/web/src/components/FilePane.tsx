@@ -211,8 +211,9 @@ export function KindForm({ file }: { readonly file: FileItem }) {
       {asked && (
         <div className="approval" role="status">
           <p>
-            You confirmed this file as {file.kind}. Changing it to {asked.kind} lets agents read more of it,
-            so it needs your passkey.
+            {asked.kind === file.kind
+              ? "Confirming it lets agents you let see sensitive notes search its text, so it needs your passkey."
+              : `You confirmed this file as ${file.kind}. Changing it to ${asked.kind} lets agents read more of it, so it needs your passkey.`}
           </p>
           <ApproveButton approve={approve} />
         </div>

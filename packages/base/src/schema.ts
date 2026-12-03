@@ -417,8 +417,12 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `DROP TABLE fts_kept_${family}`,
   ]),
   // A PDF whose text the checks read whole and found clean, but which shows more than its text (a CV with a
-  // headshot): the file is never cleared, and its text is searched (vault.ts `textClass`).
-  ["ALTER TABLE files ADD COLUMN textRead INTEGER NOT NULL DEFAULT 0"],
+  // headshot): the file is never cleared, and its text is searched once the person confirms its kind under this rule
+  // (vault.ts `textClass`). No file confirmed before it, or waiting for its first extraction, has that consent.
+  [
+    "ALTER TABLE files ADD COLUMN textRead INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE files ADD COLUMN textConsent INTEGER NOT NULL DEFAULT 0",
+  ],
 ];
 
 /** The SQL schema version this code writes. */

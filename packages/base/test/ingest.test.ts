@@ -275,10 +275,16 @@ describe("pdfTextUnseen", () => {
       readFileSync(join(import.meta.dirname, "../../../fixtures/scans/transcript-logo.pdf")),
     );
     expect([pdfHidesText(logo), pdfTextUnseen(logo)]).toEqual([true, false]);
-    // What a page prints is never taken for the operator, nor is another number before it.
-    expect(pdfTextUnseen(pdf(PAGE, text("BT (render mode 3 Tr is invisible) Tj 13 Tr ET"), image))).toBe(
-      false,
-    );
+    // What a page prints is never taken for the operator, and a painted mode passes however it is written.
+    expect(
+      pdfTextUnseen(pdf(PAGE, text("BT (render mode 3 Tr is invisible) Tj 2 Tr +0 Tr 6.0 Tr ET"), image)),
+    ).toBe(false);
+    // A headshot's pixels aren't read for operators, so a large one doesn't spend the budget a page's text needs.
+    const headshot = [
+      "<< /Type /XObject /Subtype /Image /Filter /FlateDecode >>",
+      deflateSync(Buffer.alloc(17 * 1024 * 1024)),
+    ] as const;
+    expect(pdfTextUnseen(pdf(PAGE, TEXT, headshot))).toBe(false);
   });
 
   it("flags text a reader never paints: the reading scanning software lays under a page's picture", () => {
@@ -287,6 +293,13 @@ describe("pdfTextUnseen", () => {
       pdf(PAGE, ["<< /Length 20 >>", Buffer.from("BT\n3 Tr\n(x) Tj ET")], image),
       // Clipping only, and compressed twice.
       pdf(PAGE, text("BT 7 Tr (x) Tj ET"), image),
+      // However the number is written, and with no picture at all: words on a page nobody sees aren't the page.
+      pdf(PAGE, text("BT +3 Tr (x) Tj ET"), image),
+      pdf(PAGE, text("BT 3.0 Tr (x) Tj ET")),
+      pdf(PAGE, text("BT 03 Tr (x) Tj ET")),
+      pdf(PAGE, text("BT 1 0 0 1 0 0 Tm 3 Tr (x) Tj ET")),
+      // An operand that isn't a mode it knows.
+      pdf(PAGE, text("BT 13 Tr (x) Tj ET")),
       pdf(
         PAGE,
         ["<< /Filter [/FlateDecode /FlateDecode] >>", deflateSync(text("BT 3 Tr (x) Tj ET")[1])],

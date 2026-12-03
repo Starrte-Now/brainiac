@@ -114,7 +114,8 @@ export async function consume(
  * photo and a PDF's JPEGs for the checks and the MRZ parse only (`ocr`): a photo gets no pages, so it stays unread.
  * A PDF that shows more than its text layer (`pdfHidesText`: a picture, a form) is never all read whatever OCR
  * found in it, so it says so (`more`), and its pages are only its text; one whose text layer isn't what its pages
- * print (`pdfTextUnseen`: a scan with its software's reading under it) gets none. Anything else is unread.
+ * print (`pdfTextUnseen`: a scan with its software's reading under it, or invisible text) gets none. Anything else is
+ * unread.
  */
 async function extract(
   ai: Models | undefined,
@@ -145,11 +146,12 @@ async function extract(
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
   }
-  // A PDF that may show more than its text layer: all of the text is checked, and the file is never all read.
+  // A PDF that may show more than its text layer: all of the text is checked, and the file is never all read. One
+  // whose text layer isn't what its pages show gets no pages, picture or not.
   const more = pdfHidesText(file.bytes);
   return {
     text: result.data,
-    pages: more && pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
+    pages: pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
     ...(more && { more }),
     ...(readings.length > 0 && { ocr: readings }),
   };
