@@ -404,10 +404,17 @@ const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)$
 const objectIn = (literal: string) =>
   /(?<![A-Za-z])obj(?![A-Za-z])/.test(literal) && STREAM_WORD.test(literal);
 /**
- * The same in a stream's data: a header and the word `stream`. An uncompressed page that prints "12 0 obj", or an XMP
- * title that says it, is only words.
+ * Whether a stream's data holds an object header a reader could be sent to: any header outside the data's own strings,
+ * unless the data is XMP. An uncompressed page that prints "12 0 obj" in its text, or an XMP title that says it, is
+ * only words.
  */
-const objectInData = (data: string) => HEADER_INSIDE.test(data) && STREAM_WORD.test(data);
+function objectInData(data: string): boolean {
+  if (!HEADER_INSIDE.test(data)) return false;
+  // XML says nothing a reader draws; a header there (a title) is only words.
+  if (isXmp(data)) return false;
+  // A page's printed strings set aside: a header left among its operators is one this can't account for.
+  return HEADER_INSIDE.test(lex(data, false).syntax);
+}
 // The keyword `stream` as a word of its own, not "livestream" or "streams".
 const STREAM_WORD = /(?<![A-Za-z])stream(?![A-Za-z])/;
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
@@ -557,8 +564,8 @@ const isPicture = (dictionary: Map<string, string[]>) =>
   !dictionary.has("/N") &&
   !dictionary.has("/First");
 
-// A Type3 font (its glyphs are content streams no page names) or a `/Subtype` given indirectly, anywhere.
-const TYPE3_OR_INDIRECT = new RegExp(`/Subtype${WS}*(?:/Type3(?=$|${TOKEN_EDGE})|\\d)`);
+// A `/Subtype` given indirectly, anywhere. (A Type3 font's glyphs are streams of no kind it knows, so it reads them.)
+const TYPE3_OR_INDIRECT = new RegExp(`/Subtype${WS}*\\d`);
 // A font program's own subtypes; the others carry `/Length1`, `/Length2` or `/Length3`.
 const FONT_FILES: ReadonlySet<string> = new Set(["/Type1C", "/CIDFontType0C", "/OpenType"]);
 
@@ -591,10 +598,37 @@ function drawsNothing(dictionary: Map<string, string[]>): boolean {
  * string left open, counts too: a picture's bytes can open a string here that a reader never sees, and hide the
  * operators after it.
  */
+/**
+ * A page's content with each inline image's data (`ID` to `EI`) cut out, as a reader skips it, so the text around a
+ * photo is still read; `undefined` when an image's end can't be found.
+ */
+function withoutInlineImages(content: string): string | undefined {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const image = INLINE_START.exec(content.slice(from));
+    if (!image) return out + content.slice(from);
+    const data = from + image.index + image[0].length;
+    const end = INLINE_END.exec(content.slice(data));
+    if (!end) return undefined;
+    out += content.slice(from, from + image.index) + " ";
+    from = data + end.index + end[0].length;
+  }
+}
+// An inline image's `BI` … `ID` and the whitespace that starts its data; the `EI` that ends it, on its own.
+const INLINE_START = /(?<![A-Za-z])BI(?![A-Za-z])[^]*?(?<![A-Za-z])ID\s/;
+const INLINE_END = /\sEI(?![A-Za-z])/;
+
 function unseenIn(content: string): boolean {
   // Strings set aside first, so a page that prints "BI" and "ID" isn't taken for one drawing an inline image.
-  const { syntax, unclosed } = lex(content, false);
-  if (unclosed || inlineImage(syntax)) return true;
+  let lexed = lex(content, false);
+  if (lexed.unclosed || inlineImage(lexed.syntax)) {
+    const pixels = withoutInlineImages(content);
+    if (pixels === undefined) return true;
+    lexed = lex(pixels, false);
+    if (lexed.unclosed || inlineImage(lexed.syntax)) return true;
+  }
+  const { syntax } = lexed;
   // A stream that opens with `Tr` takes its operand from the stream before it, which a reader joins to it.
   let before = "?";
   for (const [token] of syntax.matchAll(CONTENT_TOKEN)) {
@@ -694,7 +728,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (hidden) return true;
   // A length object defined twice can't be known.
   const held = new Map<string, number | undefined>();
-  for (const [, n = "", value = ""] of syntax.matchAll(HELD_NUMBER)) {
+  // Over every byte, so a second definition hidden where this doesn't read makes the length unknown.
+  for (const [, n = "", value = ""] of raw.matchAll(HELD_NUMBER)) {
     held.set(n, held.has(n) ? undefined : Number(value));
     // Far more objects that are only a number than any real file's lengths: one built to spend memory.
     if (held.size > 100_000) return true;

@@ -389,6 +389,11 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (PDF work with 12 0 obj headers) >>"))).toBe(
       false,
     );
+    // A photo drawn inline, as ReportLab's drawInlineImage writes it: its data is skipped, the text around it read.
+    const inline = (after: string) =>
+      text(`q BI /W 1 /H 1 /BPC 8 /CS /G ID \x28\xff EI Q BT /F1 12 Tf ${after} (CV) Tj ET`);
+    expect(pdfTextUnseen(pdf(DRAWN, inline(""), image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, inline("3 Tr"), image))).toBe(true);
     // Uncompressed page text that prints a header, and a title whose word holds "stream", are only words.
     const plain = ["<< >>", Buffer.from("BT /F1 12 Tf (Wrote a parser for 12 0 obj headers) Tj ET")] as const;
     expect(pdfTextUnseen(pdf(DRAWN, plain, image))).toBe(false);
@@ -491,7 +496,7 @@ describe("pdfTextUnseen", () => {
       ]),
       // A Type3 font draws its glyphs with content streams no page names, whatever they say they are.
       pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, "<< /Type /Font /Subtype /Type3 >>", [
-        "<< /Length1 9 /Filter /FlateDecode >>",
+        "<< /Filter /FlateDecode >>",
         deflateSync("BT 3 Tr (x) Tj ET"),
       ]),
       // A number written against `Tr`, which a reader splits from it.
