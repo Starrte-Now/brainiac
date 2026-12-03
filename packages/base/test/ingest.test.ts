@@ -91,6 +91,24 @@ describe("needsReading", () => {
   });
 });
 
+/** `bytes` in ASCII85, as ReportLab writes a page's content by default. */
+function toAscii85(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 4) {
+    const chunk = [...bytes.subarray(i, i + 4)];
+    let group = chunk.reduce((n, byte, k) => n + byte * 256 ** (3 - k), 0);
+    const digits: string[] = [];
+    for (let k = 0; k < 5; k++, group = Math.floor(group / 85))
+      digits.unshift(String.fromCharCode(33 + (group % 85)));
+    out += digits.slice(0, chunk.length + 1).join("");
+  }
+  return `${out}~>`;
+}
+
+/** A page's content in ASCII85 over Flate, as ReportLab writes it. */
+const reportlab = (content: string) =>
+  ["<< /Filter [/ASCII85Decode /FlateDecode] >>", Buffer.from(toAscii85(deflateSync(content)))] as const;
+
 /** A JPEG 2000 picture under `filter`. */
 const jpx = (filter: string) =>
   [
@@ -343,6 +361,15 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, jpx("/JPXDecode")))).toBe(false);
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, jpx("[/JPXDecode]")))).toBe(false);
     expect(pdfTextUnseen(pdf(DRAWN.replace("2 0 R", "2 0R"), TEXT, image))).toBe(false);
+    // Page content in ASCII85 over Flate, as ReportLab writes it, is read; a metadata title that mentions
+    // "endstream" is only a string.
+    expect(pdfTextUnseen(pdf(DRAWN, reportlab("BT /F1 12 Tf (Semester 1 GPA 3.1) Tj ET"), image))).toBe(
+      false,
+    );
+    expect(pdfTextUnseen(pdf(DRAWN, reportlab("BT 3 Tr (x) Tj ET"), image))).toBe(true);
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (Nadia Karim CV | endstream project) >>"))).toBe(
+      false,
+    );
     // With no content named it can't tell a picture from a page, so a picture it can't open counts as unseen.
     expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(true);
     // The fixture student's transcript with its university's logo: the file hides text, its text layer is its own.
@@ -479,6 +506,11 @@ describe("pdfTextUnseen", () => {
       pdf("<< /Type /Page /Contents 2 0 R >>", [
         "<< >>",
         Buffer.from("q Q\n5 0 obj << >> stream\nBT 3 Tr (x) Tj ET"),
+      ]),
+      // An object a reader reaches by offset inside a picture's data, which this never reads.
+      pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
+        "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >>",
+        Buffer.from("AB 9 0 obj << >> stream\rBT 3 Tr (x) Tj ET"),
       ]),
       // A header written inside a comment isn't the object's own. A decoy 3 first, then the 3 a reader draws (the last
       // one), its comment claiming it is 9: read as 9, every content named looks known, and the real 3 would be

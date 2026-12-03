@@ -58,59 +58,68 @@ export async function consume(
   // Only the standalone dev server runs without Workers AI. A deployed stage missing it fails the batch, which
   // retries, rather than indexing without vectors and leaving PDFs unread for good.
   if (!env.AI && env.STAGE !== "standalone") throw new Error("Workers AI isn't bound on this stage.");
-  // A batch's jobs run side by side, so a re-index backlog doesn't hold a fresh upload behind it one at a time. Its
-  // OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it waits its turn.
+  // A batch's jobs run two at a time, so a re-index backlog doesn't hold a fresh upload behind it one at a time, and
+  // no more than two files' bytes (up to 25 MB each) and their PDF checks are held at once: ten would pass the
+  // Worker's 128 MB. Its OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it
+  // waits its turn.
   const ocr = oneAtATime(env.OCR);
-  await Promise.all(
-    batch.messages.map(async (message) => {
-      try {
-        const base = env.BASE.get(env.BASE.idFromString(message.body.base));
-        const work = await base.jobInput(message.body.jobId);
-        if (work?.kind === "index") {
-          const chunks = chunkNote(work.note);
-          const vectors = await embed(env.AI, chunks);
-          await base.installIndex(
-            message.body.jobId,
-            chunks.map((chunk, i) => {
-              const vector = vectors[i];
-              return vector ? { ...chunk, vector } : chunk;
-            }),
-          );
-        } else if (work?.kind === "doi") {
-          await base.installLookup(message.body.jobId, await lookupDoi(work.doi, web));
-        } else if (work?.kind === "drift") {
-          await base.installProfile(message.body.jobId, await readProfile(work.work, env.TREG_TOKEN, web));
-        } else if (work?.kind === "link") {
-          const { BROWSER } = env;
-          const print = BROWSER && ((url: string) => BROWSER.quickAction("pdf", { url }));
-          const read = await readLink(work.work, { token: env.TREG_TOKEN, print }, web);
-          await base.installLink(message.body.jobId, read.seen, read.pdf);
-        } else if (work?.kind === "remind") {
-          await remind(message.body.base, work.reminder);
-          await base.installReminders(message.body.jobId, work.reminder.covered);
-        } else if (work?.kind === "file") {
-          const extracted = await extract(env.AI, ocr, work);
-          // Only pages that can be indexed are embedded: none, while a page needs reading.
-          // A page that needs reading, or text the checks will find something in, keeps the file from clearing.
-          const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
-          const found =
-            (extracted.text !== undefined && scan(extracted.text).length > 0) ||
-            (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
-          const readable = unread || found ? undefined : extracted.pages;
-          // A file that shows more than its text is searched only with consent; without it, nothing to embed yet.
-          const searched = !extracted.more || work.consent;
-          const pages =
-            work.embed && readable && searched ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
-          await base.installFile(message.body.jobId, extracted, await embed(env.AI, pages));
-        }
-        message.ack();
-      } catch (error) {
-        console.error("job failed", message.body.jobId, error);
-        message.retry();
+  const waiting = [...batch.messages];
+  const run = async (message: (typeof waiting)[number]) => {
+    try {
+      const base = env.BASE.get(env.BASE.idFromString(message.body.base));
+      const work = await base.jobInput(message.body.jobId);
+      if (work?.kind === "index") {
+        const chunks = chunkNote(work.note);
+        const vectors = await embed(env.AI, chunks);
+        await base.installIndex(
+          message.body.jobId,
+          chunks.map((chunk, i) => {
+            const vector = vectors[i];
+            return vector ? { ...chunk, vector } : chunk;
+          }),
+        );
+      } else if (work?.kind === "doi") {
+        await base.installLookup(message.body.jobId, await lookupDoi(work.doi, web));
+      } else if (work?.kind === "drift") {
+        await base.installProfile(message.body.jobId, await readProfile(work.work, env.TREG_TOKEN, web));
+      } else if (work?.kind === "link") {
+        const { BROWSER } = env;
+        const print = BROWSER && ((url: string) => BROWSER.quickAction("pdf", { url }));
+        const read = await readLink(work.work, { token: env.TREG_TOKEN, print }, web);
+        await base.installLink(message.body.jobId, read.seen, read.pdf);
+      } else if (work?.kind === "remind") {
+        await remind(message.body.base, work.reminder);
+        await base.installReminders(message.body.jobId, work.reminder.covered);
+      } else if (work?.kind === "file") {
+        const extracted = await extract(env.AI, ocr, work);
+        // Only pages that can be indexed are embedded: none, while a page needs reading.
+        // A page that needs reading, or text the checks will find something in, keeps the file from clearing.
+        const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
+        const found =
+          (extracted.text !== undefined && scan(extracted.text).length > 0) ||
+          (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
+        const readable = unread || found ? undefined : extracted.pages;
+        // A file that shows more than its text is searched only with consent; without it, nothing to embed yet.
+        const searched = !extracted.more || work.consent;
+        const pages =
+          work.embed && readable && searched ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
+        await base.installFile(message.body.jobId, extracted, await embed(env.AI, pages));
       }
+      message.ack();
+    } catch (error) {
+      console.error("job failed", message.body.jobId, error);
+      message.retry();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(JOBS_AT_ONCE, waiting.length) }, async () => {
+      for (let message = waiting.shift(); message; message = waiting.shift()) await run(message);
     }),
   );
 }
+
+/** How many of a batch's jobs run at once (see `consume`). */
+const JOBS_AT_ONCE = 2;
 
 /**
  * All of a file's text and its pages: a PDF's text layer through `toMarkdown`, plain text as it is. OCR reads a

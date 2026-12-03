@@ -125,3 +125,27 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   expect(installed.get("waiting")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });
+
+it("runs a batch's jobs two at a time, so no more than two files' bytes are held at once", async () => {
+  let running = 0;
+  let most = 0;
+  const record = {
+    jobInput: async () => {
+      most = Math.max(most, ++running);
+      // Held across a few turns of the event loop, as a file's bytes are while it is read.
+      for (let turn = 0; turn < 3; turn++) await Promise.resolve();
+      running--;
+      return undefined;
+    },
+  };
+  const batch = {
+    messages: Array.from({ length: 10 }, (_, i) => ({
+      body: { base: "ada", jobId: `j${i}` },
+      ack: () => {},
+      retry: () => {},
+    })),
+  } as unknown as MessageBatch<JobMessage>;
+  const env = { BASE: { idFromString: (id: string) => id, get: () => record }, OCR: {}, STAGE: "standalone" };
+  await consume(batch, env as unknown as Parameters<typeof consume>[1]);
+  expect(most).toBe(2);
+});

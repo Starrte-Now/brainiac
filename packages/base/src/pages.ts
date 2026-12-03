@@ -224,8 +224,10 @@ function lex(text: string, streams: boolean): Lexed {
     }
   }
   parts.push(text.slice(from));
-  const lost = streams && (unclosed || text.split("endstream").length - 1 !== found.length);
-  return { syntax: parts.join(""), streams: found, eofs, lost, unclosed };
+  const syntax = parts.join("");
+  // An `endstream` left among the syntax (strings and comments set aside) closed no stream found.
+  const lost = streams && (unclosed || /(?<![A-Za-z])endstream/.test(syntax));
+  return { syntax, streams: found, eofs, lost, unclosed };
 }
 
 // Text a stream may hold as it is: valid UTF-8 (an XMP packet opens with a byte order mark) with no control
@@ -322,7 +324,14 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
 
 // What this opens: Flate, and nothing at all. A stream it must read under any other filter (ASCII85, LZW, a
 // picture's) can't be read here, so it counts as unseen; a picture or a font under one is never read anyway.
-const OPENED: ReadonlySet<string> = new Set(["FlateDecode", "Fl"]);
+const OPENED: ReadonlySet<string> = new Set([
+  "FlateDecode",
+  "Fl",
+  "ASCII85Decode",
+  "A85",
+  "ASCIIHexDecode",
+  "AHx",
+]);
 // The text render modes a reader paints: fill, stroke, both, and each with clipping. `3 Tr` and `7 Tr` paint nothing.
 const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 // A page's tokens, one pass: each delimiter on its own, each run between them one token.
@@ -332,7 +341,10 @@ const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|(?:(?![+\\-.0-9])(?
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A stream dictionary's `/Filter` array, its contents.
 // Each Flate name in a `/Filter` array, to see that nothing else is in it.
-const FLATE_IN_ARRAY = new RegExp(`/(?:FlateDecode|Fl)(?=$|${TOKEN_EDGE})`, "g");
+const FLATE_IN_ARRAY = new RegExp(
+  `/(?:FlateDecode|Fl|ASCII85Decode|A85|ASCIIHexDecode|AHx)(?=$|${TOKEN_EDGE})`,
+  "g",
+);
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
 // for the caller to treat as unknown.
 const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
@@ -343,11 +355,11 @@ const AFTER_CONTENTS = new RegExp(`${WS}*(?:$|/|>>|\\(|<(?!<))`, "y");
 const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
 const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
 // A stream's own length, as a number or a reference.
-const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}+R)?(?=$|${TOKEN_EDGE})`, "g");
+const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}*R)?(?=$|${TOKEN_EDGE})`, "g");
 // An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
-// Another stream's keyword inside a stream's data, which a reader framing by length may read as its own.
-const STREAM_INSIDE = /(?<![A-Za-z])stream\r?\n/;
+// An object's header, wherever it is; anchored, so a run of digits is read once.
+const OBJECT_HEADER = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -377,6 +389,50 @@ function headed(raw: string, streams: Lexed["streams"]) {
       dictionary: last ? unescaped(syntax.slice(last.index + last[0].length)) : undefined,
     };
   });
+}
+
+/** ASCII85 data decoded, as a reader decodes it, up to `max` bytes; `undefined` if it isn't ASCII85 or runs past. */
+function ascii85(text: string, max: number): Uint8Array | undefined {
+  const out = new Uint8Array(Math.min(text.length * 4 + 4, max + 4));
+  let at = 0;
+  let group = 0;
+  let count = 0;
+  const put = (bytes: number) => {
+    for (let k = 0; k < bytes; k++) {
+      if (at >= out.length) return false;
+      out[at++] = Math.floor(group / 256 ** (3 - k)) % 256;
+    }
+    return true;
+  };
+  for (let i = text.startsWith("<~") ? 2 : 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x7e) break;
+    if (code <= 0x20) continue;
+    if (code === 0x7a && count === 0) {
+      group = 0;
+      if (!put(4)) return undefined;
+      continue;
+    }
+    if (code < 0x21 || code > 0x75) return undefined;
+    group = group * 85 + (code - 0x21);
+    if (++count === 5) {
+      if (!put(4)) return undefined;
+      group = 0;
+      count = 0;
+    }
+  }
+  if (count > 0) {
+    for (let k = count; k < 5; k++) group = group * 85 + 84;
+    if (!put(count - 1)) return undefined;
+  }
+  return out.subarray(0, at);
+}
+
+/** ASCIIHex data decoded, as a reader decodes it. */
+function asciiHex(text: string): Uint8Array {
+  const end = text.indexOf(">");
+  const digits = (end === -1 ? text : text.slice(0, end)).replace(/[^0-9a-fA-F]/g, "");
+  return Uint8Array.from(Buffer.from(digits.length % 2 ? `${digits}0` : digits, "hex"));
 }
 
 /**
@@ -550,17 +606,31 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     }
   };
   /** A stream's data as a reader decodes it, at most `depth` inflations deep; `undefined` past the budget. */
-  const decoded = (data: Uint8Array, depth: number): string | undefined => {
-    let inflated: Uint8Array;
-    try {
-      // Flushed as it goes, so a stream cut off part way is read up to the cut, as a reader draws it.
-      inflated = inflateSync(data, { maxOutputLength: budget + 1, finishFlush: zlibConstants.Z_SYNC_FLUSH });
-    } catch (error) {
-      if (error instanceof RangeError) return undefined;
-      return latin1(data);
+  const decoded = (data: Uint8Array, filters: readonly string[]): string | undefined => {
+    let current = data;
+    for (const filter of filters) {
+      let next: Uint8Array | undefined;
+      if (filter === "ASCII85Decode" || filter === "A85") next = ascii85(latin1(current), budget);
+      else if (filter === "ASCIIHexDecode" || filter === "AHx") next = asciiHex(latin1(current));
+      else {
+        try {
+          // Flushed as it goes, so a stream cut off part way is read up to the cut, as a reader draws it.
+          next = inflateSync(current, {
+            maxOutputLength: budget + 1,
+            finishFlush: zlibConstants.Z_SYNC_FLUSH,
+          });
+        } catch (error) {
+          if (error instanceof RangeError) return undefined;
+          // Not deflate after all: what a reader has is these bytes.
+          return latin1(current);
+        }
+      }
+      if (next === undefined) return undefined;
+      budget -= next.byteLength;
+      if (budget < 0) return undefined;
+      current = next;
     }
-    budget -= inflated.byteLength;
-    return budget < 0 ? undefined : depth === 0 ? latin1(inflated) : decoded(inflated, depth - 1);
+    return latin1(current);
   };
   // Every dictionary a reader can be sent to through the cross-references, wherever it sits: a comment, a string, a
   // picture's bytes.
@@ -568,9 +638,13 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const heads = headed(raw, streams);
   // Each stream framed as a reader frames it: by its `/Length` (a number, or an object holding one), and with no
   // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
-  const held = new Map(
-    Array.from(syntax.matchAll(HELD_NUMBER), ([, n = "", value = ""]) => [n, Number(value)] as const),
-  );
+  // A reader reaches objects by offset, inside a comment or another stream's data too: an object header there,
+  // which this skipped, is one it can't account for.
+  if ([...raw.matchAll(OBJECT_HEADER)].length !== [...syntax.matchAll(OBJECT_HEADER)].length) return true;
+  // A length object defined twice can't be known.
+  const held = new Map<string, number | undefined>();
+  for (const [, n = "", value = ""] of syntax.matchAll(HELD_NUMBER))
+    held.set(n, held.has(n) ? undefined : Number(value));
   for (const { start, end, dictionary = "" } of heads) {
     const lengths = [...dictionary.matchAll(LENGTH)];
     if (lengths.length !== 1) return true;
@@ -578,7 +652,6 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     const length = whole.endsWith("R") ? held.get(n) : Number(n);
     if (length === undefined || start + length > end || raw.slice(start + length, end).trim() !== "")
       return true;
-    if (STREAM_INSIDE.test(raw.slice(start, end))) return true;
   }
   const all = heads.map(({ start, end, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
@@ -602,7 +675,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     const predicted = dictionary !== undefined && (dictionary.has("/DecodeParms") || dictionary.has("/DP"));
     const xref =
       dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
-    const text = picture || !opened || predicted ? "" : decoded(data, 3);
+    const filters = dictionary === undefined ? [] : filterNames(dictionary);
+    const text = picture || !opened || predicted ? "" : decoded(data, filters);
     if (text !== undefined) named(text);
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
     // page draws.
@@ -611,6 +685,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       number,
       picture,
       opened: opened && !predicted,
+      filters,
       drawn: dictionary === undefined || (!picture && !drawsNothing(dictionary)),
       text,
       data,
@@ -632,10 +707,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     known.size === all.length &&
     !TYPE3_OR_INDIRECT.test(dictionaries);
   const pages = sure ? contents : undefined;
-  return all.some(({ number, picture, opened, drawn, text, data }) => {
+  return all.some(({ number, picture, opened, drawn, text, data, filters }) => {
     if (pages && !pages.has(number) && !drawn) return false;
     if (!opened) return true;
-    const content = picture ? decoded(data, 3) : text;
+    const content = picture ? decoded(data, filters) : text;
     return content === undefined || unseenIn(content);
   });
 }
