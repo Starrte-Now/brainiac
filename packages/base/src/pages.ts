@@ -162,6 +162,11 @@ interface Lexed {
    * (a form field's dictionary, say), so that was never read.
    */
   readonly unclosed: boolean;
+  /**
+   * An object header inside a comment or a stream's data, both of which this skips: a reader that reaches objects by
+   * offset may read one there that this never accounts for. (Not inside a string: a title can say "12 0 obj".)
+   */
+  readonly hidden: boolean;
 }
 
 /**
@@ -173,7 +178,10 @@ interface Lexed {
 function lex(text: string, streams: boolean): Lexed {
   // Past this many strings, comments and streams, a file is taken for one built to spend memory, and counts as lost
   // (unclosed too): far more than a real PDF's dictionaries or a page's content hold.
-  const MAX_SKIPS = 200_000;
+  const MAX_SKIPS = 100_000;
+  // And past this many streams: a real PDF of thousands of pages has fewer, and each one costs memory to judge.
+  const MAX_STREAMS = 10_000;
+  let hidden = false;
   let skips = 0;
   const parts: string[] = [];
   const found: [number, number, number][] = [];
@@ -187,12 +195,14 @@ function lex(text: string, streams: boolean): Lexed {
     return end - 1;
   };
   for (let i = 0; i < text.length; i++) {
-    if (skips > MAX_SKIPS) return { syntax: "", streams: found, eofs, lost: true, unclosed: true };
+    if (skips > MAX_SKIPS || found.length > MAX_STREAMS)
+      return { syntax: "", streams: found, eofs, lost: true, unclosed: true, hidden: true };
     const c = text[i];
     if (c === "%") {
       if (text.startsWith("%%EOF", i)) eofs++;
       let end = i;
       while (end < text.length && text[end] !== "\n" && text[end] !== "\r") end++;
+      hidden ||= HEADER_INSIDE.test(text.slice(i, end));
       i = skip(i, end);
     } else if (c === "<" && text[i + 1] === "<") {
       i++;
@@ -218,8 +228,9 @@ function lex(text: string, streams: boolean): Lexed {
       const eol = after.startsWith("\r\n") ? 2 : after.startsWith("\n") ? 1 : 0;
       const start = i + 6 + eol;
       const end = eol === 0 ? -1 : text.indexOf("endstream", start);
-      if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed };
+      if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden };
       found.push([start, end, i]);
+      hidden ||= HEADER_INSIDE.test(text.slice(start, end));
       i = skip(i, end + "endstream".length);
     }
   }
@@ -227,7 +238,7 @@ function lex(text: string, streams: boolean): Lexed {
   const syntax = parts.join("");
   // An `endstream` left among the syntax (strings and comments set aside) closed no stream found.
   const lost = streams && (unclosed || /(?<![A-Za-z])endstream/.test(syntax));
-  return { syntax, streams: found, eofs, lost, unclosed };
+  return { syntax, streams: found, eofs, lost, unclosed, hidden };
 }
 
 // Text a stream may hold as it is: valid UTF-8 (an XMP packet opens with a byte order mark) with no control
@@ -359,7 +370,7 @@ const LENGTH = new RegExp(`/Length${WS}+(\\d+)(?:${WS}+\\d+${WS}*R)?(?=$|${TOKEN
 // An object that is only a number, which a length can refer to. Anchored, so a long run of digits is read once.
 const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)${WS}+endobj`, "g");
 // An object's header, wherever it is; anchored, so a run of digits is read once.
-const OBJECT_HEADER = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
+const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -569,7 +580,7 @@ function unseenIn(content: string): boolean {
  */
 export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const raw = latin1(bytes);
-  const { syntax, streams, lost } = lex(raw, true);
+  const { syntax, streams, lost, hidden } = lex(raw, true);
   if (lost) return true;
   // Encrypted, nothing in it can be read.
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (name === "Encrypt") return true;
@@ -640,7 +651,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   // other stream's keyword inside it. Otherwise a reader may draw what this never reads.
   // A reader reaches objects by offset, inside a comment or another stream's data too: an object header there,
   // which this skipped, is one it can't account for.
-  if ([...raw.matchAll(OBJECT_HEADER)].length !== [...syntax.matchAll(OBJECT_HEADER)].length) return true;
+  if (hidden) return true;
   // A length object defined twice can't be known.
   const held = new Map<string, number | undefined>();
   for (const [, n = "", value = ""] of syntax.matchAll(HELD_NUMBER))
@@ -697,14 +708,19 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs. When it can't tell
   // (a page whose contents it can't read, none found at all, a Type3 font, whose glyphs are content
   // streams), it reads every stream, pixels included.
-  const known = new Set(all.map(({ number }) => number));
+  const known = new Set<number>();
+  const repeated = new Set<number>();
+  for (const { number } of all) (known.has(number) ? repeated : known).add(number);
   const dictionaries = unescaped(syntax) + all.map(({ text }) => text ?? "").join(" ");
   const sure =
     contents !== undefined &&
     contents.size > 0 &&
     [...contents].every((n) => known.has(n)) &&
-    // Each stream its own object: a number given twice (an incremental save) leaves which one a page draws open.
-    known.size === all.length &&
+    // Each stream its own object: a number given twice (an incremental save) leaves which one a page draws open,
+    // unless every stream with it is a picture no page names (a photo replaced, saved incrementally).
+    [...repeated].every(
+      (n) => !contents?.has(n) && all.every(({ number, picture }) => number !== n || picture),
+    ) &&
     !TYPE3_OR_INDIRECT.test(dictionaries);
   const pages = sure ? contents : undefined;
   return all.some(({ number, picture, opened, drawn, text, data, filters }) => {

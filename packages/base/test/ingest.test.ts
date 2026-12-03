@@ -309,6 +309,17 @@ describe("pdfHidesText", () => {
     );
   });
 
+  it("takes a file of more streams than thousands of pages hold for one built to spend memory", () => {
+    const streams = Array.from(
+      { length: 10_002 },
+      (_, i) => `${i + 2} 0 obj\n<< /Length 3 >>\nstream\nq Q\nendstream\nendobj\n`,
+    );
+    const many = Buffer.from(
+      `%PDF-1.7\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n${streams.join("")}%%EOF\n`,
+    );
+    expect(pdfTextUnseen(many)).toBe(true);
+  });
+
   it("takes a file of a quarter of a million strings for one built to spend memory, and says so at once", () => {
     const strings = Buffer.from(`%PDF-1.7\n1 0 obj\n<< ${"() ".repeat(250_000)}>>\nendobj\n%%EOF\n`);
     expect([pdfHidesText(strings), pdfTextUnseen(strings)]).toEqual([true, true]);
@@ -370,6 +381,11 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (Nadia Karim CV | endstream project) >>"))).toBe(
       false,
     );
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (PDF work with 12 0 obj headers) >>"))).toBe(
+      false,
+    );
+    // A photo replaced and saved incrementally: the same picture object twice, which no page draws as content.
+    expect(pdfTextUnseen(Buffer.concat([pdf(DRAWN, TEXT, image), pdf("<< >>", "<< >>", image)]))).toBe(false);
     // With no content named it can't tell a picture from a page, so a picture it can't open counts as unseen.
     expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(true);
     // The fixture student's transcript with its university's logo: the file hides text, its text layer is its own.
