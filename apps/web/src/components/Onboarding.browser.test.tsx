@@ -142,9 +142,9 @@ it("leaving the overview ends the tour", async () => {
   await vi.waitFor(() => expect(tourOpen()).toBe(false));
 });
 
-it("the first-visit offer doesn't open over ⌘K", async () => {
+it("the first-visit offer doesn't open over ⌘K or the notes drawer", async () => {
   const palette = document.createElement("div");
-  palette.className = "palette";
+  palette.setAttribute("role", "dialog");
   document.body.append(palette);
   try {
     await using screen = await render(
@@ -155,7 +155,7 @@ it("the first-visit offer doesn't open over ⌘K", async () => {
     );
     await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
     expect(tourOpen()).toBe(false);
-    expect(page.getByRole("dialog").elements()).toEqual([]);
+    expect(document.querySelector(".coach")).toBeNull();
   } finally {
     palette.remove();
   }

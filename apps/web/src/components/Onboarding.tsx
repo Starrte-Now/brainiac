@@ -164,8 +164,9 @@ export function Checklist({
     // Checked counts need the record's schema, so nothing is decided before it arrives.
     if (status !== "live" || !schemaLoaded || !fresh || offered) return;
     if (checked > 0) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
-    // ⌘K got there first: two modals would fight over focus, and the checklist still offers the tour.
-    else if (document.querySelector(".palette")) setLive({ offered: true });
+    // ⌘K or the phone's notes drawer got there first: two modals would fight over focus, and the checklist
+    // still offers the tour.
+    else if (document.querySelector('[role="dialog"]')) setLive({ offered: true });
     else setLive({ tour: "intro", offered: true });
   }, [status, schemaLoaded, fresh, offered, checked]);
   const steps = stepsOf({ items, files, checked, saved });
@@ -249,7 +250,7 @@ const STOPS = [
   {
     target: "stats",
     title: "How healthy it is",
-    body: "Every count comes from a stored field. Unchecked means nobody has verified it yet, so it says so.",
+    body: "Every count comes from a stored field. Unchecked means it isn't verified and sourced yet, so it says so.",
   },
   {
     target: "review",
@@ -261,7 +262,11 @@ const STOPS = [
     title: "Where your Claude's work waits",
     body: "Questions it can't answer alone, changes it proposes, and anything risky that needs your passkey.",
   },
-  { target: "find", title: "Jump anywhere", body: "⌘K finds any note by a school, a score or a date." },
+  {
+    target: "find",
+    title: "Jump anywhere",
+    body: "⌘K finds any note by its title, and takes you to every page.",
+  },
   {
     target: "checklist",
     title: "Your next steps",
