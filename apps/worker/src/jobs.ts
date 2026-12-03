@@ -97,7 +97,10 @@ export async function consume(
             (extracted.text !== undefined && scan(extracted.text).length > 0) ||
             (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
           const readable = unread || found ? undefined : extracted.pages;
-          const pages = work.embed && readable ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
+          // A file that shows more than its text is searched only with consent; without it, nothing to embed yet.
+          const searched = !extracted.more || work.consent;
+          const pages =
+            work.embed && readable && searched ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
           await base.installFile(message.body.jobId, extracted, await embed(env.AI, pages));
         }
         message.ack();

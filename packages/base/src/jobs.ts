@@ -6,7 +6,7 @@ import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
 import { nextProfileCheck, profilesDue } from "./profiles.ts";
 import { nextReminder, REMINDERS, remindersDue } from "./reminders.ts";
-import { CHUNKS, EMBED_MODEL, fileOwner } from "./search.ts";
+import { CHUNKS, EMBED_MODEL, fileOwner, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { getFile, needsJob, type FileRow } from "./vault.ts";
 
@@ -197,8 +197,13 @@ export function reindex(sql: Sql): boolean {
       enqueue(sql, "index", note.id, note.rev);
     for (const file of sql.all<
       Pick<FileRow, "sha256" | "rev" | "mime" | "class" | "pipelineVersion" | "textRead">
-    >("SELECT sha256, rev, mime, class, pipelineVersion, textRead FROM files"))
-      if (needsJob(file)) enqueue(sql, "file", fileOwner(file.sha256), file.rev);
+    >("SELECT sha256, rev, mime, class, pipelineVersion, textRead FROM files")) {
+      if (!needsJob(file)) continue;
+      // A file an older extraction read leaves search until this one judges it again: what that one let through
+      // (invisible text, say) mustn't be found in between.
+      if (file.pipelineVersion < PIPELINE) putChunks(sql, fileOwner(file.sha256), file.rev, []);
+      enqueue(sql, "file", fileOwner(file.sha256), file.rev);
+    }
     sql.all(
       "INSERT INTO meta (key, value) VALUES ('index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       INDEX_VERSION,

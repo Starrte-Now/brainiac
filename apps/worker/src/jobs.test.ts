@@ -31,8 +31,9 @@ const PDF = {
   fileKind: null,
   bytes: new TextEncoder().encode("%PDF-1.7\n"),
   embed: true,
+  consent: true,
 } as const satisfies JobWork;
-const file = (bytes: Uint8Array): JobWork => ({ ...PDF, bytes });
+const file = (bytes: Uint8Array, consent = true): JobWork => ({ ...PDF, bytes, consent });
 const WORK: Record<string, JobWork> = { note: { kind: "index", note: NOTE }, pdf: PDF };
 
 it("without Workers AI, installs a note's chunks without vectors and leaves a PDF unread", async () => {
@@ -86,6 +87,8 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   const files: Record<string, JobWork> = {
     cv: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true)),
     hidden: file(pdfOf("BT 3 Tr /F1 12 Tf (Hobbies: chess) Tj ET", false)),
+    // The same CV, its kind confirmed before the person could consent: read, and nothing embedded yet.
+    waiting: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true), false),
   };
   const installed = new Map<string, Extracted>();
   const embedded: string[] = [];
@@ -119,5 +122,6 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   await consume(batch, env as unknown as Parameters<typeof consume>[1]);
   expect(installed.get("cv")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
   expect(installed.get("hidden")?.pages).toBeUndefined();
+  expect(installed.get("waiting")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });

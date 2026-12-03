@@ -207,6 +207,12 @@ export function KindForm({ file }: { readonly file: FileItem }) {
       <button type="submit" disabled={!kind}>
         {file.confirmed && file.text !== "waiting" ? "Change kind" : "Confirm kind"}
       </button>
+      {file.mime === "application/pdf" && file.class === "unclassified" && file.text !== "searched" && (
+        <p className="small muted">
+          If the checks find nothing secret in its text, confirming lets that text be searched by you and by
+          agents you let see sensitive notes.
+        </p>
+      )}
       {message && <p role="alert">{message}</p>}
       {asked && (
         <div className="approval" role="status">

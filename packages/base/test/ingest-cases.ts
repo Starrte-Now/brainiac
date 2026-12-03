@@ -515,6 +515,17 @@ export const ingestCases: Record<string, Case> = {
     ]);
     same(sql.all("SELECT value FROM meta WHERE key = 'index'"), [{ value: INDEX_VERSION }]);
     equal(reindex(sql), false);
+    // Re-indexed by the same extraction, it stays searched while its job runs.
+    equal(hitIds(search(sql, PERSON, "transit")).length, 1);
+
+    // Read by an older extraction, it leaves search in the same transaction, until this one judges it again.
+    sql.all("UPDATE files SET pipelineVersion = 2 WHERE sha256 = ?", sha256);
+    sql.all("DELETE FROM jobs");
+    sql.all("UPDATE meta SET value = 'chunks-0' WHERE key = 'index'");
+    equal(reindex(sql), true);
+    same(hitIds(search(sql, PERSON, "transit")), []);
+    equal(installFile(sql, key, fileJob(sql, sha256).id, text(PAGES), vectors(2), T0), "installed");
+    equal(hitIds(search(sql, PERSON, "transit")).length, 1);
   },
 
   // The PDF check opens streams with node:zlib, which must behave the same in workerd and Bun.

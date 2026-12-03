@@ -281,7 +281,7 @@ describe("pdfTextUnseen", () => {
     ).toBe(false);
     // A headshot's pixels aren't read for operators, so a large one doesn't spend the budget a page's text needs.
     const headshot = [
-      "<< /Type /XObject /Subtype /Image /Filter /FlateDecode >>",
+      "<< /Type /XObject /Subtype /Image /Width 2400 /Height 2400 /BitsPerComponent 8 /Filter /FlateDecode >>",
       deflateSync(Buffer.alloc(17 * 1024 * 1024)),
     ] as const;
     const page = "<< /Type /Page /Contents 2 0 R /Resources << /XObject << /Im1 3 0 R >> >> >>";
@@ -333,6 +333,24 @@ describe("pdfTextUnseen", () => {
         ["<< /Subtype /Image /Subtype /Form /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
         ["<< /Filter /FlateDecode >>", deflateSync("q /Fm1 Do Q")],
       ),
+      // A page kept in a stream of dictionaries labelled an image, naming a "picture" as its content: the
+      // dictionaries are read whatever their label, and a picture a page names is read as the page's content.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        [
+          "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /N 1 /First 4 >>",
+          Buffer.from("5 0 << /Type /Page /Contents 4 0 R >>"),
+        ],
+        ["<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+      ),
+      // A dictionary closed before its end isn't read as a picture.
+      pdf("<< /Type /Page /Contents 2 0 R >>", TEXT, [
+        "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >> >> /Subtype /Form >>",
+        Buffer.from("BT 3 Tr (x) Tj ET"),
+      ]),
+      // Inline image bytes that open a string a reader never sees, hiding the operators after them.
+      pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /BPC 8 ID ( EI Q BT 3 Tr (x) Tj ET")]),
       // A page whose content list it can't follow: no image is taken for only pixels.
       pdf("<< /Type /Page /Contents 2 0 R >>", "[3 0 R]", [
         "<< /Subtype /Image /Filter /FlateDecode >>",

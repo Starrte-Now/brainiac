@@ -202,6 +202,8 @@ export type JobWork =
       readonly bytes: Uint8Array;
       /** Whether to embed its pages: it is cleared if the checks come out clean. */
       readonly embed: boolean;
+      /** Whether the person consented to search its text if it shows more than that text (`textConsent`). */
+      readonly consent: boolean;
     };
 
 /** What the outbox puts on the jobs queue: the record (this DO's own id, never from a request) and the job. */
@@ -1054,6 +1056,7 @@ export class Base extends DurableObject<Env> {
       fileKind: file.kind,
       bytes: unseal(await this.dataKey(), sealed, `file:${file.sha256}`),
       embed: mayClear(file),
+      consent: file.textConsent === 1,
     };
   }
 

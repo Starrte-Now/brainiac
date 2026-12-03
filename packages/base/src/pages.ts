@@ -326,9 +326,8 @@ const UNOPENED = new Set([
 ]);
 // The text render modes a reader paints: fill, stroke, both, and each with clipping. `3 Tr` and `7 Tr` paint nothing.
 const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
-// Each `Tr` and the token before it, whatever it is: `+3` and `3.0` are 3 to a reader, and anything that isn't a
-// number counts as unseen.
-const TR = new RegExp(`(\\S+)[\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`, "g");
+// A page's tokens, one pass: each delimiter on its own, each run between them one token.
+const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|(?:(?!${TOKEN_EDGE}).)+`, "g");
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
@@ -345,16 +344,17 @@ const TOKEN = new RegExp(`/(?:(?!${TOKEN_EDGE}).)*|(?:(?!${TOKEN_EDGE}).)+`, "y"
 const DICTIONARY_MAX = 64 * 1024;
 
 /**
- * Whether a stream's dictionary (its strings and comments blanked) makes it a picture a reader only paints as pixels:
- * read in one pass as top-level key and value pairs, each nested dictionary or array one value, it has exactly one
- * `/Subtype`, `/Image`, and no `/Type` but `/XObject`. Anything it can't read so, or too long, isn't one.
+ * A stream dictionary's top-level entries (its strings and comments blanked), read in one pass as key and value
+ * pairs, each nested dictionary or array one value and a reference one value: every value each key has. `undefined`
+ * when it can't be read so, doesn't close exactly at its end, or is too long.
  */
-function isPicture(dictionary: string): boolean {
+function entries(dictionary: string): Map<string, string[]> | undefined {
   const text = dictionary.trim();
-  if (!text.startsWith("<<") || text.length > DICTIONARY_MAX) return false;
+  if (!text.startsWith("<<") || text.length > DICTIONARY_MAX) return undefined;
   const tokens: string[] = [];
   let depth = 0;
-  for (let i = 2; i < text.length && depth >= 0;) {
+  let i = 2;
+  while (i < text.length && depth >= 0) {
     const opening = text.startsWith("<<", i) ? 2 : text[i] === "[" ? 1 : 0;
     const closing = text.startsWith(">>", i) ? 2 : text[i] === "]" ? 1 : 0;
     if (opening) {
@@ -372,22 +372,54 @@ function isPicture(dictionary: string): boolean {
       i += Math.max(token.length, 1);
     }
   }
-  const subtypes: string[] = [];
+  // Closed by its own last `>>`, and nowhere before it.
+  if (depth !== -1 || i !== text.length) return undefined;
+  const found = new Map<string, string[]>();
   for (let k = 0; k < tokens.length;) {
     const key = tokens[k] ?? "";
-    if (!key.startsWith("/")) return false;
-    // A value is one token, or a reference: two numbers and `R`.
+    if (!key.startsWith("/")) return undefined;
     const reference =
       /^\d+$/.test(tokens[k + 1] ?? "") && /^\d+$/.test(tokens[k + 2] ?? "") && tokens[k + 3] === "R";
-    const value = reference ? "" : (tokens[k + 1] ?? "");
-    if (key === "/Subtype") subtypes.push(value);
-    if (key === "/Type" && value !== "/XObject") return false;
+    found.set(key, [...(found.get(key) ?? []), reference ? "R" : (tokens[k + 1] ?? "")]);
     k += reference ? 4 : 2;
   }
-  return subtypes.length === 1 && subtypes[0] === "/Image";
+  return found;
 }
-const unseenIn = (content: string) =>
-  [...lex(content, false).syntax.matchAll(TR)].some(([, operand = ""]) => !PAINTED.has(Number(operand)));
+
+/**
+ * Whether a stream is a picture a reader only paints as pixels: exactly one `/Subtype`, `/Image`, no `/Type` but
+ * `/XObject`, a `/Width`, a `/Height` and a `/BitsPerComponent` or `/ImageMask`, and none of an object stream's `/N`
+ * and `/First`. A page or a stream of dictionaries can't pass as one.
+ */
+const isPicture = (dictionary: Map<string, string[]>) =>
+  dictionary.get("/Subtype")?.join() === "/Image" &&
+  (dictionary.get("/Type") ?? ["/XObject"]).join() === "/XObject" &&
+  dictionary.has("/Width") &&
+  dictionary.has("/Height") &&
+  (dictionary.has("/BitsPerComponent") || dictionary.has("/ImageMask")) &&
+  !dictionary.has("/N") &&
+  !dictionary.has("/First");
+
+/** Whether a reader draws a stream by itself, wherever a page uses it: a form (annotations' looks too), or a pattern. */
+const isDrawn = (dictionary: Map<string, string[]>) =>
+  dictionary.get("/Subtype")?.includes("/Form") === true || dictionary.has("/PatternType");
+/**
+ * Whether a page's content may draw text unseen: a `Tr` whose operand isn't a painted mode (`+3` and `3.0` are 3 to a
+ * reader; anything not a number counts), read token by token in one pass. Content with an inline image, or a
+ * string left open, counts too: a picture's bytes can open a string here that a reader never sees, and hide the
+ * operators after it.
+ */
+function unseenIn(content: string): boolean {
+  if (inlineImage(content)) return true;
+  const { syntax, unclosed } = lex(content, false);
+  if (unclosed) return true;
+  let before = "";
+  for (const [token] of syntax.matchAll(CONTENT_TOKEN)) {
+    if (token === "Tr" && !PAINTED.has(Number(before))) return true;
+    before = token;
+  }
+  return false;
+}
 
 /**
  * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
@@ -411,7 +443,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   let budget = INFLATED_MAX;
   // The streams pages name as their content, from the dictionaries outside streams and inside object streams;
   // `undefined` once one can't be read as references. And how many pages and `/Contents` were seen, so a page whose
-  // contents went unseen (a dictionary inside a stream taken for pixels) leaves nothing skipped.
+  // contents went unseen leaves nothing out.
   let contents: Set<number> | undefined = new Set<number>();
   let pagesSeen = 0;
   let contentsSeen = 0;
@@ -424,42 +456,57 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       else for (const [, n = ""] of value.matchAll(REF)) contents?.add(Number(n));
     }
   };
-  /** Whether stream data, at most `depth` inflations deep, sets text to draw unseen. */
-  const unseen = (data: Uint8Array, depth: number): boolean => {
+  /** A stream's data as a reader decodes it, at most `depth` inflations deep; `undefined` past the budget. */
+  const decoded = (data: Uint8Array, depth: number): string | undefined => {
     let inflated: Uint8Array;
     try {
       // Flushed as it goes, so a stream cut off part way is read up to the cut, as a reader draws it.
       inflated = inflateSync(data, { maxOutputLength: budget + 1, finishFlush: zlibConstants.Z_SYNC_FLUSH });
     } catch (error) {
-      if (error instanceof RangeError) return true;
-      // Not deflate: a page's content, or an object stream's dictionaries, as they are.
-      const text = latin1(data);
-      named(text);
-      return unseenIn(text);
+      if (error instanceof RangeError) return undefined;
+      return latin1(data);
     }
     budget -= inflated.byteLength;
-    return budget < 0 || depth === 0 || unseen(inflated, depth - 1);
+    return budget < 0 ? undefined : depth === 0 ? latin1(inflated) : decoded(inflated, depth - 1);
   };
   named(syntax);
   const all = streams.map(([start, end, keyword]) => {
     const object = raw.lastIndexOf("obj", keyword);
-    const dictionary = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
-    const number = OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1];
+    const dictionary =
+      object === -1 ? undefined : entries(unescaped(lex(raw.slice(object + 3, keyword), false).syntax));
+    const number = Number(OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1]);
+    const picture = dictionary !== undefined && isPicture(dictionary);
+    // Pixels are never decoded: a large headshot would spend the whole budget. Everything else is, for the
+    // `/Contents` object streams hold, and its own operators.
+    const text = picture ? "" : decoded(bytes.subarray(start, end), 3);
+    if (text !== undefined) named(text);
     return {
+      number,
+      picture,
+      drawn: dictionary === undefined || isDrawn(dictionary),
+      text,
       data: bytes.subarray(start, end),
-      image: isPicture(dictionary),
-      number: Number(number),
     };
   });
-  if (all.some(({ image, data }) => !image && unseen(data, 3))) return true;
-  // Every page's content named, and each a stream here: an image no page names is only pixels. Fewer `/Contents`
-  // than pages, or none at all, and nothing is skipped.
+  // Past the budget: it can't say what the rest draws.
+  if (all.some(({ text }) => text === undefined)) return true;
+  // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
+  // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs. When it can't tell
+  // (a page whose contents it can't read, fewer `/Contents` than pages, a Type3 font, whose glyphs are content
+  // streams), it reads every stream, pixels included.
   const known = new Set(all.map(({ number }) => number));
-  const pages =
-    contents && contents.size > 0 && contentsSeen >= pagesSeen && [...contents].every((n) => known.has(n))
-      ? contents
-      : undefined;
-  return all.some(({ image, number, data }) => image && (!pages || pages.has(number)) && unseen(data, 3));
+  const sure =
+    contents !== undefined &&
+    contents.size > 0 &&
+    contentsSeen >= pagesSeen &&
+    [...contents].every((n) => known.has(n)) &&
+    !/\/Subtype\s*\/Type3\b/.test(unescaped(syntax) + all.map(({ text }) => text ?? "").join(""));
+  const pages = sure ? contents : undefined;
+  return all.some(({ number, picture, drawn, text, data }) => {
+    if (pages && !pages.has(number) && !drawn) return false;
+    const content = picture ? decoded(data, 3) : text;
+    return content === undefined || unseenIn(content);
+  });
 }
 
 // A passport's page, an ID card's two sides: more than a few JPEGs would hold a batch's other jobs behind OCR (one
