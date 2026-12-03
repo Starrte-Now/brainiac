@@ -71,12 +71,12 @@ const pdfOf = (content: string, picture: boolean) =>
   new TextEncoder().encode(
     [
       "%PDF-1.7",
-      "1 0 obj\n<< /Type /Page /Resources << /Font << /F1 3 0 R >> >> >>\nendobj",
+      "1 0 obj\n<< /Type /Page /Contents 2 0 R /Resources << /Font << /F1 3 0 R >> >> >>\nendobj",
       `2 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj`,
       "3 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj",
       ...(picture
         ? [
-            "4 0 obj\n<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>\nstream\n\xff\xd8\nendstream\nendobj",
+            "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode >>\nstream\n\xff\xd8\nendstream\nendobj",
           ]
         : []),
       "%%EOF\n",

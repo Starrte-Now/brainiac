@@ -310,9 +310,11 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
   return streams.some(([start, end]) => hides(bytes.subarray(start, end), 3));
 }
 
-// Filters a page's content can sit under that aren't opened here. The ones only pictures use (a JPEG, a fax) hold
-// no text operators, so they aren't in it.
-const UNOPENED = new Set([
+// What this opens: Flate, and nothing at all. A stream it must read under any other filter (ASCII85, LZW, a
+// picture's) can't be read here, so it counts as unseen; a picture or a font under one is never read anyway.
+const OPENED: ReadonlySet<string> = new Set(["FlateDecode", "Fl"]);
+const FILTERS: ReadonlySet<string> = new Set([
+  ...OPENED,
   "LZWDecode",
   "LZW",
   "RunLengthDecode",
@@ -321,8 +323,13 @@ const UNOPENED = new Set([
   "A85",
   "ASCIIHexDecode",
   "AHx",
+  "DCTDecode",
+  "DCT",
+  "JPXDecode",
+  "JBIG2Decode",
+  "CCITTFaxDecode",
+  "CCF",
   "Crypt",
-  "Encrypt",
 ]);
 // The text render modes a reader paints: fill, stroke, both, and each with clipping. `3 Tr` and `7 Tr` paint nothing.
 const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
@@ -332,8 +339,11 @@ const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|(?:(?!${TOKEN_EDGE}).)+`, "g");
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
 // for the caller to treat as unknown.
-const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})${WS}*(\\[[^\\]]*\\]|\\d+${WS}+\\d+${WS}+R)?`, "g");
-const REF = new RegExp(`(\\d+)${WS}+\\d+${WS}+R`, "g");
+const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})`, "g");
+// What follows `/Contents`, read forward from it: a reference, or an array of them.
+const CONTENT_REF = new RegExp(`${WS}*(\\d+)${WS}+\\d+${WS}+R`, "y");
+const ARRAY_OPEN = new RegExp(`${WS}*\\[`, "y");
+const ARRAY_CLOSE = new RegExp(`${WS}*\\]`, "y");
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const OBJECT = new RegExp(`(\\d+)${WS}+\\d+${WS}+obj(?![^]*${WS}\\d+${WS}+\\d+${WS}+obj)`);
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -393,7 +403,10 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
     if (!key.startsWith("/")) return undefined;
     const reference =
       /^\d+$/.test(tokens[k + 1] ?? "") && /^\d+$/.test(tokens[k + 2] ?? "") && tokens[k + 3] === "R";
-    found.set(key, [...(found.get(key) ?? []), reference ? "R" : (tokens[k + 1] ?? "")]);
+    const value = reference ? "R" : (tokens[k + 1] ?? "");
+    const values = found.get(key);
+    if (values) values.push(value);
+    else found.set(key, [value]);
     k += reference ? 4 : 2;
   }
   return found;
@@ -401,7 +414,7 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
 
 /**
  * Whether a stream is a picture a reader only paints as pixels: exactly one `/Subtype`, `/Image`, no `/Type` but
- * `/XObject`, a `/Width`, a `/Height` and a `/BitsPerComponent` or `/ImageMask`, and none of an object stream's `/N`
+ * `/XObject`, a `/Width`, a `/Height` and a `/BitsPerComponent` or `/ImageMask` (or JPEG 2000's own), and none of an object stream's `/N`
  * and `/First`. A page or a stream of dictionaries can't pass as one.
  */
 const isPicture = (dictionary: Map<string, string[]>) =>
@@ -409,7 +422,10 @@ const isPicture = (dictionary: Map<string, string[]>) =>
   (dictionary.get("/Type") ?? ["/XObject"]).join() === "/XObject" &&
   dictionary.has("/Width") &&
   dictionary.has("/Height") &&
-  (dictionary.has("/BitsPerComponent") || dictionary.has("/ImageMask")) &&
+  // A JPEG 2000 picture may leave its depth to its own data.
+  (dictionary.has("/BitsPerComponent") ||
+    dictionary.has("/ImageMask") ||
+    dictionary.get("/Filter")?.join() === "/JPXDecode") &&
   !dictionary.has("/N") &&
   !dictionary.has("/First");
 
@@ -455,9 +471,9 @@ function drawsNothing(dictionary: Map<string, string[]>): boolean {
  * operators after it.
  */
 function unseenIn(content: string): boolean {
-  if (inlineImage(content)) return true;
+  // Strings set aside first, so a page that prints "BI" and "ID" isn't taken for one drawing an inline image.
   const { syntax, unclosed } = lex(content, false);
-  if (unclosed) return true;
+  if (unclosed || inlineImage(syntax)) return true;
   // A stream that opens with `Tr` takes its operand from the stream before it, which a reader joins to it.
   let before = "?";
   for (const [token] of syntax.matchAll(CONTENT_TOKEN)) {
@@ -485,15 +501,34 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const raw = latin1(bytes);
   const { syntax, streams, lost } = lex(raw, true);
   if (lost) return true;
-  for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
+  // Encrypted, nothing in it can be read.
+  for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (name === "Encrypt") return true;
   let budget = INFLATED_MAX;
   // The streams pages name as their content, from the dictionaries outside streams and inside object streams;
   // `undefined` once one can't be read as references. A page without `/Contents` draws nothing.
   let contents: Set<number> | undefined = new Set<number>();
+  // Read forward from each `/Contents` only as far as its value goes, and not at all once one can't be read, so no
+  // file makes this scan past its own text more than once.
   const named = (text: string) => {
-    for (const [, value] of unescaped(text).matchAll(CONTENTS)) {
-      if (value === undefined) contents = undefined;
-      else for (const [, n = ""] of value.matchAll(REF)) contents?.add(Number(n));
+    const plain = unescaped(text);
+    for (const key of plain.matchAll(CONTENTS)) {
+      if (contents === undefined) return;
+      let at = key.index + "/Contents".length;
+      const reference = () => {
+        CONTENT_REF.lastIndex = at;
+        const found = CONTENT_REF.exec(plain);
+        if (!found) return false;
+        contents?.add(Number(found[1]));
+        at = CONTENT_REF.lastIndex;
+        return true;
+      };
+      ARRAY_OPEN.lastIndex = at;
+      if (ARRAY_OPEN.exec(plain)) {
+        at = ARRAY_OPEN.lastIndex;
+        while (reference());
+        ARRAY_CLOSE.lastIndex = at;
+        if (!ARRAY_CLOSE.exec(plain)) contents = undefined;
+      } else if (!reference()) contents = undefined;
     }
   };
   /** A stream's data as a reader decodes it, at most `depth` inflations deep; `undefined` past the budget. */
@@ -511,20 +546,28 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   };
   named(syntax);
   const all = headed(raw, streams).map(({ start, end, keyword, object }) => {
-    const dictionary =
-      object === -1 ? undefined : entries(unescaped(lex(raw.slice(object + 3, keyword), false).syntax));
+    const plain = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
+    const dictionary = object === -1 ? undefined : entries(plain);
     const number = Number(OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1]);
     const picture = dictionary !== undefined && isPicture(dictionary);
-    // Pixels are never decoded: a large headshot would spend the whole budget. Everything else is, for the
-    // `/Contents` object streams hold, and its own operators.
-    const text = picture ? "" : decoded(bytes.subarray(start, end), 3);
+    // Its filters as its own dictionary names them; one given indirectly can't be known.
+    const opened =
+      dictionary !== undefined &&
+      !dictionary.get("/Filter")?.includes("R") &&
+      [...plain.matchAll(NAME)].every(([, name = ""]) => !FILTERS.has(name) || OPENED.has(name));
+    const data = bytes.subarray(start, end);
+    // Pixels are never decoded: a large headshot would spend the whole budget. Everything it can open is, for the
+    // `/Contents` object streams hold, and its own operators; a stream of objects it can't open leaves them unknown.
+    const text = picture || !opened ? "" : decoded(data, 3);
     if (text !== undefined) named(text);
+    if (!opened && dictionary?.get("/Type")?.includes("/ObjStm") !== false) contents = undefined;
     return {
       number,
       picture,
+      opened,
       drawn: dictionary === undefined || (!picture && !drawsNothing(dictionary)),
       text,
-      data: bytes.subarray(start, end),
+      data,
     };
   });
   // Past the budget: it can't say what the rest draws.
@@ -543,8 +586,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     known.size === all.length &&
     !TYPE3_OR_INDIRECT.test(dictionaries);
   const pages = sure ? contents : undefined;
-  return all.some(({ number, picture, drawn, text, data }) => {
+  return all.some(({ number, picture, opened, drawn, text, data }) => {
     if (pages && !pages.has(number) && !drawn) return false;
+    if (!opened) return true;
     const content = picture ? decoded(data, 3) : text;
     return content === undefined || unseenIn(content);
   });

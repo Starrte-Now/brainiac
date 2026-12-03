@@ -123,7 +123,7 @@ describe("pdfHidesText", () => {
 
   it("flags anything that can print text the text layer doesn't hold", () => {
     const image = [
-      "<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>",
+      "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode >>",
       Buffer.from([0xff, 0xd8]),
     ] as const;
     const flagged = [
@@ -217,7 +217,7 @@ describe("pdfHidesText", () => {
 
   it("doesn't lose the streams after a string a writer left unclosed", () => {
     const image = [
-      "<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>",
+      "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode >>",
       Buffer.from([0xff, 0xd8]),
     ] as const;
     // A Windows path's last backslash escapes the closing parenthesis, so the string runs on.
@@ -259,6 +259,20 @@ describe("pdfHidesText", () => {
     expect(pdfJpegs(many)).toEqual([]);
   });
 
+  it("answers on content lists that never close, and on dictionaries that repeat a key thousands of times", () => {
+    const open = Buffer.from(`%PDF-1.7\n1 0 obj\n<< ${"/Contents [ ".repeat(64_000)}>>\nendobj\n%%EOF\n`);
+    expect(typeof pdfTextUnseen(open)).toBe("boolean");
+    const repeated = "<< /Type /XObject" + " /A 1".repeat(12_000) + " >>";
+    const objects = Array.from(
+      { length: 100 },
+      (_, i) => `${i + 2} 0 obj\n${repeated}\nstream\nq Q\nendstream\nendobj\n`,
+    );
+    const keys = Buffer.from(
+      `%PDF-1.7\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n${objects.join("")}%%EOF\n`,
+    );
+    expect(typeof pdfTextUnseen(keys)).toBe("boolean");
+  });
+
   // Patterns that could backtrack would hang here.
   it("judges a long run of comment marks after BI", () => {
     expect(pdfHidesText(pdf(PAGE, text(`q BI${"%".repeat(50_000)}`)))).toBe(false);
@@ -272,15 +286,30 @@ describe("pdfHidesText", () => {
 
 describe("pdfTextUnseen", () => {
   const image = [
-    "<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>",
+    "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /DCTDecode >>",
     Buffer.from([0xff, 0xd8]),
   ] as const;
 
+  // A page as writers write one: its content named.
+  const DRAWN = "<< /Type /Page /Contents 2 0 R /Resources << /XObject << /Im1 3 0 R >> >> >>";
+
   it("passes text a page prints beside a picture, as software writes a CV or a transcript with a crest", () => {
-    expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(false);
-    expect(pdfTextUnseen(pdf(PAGE, ["<< /Length 11 >>", Buffer.from("BT 0 Tr (x) Tj ET")], image))).toBe(
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, ["<< /Length 11 >>", Buffer.from("BT 0 Tr (x) Tj ET")], image))).toBe(
       false,
     );
+    // A logo under a filter it can't open is still only a picture; the page's text is read.
+    const ascii85 = [
+      "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter [/ASCII85Decode /FlateDecode] >>",
+      Buffer.from("Gar~>"),
+    ] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, ascii85))).toBe(false);
+    // Words a page prints aren't taken for operators.
+    expect(pdfTextUnseen(pdf(DRAWN, text("BT (BI analyst, ID verification systems) Tj ET"), image))).toBe(
+      false,
+    );
+    // With no content named it can't tell a picture from a page, so a picture it can't open counts as unseen.
+    expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(true);
     // The fixture student's transcript with its university's logo: the file hides text, its text layer is its own.
     const logo = new Uint8Array(
       readFileSync(join(import.meta.dirname, "../../../fixtures/scans/transcript-logo.pdf")),
@@ -288,7 +317,7 @@ describe("pdfTextUnseen", () => {
     expect([pdfHidesText(logo), pdfTextUnseen(logo)]).toEqual([true, false]);
     // What a page prints is never taken for the operator, and a painted mode passes however it is written.
     expect(
-      pdfTextUnseen(pdf(PAGE, text("BT (render mode 3 Tr is invisible) Tj 2 Tr +0 Tr 6.0 Tr ET"), image)),
+      pdfTextUnseen(pdf(DRAWN, text("BT (render mode 3 Tr is invisible) Tj 2 Tr +0 Tr 6.0 Tr ET"), image)),
     ).toBe(false);
     // A headshot's pixels aren't read for operators, so a large one doesn't spend the budget a page's text needs.
     const headshot = [
@@ -316,7 +345,7 @@ describe("pdfTextUnseen", () => {
       pdf(PAGE, text("BT 13 Tr (x) Tj ET")),
       // A page's content labelled as an image is still the page's content.
       pdf("<< /Type /Page /Contents 2 0 R >>", [
-        "<< /Subtype /Image /Filter /FlateDecode >>",
+        "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /FlateDecode >>",
         deflateSync("BT 3 Tr (x) Tj ET"),
       ]),
       // A form drawn by a page, with an image's label nested inside its dictionary.
@@ -386,7 +415,7 @@ describe("pdfTextUnseen", () => {
       pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /BPC 8 ID ( EI Q BT 3 Tr (x) Tj ET")]),
       // A page whose content list it can't follow: no image is taken for only pixels.
       pdf("<< /Type /Page /Contents 2 0 R >>", "[3 0 R]", [
-        "<< /Subtype /Image /Filter /FlateDecode >>",
+        "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /FlateDecode >>",
         deflateSync("BT 3 Tr (x) Tj ET"),
       ]),
       pdf(
