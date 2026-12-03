@@ -118,7 +118,10 @@ const INFLATED_MAX = 16 * 1024 * 1024;
 const latin1 = (data: Uint8Array) =>
   Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("latin1");
 
-/** `#xx` in a name is the byte it escapes: `/Im#61ge` is `/Image`. */
+/**
+ * `#xx` in a name is the byte it escapes: `/Im#61ge` is `/Image`. One that escapes whitespace or a delimiter stays as
+ * written, since a reader keeps that byte inside the name: an attachment's `/application#2Fpdf` is one name, not two.
+ */
 const unescaped = (text: string): string => {
   if (!text.includes("#")) return text;
   // One pass over the bytes, written in place: a piece a match would cost millions of strings on a text of escapes.
@@ -127,13 +130,17 @@ const unescaped = (text: string): string => {
   for (let i = 0; i < bytes.length; i++) {
     const high = hexValue(bytes[i + 1]);
     const low = hexValue(bytes[i + 2]);
-    if (bytes[i] === 0x23 && high >= 0 && low >= 0) {
-      bytes[n++] = high * 16 + low;
+    const byte = high * 16 + low;
+    if (bytes[i] === 0x23 && high >= 0 && low >= 0 && !EDGE_BYTES.has(byte)) {
+      bytes[n++] = byte;
       i += 2;
     } else bytes[n++] = bytes[i] ?? 0;
   }
   return bytes.toString("latin1", 0, n);
 };
+
+// PDF's whitespace and delimiters, as bytes.
+const EDGE_BYTES: ReadonlySet<number> = new Set(Buffer.from("\0\t\n\f\r ()<>[]{}/%", "latin1"));
 
 /** A hex digit's value, or -1. */
 function hexValue(byte: number | undefined): number {
@@ -778,6 +785,9 @@ function membersRead(text: string, dictionary: Map<string, string[]>, skipped: r
   HEADER_END.lastIndex = MEMBER.lastIndex;
   return HEADER_END.exec(text) !== null && HEADER_END.lastIndex === first;
 }
+// A file specification's embedded files (no nested dictionary, within a dictionary's length), and each one's reference.
+const EMBEDDED = new RegExp(`/EF${WS}*<<([^<>]{0,1024})>>`, "g");
+const FILE_REF = new RegExp(`/(?:F|UF|DOS|Mac|Unix)${WS}*(\\d+)${WS}+\\d+${WS}*R`, "g");
 // One pair of a stream of objects' header: a number and its member's offset.
 const MEMBER = new RegExp(`${WS}*\\d+${WS}+(\\d+)`, "y");
 // Whitespace and comments, as qpdf's QDF writes one before `/First`; a reader's parser skips both.
@@ -872,6 +882,14 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   };
   const outside = unescaped(syntax);
   named(outside);
+  // Streams a file specification attaches (`/EF << /F 9 0 R >>`), whatever they call themselves: MuPDF's file
+  // annotation writes its attached file with no `/Type`.
+  const attached = new Set<number>();
+  const attach = (plain: string) => {
+    for (const [, files = ""] of plain.matchAll(EMBEDDED))
+      for (const [, n = ""] of files.matchAll(FILE_REF)) attached.add(Number(n));
+  };
+  attach(outside);
   // A `/Subtype` given indirectly, outside what pages print: what any stream is can't be known.
   let indirect = INDIRECT_SUBTYPE.test(outside);
   const heads = headed(raw, streams);
@@ -923,7 +941,10 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       const keys = unescaped(lexed.syntax);
       // Read only so far, or a member it can't place: what it names can't be known.
       if (lexed.lost || !membersRead(text, dictionary, lexed.skipped)) contents = undefined;
-      else named(keys);
+      else {
+        named(keys);
+        attach(keys);
+      }
       indirect ||= INDIRECT_SUBTYPE.test(keys);
     }
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
@@ -945,7 +966,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (all.some(({ text }) => text === undefined)) return true;
   // An object header in a stream's data, unless the stream is an attached file: an attached PDF (pypdf embeds one
   // uncompressed) is full of its own headers, framed by its `/Length` like any data.
-  if (all.some(({ objects, attachment }) => objects && !attachment)) return true;
+  const isAttached = ({ number, attachment }: { number: number; attachment: boolean }) =>
+    attachment || attached.has(number);
+  if (all.some((stream) => stream.objects && !isAttached(stream))) return true;
   // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
   // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs; a Type3 font's glyphs
   // are streams of no kind it knows, so they are read too. When it can't tell (a page whose contents it can't read,
@@ -964,8 +987,9 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     ) &&
     !indirect;
   const pages = sure ? contents : undefined;
-  return all.some(({ number, picture, opened, drawn, text, data, filters }) => {
-    if (pages && !pages.has(number) && !drawn) return false;
+  return all.some((stream) => {
+    const { number, picture, opened, drawn, text, data, filters } = stream;
+    if (pages && !pages.has(number) && (!drawn || isAttached(stream))) return false;
     if (!opened) return true;
     const content = picture ? decoded(data, filters) : text;
     return content === undefined || unseenIn(content);

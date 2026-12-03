@@ -460,6 +460,12 @@ describe("pdfTextUnseen", () => {
       "%PDF-1.4\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n2 0 obj\n<< /Length 9 >>\nstream\nBT ET q Q\nendstream\nendobj\n%%EOF\n",
     );
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, ["<< /Type /EmbeddedFile >>", sample]))).toBe(false);
+    // With its MIME type, one name whose slash is escaped, as fpdf2, Typst and pikepdf write it.
+    const typed = "<< /Subtype /application#2Fpdf /Type /EmbeddedFile >>";
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, [typed, sample]))).toBe(false);
+    // With no type at all, as MuPDF's file annotation writes it: known by the file specification that attaches it.
+    const spec = "<< /Type /Filespec /F (sample.pdf) /EF << /F 4 0 R >> >>";
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, ["<< >>", sample], spec))).toBe(false);
     const packed = deflateSync("9 0 << /Subject (Audited PDF /Contents references) >>");
     const objects = ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", packed] as const;
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, objects))).toBe(false);
