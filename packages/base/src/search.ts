@@ -147,11 +147,18 @@ const visible = (id: string) => `
   JOIN chunks ON chunks.id = ${id}
   LEFT JOIN notes ON notes.id = chunks.noteId AND notes.deletedAt IS NULL
   LEFT JOIN files ON files.sha256 = chunks.fileSha AND chunks.noteId = 'file:' || chunks.fileSha
-  WHERE chunks.family = ? AND coalesce(notes.class, files.class) = chunks.family
+  WHERE chunks.family = ? AND coalesce(notes.class, ${FILE_CLASS}) = chunks.family
     AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))`;
 
+/**
+ * The class a file's pages are searched at: vault.ts `textClass` in SQL. A cleared file's own; sensitive for one
+ * that stays unclassified because it shows more than its text, once the checks read that text whole and the person
+ * confirmed its kind; otherwise a class no family is, so its chunks, if any were left, match nothing.
+ */
+const FILE_CLASS = `CASE WHEN files.class = 'unclassified' AND files.textRead = 2 THEN 'sensitive' ELSE files.class END`;
+
 const CANDIDATE = `chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
-  coalesce(notes.class, files.class) AS class, notes.type AS type, coalesce(chunks.rev < notes.rev, 0) AS stale`;
+  coalesce(notes.class, ${FILE_CLASS}) AS class, notes.type AS type, coalesce(chunks.rev < notes.rev, 0) AS stale`;
 
 /**
  * Search over the families `principal` may see, best first: notes and the pages of cleared files, by keyword
@@ -483,12 +490,12 @@ function keywordRanking(
            FROM scored JOIN chunks ON chunks.id = scored.id WHERE chunks.family = ?
            GROUP BY chunks.noteId, chunks.page)
          SELECT best.chunkId AS chunkId, best.owner AS owner, best.fileSha AS fileSha, best.page AS page,
-           coalesce(notes.class, files.class) AS class, notes.type AS type,
+           coalesce(notes.class, ${FILE_CLASS}) AS class, notes.type AS type,
            coalesce(best.rev < notes.rev, 0) AS stale, best.slots AS slots, best.score AS score
          FROM best
          LEFT JOIN notes ON notes.id = best.owner AND notes.deletedAt IS NULL
          LEFT JOIN files ON files.sha256 = best.fileSha AND best.owner = 'file:' || best.fileSha
-         WHERE coalesce(notes.class, files.class) = ? AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))
+         WHERE coalesce(notes.class, ${FILE_CLASS}) = ? AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))
          ORDER BY best.best DESC`,
         JSON.stringify(terms),
         family,
@@ -755,7 +762,7 @@ export function nearestHeld(
       `SELECT id AS owner, class, type, rev FROM notes
        WHERE deletedAt IS NULL AND class = ? AND (? IS NULL OR type IN (SELECT value FROM json_each(?)))
        UNION ALL
-       SELECT 'file:' || sha256, class, NULL, NULL FROM files WHERE class = ? AND ? IS NULL`,
+       SELECT 'file:' || sha256, ${FILE_CLASS}, NULL, NULL FROM files WHERE ${FILE_CLASS} = ? AND ? IS NULL`,
       family,
       types,
       types,

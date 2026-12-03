@@ -416,6 +416,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `INSERT INTO chunks_fts_${family} (rowid, header, text) SELECT id, header, text FROM fts_kept_${family}`,
     `DROP TABLE fts_kept_${family}`,
   ]),
+  // A PDF whose text the checks read whole and found clean, but which shows more than its text (a CV with a
+  // headshot): the file is never cleared, and its text is searched (vault.ts `textClass`).
+  ["ALTER TABLE files ADD COLUMN textRead INTEGER NOT NULL DEFAULT 0"],
 ];
 
 /** The SQL schema version this code writes. */

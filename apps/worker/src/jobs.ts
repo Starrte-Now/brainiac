@@ -7,6 +7,7 @@ import {
   needsReading,
   pdfHidesText,
   pdfJpegs,
+  pdfTextUnseen,
   quantize,
   mediaType,
   readText,
@@ -109,8 +110,10 @@ export async function consume(
 
 /**
  * All of a file's text and its pages: a PDF's text layer through `toMarkdown`, plain text as it is. OCR reads a
- * photo and a PDF's JPEGs for the checks and the MRZ parse only (`ocr`): a photo gets no pages, so it stays unread,
- * and a PDF with an image stays unread by `pdfHidesText` whatever OCR found in it. Anything else is unread.
+ * photo and a PDF's JPEGs for the checks and the MRZ parse only (`ocr`): a photo gets no pages, so it stays unread.
+ * A PDF that shows more than its text layer (`pdfHidesText`: a picture, a form) is never all read whatever OCR
+ * found in it, so it says so (`more`), and its pages are only its text; one whose text layer isn't what its pages
+ * print (`pdfTextUnseen`: a scan with its software's reading under it) gets none. Anything else is unread.
  */
 async function extract(
   ai: Models | undefined,
@@ -141,10 +144,12 @@ async function extract(
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
   }
-  // A PDF that may show more than its text layer: all of the text is checked, but no page counts as read.
+  // A PDF that may show more than its text layer: all of the text is checked, and the file is never all read.
+  const more = pdfHidesText(file.bytes);
   return {
     text: result.data,
-    pages: pdfHidesText(file.bytes) ? undefined : splitPages(result.data),
+    pages: more && pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
+    ...(more && { more }),
     ...(readings.length > 0 && { ocr: readings }),
   };
 }

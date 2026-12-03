@@ -144,6 +144,7 @@ export {
   needsReading,
   pdfHidesText,
   pdfJpegs,
+  pdfTextUnseen,
   PIPELINE,
   splitPages,
 } from "./pages.ts";

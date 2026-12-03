@@ -195,9 +195,9 @@ export function reindex(sql: Sql): boolean {
       "SELECT id, rev FROM notes WHERE deletedAt IS NULL",
     ))
       enqueue(sql, "index", note.id, note.rev);
-    for (const file of sql.all<Pick<FileRow, "sha256" | "rev" | "mime" | "class" | "pipelineVersion">>(
-      "SELECT sha256, rev, mime, class, pipelineVersion FROM files",
-    ))
+    for (const file of sql.all<
+      Pick<FileRow, "sha256" | "rev" | "mime" | "class" | "pipelineVersion" | "textRead">
+    >("SELECT sha256, rev, mime, class, pipelineVersion, textRead FROM files"))
       if (needsJob(file)) enqueue(sql, "file", fileOwner(file.sha256), file.rev);
     sql.all(
       "INSERT INTO meta (key, value) VALUES ('index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",

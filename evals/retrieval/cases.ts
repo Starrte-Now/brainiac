@@ -3,7 +3,20 @@
 // model takes part, so every verdict is exact and the same on every run.
 import { join } from "node:path";
 
-import { callTool, type Connection, type Sql } from "../../packages/base/src/index.ts";
+import {
+  callTool,
+  dataKey,
+  dueJobs,
+  fileOwner,
+  getFile,
+  installFile,
+  jobInput,
+  recordUpload,
+  sealFile,
+  type Connection,
+  type Extracted,
+  type Sql,
+} from "../../packages/base/src/index.ts";
 import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
 
 /**
@@ -91,6 +104,55 @@ const FIRST = "#151";
 const LARGER = "the larger record";
 /** What a real agent typed into `search` on a test vault (2 December 2026), where no note held all four words. */
 const AGENT_SEARCH = "an agent's own search";
+/** Files the person uploaded: an old CV with a headshot, whose printed text is searched, and a scan, whose isn't. */
+const UPLOADS = "the record's uploads";
+
+/**
+ * The fixture student's uploads, as `toMarkdown` and the checks would leave them, by the name the person gave each.
+ * A hit on one of their pages counts as `file:<name>`. The CV shows a headshot beside its text (`more`); the scan
+ * is a picture of a certificate whose scanning software laid its own reading under it, so it comes without pages.
+ */
+export const FILES: readonly { readonly name: string; readonly kind: string; readonly read: Extracted }[] = [
+  {
+    name: "cv-2024.pdf",
+    kind: "cv",
+    read: {
+      text: "",
+      pages: [
+        "Nadia Karim, Curriculum Vitae (2024)\nSoftware engineer and NLP researcher, Dhaka.\nSkills: Python (pandas, scikit-learn, spaCy), Rust, PostgreSQL.\nHobbies: chess, birdwatching, long-distance cycling.",
+        "Volunteering: tutor at Riverside Public Library on weekends, 2021 to 2023.\nReferences on request.",
+      ],
+      more: true,
+    },
+  },
+  {
+    name: "goethe-scan.pdf",
+    kind: "certificate",
+    read: {
+      text: "Goethe-Zertifikat B1\nNadia Karim\nModul Lesen bestanden",
+      pages: undefined,
+      more: true,
+    },
+  },
+];
+
+/** Uploads `FILES` into the record as the person, each with its kind, and installs what its file job read. */
+export function addFiles(sql: Sql, now: number) {
+  const key = dataKey(sql, { current: "the eval's vault key", previous: undefined });
+  const person = { actor: "human", now };
+  for (const { name, kind, read } of FILES) {
+    const bytes = Buffer.from(`%PDF-1.7\n${name}`);
+    const { sha256 } = sealFile(key, bytes);
+    const upload = { sha256, r2Key: `blobs/eval/${sha256}`, mime: "application/pdf", bytes: bytes.length };
+    const uploaded = recordUpload(sql, key, { ...upload, text: undefined, kind, name }, person);
+    if (!("file" in uploaded)) throw new Error(`${name}: ${JSON.stringify(uploaded)}`);
+    const job = dueJobs(sql, now).find((j) => j.noteId === fileOwner(sha256));
+    if (!job || !jobInput(sql, job.id)) throw new Error(`${name}: no file job`);
+    const text = read.pages ? read.pages.join("\n") : read.text;
+    if (installFile(sql, key, job.id, { ...read, text }, [], now) !== "installed")
+      throw new Error(`${name}: not installed`);
+  }
+}
 
 export const CASES: readonly Case[] = [
   {
@@ -563,6 +625,38 @@ export const CASES: readonly Case[] = [
     answers: [NOTE.passport],
     search: "travel document",
   },
+  {
+    id: "cv-hobbies",
+    source: UPLOADS,
+    kind: "control",
+    question: "What hobbies did I put on my old CV?",
+    answers: ["file:cv-2024.pdf"],
+    search: "hobbies CV",
+  },
+  {
+    id: "birdwatcher",
+    source: UPLOADS,
+    kind: "variant",
+    question: "Am I a birdwatcher?",
+    answers: ["file:cv-2024.pdf"],
+    search: "birdwatcher",
+  },
+  {
+    id: "weekend-tutoring",
+    source: UPLOADS,
+    kind: "partial",
+    question: "Did I have a weekend tutoring job at a library?",
+    answers: ["file:cv-2024.pdf"],
+    search: "weekend tutoring job library",
+  },
+  {
+    id: "free-time",
+    source: UPLOADS,
+    kind: "guard",
+    question: "What do I do in my free time?",
+    answers: ["file:cv-2024.pdf"],
+    search: "pastimes leisure",
+  },
 ];
 
 /** What one route returned for one case: the notes' paths, best first, as the agent sees them. */
@@ -580,10 +674,31 @@ export function callFor(c: Case, route: Route) {
   return { name: route, args: { mode: "context", question: c.question, limit: K }, words: c.question };
 }
 
-const pathsAt = (value: Record<string, unknown>, key: string) => {
+/** The notes' paths in `value[key]`, and each file page as `file:<the person's name for it>`. */
+const pathsAt = (sql: Sql, value: Record<string, unknown>, key: string) => {
   const list = value[key];
-  return Array.isArray(list) ? list.flatMap((item: { path?: string }) => item.path ?? []) : [];
+  return Array.isArray(list)
+    ? list.flatMap(
+        (item: { path?: string; file?: string }) =>
+          item.path ?? (item.file === undefined ? [] : `file:${getFile(sql, item.file)?.name ?? item.file}`),
+      )
+    : [];
 };
+
+/**
+ * An ask context's paths in the order search ranked them: the notes it found (me.md first), then the file pages it
+ * found, which were among the same hits, then the notes linked to them.
+ */
+function askPaths(sql: Sql, value: Record<string, unknown>) {
+  const notes: readonly { readonly why?: { readonly linked?: unknown } }[] = Array.isArray(value["notes"])
+    ? value["notes"]
+    : [];
+  return [
+    ...pathsAt(sql, { notes: notes.filter((note) => note.why?.linked === undefined) }, "notes"),
+    ...pathsAt(sql, value, "pages"),
+    ...pathsAt(sql, { notes: notes.filter((note) => note.why?.linked !== undefined) }, "notes"),
+  ];
+}
 
 /**
  * Asks `c` through `route` as `reader`, given the question's embedding on a hybrid run. The paths are what the answer
@@ -609,10 +724,10 @@ export function retrieve(
   const mode = value["mode"] === "hybrid" ? "hybrid" : "keyword";
   const paths =
     route === "query"
-      ? pathsAt(value, "rows")
+      ? pathsAt(sql, value, "rows")
       : route === "search"
-        ? [...pathsAt(value, "hits"), ...pathsAt(value, "related")]
-        : pathsAt(value, "notes");
+        ? [...pathsAt(sql, value, "hits"), ...pathsAt(sql, value, "related")]
+        : askPaths(sql, value);
   return { case: c.id, route, mode, paths };
 }
 

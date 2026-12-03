@@ -231,10 +231,16 @@ export interface FileRow {
   readonly sharedAt: number | null;
   /** How many times the person turned that on or off: a signature over one turn names it, so it works once. */
   readonly shares: number;
+  /**
+   * For a PDF whose text layer the checks read whole and found nothing in, though the file shows more than that
+   * text (a picture, a form), so `checks` is `unreadable` and it is never cleared: 1 while its text waits for the
+   * person to confirm the file's kind, 2 once they did and it is searched (`textClass`). 0 for every other file.
+   */
+  readonly textRead: 0 | 1 | 2;
 }
 
 const COLUMNS =
-  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares";
+  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead";
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
@@ -277,6 +283,8 @@ export type FileView =
       readonly name: string | null;
       /** The person lets their agents see this photo itself (`shareFile`). */
       readonly shared: boolean;
+      /** Its text is read though the file isn't cleared: searched, or waiting for the person to confirm its kind. */
+      readonly text?: "searched" | "waiting";
     }
   /** For agents, a file still unclassified or in the vault: the summary, and (with the sensitive scope) its kind and note. */
   | {
@@ -318,6 +326,7 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
       path: file.path,
       name: file.name,
       shared: file.sharedAt !== null,
+      ...(file.textRead > 0 && { text: textClass(file) ? "searched" : "waiting" }),
     };
   }
   if (file.class === "unclassified") return { sha256, class: file.class, summary: UNCLASSIFIED };
@@ -403,9 +412,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         uploadedAt: ctx.now,
         sharedAt: null,
         shares: 0,
+        textRead: 0,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -425,6 +435,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.uploadedAt,
         row.sharedAt,
         row.shares,
+        row.textRead,
       );
       followUp(sql, row);
       const sidecar = placed(sql, row, upload, ctx);
@@ -684,13 +695,16 @@ export function classifyFile(
 }
 
 function confirm(sql: Sql, file: FileRow, kind: string, now: number): { file: FileView | undefined } {
-  const next = { ...file, kind, confirmedAt: now, rev: file.rev + 1 };
+  // Confirming a file whose text was read beside a picture lets that text be searched.
+  const textRead = file.textRead === 1 ? 2 : file.textRead;
+  const next = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead };
   const updated = { ...next, class: classOf(next) };
   sql.all(
-    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1 WHERE sha256 = ?",
+    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ? WHERE sha256 = ?",
     kind,
     now,
     updated.class,
+    textRead,
     file.sha256,
   );
   followUp(sql, updated, file.class);
@@ -993,21 +1007,31 @@ const cleared = <F extends Pick<FileRow, "class">>(file: F): file is F & { class
   file.class === "normal" || file.class === "sensitive";
 
 /**
+ * The class a file's pages are searched at, if they are: a cleared file's own. A file whose text the checks read
+ * whole and found clean, and whose kind the person confirmed after that (`textRead` 2), is searched as sensitive
+ * though it shows more than that text and so stays unclassified: what search holds of it is exactly what the checks
+ * read, and the file itself, with whatever its picture shows, still opens only for the person. search.ts
+ * `FILE_CLASS` is this in SQL.
+ */
+const textClass = (file: Pick<FileRow, "class" | "textRead">): "normal" | "sensitive" | undefined =>
+  cleared(file) ? file.class : file.class === "unclassified" && file.textRead === 2 ? "sensitive" : undefined;
+
+/**
  * After a file is recorded or confirmed, in the same transaction: a file whose class changed leaves search at
  * once, before any job runs, so its chunks never sit in a family it left; and a `file` job extracts one still
  * waiting for its text or indexes one cleared.
  */
 function followUp(sql: Sql, file: FileRow, before: FileClass = file.class): void {
-  if (!cleared(file) || file.class !== before) putChunks(sql, fileOwner(file.sha256), file.rev, []);
+  if (!textClass(file) || file.class !== before) putChunks(sql, fileOwner(file.sha256), file.rev, []);
   if (needsJob(file)) enqueue(sql, "file", fileOwner(file.sha256), file.rev);
 }
 
 /** Whether a file has work for a `file` job: text to extract with this `PIPELINE`, or pages to index. */
-export const needsJob = (file: Pick<FileRow, "mime" | "class" | "pipelineVersion">): boolean =>
+export const needsJob = (file: Pick<FileRow, "mime" | "class" | "pipelineVersion" | "textRead">): boolean =>
   (extracts(file.mime) || PLAIN.has(mediaType(file.mime))) &&
-  (file.pipelineVersion < PIPELINE || cleared(file));
+  (file.pipelineVersion < PIPELINE || textClass(file) !== undefined);
 
-/** Whether a file job should embed its pages: it will be cleared if its checks come out clean. */
+/** Whether a file job should embed its pages: they will be searched if its checks come out clean. */
 export const mayClear = (file: FileRow): boolean =>
   file.findings === "[]" &&
   cleared({ class: classOf({ checks: "clean", kind: file.kind, confirmedAt: file.confirmedAt }) });
@@ -1016,6 +1040,11 @@ export const mayClear = (file: FileRow): boolean =>
 export interface Extracted {
   readonly text: string | undefined;
   readonly pages: readonly string[] | undefined;
+  /**
+   * The file may show more than `pages` hold (a picture, a form: `pdfHidesText`), so it is never all read, and never
+   * cleared. Its pages are still all of its text.
+   */
+  readonly more?: boolean;
   /**
    * What OCR read in each of the file's images (a photo, a scan's JPEGs): for the checks and the MRZ parse only,
    * never for search or an agent, so no page holds it. It never makes a file read: OCR can't vouch it saw all an
@@ -1075,7 +1104,7 @@ export function installFile(
   return finishJob(sql, jobId, (job) => {
     const file = getFile(sql, job.noteId.slice("file:".length));
     if (!file) return;
-    const { text, pages, ocr } = extracted;
+    const { text, pages, more = false, ocr } = extracted;
     const passport =
       (text === undefined ? undefined : parsePassport(text, now)) ??
       // From OCR, each image's passport is confirmed against that image alone.
@@ -1090,7 +1119,7 @@ export function installFile(
     ];
     // Plain text is read whole by `readText`; only an extraction's pages can come back short. Pages that aren't cut
     // from the text the checks read count as unread, so search only ever holds what they read.
-    const unread =
+    const unreadText =
       text === undefined ||
       pages === undefined ||
       !pages.every((page) => text.includes(page)) ||
@@ -1098,6 +1127,8 @@ export function installFile(
       // page outlines, or a scan) isn't.
       isImage(file.mime) ||
       (extracts(file.mime) && (pages.some(needsReading) || pages.every((page) => page.trim() === "")));
+    // A file showing more than its text is never all read, however clean that text.
+    const unread = unreadText || more;
     const checks: Checks =
       findings.length > 0
         ? "found"
@@ -1120,7 +1151,15 @@ export function installFile(
         noteId = writePassport(sql, key, file.sha256, passport, ctx).noteId;
       }
     }
-    const next: FileRow = { ...file, checks, findings: JSON.stringify(findings), noteId };
+    // Searched once the person confirms the kind, or at once when they did at upload. One confirmed before its text
+    // was read beside a picture (by an older extraction) was confirmed as unsearched, so it waits for them again.
+    const textRead =
+      !more || unreadText || findings.length > 0
+        ? 0
+        : file.textRead === 2 || (file.confirmedAt !== null && file.pipelineVersion === 0)
+          ? 2
+          : 1;
+    const next: FileRow = { ...file, checks, findings: JSON.stringify(findings), noteId, textRead };
     const updated = {
       ...next,
       class: classOf(next),
@@ -1128,7 +1167,8 @@ export function installFile(
       pages: pages?.length ?? null,
     };
     sql.all(
-      `UPDATE files SET checks = ?, findings = ?, class = ?, noteId = ?, pipelineVersion = ?, pages = ?
+      `UPDATE files SET checks = ?, findings = ?, class = ?, noteId = ?, pipelineVersion = ?, pages = ?,
+         textRead = ?
        WHERE sha256 = ?`,
       updated.checks,
       updated.findings,
@@ -1136,17 +1176,19 @@ export function installFile(
       updated.noteId,
       updated.pipelineVersion,
       updated.pages,
+      updated.textRead,
       file.sha256,
     );
     const owner = fileOwner(file.sha256);
-    if (!cleared(updated) || pages === undefined) return putChunks(sql, owner, file.rev, []);
+    const family = textClass(updated);
+    if (!family || pages === undefined) return putChunks(sql, owner, file.rev, []);
     putChunks(
       sql,
       owner,
       file.rev,
       chunkFile(file, pages).map((chunk, i) => {
         const vector = vectors[i];
-        return { ...chunk, family: updated.class, ...(vector && { vector }) };
+        return { ...chunk, family, ...(vector && { vector }) };
       }),
     );
   });

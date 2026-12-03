@@ -15,6 +15,7 @@ import {
   needsReading,
   pdfHidesText,
   pdfJpegs,
+  pdfTextUnseen,
   photoImages,
   quantize,
   splitPages,
@@ -255,6 +256,47 @@ describe("pdfHidesText", () => {
   it("stops inflating at a limit, and counts that as hiding text", () => {
     const bomb = deflateSync(Buffer.alloc(17 * 1024 * 1024));
     expect(pdfHidesText(pdf(PAGE, ["<< /Filter /FlateDecode >>", bomb]))).toBe(true);
+  });
+});
+
+describe("pdfTextUnseen", () => {
+  const image = [
+    "<< /Type /XObject /Subtype /Image /Filter /DCTDecode >>",
+    Buffer.from([0xff, 0xd8]),
+  ] as const;
+
+  it("passes text a page prints beside a picture, as software writes a CV or a transcript with a crest", () => {
+    expect(pdfTextUnseen(pdf(PAGE, TEXT, image))).toBe(false);
+    expect(pdfTextUnseen(pdf(PAGE, ["<< /Length 11 >>", Buffer.from("BT 0 Tr (x) Tj ET")], image))).toBe(
+      false,
+    );
+    // The fixture student's transcript with its university's logo: the file hides text, its text layer is its own.
+    const logo = new Uint8Array(
+      readFileSync(join(import.meta.dirname, "../../../fixtures/scans/transcript-logo.pdf")),
+    );
+    expect([pdfHidesText(logo), pdfTextUnseen(logo)]).toEqual([true, false]);
+    // What a page prints is never taken for the operator, nor is another number before it.
+    expect(pdfTextUnseen(pdf(PAGE, text("BT (render mode 3 Tr is invisible) Tj 13 Tr ET"), image))).toBe(
+      false,
+    );
+  });
+
+  it("flags text a reader never paints: the reading scanning software lays under a page's picture", () => {
+    const flagged = [
+      pdf(PAGE, text("BT 3 Tr /F1 12 Tf (Semester 1 GPA 3.7) Tj ET"), image),
+      pdf(PAGE, ["<< /Length 20 >>", Buffer.from("BT\n3 Tr\n(x) Tj ET")], image),
+      // Clipping only, and compressed twice.
+      pdf(PAGE, text("BT 7 Tr (x) Tj ET"), image),
+      pdf(
+        PAGE,
+        ["<< /Filter [/FlateDecode /FlateDecode] >>", deflateSync(text("BT 3 Tr (x) Tj ET")[1])],
+        image,
+      ),
+      // Content it can't open, or can't find, may set it.
+      pdf(PAGE, ["<< /Filter /ASCII85Decode >>", Buffer.from('87cURD]i,"Ebo80~>')], image),
+      pdf("<< /Author (C:\\Users\\Registrar\\) >>", PAGE, TEXT, image),
+    ];
+    for (const [i, bytes] of flagged.entries()) expect(pdfTextUnseen(bytes), `case ${i}`).toBe(true);
   });
 });
 

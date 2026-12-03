@@ -8,7 +8,7 @@ import { inflateSync } from "node:zlib";
  * when extraction reads more than it did (OCR for scans, say), so files it couldn't read get another look, and
  * when `pdfHidesText` or `needsReading` gets stricter, so files they cleared are judged again.
  */
-export const PIPELINE = 2;
+export const PIPELINE = 3;
 
 /** A MIME type without its parameters, lower case: `text/plain; charset=utf-8` is `text/plain`. */
 export const mediaType = (mime: string) => mime.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -308,6 +308,53 @@ export function pdfHidesText(bytes: Uint8Array): boolean {
   const first = /\d+\s+\d+\s+obj\s*<<([\s\S]*?)>>/.exec(syntax)?.[1] ?? "";
   if (eofs > (/\/Linearized\b/.test(unescaped(first)) ? 2 : 1)) return true;
   return streams.some(([start, end]) => hides(bytes.subarray(start, end), 3));
+}
+
+// Filters a page's content can sit under that aren't opened here. The ones only pictures use (a JPEG, a fax) hold
+// no text operators, so they aren't in it.
+const UNOPENED = new Set([
+  "LZWDecode",
+  "LZW",
+  "RunLengthDecode",
+  "RL",
+  "ASCII85Decode",
+  "A85",
+  "ASCIIHexDecode",
+  "AHx",
+  "Crypt",
+  "Encrypt",
+]);
+// `3 Tr` and `7 Tr`: text a reader never paints.
+const UNSEEN = new RegExp(`(?<![\\d.+-])[37][\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`);
+
+/**
+ * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
+ * software lays its own reading of a page under the picture of it. That text is OCR's guess (a grade misread, a
+ * line missed), so it never stands for the page. A PDF that prints its text and also holds a picture (a CV with a
+ * headshot, a transcript with a crest) passes: `pdfHidesText` keeps the file itself from clearing, and its text
+ * is still what the page says. It errs toward true: content it can't open counts as unseen.
+ * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart; add the paint order
+ * if one turns up.
+ */
+export function pdfTextUnseen(bytes: Uint8Array): boolean {
+  const { syntax, streams, lost } = lex(latin1(bytes), true);
+  if (lost) return true;
+  for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
+  let budget = INFLATED_MAX;
+  /** Whether stream data, at most `depth` inflations deep, sets text to draw unseen. */
+  const unseen = (data: Uint8Array, depth: number): boolean => {
+    let inflated: Uint8Array;
+    try {
+      inflated = inflateSync(data, { maxOutputLength: budget + 1 });
+    } catch (error) {
+      if (error instanceof RangeError) return true;
+      // Not deflate: a page's content as it is, or a picture's bytes, where the operator all but never spells out.
+      return UNSEEN.test(lex(latin1(data), false).syntax);
+    }
+    budget -= inflated.byteLength;
+    return budget < 0 || depth === 0 || unseen(inflated, depth - 1);
+  };
+  return streams.some(([start, end]) => unseen(bytes.subarray(start, end), 3));
 }
 
 // A passport's page, an ID card's two sides: more than a few JPEGs would hold a batch's other jobs behind OCR (one

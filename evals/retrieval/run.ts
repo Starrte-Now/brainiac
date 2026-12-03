@@ -12,11 +12,12 @@ import {
   listNotes,
   putChunks,
   quantize,
+  type ChunkInput,
   type Sql,
 } from "../../packages/base/src/index.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import { byKind, callFor, CASES, gates as gatesOf, K, RECORD, retrieve, ROUTES } from "./cases.ts";
+import { addFiles, byKind, callFor, CASES, gates as gatesOf, K, RECORD, retrieve, ROUTES } from "./cases.ts";
 
 const { values } = parseArgs({
   options: {
@@ -58,21 +59,42 @@ async function embed(texts: readonly string[]): Promise<number[][]> {
   return vectors;
 }
 
-/** Re-indexes every note with its chunks' vectors, of the header and text together, as the jobs consumer embeds. */
+/**
+ * Re-indexes every note and file page with its chunks' vectors, of the header and text together, as the jobs
+ * consumer embeds.
+ */
 async function embedRecord(sql: Sql) {
-  const notes = listNotes(sql).map((note) => ({ note, chunks: chunkNote(note) }));
-  const vectors = await embed(notes.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)));
+  const notes = listNotes(sql).map((note) => ({ owner: note.id, rev: note.rev, chunks: chunkNote(note) }));
+  const pages = Map.groupBy(
+    sql.all<ChunkInput & { owner: string; rev: number }>(
+      `SELECT noteId AS owner, rev, family, fileSha, page, header, text FROM chunks
+       WHERE noteId LIKE 'file:%' ORDER BY id`,
+    ),
+    (chunk) => chunk.owner,
+  );
+  const owners = [
+    ...notes,
+    ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
+  ];
+  const vectors = await embed(owners.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)));
   let at = 0;
-  for (const { note, chunks } of notes)
+  for (const { owner, rev, chunks } of owners)
     putChunks(
       sql,
-      note.id,
-      note.rev,
-      chunks.map((chunk) => ({ ...chunk, vector: quantize(vectors[at++] ?? []) })),
+      owner,
+      rev,
+      chunks.map(({ family, fileSha, page, header, text }) => ({
+        family,
+        header,
+        text,
+        ...(fileSha && { fileSha, page }),
+        vector: quantize(vectors[at++] ?? []),
+      })),
     );
 }
 
 const { sql } = fixtureRecord(RECORD);
+addFiles(sql, Date.now());
 // The person's own Claude: it may read everything, sensitive notes included.
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));

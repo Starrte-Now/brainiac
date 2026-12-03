@@ -85,14 +85,19 @@ describe("ocr", () => {
     expect(file && "noteId" in file && file.noteId).toBeTruthy();
   });
 
-  it("keeps a scanned transcript and a transcript with a logo unclassified, however clean OCR found them", async () => {
-    // OCR can't vouch it saw all an image says, so a file with one is never cleared by the checks.
+  it("keeps a scanned transcript and one with a logo unclassified, and searches only the text the second prints", async () => {
+    // OCR can't vouch it saw all an image says, so a file with one is never cleared by the checks. What a page
+    // prints as text beside its picture the checks read whole, so that is searched; a scan prints none.
     const base = await record("transcripts");
+    const found: (string | undefined)[] = [];
     for (const name of ["transcript-scan.pdf", "transcript-logo.pdf"]) {
       const file = await read(base, scan(name), "application/pdf", "transcript");
       expect(file, name).toMatchObject({ class: "unclassified", checks: "unreadable", findings: [] });
+      found.push(file && "sha256" in file ? file.sha256 : undefined);
     }
     const results = await base.search("Northvale", human);
-    expect("hits" in results && results.hits.filter((hit) => "fileSha" in hit)).toEqual([]);
+    expect(
+      "hits" in results && results.hits.flatMap((hit) => ("fileSha" in hit ? [hit.fileSha] : [])),
+    ).toEqual([found[1]]);
   });
 });
