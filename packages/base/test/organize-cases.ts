@@ -284,7 +284,7 @@ export const organizeCases: Record<string, Case> = {
   "the glossary feeds search and ask, both ways": (sql, fixtures) => {
     const n = record(sql, fixtures);
     indexed(sql);
-    same(search(sql, PERSON, "NTU degree").hits, []);
+    same(search(sql, PERSON, "NTU").hits, []);
     const made = call(sql, PERSON_CTX, "create", {
       type: "Settings",
       path: "settings/glossary.md",
@@ -294,6 +294,8 @@ export const organizeCases: Record<string, Case> = {
     const found = (question: string) =>
       search(sql, PERSON, question).hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
     ok(found("NTU degree").includes(n.bsc));
+    // The term stands for its meaning, so the note holds every word of the question.
+    equal(search(sql, PERSON, "NTU degree").hits[0]?.matched, "words");
     ok(found("GPA").includes(n.bsc));
     const context = call(sql, PERSON_CTX, "ask", { mode: "context", question: "What was my GPA at NTU?" });
     ok((context["notes"] as { id: string }[]).some((note) => note.id === n.bsc));

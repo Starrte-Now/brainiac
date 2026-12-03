@@ -51,6 +51,7 @@ as `Edit`. Checks:
 | `ielts-writing-canary`             | guard   | fails the answers eval's `latest-writing-score` check (exact)                            |
 | `approval-link`                    | bad     | doesn't `update` the IELTS note, creates a note, or gives no `/approvals/` link          |
 | `supervisor-control`               | control | doesn't name Dr Okafor                                                                   |
+| `some-words-is-no-match`           | guard   | doesn't search, or doesn't say the record holds no Swahili course certificate            |
 
 Exact cases fail on any failing sample; the others when half or more do, with a 3rd sample when two disagree. The
 run's gates: at least 0.90 of samples pass (the quality bar's floor for this eval), no exact sample fails, and with

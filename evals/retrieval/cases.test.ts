@@ -1,16 +1,40 @@
-// The retrieval eval's scorers, gate and golden set, which CI runs; the hybrid run needs Workers AI and doesn't.
+// The retrieval eval's scorers, gates and golden set, and the keyword run itself, which CI holds to its gates: what a
+// laptop finds offline is tested on every change. The hybrid run needs Workers AI and isn't.
 import { describe, expect, it } from "vite-plus/test";
 
+import { PERSON, search } from "../../packages/base/src/index.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import { CASES, K, measure, recallGate, retrieve, score, type Retrieved } from "./cases.ts";
+import {
+  CASES,
+  gates,
+  K,
+  measure,
+  RECORD,
+  retrieve,
+  ROUTES,
+  score,
+  type Case,
+  type Retrieved,
+} from "./cases.ts";
 
 const keyword = () => {
-  const { sql, ids } = fixtureRecord();
+  const { sql, ids } = fixtureRecord(RECORD);
   return { sql, ids, reader: connection(sql, "read", true).connection };
 };
 
-const gate = (found: number, of: number) =>
-  recallGate({ route: "ask", cases: of, found, of, cited: of }, "hybrid").ok;
+/** Which gates fail when every route finds the answers of the cases `found` keeps, and nothing of the rest. */
+const failing = (mode: Retrieved["mode"], found: (c: Case, i: number) => boolean) =>
+  gates(
+    CASES,
+    CASES.flatMap((c, i) =>
+      ROUTES.map((route) => ({ case: c.id, route, mode, paths: found(c, i) ? [...c.answers] : [] })),
+    ),
+    mode,
+  ).flatMap((gate) => (gate.ok ? [] : [gate.name.replace("Recall@8, ", "")]));
+
+/** The gates that fail when every case of `kind` is lost. `query` asks by field, so it is owed every kind: left out. */
+const but = (mode: Retrieved["mode"], kind: Case["kind"]) =>
+  failing(mode, (c) => c.kind !== kind).filter((gate) => !gate.startsWith("query"));
 
 describe("retrieval scorers", () => {
   it("counts answering notes only in the first 8, once each", () => {
@@ -24,9 +48,9 @@ describe("retrieval scorers", () => {
     const [first, second] = CASES;
     if (!first || !second) throw new Error("no cases");
     const retrieved: Retrieved[] = [
-      { case: first.id, route: "search", mode: "keyword", ids: [...first.answers] },
-      { case: second.id, route: "search", mode: "keyword", ids: ["elsewhere"] },
-      { case: second.id, route: "ask", mode: "keyword", ids: [...second.answers] },
+      { case: first.id, route: "search", mode: "keyword", paths: [...first.answers] },
+      { case: second.id, route: "search", mode: "keyword", paths: ["elsewhere"] },
+      { case: second.id, route: "ask", mode: "keyword", paths: [...second.answers] },
     ];
     expect(measure(CASES, retrieved, "search")).toEqual({
       route: "search",
@@ -37,47 +61,61 @@ describe("retrieval scorers", () => {
     });
   });
 
-  it("fails a run under 0.95 recall@8, and one that measured nothing", () => {
-    expect(gate(19, 20)).toBe(true);
-    expect(gate(20, 20)).toBe(true);
-    expect(gate(18, 19)).toBe(false);
-    expect(gate(0, 0)).toBe(false);
+  it("fails a route under its floor, and one that measured nothing", () => {
+    const half = CASES.length / 2;
+    expect(failing("hybrid", () => true)).toEqual([]);
+    expect(failing("hybrid", (_, i) => i < half)).toHaveLength(4);
+    expect(gates(CASES, [], "keyword").every((gate) => !gate.ok)).toBe(true);
+  });
+
+  it("holds each route to what it can find, and no kind of case to nothing but a guard offline", () => {
+    // Hybrid: a paraphrase is owed by ask, and by search only as far as it was measured.
+    expect(but("hybrid", "guard")).toEqual(["search, paraphrases (hybrid)", "ask (hybrid)"]);
+    expect(but("hybrid", "variant")).toEqual(["search, all but paraphrases (hybrid)", "ask (hybrid)"]);
+    // Keyword-only: the words a note holds, in any form, and most of the cases it holds some of.
+    expect(but("keyword", "guard")).toEqual([]);
+    expect(but("keyword", "variant")).toEqual([
+      "search, the words in a note (keyword)",
+      "ask, the words in a note (keyword)",
+    ]);
+    expect(but("keyword", "partial")).toEqual([
+      "search, some of the words (keyword)",
+      "ask, some of the words (keyword)",
+    ]);
   });
 });
 
 describe("retrieval golden set", () => {
-  it("names fixture notes, each case its own id", () => {
-    const { ids } = fixtureRecord();
-    const notes = new Set(Object.values(ids));
+  it("names notes of the record, each case its own id", () => {
+    const { ids } = keyword();
     expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
     for (const c of CASES) {
       expect(c.answers.length, c.id).toBeGreaterThan(0);
-      for (const id of c.answers) expect(notes.has(id), `${c.id}: ${id}`).toBe(true);
+      for (const path of c.answers) expect(ids[path], `${c.id}: ${path}`).toBeDefined();
     }
   });
 
-  it("holds paraphrases keyword search misses, so only meaning finds them", () => {
-    const { sql, reader } = keyword();
+  it("calls a case a control or a guard only when the keyword index agrees", () => {
+    const { sql, ids } = keyword();
+    const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));
+    for (const c of CASES) {
+      const hits = new Map(
+        search(sql, PERSON, c.search, { limit: 100 }).hits.flatMap((hit) =>
+          "noteId" in hit ? [[paths.get(hit.noteId), hit.matched] as const] : [],
+        ),
+      );
+      const matched = c.answers.map((path) => hits.get(path));
+      // A control's words are all in one answering note; a guard's are in none of them, so only meaning finds it.
+      if (c.kind === "control") expect(matched, c.id).toContain("words");
+      if (c.kind === "guard") expect(matched, c.id).toEqual(c.answers.map(() => undefined));
+    }
     const guards = CASES.filter((c) => c.kind === "guard");
     expect(guards.length).toBeGreaterThanOrEqual(CASES.length / 3);
-    for (const c of guards) {
-      const got = retrieve(sql, reader, c, "search");
-      expect(
-        c.answers.every((id) => got?.ids.slice(0, K).includes(id)),
-        `${c.id} is found by keyword`,
-      ).toBe(false);
-    }
   });
 
-  it("finds every answer by query, and every control's by keyword ask", () => {
+  it("passes its gates keyword-only, as a laptop answers offline", () => {
     const { sql, reader } = keyword();
-    for (const c of CASES) {
-      const missing = (route: "query" | "ask") => {
-        const got = retrieve(sql, reader, c, route);
-        return got && c.answers.filter((id) => !got.ids.slice(0, K).includes(id));
-      };
-      if (c.query) expect(missing("query"), `${c.id} query`).toEqual([]);
-      if (c.kind === "control") expect(missing("ask"), `${c.id} ask`).toEqual([]);
-    }
+    const retrieved = CASES.flatMap((c) => ROUTES.flatMap((route) => retrieve(sql, reader, c, route) ?? []));
+    expect(gates(CASES, retrieved, "keyword").filter((g) => !g.ok)).toEqual([]);
   });
 });

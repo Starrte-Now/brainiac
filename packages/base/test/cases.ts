@@ -23,6 +23,7 @@ import {
   type Principal,
   type Sql,
 } from "../src/index.ts";
+import { stem } from "../src/stem.ts";
 import { approvalCases } from "./approval-cases.ts";
 import { fillCases } from "./fill-cases.ts";
 import { connectionCases } from "./connection-cases.ts";
@@ -320,9 +321,11 @@ export const cases: Record<string, Case> = {
     same(hitIds(search(sql, AGENT, "okafor letter")), [tum.id]);
     same(hitIds(search(sql, AGENT, "listening")), []);
     same(hitIds(search(sql, PERSON, "listening")), [ielts.id]);
-    // Diacritics fold, and FTS5 syntax in the query is plain text.
+    // Diacritics fold, and FTS5 syntax in the query is plain text: as syntax, this would leave the note out.
     same(hitIds(search(sql, AGENT, "Okáfor")), [tum.id]);
-    same(hitIds(search(sql, AGENT, 'letter" OR "listening')), []);
+    same(hitIds(search(sql, AGENT, 'okafor" NOT "letter')), [tum.id]);
+    // Nor does a NUL end the query early.
+    same(hitIds(search(sql, AGENT, "okafor\0letter")), [tum.id]);
     same(hitIds(search(sql, AGENT, "   ")), []);
 
     putNote(sql, { ...tum, deletedAt: 1_000, rev: 2, seq: 100 });
@@ -389,17 +392,20 @@ export const cases: Record<string, Case> = {
       [tum.id, "words"],
     ]);
     ok(search(sql, AGENT, "telemetry").hits[0]?.snippet.includes("telemetry planner artist"));
-    // Gone, wholly or in part, or only the start of a longer word now: no match.
+    // Gone, or only the start of a longer word now: no match. Gone in part: it holds some of the words, not all.
     same(found("firmware"), []);
-    same(found("telemetry firmware"), []);
     same(found("art"), []);
+    same(found("telemetry firmware"), [
+      [role.id, "some"],
+      [tum.id, "some"],
+    ]);
     // An old match neither lifts a hit by meaning nor takes a place under the limit.
     same(found("firmware", { vector: [1, 0] }), [
       [tum.id, "meaning"],
       [role.id, "meaning"],
     ]);
-    same(found("telemetry firmware", { limit: 1 }), []);
-    same(found("telemetry art", { vector: [0.8, 0.6], limit: 1 }), [[role.id, "meaning"]]);
+    same(found("firmware", { limit: 1 }), []);
+    same(found("telemetry art", { vector: [0.8, 0.6], limit: 1 }), [[role.id, "some"]]);
     // A word that cuts into several is those words in a row, as FTS5 reads it.
     index(tum, "transit-apps in the portal", [1, 0]);
     putNote(sql, {
@@ -413,6 +419,562 @@ export const cases: Record<string, Case> = {
     // Nor across the header and the text: the current header ends "Winter 2027]" and the text starts "kind".
     index(tum, "2027 kind of intake", [1, 0]);
     same(found("2027-kind"), []);
+  },
+
+  "search ranks the notes holding every word first, then the ones holding some, and says which": (
+    sql,
+    fixtures,
+  ) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum, bsc] = [ROLE, TUM, BSC].map((path) => byPath(sql, path));
+    ok(role && tum && bsc);
+    const put = (note: typeof role, text: string) =>
+      putChunks(sql, note.id, note.rev, [{ family: "normal", header: `[${note.type}]`, text }]);
+    // One word, many times over: more of it never makes up for the word the note lacks.
+    put(role, "permit permit permit permit");
+    put(tum, "the residence permit for Germany");
+    put(bsc, "a visa for Germany, and proof of residence");
+    const found = (text: string) =>
+      search(sql, AGENT, text).hits.map((hit) => ["noteId" in hit && hit.noteId, hit.matched]);
+    same(found("residence permit"), [
+      [tum.id, "words"],
+      [role.id, "some"],
+      [bsc.id, "some"],
+    ]);
+    // What an agent types for "is my German residence permit in here": every word is somewhere, no note has all.
+    same(found("residence permit visa Germany"), [
+      [bsc.id, "some"],
+      [tum.id, "some"],
+      [role.id, "some"],
+    ]);
+    // A word no note holds takes nothing away from the ones that are found, and alone finds nothing.
+    same(found("residence permit zzyzx")[0], [tum.id, "some"]);
+    same(found("zzyzx"), []);
+    // A word said twice is asked once: it doesn't outweigh the others, or cost its work again.
+    same(found("permit permit Permit residence"), found("residence permit"));
+    // Only a question's first sixteen distinct words are looked for; the meaning's ranking has the rest.
+    const sixteen = Array.from({ length: 16 }, (_, i) => `zzyzx${i}`).join(" ");
+    same(found(`${sixteen} permit`), []);
+    same(found(`permit ${sixteen}`).length, 2);
+    // A note holding all sixteen isn't said to hold every word of a longer question.
+    put(role, sixteen);
+    same(found(sixteen), [[role.id, "words"]]);
+    same(found(`${sixteen} kubernetes`), [[role.id, "some"]]);
+    // But one holding the seventeenth too is: its own text says so, where the index wasn't asked.
+    put(bsc, `${sixteen} kubernetes`);
+    same(found(`${sixteen} kubernetes`).toSorted(), [
+      [bsc.id, "words"],
+      [role.id, "some"],
+    ]);
+    // What the index found stays found, whatever JS makes of its letters: a micro sign for the Greek mu it stored.
+    put(bsc, "Measured 10 μg");
+    same(
+      found(`µg ${sixteen}`).find(([id]) => id === bsc.id),
+      [bsc.id, "some"],
+    );
+    put(bsc, "a visa for Germany, and proof of residence");
+    // Nor is a note found by meaning said to hold none, when it holds the word that wasn't read.
+    const cluster = { ...tum, raw: tum.raw.replace("## Plan", "## Plan\n\nRuns on kubernetes.") };
+    putNote(sql, { ...cluster, rev: 2, seq: 100 });
+    putChunks(
+      sql,
+      tum.id,
+      2,
+      chunkNote(cluster).map((chunk) => ({ ...chunk, vector: quantize([1, 0]) })),
+    );
+    same(
+      search(sql, AGENT, `${sixteen} kubernetes`, { vector: [1, 0] }).hits.map((hit) => [
+        "noteId" in hit && hit.noteId,
+        hit.matched,
+      ]),
+      [
+        [role.id, "some"],
+        [tum.id, "some"],
+      ],
+    );
+    // Two words the index keeps apart, a letter and the same letter under a mark it doesn't drop, are two words.
+    put(role, "x");
+    put(bsc, "x\u0305");
+    same(
+      found("x x\u0305").map(([, matched]) => matched),
+      ["some", "some"],
+    );
+    same(found("x\u0305"), [[bsc.id, "words"]]);
+  },
+
+  "a glossary term that takes most of the scoring budget doesn't cost the words after it": (
+    sql,
+    fixtures,
+  ) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum] = [ROLE, TUM].map((path) => byPath(sql, path));
+    ok(role && tum);
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000003",
+      path: "settings/glossary.md",
+      raw: `---\nid: 01M6G10SSARY00000000000003\ntype: Settings\nkind: glossary\nterms: {alfa: [alfa1, alfa2, alfa3], bravo: [bravo1, bravo2, bravo3]}\n---\n`,
+      rev: 1,
+      hash: "glossary",
+      seq: 500,
+      class: "normal",
+    });
+    // Every spelling of both terms, and "beacon", in each of a long note's nine thousand sections. The first term
+    // costs 36,000 pairs of the 60,000. The second doesn't fit whole, so only the spelling asked is scored, for
+    // 9,000. That leaves room for "beacon", at 9,001.
+    const all = "alfa alfa1 alfa2 alfa3 bravo bravo1 bravo2 bravo3 beacon";
+    putChunks(
+      sql,
+      role.id,
+      role.rev,
+      Array.from({ length: 9_000 }, (_, i) => ({
+        family: "normal" as const,
+        header: `[Role › Part ${i}]`,
+        text: all,
+      })),
+    );
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: "beacon" }]);
+    same(hitIds(search(sql, AGENT, "alfa bravo beacon")), [role.id, tum.id]);
+    // A spelling the budget left out is still a word the long note holds: it is said to hold every one.
+    same(search(sql, AGENT, "alfa bravo beacon").hits[0]?.matched, "words");
+  },
+
+  "a type scope's ranking can't be moved by a word in a note of another type": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const documents = listNotes(sql).filter((note) => note.type === "Document");
+    const others = listNotes(sql).filter((note) => note.type !== "Document" && note.class === "normal");
+    const [first, second] = documents;
+    ok(first && second && others.length >= 5);
+    const put = (note: typeof first, text: string) =>
+      putChunks(sql, note.id, note.rev, [{ family: "normal", header: `[${note.type}]`, text }]);
+    put(first, "atlas");
+    put(second, "beacon");
+    const reader = { sensitive: false, types: ["Document"] };
+    // With a word no note holds, which must cost the reader none of its budget.
+    const asked = () =>
+      search(sql, reader, "quasar atlas beacon").hits.map((hit) => [
+        "noteId" in hit && hit.noteId,
+        hit.score,
+        hit.matched,
+      ]);
+    const before = asked();
+    same(
+      before.map(([, , matched]) => matched),
+      ["some", "some"],
+    );
+    // Notes the reader can't see make "atlas" common. Weighed over the whole table, "beacon" would now count
+    // for more, and the two would swap: the reader would learn what the hidden notes say.
+    for (const note of others) put(note, "atlas atlas quasar nebula");
+    same(asked(), before);
+    // Nor by the rounding its hidden words leave in a score: two equal hits stay in the order of their ids.
+    const [third, fourth, fifth] = others;
+    ok(third && fourth && fifth);
+    for (const note of others) putChunks(sql, note.id, note.rev, []);
+    const tied = (word: string) => {
+      for (const note of [third, fourth, fifth]) put(note, word);
+      return search(sql, reader, "atlas beacon").hits.map((hit) => "noteId" in hit && hit.noteId);
+    };
+    same(tied("beacon"), tied("atlas"));
+    // Nor by how many chunks it can't see: a scope reads a question's first three words, however large the record.
+    const sixth = () => hitIds(search(sql, reader, "one two beacon"));
+    const seventh = () => hitIds(search(sql, reader, "one two three beacon"));
+    same([sixth(), seventh()], [[second.id], []]);
+    const [hidden] = others;
+    ok(hidden);
+    putChunks(
+      sql,
+      hidden.id,
+      hidden.rev,
+      Array.from({ length: 4_000 }, (_, i) => ({
+        family: "normal" as const,
+        header: `[Part ${i}]`,
+        text: "filler",
+      })),
+    );
+    same([sixth(), seventh()], [[second.id], []]);
+    // The person, who sees them all, does get the rarer word first.
+    same(hitIds(search(sql, PERSON, "atlas beacon"))[0], second.id);
+  },
+
+  "a question's filler words rank no note, unless they are all it is": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum] = [ROLE, TUM].map((path) => byPath(sql, path));
+    ok(role && tum);
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "What I did in the lab" },
+    ]);
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: "my major" }]);
+    const found = (text: string) =>
+      search(sql, AGENT, text).hits.map((hit) => ["noteId" in hit && hit.noteId, hit.matched]);
+    // "what", "did", "I" and "in" are in the first note and say nothing: "major" is the question.
+    same(found("What did I major in?"), [[tum.id, "words"]]);
+    same(found("what did I do in the lab")[0], [role.id, "words"]);
+    // Nothing but filler is still a search for those words.
+    same(found("what did I")[0], [role.id, "words"]);
+    // A question shouted in capitals marks no word as meant.
+    same(found("WHAT DID I MAJOR IN?"), [[tum.id, "words"]]);
+    // One capital among words without case still does: a year, another script.
+    putChunks(sql, role.id, role.rev, [{ family: "normal", header: "[Role]", text: "IT work in 2026" }]);
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: "Biology in 2026" }]);
+    same(found("IT 2026"), [
+      [role.id, "words"],
+      [tum.id, "some"],
+    ]);
+    // A capital inside a question does: the grade, not the article.
+    putChunks(sql, role.id, role.rev, [{ family: "normal", header: "[Role]", text: "final grade B" }]);
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: "final grade A" }]);
+    same(found("final grade A"), [
+      [tum.id, "words"],
+      [role.id, "some"],
+    ]);
+    same(found("কোন grade A পেয়েছি")[0], [tum.id, "some"]);
+    same(
+      found("a final grade").map(([, matched]) => matched),
+      ["words", "words"],
+    );
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "What I did in the lab" },
+    ]);
+    // The person's glossary can make a filler word a term of theirs.
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000001",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000001\ntype: Settings\nkind: glossary\nterms: {IT: lab}\n---\n",
+      rev: 1,
+      hash: "glossary",
+      seq: 500,
+      class: "normal",
+    });
+    same(found("IT"), [[role.id, "words"]]);
+  },
+
+  "a word weighs by how rare it is in the whole record, whichever family holds it": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum, bsc, ielts] = [ROLE, TUM, BSC, IELTS].map((path) => byPath(sql, path));
+    ok(role && tum && bsc && ielts);
+    const put = (note: typeof role, text: string) =>
+      putChunks(sql, note.id, note.rev, [{ family: note.class, header: `[${note.type}]`, text }]);
+    put(role, "notes on the fleet and its telemetry, with a line about listening to operators");
+    put(tum, "the portal and its deadline");
+    put(bsc, "courses and a thesis");
+    // The only chunk of its family: FTS5's own score there is next to nothing, for any word.
+    put(ielts, "listening listening");
+    // Sensitive notes rank among the others by the same scale: the note about listening comes first.
+    same(hitIds(search(sql, PERSON, "listening")), [ielts.id, role.id]);
+    same(hitIds(search(sql, AGENT, "listening")), [role.id]);
+    // And a rare word outweighs a common one, wherever each is held.
+    put(tum, "the portal, its deadline and a line about telemetry");
+    put(bsc, "courses, a thesis and a line about telemetry");
+    same(hitIds(search(sql, PERSON, "telemetry listening")).slice(0, 2), [role.id, ielts.id]);
+  },
+
+  "a word finds its other forms, in English, and a word of another script stays whole": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum] = [ROLE, TUM].map((path) => byPath(sql, path));
+    ok(role && tum);
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "Volunteer mentor. Annotated 4,000 sentences." },
+    ]);
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: SCRIPTS.bangla }]);
+    for (const text of ["mentoring", "mentors", "annotate", "sentence"])
+      same(hitIds(search(sql, AGENT, text)), [role.id], text);
+    same(hitIds(search(sql, AGENT, "ment")), []);
+    same(hitIds(search(sql, AGENT, "কম্পিউটার")), [tum.id]);
+    same(hitIds(search(sql, AGENT, "কম")), []);
+  },
+
+  "the stemmer cuts a word exactly as the full-text index does": (sql) => {
+    migrate(sql);
+    // Porter's own examples for each step, words it leaves alone, and ones SQLite's byte-wise rules treat oddly.
+    const words =
+      `caresses ponies ties caress cats feed agreed plastered bled motoring sing conflated troubled sized
+      hopping tanned falling hissing fizzed failed filing happy sky relational conditional rational valency
+      digitizer conformably radically differently vilely analogously vietnamization predication operator feudalism
+      decisiveness hopefulness callousness formality sensitivity sensibility triplicate formative formalize
+      electricity electrical hopeful goodness revival allowance inference airliner gyroscopic adjustable defensible
+      irritant replacement adjustment dependent adoption homologous communism activate angularity effective
+      bowdlerize probate rate cease controll roll course courses coursed mentor mentors mentoring mentored
+      annotate annotated annotation annotations cite cited citation citations supervisor supervised supervision
+      university universities universe ielts acme robotics is as us a an be ing ings eed ed 3ed x1ing news
+      straße strasse কম্পিউটার কম্পিউটারs 日本語 日本語s ${"a".repeat(64)}s ${"b".repeat(65)}s`
+        .split(/\s+/)
+        .filter(Boolean);
+    words.forEach((word, i) =>
+      sql.all("INSERT INTO chunks_fts_normal (rowid, header, text) VALUES (?, '', ?)", i + 1, word),
+    );
+    // Each word as the index stored it, against the stemmer's cut of it.
+    sql.all("CREATE VIRTUAL TABLE stored USING fts5vocab(chunks_fts_normal, 'instance')");
+    const stored = new Map(
+      sql
+        .all<{ term: string; doc: number }>("SELECT term, doc FROM stored")
+        .map((row) => [row.doc, row.term]),
+    );
+    same(
+      words.map((word, i) => [word, stored.get(i + 1)]),
+      words.map((word) => [word, stem(word)]),
+    );
+  },
+
+  "a word's other forms count in a note's current text, and a snippet starts at one": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const role = byPath(sql, ROLE);
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "Volunteer mentor at the code club." },
+    ]);
+    same(hitIds(search(sql, AGENT, "mentoring")), [role.id]);
+    // Edited elsewhere, and not re-indexed yet: the text still holds the word, in the form it always had.
+    const filler = "Kept the robots running through the night shift. ".repeat(12);
+    const raw = role.raw.replace(
+      "Built the fleet",
+      `${filler}Volunteer mentor at the code club. Built the fleet`,
+    );
+    putNote(sql, { ...role, raw, rev: 2, seq: 100 });
+    const [hit] = search(sql, AGENT, "mentoring").hits;
+    same(hit && "noteId" in hit && [hit.noteId, hit.matched], [role.id, "words"]);
+    ok(hit?.snippet.startsWith("…") && hit.snippet.includes("Volunteer mentor"), hit?.snippet);
+    // And once the form is gone from the text, so is the match.
+    putNote(sql, { ...role, raw: role.raw, rev: 3, seq: 101 });
+    same(hitIds(search(sql, AGENT, "mentoring")), []);
+    // Greek's word-final sigma is the plain one to the index, and so to the note's current text.
+    const greek = { ...role, raw: role.raw.replace("Built the fleet", "σος Built the fleet") };
+    putNote(sql, { ...greek, rev: 4, seq: 102 });
+    putChunks(sql, role.id, 4, [{ family: "normal", header: "[Role]", text: "σος" }]);
+    putNote(sql, { ...greek, raw: `${greek.raw}\nEdited elsewhere.\n`, rev: 5, seq: 103 });
+    same(hitIds(search(sql, AGENT, "σοσ")), [role.id]);
+  },
+
+  "notes judged down by their current text don't keep a current match out": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    // A pool's worth of notes indexed with both words, each since edited down to one and not re-indexed.
+    for (let i = 0; i < 100; i++) {
+      const id = `01M6P00L${String(i).padStart(18, "0")}`;
+      const raw = (body: string) => `---\nid: ${id}\ntype: Note\ntitle: Cluster ${i}\n---\n${body}\n`;
+      const path = `notes/cluster-${i}.md`;
+      putNote(sql, { id, path, raw: raw("atlas beacon"), rev: 1, hash: id, seq: 1000 + i, class: "normal" });
+      putChunks(sql, id, 1, [{ family: "normal", header: "[Note]", text: "atlas beacon atlas beacon" }]);
+      putNote(sql, { id, path, raw: raw("atlas"), rev: 2, hash: id, seq: 2000 + i, class: "normal" });
+    }
+    // The one note that holds both now ranks last by the index: it says them once, among other words.
+    const role = byPath(sql, ROLE);
+    putChunks(sql, role.id, role.rev, [
+      {
+        family: "normal",
+        header: "[Role]",
+        text: "an atlas and a beacon, among many other words in a longer note",
+      },
+    ]);
+    const [first] = search(sql, AGENT, "atlas beacon").hits;
+    same(first && "noteId" in first && [first.noteId, first.matched], [role.id, "words"]);
+  },
+
+  "a hit by meaning is said to hold a word its note gained since it was indexed": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const role = byPath(sql, ROLE);
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "a passport file", vector: quantize([1, 0]) },
+    ]);
+    const asked = () => search(sql, AGENT, "visa", { vector: [1, 0] }).hits.map((hit) => hit.matched);
+    same(asked(), ["meaning"]);
+    const raw = role.raw.replace("Built the fleet", "The embassy issued a visa. Built the fleet");
+    putNote(sql, { ...role, raw, rev: 2, seq: 100 });
+    same(asked(), ["both"]);
+    // And it ranks by what its text holds: above a note that says the one word the index knows three times over.
+    const tum = byPath(sql, TUM);
+    putChunks(sql, tum.id, tum.rev, [
+      { family: "normal", header: "[Application]", text: "embassy embassy embassy" },
+    ]);
+    putChunks(sql, role.id, 1, [{ family: "normal", header: "[Role]", text: "the embassy file" }]);
+    same(
+      search(sql, AGENT, "embassy visa").hits.map((hit) => ["noteId" in hit && hit.noteId, hit.matched]),
+      [
+        [role.id, "words"],
+        [tum.id, "some"],
+      ],
+    );
+  },
+
+  "a hit says what it holds, even when the keyword ranking had no room for it": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    // More notes hold the word than the keyword ranking keeps; the last of them by id is the nearest in meaning.
+    const ids = Array.from({ length: 101 }, (_, i) => `01M6P00L${String(i).padStart(18, "0")}`);
+    ids.forEach((id, i) => {
+      const raw = `---\nid: ${id}\ntype: Note\ntitle: Cluster ${i}\n---\nkubernetes\n`;
+      putNote(sql, {
+        id,
+        path: `notes/cluster-${i}.md`,
+        raw,
+        rev: 1,
+        hash: id,
+        seq: 1000 + i,
+        class: "normal",
+      });
+      putChunks(sql, id, 1, [
+        {
+          family: "normal",
+          header: "[Note]",
+          text: "kubernetes",
+          ...(i === 100 && { vector: quantize([1, 0]) }),
+        },
+      ]);
+    });
+    const last = search(sql, AGENT, "kubernetes", { vector: [1, 0], limit: 100 }).hits.find(
+      (hit) => "noteId" in hit && hit.noteId === ids[100],
+    );
+    same(last?.matched, "both");
+  },
+
+  "a glossary term scores the same however the question spells it": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum] = [ROLE, TUM].map((path) => byPath(sql, path));
+    ok(role && tum);
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000002",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000002\ntype: Settings\nkind: glossary\nterms: {SOP: statement of purpose}\n---\n",
+      rev: 1,
+      hash: "glossary",
+      seq: 500,
+      class: "normal",
+    });
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "My SOP with extra padding words one two three four." },
+    ]);
+    putChunks(sql, tum.id, tum.rev, [
+      { family: "normal", header: "[Application]", text: "My statement of purpose." },
+    ]);
+    const asked = (text: string) =>
+      search(sql, AGENT, text).hits.map((hit) => ["noteId" in hit && hit.noteId, hit.score, hit.matched]);
+    // Typed in another case or with punctuation, the term is still one spelling, not two to add up.
+    same(asked("sop"), asked("SOP"));
+    same(asked("SOP?"), asked("SOP"));
+    same(asked("statement of purpose"), asked("SOP"));
+    // A term with many meanings is searched by its first four spellings, the question's own first.
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000002",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000002\ntype: Settings\nkind: glossary\nterms: {SOP: [statement of purpose, essay, letter, motive, pitch]}\n---\n",
+      rev: 2,
+      hash: "glossary-2",
+      seq: 501,
+      class: "normal",
+    });
+    putChunks(sql, role.id, role.rev, [{ family: "normal", header: "[Role]", text: "my pitch" }]);
+    same(hitIds(search(sql, AGENT, "SOP")), [tum.id]);
+    same(hitIds(search(sql, AGENT, "pitch")), [role.id, tum.id]);
+    // Two of its spellings in one question are still one term, and both are among the ones searched.
+    same(
+      asked("motive pitch").map(([id, , matched]) => [id, matched]),
+      [
+        [role.id, "words"],
+        [tum.id, "words"],
+      ],
+    );
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000002",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000002\ntype: Settings\nkind: glossary\nterms: {SOP: statement of purpose}\n---\n",
+      rev: 3,
+      hash: "glossary",
+      seq: 502,
+      class: "normal",
+    });
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "My SOP with extra padding words one two three four." },
+    ]);
+    // Under a type scope a term's later spellings go unread, and a note holding one of them is still read for it.
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000002",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000002\ntype: Settings\nkind: glossary\nterms: {SOP: [outline, essay, motivation letter]}\n---\n",
+      rev: 4,
+      hash: "glossary-4",
+      seq: 503,
+      class: "normal",
+    });
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "draft motivation letter" },
+    ]);
+    putChunks(sql, tum.id, tum.rev, [{ family: "normal", header: "[Application]", text: "an SOP outline" }]);
+    same(
+      search(sql, { sensitive: false, types: ["Role", "Application", "Settings"] }, "draft SOP").hits.map(
+        (hit) => ["noteId" in hit && hit.noteId, hit.matched],
+      ),
+      [
+        [role.id, "words"],
+        [tum.id, "some"],
+      ],
+    );
+    putChunks(sql, tum.id, tum.rev, [
+      { family: "normal", header: "[Application]", text: "My statement of purpose." },
+    ]);
+    putNote(sql, {
+      id: "01M6G10SSARY00000000000002",
+      path: "settings/glossary.md",
+      raw: "---\nid: 01M6G10SSARY00000000000002\ntype: Settings\nkind: glossary\nterms: {SOP: statement of purpose}\n---\n",
+      rev: 5,
+      hash: "glossary",
+      seq: 504,
+      class: "normal",
+    });
+    putChunks(sql, role.id, role.rev, [
+      { family: "normal", header: "[Role]", text: "My SOP with extra padding words one two three four." },
+    ]);
+    // Said in two of its spellings, it is still one term: it weighs no more beside another word.
+    same(asked("SOP statement of purpose four"), asked("SOP four"));
+    same(
+      asked("SOP").map(([, , matched]) => matched),
+      ["words", "words"],
+    );
+  },
+
+  "a note holding one common word of the question doesn't outrank the nearest in meaning": (
+    sql,
+    fixtures,
+  ) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const role = byPath(sql, ROLE);
+    const others = listNotes(sql).filter((note) => note.class === "normal" && note.id !== role.id);
+    const put = (note: typeof role, text: string, at: number) =>
+      putChunks(sql, note.id, note.rev, [
+        // Each a little further from the question's vector than the one before.
+        {
+          family: "normal",
+          header: `[${note.type}]`,
+          text,
+          vector: quantize([Math.cos(at / 10), Math.sin(at / 10)]),
+        },
+      ]);
+    // "document" is in most notes, "travel" in none: the passport is found by meaning alone, and is the nearest.
+    put(role, "passport, expires 2031", 0);
+    others.forEach((note, i) =>
+      put(note, i < 6 ? `document ${i} of the application` : "an identity card", i + 1),
+    );
+    const asked = () => search(sql, AGENT, "travel document", { vector: [1, 0] });
+    same(
+      asked()
+        .hits.slice(0, 2)
+        .map((hit) => ["noteId" in hit && hit.noteId, hit.matched]),
+      [
+        [role.id, "meaning"],
+        [others[0]?.id, "some"],
+      ],
+    );
+    // Holding every word is as strong as the meaning: first by words and fourth by meaning beats first by meaning.
+    const third = others[2];
+    ok(third);
+    put(third, "the travel document of the application", 3);
+    same(hitIds(asked())[0], third.id);
   },
 
   "old matches never fill the keyword ranking's pool ahead of a current one": (sql, fixtures) => {
@@ -540,6 +1102,32 @@ export const cases: Record<string, Case> = {
     same(hitIds(search(sql, AGENT, "telemetry")), [role.id, tum.id]);
   },
 
+  "one long note's chunks, all nearest, can't crowd other notes out of the ranking by meaning": (
+    sql,
+    fixtures,
+  ) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const [role, tum, bsc] = [ROLE, TUM, BSC].map((path) => byPath(sql, path));
+    ok(role && tum && bsc);
+    // More chunks than search reads the rest of at first, every one nearer than any other note's.
+    const sections = Array.from({ length: 450 }, (_, i) => ({
+      family: "normal" as const,
+      header: `[Role › Part ${i}]`,
+      text: "fleet notes",
+      vector: quantize([1, 0]),
+    }));
+    putChunks(sql, role.id, role.rev, sections);
+    for (const [note, vector] of [
+      [tum, [0.9, 0.44]],
+      [bsc, [0.8, 0.6]],
+    ] as const)
+      putChunks(sql, note.id, note.rev, [
+        { family: "normal", header: `[${note.type}]`, text: "elsewhere", vector: quantize([...vector]) },
+      ]);
+    same(hitIds(search(sql, AGENT, "telemetry", { vector: [1, 0] })), [role.id, tum.id, bsc.id]);
+  },
+
   "a snippet finds the matched word however it is written, and starts there": (sql, fixtures) => {
     migrate(sql);
     seed(sql, fixtures);
@@ -620,7 +1208,8 @@ export const cases: Record<string, Case> = {
     // Back to the version before the tokenizer migration, without what the ones after it added (the leases' rev,
     // the fills table, the sync clients' owners, the secrets' proposals, the files' paths and names, the audit
     // rows' background mark, the ORCID works proposed, the files' upload times and shares, the expiry reminders, the
-    // proposals counter, the manifest's runs, the approvals' askers, the disconnected apps).
+    // proposals counter, the manifest's runs, the approvals' askers, the disconnected apps). The stemming migration
+    // after them only makes the search tables again.
     sql.all("ALTER TABLE inbox_leases DROP COLUMN rev");
     sql.all("DROP TABLE fills");
     sql.all("ALTER TABLE clients DROP COLUMN actor");
@@ -642,14 +1231,46 @@ export const cases: Record<string, Case> = {
     sql.all("ALTER TABLE approvals DROP COLUMN actor");
     sql.all("DROP TABLE blocked_apps");
     sql.all("INSERT INTO audit (at, actor, tool, noteIds) VALUES (1, 'connection:old', 'get', '[]')");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 14));
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 15));
     // The bug: a fragment matched inside other words.
     same(hitIds(search(sql, AGENT, "কম")), [id]);
-    same(migrate(sql), { from: SCHEMA_VERSION - 14, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: SCHEMA_VERSION - 15, to: SCHEMA_VERSION });
     // A row from before the background mark reads as a foreground call.
     same(sql.all("SELECT background FROM audit"), [{ background: 0 }]);
     same(hitIds(search(sql, AGENT, "কম্পিউটার")), [id]);
     same(hitIds(search(sql, AGENT, "কম")), []);
+  },
+
+  "the stemming migration keeps every chunk searchable, by any form of its words": (sql) => {
+    migrate(sql);
+    // The record as the version before it left it: words matched only as written.
+    for (const family of ["normal", "sensitive"]) {
+      sql.all(`DROP TABLE chunks_fts_${family}`);
+      sql.all(
+        `CREATE VIRTUAL TABLE chunks_fts_${family} USING fts5(header, text,
+          tokenize = "unicode61 remove_diacritics 2 categories 'L* N* Co M*'")`,
+      );
+    }
+    const notes = (["normal", "sensitive"] as const).map((family, i) => {
+      const id = `01M6STEM00000000000000MIG${i}`;
+      // Kashida between the letters of the Arabic word, which the index holds folded away.
+      const raw = `---\nid: ${id}\ntype: Note\ntitle: ${family}\n---\nVolunteer mentor at the code club, جـامـعـة.\n`;
+      putNote(sql, { id, path: `notes/${family}.md`, raw, rev: 1, hash: family, seq: i + 1, class: family });
+      const note = getNote(sql, id);
+      ok(note);
+      putChunks(sql, id, 1, chunkNote(note));
+      return id;
+    });
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    same(hitIds(search(sql, PERSON, "mentoring")), []);
+    same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
+    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
+    // What was folded stays folded: nothing stops matching while a record waits for a re-index it no longer needs.
+    same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
+    same(tables(sql), ALL_TABLES);
+    // Each family is refilled from its own chunks only.
+    same(hitIds(search(sql, AGENT, "mentor")), [notes[0]]);
   },
 };
 

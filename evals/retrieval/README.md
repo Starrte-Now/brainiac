@@ -1,8 +1,16 @@
 # retrieval
 
-Whether search finds what the record holds (#151): each golden question over the fixture student's record names
-the notes that answer it, and the eval asks it through every route an agent uses and scores the first 8 notes each
-answer shows. No model answers, so a run is exact and the same every time.
+Whether search finds what the record holds (#151): each golden question names the notes that answer it, and the
+eval asks it through every route an agent uses and scores the first 8 notes each answer shows. No model answers, so
+a run is exact and the same every time.
+
+## The record
+
+The fixture student's ten notes (`fixtures/nadia`) plus `record/`, more of her notes as a person has them after a
+year of use: some 50 in all, with several near each answer (two IELTS sittings and a GRE, five roles, four
+applications, a note in Bangla, a glossary). On the ten notes alone any ranking shows eight of them, so recall@8
+measured nothing; here the first 8 are a real cut. Notes under `facts/tests/`, `identity/` and `finance/` are
+sensitive.
 
 ## What it measures
 
@@ -14,14 +22,44 @@ answer shows. No model answers, so a run is exact and the same every time.
 
 - **Recall@8**: of all the answering notes a route was asked for, the share in its first 8.
 - **Citation precision**: of the notes in those first 8, which an answer may cite, the share that answer. It is
-  reported, not gated: on a 10-note record, meaning ranks every note, so a hybrid route always shows 8.
+  reported, not gated: a route shows 8 notes whenever 8 match, and most questions have one answer.
 
-A `control` case shares words with the notes that answer it. A `guard` is a paraphrase ("my English language exam"
-for an IELTS score) that shares none of the words that matter: the unit tests hold that keyword search misses every
-guard, so the set never holds only what keyword search already finds, and that `query` finds every case's answers
-and keyword `ask` every control's.
+A case's `kind` says how the words an agent searches for relate to the notes that answer:
+
+| Kind      | The searched words                                   | Found by                   |
+| --------- | ---------------------------------------------------- | -------------------------- |
+| `control` | are all in one answering note                        | words alone                |
+| `partial` | are partly in the answering notes ("thesis grade")   | words alone, ranked lower  |
+| `variant` | are there in another form ("mentoring" for "mentor") | words, where stemming does |
+| `guard`   | aren't in them at all ("English exam" for an IELTS)  | meaning only               |
+
+The unit tests hold a `control` to a keyword hit that holds every word, and a `guard` to no keyword hit at all, so
+the set never holds only what keyword search already finds.
 
 The connection is the person's own Claude's: read, with the sensitive scope.
+
+## Gates
+
+Recall@8 at the quality bar's floor (`shared/gates.ts`, 0.95):
+
+| Run          | Route    | Over                    | Why                                                           |
+| ------------ | -------- | ----------------------- | ------------------------------------------------------------- |
+| either       | `query`  | every case with a query | fields need no index                                          |
+| keyword (CI) | `search` | `control` and `variant` | offline owes what a note's own words find, in any form        |
+| keyword (CI) | `ask`    | `control` and `variant` | the same                                                      |
+| `--hybrid`   | `search` | every kind but `guard`  | two bare words the notes don't hold give the embedding little |
+| `--hybrid`   | `ask`    | every case              | the person's whole question is what the embedding ranks well  |
+
+And two held where they were first measured, less two answers each (`HELD` in `cases.ts`), so a change can't lose
+them unseen:
+
+| Run          | Route              | Over      | Floor | Measured |
+| ------------ | ------------------ | --------- | ----- | -------- |
+| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 |
+| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 |
+
+Keyword-only guards are measured and not gated: what only meaning finds is what offline costs. Offline only `search`
+answers (`ask` refuses there), so the keyword `ask` rows are the cloud's `ask` before a record is embedded.
 
 ## Running it
 
@@ -31,15 +69,17 @@ doppler run --project braniac --config dev -- vp run eval:retrieval --out evals/
 vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```
 
-Keyword-only calls nothing and is what CI runs; it reports what offline search loses (most guards) and has no gate,
-since offline answers say they are keyword-only. `--hybrid` is the cloud's ranking: it embeds every chunk and
-question with `@cf/baai/bge-m3` on Workers AI (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) exactly as the
-record's jobs and `ask` do, then runs the same `packages/base` search the Durable Object runs. A hybrid run fails
-when any route's recall@8 is under 0.95 (`shared/gates.ts`). It costs well under a cent of Workers AI neurons.
-`--out` gets `results.ndjson` (one row per case and route, with the ids shown) and `summary.md`.
+Keyword-only calls nothing and is what CI runs, as a test (`cases.test.ts`) and as this command. `--hybrid` is the
+cloud's ranking: it embeds every chunk and question with `@cf/baai/bge-m3` on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
+`CLOUDFLARE_API_TOKEN`) exactly as the record's jobs and `ask` do, then runs the same `packages/base` search the
+Durable Object runs. It costs well under a cent of Workers AI neurons. A run of chosen cases (`--case`) measures
+them and is held to no gate. `--out` gets `results.ndjson` (one row per case and route, with the paths shown) and
+`summary.md`.
 
 ## Adding a case
 
-A case goes in `CASES` with its source, kind, the question, the notes that answer it (fixture ids), the words to
-search and a `query` when fields can ask it. Add a guard for every kind of thing a person might ask in other words.
-Only the fixture student.
+A case goes in `CASES` with its source, kind, the question, the notes that answer it (their paths), the words to
+search and a `query` when fields can ask it. Name every note that holds the answer as its own fact (each of three
+referees, each application), not the documents that prove or repeat it: `query` asks one type. Add a guard for
+every kind of thing a person might ask in other words, and a note to `record/` when a case needs one: a near miss
+beside an answer is worth more than another answer. Only the fixture student.

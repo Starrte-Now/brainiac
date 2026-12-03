@@ -959,7 +959,7 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     indexed(sql);
     const scoped = as(connection(sql, { sensitive: true }));
-    const found = call(sql, scoped, "search", { text: "writing held" });
+    const found = call(sql, scoped, "search", { text: "held back" });
     equal(found["mode"], "keyword");
     match(String(found["message"]), /Keyword-only/);
     same(idsIn(found["hits"]), [n.oldIelts]);
@@ -970,7 +970,7 @@ export const toolCases: Record<string, Case> = {
         type: "TestScore",
         title: "IELTS Academic, March 2025",
         snippet:
-          "test ielts-academic, overall 7.0, sections: listening 7.5, reading 7.0, writing 6.5, speaking 6.5, date 2025-03-15, expires 2027-03-15 First attempt. Writing held the score back.",
+          "…writing 6.5, speaking 6.5, date 2025-03-15, expires 2027-03-15 First attempt. Writing held the score back.",
         matched: "words",
       },
     ]);
@@ -984,6 +984,16 @@ export const toolCases: Record<string, Case> = {
         via: { id: n.oldIelts, field: "supersedes", direction: "in" },
       },
     ]);
+    // The notes holding every word come first, then the ones holding some, and each says which.
+    same(
+      (
+        call(sql, scoped, "search", { text: "writing held" })["hits"] as { id: string; matched: string }[]
+      ).map((hit) => [hit.id, hit.matched]),
+      [
+        [n.oldIelts, "words"],
+        [n.ielts, "some"],
+      ],
+    );
     same(idsIn(call(sql, scoped, "search", { text: "IELTS", type: "Document" })["hits"]), [n.trf]);
     same(call(sql, scoped, "search", { text: "IELTS", type: "Nothing" })["hits"], []);
 

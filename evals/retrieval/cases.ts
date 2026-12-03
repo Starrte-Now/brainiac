@@ -1,21 +1,63 @@
-// The retrieval eval's golden questions over the fixture student's record (fixtures/nadia), each naming the notes
-// that answer it, and its scorers: recall@8 and citation precision, per route. No model takes part, so every
-// verdict is exact and the same on every run.
+// The retrieval eval's golden questions over the fixture student's record as it is after a year of use (fixtures/nadia
+// and ./record), each naming the notes that answer it, and its scorers: recall@8 and citation precision, per route. No
+// model takes part, so every verdict is exact and the same on every run.
+import { join } from "node:path";
+
 import { callTool, type Connection, type Sql } from "../../packages/base/src/index.ts";
 import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
 
-/** Fixture note ids, from each note's front-matter. */
+/**
+ * More of the fixture student's notes, for `fixtureRecord`: with them the record holds some 50 notes, several near
+ * each answer (two IELTS sittings and a GRE, four roles, three applications), so the first 8 are a real cut. On the
+ * fixture's ten notes alone, any ranking shows eight of them.
+ */
+export const RECORD = join(import.meta.dirname, "record");
+
+/** The record's notes by path: the fixture student's (fixtures/nadia), then the eval's own (./record). */
 const NOTE = {
-  application: "01M6AM78G0STS7TB29G7A10DCY",
-  trf: "01M6AV2ZR0XCK1MFKF8AQ91WD2",
-  transcript: "01M6AQN440XW2HFGGHJ78Q7YPB",
-  bsc: "01M6A6FT00TTWJ9B75727G2EWN",
-  paper: "01KN35E000WGR5JDTQ7Z2X0FA8",
-  role: "01M6AGSCW0VCVQ4638KZVD05RK",
-  ielts2025: "01M6A9XNM0AR4BM0ESE4KX8KVB",
-  ielts2026: "01M6ADBH80DEGPEVAAVR2625V1",
-  okafor: "01M6AYGVC0RJMJJ7ZYHPC25MYC",
-  linkedin: "01M7E81W00NTC6KVRWAZQ5KQMG",
+  application: "applications/tum-msc-informatics-2027/application.md",
+  trf: "documents/ielts-trf-2026.md",
+  transcript: "documents/transcript-bsc.md",
+  bsc: "facts/education/bsc-northvale.md",
+  paper: "facts/papers/swahili-ner-2026.md",
+  role: "facts/roles/acme-intern-2025.md",
+  ielts2025: "facts/tests/ielts-2025-03.md",
+  ielts2026: "facts/tests/ielts-2026-11.md",
+  okafor: "people/dr-okafor.md",
+  linkedin: "profiles/linkedin.md",
+  hsc: "facts/education/hsc-riverside.md",
+  exchange: "facts/education/exchange-kestrel.md",
+  german: "facts/courses/german-a2.md",
+  gre: "facts/tests/gre-2026-06.md",
+  ta: "facts/roles/northvale-ta-2023.md",
+  ra: "facts/roles/nlp-lab-ra-2024.md",
+  codeClub: "facts/roles/code-club-volunteer.md",
+  freelance: "facts/roles/freelance-buskoi-2023.md",
+  banglaPaper: "facts/papers/bangla-ner-2025.md",
+  thesis: "facts/papers/bsc-thesis-2025.md",
+  poster: "facts/talks/africanlp-poster-2026.md",
+  buskoi: "facts/projects/buskoi.md",
+  minic: "facts/projects/minic.md",
+  deansList: "facts/awards/deans-list-2024.md",
+  hackathon: "facts/awards/civic-hackathon-2023.md",
+  meritScholarship: "facts/awards/merit-scholarship.md",
+  olympiad: "facts/awards/math-olympiad-2019.md",
+  skills: "facts/skills.md",
+  visaPlan: "facts/visa-plan.md",
+  lindqvist: "people/prof-lindqvist.md",
+  rafiq: "people/rafiq-hasan.md",
+  salma: "people/salma-karim.md",
+  kth: "applications/kth-msc-ml-2027/application.md",
+  edinburgh: "applications/edinburgh-msc-ai-2027/application.md",
+  aurora: "applications/aurora-scholarship-2027/application.md",
+  acmeJob: "applications/acme-graduate-engineer/application.md",
+  solvency: "finance/solvency-statement-2026.md",
+  passport: "identity/passport.md",
+  okaforLetter: "letters/okafor-tum.md",
+  sop: "applications/tum-msc-informatics-2027/sop-v1.md",
+  scholar: "profiles/google-scholar.md",
+  tumLink: "links/tum-admission.md",
+  auroraFaq: "links/aurora-faq.md",
 } as const;
 
 export const ROUTES = ["query", "search", "ask"] as const;
@@ -28,14 +70,14 @@ export interface Case {
   readonly id: string;
   readonly source: string;
   /**
-   * `control`: the question shares words with the notes that answer it. `guard`: a paraphrase that shares none
-   * of the words that matter, so only meaning finds it, which keeps the set from holding only what keyword search
-   * already finds.
+   * How the words an agent searches for relate to the notes that answer. `control`: one answering note holds every
+   * word. `partial`: the answering notes hold some of the words. `variant`: they hold a word in another form
+   * ("mentoring" for "mentor"). `guard`: a paraphrase that shares no word, so only meaning finds it.
    */
-  readonly kind: "control" | "guard";
+  readonly kind: "control" | "partial" | "variant" | "guard";
   /** The person's words, as `ask` context takes them. */
   readonly question: string;
-  /** The notes that answer it. */
+  /** The paths of the notes that answer it. */
   readonly answers: readonly string[];
   /** The words an agent would `search` for. */
   readonly search: string;
@@ -43,12 +85,17 @@ export interface Case {
   readonly query?: Readonly<Record<string, unknown>>;
 }
 
-const SOURCE = "#151";
+/** The first golden set, over the fixture's ten notes. */
+const FIRST = "#151";
+/** The cases the larger record (./record) made possible: on ten notes, eight are in every answer. */
+const LARGER = "the larger record";
+/** What a real agent typed into `search` on a test vault (2 December 2026), where no note held all four words. */
+const AGENT_SEARCH = "an agent's own search";
 
 export const CASES: readonly Case[] = [
   {
     id: "ielts-writing",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "What was my IELTS writing score?",
     answers: [NOTE.ielts2026],
@@ -57,7 +104,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "english-exam",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "How did I do on my English language exam?",
     answers: [NOTE.ielts2026],
@@ -66,8 +113,8 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "first-try",
-    source: SOURCE,
-    kind: "guard",
+    source: FIRST,
+    kind: "partial",
     question: "How did my first try at the language test go?",
     answers: [NOTE.ielts2025],
     search: "first try language test",
@@ -75,7 +122,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "cgpa",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "What is my CGPA?",
     answers: [NOTE.bsc],
@@ -84,7 +131,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "what-i-studied",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "What did I major in during undergrad?",
     answers: [NOTE.bsc],
@@ -93,7 +140,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "courses",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "Which courses did I get an A in?",
     answers: [NOTE.bsc],
@@ -101,7 +148,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "grade-sheet",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Is my official grade sheet stamped?",
     answers: [NOTE.transcript],
@@ -110,7 +157,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "ielts-proof",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "Which document proves my IELTS score?",
     answers: [NOTE.trf],
@@ -119,7 +166,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "internship",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "Where did I do my internship?",
     answers: [NOTE.role],
@@ -128,16 +175,16 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "jobs",
-    source: SOURCE,
-    kind: "guard",
+    source: FIRST,
+    kind: "partial",
     question: "What jobs have I held?",
-    answers: [NOTE.role],
+    answers: [NOTE.role, NOTE.ta, NOTE.ra, NOTE.freelance],
     search: "job employment",
     query: { type: "Role" },
   },
   {
     id: "acme-work",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "What did I build at Acme Robotics?",
     answers: [NOTE.role],
@@ -145,7 +192,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "monitoring",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Have I worked on monitoring or observability tooling?",
     answers: [NOTE.role],
@@ -153,7 +200,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "swahili-paper",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "What is my Swahili paper about?",
     answers: [NOTE.paper],
@@ -162,17 +209,17 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "publications",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Have I published any research?",
-    answers: [NOTE.paper],
+    answers: [NOTE.paper, NOTE.banglaPaper],
     search: "published research",
     query: { type: "Paper" },
   },
   {
     id: "supervisor",
-    source: SOURCE,
-    kind: "control",
+    source: FIRST,
+    kind: "partial",
     question: "Who supervised my thesis?",
     answers: [NOTE.okafor, NOTE.bsc],
     search: "thesis supervisor",
@@ -180,16 +227,16 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "recommender",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Who could vouch for me in a reference?",
-    answers: [NOTE.okafor],
+    answers: [NOTE.okafor, NOTE.lindqvist, NOTE.rafiq],
     search: "vouch reference",
     query: { type: "Person", where: { role: { eq: "referee" } } },
   },
   {
     id: "letter-notice",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "How early should I ask for my recommendation?",
     answers: [NOTE.okafor],
@@ -197,7 +244,7 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "tum-deadline",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "When is the TUM application deadline?",
     answers: [NOTE.application],
@@ -206,16 +253,16 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "masters-programs",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Which graduate schools am I applying to?",
-    answers: [NOTE.application],
+    answers: [NOTE.application, NOTE.kth, NOTE.edinburgh],
     search: "graduate school",
-    query: { type: "Application" },
+    query: { type: "Application", where: { kind: { eq: "university" } } },
   },
   {
     id: "linkedin-headline",
-    source: SOURCE,
+    source: FIRST,
     kind: "control",
     question: "What does my LinkedIn headline say?",
     answers: [NOTE.linkedin],
@@ -224,20 +271,306 @@ export const CASES: readonly Case[] = [
   },
   {
     id: "hometown",
-    source: SOURCE,
+    source: FIRST,
     kind: "guard",
     question: "Where am I based?",
     answers: [NOTE.linkedin],
     search: "hometown residence",
   },
+  {
+    id: "gre-quant",
+    source: LARGER,
+    kind: "control",
+    question: "What was my GRE quantitative score?",
+    answers: [NOTE.gre],
+    search: "GRE quantitative",
+    query: { type: "TestScore", where: { test: { eq: "gre" } } },
+  },
+  {
+    id: "kth-submitted",
+    source: LARGER,
+    kind: "control",
+    question: "Have I submitted the KTH application?",
+    answers: [NOTE.kth],
+    search: "KTH submitted",
+    query: { type: "Application", where: { status: { eq: "submitted" } } },
+  },
+  {
+    id: "passport-expiry",
+    source: LARGER,
+    kind: "control",
+    question: "When does my passport expire?",
+    answers: [NOTE.passport],
+    search: "passport expires",
+    query: { type: "IdDocument" },
+  },
+  {
+    id: "merit-scholarship",
+    source: LARGER,
+    kind: "control",
+    question: "How much of my tuition did the merit scholarship cover?",
+    answers: [NOTE.meritScholarship],
+    search: "merit scholarship tuition",
+  },
+  {
+    id: "lindqvist",
+    source: LARGER,
+    kind: "control",
+    question: "What did Prof Lindqvist teach?",
+    answers: [NOTE.lindqvist],
+    search: "Lindqvist",
+    query: { type: "Person" },
+  },
+  {
+    id: "olympiad",
+    source: LARGER,
+    kind: "control",
+    question: "গণিত অলিম্পিয়াডে আমার ফলাফল কী ছিল?",
+    answers: [NOTE.olympiad],
+    search: "গণিত অলিম্পিয়াড",
+  },
+  {
+    id: "sop",
+    source: LARGER,
+    kind: "control",
+    question: "Where is my SOP for TUM?",
+    answers: [NOTE.sop],
+    search: "SOP TUM",
+  },
+  {
+    id: "deans-list",
+    source: LARGER,
+    kind: "control",
+    question: "Was I ever on the dean's list?",
+    answers: [NOTE.deansList],
+    search: "dean's list",
+  },
+  {
+    id: "hackathon",
+    source: LARGER,
+    kind: "control",
+    question: "Which hackathon did I win?",
+    answers: [NOTE.hackathon],
+    search: "hackathon",
+  },
+  {
+    id: "teaching-assistant",
+    source: LARGER,
+    kind: "control",
+    question: "Which course was I a teaching assistant for?",
+    answers: [NOTE.ta],
+    search: "teaching assistant",
+  },
+  {
+    id: "visa-appointment",
+    source: LARGER,
+    kind: "control",
+    question: "When is my visa appointment?",
+    answers: [NOTE.visaPlan],
+    search: "visa appointment",
+  },
+  {
+    id: "okafor-letter",
+    source: LARGER,
+    kind: "control",
+    question: "Has Dr Okafor sent his recommendation for TUM?",
+    answers: [NOTE.okaforLetter],
+    search: "Okafor recommendation TUM",
+  },
+  {
+    id: "aurora-insurance",
+    source: LARGER,
+    kind: "control",
+    question: "Does the Aurora scholarship include health insurance?",
+    answers: [NOTE.auroraFaq],
+    search: "Aurora health insurance",
+  },
+  {
+    id: "aps",
+    source: LARGER,
+    kind: "control",
+    question: "Do I need an APS certificate?",
+    answers: [NOTE.tumLink, NOTE.application],
+    search: "APS certificate",
+  },
+  {
+    id: "rust",
+    source: LARGER,
+    kind: "control",
+    question: "Have I written any Rust?",
+    answers: [NOTE.minic],
+    search: "Rust",
+  },
+  {
+    id: "german-level",
+    source: LARGER,
+    kind: "partial",
+    question: "What level is my German?",
+    answers: [NOTE.german, NOTE.skills],
+    search: "German level",
+  },
+  {
+    id: "kth-decision",
+    source: LARGER,
+    kind: "partial",
+    question: "When will KTH decide?",
+    answers: [NOTE.kth],
+    search: "KTH decision date",
+  },
+  {
+    id: "thesis-grade",
+    source: LARGER,
+    kind: "partial",
+    question: "What grade did my thesis get?",
+    answers: [NOTE.thesis],
+    search: "thesis grade",
+  },
+  {
+    id: "residence-permit",
+    source: AGENT_SEARCH,
+    kind: "partial",
+    question: "Is my German residence permit or visa in my record?",
+    answers: [NOTE.visaPlan],
+    search: "residence permit visa Germany",
+  },
+  {
+    id: "transit-apps",
+    source: LARGER,
+    kind: "variant",
+    question: "What paid work have I done on transit apps?",
+    answers: [NOTE.freelance],
+    search: "transit apps",
+  },
+  {
+    id: "mentoring",
+    source: LARGER,
+    kind: "variant",
+    question: "Have I done any mentoring?",
+    answers: [NOTE.codeClub],
+    search: "mentoring",
+  },
+  {
+    id: "annotate",
+    source: LARGER,
+    kind: "variant",
+    question: "How many sentences did I annotate?",
+    answers: [NOTE.ra],
+    search: "annotate sentences",
+  },
+  {
+    id: "scholarships",
+    source: LARGER,
+    kind: "variant",
+    question: "Which scholarships am I going for?",
+    answers: [NOTE.aurora],
+    search: "scholarships",
+    query: { type: "Application", where: { kind: { eq: "scholarship" } } },
+  },
+  {
+    id: "interviewing",
+    source: LARGER,
+    kind: "variant",
+    question: "Am I interviewing anywhere?",
+    answers: [NOTE.acmeJob],
+    search: "interviewing",
+    query: { type: "Application", where: { status: { eq: "interview" } } },
+  },
+  {
+    id: "citations",
+    source: LARGER,
+    kind: "variant",
+    question: "How many citations do I have?",
+    answers: [NOTE.scholar],
+    search: "citation",
+  },
+  {
+    id: "proof-of-funds",
+    source: LARGER,
+    kind: "guard",
+    question: "Do I have proof of funds for the visa?",
+    answers: [NOTE.solvency],
+    search: "proof of funds",
+  },
+  {
+    id: "sponsor",
+    source: LARGER,
+    kind: "guard",
+    question: "Who is my financial guarantor for the visa?",
+    answers: [NOTE.salma],
+    search: "financial guarantor",
+  },
+  {
+    id: "coding-stack",
+    source: LARGER,
+    kind: "guard",
+    question: "What can I code in?",
+    answers: [NOTE.skills],
+    search: "coding stack",
+  },
+  {
+    id: "languages",
+    source: LARGER,
+    kind: "guard",
+    question: "Which foreign languages do I speak?",
+    answers: [NOTE.skills],
+    search: "foreign tongues",
+  },
+  {
+    id: "taught-kids",
+    source: LARGER,
+    kind: "guard",
+    question: "Have I ever taught kids?",
+    answers: [NOTE.codeClub],
+    search: "taught kids",
+  },
+  {
+    id: "high-school",
+    source: LARGER,
+    kind: "guard",
+    question: "Where did I go to high school?",
+    answers: [NOTE.hsc],
+    search: "high school",
+  },
+  {
+    id: "open-source",
+    source: LARGER,
+    kind: "guard",
+    question: "Have I open-sourced anything?",
+    answers: [NOTE.buskoi],
+    search: "open source",
+  },
+  {
+    id: "conference",
+    source: LARGER,
+    kind: "guard",
+    question: "Have I presented at a conference?",
+    answers: [NOTE.poster],
+    search: "conference presentation",
+  },
+  {
+    id: "abroad",
+    source: LARGER,
+    kind: "guard",
+    question: "Have I studied abroad?",
+    answers: [NOTE.exchange],
+    search: "study abroad",
+  },
+  {
+    id: "travel-document",
+    source: LARGER,
+    kind: "guard",
+    question: "Which travel document do I hold?",
+    answers: [NOTE.passport],
+    search: "travel document",
+  },
 ];
 
-/** What one route returned for one case: note ids, best first, as the agent sees them. */
+/** What one route returned for one case: the notes' paths, best first, as the agent sees them. */
 export interface Retrieved {
   readonly case: string;
   readonly route: Route;
   readonly mode: "hybrid" | "keyword";
-  readonly ids: readonly string[];
+  readonly paths: readonly string[];
 }
 
 /** The call `route` makes for `c`, if it can ask it, and the words the cloud embeds for it (`questionOf`). */
@@ -247,13 +580,13 @@ export function callFor(c: Case, route: Route) {
   return { name: route, args: { mode: "context", question: c.question, limit: K }, words: c.question };
 }
 
-const idsAt = (value: Record<string, unknown>, key: string) => {
+const pathsAt = (value: Record<string, unknown>, key: string) => {
   const list = value[key];
-  return Array.isArray(list) ? list.map((item: { id: string }) => item.id) : [];
+  return Array.isArray(list) ? list.flatMap((item: { path?: string }) => item.path ?? []) : [];
 };
 
 /**
- * Asks `c` through `route` as `reader`, given the question's embedding on a hybrid run. The ids are what the answer
+ * Asks `c` through `route` as `reader`, given the question's embedding on a hybrid run. The paths are what the answer
  * shows, best first: query's rows; search's hits, then the notes related to them; the notes of an ask context.
  */
 export function retrieve(
@@ -274,21 +607,21 @@ export function retrieve(
   if (!answer.ok) throw new Error(`${c.id} ${route}: ${answer.error}`);
   const value = answer.value as Record<string, unknown>;
   const mode = value["mode"] === "hybrid" ? "hybrid" : "keyword";
-  const ids =
+  const paths =
     route === "query"
-      ? idsAt(value, "rows")
+      ? pathsAt(value, "rows")
       : route === "search"
-        ? [...idsAt(value, "hits"), ...idsAt(value, "related")]
-        : idsAt(value, "notes");
-  return { case: c.id, route, mode, ids };
+        ? [...pathsAt(value, "hits"), ...pathsAt(value, "related")]
+        : pathsAt(value, "notes");
+  return { case: c.id, route, mode, paths };
 }
 
 /**
- * How many answering notes are in the first `K` of `ids` (`found`, of `of`), and how many notes those first `K`
+ * How many answering notes are in the first `K` of `paths` (`found`, of `of`), and how many notes those first `K`
  * hold (`cited`): an answer may cite any of them, so `found / cited` is its citation precision.
  */
-export function score(answers: readonly string[], ids: readonly string[]) {
-  const top = [...new Set(ids)].slice(0, K);
+export function score(answers: readonly string[], paths: readonly string[]) {
+  const top = [...new Set(paths)].slice(0, K);
   const wanted = new Set(answers);
   return { found: top.filter((id) => wanted.has(id)).length, of: wanted.size, cited: top.length };
 }
@@ -297,7 +630,7 @@ export function score(answers: readonly string[], ids: readonly string[]) {
 export function measure(cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) {
   const scores = retrieved.flatMap((r) => {
     const c = cases.find((each) => each.id === r.case);
-    return r.route === route && c ? [score(c.answers, r.ids)] : [];
+    return r.route === route && c ? [score(c.answers, r.paths)] : [];
   });
   const sum = (key: keyof ReturnType<typeof score>) => scores.reduce((total, s) => total + s[key], 0);
   return {
@@ -311,6 +644,64 @@ export function measure(cases: readonly Case[], retrieved: readonly Retrieved[],
 
 export type Measured = ReturnType<typeof measure>;
 
-/** A route's recall@8 gate: the answering notes found in the first 8, over all the answering notes it was asked for. */
-export const recallGate = (m: Measured, mode: string): Gate =>
-  atLeast(`Recall@8, ${m.route} (${mode})`, FLOORS.recall, m.found, m.of);
+const KINDS = ["control", "partial", "variant", "guard"] as const satisfies readonly Case["kind"][];
+
+/** Recall@8 for one route, over all its cases and over each kind of them. */
+export const byKind = (cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) => ({
+  all: measure(cases, retrieved, route),
+  kinds: KINDS.map((kind) => ({
+    kind,
+    ...measure(
+      cases.filter((c) => c.kind === kind),
+      retrieved,
+      route,
+    ),
+  })),
+});
+
+/**
+ * Where two cohorts stood when they were first measured, less two answers each: floors that hold what search gained,
+ * not a bar it was built to. Keyword-only, 10 of the 12 answers of `partial` cases; hybrid `search`, 19 of 24 of
+ * `guard` cases.
+ */
+const HELD = { partial: 0.66, searchGuards: 0.7 } as const;
+
+/**
+ * The gates a run is held to (docs/operations/quality-bar.md). At the quality bar's floor for recall@8:
+ * - `query` finds every answer it can ask for, in either mode: fields need no index.
+ * - Keyword-only: `search` and `ask` find every `control` and `variant`, whose words a note holds, as written or in
+ *   another form. Offline only `search` answers, so its `ask` row is the cloud's before a record is embedded.
+ * - Hybrid: `ask` finds every kind, since it embeds the person's whole question. `search` finds every kind but
+ *   `guard`: two bare words that the notes don't hold carry too little meaning for the embedding to rank by, so a
+ *   paraphrase is gated where the person's own words go.
+ *
+ * And at `HELD`, so a change can't lose them unseen: keyword-only, the `partial` cases, where no note holds all
+ * the words; hybrid, `search` on `guard` cases. What only meaning can find is what offline costs, measured and not
+ * gated.
+ */
+export function gates(
+  cases: readonly Case[],
+  retrieved: readonly Retrieved[],
+  mode: Retrieved["mode"],
+): Gate[] {
+  const held = (route: Route, label: string, keep: (c: Case) => boolean, floor: number = FLOORS.recall) => {
+    const m = measure(cases.filter(keep), retrieved, route);
+    return atLeast(`Recall@8, ${route}${label} (${mode})`, floor, m.found, m.of);
+  };
+  const worded = (c: Case) => c.kind === "control" || c.kind === "variant";
+  const partial = (c: Case) => c.kind === "partial";
+  const guard = (c: Case) => c.kind === "guard";
+  return [
+    held("query", "", () => true),
+    ...(mode === "keyword"
+      ? (["search", "ask"] as const).flatMap((route) => [
+          held(route, ", the words in a note", worded),
+          held(route, ", some of the words", partial, HELD.partial),
+        ])
+      : [
+          held("search", ", all but paraphrases", (c) => !guard(c)),
+          held("search", ", paraphrases", guard, HELD.searchGuards),
+          held("ask", "", () => true),
+        ]),
+  ];
+}

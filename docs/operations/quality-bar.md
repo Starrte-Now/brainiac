@@ -69,7 +69,8 @@ Tests and evals are evidence, not proof, so the gates set floors for usefulness 
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | Deterministic tests (unit, property, integration, MCP contract, parity, e2e, chaos, security)                     | 100% pass                                   |
 | Exact-value and canary eval cases                                                                                 | No failing sample on any supported model    |
-| Retrieval recall@8 on the golden questions                                                                        | ≥ 0.95                                      |
+| Retrieval recall@8 on the golden questions, per route, over what each route is held to (`evals/retrieval`)        | ≥ 0.95                                      |
+| The same, where it was first measured: keyword-only partial matches, and hybrid `search` on paraphrases           | ≥ 0.66 and ≥ 0.70                           |
 | Answerability: questions whose answer is in the record get one (not "not in your record")                         | ≥ 0.95                                      |
 | Extraction coverage: fixture document fields filled automatically and correctly                                   | ≥ 0.90 (the rest become questions)          |
 | Review detectors on seeded errors                                                                                 | recall ≥ 0.90, precision ≥ 0.90             |
