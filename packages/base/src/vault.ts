@@ -270,6 +270,8 @@ function classOf(file: Pick<FileRow, "checks" | "kind" | "confirmedAt">): FileCl
 const RANK: Record<FileClass, number> = { normal: 0, sensitive: 1, unclassified: 2, vault: 3 };
 
 const UNCLASSIFIED = "Unclassified document, waiting for you.";
+const TEXT_SEARCHED =
+  "Unclassified document: the person let its text be searched; the file itself opens only for them.";
 const VAULTED = "Vault document: only you can open it.";
 
 /** What a caller is told about a file. */
@@ -336,7 +338,8 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
         file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
     };
   }
-  if (file.class === "unclassified") return { sha256, class: file.class, summary: UNCLASSIFIED };
+  if (file.class === "unclassified")
+    return { sha256, class: file.class, summary: textClass(file) ? TEXT_SEARCHED : UNCLASSIFIED };
   if (file.class === "vault") {
     return canSee(connection, PASSPORT_NOTE)
       ? { sha256, class: file.class, summary: VAULTED, kind: file.kind, noteId: file.noteId }
@@ -384,7 +387,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
       const existing = getFile(sql, upload.sha256);
       if (existing) {
         if (ctx.connection === undefined && kind !== undefined && existing.confirmedAt === null)
-          confirm(sql, existing, kind, ctx.now);
+          confirm(sql, existing, kind, ctx.now, true);
         const sidecar = placed(sql, existing, upload, ctx);
         return withSidecar(
           { file: viewFile(ctx.connection, getFile(sql, upload.sha256) ?? existing) },
@@ -695,27 +698,38 @@ export function classifyFile(
     if (!file) return { error: "No such file." };
     const next = classOf({ checks: file.checks, kind, confirmedAt: ctx.now });
     const after = { class: next, textRead: file.textRead === 1 ? 2 : file.textRead };
-    if (file.confirmedAt !== null && reach(after) < reach(file)) {
+    const loosens = file.confirmedAt !== null && reach(after) < reach(file);
+    if (loosens) {
       const challenge = kindHash(file, kind);
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge) return { error: "This file changed since you signed. Sign again." };
       if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };
     }
-    return confirm(sql, file, kind, ctx.now);
+    // Consent to search its text comes with a first confirmation, or with a passkey: a kind changed on a file
+    // confirmed before this rule, its text not read yet, mustn't hand agents that text once it is.
+    return confirm(sql, file, kind, ctx.now, file.confirmedAt === null || loosens);
   });
 }
 
-function confirm(sql: Sql, file: FileRow, kind: string, now: number): { file: FileView | undefined } {
-  // Confirming under this rule is consent to search text read beside a picture, now or once it is read.
-  const textRead = file.textRead === 1 ? 2 : file.textRead;
-  const next: FileRow = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead, textConsent: 1 };
+function confirm(
+  sql: Sql,
+  file: FileRow,
+  kind: string,
+  now: number,
+  consents: boolean,
+): { file: FileView | undefined } {
+  // Consent to search text read beside a picture, now or once it is read; a confirmation without it keeps what was.
+  const textConsent = consents ? 1 : file.textConsent;
+  const textRead = textConsent === 1 && file.textRead === 1 ? 2 : file.textRead;
+  const next: FileRow = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead, textConsent };
   const updated = { ...next, class: classOf(next) };
   sql.all(
-    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ?, textConsent = 1 WHERE sha256 = ?",
+    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ?, textConsent = ? WHERE sha256 = ?",
     kind,
     now,
     updated.class,
     textRead,
+    textConsent,
     file.sha256,
   );
   followUp(sql, updated, file.class);

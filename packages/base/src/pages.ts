@@ -1,7 +1,7 @@
 // A file's text by page, for the vault's checks and for search. Extraction is Workers AI `toMarkdown` for a PDF's
 // text layer, in the jobs consumer, and OCR (apps/ocr) for photos and a PDF's JPEG images, whose text only the
 // checks and the MRZ parse read; what they return, and whether it can be all the file says, is judged here.
-import { inflateSync } from "node:zlib";
+import { constants as zlibConstants, inflateSync } from "node:zlib";
 
 /**
  * Which extraction produced a file's checks. A file at a lower version is extracted again (`reindex`); bump it
@@ -331,6 +331,23 @@ const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 const TR = new RegExp(`(\\S+)[\\x00\\t\\n\\f\\r ]+Tr(?=$|${TOKEN_EDGE})`, "g");
 // An image XObject's dictionary: its stream is pixels.
 const IMAGE = new RegExp(`/Subtype[\\x00\\t\\n\\f\\r ]*/Image(?=$|${TOKEN_EDGE})`);
+// PDF whitespace, as a regex class.
+const WS = "[\\x00\\t\\n\\f\\r ]";
+// A page's `/Contents`: one reference, or an array of them. Anything else (a reference to an array object) is left
+// for the caller to treat as unknown.
+const CONTENTS = new RegExp(`/Contents(?=$|${TOKEN_EDGE})${WS}*(\\[[^\\]]*\\]|\\d+${WS}+\\d+${WS}+R)?`, "g");
+const REF = new RegExp(`(\\d+)${WS}+\\d+${WS}+R`, "g");
+// The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
+const OBJECT = new RegExp(`(\\d+)${WS}+\\d+${WS}+obj(?![^]*${WS}\\d+${WS}+\\d+${WS}+obj)`);
+/** A dictionary's own entries, with every dictionary and array inside it blanked: what its top-level keys say. */
+function topLevel(dictionary: string): string {
+  let inner = dictionary.trim().replace(/^<<|>>$/g, " ");
+  for (let before = ""; before !== inner;) {
+    before = inner;
+    inner = inner.replace(/<<[^<>]*>>|\[[^[\]]*\]/g, " ");
+  }
+  return inner;
+}
 const unseenIn = (content: string) =>
   [...lex(content, false).syntax.matchAll(TR)].some(([, operand = ""]) => !PAINTED.has(Number(operand)));
 
@@ -340,10 +357,13 @@ const unseenIn = (content: string) =>
  * text is OCR's guess (a grade misread, a line missed) or hidden, so it never stands for the page, with a picture or
  * without. A PDF that prints its text and also holds a picture (a CV with a headshot, a transcript with a crest)
  * passes: `pdfHidesText` keeps the file itself from clearing, and its text is still what the page says. It errs
- * toward true: content it can't open counts as unseen. An image's own stream is skipped: pixels hold no text
- * operators, and a large headshot would spend the whole inflate budget.
- * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart, nor is text under a
- * filter other than Flate (ASCII85, LZW); add the paint order or the filter if one turns up.
+ * toward true: content it can't open counts as unseen, and a cut-off stream is read as far as it goes, as a reader
+ * draws it. An image's own stream is skipped, since pixels hold no text operators and a large headshot would spend
+ * the whole inflate budget, but only when no page names it as its content: a stream's own dictionary is never
+ * trusted to say it isn't a page.
+ * shortcut: a scan whose reading is painted and then covered by the picture isn't told apart, nor is text painted
+ * transparent (an alpha of 0) or white on white, nor text under a filter other than Flate (ASCII85, LZW); add the
+ * paint order, the graphics state or the filter if one turns up.
  */
 export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const raw = latin1(bytes);
@@ -351,25 +371,47 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (lost) return true;
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (UNOPENED.has(name)) return true;
   let budget = INFLATED_MAX;
+  // The streams pages name as their content, from the dictionaries outside streams and inside object streams;
+  // `undefined` once one can't be read as references.
+  let contents: Set<number> | undefined = new Set<number>();
+  const named = (text: string) => {
+    for (const [, value] of unescaped(text).matchAll(CONTENTS)) {
+      if (value === undefined) contents = undefined;
+      else for (const [, n = ""] of value.matchAll(REF)) contents?.add(Number(n));
+    }
+  };
   /** Whether stream data, at most `depth` inflations deep, sets text to draw unseen. */
   const unseen = (data: Uint8Array, depth: number): boolean => {
     let inflated: Uint8Array;
     try {
-      inflated = inflateSync(data, { maxOutputLength: budget + 1 });
+      // Flushed as it goes, so a stream cut off part way is read up to the cut, as a reader draws it.
+      inflated = inflateSync(data, { maxOutputLength: budget + 1, finishFlush: zlibConstants.Z_SYNC_FLUSH });
     } catch (error) {
       if (error instanceof RangeError) return true;
-      // Not deflate: a page's content as it is.
-      return unseenIn(latin1(data));
+      // Not deflate: a page's content, or an object stream's dictionaries, as they are.
+      const text = latin1(data);
+      named(text);
+      return unseenIn(text);
     }
     budget -= inflated.byteLength;
     return budget < 0 || depth === 0 || unseen(inflated, depth - 1);
   };
-  const image = (keyword: number) => {
+  named(syntax);
+  const all = streams.map(([start, end, keyword]) => {
     const object = raw.lastIndexOf("obj", keyword);
     const dictionary = object === -1 ? "" : unescaped(lex(raw.slice(object + 3, keyword), false).syntax);
-    return IMAGE.test(dictionary);
-  };
-  return streams.some(([start, end, keyword]) => !image(keyword) && unseen(bytes.subarray(start, end), 3));
+    const number = OBJECT.exec(raw.slice(Math.max(0, object - 32), object + 3))?.[1];
+    return {
+      data: bytes.subarray(start, end),
+      image: IMAGE.test(topLevel(dictionary)),
+      number: Number(number),
+    };
+  });
+  if (all.some(({ image, data }) => !image && unseen(data, 3))) return true;
+  // Every page's content named, and each a stream here: an image no page names is only pixels.
+  const known = new Set(all.map(({ number }) => number));
+  const pages = contents && [...contents].every((n) => known.has(n)) ? contents : undefined;
+  return all.some(({ image, number, data }) => image && (!pages || pages.has(number)) && unseen(data, 3));
 }
 
 // A passport's page, an ID card's two sides: more than a few JPEGs would hold a batch's other jobs behind OCR (one

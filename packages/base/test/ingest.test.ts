@@ -300,6 +300,30 @@ describe("pdfTextUnseen", () => {
       pdf(PAGE, text("BT 1 0 0 1 0 0 Tm 3 Tr (x) Tj ET")),
       // An operand that isn't a mode it knows.
       pdf(PAGE, text("BT 13 Tr (x) Tj ET")),
+      // A page's content labelled as an image is still the page's content.
+      pdf("<< /Type /Page /Contents 2 0 R >>", [
+        "<< /Subtype /Image /Filter /FlateDecode >>",
+        deflateSync("BT 3 Tr (x) Tj ET"),
+      ]),
+      // A form drawn by a page, with an image's label nested inside its dictionary.
+      pdf(
+        "<< /Type /Page /Contents 3 0 R >>",
+        [
+          "<< /Subtype /Form /Resources << /X << /Subtype /Image >> >> /Filter /FlateDecode >>",
+          deflateSync("BT 3 Tr (x) Tj ET"),
+        ],
+        ["<< /Filter /FlateDecode >>", deflateSync("q /Fm1 Do Q")],
+      ),
+      // Cut off part way, as a reader still draws it.
+      pdf(PAGE, [
+        "<< /Filter /FlateDecode >>",
+        deflateSync(`BT 3 Tr (x) Tj ET ${"q Q ".repeat(500)}`).subarray(0, 40),
+      ]),
+      // A page whose content list it can't follow: no image is taken for only pixels.
+      pdf("<< /Type /Page /Contents 2 0 R >>", "[3 0 R]", [
+        "<< /Subtype /Image /Filter /FlateDecode >>",
+        deflateSync("BT 3 Tr (x) Tj ET"),
+      ]),
       pdf(
         PAGE,
         ["<< /Filter [/FlateDecode /FlateDecode] >>", deflateSync(text("BT 3 Tr (x) Tj ET")[1])],

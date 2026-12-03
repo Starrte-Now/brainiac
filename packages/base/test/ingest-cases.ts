@@ -358,11 +358,21 @@ export const ingestCases: Record<string, Case> = {
       // As sensitive: the person, by words and by meaning; no connection without the scope, none under a type scope.
       same(pagesOf(PERSON), [[sha256, 2]]);
       same(pagesOf(PERSON, [2, -0.5, 0.25])[0], [sha256, 2]);
+      // By meaning on both vector paths: a record too large to hold its vectors reads them from SQLite.
+      for (const nearest of [nearestHeld, nearestStreamed])
+        same(
+          [
+            ...new Set(
+              nearest(sql, PERSON, ["normal", "sensitive"], null, [2, -0.5, 0.25]).map((c) => c.owner),
+            ),
+          ],
+          [fileOwner(sha256)],
+        );
       for (const who of [AGENT, { sensitive: true, types: ["Education"] }]) {
         same(pagesOf(who), []);
         same(pagesOf(who, [2, -0.5, 0.25]), []);
       }
-      // A connection is told no more about the file itself than before.
+      // A connection is told no more about the file itself than before, only that its text is searched.
       const floor = connect(sql, { kind: "cli" }, T0);
       const granted = grant(
         sql,
@@ -370,10 +380,13 @@ export const ingestCases: Record<string, Case> = {
         { credentialId: "passkey-1", counter: 1, assertion: "{}" },
       );
       ok("connection" in granted, JSON.stringify(granted));
-      same(viewFile(granted.connection, job.file), {
+      const searched = getFile(sql, sha256);
+      ok(searched);
+      same(viewFile(granted.connection, searched), {
         sha256,
         class: "unclassified",
-        summary: "Unclassified document, waiting for you.",
+        summary:
+          "Unclassified document: the person let its text be searched; the file itself opens only for them.",
       });
 
       // Said to be a kind that prints secrets, it leaves search in the same transaction.
@@ -421,6 +434,15 @@ export const ingestCases: Record<string, Case> = {
       // Tightening it back needs nothing.
       ok("file" in classifyFile(sql, older, "passport", human));
       same(hitIds(search(sql, PERSON, "orienteering")), []);
+
+      // Nor does a kind changed on such a file before its text is read hand its text over once it is.
+      const unread = uploadPdf(sql, key, "unread CV", human, "cv");
+      sql.all("UPDATE files SET textConsent = 0 WHERE sha256 = ?", unread);
+      ok("file" in classifyFile(sql, unread, "resume", human));
+      const unreadCv = { ...text(["Hobbies: rowing"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, unread).id, unreadCv, vectors(1), T0), "installed");
+      same([getFile(sql, unread)?.textConsent, getFile(sql, unread)?.textRead], [0, 1]);
+      same(hitIds(search(sql, PERSON, "rowing")), []);
     },
 
   "a cleared plain-text file is indexed as one page, read whole": (sql, fixtures) => {

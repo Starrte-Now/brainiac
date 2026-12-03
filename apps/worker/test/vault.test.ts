@@ -36,6 +36,22 @@ const PASSPORT = new TextEncoder().encode(
   "P<UTOKARIM<<NADIA<<<<<<<<<<<<<<<<<<<<<<<<<<<\nXK12345679UTO0103141F3105043<<<<<<<<<<<<<<04\n",
 );
 const TRANSCRIPT = new TextEncoder().encode("Northvale University\nCGPA 3.82 on a scale of 4\n");
+/**
+ * A page with a font, a picture beside it, and its words drawn in text render `mode`: 0 painted, 3 invisible, as
+ * scanning software sets its OCR under a scan's picture. The harness's toMarkdown reads either as "Northvale
+ * University transcript".
+ */
+const pdfDrawing = (mode: number) =>
+  new TextEncoder().encode(
+    [
+      "%PDF-1.7",
+      "1 0 obj\n<< /Type /Page /Contents 2 0 R /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> >>\nendobj",
+      `2 0 obj\n<< >>\nstream\nq /Im1 Do Q BT ${mode} Tr /F1 12 Tf (Northvale University transcript) Tj ET\nendstream\nendobj`,
+      "3 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj",
+      "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 >>\nstream\nAB\nendstream\nendobj",
+      "%%EOF\n",
+    ].join("\n"),
+  );
 
 let mf: Miniflare;
 beforeAll(async () => {
@@ -128,6 +144,23 @@ describe("vault", () => {
     // A cleared file is sensitive: a connection without the scope finds nothing.
     const agent = await base.addConnection({ kind: "cli" });
     expect(found(await base.search("transit", { actor: "agent", connectionId: agent.id }))).toEqual([]);
+  });
+
+  it("searches a PDF's printed text beside its picture, and never text drawn invisibly under one", async () => {
+    const base = await record("text-beside-picture");
+    const shas: string[] = [];
+    for (const mode of [0, 3]) {
+      const { sha256 } = fileOf(
+        await base.upload(pdfDrawing(mode), { mime: "application/pdf", kind: "transcript" }, human),
+      );
+      const installed = base.nextInstall();
+      await base.dispatch();
+      expect(await installed).toBe("installed");
+      // Neither clears: nothing reads the picture.
+      expect(await base.file(sha256, human)).toMatchObject({ class: "unclassified", checks: "unreadable" });
+      shas.push(sha256);
+    }
+    expect(pages(await base.search("Northvale", human))).toEqual([`${shas[0]}#p1`]);
   });
 
   it("a PDF the person names after it was read is indexed by a job the confirmation dispatches", async () => {
