@@ -9,7 +9,7 @@ import {
   SealCheck,
   type Icon,
 } from "@phosphor-icons/react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
@@ -156,15 +156,16 @@ export function Checklist({
   readonly files: number;
   readonly checked: number;
 }) {
-  const { status } = useRecord();
+  const { status, schemaLoaded } = useRecord();
   const { saved, row, offered } = useOnboarding();
   // A first visit gets the tour's offer; an established record seen on a new device gets neither offer nor checklist.
   const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
-    if (status !== "live" || !fresh || offered) return;
+    // Checked counts need the record's schema, so nothing is decided before it arrives.
+    if (status !== "live" || !schemaLoaded || !fresh || offered) return;
     if (checked > 0) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
     else setLive({ tour: "intro", offered: true });
-  }, [status, fresh, offered, checked]);
+  }, [status, schemaLoaded, fresh, offered, checked]);
   const steps = stepsOf({ items, files, checked, saved });
   const count = steps.filter((step) => step.done).length;
   const all = count === steps.length;
@@ -356,7 +357,10 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         !before.closest("[inert]")
       )
         before.focus({ preventScroll: true });
-      else document.querySelector<HTMLElement>('[data-row="tour"] > button')?.focus({ preventScroll: true });
+      else
+        document
+          .querySelector<HTMLElement>('[data-row="tour"]:not([inert] *) > button, [data-tour="find"]')
+          ?.focus({ preventScroll: true });
     },
     [before],
   );
@@ -410,14 +414,23 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       const next = index < 0 ? 0 : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
       buttons[next]?.focus();
     };
+    const onFocus = (event: FocusEvent) => {
+      if (tourOpen() && event.target instanceof Node && !card.current?.contains(event.target))
+        primary.current?.focus({ preventScroll: true });
+    };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    addEventListener("focusin", onFocus);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("focusin", onFocus);
+    };
   }, []);
   const glide = calm() ? { duration: 0 } : GLIDE;
 
   const title = stop?.title ?? "Welcome. I'm Pip.";
   const body =
-    stop?.body ?? "Want a 30-second look at where everything lives? It'll wait in your checklist if not.";
+    stop?.body ??
+    `Want a 30-second look at where everything lives?${shown("checklist") ? " It'll wait in your checklist if not." : ""}`;
   return (
     <div className="tour">
       <motion.div
@@ -429,6 +442,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       />
       <motion.div
         ref={card}
+        inert={tuck !== undefined}
         className={phone ? "coach sheet" : "coach"}
         role="dialog"
         aria-modal="true"
@@ -491,7 +505,13 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
  */
 export function Tour({ phone }: { readonly phone: boolean }) {
   const { tour } = useOnboarding();
+  const home = useLocation({ select: (location) => location.pathname === "/" });
+  useEffect(() => {
+    if (tour && !home) setLive({ tour: undefined });
+  }, [tour, home]);
   return (
-    <AnimatePresence>{tour && <Coach key="tour" intro={tour === "intro"} phone={phone} />}</AnimatePresence>
+    <AnimatePresence>
+      {tour && home && <Coach key="tour" intro={tour === "intro"} phone={phone} />}
+    </AnimatePresence>
   );
 }

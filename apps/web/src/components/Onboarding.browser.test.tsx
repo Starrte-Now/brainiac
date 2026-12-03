@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
-import { save, savedFor, setLive, startTour } from "../onboarding.ts";
+import { save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
 
 // A live, empty record: the first visit the checklist and tour are for.
@@ -115,7 +115,29 @@ it("an established record starts with the checklist put away, and reopening it s
   await using screen = await render(<Checklist items={3} files={0} checked={1} />);
   await vi.waitFor(() => expect(savedFor().dismissed).toBe(true));
   // What ⌘K's "Getting started" does.
-  save((s) => ({ ...s, hidden: false, dismissed: false }));
+  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);
+});
+
+it("⌘K's Getting started from another page still shows the checklist on an established record", async () => {
+  // The palette saves before the overview, and so the first-visit check, has ever mounted on this device.
+  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+  await using screen = await render(<Checklist items={3} files={0} checked={1} />);
+  await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
+  expect(savedFor().dismissed).toBe(false);
+});
+
+it("leaving the overview ends the tour", async () => {
+  startTour();
+  await using screen = await render(
+    <>
+      <div data-tour="side">Notes</div>
+      <Tour phone={false} />
+    </>,
+  );
+  await expect.element(screen.getByRole("dialog")).toBeVisible();
+  await screen.router.navigate({ to: "/review" });
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(tourOpen()).toBe(false));
 });

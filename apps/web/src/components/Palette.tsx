@@ -99,7 +99,8 @@ function Results({ close }: { readonly close: () => void }) {
             selected={value === "Getting started"}
             onSelect={() => {
               close();
-              save((s) => ({ ...s, hidden: false, dismissed: false }));
+              // Settling the tour too keeps an established record's first-visit check from putting it away again.
+              save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
               void navigate({ to: "/" });
             }}
           >

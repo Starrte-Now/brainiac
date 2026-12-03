@@ -57,11 +57,13 @@ const changed = () => {
   for (const listener of listeners) listener();
 };
 
+// A write that threw wins: localStorage may still hold the older value (quota, blocked storage).
 function readRaw(key: string) {
+  if (memory.has(key)) return memory.get(key);
   try {
     return localStorage.getItem(key) ?? undefined;
   } catch {
-    return memory.get(key);
+    return undefined;
   }
 }
 
@@ -95,11 +97,12 @@ export function savedFor(user = remembered()): Saved {
 export function save(change: (saved: Saved) => Saved, user = remembered()) {
   const key = keyOf(user);
   const raw = JSON.stringify(change(savedFor(user)));
-  memory.set(key, raw);
   try {
     localStorage.setItem(key, raw);
+    memory.delete(key);
   } catch {
     // Kept in memory for this visit; it just isn't remembered.
+    memory.set(key, raw);
   }
   changed();
 }
