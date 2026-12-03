@@ -101,7 +101,10 @@ function Results({ close }: { readonly close: () => void }) {
               close();
               // Settling the tour too keeps an established record's first-visit check from putting it away again.
               save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
-              void navigate({ to: "/" });
+              // On a long overview it comes back above the fold, so bring it into view.
+              void navigate({ to: "/" }).then(() =>
+                document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
+              );
             }}
           >
             <ListChecks size={15} />
