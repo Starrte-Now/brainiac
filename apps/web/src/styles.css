@@ -175,6 +175,13 @@ select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+select {
+  appearance: none;
+  padding-right: 22px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 4l3 3 3-3' fill='none' stroke='%236a6357' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+}
 input[type="checkbox"] {
   width: auto;
   accent-color: var(--accent);
@@ -649,8 +656,13 @@ kbd,
   border-left: 1px solid var(--border);
   padding: 12px;
   display: grid;
+  align-content: start;
   gap: 2px;
   min-height: 100%;
+}
+/* Move sits under the folder at its own size, so it reads as a button, not as an empty field. */
+.fields > button {
+  justify-self: start;
 }
 .fields label {
   display: grid;
@@ -981,6 +993,17 @@ a.button:active {
   background: var(--bg);
   color: var(--warn);
 }
+.pane-head .checks {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  list-style: none;
+  font-size: var(--small);
+}
+.pane-head .check-profiles {
+  margin-left: 8px;
+}
 .paste code {
   font: var(--small) var(--mono);
   color: var(--fg);
@@ -1090,23 +1113,22 @@ a.button:active {
 }
 .emails ul {
   list-style: none;
-  margin: var(--gap);
+  margin: 0 16px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
 }
 .emails li {
   display: flex;
   gap: var(--gap);
   align-items: flex-start;
-  padding: var(--gap);
+  padding: 10px 0;
 }
 .emails li + li {
   border-top: 1px solid var(--border);
 }
-.emails li input {
-  margin-top: 3px;
+.emails li label {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
 }
 .emails li strong {
   display: block;
@@ -2033,8 +2055,12 @@ h2 {
   flex: 1;
   align-items: stretch;
 }
-.note-grid > .body {
-  min-height: 100%;
+.note-main {
+  display: flex;
+  flex-direction: column;
+}
+.note-main > .body {
+  flex: 1;
 }
 .editor .cm-editor {
   min-height: 100%;
@@ -2359,4 +2385,80 @@ h2 {
 }
 .tour-steps i[data-on] {
   background: var(--fg-muted);
+}
+
+/* A switch (Switch.tsx): a track that fills with the accent when on; the thumb springs across and stretches while
+   pressed. Base UI marks the state with data-checked and data-unchecked. */
+.switch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 30px;
+  height: 18px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--border-strong);
+  transition:
+    background-color var(--fast) var(--ease),
+    filter var(--fast) var(--ease);
+}
+.switch[data-checked] {
+  justify-content: flex-end;
+  background: var(--accent);
+}
+@media (hover: hover) {
+  .switch:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+}
+.switch:active:not(:disabled) {
+  transform: none;
+}
+.switch-thumb {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+/* Empty list pages: Pip under the title, on the title's left edge, as on every other page. */
+.questions > .empty,
+.approvals > .empty,
+.proposals > .empty,
+.secrets > .empty {
+  justify-items: start;
+  padding: 12px 16px 24px;
+}
+.questions > .empty .pip,
+.approvals > .empty .pip,
+.proposals > .empty .pip,
+.secrets > .empty .pip {
+  justify-content: flex-start;
+}
+
+/* On a phone the six counts sit three across in hairline cells (Supabase's usage grid), about half the height of
+   cards, so Review is on the first screen. */
+@media (max-width: 760px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+  }
+  .stats div {
+    min-width: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+  }
+}
+/* A yes/no field's switch keeps to the left under its name. */
+.fields .switch {
+  justify-self: start;
 }

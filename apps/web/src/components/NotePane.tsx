@@ -3,7 +3,7 @@ import type { SyncClient } from "@brainiac/sync";
 import { TextMorph } from "torph/react";
 
 import { approvePlan } from "../approve.ts";
-import { fieldsOf } from "../fields.ts";
+import { fieldsOf, typeSpec } from "../fields.ts";
 import { OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
@@ -145,6 +145,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             client={client}
             noteId={noteId}
             manifest={manifest}
+            schema={typeSpec(manifest, data["type"]) !== undefined}
             disabled={readOnly}
           />
         </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { approveWaiting, declineWaiting, waitingPlans, type Waiting } from "../approve.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
+import { Pip } from "./Pip.tsx";
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -86,6 +87,11 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
             : "Changes to values you checked wait for your passkey. You sign exactly what's shown."}
         </p>
       </header>
+      {plans.length === 0 && approvalId === undefined && (
+        <div className="empty">
+          <Pip sticker="coffee" say="Changes your Claude asks to make to values you checked show up here." />
+        </div>
+      )}
       <ul>
         {plans.map((plan) =>
           done.has(plan.approvalId) ? (

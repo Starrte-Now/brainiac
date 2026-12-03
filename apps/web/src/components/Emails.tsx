@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../record.ts";
+import { Switch } from "./Switch.tsx";
 
 /** Each email Brainiac sends, and what it says it does. Both emails' footers link here. */
 const EMAILS = [
@@ -76,16 +77,15 @@ export function Emails() {
         <ul>
           {EMAILS.map(({ email, title, what }) => (
             <li key={email}>
-              <input
-                id={`email-${email}`}
-                type="checkbox"
-                checked={on[email]}
-                onChange={(e) => void toggle(email, e.currentTarget.checked)}
-              />
               <label htmlFor={`email-${email}`}>
                 <strong>{title}</strong>
                 <span className="muted small">{what}</span>
               </label>
+              <Switch
+                id={`email-${email}`}
+                checked={on[email]}
+                onCheckedChange={(next) => void toggle(email, next)}
+              />
             </li>
           ))}
         </ul>

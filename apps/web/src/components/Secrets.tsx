@@ -11,6 +11,7 @@ import {
   type SecretInput,
 } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
+import { Pip } from "./Pip.tsx";
 
 /**
  * Saving a secret, through the passkey when the record asks for it: letting a secret fill without asking on a
@@ -249,7 +250,9 @@ export function Secrets() {
       ) : (
         <>
           {secrets.length === 0 ? (
-            <p className="empty">No secrets yet.</p>
+            <div className="empty">
+              <Pip sticker="coffee" say="No secrets yet. Save one below." />
+            </div>
           ) : (
             <ul>
               {secrets.map((secret) => (

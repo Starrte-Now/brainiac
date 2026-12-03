@@ -23,6 +23,7 @@ it("keeps what the person is typing when another tab's change lands, and saves i
       client={client}
       noteId={IELTS_2026.id}
       manifest={manifest}
+      schema
       disabled={false}
     />
   );

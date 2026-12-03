@@ -5,6 +5,7 @@ import { useState } from "react";
 import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
 import { useEmails } from "./Emails.tsx";
+import { Pip } from "./Pip.tsx";
 
 /** What the person typed, as the value the answer stores, or what's wrong with it. */
 function valueOf(
@@ -154,6 +155,14 @@ export function Questions() {
           </p>
         )}
       </header>
+      {open.length === 0 && (
+        <div className="empty">
+          <Pip
+            sticker="coffee"
+            say="What your Claude asks you, and what an application still needs, shows up here."
+          />
+        </div>
+      )}
       <ul>
         {/* A letter's question keeps its id while it moves a step on: new words start the card afresh. */}
         {asked.map((question) => (
