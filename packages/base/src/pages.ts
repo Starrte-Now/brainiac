@@ -908,7 +908,13 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   }
   const all = heads.map(({ start, end, objects, number, dictionary: plain }) => {
     const dictionary = plain === undefined ? undefined : entries(plain);
-    const attachment = dictionary?.get("/Type")?.join() === "/EmbeddedFile";
+    // What may be an attached file: nothing a page can draw (a form, a pattern), whatever points at it.
+    const subtype = dictionary?.get("/Subtype");
+    const fileLike =
+      dictionary !== undefined &&
+      (subtype === undefined || (subtype.length === 1 && subtype[0] !== "/Form" && subtype[0] !== "R")) &&
+      !dictionary.has("/PatternType");
+    const attachment = fileLike && dictionary?.get("/Type")?.join() === "/EmbeddedFile";
     const picture = dictionary !== undefined && isPicture(dictionary);
     // Its filters as its own top-level `/Filter` names them, each Flate: one given indirectly, alone or in an array,
     // or a `/Filter` given twice, can't be known.
@@ -954,6 +960,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       number,
       objects,
       attachment,
+      fileLike,
       picture,
       opened: opened && !predicted,
       filters,
@@ -966,8 +973,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (all.some(({ text }) => text === undefined)) return true;
   // An object header in a stream's data, unless the stream is an attached file: an attached PDF (pypdf embeds one
   // uncompressed) is full of its own headers, framed by its `/Length` like any data.
-  const isAttached = ({ number, attachment }: { number: number; attachment: boolean }) =>
-    attachment || attached.has(number);
+  const isAttached = (stream: { number: number; attachment: boolean; fileLike: boolean }) =>
+    stream.attachment || (stream.fileLike && attached.has(stream.number));
   if (all.some((stream) => stream.objects && !isAttached(stream))) return true;
   // What a reader draws: every page's content, each a stream here, and every form and pattern. Anything else (a
   // font, a colour profile, metadata, a stream of dictionaries) holds no operators a page runs; a Type3 font's glyphs

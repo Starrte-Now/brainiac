@@ -457,7 +457,7 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, qdfStream))).toBe(false);
     // A writing sample attached as an uncompressed PDF, as pypdf attaches one: its own headers are its own.
     const sample = Buffer.from(
-      "%PDF-1.4\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n2 0 obj\n<< /Length 9 >>\nstream\nBT ET q Q\nendstream\nendobj\n%%EOF\n",
+      "%PDF-1.4\n1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n2 0 obj\n<< /Length 17 >>\nstream\nBT 3 Tr (x) Tj ET\nendstream\nendobj\n%%EOF\n",
     );
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, ["<< /Type /EmbeddedFile >>", sample]))).toBe(false);
     // With its MIME type, one name whose slash is escaped, as fpdf2, Typst and pikepdf write it.
@@ -658,6 +658,13 @@ describe("pdfTextUnseen", () => {
         TEXT,
         ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
         ["<< /N 1 /First 4 /Filter /FlateDecode >>", deflateSync("9 1 (<< /Type /Page /Contents 3 0 R >>)")],
+      ),
+      // A form a page can draw, pointed at by a file specification as if it were an attachment: still read.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /XObject /Subtype /Form /Filter /FlateDecode >>", deflateSync("BT 3 Tr (x) Tj ET")],
+        "<< /Type /Filespec /EF << /F 3 0 R >> >>",
       ),
       // A page in a string after a percent sign, which a reader starting at its header never sees.
       pdf(
