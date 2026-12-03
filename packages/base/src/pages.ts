@@ -119,10 +119,30 @@ const latin1 = (data: Uint8Array) =>
   Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("latin1");
 
 /** `#xx` in a name is the byte it escapes: `/Im#61ge` is `/Image`. */
-const unescaped = (text: string) =>
-  text.includes("#")
-    ? text.replaceAll(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    : text;
+const unescaped = (text: string): string => {
+  if (!text.includes("#")) return text;
+  // One pass over the bytes, written in place: a piece a match would cost millions of strings on a text of escapes.
+  const bytes = Buffer.from(text, "latin1");
+  let n = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const high = hexValue(bytes[i + 1]);
+    const low = hexValue(bytes[i + 2]);
+    if (bytes[i] === 0x23 && high >= 0 && low >= 0) {
+      bytes[n++] = high * 16 + low;
+      i += 2;
+    } else bytes[n++] = bytes[i] ?? 0;
+  }
+  return bytes.toString("latin1", 0, n);
+};
+
+/** A hex digit's value, or -1. */
+function hexValue(byte: number | undefined): number {
+  if (byte === undefined) return -1;
+  if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
+  if (byte >= 0x41 && byte <= 0x46) return byte - 0x37;
+  if (byte >= 0x61 && byte <= 0x66) return byte - 0x57;
+  return -1;
+}
 
 // PDF's own whitespace and delimiters: they end a token (NUL is whitespace there, unlike `\s`).
 const TOKEN_EDGE = "[\\x00\\t\\n\\f\\r ()<>[\\]{}/%]";
@@ -204,6 +224,7 @@ function lex(text: string, streams: boolean): Lexed {
       if (text.startsWith("%%EOF", i)) eofs++;
       let end = i;
       while (end < text.length && text[end] !== "\n" && text[end] !== "\r") end++;
+      // No writer puts an object's header in a comment: any there is one this can't account for.
       hidden ||= HEADER_INSIDE.test(text.slice(i, end));
       i = skip(i, end);
     } else if (c === "<" && text[i + 1] === "<") {
@@ -234,7 +255,7 @@ function lex(text: string, streams: boolean): Lexed {
       const end = eol === 0 ? -1 : text.indexOf("endstream", start);
       if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden };
       found.push([start, end, i]);
-      hidden ||= HEADER_INSIDE.test(text.slice(start, end));
+      hidden ||= objectInData(text.slice(start, end));
       i = skip(i, end + "endstream".length);
     }
   }
@@ -380,7 +401,15 @@ const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)$
  * Whether a string may hold an object a reader could be sent to: the word `obj` (its header, however split) and a
  * stream for it to draw. A title that prints "12 0 obj" holds no stream; one hand-built to hide content does.
  */
-const objectIn = (literal: string) => /(?<![A-Za-z])obj(?![A-Za-z])/.test(literal) && /stream/.test(literal);
+const objectIn = (literal: string) =>
+  /(?<![A-Za-z])obj(?![A-Za-z])/.test(literal) && STREAM_WORD.test(literal);
+/**
+ * The same in a stream's data: a header and the word `stream`. An uncompressed page that prints "12 0 obj", or an XMP
+ * title that says it, is only words.
+ */
+const objectInData = (data: string) => HEADER_INSIDE.test(data) && STREAM_WORD.test(data);
+// The keyword `stream` as a word of its own, not "livestream" or "streams".
+const STREAM_WORD = /(?<![A-Za-z])stream(?![A-Za-z])/;
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
@@ -665,8 +694,11 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (hidden) return true;
   // A length object defined twice can't be known.
   const held = new Map<string, number | undefined>();
-  for (const [, n = "", value = ""] of syntax.matchAll(HELD_NUMBER))
+  for (const [, n = "", value = ""] of syntax.matchAll(HELD_NUMBER)) {
     held.set(n, held.has(n) ? undefined : Number(value));
+    // Far more objects that are only a number than any real file's lengths: one built to spend memory.
+    if (held.size > 100_000) return true;
+  }
   for (const { start, end, dictionary = "" } of heads) {
     const lengths = [...dictionary.matchAll(LENGTH)];
     if (lengths.length !== 1) return true;

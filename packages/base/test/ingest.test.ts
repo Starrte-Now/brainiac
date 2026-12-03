@@ -389,6 +389,10 @@ describe("pdfTextUnseen", () => {
     expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (PDF work with 12 0 obj headers) >>"))).toBe(
       false,
     );
+    // Uncompressed page text that prints a header, and a title whose word holds "stream", are only words.
+    const plain = ["<< >>", Buffer.from("BT /F1 12 Tf (Wrote a parser for 12 0 obj headers) Tj ET")] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, plain, image))).toBe(false);
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, "<< /Title (My livestream obj viewer) >>"))).toBe(false);
     // A photo replaced and saved incrementally: the same picture object twice, which no page draws as content.
     expect(pdfTextUnseen(Buffer.concat([pdf(DRAWN, TEXT, image), pdf("<< >>", "<< >>", image)]))).toBe(false);
     // With no content named it can't tell a picture from a page, so a picture it can't open counts as unseen.
