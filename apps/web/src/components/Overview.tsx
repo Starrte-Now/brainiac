@@ -24,6 +24,7 @@ import { questionsOf } from "../questions.ts";
 import { useRecord } from "../record.ts";
 import { overviewOf } from "../review.ts";
 import { CheckProfiles } from "./Drift.tsx";
+import { Checklist } from "./Onboarding.tsx";
 import { Pip } from "./Pip.tsx";
 
 /** Each mark as the overview draws it, and what it says to a screen reader and in its tooltip. */
@@ -237,7 +238,7 @@ function nextStep(counts: ReturnType<typeof overviewOf>["counts"], questions: nu
 
 /** See everything: every item's headline and mark, grouped by type, with the record's health on top. */
 export function Overview() {
-  const { client, manifest, status, schemaLoaded, proposals } = useRecord();
+  const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const waiting = proposals?.length ?? 0;
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const now = Date.now();
@@ -263,6 +264,7 @@ export function Overview() {
             say="Nothing in your record yet. Ask your Claude to file something, or add a file."
           />
         )}
+        <Checklist items={0} files={files.length} checked={0} />
       </div>
     ) : (
       <OverviewLoading />
@@ -273,7 +275,7 @@ export function Overview() {
     <section className="overview">
       <header className="pane-head health">
         <h1>Your record</h1>
-        <dl className="stats">
+        <dl className="stats" data-tour="stats">
           {STATS.map((stat) => {
             const value = counts[stat.count];
             const tone = "tone" in stat && value > 0 ? stat.tone : undefined;
@@ -319,12 +321,13 @@ export function Overview() {
           </p>
         )}
         <div className="health-actions">
-          <Link to="/review" className="stamp">
+          <Link to="/review" className="stamp" data-tour="review">
             Review, worst first
           </Link>
           <Pip sticker="detective" size={44} say={nextStep(counts, questions.length)} />
         </div>
       </header>
+      <Checklist items={counts.items} files={files.length} checked={counts.checked} />
       <Tooltip.Provider delay={450}>
         {[...groups].map(([type, items]) => (
           <Group key={type} type={type} items={items} asks={asks} />

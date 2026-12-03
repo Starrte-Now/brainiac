@@ -9,3 +9,5 @@ export const SPRING = { type: "spring", stiffness: 420, damping: 26, mass: 0.8 }
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The same, for auto-animate's lists. */
 export const LIST = { duration: 160, easing: `cubic-bezier(${EASE.join(", ")})` };
+/** Things that travel and settle without overshoot (the tour's spotlight and card, the checklist chip): damping ratio ≈ 0.99. */
+export const GLIDE = { type: "spring", stiffness: 260, damping: 32, mass: 1 } as const;
