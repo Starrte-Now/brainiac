@@ -715,6 +715,30 @@ describe("pdfTextUnseen", () => {
         "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 >> >> /Subtype /Form >>",
         Buffer.from("BT 3 Tr (x) Tj ET"),
       ]),
+      // An inline image's filter planted in a string among its keys, which would end its data at a later `~>` past
+      // the operators a reader draws; and a filter given twice, which leaves its end unknown.
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X (/F /A85) ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+      ]),
+      pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /F /AHx /F /AHx ID 00> EI Q BT (x) Tj ET")]),
+      // A string value before the filter, which a reader pairs as one value; and an array whose first element isn't
+      // a name, which names no filter it knows.
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from(
+          "q BI /W 1 /H 1 /BPC 8 /CS /G /X (s) /Y /F /A85 /Z ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI",
+        ),
+      ]),
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /F [1 /A85] ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+      ]),
+      // `/F` as another key's value, so the name after it is a key a reader never takes for a filter.
+      pdf(PAGE, [
+        "<< >>",
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X /F /A85 1 ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+      ]),
       // Inline image bytes that open a string a reader never sees, hiding the operators after them.
       pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /BPC 8 ID ( EI Q BT 3 Tr (x) Tj ET")]),
       // A page whose content list it can't follow: no image is taken for only pixels.

@@ -28,9 +28,14 @@ beforeAll(async () => {
     compatibilityDate: "2026-07-30",
     compatibilityFlags: ["nodejs_compat"],
     durableObjects: { BASE: { className: "TestBase", useSQLite: true } },
+    // An upload seals its bytes into R2 under the record's data key.
+    r2Buckets: ["BLOBS"],
+    secretsStoreSecrets: { VAULT_KEY: { store_id: "test", secret_name: "vault_key" } },
     queueProducers: { JOBS: { queueName: "jobs" } },
     queueConsumers: { jobs: { maxBatchTimeout: 0 } },
   });
+  const vaultKey = await mf.getSecretsStoreSecretAPI("VAULT_KEY");
+  await vaultKey().create("a stage's vault key");
 });
 afterAll(() => mf.dispose());
 
@@ -196,7 +201,6 @@ describe("sync over the Base DO's sockets", () => {
 
     // A new sensitive note reaches the person's tab; the agent's socket hears only that it isn't there.
     const SCORE = "01M6ADBH80DEGPEVAAVR2625V1";
-    const IELTS = "facts/tests/ielts-2026-11.md";
     // Unverified, so it lands without the person's passkey (approvals.test.ts covers those).
     const score = readFileSync(join(import.meta.dirname, "../../../fixtures/nadia", IELTS), "utf8")
       .replace("26GB001234KARN001A", "CANARY-TRF-7Q3X")
@@ -674,6 +678,24 @@ describe("deciding proposals on the site", () => {
     // Decided once: deciding it again is refused, and an agent's socket never hears about proposals.
     expect((await siteCall(user, `/api/proposals/${proposal?.id}`, { decision: "reject" })).status).toBe(400);
     expect(agent.received.some((text) => JSON.parse(text).type === "proposals")).toBe(false);
+  });
+
+  it("a file changing tells the person's open tabs to read their file list again, and never an agent's", async () => {
+    const user = "files-notice";
+    const base = await record(user);
+    const tab = await online("files-tab", session(user));
+    const agent = await online("files-agent", bearer((await cliToken(base)).token));
+    const told = tab.next((m) => m.type === "files");
+    // The fixture student's transcript, as a file a job will check.
+    await base.upload(
+      new TextEncoder().encode("Northvale University\nCGPA 3.82\n"),
+      { mime: "text/plain" },
+      {
+        actor: "human",
+      },
+    );
+    await told;
+    expect(agent.received.some((text) => JSON.parse(text).type === "files")).toBe(false);
   });
 
   it("accepting a change to a verified value takes the person's passkey check, then lands once", async () => {
