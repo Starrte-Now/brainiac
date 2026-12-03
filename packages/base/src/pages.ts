@@ -126,13 +126,15 @@ const unescaped = (text: string) =>
 
 // PDF's own whitespace and delimiters: they end a token (NUL is whitespace there, unlike `\s`).
 const TOKEN_EDGE = "[\\x00\\t\\n\\f\\r ()<>[\\]{}/%]";
+// Anything but those, as one plain class: a lookahead per character recurses, and a token of millions overflows.
+const TOKEN_CHAR = "[^\\x00\\t\\n\\f\\r ()<>[\\]{}/%]";
 // An inline image: the `BI` operator, then `ID` anywhere after it. Readers split `8BI` and `8ID` after the number
 // and take `ID` straight before the image data, so only a letter before either keeps it a word, and only a
 // regular character after `BI`. Matched without backtracking, so no file is slow to check.
 const BI = new RegExp(`(?<![A-Za-z])BI(?=$|${TOKEN_EDGE})`);
 const ID = /(?<![A-Za-z])ID/;
 // A name runs to the next whitespace or delimiter; a subtype's value is the name after it, if one is.
-const NAME = new RegExp(`/((?:(?!${TOKEN_EDGE}).)+)`, "gs");
+const NAME = new RegExp(`/(${TOKEN_CHAR}+)`, "g");
 const SUBTYPE = new RegExp(
   `/Subtype(?=$|${TOKEN_EDGE})[\\x00\\t\\n\\f\\r ]*(?:/((?:(?!${TOKEN_EDGE}).)+))?`,
   "gs",
@@ -347,7 +349,9 @@ const OPENED: ReadonlySet<string> = new Set([
 const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 // A page's tokens, one pass: each delimiter on its own, each run between them one token.
 // A number is a token of its own, as a reader splits `3Tr` into `3` and `Tr`.
-const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|(?:(?![+\\-.0-9])(?!${TOKEN_EDGE}).)+`, "g");
+// What else a page's token is made of: anything but a delimiter, whitespace or a number's characters.
+const CONTENT_CHAR = "[^\\x00\\t\\n\\f\\r ()<>[\\]{}/%+\\-.0-9]";
+const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|${CONTENT_CHAR}+`, "g");
 // PDF whitespace, as a regex class.
 const WS = "[\\x00\\t\\n\\f\\r ]";
 // A stream dictionary's `/Filter` array, its contents.
@@ -374,7 +378,7 @@ const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}+obj(?=$|${TOKEN_
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
-const TOKEN = new RegExp(`/(?:(?!${TOKEN_EDGE}).)*|(?:(?!${TOKEN_EDGE}).)+`, "y");
+const TOKEN = new RegExp(`/${TOKEN_CHAR}*|${TOKEN_CHAR}+`, "y");
 // A stream dictionary longer than this isn't read for whether it is an image: it is checked like content.
 const DICTIONARY_MAX = 64 * 1024;
 

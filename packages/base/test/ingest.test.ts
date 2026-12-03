@@ -309,6 +309,11 @@ describe("pdfHidesText", () => {
     );
   });
 
+  it("answers on a token of ten million characters, in a page and in a name", () => {
+    expect(pdfTextUnseen(pdf(PAGE, text(`BT (x) Tj ET ${"A".repeat(10_000_000)}`)))).toBe(false);
+    expect(typeof pdfHidesText(pdf(PAGE, TEXT, `<< /${"A".repeat(10_000_000)} 1 >>`))).toBe("boolean");
+  });
+
   it("takes a file of more streams than thousands of pages hold for one built to spend memory", () => {
     const streams = Array.from(
       { length: 10_002 },
