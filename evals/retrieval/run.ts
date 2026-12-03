@@ -9,14 +9,16 @@ import { parseArgs } from "node:util";
 import {
   chunkNote,
   EMBED_MODEL,
+  embedText,
   listNotes,
   putChunks,
   quantize,
+  type ChunkInput,
   type Sql,
 } from "../../packages/base/src/index.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import { byKind, callFor, CASES, gates as gatesOf, K, RECORD, retrieve, ROUTES } from "./cases.ts";
+import { addFiles, byKind, callFor, CASES, gates as gatesOf, K, RECORD, retrieve, ROUTES } from "./cases.ts";
 
 const { values } = parseArgs({
   options: {
@@ -31,11 +33,14 @@ if (unknown.length > 0) throw new Error(`No case named ${unknown.join(", ")}.`);
 const cases = values.case ? CASES.filter((c) => values.case?.includes(c.id)) : CASES;
 const mode = values.hybrid ? "hybrid" : "keyword";
 
-// Workers AI takes up to 100 texts per bge-m3 call.
+// Texts per embedding call, as the jobs consumer sends them.
 const BATCH = 100;
 
-/** Workers AI over its REST API: the model the record embeds with, on the account's own token. */
-async function embed(texts: readonly string[]): Promise<number[][]> {
+/**
+ * Workers AI over its REST API: the model the record embeds with, on the account's own token, each text as a chunk or
+ * a question (`embedText`), as the jobs consumer and the record send them.
+ */
+async function embed(as: "document" | "query", texts: readonly string[]): Promise<number[][]> {
   const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
   const token = process.env["CLOUDFLARE_API_TOKEN"];
   if (!account || !token)
@@ -47,32 +52,56 @@ async function embed(texts: readonly string[]): Promise<number[][]> {
       {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ text: texts.slice(i, i + BATCH), truncate_inputs: true }),
+        body: JSON.stringify({ input: texts.slice(i, i + BATCH).map((text) => embedText(as, text)) }),
       },
     );
     if (!response.ok) throw new Error(`${EMBED_MODEL}: ${response.status} ${await response.text()}`);
-    const { result } = (await response.json()) as { result: { data: number[][] } };
-    vectors.push(...result.data);
+    const { result } = (await response.json()) as { result: { data: { embedding: number[] }[] } };
+    vectors.push(...result.data.map(({ embedding }) => embedding));
   }
   if (vectors.length !== texts.length) throw new Error(`${EMBED_MODEL} returned ${vectors.length} vectors`);
   return vectors;
 }
 
-/** Re-indexes every note with its chunks' vectors, of the header and text together, as the jobs consumer embeds. */
+/**
+ * Re-indexes every note and file page with its chunks' vectors, of the header and text together, as the jobs
+ * consumer embeds.
+ */
 async function embedRecord(sql: Sql) {
-  const notes = listNotes(sql).map((note) => ({ note, chunks: chunkNote(note) }));
-  const vectors = await embed(notes.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)));
+  const notes = listNotes(sql).map((note) => ({ owner: note.id, rev: note.rev, chunks: chunkNote(note) }));
+  const pages = Map.groupBy(
+    sql.all<ChunkInput & { owner: string; rev: number }>(
+      `SELECT noteId AS owner, rev, family, fileSha, page, header, text FROM chunks
+       WHERE noteId LIKE 'file:%' ORDER BY id`,
+    ),
+    (chunk) => chunk.owner,
+  );
+  const owners = [
+    ...notes,
+    ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
+  ];
+  const vectors = await embed(
+    "document",
+    owners.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)),
+  );
   let at = 0;
-  for (const { note, chunks } of notes)
+  for (const { owner, rev, chunks } of owners)
     putChunks(
       sql,
-      note.id,
-      note.rev,
-      chunks.map((chunk) => ({ ...chunk, vector: quantize(vectors[at++] ?? []) })),
+      owner,
+      rev,
+      chunks.map(({ family, fileSha, page, header, text }) => ({
+        family,
+        header,
+        text,
+        ...(fileSha && { fileSha, page }),
+        vector: quantize(vectors[at++] ?? []),
+      })),
     );
 }
 
 const { sql } = fixtureRecord(RECORD);
+addFiles(sql, Date.now());
 // The person's own Claude: it may read everything, sensitive notes included.
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
@@ -80,7 +109,7 @@ const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : []
 const vectorOf = new Map<string, number[]>();
 if (values.hybrid) {
   await embedRecord(sql);
-  (await embed(questions)).forEach((vector, i) => vectorOf.set(questions[i] ?? "", vector));
+  (await embed("query", questions)).forEach((vector, i) => vectorOf.set(questions[i] ?? "", vector));
 }
 
 const retrieved = asked.flatMap(({ c, route, words }) => {

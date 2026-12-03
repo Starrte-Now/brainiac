@@ -144,6 +144,7 @@ export {
   needsReading,
   pdfHidesText,
   pdfJpegs,
+  pdfTextUnseen,
   PIPELINE,
   splitPages,
 } from "./pages.ts";
@@ -154,6 +155,7 @@ export {
   chunkNote,
   dequantize,
   EMBED_MODEL,
+  embedText,
   LONG_BODY,
   fileOwner,
   putChunks,

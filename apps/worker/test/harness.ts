@@ -113,8 +113,8 @@ export class TestBase extends Base {
 
   /**
    * Back to how the deploy before expiry reminders left a record: no reminders table, no proposals counter,
-   * manifest runs, approvals' askers or disconnected apps (which came after), no jobs, no alarm. The stemming
-   * migration after those only makes the search tables again.
+   * manifest runs, approvals' askers, disconnected apps or files' `textRead` (which came after), no jobs, no alarm.
+   * The stemming migration among those only makes the search tables again.
    */
   async beforeReminders(): Promise<void> {
     this.sql.all("DROP TABLE reminders");
@@ -125,8 +125,10 @@ export class TestBase extends Base {
     this.sql.all("DROP INDEX approvals_plan");
     this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
     this.sql.all("DROP TABLE blocked_apps");
+    this.sql.all("ALTER TABLE files DROP COLUMN textRead");
+    this.sql.all("ALTER TABLE files DROP COLUMN textConsent");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
     await this.ctx.storage.deleteAlarm();
   }
 
@@ -342,6 +344,9 @@ const fakeSiteSession =
  * (fixtures/scans) it reads one page per page object: one line standing for its text if it has fonts, blank if it
  * has none (a scan). The tests that upload one check what OCR made of its images, not its text layer.
  */
+// Without the model's task prefix, so the same text makes the same numbers as a document and as a question.
+const plain = (t: string) => t.replace(/^(?:task: search result \| query|title: none \| text): /, "");
+
 const models = {
   async toMarkdown(file: MarkdownDocument): Promise<ConversionResponse> {
     const bytes = await file.blob.arrayBuffer();
@@ -353,9 +358,11 @@ const models = {
     const data = `# ${file.name}\n## Contents\n${pages.map((p, i) => `### Page ${i + 1}\n${p}\n\n`).join("")}`;
     return { id: "1", name: file.name, mimeType: "application/pdf", format: "markdown", tokens: 1, data };
   },
-  async run(_model: string, inputs: { text: string[] }) {
+  async run(_model: string, inputs: { input: string[] }) {
     return {
-      data: inputs.text.map((t) => [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1]),
+      data: inputs.input.map(plain).map((t) => ({
+        embedding: [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1],
+      })),
     };
   },
 } satisfies Models;

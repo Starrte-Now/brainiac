@@ -100,6 +100,7 @@ import {
   doSql,
   dueJobs,
   EMBED_MODEL,
+  embedText,
   finishJob,
   jobInput,
   manifestVersion,
@@ -201,6 +202,8 @@ export type JobWork =
       readonly bytes: Uint8Array;
       /** Whether to embed its pages: it is cleared if the checks come out clean. */
       readonly embed: boolean;
+      /** Whether the person consented to search its text if it shows more than that text (`textConsent`). */
+      readonly consent: boolean;
     };
 
 /** What the outbox puts on the jobs queue: the record (this DO's own id, never from a request) and the job. */
@@ -572,8 +575,8 @@ export class Base extends DurableObject<Env> {
     const embedded = this.sql.all("SELECT 1 FROM vectors WHERE model = ? LIMIT 1", EMBED_MODEL);
     if (embedded.length === 0) return undefined;
     try {
-      const answer = await this.models()?.run(EMBED_MODEL, { text: [text], truncate_inputs: true });
-      return answer?.data?.[0];
+      const answer = await this.models()?.run(EMBED_MODEL, { input: [embedText("query", text)] });
+      return answer?.data?.[0]?.embedding;
     } catch (error) {
       console.error("question embedding failed", error);
       return undefined;
@@ -1053,6 +1056,7 @@ export class Base extends DurableObject<Env> {
       fileKind: file.kind,
       bytes: unseal(await this.dataKey(), sealed, `file:${file.sha256}`),
       embed: mayClear(file),
+      consent: file.textConsent === 1,
     };
   }
 

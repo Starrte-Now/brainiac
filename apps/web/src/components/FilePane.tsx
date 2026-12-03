@@ -205,14 +205,21 @@ export function KindForm({ file }: { readonly file: FileItem }) {
         </datalist>
       </label>
       <button type="submit" disabled={!kind}>
-        {file.confirmed ? "Change kind" : "Confirm kind"}
+        {file.confirmed && file.text !== "waiting" ? "Change kind" : "Confirm kind"}
       </button>
+      {file.mime === "application/pdf" && file.class === "unclassified" && file.text !== "searched" && (
+        <p className="small muted">
+          If the checks find nothing secret in its text, confirming lets that text be searched by you and by
+          agents you let see sensitive notes.
+        </p>
+      )}
       {message && <p role="alert">{message}</p>}
       {asked && (
         <div className="approval" role="status">
           <p>
-            You confirmed this file as {file.kind}. Changing it to {asked.kind} lets agents read more of it,
-            so it needs your passkey.
+            {asked.kind === file.kind
+              ? "Confirming it lets agents you let see sensitive notes search its text, so it needs your passkey."
+              : `You confirmed this file as ${file.kind}. Changing it to ${asked.kind} lets agents read more of it, so it needs your passkey.`}
           </p>
           <ApproveButton approve={approve} />
         </div>
@@ -340,14 +347,18 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
       <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
       <p className="small muted">
         {file.shared
-          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, never its text.`
+          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
           : file.checks === "found"
             ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`
-            : file.checks === "unreadable"
-              ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
-              : file.confirmed
-                ? "The checks found nothing secret, and you confirmed what it is."
-                : "The checks found nothing secret. Confirm what it is to clear it."}
+            : file.text === "waiting"
+              ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text goes into search for you and agents you let see sensitive notes."
+              : file.text === "searched"
+                ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified and only you can open it. Its text goes into search for you and agents you let see sensitive notes."
+                : file.checks === "unreadable"
+                  ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
+                  : file.confirmed
+                    ? "The checks found nothing secret, and you confirmed what it is."
+                    : "The checks found nothing secret. Confirm what it is to clear it."}
       </p>
     </>
   );

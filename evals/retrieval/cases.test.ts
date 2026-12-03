@@ -2,10 +2,12 @@
 // laptop finds offline is tested on every change. The hybrid run needs Workers AI and isn't.
 import { describe, expect, it } from "vite-plus/test";
 
-import { PERSON, search } from "../../packages/base/src/index.ts";
+import { getFile, PERSON, search } from "../../packages/base/src/index.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
 import {
+  addFiles,
   CASES,
+  FILES,
   gates,
   K,
   measure,
@@ -19,6 +21,7 @@ import {
 
 const keyword = () => {
   const { sql, ids } = fixtureRecord(RECORD);
+  addFiles(sql, Date.now());
   return { sql, ids, reader: connection(sql, "read", true).connection };
 };
 
@@ -89,9 +92,10 @@ describe("retrieval golden set", () => {
   it("names notes of the record, each case its own id", () => {
     const { ids } = keyword();
     expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
+    const files = new Set(FILES.map((file) => `file:${file.name}`));
     for (const c of CASES) {
       expect(c.answers.length, c.id).toBeGreaterThan(0);
-      for (const path of c.answers) expect(ids[path], `${c.id}: ${path}`).toBeDefined();
+      for (const path of c.answers) expect(ids[path] ?? files.has(path), `${c.id}: ${path}`).toBeTruthy();
     }
   });
 
@@ -99,11 +103,12 @@ describe("retrieval golden set", () => {
     const { sql, ids } = keyword();
     const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));
     for (const c of CASES) {
-      const hits = new Map(
-        search(sql, PERSON, c.search, { limit: 100 }).hits.flatMap((hit) =>
-          "noteId" in hit ? [[paths.get(hit.noteId), hit.matched] as const] : [],
-        ),
-      );
+      // A file's best page stands for it, as a note's best chunk does.
+      const hits = new Map<string | undefined, string>();
+      for (const hit of search(sql, PERSON, c.search, { limit: 100 }).hits) {
+        const path = "noteId" in hit ? paths.get(hit.noteId) : `file:${getFile(sql, hit.fileSha)?.name}`;
+        if (!hits.has(path)) hits.set(path, hit.matched);
+      }
       const matched = c.answers.map((path) => hits.get(path));
       // A control's words are all in one answering note; a guard's are in none of them, so only meaning finds it.
       if (c.kind === "control") expect(matched, c.id).toContain("words");
@@ -111,6 +116,21 @@ describe("retrieval golden set", () => {
     }
     const guards = CASES.filter((c) => c.kind === "guard");
     expect(guards.length).toBeGreaterThanOrEqual(CASES.length / 3);
+  });
+
+  it("finds a CV's text beside its headshot, and never what a scan's software read of it", () => {
+    const { sql } = keyword();
+    const filesFound = (text: string) =>
+      search(sql, { sensitive: true }, text).hits.flatMap((hit) =>
+        "fileSha" in hit ? [getFile(sql, hit.fileSha)?.name] : [],
+      );
+    expect(filesFound("birdwatching")).toEqual(["cv-2024.pdf"]);
+    expect(filesFound("Goethe Zertifikat")).toEqual([]);
+    // The files themselves stay unclassified: the reader is told they exist, nothing more.
+    for (const { name } of FILES) {
+      const file = sql.all<{ sha256: string }>("SELECT sha256 FROM files WHERE name = ?", name)[0];
+      expect(getFile(sql, file?.sha256 ?? "")?.class, name).toBe("unclassified");
+    }
   });
 
   it("passes its gates keyword-only, as a laptop answers offline", () => {

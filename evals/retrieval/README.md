@@ -12,13 +12,18 @@ applications, a note in Bangla, a glossary). On the ten notes alone any ranking 
 measured nothing; here the first 8 are a real cut. Notes under `facts/tests/`, `identity/` and `finance/` are
 sensitive.
 
+Two uploads go in through the record's own upload and install path (`FILES` in `cases.ts`): an old CV with a
+headshot, whose printed text is searched, and a scanned certificate whose scanning software laid its own reading
+under the picture, which never is. A file page counts as `file:<name>`; `ask` lists its pages apart from its notes,
+so they count after the notes it found and before the notes linked to them.
+
 ## What it measures
 
 | Route    | The call                                              | What counts, best first          |
 | -------- | ----------------------------------------------------- | -------------------------------- |
 | `query`  | the case's `query` (where fields can ask it), limit 8 | the rows                         |
 | `search` | the words an agent would search for, limit 8          | the hits, then the related notes |
-| `ask`    | `ask` context with the person's own question, limit 8 | the context's notes              |
+| `ask`    | `ask` context with the person's own question, limit 8 | its notes, then its file pages   |
 
 - **Recall@8**: of all the answering notes a route was asked for, the share in its first 8.
 - **Citation precision**: of the notes in those first 8, which an answer may cite, the share that answer. It is
@@ -53,10 +58,10 @@ Recall@8 at the quality bar's floor (`shared/gates.ts`, 0.95):
 And two held where they were first measured, less two answers each (`HELD` in `cases.ts`), so a change can't lose
 them unseen:
 
-| Run          | Route              | Over      | Floor | Measured |
-| ------------ | ------------------ | --------- | ----- | -------- |
-| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 |
-| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 |
+| Run          | Route              | Over      | Floor | Measured                |
+| ------------ | ------------------ | --------- | ----- | ----------------------- |
+| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 (now 11 of 13) |
+| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 (now 25 of 28) |
 
 Keyword-only guards are measured and not gated: what only meaning finds is what offline costs. Offline only `search`
 answers (`ask` refuses there), so the keyword `ask` rows are the cloud's `ask` before a record is embedded.
@@ -70,7 +75,7 @@ vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```
 
 Keyword-only calls nothing and is what CI runs, as a test (`cases.test.ts`) and as this command. `--hybrid` is the
-cloud's ranking: it embeds every chunk and question with `@cf/baai/bge-m3` on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
+cloud's ranking: it embeds every chunk and question with the record's model (`EMBED_MODEL`) on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`) exactly as the record's jobs and `ask` do, then runs the same `packages/base` search the
 Durable Object runs. It costs well under a cent of Workers AI neurons. A run of chosen cases (`--case`) measures
 them and is held to no gate. `--out` gets `results.ndjson` (one row per case and route, with the paths shown) and

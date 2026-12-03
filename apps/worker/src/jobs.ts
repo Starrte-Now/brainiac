@@ -2,11 +2,13 @@ import {
   chunkFile,
   chunkNote,
   EMBED_MODEL,
+  embedText,
   extracts,
   isImage,
   needsReading,
   pdfHidesText,
   pdfJpegs,
+  pdfTextUnseen,
   quantize,
   mediaType,
   readText,
@@ -35,8 +37,8 @@ export interface Models {
   toMarkdown(file: MarkdownDocument, options?: ConversionRequestOptions): Promise<ConversionResponse>;
   run(
     model: typeof EMBED_MODEL,
-    inputs: { text: string[]; truncate_inputs: boolean },
-  ): Promise<{ readonly data?: number[][] }>;
+    inputs: { input: string[] },
+  ): Promise<{ readonly data?: readonly { readonly embedding: number[] }[] }>;
 }
 
 /**
@@ -56,61 +58,76 @@ export async function consume(
   // Only the standalone dev server runs without Workers AI. A deployed stage missing it fails the batch, which
   // retries, rather than indexing without vectors and leaving PDFs unread for good.
   if (!env.AI && env.STAGE !== "standalone") throw new Error("Workers AI isn't bound on this stage.");
-  // A batch's jobs run side by side, so a re-index backlog doesn't hold a fresh upload behind it one at a time. Its
-  // OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it waits its turn.
+  // A batch's jobs run two at a time, so a re-index backlog doesn't hold a fresh upload behind it one at a time, and
+  // no more than two files' bytes (up to 25 MB each) and their PDF checks are held at once: ten would pass the
+  // Worker's 128 MB. Its OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it
+  // waits its turn.
   const ocr = oneAtATime(env.OCR);
-  await Promise.all(
-    batch.messages.map(async (message) => {
-      try {
-        const base = env.BASE.get(env.BASE.idFromString(message.body.base));
-        const work = await base.jobInput(message.body.jobId);
-        if (work?.kind === "index") {
-          const chunks = chunkNote(work.note);
-          const vectors = await embed(env.AI, chunks);
-          await base.installIndex(
-            message.body.jobId,
-            chunks.map((chunk, i) => {
-              const vector = vectors[i];
-              return vector ? { ...chunk, vector } : chunk;
-            }),
-          );
-        } else if (work?.kind === "doi") {
-          await base.installLookup(message.body.jobId, await lookupDoi(work.doi, web));
-        } else if (work?.kind === "drift") {
-          await base.installProfile(message.body.jobId, await readProfile(work.work, env.TREG_TOKEN, web));
-        } else if (work?.kind === "link") {
-          const { BROWSER } = env;
-          const print = BROWSER && ((url: string) => BROWSER.quickAction("pdf", { url }));
-          const read = await readLink(work.work, { token: env.TREG_TOKEN, print }, web);
-          await base.installLink(message.body.jobId, read.seen, read.pdf);
-        } else if (work?.kind === "remind") {
-          await remind(message.body.base, work.reminder);
-          await base.installReminders(message.body.jobId, work.reminder.covered);
-        } else if (work?.kind === "file") {
-          const extracted = await extract(env.AI, ocr, work);
-          // Only pages that can be indexed are embedded: none, while a page needs reading.
-          // A page that needs reading, or text the checks will find something in, keeps the file from clearing.
-          const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
-          const found =
-            (extracted.text !== undefined && scan(extracted.text).length > 0) ||
-            (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
-          const readable = unread || found ? undefined : extracted.pages;
-          const pages = work.embed && readable ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
-          await base.installFile(message.body.jobId, extracted, await embed(env.AI, pages));
-        }
-        message.ack();
-      } catch (error) {
-        console.error("job failed", message.body.jobId, error);
-        message.retry();
+  const waiting = [...batch.messages];
+  const run = async (message: (typeof waiting)[number]) => {
+    try {
+      const base = env.BASE.get(env.BASE.idFromString(message.body.base));
+      const work = await base.jobInput(message.body.jobId);
+      if (work?.kind === "index") {
+        const chunks = chunkNote(work.note);
+        const vectors = await embed(env.AI, chunks);
+        await base.installIndex(
+          message.body.jobId,
+          chunks.map((chunk, i) => {
+            const vector = vectors[i];
+            return vector ? { ...chunk, vector } : chunk;
+          }),
+        );
+      } else if (work?.kind === "doi") {
+        await base.installLookup(message.body.jobId, await lookupDoi(work.doi, web));
+      } else if (work?.kind === "drift") {
+        await base.installProfile(message.body.jobId, await readProfile(work.work, env.TREG_TOKEN, web));
+      } else if (work?.kind === "link") {
+        const { BROWSER } = env;
+        const print = BROWSER && ((url: string) => BROWSER.quickAction("pdf", { url }));
+        const read = await readLink(work.work, { token: env.TREG_TOKEN, print }, web);
+        await base.installLink(message.body.jobId, read.seen, read.pdf);
+      } else if (work?.kind === "remind") {
+        await remind(message.body.base, work.reminder);
+        await base.installReminders(message.body.jobId, work.reminder.covered);
+      } else if (work?.kind === "file") {
+        const extracted = await extract(env.AI, ocr, work);
+        // Only pages that can be indexed are embedded: none, while a page needs reading.
+        // A page that needs reading, or text the checks will find something in, keeps the file from clearing.
+        const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
+        const found =
+          (extracted.text !== undefined && scan(extracted.text).length > 0) ||
+          (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
+        const readable = unread || found ? undefined : extracted.pages;
+        // A file that shows more than its text is searched only with consent; without it, nothing to embed yet.
+        const searched = !extracted.more || work.consent;
+        const pages =
+          work.embed && readable && searched ? chunkFile({ ...work, kind: work.fileKind }, readable) : [];
+        await base.installFile(message.body.jobId, extracted, await embed(env.AI, pages));
       }
+      message.ack();
+    } catch (error) {
+      console.error("job failed", message.body.jobId, error);
+      message.retry();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(JOBS_AT_ONCE, waiting.length) }, async () => {
+      for (let message = waiting.shift(); message; message = waiting.shift()) await run(message);
     }),
   );
 }
 
+/** How many of a batch's jobs run at once (see `consume`). */
+const JOBS_AT_ONCE = 2;
+
 /**
  * All of a file's text and its pages: a PDF's text layer through `toMarkdown`, plain text as it is. OCR reads a
- * photo and a PDF's JPEGs for the checks and the MRZ parse only (`ocr`): a photo gets no pages, so it stays unread,
- * and a PDF with an image stays unread by `pdfHidesText` whatever OCR found in it. Anything else is unread.
+ * photo and a PDF's JPEGs for the checks and the MRZ parse only (`ocr`): a photo gets no pages, so it stays unread.
+ * A PDF that shows more than its text layer (`pdfHidesText`: a picture, a form) is never all read whatever OCR
+ * found in it, so it says so (`more`), and its pages are only its text; one whose text layer isn't what its pages
+ * print (`pdfTextUnseen`: a scan with its software's reading under it, or invisible text) gets none. Anything else is
+ * unread.
  */
 async function extract(
   ai: Models | undefined,
@@ -141,10 +158,13 @@ async function extract(
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
   }
-  // A PDF that may show more than its text layer: all of the text is checked, but no page counts as read.
+  // A PDF that may show more than its text layer: all of the text is checked, and the file is never all read. One
+  // whose text layer isn't what its pages show gets no pages, picture or not.
+  const more = pdfHidesText(file.bytes);
   return {
     text: result.data,
-    pages: pdfHidesText(file.bytes) ? undefined : splitPages(result.data),
+    pages: pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
+    ...(more && { more }),
     ...(readings.length > 0 && { ocr: readings }),
   };
 }
@@ -161,7 +181,7 @@ function oneAtATime(ocr: Ocr): Ocr {
   };
 }
 
-// Workers AI takes up to 100 texts per bge-m3 call.
+// Texts per embedding call: each has its own 8,192-token window.
 const BATCH = 100;
 
 /**
@@ -175,11 +195,12 @@ async function embed(
   const vectors: Uint8Array[] = [];
   if (!ai) return vectors;
   for (let i = 0; i < chunks.length; i += BATCH) {
-    const text = chunks.slice(i, i + BATCH).map((chunk) => `${chunk.header}\n${chunk.text}`);
-    // Too long for the model is cut, not refused: the chunk's text is still searchable whole by keyword.
-    const { data } = await ai.run(EMBED_MODEL, { text, truncate_inputs: true });
-    if (data?.length !== text.length) throw new Error(`${EMBED_MODEL} returned ${data?.length} vectors`);
-    vectors.push(...data.map(quantize));
+    const input = chunks
+      .slice(i, i + BATCH)
+      .map((chunk) => embedText("document", `${chunk.header}\n${chunk.text}`));
+    const { data } = await ai.run(EMBED_MODEL, { input });
+    if (data?.length !== input.length) throw new Error(`${EMBED_MODEL} returned ${data?.length} vectors`);
+    vectors.push(...data.map(({ embedding }) => quantize(embedding)));
   }
   return vectors;
 }

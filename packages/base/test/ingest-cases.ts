@@ -39,6 +39,7 @@ import {
   sealFile,
   type Context,
   type Sql,
+  viewFile,
 } from "../src/index.ts";
 import { nearestHeld, nearestStreamed } from "../src/search.ts";
 import { AGENT, hitIds, type Case, type Fixture } from "./cases.ts";
@@ -329,6 +330,130 @@ export const ingestCases: Record<string, Case> = {
     same([getFile(sql, unprinted)?.class, getFile(sql, unprinted)?.noteId], ["vault", null]);
   },
 
+  "a PDF that shows more than its text is never cleared, and its text is searched once the person confirms it":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      // A CV with a headshot: its text is all read and clean, and the picture isn't read at all.
+      const cv = { ...text(PAGES), more: true };
+      const sha256 = uploadPdf(sql, key, PAGES.join("\f"), human);
+      equal(installFile(sql, key, fileJob(sql, sha256).id, cv, [], T0), "installed");
+      const unclassified = () => {
+        const file = getFile(sql, sha256);
+        return [file?.class, file?.checks, file?.textRead];
+      };
+      same(unclassified(), ["unclassified", "unreadable", 1]);
+      // Nobody said what it is yet: nothing is searched.
+      same(hitIds(search(sql, PERSON, "transit")), []);
+
+      // The person confirms it: the file stays where it was, and its job indexes the pages.
+      ok("file" in classifyFile(sql, sha256, "cv", human));
+      const job = fileJob(sql, sha256);
+      equal(mayClear(job.file), true);
+      equal(installFile(sql, key, job.id, cv, vectors(2), T0), "installed");
+      same(unclassified(), ["unclassified", "unreadable", 2]);
+      const pagesOf = (who: Parameters<typeof search>[1], vector?: readonly number[]) =>
+        search(sql, who, "transit", vector ? { vector } : {}).hits.flatMap((hit) =>
+          "page" in hit ? [[hit.fileSha, hit.page]] : [],
+        );
+      // As sensitive: the person, by words and by meaning; no connection without the scope, none under a type scope.
+      same(pagesOf(PERSON), [[sha256, 2]]);
+      same(pagesOf(PERSON, [2, -0.5, 0.25])[0], [sha256, 2]);
+      // By meaning on both vector paths: a record too large to hold its vectors reads them from SQLite.
+      for (const nearest of [nearestHeld, nearestStreamed])
+        same(
+          [
+            ...new Set(
+              nearest(sql, PERSON, ["normal", "sensitive"], null, [2, -0.5, 0.25]).map((c) => c.owner),
+            ),
+          ],
+          [fileOwner(sha256)],
+        );
+      for (const who of [AGENT, { sensitive: true, types: ["Education"] }]) {
+        same(pagesOf(who), []);
+        same(pagesOf(who, [2, -0.5, 0.25]), []);
+      }
+      // A connection is told no more about the file itself than before, only that its text is searched.
+      const floor = connect(sql, { kind: "cli" }, T0);
+      const granted = grant(
+        sql,
+        { ...floor, connectionId: floor.id, sensitive: true },
+        { credentialId: "passkey-1", counter: 1, assertion: "{}" },
+      );
+      ok("connection" in granted, JSON.stringify(granted));
+      const searched = getFile(sql, sha256);
+      ok(searched);
+      same(viewFile(granted.connection, searched), {
+        sha256,
+        class: "unclassified",
+        summary:
+          "Unclassified document: the person let its text be searched; the file itself opens only for them.",
+      });
+
+      // Said to be a kind that prints secrets, it leaves search in the same transaction.
+      classifyFile(sql, sha256, "bank-statement", human);
+      equal(getFile(sql, sha256)?.class, "vault");
+      same(pagesOf(PERSON), []);
+      // And the person isn't told confirming would make it searchable.
+      const vaulted = getFile(sql, sha256);
+      const seen = vaulted && viewFile(undefined, vaulted);
+      ok(seen && !("text" in seen), JSON.stringify(seen));
+
+      // What the checks find in its text keeps it in the vault, picture or not.
+      const iban = uploadPdf(sql, key, "statement", human, "cv");
+      const found = { ...text(["CV\nIBAN: DE89 3704 0044 0532 0130 00"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, iban).id, found, [], T0), "installed");
+      same([getFile(sql, iban)?.class, getFile(sql, iban)?.textRead], ["vault", 0]);
+      // A page that needs reading leaves none of it searched, and so does a text layer its pages don't print (a scan
+      // with its software's reading under it), which comes without pages.
+      for (const [name, extracted] of [
+        ["garbled", { ...text([PAGES[0] ?? "", "\uFFFD\uFFFD 3.\uFFFD"]), more: true }],
+        ["scan", { text: PAGES.join("\n"), pages: undefined, more: true }],
+      ] as const) {
+        const other = uploadPdf(sql, key, name, human, "cv");
+        equal(installFile(sql, key, fileJob(sql, other).id, extracted, [], T0), "installed");
+        same([getFile(sql, other)?.class, getFile(sql, other)?.textRead], ["unclassified", 0]);
+        same(sql.all("SELECT id FROM chunks WHERE noteId = ?", fileOwner(other)), []);
+      }
+      same(hitIds(search(sql, PERSON, "Northvale")), []);
+
+      // One confirmed before this rule, read since or still waiting for its first extraction, has no consent (the
+      // migration leaves it 0): it waits, and confirming it again hands agents its text, so that needs a passkey.
+      const older = uploadPdf(sql, key, "older CV", human, "cv");
+      sql.all("UPDATE files SET textConsent = 0 WHERE sha256 = ?", older);
+      const olderCv = { ...text(["Hobbies: orienteering"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, older).id, olderCv, vectors(1), T0), "installed");
+      equal(getFile(sql, older)?.textRead, 1);
+      same(hitIds(search(sql, PERSON, "orienteering")), []);
+      const asked = classifyFile(sql, older, "cv", human);
+      ok("status" in asked && asked.status === "needsApproval", JSON.stringify(asked));
+      equal(getFile(sql, older)?.textRead, 1);
+      const signature = { credentialId: "passkey-1", counter: 7, assertion: "{}" };
+      ok("file" in classifyFile(sql, older, "cv", human, { challenge: asked.challenge, signature }));
+      equal(installFile(sql, key, fileJob(sql, older).id, olderCv, vectors(1), T0), "installed");
+      same(hitIds(search(sql, PERSON, "orienteering")), [older]);
+      // Tightening it back needs nothing.
+      ok("file" in classifyFile(sql, older, "passport", human));
+      same(hitIds(search(sql, PERSON, "orienteering")), []);
+
+      // Nor does a kind changed on such a file before its text is read hand its text over once it is.
+      const unread = uploadPdf(sql, key, "unread CV", human, "cv");
+      sql.all("UPDATE files SET textConsent = 0 WHERE sha256 = ?", unread);
+      ok("file" in classifyFile(sql, unread, "resume", human));
+      const unreadCv = { ...text(["Hobbies: rowing"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, unread).id, unreadCv, vectors(1), T0), "installed");
+      same([getFile(sql, unread)?.textConsent, getFile(sql, unread)?.textRead], [0, 1]);
+      same(hitIds(search(sql, PERSON, "rowing")), []);
+
+      // The person uploading the same bytes again with a kind is a first confirmation, and consents.
+      const again = uploadPdf(sql, key, "again CV", human);
+      const againCv = { ...text(["Hobbies: fencing"]), more: true };
+      equal(installFile(sql, key, fileJob(sql, again).id, againCv, [], T0), "installed");
+      equal(getFile(sql, again)?.textRead, 1);
+      equal(uploadPdf(sql, key, "again CV", human, "cv"), again);
+      equal(installFile(sql, key, fileJob(sql, again).id, againCv, vectors(1), T0), "installed");
+      same(hitIds(search(sql, PERSON, "fencing")), [again]);
+    },
+
   "a cleared plain-text file is indexed as one page, read whole": (sql, fixtures) => {
     const key = record(sql, fixtures);
     // A table with no numbers would need reading in a PDF; in plain text every byte is there.
@@ -399,6 +524,17 @@ export const ingestCases: Record<string, Case> = {
     ]);
     same(sql.all("SELECT value FROM meta WHERE key = 'index'"), [{ value: INDEX_VERSION }]);
     equal(reindex(sql), false);
+    // Re-indexed by the same extraction, it stays searched while its job runs.
+    equal(hitIds(search(sql, PERSON, "transit")).length, 1);
+
+    // Read by an older extraction, it leaves search in the same transaction, until this one judges it again.
+    sql.all("UPDATE files SET pipelineVersion = 2 WHERE sha256 = ?", sha256);
+    sql.all("DELETE FROM jobs");
+    sql.all("UPDATE meta SET value = 'chunks-0' WHERE key = 'index'");
+    equal(reindex(sql), true);
+    same(hitIds(search(sql, PERSON, "transit")), []);
+    equal(installFile(sql, key, fileJob(sql, sha256).id, text(PAGES), vectors(2), T0), "installed");
+    equal(hitIds(search(sql, PERSON, "transit")).length, 1);
   },
 
   // The PDF check opens streams with node:zlib, which must behave the same in workerd and Bun.
