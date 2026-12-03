@@ -347,13 +347,13 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
       <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
       <p className="small muted">
         {file.shared
-          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text is searched" : "never its text"}.`
+          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
           : file.checks === "found"
             ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`
             : file.text === "waiting"
-              ? "It shows a picture the checks can't read, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text is searched by you and by agents you let see sensitive notes."
+              ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text goes into search for you and agents you let see sensitive notes."
               : file.text === "searched"
-                ? "It shows a picture the checks can't read, so it stays unclassified and only you can open it. Its text is searched by you and by agents you let see sensitive notes."
+                ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified and only you can open it. Its text goes into search for you and agents you let see sensitive notes."
                 : file.checks === "unreadable"
                   ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
                   : file.confirmed

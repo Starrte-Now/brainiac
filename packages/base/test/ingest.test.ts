@@ -424,6 +424,13 @@ describe("pdfTextUnseen", () => {
     const lookup = "BT /F1 12 Tf (Implemented /Subtype 5 0 R lookup for PDF imports.) Tj ET";
     expect(pdfTextUnseen(pdf(DRAWN, text(lookup), image))).toBe(false);
     expect(pdfTextUnseen(pdf(DRAWN, ["<< >>", Buffer.from(lookup)], image))).toBe(false);
+    // Nor XMP that says it, nor a subject saying "/Contents" packed into a stream of objects, as qpdf packs it.
+    const xmp = `<?xpacket begin=""?><dc:description>${lookup}; /Contents arrays</dc:description>`;
+    const metadata = ["<< /Type /Metadata /Subtype /XML /Filter /FlateDecode >>", deflateSync(xmp)] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, metadata))).toBe(false);
+    const packed = deflateSync("9 0 << /Subject (Audited PDF /Contents references) >>");
+    const objects = ["<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>", packed] as const;
+    expect(pdfTextUnseen(pdf(DRAWN, TEXT, image, objects))).toBe(false);
     // Uncompressed page text that prints a header, and a title whose word holds "stream", are only words.
     const plain = ["<< >>", Buffer.from("BT /F1 12 Tf (Wrote a parser for 12 0 obj headers) Tj ET")] as const;
     expect(pdfTextUnseen(pdf(DRAWN, plain, image))).toBe(false);
@@ -597,7 +604,8 @@ describe("pdfTextUnseen", () => {
         TEXT,
         "<< /Title (9 0obj << >> stream BT 3 Tr (x) Tj ET endstream) >>",
       ),
-      // A page in a string inside a stream of objects, which reaches it by offset with no header at all.
+      // A page in a string inside a stream of objects, which reaches it by offset with no header at all, whatever
+      // the stream calls itself.
       pdf(
         "<< /Type /Page /Contents 2 0 R >>",
         TEXT,
@@ -606,6 +614,19 @@ describe("pdfTextUnseen", () => {
           "<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>",
           deflateSync("9 1 (<< /Type /Page /Contents 3 0 R >>)"),
         ],
+      ),
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+        ["<< /N 1 /First 4 /Filter /FlateDecode >>", deflateSync("9 1 (<< /Type /Page /Contents 3 0 R >>)")],
+      ),
+      // A page in a string after a percent sign, which a reader starting at its header never sees.
+      pdf(
+        "<< /Type /Page /Contents 2 0 R >>",
+        TEXT,
+        ["<< /Type /Metadata /Subtype /XML >>", Buffer.from("BT 3 Tr (x) Tj ET")],
+        "<< /Title (50% 9 0 obj << /Type /Page /Contents 3 0 R >> endobj) >>",
       ),
       // The same, its header split by a comment as a reader would still read it.
       pdf(

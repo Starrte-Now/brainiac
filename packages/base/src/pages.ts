@@ -189,6 +189,8 @@ interface Lexed {
    * all of which this skips: a reader that reaches objects by offset may read one there that this never accounts for.
    */
   readonly hidden: boolean;
+  /** Where each string, comment and stream's data it skipped starts and ends, in order: `[start, end, start, end…]`. */
+  readonly skipped: readonly number[];
 }
 
 /**
@@ -208,6 +210,7 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
   let skips = 0;
   const parts: string[] = [];
   const found: [number, number, number][] = [];
+  const skipped: number[] = [];
   let eofs = 0;
   let from = 0;
   let unclosed = false;
@@ -216,13 +219,14 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
   let length: number | undefined;
   const skip = (i: number, end: number) => {
     skips++;
+    skipped.push(i, end);
     parts.push(text.slice(from, i), " ");
     from = end;
     return end - 1;
   };
   for (let i = 0; i < text.length; i++) {
     if (skips > MAX_SKIPS || found.length > MAX_STREAMS)
-      return { syntax: "", streams: found, eofs, lost: true, unclosed: true, hidden: true };
+      return { syntax: "", streams: found, eofs, lost: true, unclosed: true, hidden: true, skipped };
     const c = text[i];
     if (c === "%") {
       if (text.startsWith("%%EOF", i)) eofs++;
@@ -266,7 +270,7 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
       if (eol !== 0 && end === -1) end = text.indexOf("endstream", start);
       lengths = 0;
       length = undefined;
-      if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden };
+      if (end === -1) return { syntax: "", streams: found, eofs, lost: true, unclosed, hidden, skipped };
       found.push([start, end, i]);
       hidden ||= objectInData(text.slice(start, end));
       i = skip(i, end + "endstream".length);
@@ -283,7 +287,7 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
   const syntax = parts.join("");
   // An `endstream` left among the syntax (strings and comments set aside) closed no stream found.
   const lost = streams && (unclosed || /(?<![A-Za-z])endstream/.test(syntax));
-  return { syntax, streams: found, eofs, lost, unclosed, hidden };
+  return { syntax, streams: found, eofs, lost, unclosed, hidden, skipped };
 }
 
 // Text a stream may hold as it is: valid UTF-8 (an XMP packet opens with a byte order mark) with no control
@@ -425,7 +429,8 @@ const HELD_NUMBER = new RegExp(`(?<![0-9])(\\d+)${WS}+\\d+${WS}+obj${WS}+(\\d+)$
 function objectIn(literal: string): boolean {
   const plain = unescaped(literal);
   if (!STREAM_WORD.test(plain) && !plain.includes("/Contents")) return false;
-  return OBJECT_BODY.test(plain.replace(/%[^\r\n]*/g, " "));
+  // As written and with names unescaped, since a reader unescapes only names.
+  return OBJECT_BODY.test(literal) || OBJECT_BODY.test(plain);
 }
 /**
  * Whether a stream's data holds an object header a reader could be sent to: any header outside the data's own strings,
@@ -444,8 +449,10 @@ const STREAM_WORD = /(?<![A-Za-z])stream(?![A-Za-z])/;
 // An object's header, wherever it is; anchored, so a run of digits is read once. A reader splits `0obj` after the
 // number, so no space need come before `obj`.
 const HEADER_INSIDE = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}*obj(?=$|${TOKEN_EDGE})`);
-// The same, opening the dictionary every object a page can draw has.
-const OBJECT_BODY = new RegExp(`(?<![0-9])\\d+${WS}+\\d+${WS}*obj${WS}*<<`);
+// The same, opening the dictionary every object a page can draw has, a comment allowed wherever whitespace is (a
+// reader that starts at the header never sees a `%` before it).
+const GAP = `(?:${WS}|%[^\\r\\n]*[\\r\\n])`;
+const OBJECT_BODY = new RegExp(`(?<![0-9])\\d+${GAP}+\\d+${GAP}*obj${GAP}*<<`);
 // The object number a stream's `N G obj` gives it, read back from its `stream` keyword.
 const HEADER = new RegExp(`(?:^|${WS})(\\d+)${WS}+\\d+${WS}+obj(?=$|${TOKEN_EDGE})`, "g");
 // One token of a dictionary's text at its top level: a name, or a run of anything else up to a delimiter.
@@ -736,6 +743,35 @@ function unseenIn(content: string): boolean {
 }
 
 /**
+ * Whether every member of a stream of objects starts where `lex` read syntax: its `/N` and `/First` plain numbers,
+ * its header `N` pairs of object number and offset, and each `/First` plus offset outside every string, comment and
+ * stream's data it skipped (`skipped`, in order).
+ */
+function membersRead(text: string, dictionary: Map<string, string[]>, skipped: readonly number[]): boolean {
+  const count = Number(dictionary.get("/N")?.join());
+  const first = Number(dictionary.get("/First")?.join());
+  if (!Number.isInteger(count) || !Number.isInteger(first) || first < 0 || first > text.length) return false;
+  const numbers = text
+    .slice(0, first)
+    .split(new RegExp(`${WS}+`))
+    .filter((n) => n !== "");
+  if (numbers.length !== count * 2 || !numbers.every((n) => /^\d+$/.test(n))) return false;
+  return numbers.every((offset, i) => {
+    if (i % 2 === 0) return true;
+    const at = first + Number(offset);
+    // The last skipped region starting at or before `at`, by binary search over the starts.
+    let low = 0;
+    let high = skipped.length / 2 - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      if ((skipped[mid * 2] ?? 0) <= at) low = mid + 1;
+      else high = mid - 1;
+    }
+    return at < text.length && (high < 0 || at >= (skipped[high * 2 + 1] ?? 0));
+  });
+}
+
+/**
  * Whether a PDF's text layer may not be what its pages print: text set to draw invisibly, which is how scanning
  * software lays its own reading of a page under the picture of it, and how a page can carry words nobody sees. That
  * text is OCR's guess (a grade misread, a line missed) or hidden, so it never stands for the page, with a picture or
@@ -864,16 +900,21 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       dictionary?.get("/Type")?.join() === "/XRef" && !dictionary.has("/N") && !dictionary.has("/First");
     const filters = dictionary === undefined ? [] : filterNames(dictionary);
     const text = picture || !opened || predicted ? "" : decoded(data, filters);
-    if (text !== undefined) {
+    // XMP is XML, from which a reader takes no objects: its words ("/Subtype 5 0 R" in a description) are only words.
+    if (text !== undefined && !isXmp(text)) {
       const lexed = lex(text, false);
       const keys = unescaped(lexed.syntax);
       // Read only so far: what it names can't be known.
       if (lexed.lost) contents = undefined;
       else named(keys);
       indirect ||= INDIRECT_SUBTYPE.test(keys);
-      // A stream of objects reaches each by offset, inside a string or not: a `/Contents` there may be a page's.
-      const count = (within: string) => within.match(CONTENTS)?.length ?? 0;
-      if (dictionary?.get("/Type")?.join() === "/ObjStm" && count(unescaped(text)) !== count(keys))
+      // A stream of objects (or any stream a reader may take for one) reaches each member by its offset: one that starts
+      // inside a string or a comment is an object this never read.
+      if (
+        dictionary !== undefined &&
+        (dictionary.has("/First") || dictionary.get("/Type")?.join() === "/ObjStm") &&
+        !membersRead(text, dictionary, lexed.skipped)
+      )
         contents = undefined;
     }
     // Anything but a picture it can't open may hold objects, whatever it calls itself: then it can't say what a
