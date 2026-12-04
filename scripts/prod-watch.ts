@@ -27,6 +27,7 @@ const ROUTE_WORDS = new Set(
   ).split(" "),
 );
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const HANG_UPS = new Set(["canceled", "responseStreamDisconnected"]);
 
 /** A path safe to show in public and to an agent: every segment not in ROUTE_WORDS is `:x`. */
 export function maskPath(url: string) {
@@ -65,13 +66,14 @@ export function problems(
   fails: readonly { name: string; fix: string }[],
   requests: readonly RequestLog[],
 ): Problem[] {
-  // A client hanging up (an MCP stream closed, a tab gone) is "canceled" with nothing logged: not ours to fix.
-  const ours = requests.filter((r) => failed(r) && !(r.outcome === "canceled" && !r.errored));
+  // A client hanging up (an MCP stream closed, a tab gone, a laptop asleep mid-WebSocket) ends "canceled" or
+  // "responseStreamDisconnected" with nothing logged: not ours to fix.
+  const ours = requests.filter((r) => failed(r) && !(HANG_UPS.has(r.outcome) && !r.errored));
   const groups = Map.groupBy(ours, (r) => {
     const status = r.status ?? "-";
     const logged = r.outcome === "ok" && (r.status ?? 0) < 500 ? ", logged an error" : "";
     const method = METHODS.has(r.method) ? r.method : "OTHER";
-    const outcome = /^[a-z]{1,20}$/.test(r.outcome) ? r.outcome : "other";
+    const outcome = /^[a-zA-Z]{1,30}$/.test(r.outcome) ? r.outcome : "other";
     return `${method} ${maskPath(r.url)} ${status} ${outcome}${logged}`;
   });
   return [

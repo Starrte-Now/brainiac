@@ -51,6 +51,13 @@ describe("problems", () => {
           status: undefined,
           outcome: "canceled",
         }),
+        request({
+          ray: "f",
+          url: "https://x.test/sync",
+          status: undefined,
+          outcome: "responseStreamDisconnected",
+        }),
+        request({ ray: "g", url: "https://x.test/sync", status: undefined, outcome: "exceededCpu" }),
       ],
     );
     expect(found.map((p) => p.title)).toEqual([
@@ -58,6 +65,7 @@ describe("problems", () => {
       "prod: GET /n/:x 500 ok",
       "prod: OTHER /n/:x 500 ok",
       "prod: GET /api/proposals 200 ok, logged an error",
+      "prod: GET /sync - exceededCpu",
     ]);
     expect(found[1]!.body).toContain("1 failed request between");
     expect(found[1]!.body).toContain("`a5e8009d8e93d6cc`");
