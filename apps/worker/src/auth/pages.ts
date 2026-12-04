@@ -88,32 +88,15 @@ run(async () => {
   );
 }
 
-/** What the account page says about the person's approval passkeys, when there is something to say. */
-function passkeyNote(passkeysAt: number | undefined, now = Date.now()): string {
-  if (passkeysAt === undefined)
-    return `<p role="status">You have no passkey for approvals yet, so you can't approve changes. Add one above.</p>`;
-  if (passkeysAt <= now) return "";
-  return Number.isFinite(passkeysAt)
-    ? `<p role="status">A passkey was added to your account. Nothing can be approved until ${new Date(passkeysAt).toUTCString()}. If you didn't add it, remove it above.</p>`
-    : `<p role="status">A passkey was added to your account, and we couldn't email you about it yet. Nothing can be approved until we can. Reload in a few minutes.</p>`;
-}
-
 /** An MCP client the person let in, as the record knows it: its connection, by the id the client identifies by. */
 const appOf = ({ connection }: Activity) =>
   connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
 const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
 
-/** The person's approval passkeys, and when they may approve (passkeys.ts `approvesAt`). */
-export interface PasskeysSection {
-  readonly list: readonly ApprovalPasskey[];
-  /** `undefined` with none, a time still ahead while a new one waits. */
-  readonly approveAt: number | undefined;
-}
-
 export function accountPage(
   email: string | undefined,
-  passkeys: PasskeysSection,
+  passkeys: readonly ApprovalPasskey[],
   connections: readonly Activity[] = [],
   blocked: readonly string[] = [],
   github?: GithubSection,
@@ -201,17 +184,17 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section><h2>Passkeys for approvals</h2>${
-      passkeys.list.length
-        ? `<ul>${passkeys.list
+      passkeys.length
+        ? `<ul>${passkeys
             .map(
               (passkey) =>
                 `<li><span>Added ${new Date(passkey.addedAt).toUTCString()}</span>
 <button type="button" class="quiet" data-passkey="${escape(passkey.credentialId)}">Remove</button></li>`,
             )
             .join("")}</ul>`
-        : ""
+        : `<p role="status">You have no passkey for approvals yet, so you can't approve changes. Add one below.</p>`
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
-<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use. It's kept apart from any passkey you sign in with, and your device lists it as "(approvals)".</p>${passkeyNote(passkeys.approveAt)}</section>
+<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use. It's kept apart from any passkey you sign in with, and your device lists it as "(approvals)".</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
 ${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}

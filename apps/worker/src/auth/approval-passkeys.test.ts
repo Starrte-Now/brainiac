@@ -21,7 +21,6 @@ import {
   type Asker,
 } from "./approval-passkeys.ts";
 import { accountPage, authScript } from "./pages.ts";
-import { approvesAt } from "./passkeys.ts";
 import { createAuthenticator } from "./test-authenticator.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../../infra/migrations");
@@ -52,30 +51,11 @@ const assertion = (body: unknown) => {
 };
 
 const HOUR = 60 * 60_000;
-/** When the accounts were made: long ago, unless a test signs up. */
-let born = NOW - 30 * 24 * HOUR;
-/** The end of each wait a notice was sent for. */
-let notices: number[] = [];
-beforeEach(() => {
-  born = NOW - 30 * 24 * HOUR;
-  notices = [];
-});
 
-/** The wait on `asker`'s passkeys as the route runs it right after one is added (index.ts `passkeysApproveAt`). */
-const wait = async (asker: Asker, now: number) =>
-  approvesAt(
-    db,
-    asker.userId,
-    { createdAt: born, passkeys: (await approvalPasskeys(db, asker.userId)).map((p) => p.credentialId) },
-    now,
-    async (until) => void notices.push(until),
-  );
-
-/** `asker` adds a passkey made on `device`, as the route does: the ceremony, then its wait. */
+/** `asker` adds a passkey made on `device`, as the route does. */
 async function add(asker: Asker, device = createAuthenticator(ORIGIN), now = NOW) {
   const options = await addOptions(db, asker, "nadia@example.com", ORIGIN, now);
   const added = await addPasskey(db, asker, registration(device.register(options)), ORIGIN, now);
-  if ("added" in added) await wait(asker, now);
   return { device, added };
 }
 
@@ -87,60 +67,50 @@ async function sign(asker: Asker, device: ReturnType<typeof createAuthenticator>
 }
 
 /** What the site's routes allow `asker` at `now` (index.ts `siteSession`). */
-const allowed = (asker: Asker, now: number) => sessionChecked(db, asker, (at) => wait(asker, at), now);
+const allowed = (asker: Asker, now: number) => sessionChecked(db, asker, now);
 
-/** A passkey of Nadia's that has long since waited, from a phone. */
+/** A passkey of Nadia's added ten days ago, from a phone. */
 async function maturePhone() {
   const phone = createAuthenticator(ORIGIN);
   await add({ ...NADIA, sessionId: "sess_phone" }, phone, NOW - 10 * 24 * HOUR);
-  // Its notice went out ten days ago.
-  notices = [];
   return phone;
 }
 
 describe("an approval passkey", () => {
   it("lets the session that signed with it approve, which Clerk's own passkey check never could", async () => {
-    // Signing up: her first passkey approves at once, and making it counted as signing with it.
-    born = NOW - 10 * 60_000;
+    // Her first passkey approves at once, and making it counted as signing with it.
     expect(await checkOptions(db, NADIA, ORIGIN, NOW)).toBeUndefined();
     const { device, added } = await add(NADIA);
     expect(added).toEqual({ added: true });
-    expect(await checkedAt(db, NADIA, NOW)).toBe(NOW);
+    expect(await checkedAt(db, NADIA)).toBe(NOW);
     expect((await allowed(NADIA, NOW + 30_000)).proof).toMatchObject({ credentialId: NADIA.sessionId });
-    expect(notices).toEqual([]);
 
     const later = NOW + HOUR;
     expect((await allowed(NADIA, later)).proof).toBeUndefined();
     expect(await sign(NADIA, device, later)).toEqual({ checked: true });
     expect((await allowed(NADIA, later + 30_000)).proof).toBeDefined();
     // Only her session: another of hers that never signed is let in to nothing.
-    expect(await checkedAt(db, { ...NADIA, sessionId: "sess_other" }, later)).toBeUndefined();
+    expect(await checkedAt(db, { ...NADIA, sessionId: "sess_other" })).toBeUndefined();
   });
 
-  it("counts adding one as a check only once it has waited, with its notice sent when it's added", async () => {
+  it("approves at once with a passkey added to an account long after sign-up, with no wait", async () => {
     const phone = await maturePhone();
-    // Signed in by email alone: she adds a passkey, which waits 72 hours and tells her address.
+    // A month-old account, signed in by email: her new laptop's passkey approves straight away.
     const { device } = await add(NADIA);
-    expect(notices).toEqual([NOW + 72 * HOUR]);
-    expect(await checkedAt(db, NADIA, NOW)).toBeUndefined();
-    // Said as a wait with its end, not as if she never answered.
-    expect(await allowed(NADIA, NOW)).toEqual({ passkey: false, waitsUntil: NOW + 72 * HOUR });
-    // The phone's passkey still can't approve: the new one holds the whole account.
-    expect(await sign(NADIA, phone)).toEqual({ checked: true });
-    expect(await allowed(NADIA, NOW)).toMatchObject({ passkey: false, waitsUntil: NOW + 72 * HOUR });
-    // Once it has waited, it signs like any other.
-    const after = NOW + 72 * HOUR;
-    expect(await sign(NADIA, device, after)).toEqual({ checked: true });
-    expect((await allowed(NADIA, after)).proof).toBeDefined();
+    expect((await allowed(NADIA, NOW)).proof).toBeDefined();
+    // And the phone's still does too.
+    expect(await sign(NADIA, phone, NOW + HOUR)).toEqual({ checked: true });
+    expect((await allowed(NADIA, NOW + HOUR)).proof).toBeDefined();
+    expect(await sign(NADIA, device, NOW + 2 * HOUR)).toEqual({ checked: true });
+    expect((await allowed(NADIA, NOW + 2 * HOUR)).proof).toBeDefined();
   });
 
   it("never approves for a session that added a passkey and took it out again", async () => {
     await maturePhone();
     const { device } = await add(NADIA);
     expect(await removePasskey(db, NADIA, device.id, NOW)).toBe("removed");
-    // Only the phone's long-waited passkey is left, but this session never signed with it.
-    expect(await wait(NADIA, NOW)).toBeLessThan(NOW);
-    expect(await checkedAt(db, NADIA, NOW)).toBeUndefined();
+    // Only the phone's passkey is left, but this session never signed with it.
+    expect(await checkedAt(db, NADIA)).toBeUndefined();
     expect((await allowed(NADIA, NOW)).proof).toBeUndefined();
   });
 
@@ -150,75 +120,19 @@ describe("an approval passkey", () => {
     const copy = createAuthenticator(ORIGIN, phone.id);
     expect((await add(NADIA, copy)).added).toEqual({ error: "That passkey is already added." });
     expect((await add(OMAR, createAuthenticator(ORIGIN, phone.id))).added).toHaveProperty("error");
-    expect(await checkedAt(db, NADIA, NOW)).toBeUndefined();
+    expect(await checkedAt(db, NADIA)).toBeUndefined();
     expect((await allowed(NADIA, NOW)).proof).toBeUndefined();
     expect(await approvalPasskeys(db, OMAR.userId)).toEqual([]);
   });
 
-  it("never approves with a waiting passkey removed while the request reads the account's wait", async () => {
-    await maturePhone();
-    const { device } = await add(NADIA);
-    // Its check is read, then it goes, then the account's wait is read with only the phone's long-waited one left.
-    const checked = await sessionChecked(
-      db,
-      NADIA,
-      async () => {
-        expect(await removePasskey(db, NADIA, device.id, NOW)).toBe("removed");
-        return wait(NADIA, NOW);
-      },
-      NOW,
-    );
-    expect(checked.proof).toBeUndefined();
-    expect(checked.passkey).toBe(false);
-  });
-
-  it("never approves with a passkey revoked while the request writes the account's wait", async () => {
+  it("never approves with a passkey she removed after signing with it", async () => {
     const phone = await maturePhone();
     const key = createAuthenticator(ORIGIN);
     await add({ ...NADIA, sessionId: "sess_key" }, key, NOW - 9 * 24 * HOUR);
-    // She signs with the key; someone's waiting passkey holds the account.
     expect(await sign(NADIA, key)).toEqual({ checked: true });
-    const { device: intruder } = await add({ ...NADIA, sessionId: "sess_intruder" });
-    // Mid-request she revokes the key she signed with, then the intruder's: only the phone is left, long waited.
-    const checked = await sessionChecked(
-      db,
-      NADIA,
-      async () => {
-        expect(await removePasskey(db, NADIA, key.id, NOW)).toBe("removed");
-        expect(await removePasskey(db, NADIA, intruder.id, NOW)).toBe("removed");
-        return wait(NADIA, NOW);
-      },
-      NOW,
-    );
-    expect(checked).toEqual({ passkey: false });
-    // Signing with the phone approves.
-    expect(await sign(NADIA, phone)).toEqual({ checked: true });
-    expect((await allowed(NADIA, NOW)).proof).toBeDefined();
-  });
-
-  it("writes a wait that failed to be written when the passkey was added, the next time she approves", async () => {
-    born = NOW - 10 * 60_000;
-    const device = createAuthenticator(ORIGIN);
-    const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW);
-    // The wait step after the add never ran (Clerk or Neon failed just then).
-    expect(await addPasskey(db, NADIA, registration(device.register(options)), ORIGIN, NOW)).toEqual({
-      added: true,
-    });
-    expect((await allowed(NADIA, NOW + 30_000)).proof).toBeDefined();
-  });
-
-  it("starts a wait of its own, never one left under the id it copies", async () => {
-    // A Clerk passkey's wait from before approval passkeys, long over, under an id anyone can read and copy.
-    const legacy = createAuthenticator(ORIGIN);
-    await db.query(`insert into "passkey_waits" ("userId", "passkeyId", "approvesAt") values ($1, $2, $3)`, [
-      NADIA.userId,
-      legacy.id,
-      new Date(NOW - 30 * 24 * HOUR),
-    ]);
-    const copy = createAuthenticator(ORIGIN, legacy.id);
-    expect((await add(NADIA, copy)).added).toEqual({ added: true });
-    expect(await allowed(NADIA, NOW)).toEqual({ passkey: false, waitsUntil: NOW + 72 * HOUR });
-    expect(notices).toEqual([NOW + 72 * HOUR]);
+    expect(await sign({ ...NADIA, sessionId: "sess_phone" }, phone)).toEqual({ checked: true });
+    expect(await removePasskey(db, { ...NADIA, sessionId: "sess_phone" }, key.id, NOW)).toBe("removed");
+    expect(await allowed(NADIA, NOW)).toEqual({ passkey: false });
   });
 
   it("never removes a passkey on a check by one removed while the request ran", async () => {
@@ -244,21 +158,21 @@ describe("an approval passkey", () => {
     expect(await removePasskey(db, NADIA, long.id, NOW)).toBe("removed");
   });
 
-  it("removes one still waiting on the session's word, and one that can approve only after a check just now", async () => {
+  it("removes a passkey only after a check just now with one still hers", async () => {
     const phone = await maturePhone();
-    const { device: intruder } = await add(NADIA);
+    const { device: laptop } = await add({ ...NADIA, sessionId: "sess_laptop" });
+    // Signed in by email alone, a session can't take her passkeys away.
     expect(await removePasskey(db, NADIA, phone.id, NOW)).toBe("needsPasskey");
-    expect(await removePasskey(db, NADIA, intruder.id, NOW)).toBe("removed");
-    expect(await removePasskey(db, NADIA, intruder.id, NOW)).toBe("missing");
+    expect(await removePasskey(db, NADIA, laptop.id, NOW)).toBe("needsPasskey");
     expect(await removePasskey(db, OMAR, phone.id, NOW)).toBe("missing");
-    // Signing with it just now is what lets it go; two minutes on, it takes another check.
+    // Signing with the phone just now lets either go; two minutes on, it takes another check.
     expect(await sign(NADIA, phone)).toEqual({ checked: true });
-    expect(await removePasskey(db, NADIA, phone.id, NOW + 2 * 60_000)).toBe("needsPasskey");
+    expect(await removePasskey(db, NADIA, laptop.id, NOW + 2 * 60_000)).toBe("needsPasskey");
+    expect(await removePasskey(db, NADIA, laptop.id, NOW)).toBe("removed");
+    expect(await removePasskey(db, NADIA, laptop.id, NOW)).toBe("missing");
     expect(await removePasskey(db, NADIA, phone.id, NOW)).toBe("removed");
     expect(await approvalPasskeys(db, NADIA.userId)).toEqual([]);
     expect(await checkOptions(db, NADIA, ORIGIN, NOW)).toBeUndefined();
-    const { rows } = await db.query(`select * from "passkey_waits" where "userId" = $1`, [NADIA.userId]);
-    expect(rows).toEqual([]);
   });
 
   it("takes each challenge once, from the session it was handed to, for five minutes", async () => {
@@ -308,7 +222,7 @@ describe("an approval passkey", () => {
     const second = assertion(phone.authenticate(late));
     expect(await checkPasskey(db, tab, second, ORIGIN, NOW)).toEqual({ checked: true });
     expect(await checkPasskey(db, NADIA, first, ORIGIN, NOW)).toHaveProperty("error");
-    expect(await checkedAt(db, NADIA, NOW)).toBeUndefined();
+    expect(await checkedAt(db, NADIA)).toBeUndefined();
   });
 
   it("never lets one person's passkey, or one never added, or one on another site, check for someone", async () => {
@@ -347,10 +261,7 @@ describe("the pages that run the ceremonies", () => {
       const script = await authScript(mode).text();
       expect(() => new Function(script)).not.toThrow();
     }
-    const html = await accountPage("nadia@example.com", {
-      list: [{ credentialId: "abc", addedAt: NOW }],
-      approveAt: NOW,
-    }).text();
+    const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
     // The page's own inline scripts, which it writes as plain `<script>` tags.
     const scripts = html
       .split("<script>")

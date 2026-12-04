@@ -315,9 +315,8 @@ const fakeSession =
 
 /**
  * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
- * a passkey in the last 10 minutes, `proof=1` says it checked one just now, which is what an approval needs, and
- * `waits=<ms>` says a passkey new to the account waits until then, which holds both (index.ts decides all three for
- * a real session, from auth/identity.ts and auth/passkeys.ts, which have their own tests).
+ * a passkey in the last 10 minutes, and `proof=1` says it checked one just now, which is what an approval needs
+ * (index.ts decides both for a real session, from auth/approval-passkeys.ts, which has its own tests).
  */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
@@ -326,17 +325,13 @@ const fakeSiteSession =
     const user = /(?:^|; )user=([\w-]+)/.exec(cookie)?.[1];
     if (user === undefined) return undefined;
     const proof = /(?:^|; )proof=1(?:;|$)/.test(cookie);
-    const waits = /(?:^|; )waits=(\d+)/.exec(cookie)?.[1];
     return {
       userId: user,
       baseId: env.BASE.idFromName(user).toString(),
-      checked: async () =>
-        waits === undefined
-          ? {
-              passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
-              ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
-            }
-          : { passkey: false, waitsUntil: Number(waits) },
+      checked: async () => ({
+        passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
+        ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
+      }),
     };
   };
 

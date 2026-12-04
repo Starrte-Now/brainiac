@@ -4,7 +4,6 @@ import { Client, Pool } from "pg";
 import type { Mailer } from "./auth/email.ts";
 import { checkedOf, frontendApi, identityOf, type Identity, type Who } from "./auth/identity.ts";
 import { accountPage, authScript, landing, signInPage, type Activity } from "./auth/pages.ts";
-import { approvesAt, newPasskeyNotice } from "./auth/passkeys.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
 import type { Env } from "./env.ts";
@@ -157,23 +156,6 @@ const signedIn =
       return person && { baseId: person.baseId, email: () => person.identity.emailOf(person.who.userId) };
     });
 
-/**
- * When the person's approval passkeys may approve (auth/passkeys.ts): `undefined` with none, a time still ahead
- * while a new one waits. It reads when their account was made from Clerk, gives passkeys seen for the first time
- * their dates, and emails the person about one that waits. A dev session's fixture account has nothing to wait for.
- */
-async function passkeysApproveAt(person: Person, env: Env, pool: Pool, origin: string, now = Date.now()) {
-  const { userId } = person.who;
-  const account = await person.identity.accountOf(userId);
-  if (!account) return 0;
-  const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-  const passkeys = (await approvalPasskeys(pool, userId)).map((passkey) => passkey.credentialId);
-  return approvesAt(pool, userId, { createdAt: account.createdAt, passkeys }, now, async (at) => {
-    if (!account.email) throw new Error("The account has no verified address to tell.");
-    await mailer(env)(newPasskeyNotice(account.email, at, `${origin}/account`));
-  });
-}
-
 const answer = (value: object, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
 
@@ -183,7 +165,7 @@ const bodyField = (body: unknown, key: string): unknown =>
 /**
  * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
  * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey; `add` and `check` take
- * its answer; `remove` takes one away. A passkey just added starts its wait here, so its notice goes out at once.
+ * its answer; `remove` takes one away. A passkey just added approves at once, and the person's address is told.
  */
 async function servePasskeys(
   action: string,
@@ -211,10 +193,14 @@ async function servePasskeys(
     if (!response) return answer({ error: "Send the passkey your device made." }, 400);
     const added = await passkeys.addPasskey(pool, who, response, origin, now);
     if ("error" in added) return answer(added, 403);
-    // It's kept either way; a wait or notice that failed here is tried again the next time anything asks.
-    await passkeysApproveAt(person, env, pool, origin).catch((error: unknown) =>
-      console.error("new passkey wait failed", { user: who.userId, error: String(error) }),
-    );
+    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey.
+    try {
+      const email = await person.identity.emailOf(who.userId);
+      if (!email) throw new Error("The account has no verified address to tell.");
+      await mailer(env)(passkeys.newPasskeyNotice(email, `${origin}/account`));
+    } catch (error) {
+      console.error("new passkey notice failed", { user: who.userId, error: String(error) });
+    }
     return answer(added);
   }
   if (action === "check") {
@@ -242,16 +228,13 @@ const siteSession =
       return {
         userId: person.who.userId,
         baseId: person.baseId,
-        // Its own connection: the one above ends with this answer, and only some routes ask.
-        checked: () =>
-          withDb(env, ctx, async (db) => {
-            const approveAt = (now?: number) =>
-              passkeysApproveAt(person, env, db, new URL(request.url).origin, now);
-            // A dev session carries its stand-in check; anyone else's is the Worker's own (approval-passkeys.ts).
-            if (person.who.passkeyAt !== undefined) return checkedOf(person.who, () => approveAt());
-            const { sessionChecked } = await import("./auth/approval-passkeys.ts");
-            return sessionChecked(db, person.who, approveAt, Date.now());
-          }),
+        checked: async () => {
+          // A dev session carries its stand-in check; anyone else's is the Worker's own (approval-passkeys.ts).
+          if (person.who.passkeyAt !== undefined) return checkedOf(person.who);
+          const { sessionChecked } = await import("./auth/approval-passkeys.ts");
+          // Its own connection: the one above ends with this answer, and only some routes ask.
+          return withDb(env, ctx, (db) => sessionChecked(db, person.who, Date.now()));
+        },
       };
     });
 
@@ -467,23 +450,20 @@ export default {
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
         const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-        const [email, passkeys, passkeysAt, connections, blocked, installations, iD, view] =
-          await Promise.all([
-            person.identity.emailOf(person.who.userId),
-            approvalPasskeys(pool, person.who.userId),
-            // Also where a passkey whose notice couldn't be sent when it was added is tried again.
-            passkeysApproveAt(person, env, pool, url.origin),
-            record ? record.activity() : [],
-            record ? record.blockedApps() : [],
-            app ? linked(pool, person.baseId) : undefined,
-            orcid && record ? record.orcid() : undefined,
-            record?.plan(),
-          ]);
+        const [email, passkeys, connections, blocked, installations, iD, view] = await Promise.all([
+          person.identity.emailOf(person.who.userId),
+          approvalPasskeys(pool, person.who.userId),
+          record ? record.activity() : [],
+          record ? record.blockedApps() : [],
+          app ? linked(pool, person.baseId) : undefined,
+          orcid && record ? record.orcid() : undefined,
+          record?.plan(),
+        ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
         const activity: Activity[] = connections;
         return accountPage(
           email,
-          { list: passkeys, approveAt: passkeysAt },
+          passkeys,
           activity,
           blocked.map((kept) => kept.oauthClientId),
           app && installations && { slug: app.slug, installations, outcome: url.searchParams.get("github") },

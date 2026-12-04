@@ -123,42 +123,15 @@ const session = (passkeyAt?: number): Who => ({
   sessionId: "sess_1",
   ...(passkeyAt !== undefined && { passkeyAt }),
 });
-/** Every passkey on the account waited long ago. */
-const waited = async () => NOW - 30 * 24 * 60 * 60_000;
-/** The account lookup of a session that must never need one. */
-const neverAsked = () => Promise.reject(new Error("asked about the account for a session with no check"));
 
 describe("what a passkey check allows", () => {
-  it("allows nothing without a recent check, and doesn't ask about the account for it", async () => {
-    expect(await checkedOf(session(), neverAsked, NOW)).toEqual({ passkey: false });
-    expect(await checkedOf(session(NOW - 11 * 60_000), neverAsked, NOW)).toEqual({ passkey: false });
-  });
-
-  it("approves just after a check and opens originals for ten minutes, once the account's passkeys have waited", async () => {
-    const fresh = await checkedOf(session(NOW - 30_000), waited, NOW);
+  it("approves just after a check and opens originals for ten minutes, and allows nothing without one", () => {
+    expect(checkedOf(session(), NOW)).toEqual({ passkey: false });
+    expect(checkedOf(session(NOW - 11 * 60_000), NOW)).toEqual({ passkey: false });
+    const fresh = checkedOf(session(NOW - 30_000), NOW);
     expect(fresh.passkey).toBe(true);
     expect(fresh.proof).toMatchObject({ credentialId: "sess_1" });
-    expect(await checkedOf(session(NOW - 5 * 60_000), waited, NOW)).toEqual({ passkey: true });
-  });
-
-  it("allows nothing while a passkey new to the account waits, and says until when", async () => {
-    const until = NOW + 71 * 60 * 60_000;
-    expect(await checkedOf(session(NOW - 30_000), async () => until, NOW)).toEqual({
-      passkey: false,
-      waitsUntil: until,
-    });
-    // The wait ends on its minute, not before.
-    expect(await checkedOf(session(NOW - 30_000), async () => NOW + 1, NOW)).toHaveProperty("waitsUntil");
-    expect(await checkedOf(session(NOW - 30_000), async () => NOW, NOW)).toHaveProperty("proof");
-    // Its notice couldn't be sent: it waits with no end yet.
-    expect(await checkedOf(session(NOW - 30_000), async () => Number.POSITIVE_INFINITY, NOW)).toEqual({
-      passkey: false,
-      waitsUntil: Number.POSITIVE_INFINITY,
-    });
-  });
-
-  it("allows nothing when the account has no passkey left, and asks for one rather than a wait", async () => {
-    expect(await checkedOf(session(NOW - 30_000), async () => undefined, NOW)).toEqual({ passkey: false });
+    expect(checkedOf(session(NOW - 5 * 60_000), NOW)).toEqual({ passkey: true });
   });
 });
 
@@ -176,26 +149,6 @@ describe("what a passkey check allows, for every age of the check", () => {
     }
     expect(proofOf(session(), NOW)).toBeUndefined();
     expect(vouched(session(), NOW)).toBe(false);
-  });
-
-  it("allows only what the check and the account's passkeys both allow, whatever the two say", async () => {
-    const answers = [undefined, 0, NOW - 1, NOW, NOW + 1, NOW + 72 * 60 * 60_000, Number.POSITIVE_INFINITY];
-    for (const age of ages.filter((_, i) => i % 7 === 0)) {
-      for (const at of answers) {
-        let calls = 0;
-        const asking = session(NOW - age);
-        const checked = await checkedOf(asking, async () => (calls++, at), NOW);
-        const hasWaited = at !== undefined && at <= NOW;
-        expect(checked.passkey).toBe(vouched(asking, NOW) && hasWaited);
-        expect(checked.proof !== undefined).toBe(proofOf(asking, NOW) !== undefined && hasWaited);
-        // A wait is named only for a session that would otherwise be let in, and never alongside being let in.
-        expect(checked.waitsUntil).toBe(
-          vouched(asking, NOW) && at !== undefined && at > NOW ? at : undefined,
-        );
-        // The account is calls about (a call to Clerk) only for a session whose check is recent enough to matter.
-        expect(calls).toBe(vouched(asking, NOW) ? 1 : 0);
-      }
-    }
   });
 });
 

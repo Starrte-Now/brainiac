@@ -58,28 +58,11 @@ export interface Checked {
   readonly passkey: boolean;
   /** It checked one just now, which an approval needs (contract §4): the proof the record keeps. */
   readonly proof?: Signature;
-  /**
-   * A passkey new to the account is still waiting (passkeys.ts), so nothing is allowed until then (ms since epoch;
-   * `Infinity` while its notice couldn't be sent).
-   */
-  readonly waitsUntil?: number;
 }
 
-/**
- * What `who`'s passkey check allows. `approvesAt` says when the account's passkeys may approve (passkeys.ts): it is
- * asked only for a session that checked one lately, since it costs a call to Clerk, and a session that didn't is
- * allowed nothing whatever it would say.
- */
-export async function checkedOf(
-  who: Who,
-  approvesAt: () => Promise<number | undefined>,
-  now = Date.now(),
-): Promise<Checked> {
+/** What `who`'s passkey check allows. */
+export function checkedOf(who: Who, now = Date.now()): Checked {
   if (!vouched(who, now)) return { passkey: false };
-  const at = await approvesAt();
-  // The session checked a passkey the account no longer has.
-  if (at === undefined) return { passkey: false };
-  if (at > now) return { passkey: false, waitsUntil: at };
   const proof = proofOf(who, now);
   return { passkey: true, ...(proof && { proof }) };
 }
@@ -92,13 +75,6 @@ export interface Identity {
   who(request: Request): Promise<Who | undefined>;
   /** The person's verified primary address, for the pages and emails that name it. */
   emailOf(userId: string): Promise<string | undefined>;
-  /**
-   * The person's account as Clerk has it now, for the wait on new passkeys (passkeys.ts). `undefined` for a dev
-   * session's fixture account, which has no passkey and waits for nothing.
-   */
-  accountOf(
-    userId: string,
-  ): Promise<{ readonly createdAt: number; readonly email: string | undefined } | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
   /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
@@ -176,10 +152,6 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       },
     },
     emailOf: async (userId) => verified(await clerk.users.getUser(userId)),
-    async accountOf(userId) {
-      const user = await clerk.users.getUser(userId);
-      return { createdAt: user.createdAt, email: verified(user) };
-    },
     async emailsOf(userIds) {
       const emails = new Map<string, string>();
       for (let at = 0; at < userIds.length; at += PAGE) {
@@ -215,7 +187,6 @@ export async function identityOf(env: Settings): Promise<Identity> {
     },
     ...(clerk?.oauth && { oauth: clerk.oauth }),
     emailOf: async (userId) => devEmail(userId) ?? clerk?.emailOf(userId),
-    accountOf: async (userId) => (devEmail(userId) ? undefined : clerk?.accountOf(userId)),
     async emailsOf(userIds) {
       const emails =
         (await clerk?.emailsOf(userIds.filter((id) => !devEmail(id)))) ?? new Map<string, string>();
