@@ -22,7 +22,7 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
+import { grantHash, type GrantPlan, type Level, type NoteClass, type Signature } from "@brainiac/base";
 import { jwtVerify, SignJWT } from "jose";
 
 import { ACTION_LENGTH, devUserId, type Who } from "./auth/identity.ts";
@@ -54,7 +54,7 @@ export interface DevRecord {
   >;
   grant(
     plan: GrantPlan,
-    signed: Signature,
+    signed: { readonly challenge: string; readonly signature: Signature },
   ): Promise<{ readonly connection: Grants } | { readonly error: string }>;
 }
 
@@ -82,16 +82,17 @@ async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants 
     (a) => a.connection.oauthClientId === DEV_CLIENT,
   )?.connection;
   if (!connection) throw new Error("The dev token's connection didn't connect.");
-  const granted = await record.grant(
-    {
-      connectionId: connection.id,
-      rev: connection.rev,
-      level: level ?? connection.level,
-      sensitive: query.get("sensitive") === "1" || connection.sensitive,
-      holdDays: hold === null ? connection.holdDays : Number(hold),
-    },
-    { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
-  );
+  const plan: GrantPlan = {
+    connectionId: connection.id,
+    rev: connection.rev,
+    level: level ?? connection.level,
+    sensitive: query.get("sensitive") === "1" || connection.sensitive,
+    holdDays: hold === null ? connection.holdDays : Number(hold),
+  };
+  const granted = await record.grant(plan, {
+    challenge: grantHash(plan),
+    signature: { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
+  });
   if ("error" in granted) return Response.json(granted, { status: 409 });
   const { level: has, sensitive, holdDays } = granted.connection;
   return { level: has, sensitive, holdDays };

@@ -109,7 +109,7 @@ describe("an approval passkey", () => {
     expect(await allowed(NADIA, NOW + 30_000)).toEqual({ passkey: true });
     // A change takes a check of its own, which her new passkey makes.
     expect(await signFor(NADIA, device)).toEqual({ checked: true });
-    expect((await approval(NADIA, NOW + 30_000)).proof).toMatchObject({ credentialId: NADIA.sessionId });
+    expect(await approval(NADIA, NOW + 30_000)).toMatchObject({ credentialId: NADIA.sessionId });
 
     const later = NOW + HOUR;
     expect((await allowed(NADIA, later)).passkey).toBe(false);
@@ -124,10 +124,10 @@ describe("an approval passkey", () => {
     // A month-old account, signed in by email: her new laptop's passkey approves straight away.
     const { device } = await add(NADIA);
     expect(await signFor(NADIA, device)).toEqual({ checked: true });
-    expect((await approval(NADIA, NOW)).proof).toBeDefined();
+    expect(await approval(NADIA, NOW)).toBeDefined();
     // And the phone's still does too.
     expect(await signFor(NADIA, phone, PLAN, NOW + HOUR)).toEqual({ checked: true });
-    expect((await approval(NADIA, NOW + HOUR)).proof).toBeDefined();
+    expect(await approval(NADIA, NOW + HOUR)).toBeDefined();
     expect(await sign(NADIA, device, NOW + 2 * HOUR)).toEqual({ checked: true });
     expect((await allowed(NADIA, NOW + 2 * HOUR)).passkey).toBe(true);
   });
@@ -161,7 +161,7 @@ describe("an approval passkey", () => {
     expect(await sign({ ...NADIA, sessionId: "sess_phone" }, phone)).toEqual({ checked: true });
     expect(await removePasskey(db, { ...NADIA, sessionId: "sess_phone" }, key.id, NOW)).toBe("removed");
     expect(await allowed(NADIA, NOW)).toEqual({ passkey: false });
-    expect(await approval(NADIA, NOW)).toEqual({ passkey: false });
+    expect(await approval(NADIA, NOW)).toBeUndefined();
   });
 
   it("never removes a passkey on a check by one removed while the request ran", async () => {
@@ -292,11 +292,10 @@ describe("approving one change", () => {
       [{ ...NADIA, sessionId: "sess_other" }, PLAN],
       [OMAR, PLAN],
     ] as const)
-      expect(await approvalOf(db, asker, bound, NOW)).toEqual({ passkey: false });
+      expect(await approvalOf(db, asker, bound, NOW)).toBeUndefined();
     // The change it was made for: once, with what the record keeps naming that change, the passkey and the time.
     const taken = await approval(NADIA, NOW + 30_000);
-    expect(taken.passkey).toBe(true);
-    expect(JSON.parse(taken.proof?.assertion ?? "{}")).toEqual({
+    expect(JSON.parse(taken?.assertion ?? "{}")).toEqual({
       user: NADIA.userId,
       session: NADIA.sessionId,
       record: PLAN.baseId,
@@ -305,7 +304,7 @@ describe("approving one change", () => {
       checkedAt: NOW,
     });
     // A replay, or a retry after the change was approved, finds nothing to take.
-    expect(await approval(NADIA, NOW + 30_000)).toEqual({ passkey: false });
+    expect(await approval(NADIA, NOW + 30_000)).toBeUndefined();
   });
 
   it("never lets the session's own check, or a check for another change, approve", async () => {
@@ -313,33 +312,35 @@ describe("approving one change", () => {
     // Signed with no change named (to open an original): it approves nothing. On main it approved anything.
     expect(await sign(NADIA, phone)).toEqual({ checked: true });
     expect((await allowed(NADIA, NOW)).passkey).toBe(true);
-    expect((await approval(NADIA, NOW)).proof).toBeUndefined();
+    expect(await approval(NADIA, NOW)).toBeUndefined();
     // Signed for plan B while plan A's request asks: A gets nothing, and B's check is still B's.
     const other = { ...PLAN, action: "b".repeat(64) };
     expect(await signFor(NADIA, phone, other)).toEqual({ checked: true });
-    expect((await approval(NADIA, NOW)).proof).toBeUndefined();
-    expect((await approval(NADIA, NOW, other)).proof).toBeDefined();
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+    expect(await approval(NADIA, NOW, other)).toBeDefined();
   });
 
   it("refuses a check for a change that's too old, and a challenge answered too late", async () => {
     const phone = await maturePhone();
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
-    expect(await approval(NADIA, NOW + 2 * 60_000)).toEqual({ passkey: false });
+    expect(await approval(NADIA, NOW + 2 * 60_000)).toBeUndefined();
     // Handed out, then answered after five minutes: no check is kept.
     expect(await signFor(NADIA, phone, PLAN, NOW + HOUR, 5 * 60_000)).toHaveProperty("error");
-    expect(await approval(NADIA, NOW + HOUR + 5 * 60_000)).toEqual({ passkey: false });
+    expect(await approval(NADIA, NOW + HOUR + 5 * 60_000)).toBeUndefined();
   });
 
-  it("lets two requests at once, from two tabs or a retry, take a check once", async () => {
+  it("lets two requests for a change, from two tabs or a retry, take its check once", async () => {
+    // PGlite answers one query at a time, so this shows a replay refused, not a race. The race rests on Postgres:
+    // the second `delete … returning` waits on the row's lock, then finds the row gone.
     const phone = await maturePhone();
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     const both = await Promise.all([approval(NADIA, NOW), approval(NADIA, NOW)]);
-    expect(both.filter((checked) => checked.proof).length).toBe(1);
+    expect(both.filter(Boolean).length).toBe(1);
     // Two tabs both signed the same change: still one approval between them.
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     const again = await Promise.all([approval(NADIA, NOW), approval(NADIA, NOW), approval(NADIA, NOW)]);
-    expect(again.filter((checked) => checked.proof).length).toBe(1);
+    expect(again.filter(Boolean).length).toBe(1);
   });
 
   it("lets two tabs approve two changes, each with its own check, and each answer only once", async () => {
@@ -362,8 +363,8 @@ describe("approving one change", () => {
     expect(
       await checkPasskey(db, elsewhere, assertion(phone.authenticate(third)), ORIGIN, NOW),
     ).toHaveProperty("error");
-    expect((await approval(NADIA, NOW)).proof).toBeDefined();
-    expect((await approval(NADIA, NOW, other)).proof).toBeDefined();
+    expect(await approval(NADIA, NOW)).toBeDefined();
+    expect(await approval(NADIA, NOW, other)).toBeDefined();
     // Neither counted as the session's own check, which opens originals.
     expect(await allowed(NADIA, NOW)).toEqual({ passkey: false });
   });
@@ -371,9 +372,9 @@ describe("approving one change", () => {
   it("stands in for a dev session's check only for a dev account, for its one change, once", async () => {
     const dev = { userId: devUserId("nadia.karim@example.edu"), sessionId: "dev_session" };
     await standInApproval(db, dev, PLAN, NOW);
-    expect((await approvalOf(db, dev, { ...PLAN, action: "b".repeat(64) }, NOW)).proof).toBeUndefined();
-    expect((await approvalOf(db, dev, PLAN, NOW)).proof).toBeDefined();
-    expect((await approvalOf(db, dev, PLAN, NOW)).proof).toBeUndefined();
+    expect(await approvalOf(db, dev, { ...PLAN, action: "b".repeat(64) }, NOW)).toBeUndefined();
+    expect(await approvalOf(db, dev, PLAN, NOW)).toBeDefined();
+    expect(await approvalOf(db, dev, PLAN, NOW)).toBeUndefined();
     // A real person's account never takes a stand-in.
     await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow();
   });

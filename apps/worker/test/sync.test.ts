@@ -479,13 +479,9 @@ describe("approving a blocked edit on the site", () => {
     }));
     const swapped = await approve("approve-own", { items: tampered, challenge: plan.planHash });
     expect(swapped.status).toBe(403);
-    // The approval of this plan in another person's record lets nothing through here.
+    // Nor is this plan approved in another person's record, which has no such note at that revision.
     const elsewhere = await approve("approve-other", { items: plan.items, challenge: plan.planHash });
-    const { approvalId } = (await elsewhere.json()) as { approvalId: string };
-    expect(elsewhere.status).toBe(200);
-    const again = tab.next((m) => m.type === "result");
-    tab.client.approved(id, plan.planHash, approvalId);
-    expect(await again).toMatchObject({ ok: false, needsApproval: { planHash: plan.planHash } });
+    expect(elsewhere.status).toBe(403);
     expect(await base.rev(id)).toBe(1);
     expect((await approve("approve-own", { items: [] })).status).toBe(400);
   });

@@ -20,6 +20,8 @@ const KEEP_MS = 24 * 60 * 60_000;
 export const ID_LENGTH = 1_364;
 /** What a dev session's stand-in check (dev.ts) is made with, in place of a passkey's credential id. */
 const DEV_CHECK = "dev";
+/** The most checks for a change a session may have waiting for an answer: far more tabs than anyone opens. */
+const OPEN_CHECKS = 20;
 
 /** The one change a passkey check is for: on which record, and the plan hash, challenge or nonce that names it. */
 export interface Bound {
@@ -132,6 +134,14 @@ async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: 
   await db.query(`delete from "passkey_approvals" where "challengeAt" < $1`, [
     new Date(now - CHALLENGE_MS - APPROVE_MS),
   ]);
+  // A session asking over and over keeps only its newest unanswered ones.
+  await db.query(
+    `delete from "passkey_approvals" where "sessionId" = $1 and "answeredAt" is null and "challenge" not in (
+       select "challenge" from "passkey_approvals" where "sessionId" = $1 and "answeredAt" is null
+       order by "challengeAt" desc limit $2
+     )`,
+    [asker.sessionId, OPEN_CHECKS - 1],
+  );
   await db.query(
     `insert into "passkey_approvals" ("challenge", "sessionId", "userId", "baseId", "action", "challengeAt")
      values ($1, $2, $3, $4, $5, $6)`,
@@ -155,18 +165,24 @@ async function takeBound(db: Db, asker: Asker, clientDataJSON: string, now: numb
 
 /**
  * The person's approval of exactly `bound`, taken once: proof that this session signed a challenge handed out for
- * that change on that record within APPROVE_MS, with a passkey still theirs. The row goes in the same statement that
- * checks all of it, so of two requests at once (two tabs, a retry) only one gets the proof, and a removal can't land
- * between the checks. Nothing for a session that signed for another change, another record, or long ago.
+ * that change on that record within APPROVE_MS, with a passkey still theirs (or, for a dev account, the stage's
+ * stand-in). The row goes in the same statement that checks all of it, so of two requests at once (two tabs, a
+ * retry) only one gets the proof: the second waits on the row's lock and then finds it gone. A removal can't land
+ * between the checks either. `undefined` for a session that signed for another change, another record, or long ago.
  */
-export async function approvalOf(db: Db, asker: Asker, bound: Bound, now: number): Promise<Checked> {
+export async function approvalOf(
+  db: Db,
+  asker: Asker,
+  bound: Bound,
+  now: number,
+): Promise<Signature | undefined> {
   const { rows: taken } = await db.query<{ checkedAt: Date; checkedWith: string }>(
     `delete from "passkey_approvals" a
      where a."sessionId" = $1 and a."userId" = $2 and a."baseId" = $3 and a."action" = $4 and a."checkedAt" > $5
-       and case when $6 then a."checkedWith" = '${DEV_CHECK}' else exists (
+       and (($6 and a."checkedWith" = '${DEV_CHECK}') or exists (
          select 1 from "approval_passkeys" used
          where used."credentialId" = a."checkedWith" and used."userId" = a."userId"
-       ) end
+       ))
      returning a."checkedAt", a."checkedWith"`,
     [
       asker.sessionId,
@@ -179,8 +195,8 @@ export async function approvalOf(db: Db, asker: Asker, bound: Bound, now: number
   );
   // Two tabs that both signed it: one approval between them, named by the newer check.
   const [row] = taken.toSorted((a, b) => new Date(b.checkedAt).getTime() - new Date(a.checkedAt).getTime());
-  if (!row) return { passkey: false };
-  const proof: Signature = {
+  if (!row) return undefined;
+  return {
     credentialId: asker.sessionId,
     // No counter to replay: the check was taken above, and the record uses each plan, review and challenge once.
     counter: 0,
@@ -193,13 +209,12 @@ export async function approvalOf(db: Db, asker: Asker, bound: Bound, now: number
       checkedAt: new Date(row.checkedAt).getTime(),
     }),
   };
-  return { passkey: true, proof };
 }
 
 /**
  * A dev session's stand-in for checking a passkey for `bound` (dev.ts `/dev/passkey`): a fixture account has no
- * passkey, and its stage no Clerk. Only `approvalOf` for a dev account takes these, and dev accounts exist only where
- * dev sign-in does, never on prod.
+ * passkey of its own until a test adds one, and its stage may have no Clerk. Only `approvalOf` for a dev account takes
+ * these, and dev accounts exist only where dev sign-in does, never on prod.
  */
 export async function standInApproval(db: Db, asker: Asker, bound: Bound, now: number): Promise<void> {
   if (!isDevUser(asker.userId)) throw new Error("Only a dev session's check is stood in for.");
@@ -427,7 +442,7 @@ export async function checkPasskey(
 
 /**
  * Removes one of the person's approval passkeys. It needs the session to have signed just now (within identity.ts
- * `APPROVE_MS`, with a check made for no one change) with a passkey that is still theirs, since taking one away is as weighty as an approval. One
+ * `APPROVE_MS`, a check made for no one change) with a passkey that is still theirs, since taking one away is as weighty as an approval. One
  * lost with its device goes after adding a new one, which counts as signing with it.
  */
 export async function removePasskey(

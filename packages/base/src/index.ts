@@ -36,6 +36,7 @@ export {
   inBackground,
   mintToken,
   oauthConnection,
+  grantHash,
   restrict,
   tokenBase,
   type Connection,

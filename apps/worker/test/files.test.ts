@@ -50,7 +50,7 @@ async function upload(user: string, bytes: Uint8Array, mime: string): Promise<st
   return body.file.sha256;
 }
 
-/** The same tab once its session checked a passkey just now, which is what an approval needs. */
+/** The same tab once its session checked a passkey for the change it approves, which is what an approval needs. */
 const proving = (user: string) => ({ cookie: `user=${user}; proof=1`, origin: SITE });
 
 const askToken = (user: string, sha256: string, passkey = false) =>
@@ -212,10 +212,24 @@ describe("files", () => {
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     expect((await kind({ kind: "transcript", challenge: "b3RoZXI" }, true)).status).toBe(400);
-    // A check for loosening to transcript doesn't loosen it to anything else.
+    // Her session checked a passkey just now, but for another change: the Worker lets nothing through.
+    const elsewhere = await mf.dispatchFetch(`${SITE}/api/files/${sha256}/kind`, {
+      method: "POST",
+      headers: { cookie: "user=relabel; proof=b3RoZXI", origin: SITE, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "transcript", challenge }),
+    });
+    expect(elsewhere.status).toBe(403);
+    expect(await elsewhere.json()).toMatchObject({ needsPasskey: true });
+    // A check for loosening to transcript doesn't loosen it to anything else, and that try used it up.
     expect((await kind({ kind: "cv", challenge }, true)).status).toBe(400);
     expect(await classOf()).toBe("vault");
-    const signed = await kind({ kind: "transcript", challenge }, true);
+    expect((await kind({ kind: "transcript", challenge }, true)).status).toBe(403);
+    // She checks her passkey again, for transcript.
+    const signed = await mf.dispatchFetch(`${SITE}/api/files/${sha256}/kind`, {
+      method: "POST",
+      headers: { cookie: "user=relabel; proof=1; check=2", origin: SITE, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "transcript", challenge }),
+    });
     expect(signed.status).toBe(200);
     expect(await classOf()).toBe("sensitive");
   });

@@ -2,7 +2,6 @@
 // 60-second JWT in the `__session` cookie that Clerk's script keeps fresh, is checked here against Clerk's keys,
 // with no call to Clerk once an isolate has them. A stage with dev sign-in (dev.ts) also takes a dev session,
 // signed with the dev token, for the fixture accounts agents and scenarios use, so those never reach Clerk.
-import type { Signature } from "@brainiac/base";
 
 /**
  * The settings identity reads (env.ts). Its own type, so the dev scripts that import dev.ts for its types don't pull
@@ -22,7 +21,7 @@ const VOUCH_MS = 10 * 60_000;
  * How fresh a passkey check must be to approve the change it was made for, or to remove a passkey (contract §4).
  */
 export const APPROVE_MS = 2 * 60_000;
-/** The longest change a passkey check names: a plan's hash and a record's challenge are 64 characters, a nonce 43. */
+/** The longest change a passkey check names: a plan's hash, a record's challenge and a review's nonce are 43. */
 export const ACTION_LENGTH = 128;
 
 /** The signed-in person of a request. */
@@ -45,11 +44,6 @@ export const vouched = (who: Who, now = Date.now()) =>
 export interface Checked {
   /** It checked a passkey in the last 10 minutes, which an unclassified or vault file's original needs (contract §5). */
   readonly passkey: boolean;
-  /**
-   * It checked one just now for exactly the change asked about, on this record, and this request took that check
-   * (approval-passkeys.ts `approvalOf`): the proof the record keeps with the change (contract §4).
-   */
-  readonly proof?: Signature;
 }
 
 /**

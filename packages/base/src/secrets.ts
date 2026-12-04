@@ -174,6 +174,11 @@ export interface FillView {
   readonly connectionId: string | null;
   readonly expiresAt: number;
   readonly fields: readonly FillField[];
+  /**
+   * What the person's passkey signs to release it on the listed page's host, when a secret in it asks for that
+   * (`fillHash`): the record's own, so the site's passkey page signs the fill it shows and no other.
+   */
+  readonly challenge?: string;
 }
 
 export type Requested =
@@ -267,7 +272,19 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
   return sql
     .all<FillRow>("SELECT * FROM fills WHERE expiresAt > ? ORDER BY id", ctx.now)
     .filter((fill) => placement(host, fill.host) === "on")
-    .map(fillView);
+    .map((row) => {
+      const fill = fillView(row);
+      // As releaseFill hashes them: each field's secret in order, and only when all of them are still there.
+      const secrets: SecretRow[] = [];
+      for (const field of fill.fields) {
+        if (!("secret" in field)) continue;
+        const secret = getSecret(sql, field.secret);
+        if (!secret) return fill;
+        secrets.push(secret);
+      }
+      if (!secrets.some((secret) => secret.policy === "ask")) return fill;
+      return { ...fill, challenge: fillHash(fill.id, host, secrets.map(view)) };
+    });
 }
 
 /**

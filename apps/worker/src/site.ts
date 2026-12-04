@@ -3,7 +3,7 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, type FileToken } from "@brainiac/base";
+import { isEmail, type FileToken, type Signature } from "@brainiac/base";
 import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
 
 import { ACTION_LENGTH, type Checked } from "./auth/identity.ts";
@@ -24,7 +24,7 @@ export type Session = () => Promise<
       readonly userId: string;
       readonly baseId: string;
       checked(): Promise<Checked>;
-      approval(action: string): Promise<Checked>;
+      approval(action: string): Promise<Signature | undefined>;
     }
   | undefined
 >;
@@ -91,19 +91,17 @@ async function serveApi(
   const body: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
   const person = await session();
   if (!person) return failed(401, "Sign in first.");
-  // The change the page says the person is approving: the plan's hash or the record's challenge a first call answered,
-  // or a review's nonce. Their passkey check counts only if it was made for that change, and only once.
-  const named = post ? field(body, pathname === "/api/review/open" ? "nonce" : "challenge") : undefined;
-  const action = typeof named === "string" && named.length <= ACTION_LENGTH ? named : undefined;
-  const checked: Checked =
-    action !== undefined
-      ? await person.approval(action)
-      : post && file?.[2] === "token"
-        ? await person.checked()
-        : { passkey: false };
-  if (action !== undefined && !checked.proof) return refused();
-  const signed: Signed | undefined =
-    action !== undefined && checked.proof ? { challenge: action, signature: checked.proof } : undefined;
+  /**
+   * The person's passkey check for the change `named` (the plan's hash or the record's challenge a first call
+   * answered, or a review's nonce), taken so it counts once: `undefined` when the request names no change, and
+   * "refused" when this session made no check for that one. Only the routes that approve call it, once the rest of
+   * the request is valid, so a request that would fail anyway never uses up the check.
+   */
+  const signedFor = async (named: unknown): Promise<Signed | "refused" | undefined> => {
+    if (typeof named !== "string" || named.length > ACTION_LENGTH) return undefined;
+    const signature = await person.approval(named);
+    return signature ? { challenge: named, signature } : "refused";
+  };
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
@@ -184,7 +182,8 @@ async function serveApi(
     const kept = typeof waiting === "string" && waiting.length <= 64;
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
-    if (!signed) return refused();
+    const signed = await signedFor(field(body, "challenge"));
+    if (!signed || signed === "refused") return refused();
     // The record hashes the items itself and refuses a plan that isn't the one signed for.
     const plan: PlanItem[] = Array.isArray(items) ? items : [];
     const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);
@@ -193,12 +192,13 @@ async function serveApi(
   if (pathname === "/api/review/open" && post) {
     const nonce = field(body, "nonce");
     if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
-    if (!signed) return refused();
-    const opened = await record.openReview(nonce, signed.signature, PERSON);
+    const signed = await signedFor(nonce);
+    if (!signed || signed === "refused") return refused();
+    const opened = await record.openReview(nonce, signed, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
-    return serveSecrets(request, body, record, signed);
+    return serveSecrets(request, body, record, signedFor);
   if (pathname === "/api/files") {
     if (!post) {
       const files = await record.files(PERSON);
@@ -229,6 +229,8 @@ async function serveApi(
   if (file[2] === "share") {
     const on = field(body, "on");
     if (typeof on !== "boolean") return failed(400, "Say whether your agents may see this photo.");
+    const signed = await signedFor(field(body, "challenge"));
+    if (signed === "refused") return refused();
     const shared = await record.shareFile(sha256, on, PERSON, signed);
     // Letting agents see a photo loosens privacy: it needs the person's passkey check for `challenge` (contract §4).
     if ("status" in shared && shared.status === "needsApproval")
@@ -239,6 +241,8 @@ async function serveApi(
   if (file[2] === "kind") {
     const kind = typeof body === "object" && body !== null && "kind" in body ? body.kind : undefined;
     if (typeof kind !== "string") return failed(400, "Say what the file is, like transcript.");
+    const signed = await signedFor(field(body, "challenge"));
+    if (signed === "refused") return refused();
     const classified = await record.classifyFile(sha256, kind, PERSON, signed);
     // Loosening a kind the person confirmed needs their passkey check for `challenge` (contract §4).
     if ("status" in classified && classified.status === "needsApproval")
@@ -248,9 +252,11 @@ async function serveApi(
   }
   if (!env.USERCONTENT_ORIGIN)
     return failed(503, "This stage has no usercontent domain, so it can't show files.");
+  // Opening an original takes the session's own check, never one made for a change.
+  const { passkey } = await person.checked();
   const minted: FileToken = await record.fileToken(sha256, PERSON, {
     origin: new URL(request.url).origin,
-    passkey: checked.passkey,
+    passkey,
   });
   if ("status" in minted && minted.status === "needsPasskey") return refused();
   if ("status" in minted) return refusal(minted);
@@ -267,13 +273,14 @@ const field = (body: unknown, key: string): unknown =>
  * (`{ name, value?, domain?, policy?, challenge? }`); `POST /api/secrets` with `forget: true` removes it.
  * `GET /api/fills?url=` lists the fills waiting for that page; `POST /api/fills/<id>` (`{ url, challenge? }`) is the
  * person pressing Fill there, and answers each field's value; `POST /api/fills/<id>/dismiss` turns one down. A
- * change that needs the person's passkey answers 409 with the challenge, which they send back once they checked one.
+ * change that needs the person's passkey answers 409 with the challenge, which they send back once they checked one
+ * for it (`signedFor`).
  */
 async function serveSecrets(
   request: Request,
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
-  signed: Signed | undefined,
+  signedFor: (named: unknown) => Promise<Signed | "refused" | undefined>,
 ): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const post = request.method === "POST";
@@ -296,6 +303,8 @@ async function serveSecrets(
       return failed(400, "domain is a host name, or null for nowhere.");
     if (policy !== undefined && typeof policy !== "string")
       return failed(400, "policy is ask, allow or never.");
+    const signed = await signedFor(field(body, "challenge"));
+    if (signed === "refused") return refused();
     const saved = await record.saveSecret(
       {
         name,
@@ -323,6 +332,8 @@ async function serveSecrets(
   }
   const url = field(body, "url");
   if (typeof url !== "string") return failed(400, "Send the page's url.");
+  const signed = await signedFor(field(body, "challenge"));
+  if (signed === "refused") return refused();
   const released = await record.fill(id, url, PERSON, signed);
   if ("challenge" in released)
     return json({ needsApproval: true, challenge: released.challenge, host: released.host }, 409);

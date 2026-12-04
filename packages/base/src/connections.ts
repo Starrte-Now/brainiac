@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { ulid } from "@brainiac/core";
 
-import { advance, type Signature } from "./approvals.ts";
+import { advance, canonical, type Signature } from "./approvals.ts";
 import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
 import { PERSON, project, type Principal } from "./project.ts";
@@ -249,6 +249,15 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
   if (!connection) throw new Error(`connection ${id} vanished inside its own transaction`);
   return connection;
 }
+
+/**
+ * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
+ * the connection's `rev`, so a check made for it is good for that one grant.
+ */
+export const grantHash = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
+  createHash("sha256")
+    .update(canonical({ grant: { connectionId, rev, level, sensitive, holdDays } }))
+    .digest("base64url");
 
 /**
  * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was

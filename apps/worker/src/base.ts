@@ -81,6 +81,7 @@ import {
   disconnect,
   getConnection,
   grant,
+  grantHash,
   listNotes,
   mintToken,
   oauthConnection,
@@ -641,9 +642,14 @@ export class Base extends DurableObject<Env> {
     return connection !== undefined;
   }
 
-  /** Loosens a connection with the person's passkey check (contract §4). The plan names the connection's rev. */
-  grant(plan: GrantPlan, signed: Signature): Granted {
-    const result = grant(this.sql, plan, signed);
+  /**
+   * Loosens a connection with the person's passkey check for exactly this plan (contract §4, `grantHash`). The plan
+   * names the connection's rev.
+   */
+  grant(plan: GrantPlan, signed: Signed): Granted {
+    if (signed.challenge !== grantHash(plan))
+      return { error: "This isn't the grant you approved. Approve it again." };
+    const result = grant(this.sql, plan, signed.signature);
     // A grant can move or clear waiting releases: the alarm follows them.
     this.wake();
     if ("connection" in result) this.resync(plan.connectionId);
@@ -726,9 +732,13 @@ export class Base extends DurableObject<Env> {
     return startReview(this.sql, noteIds, caller.actor, Date.now());
   }
 
-  /** Opens a review session with the person's passkey check: 10 minutes of verify, fix and undo on its notes. */
-  openReview(nonce: string, signed: Signature, caller: Caller): Opened {
-    return openReview(this.sql, nonce, caller.actor, signed, Date.now());
+  /**
+   * Opens a review session with the person's passkey check made for its nonce: 10 minutes of verify, fix and undo on
+   * its notes.
+   */
+  openReview(nonce: string, signed: Signed, caller: Caller): Opened {
+    if (signed.challenge !== nonce) return { error: "This isn't the review you approved. Start it again." };
+    return openReview(this.sql, nonce, caller.actor, signed.signature, Date.now());
   }
 
   // The vault (contract §5). Every upload is sealed with the record's data key before it reaches R2 and starts

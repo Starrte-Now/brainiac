@@ -489,14 +489,18 @@ export function authScript(mode: {
         await ready;
         const check = () => ask("options", action === undefined ? { purpose: "check" } : { purpose: "check", action });
         let { options } = await check();
+        let added = false;
         if (!options) {
           // None yet: making one on this device takes the same fingerprint, face or PIN, and counts as the session's
           // check. A change needs a check of its own, so the new passkey then signs for it.
           if (!(await addPasskey())) return false;
           if (action === undefined) return true;
           ({ options } = await check());
+          added = true;
         }
         const signed = await prompt(() => navigator.credentials.get({ publicKey: request(options) }));
+        // A browser may refuse a second prompt that no press of a button started (Safari does).
+        if (!signed && added) throw new Error("Your passkey was added. Press Approve again to approve this.");
         if (!signed) return false;
         await ask("check", { response: json(signed) });
         return true;

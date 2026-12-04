@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   EMBED_MODEL,
+  grantHash,
   unseal,
   type Classified,
   type Forbidden,
@@ -81,7 +82,7 @@ async function record(name: string) {
   return base;
 }
 
-/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+/** What the Worker hands the record once the person checked a passkey for one change (`approvalOf`). */
 const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
 
 const fileOf = (result: Uploaded | Classified) => {
@@ -110,7 +111,7 @@ describe("vault", () => {
     const base = await record("summary");
     const agent = await base.addConnection({ kind: "cli" });
     const plan: GrantPlan = { ...agent, connectionId: agent.id, level: "write", sensitive: true };
-    await base.grant(plan, proof);
+    await base.grant(plan, { challenge: grantHash(plan), signature: proof });
     const caller = { actor: "agent", connectionId: agent.id };
     const uploaded = await base.upload(PASSPORT, { mime: "text/plain", kind: "certificate" }, caller);
     const file = fileOf(uploaded);

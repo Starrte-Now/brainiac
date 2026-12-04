@@ -7,6 +7,7 @@ import {
   type Answer,
   type Connection,
   type Forbidden,
+  grantHash,
   type GrantPlan,
   type MutationResult,
   type Results,
@@ -61,13 +62,16 @@ async function created(base: DurableObjectStub<TestBase>, path: string, cls: "no
   return result.noteId;
 }
 
-/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
-const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
+/** What the Worker hands the record once the person checked a passkey for exactly `plan` (`approvalOf`). */
+const signedFor = (plan: GrantPlan) => ({
+  challenge: grantHash(plan),
+  signature: { credentialId: "session-1", counter: 0, assertion: "{}" },
+});
 
 /** The person raises a connection on the site, confirming its grants with their passkey. */
 async function raise(base: DurableObjectStub<TestBase>, connection: Connection, change: Partial<GrantPlan>) {
   const plan: GrantPlan = { ...connection, connectionId: connection.id, ...change };
-  const result = await base.grant(plan, proof);
+  const result = await base.grant(plan, signedFor(plan));
   if (!("connection" in result)) throw new Error(result.error);
   return result.connection;
 }
@@ -100,15 +104,21 @@ describe("connections", () => {
     // Grants shown at another rev than the connection's are refused, and change nothing.
     const plan: GrantPlan = { ...connection, connectionId: connection.id, sensitive: true };
     const stale = { error: "This connection changed since you signed. Sign again." };
-    expect(await base.grant({ ...plan, rev: plan.rev + 1 }, proof)).toEqual(stale);
+    const moved = { ...plan, rev: plan.rev + 1 };
+    expect(await base.grant(moved, signedFor(moved))).toEqual(stale);
     expect(await seen()).toEqual([tum]);
+    // A check made for this plan grants no other: not write access, not another rev.
+    for (const other of [{ ...plan, level: "write" as const }, moved])
+      expect(await base.grant(other, signedFor(plan))).toEqual({
+        error: "This isn't the grant you approved. Approve it again.",
+      });
 
-    expect(await base.grant(plan, proof)).toHaveProperty("connection.sensitive", true);
+    expect(await base.grant(plan, signedFor(plan))).toHaveProperty("connection.sensitive", true);
     expect((await seen()).toSorted()).toEqual([ielts, tum].toSorted());
     expect(found(await base.search("held the score back", caller))).toEqual([ielts, tum]);
     // Granting moved the connection on, so the same plan can't be sent again to undo a later tightening.
     await base.restrict(connection.id, { sensitive: false });
-    expect(await base.grant(plan, proof)).toEqual(stale);
+    expect(await base.grant(plan, signedFor(plan))).toEqual(stale);
     expect(await seen()).toEqual([tum]);
   });
 
