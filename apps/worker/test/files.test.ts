@@ -369,7 +369,7 @@ describe("sensitive note edits", () => {
       mf.dispatchFetch(`${SITE}/api/approve`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ items: plan.items }),
+        body: JSON.stringify({ items: plan.items, challenge: plan.planHash }),
       });
     // A session that hasn't checked a passkey just now approves nothing: the page asks for one.
     const unproved = await approve(tab("verified"));

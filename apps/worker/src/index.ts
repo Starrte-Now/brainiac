@@ -2,7 +2,14 @@ import { vaultKeyId } from "@brainiac/base";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
-import { checkedOf, frontendApi, identityOf, type Identity, type Who } from "./auth/identity.ts";
+import {
+  ACTION_LENGTH,
+  checkedOf,
+  frontendApi,
+  identityOf,
+  type Identity,
+  type Who,
+} from "./auth/identity.ts";
 import { accountPage, authScript, landing, signInPage, type Activity } from "./auth/pages.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
@@ -164,8 +171,8 @@ const bodyField = (body: unknown, key: string): unknown =>
 
 /**
  * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
- * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey; `add` and `check` take
- * its answer; `remove` takes one away. A passkey just added approves at once, and the person's address is told.
+ * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey, a check for the one change
+ * `action` names if it names one; `add` and `check` take its answer; `remove` takes one away. A passkey just added approves at once, and the person's address is told.
  */
 async function servePasskeys(
   action: string,
@@ -184,8 +191,14 @@ async function servePasskeys(
       const email = await person.identity.emailOf(who.userId);
       return answer({ options: await passkeys.addOptions(pool, who, email, origin, now) });
     }
-    if (purpose === "check")
-      return answer({ options: (await passkeys.checkOptions(pool, who, origin, now)) ?? null });
+    if (purpose === "check") {
+      // The change the check is for, on the session's own record; none for opening originals or removing a passkey.
+      const change = bodyField(body, "action");
+      if (change !== undefined && (typeof change !== "string" || !change || change.length > ACTION_LENGTH))
+        return answer({ error: "Say which change this check is for." }, 400);
+      const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
+      return answer({ options: (await passkeys.checkOptions(pool, who, origin, now, bound)) ?? null });
+    }
     return answer({ error: "Say whether to add a passkey or check one." }, 400);
   }
   if (action === "add") {
@@ -234,6 +247,12 @@ const siteSession =
           const { sessionChecked } = await import("./auth/approval-passkeys.ts");
           // Its own connection: the one above ends with this answer, and only some routes ask.
           return withDb(env, ctx, (db) => sessionChecked(db, person.who, Date.now()));
+        },
+        // A dev session's stand-in for a change is kept in the same table (dev.ts), so this is the same for both.
+        approval: async (action) => {
+          const { approvalOf } = await import("./auth/approval-passkeys.ts");
+          const bound = { baseId: person.baseId, action };
+          return withDb(env, ctx, (db) => approvalOf(db, person.who, bound, Date.now()));
         },
       };
     });
@@ -401,7 +420,21 @@ export default {
       const token = env.DEV_SIGN_IN_TOKEN;
       if (!token || env.STAGE === "prod") return new Response("Not found", { status: 404 });
       const { serveDev } = await import("./dev.ts");
-      return withDb(env, ctx, (pool) => serveDev(request, token, (userId) => recordOf(env, pool, userId)));
+      return withDb(env, ctx, (pool) =>
+        serveDev(
+          request,
+          token,
+          (userId) => recordOf(env, pool, userId),
+          // The stand-in for a check made for one change, on the dev session's own record.
+          async (action) => {
+            const person = await personOf(request, env, pool);
+            if (!person) return false;
+            const { standInApproval } = await import("./auth/approval-passkeys.ts");
+            await standInApproval(pool, person.who, { baseId: person.baseId, action }, Date.now());
+            return true;
+          },
+        ),
+      );
     }
     if (pathname === "/auth.js") {
       // A dev session's pages ask the stage, everyone else's ask Clerk (auth/pages.ts `authScript`).

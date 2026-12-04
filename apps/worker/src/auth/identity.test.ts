@@ -8,7 +8,7 @@ import { SignJWT } from "jose";
 import { describe, expect, it } from "vite-plus/test";
 
 import { serveDev } from "../dev.ts";
-import { checkedOf, frontendApi, identityOf, proofOf, vouched, type Who } from "./identity.ts";
+import { checkedOf, frontendApi, identityOf, vouched, type Who } from "./identity.ts";
 
 const ORIGIN = "https://brainiac.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";
@@ -85,7 +85,6 @@ describe("a Clerk session", () => {
     ] as const) {
       const signed = await signedIn({ fva });
       expect(signed).toEqual({ userId: "user_nadia", sessionId: "sess_1" });
-      expect(proofOf(signed)).toBeUndefined();
       expect(vouched(signed)).toBe(false);
     }
   });
@@ -108,6 +107,7 @@ const devCookie = async () => {
     }),
     DEV_TOKEN,
     async () => undefined,
+    async () => false,
   );
   return res.headers.get("set-cookie")?.split(";")[0] ?? "";
 };
@@ -125,12 +125,11 @@ const session = (passkeyAt?: number): Who => ({
 });
 
 describe("what a passkey check allows", () => {
-  it("approves just after a check and opens originals for ten minutes, and allows nothing without one", () => {
+  it("opens originals for ten minutes after a check, never approves a change, and allows nothing without one", () => {
     expect(checkedOf(session(), NOW)).toEqual({ passkey: false });
     expect(checkedOf(session(NOW - 11 * 60_000), NOW)).toEqual({ passkey: false });
-    const fresh = checkedOf(session(NOW - 30_000), NOW);
-    expect(fresh.passkey).toBe(true);
-    expect(fresh.proof).toMatchObject({ credentialId: "sess_1" });
+    // Approving takes a check made for that change (approval-passkeys.ts `approvalOf`), not the session's.
+    expect(checkedOf(session(NOW - 30_000), NOW)).toEqual({ passkey: true });
     expect(checkedOf(session(NOW - 5 * 60_000), NOW)).toEqual({ passkey: true });
   });
 });
@@ -139,15 +138,8 @@ describe("what a passkey check allows, for every age of the check", () => {
   /** Every second from a minute in the future (a clock ahead of ours) to well past both windows. */
   const ages = Array.from({ length: 800 }, (_, i) => (i - 60) * 1000);
 
-  it("never approves with a check too old to open a vault original, and gives up both at their limits", () => {
-    for (const age of ages) {
-      const asking = session(NOW - age);
-      // Approving is the narrower window, so a proof always comes with the wider one.
-      if (proofOf(asking, NOW)) expect(vouched(asking, NOW)).toBe(true);
-      expect(proofOf(asking, NOW) !== undefined).toBe(age < 2 * 60_000);
-      expect(vouched(asking, NOW)).toBe(age < 10 * 60_000);
-    }
-    expect(proofOf(session(), NOW)).toBeUndefined();
+  it("opens vault originals for ten minutes after a check, and gives up at its limit", () => {
+    for (const age of ages) expect(vouched(session(NOW - age), NOW)).toBe(age < 10 * 60_000);
     expect(vouched(session(), NOW)).toBe(false);
   });
 });

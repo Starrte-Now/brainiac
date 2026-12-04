@@ -315,8 +315,9 @@ const fakeSession =
 
 /**
  * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
- * a passkey in the last 10 minutes, and `proof=1` says it checked one just now, which is what an approval needs
- * (index.ts decides both for a real session, from auth/approval-passkeys.ts, which has its own tests).
+ * a passkey in the last 10 minutes, and `proof=1` says it checked one just now for whatever change the request names,
+ * which is what an approval needs (index.ts decides both for a real session, from auth/approval-passkeys.ts, which
+ * tests that a check counts for its own change on its own record, once).
  */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
@@ -328,10 +329,14 @@ const fakeSiteSession =
     return {
       userId: user,
       baseId: env.BASE.idFromName(user).toString(),
-      checked: async () => ({
-        passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
-        ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
-      }),
+      checked: async () => ({ passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie) }),
+      approval: async (action) =>
+        proof
+          ? {
+              passkey: true,
+              proof: { credentialId: `session-${user}`, counter: 0, assertion: JSON.stringify({ action }) },
+            }
+          : { passkey: false },
     };
   };
 

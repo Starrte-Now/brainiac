@@ -18,8 +18,12 @@ interface Settings {
 
 /** How long a passkey check lets a session open an unclassified or vault file's original (contract §5). */
 const VOUCH_MS = 10 * 60_000;
-/** How fresh a passkey check must be to approve a change (contract §4). */
+/**
+ * How fresh a passkey check must be to approve the change it was made for, or to remove a passkey (contract §4).
+ */
 export const APPROVE_MS = 2 * 60_000;
+/** The longest change a passkey check names: a plan's hash and a record's challenge are 64 characters, a nonce 43. */
+export const ACTION_LENGTH = 128;
 
 /** The signed-in person of a request. */
 export interface Who {
@@ -37,35 +41,22 @@ export interface Who {
 export const vouched = (who: Who, now = Date.now()) =>
   who.passkeyAt !== undefined && now - who.passkeyAt < VOUCH_MS;
 
-/**
- * What an approval records (contract §4): that the person's session checked a passkey just now. The record keeps it
- * with the change it let through. It names the session and the time, not the change; the record ties it to one change
- * by the plan or challenge the request names.
- */
-export const proofOf = (who: Who, now = Date.now()): Signature | undefined =>
-  who.passkeyAt !== undefined && now - who.passkeyAt < APPROVE_MS
-    ? {
-        credentialId: who.sessionId,
-        // No counter to replay: each approval, review and challenge is used once by its own row.
-        counter: 0,
-        assertion: JSON.stringify({ user: who.userId, session: who.sessionId, passkeyAt: who.passkeyAt }),
-      }
-    : undefined;
-
 /** What a session's passkey check allows right now. */
 export interface Checked {
   /** It checked a passkey in the last 10 minutes, which an unclassified or vault file's original needs (contract §5). */
   readonly passkey: boolean;
-  /** It checked one just now, which an approval needs (contract §4): the proof the record keeps. */
+  /**
+   * It checked one just now for exactly the change asked about, on this record, and this request took that check
+   * (approval-passkeys.ts `approvalOf`): the proof the record keeps with the change (contract §4).
+   */
   readonly proof?: Signature;
 }
 
-/** What `who`'s passkey check allows. */
-export function checkedOf(who: Who, now = Date.now()): Checked {
-  if (!vouched(who, now)) return { passkey: false };
-  const proof = proofOf(who, now);
-  return { passkey: true, ...(proof && { proof }) };
-}
+/**
+ * What `who`'s check for no change in particular allows: opening originals, never approving a change, which takes a
+ * check made for that change (approval-passkeys.ts `approvalOf`).
+ */
+export const checkedOf = (who: Who, now = Date.now()): Checked => ({ passkey: vouched(who, now) });
 
 export interface Identity {
   /**
@@ -170,6 +161,9 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
 const DEV_USER = "dev:";
 
 export const devUserId = (email: string) => `${DEV_USER}${email}`;
+
+/** Whether `userId` is a dev session's fixture account, which only a stage with dev sign-in ever signs in. */
+export const isDevUser = (userId: string) => userId.startsWith(DEV_USER);
 
 /**
  * Identity for a request's stage: Clerk's, and where dev sign-in exists (never prod) the dev session's first. On a

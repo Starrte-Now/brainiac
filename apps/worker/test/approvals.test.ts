@@ -1,10 +1,11 @@
 // Approvals through the real Base DO in workerd. The Worker hands the record proof that the person's session
-// checked a passkey just now (auth/identity.ts); the record ties it to one plan or review session. An approval lets
-// exactly its plan through, once, and a review session opens once, for whoever started it.
+// checked a passkey for one change (auth/approval-passkeys.ts `approvalOf`), with the plan hash that check was for;
+// the record refuses any other plan. An approval lets exactly its plan through, once, and a review session opens
+// once, for whoever started it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { MutationResult, NeedsApproval } from "@brainiac/base";
+import { planHash, type MutationResult, type NeedsApproval } from "@brainiac/base";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -35,8 +36,10 @@ async function record(name: string) {
   return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
 }
 
-/** What the Worker hands the record once the person's session checked a passkey just now (`proofOf`). */
+/** What the Worker hands the record once the person's session checked a passkey for one change (`approvalOf`). */
 const proof = (session = "session-1") => ({ credentialId: session, counter: 0, assertion: "{}" });
+/** The check for the plan `hash` names, as site.ts passes it to `approve`. */
+const signed = (hash: string, session?: string) => ({ challenge: hash, signature: proof(session) });
 
 const create = { op: "create", path: IELTS, raw, class: "sensitive" } as const;
 
@@ -52,7 +55,7 @@ describe("approvals", () => {
   it("a passkey check for the plan lets exactly that change through, once", async () => {
     const base = await record("good");
     const plan = await held(base);
-    const approved = await base.approve(plan.items, proof());
+    const approved = await base.approve(plan.items, signed(plan.planHash));
     if (!("approvalId" in approved)) throw new Error(approved.error);
 
     const created = await base.mutate(create, { ...human, approvalId: approved.approvalId });
@@ -74,22 +77,28 @@ describe("approvals", () => {
   it("approving an unused plan again gives the same approval back, and an applied one is never approved again", async () => {
     const base = await record("again");
     const plan = await held(base);
-    const first = await base.approve(plan.items, proof());
+    const first = await base.approve(plan.items, signed(plan.planHash));
     // An answer lost on the way to the site doesn't strand the change, whichever session asks again.
-    expect(await base.approve(plan.items, proof("session-2"))).toEqual(first);
+    expect(await base.approve(plan.items, signed(plan.planHash, "session-2"))).toEqual(first);
     if (!("approvalId" in first)) throw new Error(first.error);
     expect(await base.mutate(create, { ...human, approvalId: first.approvalId })).toMatchObject({
       status: "applied",
     });
-    expect(await base.approve(plan.items, proof())).toEqual({ error: "This plan was already applied." });
+    expect(await base.approve(plan.items, signed(plan.planHash))).toEqual({
+      error: "This plan was already applied.",
+    });
   });
 
-  it("an approval of other items doesn't let the change through", async () => {
+  it("a check made for one plan approves no other, and an approval of other items doesn't let the change through", async () => {
     const base = await record("other-items");
     const plan = await held(base);
     // The record hashes the items it is given: these make another plan, whatever change the page meant.
     const other = plan.items.map((item) => ({ ...item, path: "facts/tests/other.md" }));
-    const approved = await base.approve(other, proof());
+    // A passkey check for this plan can't approve the other items, nor a check for them this plan.
+    expect(await base.approve(other, signed(plan.planHash))).toHaveProperty("error");
+    const otherHash = planHash(other);
+    expect(await base.approve(plan.items, signed(otherHash))).toHaveProperty("error");
+    const approved = await base.approve(other, signed(otherHash));
     if (!("approvalId" in approved)) throw new Error(approved.error);
     expect(await base.mutate(create, { ...human, approvalId: approved.approvalId })).toMatchObject({
       status: "needsApproval",

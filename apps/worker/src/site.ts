@@ -6,23 +6,25 @@
 import { isEmail, type FileToken } from "@brainiac/base";
 import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
 
-import type { Checked } from "./auth/identity.ts";
+import { ACTION_LENGTH, type Checked } from "./auth/identity.ts";
 import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
- * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. `checked`
- * says what their passkey check allows, from the Worker's own record of the session signing with an approval passkey
- * (auth/approval-passkeys.ts), never from the request's body. Only a request that approves or opens an original
- * asks: the wait on new passkeys costs a call to Clerk.
+ * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. What their
+ * passkey checks allow comes from the Worker's own record of the session signing with an approval passkey
+ * (auth/approval-passkeys.ts), never from the request's body: `checked` whether it may open an original, and
+ * `approval(action)` the proof that it signed for that one change on this record, taken so no other request gets it.
+ * Only a request that approves or opens an original asks.
  */
 export type Session = () => Promise<
   | {
       readonly userId: string;
       readonly baseId: string;
       checked(): Promise<Checked>;
+      approval(action: string): Promise<Checked>;
     }
   | undefined
 >;
@@ -89,16 +91,19 @@ async function serveApi(
   const body: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
   const person = await session();
   if (!person) return failed(401, "Sign in first.");
-  // The change the page says the person is approving (a first call answered it), with their passkey check.
-  const challenge = post ? field(body, "challenge") : undefined;
-  const approving = post && (pathname === "/api/approve" || pathname === "/api/review/open");
+  // The change the page says the person is approving: the plan's hash or the record's challenge a first call answered,
+  // or a review's nonce. Their passkey check counts only if it was made for that change, and only once.
+  const named = post ? field(body, pathname === "/api/review/open" ? "nonce" : "challenge") : undefined;
+  const action = typeof named === "string" && named.length <= ACTION_LENGTH ? named : undefined;
   const checked: Checked =
-    typeof challenge === "string" || approving || (post && file?.[2] === "token")
-      ? await person.checked()
-      : { passkey: false };
-  if (typeof challenge === "string" && !checked.proof) return refused();
+    action !== undefined
+      ? await person.approval(action)
+      : post && file?.[2] === "token"
+        ? await person.checked()
+        : { passkey: false };
+  if (action !== undefined && !checked.proof) return refused();
   const signed: Signed | undefined =
-    typeof challenge === "string" && checked.proof ? { challenge, signature: checked.proof } : undefined;
+    action !== undefined && checked.proof ? { challenge: action, signature: checked.proof } : undefined;
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
@@ -172,25 +177,24 @@ async function serveApi(
   }
   // The person approves a plan a change came back `needsApproval` with: the change cites the approval once. A plan
   // the record kept (`approvalId`) is approved as the record holds it; the site's own tab sends the items it got.
+  // Either way `challenge` is the plan's hash the passkey check was made for.
   if (pathname === "/api/approve" && post) {
     const waiting = field(body, "approvalId");
     const items = field(body, "items");
     const kept = typeof waiting === "string" && waiting.length <= 64;
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
-    if (!checked.proof) return refused();
-    // The record hashes the items itself, so the approval covers that plan and no other.
+    if (!signed) return refused();
+    // The record hashes the items itself and refuses a plan that isn't the one signed for.
     const plan: PlanItem[] = Array.isArray(items) ? items : [];
-    const approved = kept
-      ? await record.approveWaiting(waiting, checked.proof)
-      : await record.approve(plan, checked.proof);
+    const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }
   if (pathname === "/api/review/open" && post) {
     const nonce = field(body, "nonce");
     if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
-    if (!checked.proof) return refused();
-    const opened = await record.openReview(nonce, checked.proof, PERSON);
+    if (!signed) return refused();
+    const opened = await record.openReview(nonce, signed.signature, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
