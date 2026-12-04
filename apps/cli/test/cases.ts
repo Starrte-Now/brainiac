@@ -32,6 +32,7 @@ import { decodeClientMessage, patch, type NoteState } from "@brainiac/core";
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
 import { Daemon, type DaemonOptions } from "../src/daemon.ts";
 import type { Step } from "../src/disk.ts";
+import { embedInBackground } from "../src/embeddings.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
@@ -399,6 +400,44 @@ const cases: Record<string, () => Promise<void>> = {
     } finally {
       index.close();
       v.daemon.stop();
+    }
+  },
+
+  async "a failed vector purge retries while model preparation is still pending"() {
+    const { index } = openIndex(":memory:");
+    const notes = new Set([A, B]);
+    const gate = Promise.withResolvers<boolean>();
+    let retry: (() => void) | undefined;
+    const queue = embedInBackground({
+      index: () => index,
+      note: (id) =>
+        notes.has(id)
+          ? { class: "normal", path: `${id}.md`, raw: "---\ntype: Fact\n---\nfixture", rev: 1 }
+          : undefined,
+      embedder: { prepare: () => gate.promise, embed: async () => [] },
+      model: LOCAL_MODEL,
+      schedule(run) {
+        retry = run;
+        return () => {
+          retry = undefined;
+        };
+      },
+    });
+    try {
+      index.embed(A, LOCAL_MODEL, ["chunk"], new Map([["chunk", new Uint8Array([1])]]));
+      queue.touch([B]); // Preparation blocks before the ordinary indexing loop.
+      index.sql.all("PRAGMA query_only = ON");
+      notes.delete(A);
+      queue.touch([A]);
+      same(index.vectorNotes(), [A], "the read-only index still has the withdrawn vector");
+      index.sql.all("PRAGMA query_only = OFF");
+      ok(retry, "a failed purge schedules a retry");
+      retry();
+      same(index.vectorNotes(), [], "the retry purges the vector while model preparation is pending");
+    } finally {
+      gate.resolve(false);
+      queue.stop();
+      index.close();
     }
   },
 

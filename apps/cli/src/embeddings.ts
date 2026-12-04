@@ -20,6 +20,12 @@ import { documentOf, keyOf, ModelUnsupported, type Embedder } from "./model.ts";
 const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;
 const MODEL_CHECK_MS = 60_000;
 
+function afterDelay(run: () => void, delay: number): () => void {
+  const timer = setTimeout(run, delay);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
+
 export interface BackgroundEmbedder extends Embedder {
   /** Ensures the files are present even when all the notes already have vectors. False when disabled. */
   prepare?(): Promise<boolean>;
@@ -58,8 +64,9 @@ export function embedInBackground(options: {
   readonly note: (id: string) => Remote | undefined;
   readonly embedder: BackgroundEmbedder;
   readonly model: string;
+  readonly schedule?: typeof afterDelay;
 }): Embedding {
-  const { embedder, model } = options;
+  const { embedder, model, schedule = afterDelay } = options;
   const scratch = new Database(":memory:", { strict: true });
   const sql = bunSql(scratch);
   migrate(sql);
@@ -67,8 +74,8 @@ export function embedInBackground(options: {
   let initialized = false;
   let running = false;
   let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let check: ReturnType<typeof setTimeout> | undefined;
+  let retry: (() => void) | undefined;
+  let check: (() => void) | undefined;
   let unsupported = false;
   let failures = 0;
   let idle: (() => void)[] = [];
@@ -107,25 +114,39 @@ export function embedInBackground(options: {
 
   function failed(error: unknown): void {
     if (stopped) return;
-    clearTimeout(check);
+    check?.();
     unsupported ||= error instanceof ModelUnsupported;
     saveFailure(unsupported ? "unsupported" : "error");
     console.error("brainiac: offline search can't embed notes yet:", error);
     if (error instanceof ModelUnsupported || retry !== undefined) return;
-    retry = setTimeout(
+    retry = schedule(
       () => {
         retry = undefined;
+        // A purge must run even while another note is waiting on model I/O.
+        try {
+          purgeWithdrawn();
+        } catch (purgeError) {
+          failed(purgeError);
+          return;
+        }
         void run();
       },
       Math.min(RETRY_MS.first * 2 ** failures++, RETRY_MS.most),
     );
-    retry.unref?.();
+  }
+
+  function purgeWithdrawn(): void {
+    for (const id of waiting) {
+      if (options.note(id)) continue;
+      options.index().dropVectors(id);
+      waiting.delete(id);
+    }
   }
 
   async function run(): Promise<void> {
     if (running || stopped) return;
     running = true;
-    clearTimeout(check);
+    check?.();
     try {
       if (!initialized) {
         const index = options.index();
@@ -134,12 +155,7 @@ export function embedInBackground(options: {
         for (const id of index.vectorNotes()) if (!options.note(id)) waiting.add(id);
         initialized = true;
       }
-      // Retrying a failed purge never depends on the model being usable or enabled.
-      for (const id of waiting) {
-        if (options.note(id)) continue;
-        options.index().dropVectors(id);
-        waiting.delete(id);
-      }
+      purgeWithdrawn();
       if (unsupported) {
         saveFailure("unsupported");
         return;
@@ -164,8 +180,7 @@ export function embedInBackground(options: {
         failures = 0;
         // Keep checking after the last note so a query worker's bad-file deletion is repaired.
         if (checkFiles) {
-          check = setTimeout(() => void run(), MODEL_CHECK_MS);
-          check.unref?.();
+          check = schedule(() => void run(), MODEL_CHECK_MS);
         }
       }
     } catch (error) {
@@ -203,8 +218,8 @@ export function embedInBackground(options: {
         : new Promise<void>((resolve) => idle.push(resolve)),
     stop() {
       stopped = true;
-      clearTimeout(retry);
-      clearTimeout(check);
+      retry?.();
+      check?.();
       scratch.close();
       for (const resolve of idle) resolve();
       idle = [];
