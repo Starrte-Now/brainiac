@@ -29,6 +29,8 @@ export interface Index {
     readonly class: NoteClass;
   }): void;
   drop(id: string): void;
+  /** Forgets only the synced note's vectors, even if the daemon has paused changes to the files. */
+  dropVectors(id: string): void;
   /** The keys (`keyOf`) of the note's chunks with a vector of `model`. */
   embedded(noteId: string, model: string): Set<string>;
   /** Adds the note's new vectors and forgets the ones of `model` whose key isn't in `keep`, in one transaction. */
@@ -88,6 +90,11 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
     fresh = true;
   }
   const sql = bunSql(db);
+  const truncateLog = () => {
+    try {
+      sql.all("PRAGMA wal_checkpoint(TRUNCATE)");
+    } catch {} // a reader holds it: the next drop or close clears it
+  };
   // Recorded only once a rebuild is done (`built`), so one cut short starts over.
   const [built] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'chunks'");
   if (built?.value !== CHUNKS) fresh = true;
@@ -113,9 +120,11 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
           sql.all("DELETE FROM notes WHERE id = ?", id);
           sql.all("DELETE FROM embeddings WHERE noteId = ?", id);
         });
-        try {
-          sql.all("PRAGMA wal_checkpoint(TRUNCATE)"); // and out of the write-ahead log
-        } catch {} // a reader holds it: the next drop or close clears it
+        truncateLog();
+      },
+      dropVectors(id) {
+        const { changes } = db.query("DELETE FROM embeddings WHERE noteId = ?").run(id);
+        if (changes > 0) truncateLog();
       },
       embedded(noteId, model) {
         return new Set(

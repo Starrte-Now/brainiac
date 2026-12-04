@@ -331,19 +331,34 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "a site delete reaches the paused daemon's file on resume, and the site can bring it back"() {
-    const v = await vault();
+    const model = sky();
+    const v = await vault({ embedder: model });
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C]);
+
     v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
     const site = v.record.client();
-    await v.until(() => site.working(A) !== undefined, "the site to load");
+    await v.until(() => site.working(B) !== undefined, "the site to load");
+    model.hold(/astrophysics/);
+    site.edit(B, site.working(B)!.replace("start", "Studied astrophysics at Northvale."));
+    await v.until(
+      () => model.seen.some((text) => text.includes("astrophysics")),
+      "the other note's re-embed",
+    );
     site.delete(A);
     await v.until(() => v.daemon.client.state.remote.get(A) === undefined, "the delete to arrive");
     ok(v.read("notes/a.md") !== undefined, "paused: the file stays");
+    same(vectorNotes(v.root), [B, C], "vectors leave even while another note is being embedded");
+
     await v.daemon.resume();
     await v.until(() => v.read("notes/a.md") === undefined, "the file to go");
     const tombstone = v.record.note(A);
     ok(tombstone && tombstone.deletedAt !== null);
     site.restore(A, tombstone.rev);
     await v.until(() => v.read("notes/a.md") === tombstone.raw, "the restored file to come back");
+    model.release();
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C], "the restored note has vectors again");
     v.daemon.stop();
   },
 
@@ -1871,6 +1886,18 @@ const cases: Record<string, () => Promise<void>> = {
     first.daemon.stop();
     for (const suffix of ["", "-wal", "-shm"])
       rmSync(join(first.root, ".brainiac", `index.db${suffix}`), { force: true });
+    const index = join(first.root, ".brainiac", "index.db");
+    symlinkSync(join(first.root, ".brainiac", "state.db"), index);
+    const freshCopy = localCopy({
+      vault: first.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: async () => model,
+    });
+    const fallback = await searched(freshCopy, "astrophysics");
+    same([fallback.mode, fallback.hits], ["keyword", [["notes/a.md", "words"]]]);
+    freshCopy.close();
     const again = await open(record, first.root, { tokenKey: tokenKey(token), embedder: model });
     await again.daemon.embedded();
     same((await searched(copy, "night sky")).hits[0], ["notes/a.md", "meaning"]);

@@ -76,10 +76,11 @@ const unreachable = "Your Brainiac record can't be reached";
  * index.db that `brainiac repair` made anew is the one read, never a handle on the old file.
  */
 function vectorsAt(path: string): Map<string, Uint8Array> {
-  if (!existsSync(path)) return new Map();
-  refuseSymlinks(path);
-  const index = new Database(path, { readonly: true, strict: true });
+  let index: Database | undefined;
   try {
+    if (!existsSync(path)) return new Map();
+    refuseSymlinks(path);
+    index = new Database(path, { readonly: true, strict: true });
     return new Map(
       index
         .query<{ key: string; q: Uint8Array }, [string]>("SELECT key, q FROM embeddings WHERE model = ?")
@@ -87,9 +88,9 @@ function vectorsAt(path: string): Map<string, Uint8Array> {
         .map(({ key, q }) => [key, q]),
     );
   } catch {
-    return new Map(); // an index.db from before vectors: the daemon adds them on its next start
+    return new Map(); // the derived index is unavailable; the synced copy can still answer by keyword
   } finally {
-    index.close();
+    index?.close();
   }
 }
 
@@ -195,16 +196,20 @@ export function localCopy(options: LocalCopyOptions) {
       refuseSymlinks(path);
       state = new Database(path, { readonly: true, strict: true });
     }
-    if (copy === undefined || version(state) !== seen) {
+    const stateVersion = version(state);
+    if (copy === undefined || stateVersion !== seen) {
       if (typeof copy === "object") copy.db.close();
       copy = load(state, options);
-      seen = version(state);
+      seen = stateVersion;
       indexSeen = undefined;
     }
-    const index = join(dirname(path), "index.db");
-    if (typeof copy === "object" && copy.unembedded > 0 && stamp(index) !== indexSeen) {
-      indexSeen = stamp(index);
-      attach(copy, vectorsAt(index));
+    if (options.model && typeof copy === "object" && copy.unembedded > 0) {
+      const index = join(dirname(path), "index.db");
+      const indexVersion = stamp(index);
+      if (indexVersion !== indexSeen) {
+        attach(copy, vectorsAt(index));
+        indexSeen = indexVersion;
+      }
     }
     return copy;
   };

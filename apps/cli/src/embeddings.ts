@@ -127,7 +127,14 @@ export function embedInBackground(options: {
 
   return {
     touch(noteIds) {
-      for (const id of noteIds) waiting.add(id);
+      for (const id of noteIds) {
+        if (options.note(id)) waiting.add(id);
+        else {
+          // A synced delete or loss of access cannot wait behind a download or another note's embedding.
+          waiting.delete(id);
+          options.index().dropVectors(id);
+        }
+      }
       // After a failure the next try waits its turn: every sync change mustn't start another download.
       if (retry === undefined) void run();
     },
