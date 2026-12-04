@@ -231,6 +231,7 @@ export {
 export {
   callTool,
   INBOX_LEASE_MS,
+  offlineSearchQuestion,
   questionOf,
   SCAN_LIMIT,
   TOOLS,

@@ -14,10 +14,16 @@ import { NoteParseError } from "@brainiac/core";
 import type { Remote } from "@brainiac/sync";
 
 import type { Index } from "./index-db.ts";
-import { documentOf, keyOf, type Embedder } from "./model.ts";
+import { documentOf, keyOf, ModelUnsupported, type Embedder } from "./model.ts";
 
 /** After the model fails (no network on a first start, say), the next try waits a minute, then twice as long each time up to an hour. */
 const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;
+const MODEL_CHECK_MS = 60_000;
+
+export interface BackgroundEmbedder extends Embedder {
+  /** Ensures the files are present even when all the notes already have vectors. False when disabled. */
+  prepare?(): Promise<boolean>;
+}
 
 /**
  * The note's chunks as the record cuts them, read through `sql` in the record's schema (its type and title come
@@ -50,7 +56,7 @@ export interface Embedding {
 export function embedInBackground(options: {
   readonly index: () => Index;
   readonly note: (id: string) => Remote | undefined;
-  readonly embedder: Embedder;
+  readonly embedder: BackgroundEmbedder;
   readonly model: string;
 }): Embedding {
   const { embedder, model } = options;
@@ -62,6 +68,8 @@ export function embedInBackground(options: {
   let running = false;
   let stopped = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let check: ReturnType<typeof setTimeout> | undefined;
+  let unsupported = false;
   let failures = 0;
   let idle: (() => void)[] = [];
 
@@ -90,38 +98,63 @@ export function embedInBackground(options: {
       );
   }
 
+  function failed(error: unknown): void {
+    if (stopped) return;
+    unsupported = error instanceof ModelUnsupported;
+    options.index().embeddingFailure(unsupported ? "unsupported" : "error");
+    console.error("brainiac: offline search can't embed notes yet:", error);
+    if (unsupported) return;
+    retry = setTimeout(
+      () => {
+        retry = undefined;
+        void run();
+      },
+      Math.min(RETRY_MS.first * 2 ** failures++, RETRY_MS.most),
+    );
+    retry.unref?.();
+  }
+
   async function run(): Promise<void> {
-    if (running || stopped) return;
+    if (running || stopped || unsupported) return;
     running = true;
+    clearTimeout(check);
     try {
+      if (embedder.prepare) {
+        const ready = await embedder.prepare().catch((error: unknown) => {
+          failed(error);
+          return false;
+        });
+        if (!ready || stopped) return;
+      }
       // A note touched while another is embedded joins the set, and this loop reaches it.
       for (const id of waiting) {
         if (stopped) return;
         waiting.delete(id);
         try {
           await one(id);
-          failures = 0;
         } catch (error) {
-          // The model can't run now: everything left waits for the next try, and search stays keyword-only.
-          waiting.add(id);
-          console.error("brainiac: offline search can't embed notes yet:", error);
-          retry = setTimeout(
-            () => {
-              retry = undefined;
-              void run();
-            },
-            Math.min(RETRY_MS.first * 2 ** failures++, RETRY_MS.most),
-          );
-          retry.unref?.();
+          if (options.note(id)) waiting.add(id);
+          failed(error);
           return;
         }
         // A note whose vectors are all there costs no model call; the loop still lets sync in between notes.
         await new Promise((resolve) => setImmediate(resolve));
       }
-      for (const resolve of idle) resolve();
-      idle = [];
+      if (stopped) return;
+      options.index().embeddingFailure();
+      failures = 0;
+      // The query worker can discover a broken model file after all document vectors have been made.
+      // Check again even if no note changes or the daemon has nothing left to embed.
+      if (embedder.prepare) {
+        check = setTimeout(() => void run(), MODEL_CHECK_MS);
+        check.unref?.();
+      }
     } finally {
       running = false;
+      if (waiting.size === 0 || unsupported) {
+        for (const resolve of idle) resolve();
+        idle = [];
+      }
     }
   }
 
@@ -136,13 +169,16 @@ export function embedInBackground(options: {
         }
       }
       // After a failure the next try waits its turn: every sync change mustn't start another download.
-      if (retry === undefined) void run();
+      if (waiting.size > 0 && retry === undefined) void run();
     },
     idle: () =>
-      waiting.size === 0 && !running ? Promise.resolve() : new Promise<void>((resolve) => idle.push(resolve)),
+      unsupported || (waiting.size === 0 && !running)
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => idle.push(resolve)),
     stop() {
       stopped = true;
       clearTimeout(retry);
+      clearTimeout(check);
       scratch.close();
       for (const resolve of idle) resolve();
       idle = [];

@@ -1,7 +1,7 @@
 // Where the laptop's model runs (model.ts): in a worker of its own, which ends when nothing has needed it for a
 // while and gives its memory back (some 750 MB while it is open). The daemon's background embedding downloads the
 // model first if it isn't there; `brainiac mcp serve`, embedding a question offline, never downloads it.
-import { download, downloaded, MODEL_FILES, ModelMissing, type Embedder } from "./model.ts";
+import { download, downloaded, MODEL_FILES, ModelMissing, ModelUnsupported, type Embedder } from "./model.ts";
 
 const MB = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
 
@@ -18,7 +18,10 @@ type Reply = {
  * first (a failed download rejects, and the caller tries again later); without, a missing model rejects with
  * `ModelMissing`. Each request checks the files are there, so one deleted for failing its hash is fetched again.
  */
-export function inWorker(dir: string, { fetch, idleMs }: { fetch: boolean; idleMs: number }): Embedder {
+export function inWorker(
+  dir: string,
+  { fetch, idleMs, enabled = () => true }: { fetch: boolean; idleMs: number; enabled?: () => boolean },
+): Embedder & { prepare(): Promise<boolean> } {
   let worker: Worker | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let next = 0;
@@ -29,7 +32,9 @@ export function inWorker(dir: string, { fetch, idleMs }: { fetch: boolean; idleM
   >();
   /** Every request waiting on `started` fails: it stopped, and the next request starts another. */
   const fail = (started: Worker, why: string) => {
-    if (worker === started) worker = undefined;
+    if (worker !== started) return;
+    worker = undefined;
+    clearTimeout(idle);
     for (const { reject } of waiting.values()) reject(new Error(`the model's worker stopped: ${why}`));
     waiting.clear();
   };
@@ -38,10 +43,18 @@ export function inWorker(dir: string, { fetch, idleMs }: { fetch: boolean; idleM
     started.addEventListener("error", (event) => fail(started, event.message));
     started.addEventListener("close", () => fail(started, "it exited"));
     started.addEventListener("message", ({ data }: MessageEvent<Reply>) => {
+      if (worker !== started) return;
       const request = waiting.get(data.id);
       waiting.delete(data.id);
       if (data.vectors) request?.resolve(data.vectors);
-      else request?.reject(data.missing ? new ModelMissing(data.error) : new Error(data.error));
+      else {
+        const ErrorType = data.missing
+          ? ModelMissing
+          : data.error?.includes("WebAssembly SIMD is not supported")
+            ? ModelUnsupported
+            : Error;
+        request?.reject(new ErrorType(data.error));
+      }
       if (waiting.size > 0) return;
       idle = setTimeout(() => {
         if (worker === started) worker = undefined;
@@ -52,18 +65,23 @@ export function inWorker(dir: string, { fetch, idleMs }: { fetch: boolean; idleM
     started.unref();
     return started;
   };
+  const prepare = async () => {
+    if (!enabled()) return false;
+    if (downloaded(dir)) return true;
+    if (!fetch) return false;
+    fetching ??= (async () => {
+      console.log(`brainiac: downloading the offline search model (EmbeddingGemma 300M, ${MB} MB).`);
+      await download(dir);
+    })().finally(() => {
+      fetching = undefined;
+    });
+    await fetching;
+    return enabled();
+  };
   return {
+    prepare,
     async embed(texts) {
-      if (!downloaded(dir)) {
-        if (!fetch) throw new ModelMissing("the offline search model isn't downloaded");
-        fetching ??= (async () => {
-          console.log(`brainiac: downloading the offline search model (EmbeddingGemma 300M, ${MB} MB).`);
-          await download(dir);
-        })().finally(() => {
-          fetching = undefined;
-        });
-        await fetching;
-      }
+      if (!(await prepare())) throw new ModelMissing("the offline search model is off or isn't downloaded");
       clearTimeout(idle);
       worker ??= start();
       const id = next++;

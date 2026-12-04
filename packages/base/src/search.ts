@@ -218,7 +218,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
   const nearest =
-    vector && !(query.whole && families.some((family) => unembedded(sql, family, types, model)))
+    vector && (!query.whole || completeVectors(sql, principal, model))
       ? nearestChunks(sql, principal, families, types, vector, model)
       : [];
 
@@ -652,6 +652,20 @@ function nearestChunks(
   return held
     ? nearestHeld(sql, principal, families, types, vector, model, held)
     : nearestStreamed(sql, principal, families, types, vector, model);
+}
+
+/** Whether every chunk this principal may search has a vector from this model. */
+export function completeVectors(sql: Sql, principal: Principal, model: string): boolean {
+  const types = principal.types ? JSON.stringify(principal.types) : null;
+  const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  return (
+    !families.some((family) => unembedded(sql, family, types, model)) &&
+    families.some(
+      (family) =>
+        sql.all(`SELECT 1 FROM chunks AS embedded ${visible("embedded.id")} LIMIT 1`, family, types, types)
+          .length > 0,
+    )
+  );
 }
 
 /** Whether any chunk of `family` the type scope lets through has no vector of `model`. */

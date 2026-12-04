@@ -18,15 +18,15 @@ import {
   embedText,
   migrate,
   putChunks,
-  questionOf,
+  offlineSearchQuestion,
   type Answer,
   type ChunkInput,
-  type Connection,
   type Sql,
+  type ToolContext,
 } from "@brainiac/base";
 
 import { chunksOf } from "./embeddings.ts";
-import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, type Embedder } from "./model.ts";
+import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported, type Embedder } from "./model.ts";
 import { META, refuseSymlinks, type Access } from "./state.ts";
 
 /** What state.db keeps to say which token the copy was synced with, without keeping the token. */
@@ -72,7 +72,7 @@ interface Loaded {
 const unreachable = "Your Brainiac record can't be reached";
 
 /**
- * The vectors index.db holds of `LOCAL_MODEL`, by key. Read through a connection of its own, closed at once, so an
+ * The vectors index.db holds of `LOCAL_MODEL`, by note and text key. Read through a connection of its own, closed at once, so an
  * index.db that `brainiac repair` made anew is the one read, never a handle on the old file.
  */
 function vectorsAt(path: string): Map<string, Uint8Array> {
@@ -83,7 +83,9 @@ function vectorsAt(path: string): Map<string, Uint8Array> {
     index = new Database(path, { readonly: true, strict: true });
     return new Map(
       index
-        .query<{ key: string; q: Uint8Array }, [string]>("SELECT key, q FROM embeddings WHERE model = ?")
+        .query<{ key: string; q: Uint8Array }, [string]>(
+          "SELECT noteId || ' ' || key AS key, q FROM embeddings WHERE model = ?",
+        )
         .all(LOCAL_MODEL)
         .map(({ key, q }) => [key, q]),
     );
@@ -137,7 +139,7 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
       putChunks(sql, id, note.rev, chunks);
       notes.set(id, {
         rev: note.rev,
-        chunks: chunks.map((chunk) => ({ ...chunk, key: keyOf(documentOf(chunk)) })),
+        chunks: chunks.map((chunk) => ({ ...chunk, key: `${id} ${keyOf(documentOf(chunk))}` })),
         attached: 0,
       });
     }
@@ -224,40 +226,45 @@ export function localCopy(options: LocalCopyOptions) {
       model = undefined;
       // Missing (or just deleted) is tried again next time, once the daemon may have downloaded it.
       if (!(error instanceof ModelMissing)) {
-        failedAt = Date.now();
+        failedAt = error instanceof ModelUnsupported ? Number.POSITIVE_INFINITY : Date.now();
         console.error("brainiac: the offline model couldn't embed the question:", error);
       }
       return undefined;
     }
   };
 
-  const answer = async (path: string, name: string, args: unknown): Promise<Answer> => {
-    const before = current(path);
-    // Only search answers offline with meaning (ask refuses), and only once the daemon has embedded something.
-    const words =
-      name === "search" && typeof before === "object" && before.embedded > 0
-        ? questionOf(name, args)
-        : undefined;
-    const vector = words === undefined ? undefined : await embedQuestion(words);
-    // The copy may have moved on while the question was embedded.
-    const now = current(path);
-    if (typeof now === "string") return { ok: false, error: now };
-    const connection: Connection = {
+  const context = (loaded: Loaded): ToolContext => ({
+    actor: "connection:local",
+    connection: {
       id: "local",
       kind: "cli",
       oauthClientId: null,
-      ...now.access.grants,
+      ...loaded.access.grants,
       rev: 0,
       createdAt: 0,
-    };
+    },
+    now: (options.now ?? Date.now)(),
+    offline: { syncedAt: loaded.syncedAt, holdsSensitive: options.keepSensitive },
+    ...(options.background && { background: true }),
+  });
+
+  const answer = async (path: string, name: string, args: unknown): Promise<Answer> => {
+    const before = current(path);
+    if (typeof before === "string") return { ok: false, error: before };
+    const ctx = context(before);
+    const words =
+      name === "search" && before.embedded > 0
+        ? offlineSearchQuestion(before.sql, args, ctx, LOCAL_MODEL)
+        : undefined;
+    if (words === undefined) return callTool(before.sql, name, args, ctx);
+
+    const vector = await embedQuestion(words);
+    // Sync can change what this caller sees while the model works. Search checks coverage again.
+    const now = current(path);
+    if (typeof now === "string") return { ok: false, error: now };
     return callTool(now.sql, name, args, {
-      actor: `connection:${connection.id}`,
-      connection,
-      now: (options.now ?? Date.now)(),
-      offline: { syncedAt: now.syncedAt, holdsSensitive: options.keepSensitive },
-      ...(options.background && { background: true }),
-      // By meaning only where every chunk the caller may search has its vector: the rest still waits for the daemon.
-      ...(vector && { vector, model: LOCAL_MODEL, whole: true }),
+      ...context(now),
+      ...(vector && { vector, model: LOCAL_MODEL, whole: now !== before }),
     });
   };
 

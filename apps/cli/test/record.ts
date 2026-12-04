@@ -71,8 +71,14 @@ export class TestRecord {
   }
 
   /** A note made in the record directly, as the site would. */
-  seed(id: string, path: string, body = "start\n", cls: "normal" | "sensitive" = "normal"): void {
-    const raw = `---\nid: ${id}\ntype: Note\ntitle: "${path}"\n---\n${body}`;
+  seed(
+    id: string,
+    path: string,
+    body = "start\n",
+    cls: "normal" | "sensitive" = "normal",
+    title = path,
+  ): void {
+    const raw = `---\nid: ${id}\ntype: Note\ntitle: "${title}"\n---\n${body}`;
     mutate(this.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: this.#now });
   }
 

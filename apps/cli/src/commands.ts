@@ -26,6 +26,7 @@ import { inVault, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
+import { EMBEDDING_FAILURE } from "./index-db.ts";
 import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } from "./model.ts";
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
@@ -244,11 +245,7 @@ function offlineModel(config: string, vault: string): Check {
       text: "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning.",
     };
   const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
-  if (!downloaded(modelDir(config)))
-    return {
-      ok: true,
-      text: `Offline search is keyword-only until the daemon downloads its model (EmbeddingGemma 300M, ${mb} MB).`,
-    };
+  const hasFiles = downloaded(modelDir(config));
   // The chunks of the record's version of each note kept here, as the daemon embeds them, against what index.db holds.
   const read = (name: string) => {
     const path = join(vault, ".brainiac", name);
@@ -259,11 +256,15 @@ function offlineModel(config: string, vault: string): Check {
   const scratch = new Database(":memory:", { strict: true });
   let embedded = 0;
   let chunks = 0;
+  let failure: string | undefined;
   try {
     const sql = bunSql(scratch);
     migrate(sql);
     let held = new Set<string>();
     try {
+      failure = index
+        ?.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
+        .get(EMBEDDING_FAILURE)?.value;
       held = new Set(
         index
           ?.query<{ at: string }, [string]>(
@@ -286,6 +287,22 @@ function offlineModel(config: string, vault: string): Check {
     state?.close();
     index?.close();
   }
+  const progress = `EmbeddingGemma 300M (4-bit, ${mb} MB), ${embedded} of ${chunks} chunks embedded.`;
+  if (failure === "unsupported")
+    return {
+      ok: false,
+      text: `Offline search is keyword-only because this runtime lacks WebAssembly SIMD. ${progress}`,
+    };
+  if (failure === "error")
+    return {
+      ok: false,
+      text: `The offline search model failed to download or run. See the daemon log. ${progress}`,
+    };
+  if (!hasFiles)
+    return {
+      ok: true,
+      text: `Offline search is keyword-only until the daemon downloads its model. ${progress}`,
+    };
   return {
     ok: true,
     text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${embedded < chunks ? "; it is keyword-only until the daemon has the rest" : ""}.`,

@@ -176,6 +176,7 @@ async function main(argv: readonly string[]): Promise<void> {
         embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
           fetch: true,
           idleMs: 60_000,
+          enabled: () => loadConfig(dir).offlineModel !== false,
         }),
       }),
     });
@@ -244,7 +245,11 @@ async function main(argv: readonly string[]): Promise<void> {
             import("./offline-model.ts"),
             import("./model.ts"),
           ]);
-          return inWorker(modelDir(dir), { fetch: false, idleMs: 5 * 60_000 });
+          return inWorker(modelDir(dir), {
+            fetch: false,
+            idleMs: 5 * 60_000,
+            enabled: () => loadConfig(dir).offlineModel !== false,
+          });
         },
       }),
     };
@@ -372,7 +377,6 @@ async function main(argv: readonly string[]): Promise<void> {
     );
   }
   if (command === "search") {
-    // The daemon and `brainiac mcp serve` read the setting when they start, as filing's.
     const { MODEL_FILES, modelDir } = await import("./model.ts");
     const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
     const choice = values["offline-model"];
@@ -381,7 +385,7 @@ async function main(argv: readonly string[]): Promise<void> {
       saveConfig(dir, { ...config, offlineModel: false });
       rmSync(modelDir(dir), { recursive: true, force: true });
       return console.log(
-        "The offline search model is off and deleted. Restart the daemon, and any `brainiac mcp serve` that is running (your Claude sessions), for it to take effect: then offline search is keyword-only. `brainiac search --offline-model on` brings it back.",
+        "The offline search model is off and deleted. Search is keyword-only. Restart the daemon to clear the stored vectors. `brainiac search --offline-model on` brings it back.",
       );
     }
     if (choice === "on") {

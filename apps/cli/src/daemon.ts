@@ -40,10 +40,10 @@ import {
   type Disk,
   type Placed,
 } from "./disk.ts";
-import { embedInBackground, type Embedding } from "./embeddings.ts";
+import { embedInBackground, type BackgroundEmbedder, type Embedding } from "./embeddings.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
 import { openIndex, type Index } from "./index-db.ts";
-import { LOCAL_MODEL, type Embedder } from "./model.ts";
+import { LOCAL_MODEL } from "./model.ts";
 import { openState, type Known, type State } from "./state.ts";
 
 /** One socket to the record. */
@@ -74,7 +74,7 @@ export interface DaemonOptions {
    * The laptop's own model, for offline search by meaning (`brainiac search --offline-model on`, the default):
    * the notes are embedded in the background. Without it the model is off, and index.db's vectors are forgotten.
    */
-  readonly embedder?: Embedder;
+  readonly embedder?: BackgroundEmbedder;
   readonly now?: () => number;
   /** Saves are collected this long after the last one, then synced together (300 ms). */
   readonly debounceMs?: number;
@@ -236,12 +236,6 @@ export class Daemon {
     this.#embedding = embedding;
     this.subscribe((ids) => embedding.touch(ids));
     embedding.touch([...this.#client.state.remote.keys(), ...this.#index.vectorNotes()]);
-  }
-
-  /** The note leaves the index: its vectors go at once, and it is embedded again if the record still has it here. */
-  #drop(id: string): void {
-    this.#index.drop(id);
-    this.#embedding?.touch([id]);
   }
 
   /** Resolves once every note's vectors are made (`embedder` given), for tests. */
@@ -626,7 +620,7 @@ export class Daemon {
   #deleted(known: Known): void {
     this.#state.forget(known.path);
     if (this.#state.pathOf(known.noteId) !== undefined) return; // moved, not deleted
-    this.#drop(known.noteId);
+    this.#index.drop(known.noteId);
     if (this.#client.working(known.noteId) !== undefined) this.#client.delete(known.noteId, known.text);
   }
 
@@ -683,7 +677,7 @@ export class Daemon {
     if (placed.disk === undefined && desired !== undefined) return;
     if (placed.disk === undefined) {
       this.#state.forget(path);
-      this.#drop(id);
+      this.#index.drop(id);
     } else {
       this.#state.setKnown({ path, noteId: id, text: placed.disk });
       this.#indexFile(path, id, placed.disk);
@@ -868,7 +862,8 @@ export class Daemon {
   }
 
   #withholdNow(id: string): void {
-    this.#drop(id);
+    this.#index.drop(id);
+    this.#index.dropVectors(id);
     // Saves already in its kept files are sent before those files go; then all its history goes, by note id,
     // whether or not it still has a file here.
     this.#checkAsides(id);

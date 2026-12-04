@@ -35,7 +35,15 @@ import type { Step } from "../src/disk.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
-import { download, ModelMissing, openModel, type Embedder, type ModelFile } from "../src/model.ts";
+import {
+  download,
+  LOCAL_MODEL,
+  ModelMissing,
+  ModelUnsupported,
+  openModel,
+  type Embedder,
+  type ModelFile,
+} from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";
@@ -1853,13 +1861,49 @@ const cases: Record<string, () => Promise<void>> = {
       ["notes/a.md", "meaning"],
       "by meaning, its notes all ready",
     );
+    const requests = model.seen.length;
     equal((await searched(person, "night sky")).mode, "keyword", "the sensitive note isn't embedded yet");
+    equal(model.seen.length, requests, "the keyword fallback doesn't start question inference");
     model.release();
     await v.daemon.embedded();
     equal((await searched(person, "night sky")).mode, "hybrid");
     filer.close();
     person.close();
     v.daemon.stop();
+  },
+
+  async "a hidden duplicate cannot supply vectors for an unembedded note"() {
+    const record = new TestRecord();
+    const body = "Studied astrophysics at Northvale.\n";
+    record.seed(A, "notes/a.md", body);
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", body, "sensitive", "notes/a.md");
+    record.asConnection(true);
+    const token = "brn_e0a1_duplicate";
+    const model = sky();
+    const v = await open(record, folder("brainiac-vault-"), {
+      keepSensitive: true,
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive duplicate");
+    await v.daemon.embedded();
+    v.daemon.stop();
+    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    same(index.embedded(A, LOCAL_MODEL), index.embedded(C, LOCAL_MODEL), "the searchable text is identical");
+    index.dropVectors(A);
+    index.close();
+    const copy = localCopy({
+      vault: v.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: true,
+      model: async () => model,
+      background: true,
+    });
+    const found = await searched(copy, "night sky");
+    same([found.mode, found.hits], ["keyword", []]);
+    copy.close();
   },
 
   // `brainiac repair` makes index.db anew under a `brainiac mcp serve` that has the copy open.
@@ -1922,6 +1966,11 @@ const cases: Record<string, () => Promise<void>> = {
       (error: Error) => ok(/not the pinned/.test(error.message), error.message),
     );
     same(left(), [], "nothing kept of other bytes");
+    await download(dir, { files: [file], fetch: served(new Uint8Array(right.length + 1)) }).then(
+      () => ok(false, "more bytes than pinned were taken"),
+      (error: Error) => ok(/exceeds the pinned size/.test(error.message), error.message),
+    );
+    same(left(), [], "nothing kept of a download larger than the pin");
     const cut = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(right.subarray(0, 4));
@@ -1956,6 +2005,30 @@ const cases: Record<string, () => Promise<void>> = {
     ok(found.message?.startsWith("Keyword-only"), "and says so");
     same(left(), [], "the file that failed its hash is gone");
     copy.close();
+    v.daemon.stop();
+
+    const restored = {
+      ...sky(),
+      async prepare() {
+        await download(dir, { files: [file], fetch: served(right) });
+        return true;
+      },
+    };
+    const restarted = await open(record, v.root, { tokenKey: tokenKey(token), embedder: restored });
+    await restarted.daemon.embedded();
+    same(left(), ["weights.bin"], "the daemon fetches missing weights even with no chunks waiting");
+    same(restored.seen, [], "existing vectors are reused");
+    restarted.daemon.stop();
+  },
+
+  async "doctor reports when the runtime cannot embed notes"() {
+    const config = folder("brainiac-config-");
+    const v = await vault({
+      embedder: { embed: () => Promise.reject(new ModelUnsupported("no SIMD")) },
+    });
+    await v.daemon.embedded();
+    const row = (await doctor(config, v.root)).find((check) => check.text.includes("WebAssembly SIMD"));
+    ok(row && !row.ok && row.text.includes("0 of 3 chunks embedded"), JSON.stringify(row));
     v.daemon.stop();
   },
 

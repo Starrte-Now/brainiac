@@ -1,7 +1,7 @@
 // A laptop's own embedding model, so offline search finds notes by meaning too (docs/internals/retrieval.md):
 // EmbeddingGemma 300M (open weights, Gemma licence), 4-bit, run by ONNX Runtime's WebAssembly build. WebAssembly
-// is the same bytes on macOS, Linux and Windows and runs inside the compiled binary, where a native addon can't
-// load the library it links to. It is downloaded once, into the CLI's data folder, on first use, from one pinned
+// runs inside the compiled binary, where a native addon can't load the library it links to. The CPU and Bun
+// must support WebAssembly SIMD. It is downloaded once, into the CLI's data folder, on first use, from one pinned
 // commit, and every file is checked against its SHA-256 before it is used: one that doesn't match is deleted, and
 // search stays keyword-only until a download gets it right. Plain Node APIs, so the retrieval eval runs it too.
 import { createHash, randomUUID } from "node:crypto";
@@ -61,9 +61,7 @@ export const modelDir = (config: string) => join(config, "models", "embeddinggem
 
 /** Every file is there at its pinned size; its hash is checked when it is opened. */
 export const downloaded = (dir: string, files: readonly ModelFile[] = MODEL_FILES) =>
-  files.every(
-    (file) => existsSync(join(dir, file.name)) && statSync(join(dir, file.name)).size === file.size,
-  );
+  files.every((file) => statSync(join(dir, file.name), { throwIfNoEntry: false })?.size === file.size);
 
 /** A download that brings no bytes for this long is given up, so the next try can start over. */
 const STALLED_MS = 60_000;
@@ -107,8 +105,9 @@ export async function download(
       for await (const chunk of response.body) {
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(new Error(`${file.url}: no bytes for a minute`)), STALLED_MS);
-        hash.update(chunk);
         size += chunk.byteLength;
+        if (size > file.size) throw new Error(`${file.name}: download exceeds the pinned size`);
+        hash.update(chunk);
         writeSync(fd, chunk);
       }
       const sha256 = hash.digest("hex");
@@ -136,6 +135,9 @@ export interface Embedder {
 
 /** A model file is missing, or was deleted because it didn't match its pin: search stays keyword-only. */
 export class ModelMissing extends Error {}
+
+/** This runtime can't run the model. Only restarting on a supported runtime can change that. */
+export class ModelUnsupported extends Error {}
 
 /** The most tokens EmbeddingGemma reads: longer input is cut, keeping its closing token. */
 const MAX_TOKENS = 2_048;

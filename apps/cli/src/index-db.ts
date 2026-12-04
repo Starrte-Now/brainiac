@@ -20,6 +20,8 @@ import { NoteParseError } from "@brainiac/core";
 
 import { refuseSymlinks } from "./state.ts";
 
+export const EMBEDDING_FAILURE = "offline-model-failure";
+
 export interface Index {
   readonly sql: Sql;
   put(note: {
@@ -31,6 +33,7 @@ export interface Index {
   drop(id: string): void;
   /** Forgets only the synced note's vectors, even if the daemon has paused changes to the files. */
   dropVectors(id: string): void;
+  embeddingFailure(failure?: "unsupported" | "error"): void;
   /** The keys (`keyOf`) of the note's chunks with a vector of `model`. */
   embedded(noteId: string, model: string): Set<string>;
   /** Adds the note's new vectors and forgets the ones of `model` whose key isn't in `keep`, in one transaction. */
@@ -118,13 +121,21 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
         sql.transaction(() => {
           putChunks(sql, id, 0, []);
           sql.all("DELETE FROM notes WHERE id = ?", id);
-          sql.all("DELETE FROM embeddings WHERE noteId = ?", id);
         });
         truncateLog();
       },
       dropVectors(id) {
         const { changes } = db.query("DELETE FROM embeddings WHERE noteId = ?").run(id);
         if (changes > 0) truncateLog();
+      },
+      embeddingFailure(failure) {
+        if (failure === undefined) sql.all("DELETE FROM meta WHERE key = ?", EMBEDDING_FAILURE);
+        else
+          sql.all(
+            "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            EMBEDDING_FAILURE,
+            failure,
+          );
       },
       embedded(noteId, model) {
         return new Set(
