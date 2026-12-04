@@ -1512,7 +1512,7 @@ const offlineLacks = (what: string) =>
 // Retrieval (docs/internals/retrieval.md): search, the graph around a note, and what an answer needs. The cloud
 // embeds a call's question before the call (`questionOf`), so these stay one synchronous transaction like the rest.
 
-/** The words a call asks about, which the cloud (or a laptop offline) embeds into `ToolContext.vector` before running it. */
+/** The words a call asks about, which the cloud embeds into `ToolContext.vector` before running it. */
 export function questionOf(name: string, args: unknown): string | undefined {
   if (typeof args !== "object" || args === null) return undefined;
   const question =

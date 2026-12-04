@@ -67,10 +67,7 @@ Keyword-only guards are measured and not gated: they are what a laptop finds off
 or with its model off. Offline only `search` answers (`ask` refuses there), so the keyword `ask` rows are the cloud's
 `ask` before a record is embedded.
 
-`--local` runs `search` with the laptop's own model (`apps/cli/src/model.ts`), as a laptop answers offline once its
-notes are embedded, and `ask` keyword-only. It embeds the notes only: a laptop's copy holds no file's pages, so they
-are found by their words alone. It is held to every keyword gate above, and to paraphrases (`guard`) by `search` at
-0.70, 20 of the 28 answers (#205). Measured: 23 of 28, against keywords alone's 2.
+`--local` runs `search` over the notes a laptop can hold. It uses the laptop's model and requires a vector for every searchable chunk, as offline search does. The local keyword gates cover notes, and the standalone keyword run still checks uploaded pages. The paraphrase gate keeps all 28 shared answers, including one available only in an uploaded page, and requires 20 hits (#205). The local run found 23 of 28. It also measures keyword `ask` for comparison, since the offline tool refuses `ask`.
 
 ## Running it
 

@@ -75,7 +75,7 @@ const unreachable = "Your Brainiac record can't be reached";
  * The vectors index.db holds of `LOCAL_MODEL`, by note and text key. Read through a connection of its own, closed at once, so an
  * index.db that `brainiac repair` made anew is the one read, never a handle on the old file.
  */
-function vectorsAt(path: string): Map<string, Uint8Array> {
+function vectorsAt(path: string): Map<string, Uint8Array> | undefined {
   let index: Database | undefined;
   try {
     if (!existsSync(path)) return new Map();
@@ -90,7 +90,7 @@ function vectorsAt(path: string): Map<string, Uint8Array> {
         .map(({ key, q }) => [key, q]),
     );
   } catch {
-    return new Map(); // the derived index is unavailable; the synced copy can still answer by keyword
+    return undefined; // retry on the next call; the synced copy can still answer by keyword
   } finally {
     index?.close();
   }
@@ -209,8 +209,11 @@ export function localCopy(options: LocalCopyOptions) {
       const index = join(dirname(path), "index.db");
       const indexVersion = stamp(index);
       if (indexVersion !== indexSeen) {
-        attach(copy, vectorsAt(index));
-        indexSeen = indexVersion;
+        const vectors = vectorsAt(index);
+        if (vectors) {
+          attach(copy, vectors);
+          indexSeen = indexVersion;
+        }
       }
     }
     return copy;

@@ -226,7 +226,14 @@ export class Daemon {
    */
   #embed(): void {
     const { embedder } = this.#options;
-    if (!embedder) return this.#index.forgetVectors();
+    if (!embedder) {
+      try {
+        this.#index.forgetVectors();
+      } catch (error) {
+        console.error("brainiac: couldn't clear offline search vectors:", error);
+      }
+      return;
+    }
     const embedding = embedInBackground({
       index: () => this.#index,
       note: (id) => (this.#withheld(id) ? undefined : this.#client.state.remote.get(id)),
@@ -235,7 +242,7 @@ export class Daemon {
     });
     this.#embedding = embedding;
     this.subscribe((ids) => embedding.touch(ids));
-    embedding.touch([...this.#client.state.remote.keys(), ...this.#index.vectorNotes()]);
+    embedding.touch(this.#client.state.remote.keys());
   }
 
   /** Resolves once every note's vectors are made (`embedder` given), for tests. */
@@ -863,7 +870,6 @@ export class Daemon {
 
   #withholdNow(id: string): void {
     this.#index.drop(id);
-    this.#index.dropVectors(id);
     // Saves already in its kept files are sent before those files go; then all its history goes, by note id,
     // whether or not it still has a file here.
     this.#checkAsides(id);

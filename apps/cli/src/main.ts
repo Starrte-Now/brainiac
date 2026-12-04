@@ -238,20 +238,18 @@ async function main(argv: readonly string[]): Promise<void> {
       token,
       keepSensitive: config.keepSensitive ?? false,
       ...(values.background && { background: true }),
-      ...(config.offlineModel !== false && {
-        // The daemon downloads it; this only uses it, and ends its worker five minutes after the last question.
-        model: async () => {
-          const [{ inWorker }, { modelDir }] = await Promise.all([
-            import("./offline-model.ts"),
-            import("./model.ts"),
-          ]);
-          return inWorker(modelDir(dir), {
-            fetch: false,
-            idleMs: 5 * 60_000,
-            enabled: () => loadConfig(dir).offlineModel !== false,
-          });
-        },
-      }),
+      // Keep the factory lazy and check the flag on each request, so an open session can resume when indexing is on.
+      model: async () => {
+        const [{ inWorker }, { modelDir }] = await Promise.all([
+          import("./offline-model.ts"),
+          import("./model.ts"),
+        ]);
+        return inWorker(modelDir(dir), {
+          fetch: false,
+          idleMs: 5 * 60_000,
+          enabled: () => loadConfig(dir).offlineModel !== false,
+        });
+      },
     };
     let copy: Promise<{ call: (name: string, args: unknown) => Promise<Answer> }> | undefined;
     try {

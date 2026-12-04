@@ -370,6 +370,38 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
   },
 
+  async "a locked offline index cannot interrupt sync or lose a vector purge"() {
+    const v = await vault({ embedder: sky() });
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C]);
+    v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
+
+    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    try {
+      index.sql.transaction(() => {
+        index.sql.all("INSERT INTO meta (key, value) VALUES ('test-lock', 'held')");
+        feed(v, { noteId: A, seq: 9, deleted: true });
+        equal(v.daemon.client.state.remote.get(A), undefined, "the delete still reaches the synced copy");
+        const changed = setField(v.read("notes/b.md")!, "status", "sync continued");
+        feed(v, {
+          noteId: B,
+          seq: 10,
+          deleted: false,
+          rev: 2,
+          path: "notes/b.md",
+          raw: changed,
+          class: "normal",
+        });
+        equal(v.daemon.client.state.remote.get(B)?.raw, changed, "later edits still sync");
+      });
+      feed(v, { noteId: A, seq: 11, deleted: true });
+      same(index.vectorNotes().toSorted(), [B, C], "the purge succeeds once the index is writable");
+    } finally {
+      index.close();
+      v.daemon.stop();
+    }
+  },
+
   async "a note file replaced by a symlink is never read or written through"() {
     const v = await vault();
     const outside = folder("brainiac-outside-");

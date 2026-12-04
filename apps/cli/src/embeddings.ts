@@ -60,11 +60,11 @@ export function embedInBackground(options: {
   readonly model: string;
 }): Embedding {
   const { embedder, model } = options;
-  options.index().forgetVectors(model);
   const scratch = new Database(":memory:", { strict: true });
   const sql = bunSql(scratch);
   migrate(sql);
   const waiting = new Set<string>();
+  let initialized = false;
   let running = false;
   let stopped = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -76,7 +76,8 @@ export function embedInBackground(options: {
   /** Embeds one note's chunks that have no vector yet, and forgets the ones it no longer has. */
   async function one(id: string): Promise<void> {
     const note = options.note(id);
-    const chunks = note && chunksOf(sql, id, note);
+    if (!note) return options.index().dropVectors(id);
+    const chunks = chunksOf(sql, id, note);
     sql.all("DELETE FROM notes WHERE id = ?", id);
     const documents = (chunks ?? []).map(documentOf);
     const keys = documents.map(keyOf);
@@ -98,12 +99,19 @@ export function embedInBackground(options: {
       );
   }
 
+  function saveFailure(failure?: "unsupported" | "error"): void {
+    try {
+      options.index().embeddingFailure(failure);
+    } catch {} // A broken index can fail to record its own error. The daemon log still has it.
+  }
+
   function failed(error: unknown): void {
     if (stopped) return;
-    unsupported = error instanceof ModelUnsupported;
-    options.index().embeddingFailure(unsupported ? "unsupported" : "error");
+    clearTimeout(check);
+    unsupported ||= error instanceof ModelUnsupported;
+    saveFailure(unsupported ? "unsupported" : "error");
     console.error("brainiac: offline search can't embed notes yet:", error);
-    if (unsupported) return;
+    if (error instanceof ModelUnsupported || retry !== undefined) return;
     retry = setTimeout(
       () => {
         retry = undefined;
@@ -115,17 +123,29 @@ export function embedInBackground(options: {
   }
 
   async function run(): Promise<void> {
-    if (running || stopped || unsupported) return;
+    if (running || stopped) return;
     running = true;
     clearTimeout(check);
     try {
-      if (embedder.prepare) {
-        const ready = await embedder.prepare().catch((error: unknown) => {
-          failed(error);
-          return false;
-        });
-        if (!ready || stopped) return;
+      if (!initialized) {
+        const index = options.index();
+        index.forgetVectors(model);
+        // A note can leave while the daemon is stopped. Sweep its vectors before opening the model.
+        for (const id of index.vectorNotes()) if (!options.note(id)) waiting.add(id);
+        initialized = true;
       }
+      // Retrying a failed purge never depends on the model being usable or enabled.
+      for (const id of waiting) {
+        if (options.note(id)) continue;
+        options.index().dropVectors(id);
+        waiting.delete(id);
+      }
+      if (unsupported) {
+        saveFailure("unsupported");
+        return;
+      }
+      const checkFiles = Boolean(embedder.prepare) && (waiting.size > 0 || check !== undefined);
+      if (checkFiles && (!(await embedder.prepare?.()) || stopped)) return;
       // A note touched while another is embedded joins the set, and this loop reaches it.
       for (const id of waiting) {
         if (stopped) return;
@@ -133,22 +153,23 @@ export function embedInBackground(options: {
         try {
           await one(id);
         } catch (error) {
-          if (options.note(id)) waiting.add(id);
-          failed(error);
-          return;
+          waiting.add(id);
+          throw error;
         }
         // A note whose vectors are all there costs no model call; the loop still lets sync in between notes.
         await new Promise((resolve) => setImmediate(resolve));
       }
-      if (stopped) return;
-      options.index().embeddingFailure();
-      failures = 0;
-      // The query worker can discover a broken model file after all document vectors have been made.
-      // Check again even if no note changes or the daemon has nothing left to embed.
-      if (embedder.prepare) {
-        check = setTimeout(() => void run(), MODEL_CHECK_MS);
-        check.unref?.();
+      if (!stopped && retry === undefined) {
+        saveFailure();
+        failures = 0;
+        // Keep checking after the last note so a query worker's bad-file deletion is repaired.
+        if (checkFiles) {
+          check = setTimeout(() => void run(), MODEL_CHECK_MS);
+          check.unref?.();
+        }
       }
+    } catch (error) {
+      failed(error);
     } finally {
       running = false;
       if (waiting.size === 0 || unsupported) {
@@ -164,12 +185,17 @@ export function embedInBackground(options: {
         if (options.note(id)) waiting.add(id);
         else {
           // A synced delete or loss of access cannot wait behind a download or another note's embedding.
-          waiting.delete(id);
-          options.index().dropVectors(id);
+          try {
+            options.index().dropVectors(id);
+            waiting.delete(id);
+          } catch (error) {
+            waiting.add(id);
+            failed(error);
+          }
         }
       }
       // After a failure the next try waits its turn: every sync change mustn't start another download.
-      if (waiting.size > 0 && retry === undefined) void run();
+      if ((!initialized || waiting.size > 0) && retry === undefined) void run();
     },
     idle: () =>
       unsupported || (waiting.size === 0 && !running)

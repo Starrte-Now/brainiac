@@ -106,8 +106,7 @@ async function embed(as: "document" | "query", texts: readonly string[]): Promis
 
 /**
  * Re-indexes every note and file page with its chunks' vectors, of the header and text together, as the jobs
- * consumer embeds. A local run embeds the notes only, as a laptop does: its copy holds no file's pages, so they stay
- * found by their words alone.
+ * consumer embeds. A local run never loads uploads, so there are only note chunks to embed.
  */
 async function embedRecord(sql: Sql) {
   const notes = listNotes(sql).map((note) => ({ owner: note.id, rev: note.rev, chunks: chunkNote(note) }));
@@ -120,9 +119,7 @@ async function embedRecord(sql: Sql) {
   );
   const owners = [
     ...notes,
-    ...(run === "local"
-      ? []
-      : [...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks }))),
+    ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
   ];
   const vectors = await embed(
     "document",
@@ -146,7 +143,7 @@ async function embedRecord(sql: Sql) {
 }
 
 const { sql } = fixtureRecord(RECORD);
-addFiles(sql, Date.now());
+if (run !== "local") addFiles(sql, Date.now());
 // The person's own Claude: it may read everything, sensitive notes included.
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
@@ -164,7 +161,7 @@ if (run !== "keyword") {
 
 const retrieved = asked.flatMap(({ c, route, words }) => {
   const vector = modeOf(run, route) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
-  const got = retrieve(sql, reader, c, route, vector, vector && model);
+  const got = retrieve(sql, reader, c, route, vector && { vector, model, whole: run === "local" });
   if (!got) return [];
   // A route that fell back to keywords would score a hybrid run on the wrong ranking.
   if (route !== "query" && got.mode !== modeOf(run, route))
@@ -194,7 +191,7 @@ writeFileSync(
     run === "hybrid"
       ? `- Hybrid: the record and ${questions.length} questions embedded with ${EMBED_MODEL} on Workers AI; no other model.`
       : run === "local"
-        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, as a laptop searches offline; ask, which refuses offline, keyword-only.`
+        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, with offline coverage enforced and upload pages absent. Ask runs only as a keyword comparator.`
         : "- Keyword-only, as a laptop's copy answers offline before its notes are embedded: no model is called.",
     "",
     "Recall@8, over all the cases a route ran and by how a case's words relate to its notes:",

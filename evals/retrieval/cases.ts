@@ -16,6 +16,7 @@ import {
   type Connection,
   type Extracted,
   type Sql,
+  type ToolContext,
 } from "../../packages/base/src/index.ts";
 import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
 
@@ -736,8 +737,7 @@ export function retrieve(
   reader: Connection,
   c: Case,
   route: Route,
-  vector?: readonly number[],
-  model?: string,
+  embedding?: Pick<ToolContext, "vector" | "model" | "whole">,
 ): Retrieved | undefined {
   const made = callFor(c, route);
   if (!made) return undefined;
@@ -745,8 +745,7 @@ export function retrieve(
     actor: `connection:${reader.id}`,
     connection: reader,
     now: Date.now(),
-    ...(vector && { vector }),
-    ...(model && { model }),
+    ...embedding,
   });
   if (!answer.ok) throw new Error(`${c.id} ${route}: ${answer.error}`);
   const value = answer.value as Record<string, unknown>;
@@ -823,16 +822,17 @@ const HELD = { partial: 0.66, searchGuards: 0.7 } as const;
  * the words; hybrid, `search` on `guard` cases.
  *
  * Local (`--local`): `search` ranks with the laptop's own model, as a laptop answers offline once its notes are
- * embedded, and `ask`, which refuses offline, stays keyword-only. Every keyword gate holds, and paraphrases are
- * held at hybrid's `HELD` floor: 20 of the 28 answers.
+ * embedded, and `ask` stays a keyword comparator. Upload cases are gated by keywords in the keyword run.
+ * The local keyword gates count reachable notes. The paraphrase gate keeps the shared set: 20 of 28 answers.
  */
 export function gates(cases: readonly Case[], retrieved: readonly Retrieved[], run: Run): Gate[] {
   const held = (route: Route, label: string, keep: (c: Case) => boolean, floor: number = FLOORS.recall) => {
     const m = measure(cases.filter(keep), retrieved, route);
     return atLeast(`Recall@8, ${route}${label} (${run})`, floor, m.found, m.of);
   };
-  const worded = (c: Case) => c.kind === "control" || c.kind === "variant";
-  const partial = (c: Case) => c.kind === "partial";
+  const searchable = (c: Case) => run !== "local" || c.source !== UPLOADS;
+  const worded = (c: Case) => searchable(c) && (c.kind === "control" || c.kind === "variant");
+  const partial = (c: Case) => searchable(c) && c.kind === "partial";
   const guard = (c: Case) => c.kind === "guard";
   const keywordGates = (["search", "ask"] as const).flatMap((route) => [
     held(route, ", the words in a note", worded),
