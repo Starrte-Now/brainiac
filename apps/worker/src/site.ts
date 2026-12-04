@@ -183,7 +183,9 @@ async function serveApi(
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
     const signed = await signedFor(field(body, "challenge"));
-    if (!signed || signed === "refused") return refused();
+    // A tab from before approvals named their plan's hash would only ask for a passkey again and again.
+    if (!signed) return failed(400, "Reload Brainiac, then approve this again.");
+    if (signed === "refused") return refused();
     // The record hashes the items itself and refuses a plan that isn't the one signed for.
     const plan: PlanItem[] = Array.isArray(items) ? items : [];
     const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);

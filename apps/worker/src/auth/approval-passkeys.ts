@@ -2,8 +2,8 @@
 // as a first factor, like an email code, so nothing in its session token says a passkey was checked. So the person
 // keeps passkeys of Brainiac's own for approving, and the Worker checks each WebAuthn signature itself, whatever Clerk
 // says. A check made for one change on one record approves that change once (`approvalOf`); a check made for none
-// opens originals for a while (`sessionChecked`) and lets a passkey be removed. A new one approves as soon as it's
-// added, and the person's address is told (`newPasskeyNotice`).
+// opens originals for a while (`sessionChecked`) and lets a passkey be removed. A new one signs with no wait, and the
+// person's address is told (`newPasskeyNotice`).
 import { createHash } from "node:crypto";
 
 import type { Signature } from "@brainiac/base";

@@ -172,7 +172,8 @@ const bodyField = (body: unknown, key: string): unknown =>
 /**
  * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
  * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey, a check for the one change
- * `action` names if it names one; `add` and `check` take its answer; `remove` takes one away. A passkey just added approves at once, and the person's address is told.
+ * `action` names if it names one; `add` and `check` take its answer; `remove` takes one away. A passkey just added
+ * signs with no wait, and the person's address is told.
  */
 async function servePasskeys(
   action: string,

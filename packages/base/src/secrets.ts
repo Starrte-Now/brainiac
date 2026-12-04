@@ -279,7 +279,8 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
       for (const field of fill.fields) {
         if (!("secret" in field)) continue;
         const secret = getSecret(sql, field.secret);
-        if (!secret) return fill;
+        // One that can't go to this page: releasing it would be refused, so there's nothing to sign.
+        if (!secret || refusal(secret, host) !== undefined) return fill;
         secrets.push(secret);
       }
       if (!secrets.some((secret) => secret.policy === "ask")) return fill;

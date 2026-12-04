@@ -469,9 +469,15 @@ describe("approving a blocked edit on the site", () => {
     if (!plan) throw new Error("not blocked for approval");
     // A body that names a proof of its own approves nothing: the check is the session's, never the request's.
     const proof = { credentialId: "session-approve-own", counter: 0, assertion: "{}" };
-    expect((await approve("approve-own", { items: plan.items, proof, signed: proof }, false)).status).toBe(
-      403,
-    );
+    expect(
+      (
+        await approve(
+          "approve-own",
+          { items: plan.items, challenge: plan.planHash, proof, signed: proof },
+          false,
+        )
+      ).status,
+    ).toBe(403);
     // A check made for this plan approves no other items: the record hashes what it's sent.
     const tampered = structuredClone(plan.items).map((item) => ({
       ...item,
@@ -484,6 +490,10 @@ describe("approving a blocked edit on the site", () => {
     expect(elsewhere.status).toBe(403);
     expect(await base.rev(id)).toBe(1);
     expect((await approve("approve-own", { items: [] })).status).toBe(400);
+    // A tab from before approvals named their plan is told to reload, not sent round the passkey prompt forever.
+    expect(await (await approve("approve-own", { items: plan.items })).json()).toEqual({
+      error: "Reload Brainiac, then approve this again.",
+    });
   });
 
   it("lands a laptop's blocked edit from the laptop once the person approves its plan on the site", async () => {

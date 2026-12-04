@@ -2,7 +2,8 @@ import type { Scenario } from "./scenario.ts";
 
 // A session can't approve until it checks a passkey. She saves a secret that fills its portal without asking, which
 // hands the secret out more freely, so the record holds it; it is saved only once she approves with her passkey.
-// That check approves that one change: a second change sent straight after it, which she was never shown, is refused.
+// A check approves only the change it was made for: while one she made for a secret is still unused, a script sending
+// another change with that change's own challenge is refused, and her check still saves her secret, once.
 // The account is a dev session, whose passkey check is the stage's stand-in for an approval passkey's
 // (apps/worker/src/dev.ts), so this shows the record's side of an approval end to end, not the device's ceremony.
 // Then she signs out.
@@ -41,22 +42,42 @@ export default {
     {
       name: "her passkey check approves no other change",
       run: async (page) => {
-        // What a script on the site could send as her, straight after she approved: another secret, its own challenge.
+        // Two changes the record holds for her passkey; she checks it for the first, as the page would.
         const url = new URL("/api/secrets", page.url());
         const headers = { origin: url.origin, "content-type": "application/json" };
-        const other = {
-          name: "portal.elsewhere",
-          value: "another-fixture-password",
-          domain: "elsewhere.example",
+        const save = (name: string, challenge?: string) =>
+          page.request.post(url.toString(), {
+            headers,
+            data: { name, value: `${name}-password`, domain: `${name}.example`, policy: "allow", challenge },
+          });
+        const challengeOf = async (name: string) => {
+          const asked = await save(name);
+          const { challenge } = await asked.json();
+          if (asked.status() !== 409 || typeof challenge !== "string")
+            throw new Error(`saving ${name} answered ${asked.status()} with no challenge`);
+          return challenge;
         };
-        const data = { ...other, policy: "allow" };
-        const asked = await page.request.post(url.toString(), { headers, data });
-        const { challenge } = await asked.json();
-        if (asked.status() !== 409 || typeof challenge !== "string")
-          throw new Error(`saving another secret answered ${asked.status()} with no challenge`);
-        const reused = await page.request.post(url.toString(), { headers, data: { ...data, challenge } });
-        if (reused.status() !== 403)
-          throw new Error(`a change she never approved answered ${reused.status()}: ${await reused.text()}`);
+        const mine = await challengeOf("portal.mine");
+        const other = await challengeOf("portal.other");
+        const checked = await page.evaluate(async (action) => {
+          const auth: unknown = Reflect.get(globalThis, "brainiacAuth");
+          const passkey =
+            typeof auth === "object" && auth !== null ? Reflect.get(auth, "passkey") : undefined;
+          return typeof passkey === "function" ? passkey(action) : false;
+        }, mine);
+        if (!checked) throw new Error("her passkey check didn't go through");
+        // A script sends the other change with its own challenge while her check is unused: refused.
+        const sneaked = await save("portal.other", other);
+        if (sneaked.status() !== 403)
+          throw new Error(
+            `a change she never approved answered ${sneaked.status()}: ${await sneaked.text()}`,
+          );
+        // Her check still saves the secret it was made for, and only once.
+        const saved = await save("portal.mine", mine);
+        if (saved.status() !== 200)
+          throw new Error(`her own change answered ${saved.status()}: ${await saved.text()}`);
+        const again = await save("portal.mine", mine);
+        if (again.status() !== 403) throw new Error(`her check counted twice: ${again.status()}`);
       },
     },
     {
