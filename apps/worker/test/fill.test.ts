@@ -142,6 +142,22 @@ describe("form filling", () => {
     const moved = await you.post(`/api/fills/${other}`, { url: PAGE, challenge }, true);
     expect(moved.status).toBe(400);
     expect(JSON.stringify([unproved, moved])).not.toContain(PASSWORD);
+    // She replaces the password in another tab while the prompt is open: the check releases nothing, old or new.
+    expect(
+      (await you.post("/api/secrets", { name: "portal.tum", value: "a-new-fixture-password" })).status,
+    ).toBe(200);
+    // A new check of hers for this fill (the one above was used up on the other fill).
+    const rotated = await mf.dispatchFetch(`${SITE}/api/fills/${fill}`, {
+      method: "POST",
+      headers: {
+        cookie: "user=strangers; proof=1; check=2",
+        origin: SITE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ url: PAGE, challenge }),
+    });
+    expect(rotated.status).toBe(400);
+    expect(await rotated.json()).toEqual({ error: "This fill changed since you signed. Sign again." });
 
     // The portal's own page can't ask the site for the values, even with the person's cookie.
     const cross = await mf.dispatchFetch(`${SITE}/api/fills/${fill}`, {

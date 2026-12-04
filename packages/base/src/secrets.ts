@@ -274,6 +274,8 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
     .filter((fill) => placement(host, fill.host) === "on")
     .map((row) => {
       const fill = fillView(row);
+      // One whose agent was disconnected is refused on release, so there's nothing to sign.
+      if (row.connectionId !== null && !getConnection(sql, row.connectionId)) return fill;
       // As releaseFill hashes them: each field's secret in order, and only when all of them are still there.
       const secrets: SecretRow[] = [];
       for (const field of fill.fields) {
@@ -284,16 +286,24 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
         secrets.push(secret);
       }
       if (!secrets.some((secret) => secret.policy === "ask")) return fill;
-      return { ...fill, challenge: fillHash(fill.id, host, secrets.map(view)) };
+      return { ...fill, challenge: fillHash(fill.id, host, secrets) };
     });
 }
 
 /**
- * The challenge for a fill that uses an `ask` secret: over the fill, the page's host and each secret's domain, so
- * the passkey signs exactly where the values go. A fill is used once, so its signature can't be used again.
+ * The challenge for a fill that uses an `ask` secret: over the fill, the page's host, and each secret's domain and
+ * stored value (a digest of its sealed bytes, which says nothing about the value but changes with every save), so the
+ * passkey signs exactly what goes where: a secret replaced while the prompt is open isn't released on it. A fill is
+ * used once, so its signature can't be used again.
  */
-export const fillHash = (fillId: string, host: string, secrets: readonly SecretView[]): string =>
-  hash({ fill: { id: fillId, host, secrets: secrets.map(({ name, domain }) => ({ name, domain })) } });
+const fillHash = (fillId: string, host: string, secrets: readonly SecretRow[]): string =>
+  hash({
+    fill: {
+      id: fillId,
+      host,
+      secrets: secrets.map(({ name, domain, ciphertext }) => ({ name, domain, sealed: hash(ciphertext) })),
+    },
+  });
 
 export type Released =
   | { readonly fields: readonly { readonly field: string; readonly value: string }[] }
@@ -338,7 +348,7 @@ export function releaseFill(
       secrets.push(secret);
     }
     if (secrets.some((secret) => secret.policy === "ask")) {
-      const challenge = fillHash(fill.id, host, secrets.map(view));
+      const challenge = fillHash(fill.id, host, secrets);
       if (!signed) return { status: "needsApproval", challenge, host };
       if (signed.challenge !== challenge) return { error: "This fill changed since you signed. Sign again." };
       if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };

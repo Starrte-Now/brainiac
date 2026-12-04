@@ -173,7 +173,6 @@ export {
 export {
   dismissFill,
   FILL_MS,
-  fillHash,
   forgetSecret,
   listSecrets,
   pendingFills,
