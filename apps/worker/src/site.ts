@@ -14,8 +14,9 @@ import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
  * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. `checked`
- * says what their passkey check allows, from the session token and Clerk (auth/identity.ts), never from the
- * request's body. Only a request that approves or opens an original asks: it costs a call to Clerk.
+ * says what their passkey check allows, from the Worker's own record of the session signing with an approval passkey
+ * (auth/approval-passkeys.ts), never from the request's body. Only a request that approves or opens an original
+ * asks: the wait on new passkeys costs a call to Clerk.
  */
 export type Session = () => Promise<
   | {

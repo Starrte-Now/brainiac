@@ -11,8 +11,8 @@
 //     real person takes a passkey: an agent can then test a write, or a sensitive note, with no browser.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
-//   POST /dev/passkey, with the dev session   stands in for the passkey check Clerk does for a real person
-//     (auth/identity.ts): the session then counts as having just checked one, so a scenario can approve a change
+//   POST /dev/passkey, with the dev session   stands in for a real person's approval passkey check
+//     (auth/approval-passkeys.ts): the session then counts as having just checked one, so a scenario can approve a change
 //   POST /dev/sign-out, with the dev session   ends it
 // `as` is a separate fixture account (nadia.karim+<tag>@example.edu), so an e2e run starts from a new one. A dev
 // session is a JWT signed with the dev token, so a fixture account is nothing but its address: no Clerk user, no

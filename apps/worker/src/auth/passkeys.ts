@@ -1,8 +1,7 @@
 // The wait on a new passkey (contract §4). Whoever takes over a person's email address can sign in and add a
 // passkey; this keeps that passkey from approving for 72 hours and tells the address, so its owner can remove it
-// first. Clerk holds the passkeys but not when each was added, so Brainiac writes each one down the first time it
-// sees it (`passkey_waits`, infra/migrations/0008_passkey_waits.sql): on the account page, when one is added there,
-// and whenever a session that just checked one asks to approve.
+// first. The passkeys are the person's approval passkeys (approval-passkeys.ts); each one's date is written down the
+// first time it's seen here (`passkey_waits`): right after it's added, or failing that whenever one is asked about.
 import type { Db } from "../registry.ts";
 
 /**
@@ -18,15 +17,16 @@ export const WAIT_MS = 72 * 60 * 60_000;
 export interface Account {
   /** When the account was made (ms since epoch). */
   readonly createdAt: number;
-  /** The ids of its passkeys. */
+  /** The credential ids of its approval passkeys. */
   readonly passkeys: readonly string[];
 }
 
 /**
  * When the person's passkeys may approve (ms since epoch): `undefined` with no passkey, a time in the past once
  * every one has waited, the latest wait's end while one hasn't, and `Infinity` while a new one's notice couldn't be
- * sent. Every passkey must have waited, not just one: a session's token says a passkey was checked, never which,
- * so a new one that might be an intruder's holds approvals for the whole account until it has waited or is removed.
+ * sent. Every passkey must have waited, not just one: a new one that might be an intruder's holds approvals for the
+ * whole account until it has waited or is removed, which is how its owner finds out even if the email didn't reach
+ * them.
  *
  * A passkey seen here for the first time gets its date now. `notify` tells the person's address about one that
  * waits, and runs before its date is written: if the notice fails nothing is written, so a passkey nobody was told
@@ -63,11 +63,16 @@ export async function approvesAt(
       console.error("new passkey notice failed", { user: userId, error: String(error) });
       return Number.POSITIVE_INFINITY;
     }
-    // Two first sights at once both write: the first one's date stands, and both read it back.
+    // Two first sights at once both write: the first one's date stands, and both read it back. Only for a passkey
+    // the person had when this began: one removed meanwhile, and another added under its id, starts its own wait,
+    // not this one, which may be the sign-up hour's.
     for (const id of unseen) {
       await db.query(
-        `insert into "passkey_waits" ("userId", "passkeyId", "approvesAt") values ($1, $2, $3) on conflict do nothing`,
-        [userId, id, new Date(at)],
+        `insert into "passkey_waits" ("userId", "passkeyId", "approvesAt")
+         select $1, $2, $3 where exists (
+           select 1 from "approval_passkeys" where "userId" = $1 and "credentialId" = $2 and "createdAt" <= $4
+         ) on conflict do nothing`,
+        [userId, id, new Date(at), new Date(now)],
       );
     }
     known = await dates();
@@ -83,6 +88,6 @@ export const newPasskeyNotice = (to: string, until: number, accountURL: string) 
     "A passkey was added to your Brainiac account.",
     `Nothing on your record can be approved until ${new Date(until).toUTCString()}. After that, this passkey can approve changes like your others.`,
     "If you added it, there's nothing to do.",
-    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Manage sign-in and passkeys", and change your email account's password: ${accountURL}`,
+    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys for approvals", and change your email account's password: ${accountURL}`,
   ].join("\n\n"),
 });
