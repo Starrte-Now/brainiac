@@ -4,7 +4,7 @@
 // back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose
 // host is on every named secret's saved domain. Nothing here returns a value to a connection, and a lookalike page
 // is named as one.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid, type Placement } from "@brainiac/core";
 
@@ -58,12 +58,23 @@ const hash = (plan: unknown) => createHash("sha256").update(canonical(plan)).dig
 
 /**
  * The challenge for letting a secret fill on `domain` without asking: tagged so it can't equal another plan's hash,
- * and over `save`, the record's count of secret saves so far plus one, so a signature is good for one save only.
- * The count lives in `meta` and never goes back, even when a secret is forgotten and saved again: a passkey that
- * keeps no counter would otherwise sign the same challenge twice.
+ * over the value it will hold (`valueOf`), so a check made for one value saves no other, and over `save`, the record's
+ * count of secret saves so far plus one, so a signature is good for one save only. The count lives in `meta` and never
+ * goes back, even when a secret is forgotten and saved again: a passkey that keeps no counter would otherwise sign the
+ * same challenge twice.
  */
-export const secretHash = (name: string, domain: string | null, save: number): string =>
-  hash({ secret: { name, domain, policy: "allow", save } });
+const secretHash = (name: string, domain: string | null, value: string, save: number): string =>
+  hash({ secret: { name, domain, policy: "allow", value, save } });
+
+/**
+ * The value a save leaves a secret holding, as its challenge names it: a new one as an HMAC under the record's data
+ * key, never a plain digest, which the challenge's copies outside the record would let anyone guess against; a kept
+ * one as a digest of its sealed bytes.
+ */
+const valueOf = (key: Uint8Array, name: string, value: string | undefined, kept: SecretRow | undefined) =>
+  value === undefined
+    ? hash(kept?.ciphertext ?? null)
+    : createHmac("sha256", key).update(`secret:${name}\n${value}`).digest("base64url");
 
 const saves = (sql: Sql): number =>
   Number(sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'secretSaves'")[0]?.value ?? 0);
@@ -118,7 +129,12 @@ export function saveSecret(
       return { error: "A secret filled without asking needs the domain it's for." };
     // Filling without asking where it didn't before is the one change that hands the secret out more freely.
     if (next.policy === "allow" && (existing?.policy !== "allow" || existing.domain !== next.domain)) {
-      const challenge = secretHash(input.name, next.domain, save);
+      const challenge = secretHash(
+        input.name,
+        next.domain,
+        valueOf(key, input.name, input.value, existing),
+        save,
+      );
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge)
         return { error: "This secret changed since you signed. Sign again." };

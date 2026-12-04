@@ -179,7 +179,6 @@ export {
   releaseFill,
   requestFill,
   saveSecret,
-  secretHash,
   type FillField,
   type FillView,
   type Policy,
