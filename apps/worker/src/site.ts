@@ -42,19 +42,10 @@ const json = (body: unknown, status = 200) =>
 const failed = (status: number, error: string) => json({ error }, status);
 
 /**
- * What a request that needs a passkey check gets without one. A session that hasn't checked one just now is asked
- * to (`needsPasskey`, and the page opens the prompt). One whose account has a new passkey waiting is told until
- * when: checking again wouldn't help.
+ * What a request that needs a passkey check gets without one: it asks for one (`needsPasskey`), and the page opens
+ * the prompt.
  */
-const refused = ({ waitsUntil }: Checked) =>
-  waitsUntil === undefined
-    ? json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403)
-    : failed(
-        403,
-        Number.isFinite(waitsUntil)
-          ? `A passkey was added to your account, so nothing can be approved until ${new Date(waitsUntil).toUTCString()}. If you didn't add it, remove it on your account page.`
-          : "A passkey was added to your account, and we couldn't email you about it yet, so nothing can be approved. Try again in a few minutes.",
-      );
+const refused = () => json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403);
 
 /** The person pressing Fill or Dismiss on a fill an agent asked for, in the browser extension or on the site. */
 const FILL = /^\/api\/fills\/([0-9A-HJKMNP-TV-Z]{26})(\/dismiss)?$/;
@@ -105,7 +96,7 @@ async function serveApi(
     typeof challenge === "string" || approving || (post && file?.[2] === "token")
       ? await person.checked()
       : { passkey: false };
-  if (typeof challenge === "string" && !checked.proof) return refused(checked);
+  if (typeof challenge === "string" && !checked.proof) return refused();
   const signed: Signed | undefined =
     typeof challenge === "string" && checked.proof ? { challenge, signature: checked.proof } : undefined;
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
@@ -187,7 +178,7 @@ async function serveApi(
     const kept = typeof waiting === "string" && waiting.length <= 64;
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
-    if (!checked.proof) return refused(checked);
+    if (!checked.proof) return refused();
     // The record hashes the items itself, so the approval covers that plan and no other.
     const plan: PlanItem[] = Array.isArray(items) ? items : [];
     const approved = kept
@@ -198,7 +189,7 @@ async function serveApi(
   if (pathname === "/api/review/open" && post) {
     const nonce = field(body, "nonce");
     if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
-    if (!checked.proof) return refused(checked);
+    if (!checked.proof) return refused();
     const opened = await record.openReview(nonce, checked.proof, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
@@ -257,7 +248,7 @@ async function serveApi(
     origin: new URL(request.url).origin,
     passkey: checked.passkey,
   });
-  if ("status" in minted && minted.status === "needsPasskey") return refused(checked);
+  if ("status" in minted && minted.status === "needsPasskey") return refused();
   if ("status" in minted) return refusal(minted);
   if ("error" in minted) return refusal(minted);
   return json({ url: `${env.USERCONTENT_ORIGIN}/f/${minted.token}`, expiresAt: minted.expiresAt });

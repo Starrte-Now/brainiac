@@ -39,7 +39,7 @@ Sign-in is Clerk. Approving takes one of your passkeys for approvals, which Brai
 - Using a secret whose policy is `ask`, submitting a form, and emailing anyone but you
 - Every `organize` run, and any change to the manifest, an undo's included: types, schema merges and new top-level areas
 
-**New passkeys wait**: a passkey added in your account's first hour approves at once, which is signing up. Any other waits 72 hours, with a notice to your address, and until it has waited or you remove it nothing on your record can be approved or opened as an original. So someone who takes over your email address and adds a passkey can approve nothing for three days, and you are told; removing a passkey that can already approve takes a passkey check, so they can't take yours away either. Losing every passkey is the same wait: sign in by email, add a new one, and it approves after 72 hours.
+**New passkeys**: a passkey you add approves at once, and your address is told it was added. Someone who takes over your email address can add one too, so the notice is how you find out; removing a passkey takes a check with one of yours. Losing every passkey: sign in by email and add a new one.
 
 ## 5. Privacy classes
 

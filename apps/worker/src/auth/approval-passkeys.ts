@@ -1,13 +1,14 @@
 // Brainiac's own passkeys for approvals (contract §4). Clerk's passkeys sign people in, but Clerk counts a passkey
 // as a first factor, like an email code, so nothing in its session token says a passkey was checked. So the person
 // keeps passkeys of Brainiac's own for approving, and the Worker checks each WebAuthn signature itself: a session that
-// signed one of them just now may approve (identity.ts `checkedOf`), whatever Clerk says. Their wait is passkeys.ts's.
+// signed one of them just now may approve (identity.ts `checkedOf`), whatever Clerk says. A new one approves as soon as
+// it's added, and the person's address is told (`newPasskeyNotice`).
 import { createHash } from "node:crypto";
 
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 import type { Db } from "../registry.ts";
-import { APPROVE_MS, proofOf, vouched, type Checked } from "./identity.ts";
+import { APPROVE_MS, checkedOf, type Checked } from "./identity.ts";
 
 /** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;
@@ -149,82 +150,24 @@ async function take(db: Db, asker: Asker, clientDataJSON: string, now: number): 
 }
 
 /**
- * When this session last signed with one of the person's approval passkeys, and when that passkey's own wait ends
- * (ms since epoch; `Infinity` before it has one), counted only while the passkey is still theirs: a check by one since
- * removed proves nothing. Read in one statement with both, so removing a passkey can't land between them.
+ * When this session last signed with one of the person's approval passkeys, counted only while that passkey is
+ * still theirs: a check by one since removed proves nothing. One statement, so a removal can't land in between.
  */
-async function lastCheck(
-  db: Db,
-  asker: Asker,
-): Promise<{ readonly at: number; readonly approvesAt: number } | undefined> {
-  const { rows: found } = await db.query<{ checkedAt: Date; approvesAt: Date | null }>(
-    `select c."checkedAt", w."approvesAt" from "passkey_checks" c
+export async function checkedAt(db: Db, asker: Asker): Promise<number | undefined> {
+  const { rows: found } = await db.query<{ checkedAt: Date }>(
+    `select c."checkedAt" from "passkey_checks" c
      join "approval_passkeys" p on p."credentialId" = c."checkedWith" and p."userId" = c."userId"
-     left join "passkey_waits" w on w."passkeyId" = c."checkedWith" and w."userId" = c."userId"
      where c."sessionId" = $1 and c."userId" = $2 and c."checkedAt" is not null`,
     [asker.sessionId, asker.userId],
   );
   const [row] = found;
-  if (!row) return undefined;
-  return {
-    at: new Date(row.checkedAt).getTime(),
-    approvesAt: row.approvesAt ? new Date(row.approvesAt).getTime() : Number.POSITIVE_INFINITY,
-  };
+  return row && new Date(row.checkedAt).getTime();
 }
 
-/** When this session last signed with an approval passkey that has waited: a check by one just added proves nothing. */
-export async function checkedAt(db: Db, asker: Asker, now: number): Promise<number | undefined> {
-  const check = await lastCheck(db, asker);
-  return check && check.approvesAt <= now ? check.at : undefined;
-}
-
-/**
- * What `asker`'s approval passkey check allows (identity.ts `Checked`). `approvesAt` is the account's wait
- * (passkeys.ts), run first for what it writes: the dates of passkeys not yet seen, and their notices. Then one
- * statement reads the check, the passkey it was made with, and every wait the account has, so no removal can land
- * between them: the passkey must still be the person's and every one of theirs must have waited, at the same moment.
- */
-export async function sessionChecked(
-  db: Db,
-  asker: Asker,
-  approvesAt: (now: number) => Promise<number | undefined>,
-  now: number,
-): Promise<Checked> {
-  const first = await lastCheck(db, asker);
-  // A session that checked nothing lately is allowed nothing, without the call to Clerk the wait costs.
-  if (!first || !vouched({ ...asker, passkeyAt: first.at }, now)) return { passkey: false };
-  // At the same `now` as the read below: a date written for the sign-up hour is `now`, which must count as over.
-  await approvesAt(now);
-  const { rows: found } = await db.query<{
-    checkedAt: Date;
-    waited: boolean;
-    undated: boolean;
-    latest: Date | null;
-  }>(
-    `select c."checkedAt",
-       bool_and(w."approvesAt" is not null and w."approvesAt" <= $3) as "waited",
-       bool_or(w."approvesAt" is null) as "undated",
-       max(w."approvesAt") as "latest"
-     from "passkey_checks" c
-     join "approval_passkeys" used on used."credentialId" = c."checkedWith" and used."userId" = c."userId"
-     join "approval_passkeys" p on p."userId" = c."userId"
-     left join "passkey_waits" w on w."passkeyId" = p."credentialId" and w."userId" = p."userId"
-     where c."sessionId" = $1 and c."userId" = $2 and c."checkedAt" is not null
-     group by c."checkedAt", c."checkedWith"`,
-    [asker.sessionId, asker.userId, new Date(now)],
-  );
-  const [row] = found;
-  if (!row) return { passkey: false };
-  const who = { ...asker, passkeyAt: new Date(row.checkedAt).getTime() };
-  if (!vouched(who, now)) return { passkey: false };
-  if (!row.waited)
-    // A passkey with no date yet is one whose notice couldn't be sent.
-    return {
-      passkey: false,
-      waitsUntil: row.undated || !row.latest ? Number.POSITIVE_INFINITY : new Date(row.latest).getTime(),
-    };
-  const proof = proofOf(who, now);
-  return { passkey: true, ...(proof && { proof }) };
+/** What `asker`'s approval passkey check allows (identity.ts `Checked`). */
+export async function sessionChecked(db: Db, asker: Asker, now: number): Promise<Checked> {
+  const passkeyAt = await checkedAt(db, asker);
+  return passkeyAt === undefined ? { passkey: false } : checkedOf({ ...asker, passkeyAt }, now);
 }
 
 const checked = (db: Db, asker: Asker, credentialId: string, now: number) =>
@@ -271,10 +214,8 @@ export async function addOptions(
 
 /**
  * Keeps the passkey the browser made, once its answer checks out. Making it took the person's fingerprint, face or
- * PIN, so the session counts as having just checked it, once its wait is over (`checkedAt`): at once while signing
- * up. A credential id that's already kept, anyone's, is refused: a device picks its own ids, and one copying a
- * passkey's id proves nothing about that passkey. Nor does it take over a wait left under that id (a Clerk passkey's,
- * from before these, or one that outlived its passkey): that goes in the same statement, so its own starts afresh.
+ * PIN, so the session counts as having just checked it. A credential id that's already kept, anyone's, is refused: a
+ * device picks its own ids, and one copying a passkey's id proves nothing about that passkey.
  */
 export async function addPasskey(
   db: Db,
@@ -297,13 +238,8 @@ export async function addPasskey(
   const { credential } = verified.registrationInfo;
   if (credential.id.length > ID_LENGTH) return { error: "Your device's answer didn't check out. Try again." };
   const { rows: kept } = await db.query(
-    `with kept as (
-       insert into "approval_passkeys" ("credentialId", "userId", "publicKey", "counter", "transports", "createdAt")
-       values ($1, $2, $3, $4, $5, $6) on conflict do nothing returning "credentialId"
-     ), cleared as (
-       delete from "passkey_waits" where "passkeyId" in (select "credentialId" from kept)
-     )
-     select "credentialId" from kept`,
+    `insert into "approval_passkeys" ("credentialId", "userId", "publicKey", "counter", "transports", "createdAt")
+     values ($1, $2, $3, $4, $5, $6) on conflict do nothing returning "credentialId"`,
     [
       credential.id,
       asker.userId,
@@ -375,10 +311,9 @@ export async function checkPasskey(
 }
 
 /**
- * Removes one of the person's approval passkeys, and its wait with it. One still waiting goes on the asking session's
- * word, so whoever added it, the person can take it out; one that can approve needs the session to have signed just
- * now (as an approval would, identity.ts `proofOf`) with a passkey that has waited and is still theirs, or anyone with
- * the email address could leave the person unable to approve for three days.
+ * Removes one of the person's approval passkeys. It needs the session to have signed just now (as an approval would,
+ * identity.ts `proofOf`) with a passkey that is still theirs, since taking one away is as weighty as an approval. One
+ * lost with its device goes after adding a new one, which counts as signing with it.
  */
 export async function removePasskey(
   db: Db,
@@ -386,25 +321,14 @@ export async function removePasskey(
   credentialId: string,
   now: number,
 ): Promise<"removed" | "needsPasskey" | "missing"> {
-  // One statement: the check it goes on, the passkey and its wait. A wait left behind could be taken up by a passkey
-  // copying the id, and the passkey that made the check may be removed by another request meanwhile.
+  // One statement with the check it goes on: the passkey that made it may be removed by another request meanwhile.
   const { rows: removed } = await db.query(
-    `with gone as (
-       delete from "approval_passkeys" p where p."userId" = $1 and p."credentialId" = $2 and (
-         not exists (
-           select 1 from "passkey_waits" w where w."userId" = $1 and w."passkeyId" = $2 and w."approvesAt" <= $3
-         ) or exists (
-           select 1 from "passkey_checks" c
-           join "approval_passkeys" used on used."credentialId" = c."checkedWith" and used."userId" = c."userId"
-           join "passkey_waits" w on w."passkeyId" = c."checkedWith" and w."userId" = c."userId"
-           where c."sessionId" = $4 and c."userId" = $1 and c."checkedAt" > $5 and w."approvesAt" <= $3
-         )
-       ) returning p."credentialId"
-     ), cleared as (
-       delete from "passkey_waits" where "passkeyId" in (select "credentialId" from gone)
-     )
-     select "credentialId" from gone`,
-    [asker.userId, credentialId, new Date(now), asker.sessionId, new Date(now - APPROVE_MS)],
+    `delete from "approval_passkeys" p where p."userId" = $1 and p."credentialId" = $2 and exists (
+       select 1 from "passkey_checks" c
+       join "approval_passkeys" used on used."credentialId" = c."checkedWith" and used."userId" = c."userId"
+       where c."sessionId" = $3 and c."userId" = $1 and c."checkedAt" > $4
+     ) returning p."credentialId"`,
+    [asker.userId, credentialId, asker.sessionId, new Date(now - APPROVE_MS)],
   );
   if (removed.length > 0) return "removed";
   const { rows: still } = await db.query(
@@ -413,3 +337,17 @@ export async function removePasskey(
   );
   return still.length > 0 ? "needsPasskey" : "missing";
 }
+
+/**
+ * The email the person's address gets when an approval passkey is added: it can approve at once, so if it wasn't
+ * them, this is how they find out and where to remove it.
+ */
+export const newPasskeyNotice = (to: string, accountURL: string) => ({
+  to,
+  subject: "A passkey was added to your Brainiac account",
+  text: [
+    "A passkey for approvals was added to your Brainiac account. It can approve changes to your record now.",
+    "If you added it, there's nothing to do.",
+    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys for approvals", and change your email account's password: ${accountURL}`,
+  ].join("\n\n"),
+});
