@@ -17,6 +17,8 @@ allowBuilds:
   esbuild: true
   workerd: true
   sharp: false
+  # onnxruntime-web's (apps/cli): its postinstall only warns about old Node versions.
+  protobufjs: false
 # miniflare 4 pins sharp 0.35.2 and undici 7.28.0, which have advisories fixed in these patch versions.
 overrides:
   miniflare>sharp: 0.35.5

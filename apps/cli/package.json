@@ -6,7 +6,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "bun build --compile src/main.ts --outfile dist/brainiac",
+    "build": "bun build --compile src/main.ts src/embed-worker.ts --outfile dist/brainiac",
     "typecheck": "effect-tsgo tsc -p .",
     "test": "vp test run --dir ."
   },
@@ -14,8 +14,10 @@
     "@brainiac/base": "workspace:*",
     "@brainiac/core": "workspace:*",
     "@brainiac/sync": "workspace:*",
+    "@huggingface/tokenizers": "0.2.0",
     "arktype": "2.2.9",
     "jszip": "3.10.1",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.4.299"
   },
   "devDependencies": {

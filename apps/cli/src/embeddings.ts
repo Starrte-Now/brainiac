@@ -1,0 +1,136 @@
+// The daemon's background embedding: index.db keeps a vector, made by the laptop's own model (model.ts), for every
+// chunk of the record's version of each note this laptop holds, which is what offline answers search (offline.ts).
+// A note that changes, by sync or by a save the record took, is embedded again; one that leaves the device takes
+// its vectors with it. Sensitive notes are in the record's version only on a device that keeps them (contract §5),
+// so they are embedded only there. The work runs one note at a time and off the daemon's thread (the model sits in
+// a worker), so sync never waits on it, and search never does either: until a note's vectors land, offline search
+// is keyword-only and says so.
+import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
+
+import { bunSql } from "@brainiac/base/bun";
+import { chunkNote, getNote, migrate, putNote, quantize, type ChunkInput, type Sql } from "@brainiac/base";
+import { NoteParseError } from "@brainiac/core";
+import type { Remote } from "@brainiac/sync";
+
+import type { Index } from "./index-db.ts";
+import { documentOf, keyOf, type Embedder } from "./model.ts";
+
+/** After the model fails (a download that didn't finish, say), the next try waits this long. */
+const RETRY_MS = 60 * 60_000;
+
+/**
+ * The note's chunks as the record cuts them, read through `sql` in the record's schema (its type and title come
+ * from there); undefined when its front-matter doesn't parse, as the record would have none either.
+ */
+export function chunksOf(sql: Sql, id: string, note: Remote): ChunkInput[] | undefined {
+  const hash = createHash("sha256").update(note.raw).digest("hex");
+  try {
+    putNote(sql, { id, path: note.path, raw: note.raw, rev: note.rev, seq: 0, hash, class: note.class });
+  } catch (error) {
+    if (error instanceof NoteParseError) return undefined;
+    throw error;
+  }
+  return chunkNote(getNote(sql, id)!);
+}
+
+export interface Embedding {
+  /** Embeds these notes (all of them at the start), and any that change after; returns at once. */
+  touch(noteIds: Iterable<string>): void;
+  /** Resolves once nothing is waiting to be embedded (for tests and the bench). */
+  idle(): Promise<void>;
+  stop(): void;
+}
+
+/**
+ * Keeps `index`'s vectors of `model` in step with `notes()` (the record's version of each note held here) through
+ * `embedder`. Vectors of any other model are forgotten first, so a new model re-embeds everything.
+ */
+export function embedInBackground(options: {
+  readonly index: () => Index;
+  readonly notes: () => ReadonlyMap<string, Remote>;
+  readonly embedder: Embedder;
+  readonly model: string;
+}): Embedding {
+  const { embedder, model } = options;
+  options.index().forgetVectors(model);
+  const scratch = new Database(":memory:", { strict: true });
+  const sql = bunSql(scratch);
+  migrate(sql);
+  const waiting = new Set<string>();
+  let running = false;
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let idle: (() => void)[] = [];
+
+  /** Embeds one note's chunks that have no vector yet, and forgets the ones it no longer has. */
+  async function one(id: string): Promise<void> {
+    const note = options.notes().get(id);
+    const chunks = note && chunksOf(sql, id, note);
+    sql.all("DELETE FROM notes WHERE id = ?", id);
+    const documents = (chunks ?? []).map(documentOf);
+    const keys = documents.map(keyOf);
+    const have = options.index().embedded(id, model);
+    const missing = [...new Set(documents)].filter((document) => !have.has(keyOf(document)));
+    const vectors = missing.length > 0 ? await embedder.embed(missing) : [];
+    if (vectors.length !== missing.length)
+      throw new Error(`the model made ${vectors.length} of ${missing.length} vectors`);
+    // The note changed while its vectors were made, or left the device: its next turn is already queued, and a
+    // vector for a version that's gone (or a note that left) is never written.
+    if (stopped || options.notes().get(id) !== note) return;
+    options
+      .index()
+      .embed(
+        id,
+        model,
+        keys,
+        new Map(missing.map((document, i) => [keyOf(document), quantize(vectors[i]!)])),
+      );
+  }
+
+  async function run(): Promise<void> {
+    if (running || stopped) return;
+    running = true;
+    try {
+      // A note touched while another is embedded joins the set, and this loop reaches it.
+      for (const id of waiting) {
+        if (stopped) return;
+        waiting.delete(id);
+        try {
+          await one(id);
+        } catch (error) {
+          // The model can't run now: everything left waits for the next try, and search stays keyword-only.
+          waiting.add(id);
+          console.error("brainiac: offline search can't embed notes yet:", error);
+          retry = setTimeout(() => {
+            retry = undefined;
+            void run();
+          }, RETRY_MS);
+          retry.unref?.();
+          return;
+        }
+      }
+      for (const resolve of idle) resolve();
+      idle = [];
+    } finally {
+      running = false;
+    }
+  }
+
+  return {
+    touch(noteIds) {
+      for (const id of noteIds) waiting.add(id);
+      // After a failure the next try waits its turn: every sync change mustn't start another download.
+      if (retry === undefined) void run();
+    },
+    idle: () =>
+      waiting.size === 0 && !running ? Promise.resolve() : new Promise<void>((resolve) => idle.push(resolve)),
+    stop() {
+      stopped = true;
+      clearTimeout(retry);
+      scratch.close();
+      for (const resolve of idle) resolve();
+      idle = [];
+    },
+  };
+}

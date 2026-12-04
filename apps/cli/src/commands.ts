@@ -21,8 +21,10 @@ import { SyncClient } from "@brainiac/sync";
 import { parseNote } from "@brainiac/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";
+import { loadConfig } from "./config.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
-import { openState } from "./state.ts";
+import { downloaded, LOCAL_MODEL, MODEL_FILES, modelDir } from "./model.ts";
+import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
 
 /** What a running daemon is asked to do; it takes the request when its file appears. */
@@ -180,6 +182,7 @@ export async function doctor(config: string, vault: string, service?: string): P
         },
   );
   for (const text of otherSyncTools(vault)) checks.push({ ok: false, text });
+  checks.push(offlineModel(config, join(vault, ".brainiac", "index.db")));
 
   const state = openState(join(vault, ".brainiac", "state.db"));
   try {
@@ -228,6 +231,40 @@ export async function doctor(config: string, vault: string, service?: string): P
     state.close();
   }
   return checks;
+}
+
+/** What offline search ranks by: the laptop's model, its size and how many chunks it embedded so far. */
+function offlineModel(config: string, index: string): Check {
+  if (loadConfig(config).offlineModel === false)
+    return {
+      ok: true,
+      text: "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning.",
+    };
+  const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
+  if (!downloaded(modelDir(config)))
+    return {
+      ok: true,
+      text: `Offline search is keyword-only until the daemon downloads its model (EmbeddingGemma 300M, ${mb} MB).`,
+    };
+  let embedded = 0;
+  if (existsSync(index)) {
+    refuseSymlinks(index);
+    const db = new Database(index, { readonly: true, strict: true });
+    try {
+      embedded =
+        db
+          .query<{ n: number }, [string]>("SELECT count(*) AS n FROM embeddings WHERE model = ?")
+          .get(LOCAL_MODEL)?.n ?? 0;
+    } catch {
+    } // an index.db from before vectors: none yet
+    finally {
+      db.close();
+    }
+  }
+  return {
+    ok: true,
+    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} chunks embedded.`,
+  };
 }
 
 /**

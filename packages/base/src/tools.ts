@@ -101,8 +101,10 @@ export interface ToolContext extends Context {
     /** The device keeps sensitive notes ("keep sensitive notes on this laptop"). */
     readonly holdsSensitive: boolean;
   };
-  /** The embedding of the call's question (`questionOf`), which only the cloud makes; without it, search is keyword-only. */
+  /** The embedding of the call's question (`questionOf`); without it, search is keyword-only. */
   readonly vector?: readonly number[];
+  /** The model that made `vector`: `EMBED_MODEL` in the cloud, a laptop's own offline. */
+  readonly model?: string;
   /** The site's origin (`https://<domain>`), for links the person opens, like an approval's. */
   readonly origin?: string;
 }
@@ -1508,7 +1510,7 @@ const offlineLacks = (what: string) =>
 // Retrieval (docs/internals/retrieval.md): search, the graph around a note, and what an answer needs. The cloud
 // embeds a call's question before the call (`questionOf`), so these stay one synchronous transaction like the rest.
 
-/** The words a call asks about, which the cloud embeds into `ToolContext.vector` before running it. */
+/** The words a call asks about, which the cloud (or a laptop offline) embeds into `ToolContext.vector` before running it. */
 export function questionOf(name: string, args: unknown): string | undefined {
   if (typeof args !== "object" || args === null) return undefined;
   const question =
@@ -1550,6 +1552,7 @@ const searchTool = tool(
       limit: args.limit ?? 20,
       now: ctx.now,
       ...(ctx.vector && { vector: ctx.vector }),
+      ...(ctx.model && { model: ctx.model }),
     });
     const hits = results.hits.flatMap((hit): Record<string, unknown>[] => {
       const found = { snippet: hit.snippet, matched: hit.matched };
@@ -1675,6 +1678,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     limit,
     now: ctx.now,
     ...(ctx.vector && { vector: ctx.vector }),
+    ...(ctx.model && { model: ctx.model }),
   });
   const me = project(getNoteByPath(sql, "me.md"), reader);
   const picked = [

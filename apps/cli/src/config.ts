@@ -16,6 +16,8 @@ export interface Config {
   readonly keepSensitive?: boolean;
   /** `brainiac filing on`: the daemon files new inbox items with a headless run of this Claude Code binary. */
   readonly filing?: { readonly claude: string };
+  /** `brainiac search --offline-model off`: offline search stays keyword-only, with no model on this computer. */
+  readonly offlineModel?: false;
 }
 
 export function configDir(env = process.env, platform = process.platform, home = homedir()): string {
