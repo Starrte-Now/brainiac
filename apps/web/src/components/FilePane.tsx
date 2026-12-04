@@ -37,7 +37,8 @@ const KINDS = [
 
 /** A passkey check, which lets this session open originals for the next 10 minutes (contract §5). */
 async function checkPasskey() {
-  if (!(await passkey())) throw new Error("No passkey answered.");
+  const checked = await passkey();
+  if (checked !== true) throw new Error(checked || "No passkey answered.");
 }
 
 type Opened =

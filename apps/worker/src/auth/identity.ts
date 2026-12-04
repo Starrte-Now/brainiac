@@ -4,8 +4,6 @@
 // signed with the dev token, for the fixture accounts agents and scenarios use, so those never reach Clerk.
 import type { Signature } from "@brainiac/base";
 
-import type { Account } from "./passkeys.ts";
-
 /**
  * The settings identity reads (env.ts). Its own type, so the dev scripts that import dev.ts for its types don't pull
  * in the Worker's bindings.
@@ -20,18 +18,18 @@ interface Settings {
 
 /** How long a passkey check lets a session open an unclassified or vault file's original (contract §5). */
 const VOUCH_MS = 10 * 60_000;
-/**
- * How fresh a passkey check must be to approve a change (contract §4). Clerk reports its age in whole minutes on a
- * token that lives one, so a check from this minute or the last one counts: measured from the check itself that
- * is always under three minutes, and can be more than two.
- */
-const APPROVE_MS = 2 * 60_000;
+/** How fresh a passkey check must be to approve a change (contract §4). */
+export const APPROVE_MS = 2 * 60_000;
 
 /** The signed-in person of a request. */
 export interface Who {
   readonly userId: string;
   readonly sessionId: string;
-  /** When this session last checked one of the person's passkeys (ms since epoch), if it ever did. */
+  /**
+   * When this session last signed with one of the person's approval passkeys (ms since epoch), if it ever did: from
+   * the Worker's own check (approval-passkeys.ts), or a dev session's stand-in. Never from Clerk, which counts a
+   * passkey as a first factor, the same as an email code.
+   */
   readonly passkeyAt?: number;
 }
 
@@ -41,8 +39,8 @@ export const vouched = (who: Who, now = Date.now()) =>
 
 /**
  * What an approval records (contract §4): that the person's session checked a passkey just now. The record keeps it
- * with the change it let through. Clerk signs no challenge of ours, so unlike a WebAuthn assertion this names the
- * session and the time, not the change; the record ties it to one change by the plan or challenge the request names.
+ * with the change it let through. It names the session and the time, not the change; the record ties it to one change
+ * by the plan or challenge the request names.
  */
 export const proofOf = (who: Who, now = Date.now()): Signature | undefined =>
   who.passkeyAt !== undefined && now - who.passkeyAt < APPROVE_MS
@@ -98,7 +96,9 @@ export interface Identity {
    * The person's account as Clerk has it now, for the wait on new passkeys (passkeys.ts). `undefined` for a dev
    * session's fixture account, which has no passkey and waits for nothing.
    */
-  accountOf(userId: string): Promise<(Account & { readonly email: string | undefined }) | undefined>;
+  accountOf(
+    userId: string,
+  ): Promise<{ readonly createdAt: number; readonly email: string | undefined } | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
   /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
@@ -129,32 +129,6 @@ const KEY_LOADING = new Set([
 export const frontendApi = (publishableKey: string) =>
   `https://${atob(publishableKey.split("_")[2] ?? "").replace(/\$$/, "")}`;
 
-/** Clerk's `fva` claim: minutes since a first and a second factor were checked, -1 for never. */
-const passkeyAtOf = (issuedAt: number, ages: readonly [number, number] | null): number | undefined => {
-  const second = ages?.[1] ?? -1;
-  // A passkey is the only second factor Brainiac's Clerk instance turns on, so a second factor is a passkey.
-  return second < 0 ? undefined : issuedAt * 1000 - second * 60_000;
-};
-
-/**
- * The ids of a person's passkeys, from Clerk's own JSON for them (`passkeys: [{ id, ... }]` in its Backend API):
- * the SDK's `User` leaves them out. A passkey without an id can't be told from another, so it throws.
- */
-export function passkeyIds(user: object | null): string[] {
-  const passkeys: unknown = user && "passkeys" in user ? user.passkeys : [];
-  if (!Array.isArray(passkeys)) throw new Error("Clerk's user has no list of passkeys");
-  return passkeys.map((passkey: unknown) => {
-    if (
-      typeof passkey !== "object" ||
-      passkey === null ||
-      !("id" in passkey) ||
-      typeof passkey.id !== "string"
-    )
-      throw new Error("Clerk listed a passkey without an id");
-    return passkey.id;
-  });
-}
-
 /** Clerk's Backend API allows 500 users a page. */
 const PAGE = 500;
 
@@ -180,12 +154,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       });
       if (state.status !== "signed-in") return undefined;
       const auth = state.toAuth();
-      const passkeyAt = passkeyAtOf(auth.sessionClaims.iat, auth.factorVerificationAge);
-      return {
-        userId: auth.userId,
-        sessionId: auth.sessionId,
-        ...(passkeyAt !== undefined && { passkeyAt }),
-      };
+      return { userId: auth.userId, sessionId: auth.sessionId };
     },
     oauth: {
       issuer: frontendApi(env.CLERK_PUBLISHABLE_KEY),
@@ -209,7 +178,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
     emailOf: async (userId) => verified(await clerk.users.getUser(userId)),
     async accountOf(userId) {
       const user = await clerk.users.getUser(userId);
-      return { createdAt: user.createdAt, passkeys: passkeyIds(user.raw), email: verified(user) };
+      return { createdAt: user.createdAt, email: verified(user) };
     },
     async emailsOf(userIds) {
       const emails = new Map<string, string>();

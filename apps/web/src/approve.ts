@@ -6,7 +6,9 @@ import type { PlanItem } from "@brainiac/core";
 import { passkey } from "./auth.ts";
 import { api } from "./record.ts";
 
-const NO_ANSWER = "No passkey answered, so nothing was approved.";
+// The device's prompt offers only the person's approval passkeys, so on a device with none it can only be dismissed.
+const NO_ANSWER =
+  "No passkey answered, so nothing was approved. If this device has no passkey for approvals, add one on your account page.";
 
 /**
  * Has the person check a passkey to approve `challenge`, the change a `needsApproval` answer named. What comes back
@@ -15,7 +17,8 @@ const NO_ANSWER = "No passkey answered, so nothing was approved.";
 export async function sign(
   challenge: string,
 ): Promise<{ readonly challenge: string } | { readonly error: string }> {
-  return (await passkey()) ? { challenge } : { error: NO_ANSWER };
+  const checked = await passkey();
+  return checked === true ? { challenge } : { error: checked || NO_ANSWER };
 }
 
 /** Signs the plan a `needsApproval` result named and has the record keep the approval for the change to cite. */

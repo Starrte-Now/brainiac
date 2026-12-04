@@ -2,8 +2,9 @@ import type { Scenario } from "./scenario.ts";
 
 // A session can't approve until it checks a passkey. She saves a secret that fills its portal without asking, which
 // hands the secret out more freely, so the record holds it; it is saved only once she approves with her passkey.
-// The account is a dev session, whose passkey check is the stage's stand-in for Clerk's (apps/worker/src/dev.ts),
-// so this shows the record's side of an approval end to end and nothing of Clerk's own prompt. Then she signs out.
+// The account is a dev session, whose passkey check is the stage's stand-in for an approval passkey's
+// (apps/worker/src/dev.ts), so this shows the record's side of an approval end to end, not the device's ceremony.
+// Then she signs out.
 const SECRET = "portal.northvale";
 
 export default {

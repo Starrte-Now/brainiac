@@ -24,6 +24,12 @@ beforeEach(async () => {
   for (const file of readdirSync(MIGRATIONS).toSorted()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   }
+  // Her approval passkeys, as approval-passkeys.ts keeps them: a wait is written only for one she has.
+  for (const id of ["phone", "key", "intruder", "theirs"])
+    await db.query(
+      `insert into "approval_passkeys" ("credentialId", "userId", "publicKey", "createdAt") values ($1, $2, '', $3)`,
+      [id, NADIA, new Date(BORN)],
+    );
   notices = [];
 });
 
@@ -112,10 +118,20 @@ describe("the wait on a new passkey", () => {
 
   it("keeps each person's passkeys apart", async () => {
     await at(BORN, "phone");
-    // Another account, years old, whose passkey happens to have the same id.
+    // Another account, years old, that names her passkey's id: it isn't theirs, so it never approves for them.
     const other: Account = { createdAt: BORN - 400 * 24 * HOUR, passkeys: ["phone"] };
-    expect(await approvesAt(db, "user_other", other, BORN + HOUR, notify)).toBe(BORN + HOUR + WAIT_MS);
+    expect(await approvesAt(db, "user_other", other, BORN + HOUR, notify)).toBe(Number.POSITIVE_INFINITY);
     expect(await at(BORN + HOUR, "phone")).toBe(BORN);
+  });
+
+  it("writes no wait for a passkey taken out, or put back under its id, while the wait was being worked out", async () => {
+    // Asked in her sign-up hour about a passkey added a moment later than that question.
+    const asked = BORN + 10 * 60_000;
+    await db.query(`update "approval_passkeys" set "createdAt" = $1 where "credentialId" = 'key'`, [
+      new Date(asked + 1000),
+    ]);
+    expect(await at(asked, "key")).toBe(Number.POSITIVE_INFINITY);
+    expect((await db.query(`select 1 from "passkey_waits"`)).rows).toHaveLength(0);
   });
 });
 

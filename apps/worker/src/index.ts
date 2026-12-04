@@ -158,18 +158,78 @@ const signedIn =
     });
 
 /**
- * When the person's passkeys may approve (auth/passkeys.ts): `undefined` with none, a time still ahead while a new
- * one waits. It reads their account from Clerk, gives passkeys seen for the first time their dates, and emails the
- * person about one that waits. A dev session's fixture account has no passkeys to wait for.
+ * When the person's approval passkeys may approve (auth/passkeys.ts): `undefined` with none, a time still ahead
+ * while a new one waits. It reads when their account was made from Clerk, gives passkeys seen for the first time
+ * their dates, and emails the person about one that waits. A dev session's fixture account has nothing to wait for.
  */
-async function passkeysApproveAt(person: Person, env: Env, pool: Pool, origin: string) {
+async function passkeysApproveAt(person: Person, env: Env, pool: Pool, origin: string, now = Date.now()) {
   const { userId } = person.who;
   const account = await person.identity.accountOf(userId);
   if (!account) return 0;
-  return approvesAt(pool, userId, account, Date.now(), async (at) => {
+  const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
+  const passkeys = (await approvalPasskeys(pool, userId)).map((passkey) => passkey.credentialId);
+  return approvesAt(pool, userId, { createdAt: account.createdAt, passkeys }, now, async (at) => {
     if (!account.email) throw new Error("The account has no verified address to tell.");
     await mailer(env)(newPasskeyNotice(account.email, at, `${origin}/account`));
   });
+}
+
+const answer = (value: object, status = 200) =>
+  Response.json(value, { status, headers: { "cache-control": "no-store" } });
+
+const bodyField = (body: unknown, key: string): unknown =>
+  typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
+
+/**
+ * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
+ * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey; `add` and `check` take
+ * its answer; `remove` takes one away. A passkey just added starts its wait here, so its notice goes out at once.
+ */
+async function servePasskeys(
+  action: string,
+  body: unknown,
+  person: Person,
+  env: Env,
+  pool: Pool,
+  origin: string,
+): Promise<Response> {
+  const passkeys = await import("./auth/approval-passkeys.ts");
+  const { who } = person;
+  const now = Date.now();
+  if (action === "options") {
+    const purpose = bodyField(body, "purpose");
+    if (purpose === "add") {
+      const email = await person.identity.emailOf(who.userId);
+      return answer({ options: await passkeys.addOptions(pool, who, email, origin, now) });
+    }
+    if (purpose === "check")
+      return answer({ options: (await passkeys.checkOptions(pool, who, origin, now)) ?? null });
+    return answer({ error: "Say whether to add a passkey or check one." }, 400);
+  }
+  if (action === "add") {
+    const response = passkeys.registrationOf(bodyField(body, "response"));
+    if (!response) return answer({ error: "Send the passkey your device made." }, 400);
+    const added = await passkeys.addPasskey(pool, who, response, origin, now);
+    if ("error" in added) return answer(added, 403);
+    // It's kept either way; a wait or notice that failed here is tried again the next time anything asks.
+    await passkeysApproveAt(person, env, pool, origin).catch((error: unknown) =>
+      console.error("new passkey wait failed", { user: who.userId, error: String(error) }),
+    );
+    return answer(added);
+  }
+  if (action === "check") {
+    const response = passkeys.assertionOf(bodyField(body, "response"));
+    if (!response) return answer({ error: "Send your passkey's answer." }, 400);
+    const checked = await passkeys.checkPasskey(pool, who, response, origin, now);
+    return "error" in checked ? answer(checked, 403) : answer(checked);
+  }
+  const credentialId = bodyField(body, "credentialId");
+  if (typeof credentialId !== "string" || credentialId.length > passkeys.ID_LENGTH)
+    return answer({ error: "Say which passkey to remove." }, 400);
+  const removed = await passkeys.removePasskey(pool, who, credentialId, now);
+  if (removed === "needsPasskey")
+    return answer({ needsPasskey: true, error: "Confirm with your passkey to remove this one." }, 403);
+  return answer({ removed: removed === "removed" });
 }
 
 /** The signed-in person for the site's routes (site.ts), and what their session's passkey check allows. */
@@ -184,9 +244,14 @@ const siteSession =
         baseId: person.baseId,
         // Its own connection: the one above ends with this answer, and only some routes ask.
         checked: () =>
-          withDb(env, ctx, (db) =>
-            checkedOf(person.who, () => passkeysApproveAt(person, env, db, new URL(request.url).origin)),
-          ),
+          withDb(env, ctx, async (db) => {
+            const approveAt = (now?: number) =>
+              passkeysApproveAt(person, env, db, new URL(request.url).origin, now);
+            // A dev session carries its stand-in check; anyone else's is the Worker's own (approval-passkeys.ts).
+            if (person.who.passkeyAt !== undefined) return checkedOf(person.who, () => approveAt());
+            const { sessionChecked } = await import("./auth/approval-passkeys.ts");
+            return sessionChecked(db, person.who, approveAt, Date.now());
+          }),
       };
     });
 
@@ -401,21 +466,24 @@ export default {
         const person = await personOf(request, env, pool);
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
-        const [email, passkeysAt, connections, blocked, installations, iD, view] = await Promise.all([
-          person.identity.emailOf(person.who.userId),
-          // Also where a passkey added since the last visit is first seen, and its wait starts.
-          passkeysApproveAt(person, env, pool, url.origin),
-          record ? record.activity() : [],
-          record ? record.blockedApps() : [],
-          app ? linked(pool, person.baseId) : undefined,
-          orcid && record ? record.orcid() : undefined,
-          record?.plan(),
-        ]);
+        const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
+        const [email, passkeys, passkeysAt, connections, blocked, installations, iD, view] =
+          await Promise.all([
+            person.identity.emailOf(person.who.userId),
+            approvalPasskeys(pool, person.who.userId),
+            // Also where a passkey whose notice couldn't be sent when it was added is tried again.
+            passkeysApproveAt(person, env, pool, url.origin),
+            record ? record.activity() : [],
+            record ? record.blockedApps() : [],
+            app ? linked(pool, person.baseId) : undefined,
+            orcid && record ? record.orcid() : undefined,
+            record?.plan(),
+          ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
         const activity: Activity[] = connections;
         return accountPage(
           email,
-          passkeysAt,
+          { list: passkeys, approveAt: passkeysAt },
           activity,
           blocked.map((kept) => kept.oauthClientId),
           app && installations && { slug: app.slug, installations, outcome: url.searchParams.get("github") },
@@ -428,15 +496,16 @@ export default {
         );
       });
     }
-    // The account page says a passkey was just added there (auth/pages.ts `authScript`), so its date starts now
-    // and not whenever the person next approves something.
-    if (pathname === "/account/passkeys" && request.method === "POST") {
+    // The person's approval passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
+    // `addPasskey()` run (auth/pages.ts `authScript`), and removing one on the account page.
+    const passkeyAction = /^\/account\/passkeys\/(options|add|check|remove)$/.exec(pathname)?.[1];
+    if (passkeyAction !== undefined && request.method === "POST") {
       if (request.headers.get("origin") !== url.origin) return new Response("Forbidden", { status: 403 });
       return withDb(env, ctx, async (pool) => {
         const person = await personOf(request, env, pool);
-        if (!person) return new Response("Sign in first", { status: 401 });
-        await passkeysApproveAt(person, env, pool, url.origin);
-        return new Response(null, { status: 204 });
+        if (!person) return Response.json({ error: "Sign in first." }, { status: 401 });
+        const body: unknown = await request.json().catch(() => null);
+        return servePasskeys(passkeyAction, body, person, env, pool, url.origin);
       });
     }
     if (pathname === "/sync") return openSync(request, env, signedIn(request, env, ctx));

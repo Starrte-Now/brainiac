@@ -3,6 +3,8 @@
 // (below) loads and wraps as `brainiacAuth`, for these pages and the web app alike.
 import type { AuditCall, Connection, PlanView } from "@brainiac/base";
 
+import type { ApprovalPasskey } from "./approval-passkeys.ts";
+
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
@@ -86,10 +88,10 @@ run(async () => {
   );
 }
 
-/** What the account page says about the person's passkeys, when there is something to say. */
+/** What the account page says about the person's approval passkeys, when there is something to say. */
 function passkeyNote(passkeysAt: number | undefined, now = Date.now()): string {
   if (passkeysAt === undefined)
-    return `<p role="status">You have no passkey yet, so you can't approve changes. Add one above.</p>`;
+    return `<p role="status">You have no passkey for approvals yet, so you can't approve changes. Add one above.</p>`;
   if (passkeysAt <= now) return "";
   return Number.isFinite(passkeysAt)
     ? `<p role="status">A passkey was added to your account. Nothing can be approved until ${new Date(passkeysAt).toUTCString()}. If you didn't add it, remove it above.</p>`
@@ -102,13 +104,16 @@ const appOf = ({ connection }: Activity) =>
 
 const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
 
-/**
- * `passkeysAt` is when the person's passkeys may approve (passkeys.ts `approvesAt`): `undefined` with none, a time
- * still ahead while a new one waits.
- */
+/** The person's approval passkeys, and when they may approve (passkeys.ts `approvesAt`). */
+export interface PasskeysSection {
+  readonly list: readonly ApprovalPasskey[];
+  /** `undefined` with none, a time still ahead while a new one waits. */
+  readonly approveAt: number | undefined;
+}
+
 export function accountPage(
   email: string | undefined,
-  passkeysAt: number | undefined,
+  passkeys: PasskeysSection,
   connections: readonly Activity[] = [],
   blocked: readonly string[] = [],
   github?: GithubSection,
@@ -195,8 +200,19 @@ ${
   return page(
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
-<section><h2>Sign-in and passkeys</h2><button type="button" class="quiet" id="manage">Manage sign-in and passkeys</button>
-<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use.</p>${passkeyNote(passkeysAt)}</section>
+<section><h2>Passkeys for approvals</h2>${
+      passkeys.list.length
+        ? `<ul>${passkeys.list
+            .map(
+              (passkey) =>
+                `<li><span>Added ${new Date(passkey.addedAt).toUTCString()}</span>
+<button type="button" class="quiet" data-passkey="${escape(passkey.credentialId)}">Remove</button></li>`,
+            )
+            .join("")}</ul>`
+        : ""
+    }<button type="button" id="add-passkey">Add a passkey on this device</button>
+<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use. It's kept apart from any passkey you sign in with, and your device lists it as "(approvals)".</p>${passkeyNote(passkeys.approveAt)}</section>
+<section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
 ${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}
 ${orcidSection}
@@ -207,6 +223,26 @@ ${activityRows ? `<section><h2>What your connections did</h2>${activityRows}<p c
   await brainiacAuth.ready;
   if (!brainiacAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
 });
+document.getElementById("add-passkey").onclick = run(async () => {
+  await brainiacAuth.ready;
+  if (!(await brainiacAuth.addPasskey())) throw new Error("No passkey was added.");
+  location.reload();
+});
+for (const button of document.querySelectorAll("[data-passkey]")) {
+  button.onclick = run(async () => {
+    if (!confirm("Remove this passkey? It can't approve anything after this. Remove it from your device's passkeys too.")) return;
+    const remove = () => fetch("/account/passkeys/remove", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credentialId: button.dataset.passkey }) });
+    let res = await remove();
+    // One that can approve goes only with a passkey check just now.
+    if (res.status === 403 && (await res.clone().json().catch(() => ({}))).needsPasskey) {
+      await brainiacAuth.ready;
+      if (!(await brainiacAuth.passkey())) throw new Error("No passkey answered, so it wasn't removed.");
+      res = await remove();
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't remove it. Try again.");
+    location.reload();
+  });
+}
 for (const button of document.querySelectorAll("[data-disconnect]")) {
   button.onclick = run(async () => {
     if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it, and can't use your record until you allow it again.")) return;
@@ -378,19 +414,19 @@ export const cliLoginInvalid = () =>
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
 
-/**
- * Clerk's script and the components it shows, which it ships apart. Pinned: `brainiacAuth.passkey` opens Clerk's
- * passkey prompt by a call Clerk keeps internal, and the two are handed to each other by one too.
- */
+/** Clerk's script and the components it shows, which it ships apart and hands to each other by an internal call. */
 const CLERK_JS = "6.48.1";
 const CLERK_UI = "1.46.0";
 
 /**
  * `/auth.js`: `brainiacAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
  * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
- * it. `passkey()` has the person check a passkey, which an approval needs (contract §4), and says whether they did.
- * `signIn(element, landsOn)` and `manage()` show Clerk's own components, and say false where there are none. A dev
- * session (dev.ts) gets stand-ins that ask the stage instead of Clerk; a stage with neither gets ones that refuse.
+ * it. `passkey()` has the person sign with one of their approval passkeys, which an approval needs (contract §4), and
+ * says whether they did; with none yet, it adds one on this device first. `addPasskey()` adds one, from the account
+ * page. Both are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never Clerk's prompt: Clerk counts a
+ * passkey as a first factor, like an email code, so its session token can't say one was checked. `signIn(element,
+ * landsOn)` and `manage()` show Clerk's own components, and say false where there are none. A dev session (dev.ts)
+ * gets stand-ins that ask the stage instead; a stage with neither gets ones that refuse.
  */
 export function authScript(mode: {
   readonly dev: boolean;
@@ -401,6 +437,7 @@ export function authScript(mode: {
     signedIn: async () => ${mode.dev},
     fresh: async () => {},
     passkey: async () => ${mode.dev ? '(await fetch("/dev/passkey", { method: "POST" })).ok' : "false"},
+    addPasskey: async () => false,
     signOut: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} },
     signIn: () => false,
     manage: () => false,
@@ -421,32 +458,59 @@ export function authScript(mode: {
     const ready = Promise.all([
       load(${JSON.stringify(`ui@${CLERK_UI}/dist/ui.browser.js`)}),
       load(${JSON.stringify(`clerk-js@${CLERK_JS}/dist/clerk.browser.js`)}, ${JSON.stringify(mode.clerk.key)}),
-    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } })).then(() => {
-      // A passkey added here starts its wait now (index.ts, /account/passkeys), and the account page says so.
-      const count = () => window.Clerk.user?.passkeys?.length ?? 0;
-      let seen = count();
-      window.Clerk.addListener(() => {
-        if (count() === seen) return;
-        seen = count();
-        fetch("/account/passkeys", { method: "POST" }).then(() => { if (location.pathname === "/account") location.reload(); });
-      });
-    });
+    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }));
     const fresh = async (force) => { await ready; await window.Clerk.session?.getToken({ skipCache: force === true }); };
+    // One step of a ceremony with the Worker (index.ts, /account/passkeys/*).
+    const ask = async (step, body) => {
+      await fresh();
+      const res = await fetch("/account/passkeys/" + step, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const answer = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(answer.error ?? "Your passkey couldn't be checked. Try again.");
+      return answer;
+    };
+    // The person cancelling the device's prompt is an answer, not an error.
+    const prompt = (make) => make().catch((error) => { if (error?.name === "NotAllowedError") return null; throw error; });
+    // WebAuthn's JSON helpers where the browser has them (Chrome 129, Safari 18.4, Firefox 119), by hand where not.
+    const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const text = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+    const withIds = (list) => list?.map((credential) => ({ ...credential, id: bytes(credential.id) }));
+    const creation = (options) => PublicKeyCredential.parseCreationOptionsFromJSON?.(options)
+      ?? { ...options, challenge: bytes(options.challenge), user: { ...options.user, id: bytes(options.user.id) }, excludeCredentials: withIds(options.excludeCredentials) };
+    const request = (options) => PublicKeyCredential.parseRequestOptionsFromJSON?.(options)
+      ?? { ...options, challenge: bytes(options.challenge), allowCredentials: withIds(options.allowCredentials) };
+    const json = (credential) => {
+      if (typeof credential.toJSON === "function") return credential.toJSON();
+      const { response } = credential;
+      return {
+        id: credential.id, rawId: text(credential.rawId), type: credential.type, clientExtensionResults: {},
+        response: "attestationObject" in response
+          ? { clientDataJSON: text(response.clientDataJSON), attestationObject: text(response.attestationObject), transports: response.getTransports?.() ?? [] }
+          : { clientDataJSON: text(response.clientDataJSON), authenticatorData: text(response.authenticatorData), signature: text(response.signature), ...(response.userHandle && { userHandle: text(response.userHandle) }) },
+      };
+    };
+    const addPasskey = async () => {
+      await ready;
+      const { options } = await ask("options", { purpose: "add" });
+      const made = await prompt(() => navigator.credentials.create({ publicKey: creation(options) }));
+      if (!made) return false;
+      await ask("add", { response: json(made) });
+      return true;
+    };
     return {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
       fresh,
       passkey: async () => {
         await ready;
-        const checked = await new Promise((resolve) => window.Clerk.__internal_openReverification({
-          level: "second_factor",
-          afterVerification: () => resolve(true),
-          afterVerificationCancelled: () => resolve(false),
-        }));
-        // The next request must carry a token minted after the check, not the cached one from before it.
-        if (checked) await fresh(true);
-        return checked;
+        const { options } = await ask("options", { purpose: "check" });
+        // None yet: making one on this device takes the same fingerprint, face or PIN, and counts as the check.
+        if (!options) return addPasskey();
+        const signed = await prompt(() => navigator.credentials.get({ publicKey: request(options) }));
+        if (!signed) return false;
+        await ask("check", { response: json(signed) });
+        return true;
       },
+      addPasskey,
       signOut: async () => { await ready; await window.Clerk.signOut(); },
       signIn: (element, landsOn) => {
         window.Clerk.mountSignIn(element, { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true });

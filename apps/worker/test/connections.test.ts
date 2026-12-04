@@ -286,7 +286,7 @@ describe("connections", () => {
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
 
-    const html = await accountPage("nadia@example.com", 0, activity).text();
+    const html = await accountPage("nadia@example.com", { list: [], approveAt: 0 }, activity).text();
     expect(html).toContain("What your connections did");
     expect(html).toContain(`get: ${TUM}</span>`);
     // describe's summary of the person shows the open application, so its row names it too.
