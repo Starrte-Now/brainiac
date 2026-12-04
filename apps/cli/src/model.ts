@@ -4,12 +4,13 @@
 // load the library it links to. It is downloaded once, into the CLI's data folder, on first use, from one pinned
 // commit, and every file is checked against its SHA-256 before it is used: one that doesn't match is deleted, and
 // search stays keyword-only until a download gets it right. Plain Node APIs, so the retrieval eval runs it too.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -64,48 +65,67 @@ export const downloaded = (dir: string, files: readonly ModelFile[] = MODEL_FILE
     (file) => existsSync(join(dir, file.name)) && statSync(join(dir, file.name)).size === file.size,
   );
 
+/** A download that brings no bytes for this long is given up, so the next try can start over. */
+const STALLED_MS = 60_000;
+
+/** A `.part` file no download has written to for this long is one a process left behind when it stopped. */
+const STALE_MS = 60 * 60_000;
+
 /**
- * Downloads each file that isn't there yet into `<name>.part`, renamed into place only once its size and SHA-256
- * match the pin. A download cut short, or one that brought other bytes, is deleted and rejects, so nothing half
- * written is ever opened.
+ * Downloads each file that isn't there yet into a `.part` file of this process's own, renamed into place only once
+ * its size and SHA-256 match the pin. A download cut short, stalled, or bringing other bytes is deleted and rejects,
+ * so nothing half written is ever opened, and two downloads at once (two vaults' daemons, or the eval beside one)
+ * never write into one file.
  */
 export async function download(
   dir: string,
   {
     files = MODEL_FILES,
-    fetch = (url) => globalThis.fetch(url),
-  }: { files?: readonly ModelFile[]; fetch?: (url: string) => Promise<Response> } = {},
+    fetch = (url, init) => globalThis.fetch(url, init),
+  }: {
+    files?: readonly ModelFile[];
+    fetch?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
+  } = {},
 ): Promise<void> {
   mkdirSync(dir, { recursive: true });
+  for (const name of readdirSync(dir)) {
+    const at = join(dir, name);
+    if (name.endsWith(".part") && Date.now() - statSync(at).mtimeMs > STALE_MS) rmSync(at, { force: true });
+  }
   for (const file of files) {
     const at = join(dir, file.name);
     if (existsSync(at) && statSync(at).size === file.size) continue;
-    const part = `${at}.part`;
-    const response = await fetch(file.url);
-    if (!response.ok || !response.body) throw new Error(`${file.url}: HTTP ${response.status}`);
-    const hash = createHash("sha256");
-    let size = 0;
-    const fd = openSync(part, "w");
+    const part = `${at}.${process.pid}-${randomUUID()}.part`;
+    const stalled = new AbortController();
+    let timer = setTimeout(() => stalled.abort(new Error(`${file.url}: no bytes for a minute`)), STALLED_MS);
+    let fd: number | undefined = openSync(part, "w");
     try {
+      const response = await fetch(file.url, { signal: stalled.signal });
+      if (!response.ok || !response.body) throw new Error(`${file.url}: HTTP ${response.status}`);
+      const hash = createHash("sha256");
+      let size = 0;
       for await (const chunk of response.body) {
+        clearTimeout(timer);
+        timer = setTimeout(() => stalled.abort(new Error(`${file.url}: no bytes for a minute`)), STALLED_MS);
         hash.update(chunk);
         size += chunk.byteLength;
         writeSync(fd, chunk);
       }
-    } catch (error) {
+      const sha256 = hash.digest("hex");
+      if (size !== file.size || sha256 !== file.sha256)
+        throw new Error(
+          `${file.name}: got ${size} bytes with SHA-256 ${sha256}, not the pinned ${file.sha256}`,
+        );
       closeSync(fd);
+      fd = undefined;
+      renameSync(part, at);
+    } catch (error) {
+      if (fd !== undefined) closeSync(fd);
       rmSync(part, { force: true });
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    closeSync(fd);
-    const sha256 = hash.digest("hex");
-    if (size !== file.size || sha256 !== file.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(
-        `${file.name}: got ${size} bytes with SHA-256 ${sha256}, not the pinned ${file.sha256}`,
-      );
-    }
-    renameSync(part, at);
   }
 }
 

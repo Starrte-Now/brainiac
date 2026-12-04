@@ -1,10 +1,10 @@
 // The daemon's background embedding: index.db keeps a vector, made by the laptop's own model (model.ts), for every
 // chunk of the record's version of each note this laptop holds, which is what offline answers search (offline.ts).
 // A note that changes, by sync or by a save the record took, is embedded again; one that leaves the device takes
-// its vectors with it. Sensitive notes are in the record's version only on a device that keeps them (contract §5),
-// so they are embedded only there. The work runs one note at a time and off the daemon's thread (the model sits in
-// a worker), so sync never waits on it, and search never does either: until a note's vectors land, offline search
-// is keyword-only and says so.
+// its vectors with it. Which notes the device holds is the daemon's to say (`note`): a sensitive note on a device
+// that doesn't keep them is none of them (contract §5), though the sync client has it in memory. The work runs one
+// note at a time and off the daemon's thread (the model sits in a worker), so sync never waits on it, and search
+// never does either: until the notes a search covers have their vectors, it is keyword-only and says so.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
@@ -16,8 +16,8 @@ import type { Remote } from "@brainiac/sync";
 import type { Index } from "./index-db.ts";
 import { documentOf, keyOf, type Embedder } from "./model.ts";
 
-/** After the model fails (a download that didn't finish, say), the next try waits this long. */
-const RETRY_MS = 60 * 60_000;
+/** After the model fails (no network on a first start, say), the next try waits a minute, then twice as long each time up to an hour. */
+const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;
 
 /**
  * The note's chunks as the record cuts them, read through `sql` in the record's schema (its type and title come
@@ -43,12 +43,13 @@ export interface Embedding {
 }
 
 /**
- * Keeps `index`'s vectors of `model` in step with `notes()` (the record's version of each note held here) through
- * `embedder`. Vectors of any other model are forgotten first, so a new model re-embeds everything.
+ * Keeps `index`'s vectors of `model` in step with `note` (the record's version of a note this device holds, or
+ * undefined for one it doesn't) through `embedder`. Vectors of any other model are forgotten first, so a new model
+ * re-embeds everything.
  */
 export function embedInBackground(options: {
   readonly index: () => Index;
-  readonly notes: () => ReadonlyMap<string, Remote>;
+  readonly note: (id: string) => Remote | undefined;
   readonly embedder: Embedder;
   readonly model: string;
 }): Embedding {
@@ -61,11 +62,12 @@ export function embedInBackground(options: {
   let running = false;
   let stopped = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
   let idle: (() => void)[] = [];
 
   /** Embeds one note's chunks that have no vector yet, and forgets the ones it no longer has. */
   async function one(id: string): Promise<void> {
-    const note = options.notes().get(id);
+    const note = options.note(id);
     const chunks = note && chunksOf(sql, id, note);
     sql.all("DELETE FROM notes WHERE id = ?", id);
     const documents = (chunks ?? []).map(documentOf);
@@ -77,7 +79,7 @@ export function embedInBackground(options: {
       throw new Error(`the model made ${vectors.length} of ${missing.length} vectors`);
     // The note changed while its vectors were made, or left the device: its next turn is already queued, and a
     // vector for a version that's gone (or a note that left) is never written.
-    if (stopped || options.notes().get(id) !== note) return;
+    if (stopped || options.note(id) !== note) return;
     options
       .index()
       .embed(
@@ -98,17 +100,23 @@ export function embedInBackground(options: {
         waiting.delete(id);
         try {
           await one(id);
+          failures = 0;
         } catch (error) {
           // The model can't run now: everything left waits for the next try, and search stays keyword-only.
           waiting.add(id);
           console.error("brainiac: offline search can't embed notes yet:", error);
-          retry = setTimeout(() => {
-            retry = undefined;
-            void run();
-          }, RETRY_MS);
+          retry = setTimeout(
+            () => {
+              retry = undefined;
+              void run();
+            },
+            Math.min(RETRY_MS.first * 2 ** failures++, RETRY_MS.most),
+          );
           retry.unref?.();
           return;
         }
+        // A note whose vectors are all there costs no model call; the loop still lets sync in between notes.
+        await new Promise((resolve) => setImmediate(resolve));
       }
       for (const resolve of idle) resolve();
       idle = [];

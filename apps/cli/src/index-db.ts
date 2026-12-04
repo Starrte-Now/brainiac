@@ -33,6 +33,8 @@ export interface Index {
   embedded(noteId: string, model: string): Set<string>;
   /** Adds the note's new vectors and forgets the ones of `model` whose key isn't in `keep`, in one transaction. */
   embed(noteId: string, model: string, keep: readonly string[], add: ReadonlyMap<string, Uint8Array>): void;
+  /** The notes that have any vector. */
+  vectorNotes(): string[];
   /** Forgets every vector of any model but `keep` (a new model), or all of them (the model turned off). */
   forgetVectors(keep?: string): void;
   /** Records that every file is indexed with this release's chunking, after a fresh index is filled. */
@@ -139,6 +141,9 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
             JSON.stringify(keep),
           );
         });
+      },
+      vectorNotes() {
+        return sql.all<{ noteId: string }>("SELECT DISTINCT noteId FROM embeddings").map((row) => row.noteId);
       },
       forgetVectors(keep) {
         sql.all("DELETE FROM embeddings WHERE model IS NOT ?", keep ?? null);

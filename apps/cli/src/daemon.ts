@@ -218,19 +218,30 @@ export class Daemon {
     return this.#client;
   }
 
-  /** Embeds every note the laptop holds and each one that changes, or forgets every vector if the model is off. */
+  /**
+   * Embeds every note the laptop holds and each one that changes, or forgets every vector if the model is off. A
+   * note the device doesn't keep (sensitive here, or withheld by the record) is no note to it: the sync client still
+   * has it in memory, but only what state.db keeps is embedded, and any vector it had is forgotten, from the notes
+   * that still have one too (a note that left while the daemon was stopped).
+   */
   #embed(): void {
     const { embedder } = this.#options;
     if (!embedder) return this.#index.forgetVectors();
     const embedding = embedInBackground({
       index: () => this.#index,
-      notes: () => this.#client.state.remote,
+      note: (id) => (this.#withheld(id) ? undefined : this.#client.state.remote.get(id)),
       embedder,
       model: LOCAL_MODEL,
     });
     this.#embedding = embedding;
     this.subscribe((ids) => embedding.touch(ids));
-    embedding.touch(this.#client.state.remote.keys());
+    embedding.touch([...this.#client.state.remote.keys(), ...this.#index.vectorNotes()]);
+  }
+
+  /** The note leaves the index: its vectors go at once, and it is embedded again if the record still has it here. */
+  #drop(id: string): void {
+    this.#index.drop(id);
+    this.#embedding?.touch([id]);
   }
 
   /** Resolves once every note's vectors are made (`embedder` given), for tests. */
@@ -615,7 +626,7 @@ export class Daemon {
   #deleted(known: Known): void {
     this.#state.forget(known.path);
     if (this.#state.pathOf(known.noteId) !== undefined) return; // moved, not deleted
-    this.#index.drop(known.noteId);
+    this.#drop(known.noteId);
     if (this.#client.working(known.noteId) !== undefined) this.#client.delete(known.noteId, known.text);
   }
 
@@ -672,7 +683,7 @@ export class Daemon {
     if (placed.disk === undefined && desired !== undefined) return;
     if (placed.disk === undefined) {
       this.#state.forget(path);
-      this.#index.drop(id);
+      this.#drop(id);
     } else {
       this.#state.setKnown({ path, noteId: id, text: placed.disk });
       this.#indexFile(path, id, placed.disk);
@@ -857,7 +868,7 @@ export class Daemon {
   }
 
   #withholdNow(id: string): void {
-    this.#index.drop(id);
+    this.#drop(id);
     // Saves already in its kept files are sent before those files go; then all its history goes, by note id,
     // whether or not it still has a file here.
     this.#checkAsides(id);

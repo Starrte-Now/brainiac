@@ -106,7 +106,8 @@ async function embed(as: "document" | "query", texts: readonly string[]): Promis
 
 /**
  * Re-indexes every note and file page with its chunks' vectors, of the header and text together, as the jobs
- * consumer embeds.
+ * consumer embeds. A local run embeds the notes only, as a laptop does: its copy holds no file's pages, so they stay
+ * found by their words alone.
  */
 async function embedRecord(sql: Sql) {
   const notes = listNotes(sql).map((note) => ({ owner: note.id, rev: note.rev, chunks: chunkNote(note) }));
@@ -119,7 +120,9 @@ async function embedRecord(sql: Sql) {
   );
   const owners = [
     ...notes,
-    ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
+    ...(run === "local"
+      ? []
+      : [...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks }))),
   ];
   const vectors = await embed(
     "document",

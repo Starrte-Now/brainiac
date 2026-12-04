@@ -21,7 +21,7 @@ import { openIndex } from "../src/index-db.ts";
 import { documentOf, downloaded, keyOf, LOCAL_MODEL, modelDir } from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { openState } from "../src/state.ts";
-import { open } from "../src/wasm.ts";
+import { inWorker } from "../src/offline-model.ts";
 
 /** p95 target in ms, from the quality bar. Keep the two in step. */
 const TARGET = 250;
@@ -111,12 +111,14 @@ try {
   index.close();
   if (chunks !== CHUNKS) throw new Error(`built ${chunks} chunks, not ${CHUNKS}`);
 
+  // As `brainiac mcp serve` runs it: the model in a worker of its own.
+  const model = inWorker(dir, { fetch: false, idleMs: 60_000 });
   const copy = localCopy({
     vault,
     deviceId: "bench",
     token: TOKEN,
     keepSensitive: false,
-    model: () => open(dir),
+    model: async () => model,
   });
   const ask = async (text: string) => {
     const answer = await copy.call("search", { text });
@@ -136,7 +138,6 @@ try {
   }
   copy.close();
   // What the question's embedding alone costs, of each search: most of it, on one WebAssembly thread.
-  const model = await open(dir);
   const embedding: number[] = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();

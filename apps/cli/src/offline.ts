@@ -3,13 +3,13 @@
 // read offline is one `update` takes online, and a search offline finds what the record's keywords would. It is
 // not index.db, which indexes the files as they are now, edits the record hasn't taken included. It runs `callTool` from packages/base as the connection the daemon
 // last synced with, and only for that connection's token: a narrower token gets nothing from a wider copy.
-// Search ranks by meaning too once the daemon has embedded every chunk of the copy with the laptop's own model
+// Search ranks by meaning too once the daemon has embedded the chunks a search covers with the laptop's own model
 // (embeddings.ts, kept in index.db by the text each was embedded from): the question is embedded here with the
 // same model. Until then, or with the model off or missing, search is keyword-only and says so.
 // Everything here comes from the vault folder, so it is input: none of it shows more than the files beside it.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { bunSql } from "@brainiac/base/bun";
@@ -20,6 +20,7 @@ import {
   putChunks,
   questionOf,
   type Answer,
+  type ChunkInput,
   type Connection,
   type Sql,
 } from "@brainiac/base";
@@ -49,33 +50,64 @@ export interface LocalCopyOptions {
   readonly model?: () => Promise<Embedder>;
 }
 
+/** A note of the copy: its chunks, each with the key its vector is kept under, and how many have one so far. */
+interface Held {
+  readonly rev: number;
+  readonly chunks: readonly (ChunkInput & { readonly key: string })[];
+  attached: number;
+}
+
 interface Loaded {
   readonly sql: Sql;
   readonly db: Database;
   readonly access: Access;
   readonly syncedAt: number;
-  /** Every chunk of the copy has a vector of `LOCAL_MODEL`, so a search may rank by meaning (`mode: "hybrid"`). */
-  readonly embedded: boolean;
+  readonly notes: ReadonlyMap<string, Held>;
+  /** Chunks of the copy with a vector: none, and a question isn't worth embedding. */
+  embedded: number;
+  /** Chunks with no vector yet: while any are left, new ones from the daemon are attached. */
+  unembedded: number;
 }
 
 const unreachable = "Your Brainiac record can't be reached";
 
-/** The vectors index.db holds of `LOCAL_MODEL`, by key; none if the daemon hasn't made any (or made it yet). */
-function vectorsIn(index: Database | undefined): Map<string, Uint8Array> {
+/**
+ * The vectors index.db holds of `LOCAL_MODEL`, by key. Read through a connection of its own, closed at once, so an
+ * index.db that `brainiac repair` made anew is the one read, never a handle on the old file.
+ */
+function vectorsAt(path: string): Map<string, Uint8Array> {
+  if (!existsSync(path)) return new Map();
+  refuseSymlinks(path);
+  const index = new Database(path, { readonly: true, strict: true });
   try {
     return new Map(
       index
-        ?.query<{ key: string; q: Uint8Array }, [string]>("SELECT key, q FROM embeddings WHERE model = ?")
+        .query<{ key: string; q: Uint8Array }, [string]>("SELECT key, q FROM embeddings WHERE model = ?")
         .all(LOCAL_MODEL)
         .map(({ key, q }) => [key, q]),
     );
   } catch {
     return new Map(); // an index.db from before vectors: the daemon adds them on its next start
+  } finally {
+    index.close();
   }
 }
 
+/** Changes whenever the daemon commits to index.db, or it is made anew: its files' identity, size and time. */
+const stamp = (path: string) =>
+  ["", "-wal"]
+    .map((suffix) => {
+      try {
+        const { ino, size, mtimeMs } = statSync(`${path}${suffix}`);
+        return `${ino}:${size}:${mtimeMs}`;
+      } catch {
+        return "";
+      }
+    })
+    .join("|");
+
 /** The copy as of state.db now, in memory in the record's schema, or why it can't answer for `options`. */
-function load(state: Database, index: Database | undefined, options: LocalCopyOptions): Loaded | string {
+function load(state: Database, options: LocalCopyOptions): Loaded | string {
   const meta = (key: string) =>
     state.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
   if (meta(META.owner) !== options.deviceId)
@@ -93,82 +125,114 @@ function load(state: Database, index: Database | undefined, options: LocalCopyOp
       "SELECT noteId, rev, path, raw, class FROM sync_remote",
     )
     .all();
-  const vectors = vectorsIn(index);
-  let embedded = true;
+  const notes = new Map<string, Held>();
   sql.transaction(() => {
     if (access.manifest !== null)
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);
     for (const { noteId: id, ...note } of remote) {
-      // Chunked from the text the record sent, as the record chunks it, so offline search ranks as its keywords do,
-      // each with the vector the daemon made from the same text.
-      const chunks = chunksOf(sql, id, note)?.map((chunk) => {
-        const vector = vectors.get(keyOf(documentOf(chunk)));
-        if (!vector) embedded = false;
-        return vector ? { ...chunk, vector } : chunk;
+      // Chunked from the text the record sent, as the record chunks it, so offline search ranks as its keywords do.
+      const chunks = chunksOf(sql, id, note);
+      if (!chunks) continue;
+      putChunks(sql, id, note.rev, chunks);
+      notes.set(id, {
+        rev: note.rev,
+        chunks: chunks.map((chunk) => ({ ...chunk, key: keyOf(documentOf(chunk)) })),
+        attached: 0,
       });
-      if (chunks) putChunks(sql, id, note.rev, chunks, LOCAL_MODEL);
     }
   });
-  return { sql, db, access, syncedAt, embedded: embedded && remote.length > 0 };
+  const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
+  return { sql, db, access, syncedAt, notes, embedded: 0, unembedded };
+}
+
+/** Gives the copy's chunks the vectors the daemon has made of the same text since they were last looked for. */
+function attach(copy: Loaded, vectors: ReadonlyMap<string, Uint8Array>): void {
+  copy.sql.transaction(() => {
+    for (const [id, note] of copy.notes) {
+      if (note.attached === note.chunks.length) continue;
+      const found = note.chunks.filter((chunk) => vectors.has(chunk.key)).length;
+      if (found === note.attached) continue;
+      putChunks(
+        copy.sql,
+        id,
+        note.rev,
+        note.chunks.map(({ key, ...chunk }) => {
+          const vector = vectors.get(key);
+          return vector ? { ...chunk, vector } : chunk;
+        }),
+        LOCAL_MODEL,
+      );
+      copy.embedded += found - note.attached;
+      copy.unembedded -= found - note.attached;
+      note.attached = found;
+    }
+  });
 }
 
 /** Moves whenever another connection (the daemon) commits to the database. */
-const version = (db: Database | undefined) =>
-  db?.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version ?? -1;
+const version = (db: Database) =>
+  db.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version ?? -1;
+
+/** After the model fails for a reason other than not being there, it is tried again this much later. */
+const MODEL_RETRY_MS = 10 * 60_000;
 
 /**
  * The vault's local copy, opened on the first call. Each call sees what the daemon last stored: the copy is
- * rebuilt in memory whenever state.db changed since the call before.
+ * rebuilt in memory whenever state.db changed since the call before, and given new vectors as they land.
  */
 export function localCopy(options: LocalCopyOptions) {
   const file = options.vault && join(options.vault, ".brainiac", "state.db");
   let state: Database | undefined;
-  let index: Database | undefined;
-  const seen = { state: -1, index: -1 };
+  let seen = -1;
+  let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
+  let failedAt = Number.NEGATIVE_INFINITY;
 
-  /** The copy as of now: loaded again when the record's notes changed, or when new vectors may complete it. */
+  /** The copy as of now: loaded again when the record's notes changed, given any vectors made since. */
   const current = (path: string): Loaded | string => {
     if (!state) {
       refuseSymlinks(path);
       state = new Database(path, { readonly: true, strict: true });
     }
-    const changed = copy === undefined || version(state) !== seen.state;
-    if (changed || (version(index) !== seen.index && !(typeof copy === "object" && copy.embedded))) {
+    if (copy === undefined || version(state) !== seen) {
       if (typeof copy === "object") copy.db.close();
-      // Opened again each time, so an index.db that `brainiac repair` made anew is the one read.
-      index?.close();
-      const at = join(dirname(path), "index.db");
-      index = undefined;
-      if (existsSync(at)) {
-        refuseSymlinks(at);
-        index = new Database(at, { readonly: true, strict: true });
-      }
-      copy = load(state, index, options);
-      seen.state = version(state);
-      seen.index = version(index);
+      copy = load(state, options);
+      seen = version(state);
+      indexSeen = undefined;
     }
-    return copy!;
+    const index = join(dirname(path), "index.db");
+    if (typeof copy === "object" && copy.unembedded > 0 && stamp(index) !== indexSeen) {
+      indexSeen = stamp(index);
+      attach(copy, vectorsAt(index));
+    }
+    return copy;
   };
 
   /** The question's embedding with the laptop's model, or undefined: off, not there, or it failed. */
   const embedQuestion = async (words: string): Promise<number[] | undefined> => {
-    if (!options.model) return undefined;
+    if (!options.model || Date.now() - failedAt < MODEL_RETRY_MS) return undefined;
     try {
       model ??= options.model();
       return (await (await model).embed([embedText("query", words)]))[0];
     } catch (error) {
+      model = undefined;
       // Missing (or just deleted) is tried again next time, once the daemon may have downloaded it.
-      if (error instanceof ModelMissing) model = undefined;
-      else console.error("brainiac: the offline model couldn't embed the question:", error);
+      if (!(error instanceof ModelMissing)) {
+        failedAt = Date.now();
+        console.error("brainiac: the offline model couldn't embed the question:", error);
+      }
       return undefined;
     }
   };
 
   const answer = async (path: string, name: string, args: unknown): Promise<Answer> => {
     const before = current(path);
-    const words = typeof before === "object" && before.embedded ? questionOf(name, args) : undefined;
+    // Only search answers offline with meaning (ask refuses), and only once the daemon has embedded something.
+    const words =
+      name === "search" && typeof before === "object" && before.embedded > 0
+        ? questionOf(name, args)
+        : undefined;
     const vector = words === undefined ? undefined : await embedQuestion(words);
     // The copy may have moved on while the question was embedded.
     const now = current(path);
@@ -187,7 +251,8 @@ export function localCopy(options: LocalCopyOptions) {
       now: (options.now ?? Date.now)(),
       offline: { syncedAt: now.syncedAt, holdsSensitive: options.keepSensitive },
       ...(options.background && { background: true }),
-      ...(vector && now.embedded && { vector, model: LOCAL_MODEL }),
+      // By meaning only where every chunk the caller may search has its vector: the rest still waits for the daemon.
+      ...(vector && { vector, model: LOCAL_MODEL, whole: true }),
     });
   };
 
@@ -210,7 +275,6 @@ export function localCopy(options: LocalCopyOptions) {
     },
     close(): void {
       if (typeof copy === "object") copy.db.close();
-      index?.close();
       state?.close();
     },
   };

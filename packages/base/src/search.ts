@@ -147,6 +147,12 @@ export interface Query {
   readonly vector?: readonly number[];
   /** The model `vector` was made with, and the only one whose stored vectors it is compared with (`EMBED_MODEL`). */
   readonly model?: string;
+  /**
+   * Rank by meaning only if every chunk the principal may search has a vector of `model`, else keyword-only: a
+   * laptop still embedding its notes (offline.ts) says so rather than miss the ones it hasn't reached. Only what the
+   * principal sees counts, so a note it can't see never changes its answer.
+   */
+  readonly whole?: boolean;
   /** At most this many hits (20 by default, never more than 100), and as many neighbors. */
   readonly limit?: number;
   /** The time `meets` edges are judged at, since a check can depend on the day; without it they're left out. */
@@ -211,7 +217,10 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
-  const nearest = vector ? nearestChunks(sql, principal, families, types, vector, model) : [];
+  const nearest =
+    vector && !(query.whole && families.some((family) => unembedded(sql, family, types, model)))
+      ? nearestChunks(sql, principal, families, types, vector, model)
+      : [];
 
   const fused = new Map<string, Fused>();
   const vote = (candidate: Candidate, rank: number, weight: number) => {
@@ -644,6 +653,17 @@ function nearestChunks(
     ? nearestHeld(sql, principal, families, types, vector, model, held)
     : nearestStreamed(sql, principal, families, types, vector, model);
 }
+
+/** Whether any chunk of `family` the type scope lets through has no vector of `model`. */
+const unembedded = (sql: Sql, family: Family, types: string | null, model: string) =>
+  sql.all(
+    `SELECT 1 FROM chunks AS embedded ${visible("embedded.id")}
+       AND NOT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId = chunks.id AND vectors.model = ?) LIMIT 1`,
+    family,
+    types,
+    types,
+    model,
+  ).length > 0;
 
 /** The best chunk of each note or page among `ranked`, best first, up to a ranking's pool. */
 function bestOfEach(

@@ -153,18 +153,32 @@ function feed(v: Vault, ...items: NoteState[]): void {
 
 /**
  * A stand-in for the laptop's model, behind the same seam (`Embedder`): a text about the night sky is near any other,
- * and everything else is elsewhere. `hold` keeps it from answering until the test lets it.
+ * and everything else is elsewhere. `hold` keeps it from answering (texts matching `only`, or any) until the test
+ * lets it, and `seen` is every text it was given.
  */
-function sky(): Embedder & { hold(): void; release(): void } {
-  let held: PromiseWithResolvers<void> | undefined;
+function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: string[] } {
+  let held: { readonly gate: PromiseWithResolvers<void>; readonly only: RegExp | undefined } | undefined;
+  const seen: string[] = [];
   return {
+    seen,
     async embed(texts) {
-      await held?.promise;
+      seen.push(...texts);
+      if (held && texts.some((text) => held?.only?.test(text) ?? true)) await held.gate.promise;
       return texts.map((text) => (/astrophysics|night sky/i.test(text) ? [1, 0] : [0, 1]));
     },
-    hold: () => void (held = Promise.withResolvers()),
-    release: () => held?.resolve(),
+    hold: (only) => void (held = { gate: Promise.withResolvers(), only }),
+    release: () => held?.gate.resolve(),
   };
+}
+
+/** The notes index.db holds any vector of. */
+function vectorNotes(root: string): string[] {
+  const { index } = openIndex(join(root, ".brainiac", "index.db"));
+  try {
+    return index.vectorNotes().toSorted();
+  } finally {
+    index.close();
+  }
 }
 
 /** A download that answers with `body`, whatever was asked. */
@@ -1689,7 +1703,7 @@ const cases: Record<string, () => Promise<void>> = {
       "notes/a.md",
       first.read("notes/a.md")!.replace("start", "Studied astrophysics at Northvale."),
     );
-    model.hold();
+    model.hold(/^title: none/); // the note's re-embed waits; questions don't
     const v = await open(record, first.root, options); // back online: the edit syncs, its re-embed waits
     await v.until(
       () => v.daemon.client.state.remote.get(A)?.raw.includes("astrophysics") ?? false,
@@ -1758,6 +1772,110 @@ const cases: Record<string, () => Promise<void>> = {
     const off = await open(record, v.root, { tokenKey: tokenKey(token) });
     off.daemon.stop();
     await keywordOnly(async () => sky(), "turned off");
+  },
+
+  // Contract §5: a device that doesn't keep sensitive notes never holds anything made from one, a vector included,
+  // though its sync client has the note in memory (it withholds it from the disk).
+  async "a device that doesn't keep sensitive notes never embeds one, and forgets their vectors when it stops keeping them"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret transit plans\n", "sensitive");
+    record.asConnection(true); // the connection may read sensitive notes; the device doesn't keep them
+    const root = folder("brainiac-vault-");
+    const keeps = await open(record, root, { keepSensitive: true, embedder: sky() });
+    await keeps.until(() => keeps.read("notes/c.md") !== undefined, "the sensitive note");
+    await keeps.daemon.embedded();
+    same(vectorNotes(root), [A, B, C].toSorted(), "embedded where it is kept");
+    keeps.daemon.stop();
+    const model = sky();
+    const v = await open(record, root, { embedder: model });
+    await v.until(() => v.read("notes/c.md") === undefined, "the sensitive note to leave");
+    await v.daemon.embedded();
+    same(vectorNotes(root), [A, B].toSorted(), "its vectors left with it");
+    ok(!model.seen.some((text) => text.includes("secret")), "and nothing of it reached the model");
+    // While it runs: the record turns a kept note sensitive.
+    record.classify(A, "sensitive");
+    await v.until(() => v.read("notes/a.md") === undefined, "the newly sensitive note to leave");
+    await v.daemon.embedded();
+    same(vectorNotes(root), [B]);
+    v.daemon.stop();
+  },
+
+  // Which notes a search covers is the caller's: a note it can't see, embedded or not, never changes its answer.
+  async "offline, a note the caller can't see doesn't change whether its search ranks by meaning"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret transit plans\n", "sensitive");
+    record.asConnection(true);
+    const token = "brn_e0a1_scoped";
+    const model = sky();
+    model.hold(/secret/);
+    const v = await open(record, folder("brainiac-vault-"), {
+      keepSensitive: true,
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
+    const copy = (background: boolean) =>
+      localCopy({
+        vault: v.root,
+        deviceId: "laptop",
+        token,
+        keepSensitive: true,
+        model: async () => model,
+        ...(background && { background }),
+      });
+    const filer = copy(true); // the daemon's filer: narrowed to normal notes
+    const person = copy(false);
+    await v.until(
+      async () => (await searched(filer, "night sky")).mode === "hybrid",
+      "the normal notes' vectors",
+    );
+    same(
+      (await searched(filer, "night sky")).hits[0],
+      ["notes/a.md", "meaning"],
+      "by meaning, its notes all ready",
+    );
+    equal((await searched(person, "night sky")).mode, "keyword", "the sensitive note isn't embedded yet");
+    model.release();
+    await v.daemon.embedded();
+    equal((await searched(person, "night sky")).mode, "hybrid");
+    filer.close();
+    person.close();
+    v.daemon.stop();
+  },
+
+  // `brainiac repair` makes index.db anew under a `brainiac mcp serve` that has the copy open.
+  async "an open offline copy keeps answering after index.db is made anew, and takes the new vectors"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.asConnection();
+    const token = "brn_e0a1_repair";
+    const model = sky();
+    const first = await open(record, folder("brainiac-vault-"), {
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await first.daemon.embedded();
+    const copy = localCopy({
+      vault: first.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: async () => model,
+    });
+    equal((await searched(copy, "night sky")).mode, "hybrid");
+    first.daemon.stop();
+    for (const suffix of ["", "-wal", "-shm"])
+      rmSync(join(first.root, ".brainiac", `index.db${suffix}`), { force: true });
+    const again = await open(record, first.root, { tokenKey: tokenKey(token), embedder: model });
+    await again.daemon.embedded();
+    same((await searched(copy, "night sky")).hits[0], ["notes/a.md", "meaning"]);
+    copy.close();
+    again.daemon.stop();
   },
 
   async "a model file that fails its hash, or a download cut short, is deleted and search stays keyword-only"() {

@@ -105,6 +105,8 @@ export interface ToolContext extends Context {
   readonly vector?: readonly number[];
   /** The model that made `vector`: `EMBED_MODEL` in the cloud, a laptop's own offline. */
   readonly model?: string;
+  /** Rank by meaning only if every chunk the caller may search has a vector (`Query.whole`): a laptop offline. */
+  readonly whole?: boolean;
   /** The site's origin (`https://<domain>`), for links the person opens, like an approval's. */
   readonly origin?: string;
 }
@@ -1553,6 +1555,7 @@ const searchTool = tool(
       now: ctx.now,
       ...(ctx.vector && { vector: ctx.vector }),
       ...(ctx.model && { model: ctx.model }),
+      ...(ctx.whole && { whole: true }),
     });
     const hits = results.hits.flatMap((hit): Record<string, unknown>[] => {
       const found = { snippet: hit.snippet, matched: hit.matched };
@@ -1679,6 +1682,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     now: ctx.now,
     ...(ctx.vector && { vector: ctx.vector }),
     ...(ctx.model && { model: ctx.model }),
+    ...(ctx.whole && { whole: true }),
   });
   const me = project(getNoteByPath(sql, "me.md"), reader);
   const picked = [

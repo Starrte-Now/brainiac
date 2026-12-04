@@ -172,7 +172,11 @@ async function main(argv: readonly string[]): Promise<void> {
       ...(config.keepSensitive && { keepSensitive: true }),
       ...(values.repair && { repair: true }),
       ...(config.offlineModel !== false && {
-        embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir)),
+        // Downloaded on first use; ended a minute after the last note it embedded.
+        embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
+          fetch: true,
+          idleMs: 60_000,
+        }),
       }),
     });
     watchRequests(dir, vault, (what) => {
@@ -234,12 +238,13 @@ async function main(argv: readonly string[]): Promise<void> {
       keepSensitive: config.keepSensitive ?? false,
       ...(values.background && { background: true }),
       ...(config.offlineModel !== false && {
+        // The daemon downloads it; this only uses it, and ends its worker five minutes after the last question.
         model: async () => {
-          const [{ inProcess }, { modelDir }] = await Promise.all([
+          const [{ inWorker }, { modelDir }] = await Promise.all([
             import("./offline-model.ts"),
             import("./model.ts"),
           ]);
-          return inProcess(modelDir(dir));
+          return inWorker(modelDir(dir), { fetch: false, idleMs: 5 * 60_000 });
         },
       }),
     };
@@ -376,7 +381,7 @@ async function main(argv: readonly string[]): Promise<void> {
       saveConfig(dir, { ...config, offlineModel: false });
       rmSync(modelDir(dir), { recursive: true, force: true });
       return console.log(
-        "Offline search is keyword-only now, and the model is deleted. Restart the daemon to stop it embedding notes; `brainiac search --offline-model on` brings it back.",
+        "The offline search model is off and deleted. Restart the daemon, and any `brainiac mcp serve` that is running (your Claude sessions), for it to take effect: then offline search is keyword-only. `brainiac search --offline-model on` brings it back.",
       );
     }
     if (choice === "on") {

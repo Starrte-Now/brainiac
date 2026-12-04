@@ -68,8 +68,9 @@ or with its model off. Offline only `search` answers (`ask` refuses there), so t
 `ask` before a record is embedded.
 
 `--local` runs `search` with the laptop's own model (`apps/cli/src/model.ts`), as a laptop answers offline once its
-notes are embedded, and `ask` keyword-only. It is held to every keyword gate above, and to paraphrases (`guard`) by
-`search` at 0.70, 20 of the 28 answers (#205). Measured: 24 of 28, against keywords alone's 2.
+notes are embedded, and `ask` keyword-only. It embeds the notes only: a laptop's copy holds no file's pages, so they
+are found by their words alone. It is held to every keyword gate above, and to paraphrases (`guard`) by `search` at
+0.70, 20 of the 28 answers (#205). Measured: 23 of 28, against keywords alone's 2.
 
 ## Running it
 
