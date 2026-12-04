@@ -3,7 +3,6 @@
 // person presses Fill, once. cases.ts runs them on both engines; apps/worker/test/fill.test.ts runs the routes and a
 // real passkey.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
-import { createHash } from "node:crypto";
 
 import {
   auditOf,
@@ -317,9 +316,11 @@ export const fillCases: Record<string, Case> = {
     });
     same(swapped, { error: "This secret changed since you signed. Sign again." });
     ok(!JSON.stringify(listSecrets(sql, human)).includes("portal.lmu"));
-    // The challenge is no plain digest of the value, which anyone holding a copy could guess against.
-    const plain = createHash("sha256").update(input.value).digest("base64url");
-    ok(!JSON.stringify(asked).includes(plain));
+    // The challenge names the value under the record's own key, never a plain digest anyone holding a copy could
+    // guess against: the same save under another record's key gets another challenge.
+    const otherKey = new Uint8Array(32).fill(9);
+    const elsewhere = saveSecret(sql, otherKey, input, human);
+    ok("challenge" in elsewhere && elsewhere.challenge !== asked.challenge);
     ok(
       "secret" in saveSecret(sql, key, input, human, { challenge: asked.challenge, signature: signature() }),
     );
