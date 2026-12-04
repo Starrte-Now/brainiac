@@ -81,6 +81,7 @@ import {
   disconnect,
   getConnection,
   grant,
+  grantHash,
   listNotes,
   mintToken,
   oauthConnection,
@@ -167,9 +168,11 @@ const RETRY_MS = 60_000;
 export const ACTOR_HEADER = "x-brainiac-actor";
 
 /**
- * The person's passkey check for one change: the `challenge` a first call answered, which names the exact change and
- * the state it was asked in, and proof their session checked a passkey just now (auth/identity.ts `proofOf`). The
- * record refuses it if the challenge no longer matches, so what they were shown is what lands.
+ * The person's passkey check for one change: the `challenge` a first call answered (a plan's hash, or the record's
+ * challenge for a secret, a fill or a file), which names the exact change and the state it was asked in, and proof
+ * their session signed a passkey challenge handed out for that one change on this record, which the Worker took so
+ * no other request can (auth/approval-passkeys.ts `approvalOf`). The record refuses it if the challenge no longer
+ * matches, so what they were shown is what lands.
  */
 export interface Signed {
   readonly challenge: string;
@@ -639,9 +642,14 @@ export class Base extends DurableObject<Env> {
     return connection !== undefined;
   }
 
-  /** Loosens a connection with the person's passkey check (contract §4). The plan names the connection's rev. */
-  grant(plan: GrantPlan, signed: Signature): Granted {
-    const result = grant(this.sql, plan, signed);
+  /**
+   * Loosens a connection with the person's passkey check for exactly this plan (contract §4, `grantHash`). The plan
+   * names the connection's rev.
+   */
+  grant(plan: GrantPlan, signed: Signed): Granted {
+    if (signed.challenge !== grantHash(plan))
+      return { error: "This isn't the grant you approved. Approve it again." };
+    const result = grant(this.sql, plan, signed.signature);
     // A grant can move or clear waiting releases: the alarm follows them.
     this.wake();
     if ("connection" in result) this.resync(plan.connectionId);
@@ -678,16 +686,18 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  // Approvals. Only the site's session route may call these, with proof the person's session checked a passkey just
-  // now (`Signature`, from auth/identity.ts `proofOf`); no agent, token or MCP tool reaches them, so none can approve.
-  // The site's routes (site.ts) call approve (`/api/approve`), startReview and openReview.
+  // Approvals. Only the site's session route may call these, with proof the person's session checked a passkey for
+  // that one change (`Signed`, from auth/approval-passkeys.ts `approvalOf`); no agent, token or MCP tool reaches them,
+  // so none can approve. The site's routes (site.ts) call approve (`/api/approve`), startReview and openReview.
 
   /**
    * Records the person's passkey check against `planHash(items)`, for the change with that exact effect to cite once
-   * as `approvalId`. The items are the ones a `needsApproval` result returned.
+   * as `approvalId`. The items are the ones a `needsApproval` result returned, and the check must be for their hash.
    */
-  approve(items: readonly PlanItem[], signed: Signature): Approved {
-    const approved = recordApproval(this.sql, items, signed, Date.now());
+  approve(items: readonly PlanItem[], signed: Signed): Approved {
+    if (signed.challenge !== planHash(items))
+      return { error: "This isn't the change you approved. Look at it again and approve it." };
+    const approved = recordApproval(this.sql, items, signed.signature, Date.now());
     if ("approvalId" in approved)
       // Every sync client (a laptop's daemon, another tab) resends a blocked edit with this plan.
       this.push(() => ({
@@ -701,7 +711,7 @@ export class Base extends DurableObject<Env> {
    * Approves a plan the record kept waiting (`pend`) for an agent's or another device's change: the items are the
    * record's own, never the page's, so the approval covers exactly what the change will do.
    */
-  approveWaiting(approvalId: string, signed: Signature): Approved {
+  approveWaiting(approvalId: string, signed: Signed): Approved {
     const items = waitingItems(this.sql, approvalId);
     if (!items) return { error: "This approval isn't waiting any more. Ask again for a new one." };
     return this.approve(items, signed);
@@ -722,9 +732,13 @@ export class Base extends DurableObject<Env> {
     return startReview(this.sql, noteIds, caller.actor, Date.now());
   }
 
-  /** Opens a review session with the person's passkey check: 10 minutes of verify, fix and undo on its notes. */
-  openReview(nonce: string, signed: Signature, caller: Caller): Opened {
-    return openReview(this.sql, nonce, caller.actor, signed, Date.now());
+  /**
+   * Opens a review session with the person's passkey check made for its nonce: 10 minutes of verify, fix and undo on
+   * its notes.
+   */
+  openReview(nonce: string, signed: Signed, caller: Caller): Opened {
+    if (signed.challenge !== nonce) return { error: "This isn't the review you approved. Start it again." };
+    return openReview(this.sql, nonce, caller.actor, signed.signature, Date.now());
   }
 
   // The vault (contract §5). Every upload is sealed with the record's data key before it reaches R2 and starts

@@ -12,7 +12,9 @@
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
 //   POST /dev/passkey, with the dev session   stands in for a real person's approval passkey check
-//     (auth/approval-passkeys.ts): the session then counts as having just checked one, so a scenario can approve a change
+//     (auth/approval-passkeys.ts). With `{ action }`, a check for that one change on the session's record, which the
+//     request approving it takes once, as a real one is; with none, the session counts as having just checked one,
+//     which opens originals. So a scenario can approve a change, and only the change it names
 //   POST /dev/sign-out, with the dev session   ends it
 // `as` is a separate fixture account (nadia.karim+<tag>@example.edu), so an e2e run starts from a new one. A dev
 // session is a JWT signed with the dev token, so a fixture account is nothing but its address: no Clerk user, no
@@ -20,10 +22,10 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
+import { grantHash, type GrantPlan, type Level, type NoteClass, type Signature } from "@brainiac/base";
 import { jwtVerify, SignJWT } from "jose";
 
-import { devUserId, type Who } from "./auth/identity.ts";
+import { ACTION_LENGTH, devUserId, type Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
 import { DEV_CLIENT } from "./mcp/resource.ts";
 
@@ -52,7 +54,7 @@ export interface DevRecord {
   >;
   grant(
     plan: GrantPlan,
-    signed: Signature,
+    signed: { readonly challenge: string; readonly signature: Signature },
   ): Promise<{ readonly connection: Grants } | { readonly error: string }>;
 }
 
@@ -80,16 +82,17 @@ async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants 
     (a) => a.connection.oauthClientId === DEV_CLIENT,
   )?.connection;
   if (!connection) throw new Error("The dev token's connection didn't connect.");
-  const granted = await record.grant(
-    {
-      connectionId: connection.id,
-      rev: connection.rev,
-      level: level ?? connection.level,
-      sensitive: query.get("sensitive") === "1" || connection.sensitive,
-      holdDays: hold === null ? connection.holdDays : Number(hold),
-    },
-    { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
-  );
+  const plan: GrantPlan = {
+    connectionId: connection.id,
+    rev: connection.rev,
+    level: level ?? connection.level,
+    sensitive: query.get("sensitive") === "1" || connection.sensitive,
+    holdDays: hold === null ? connection.holdDays : Number(hold),
+  };
+  const granted = await record.grant(plan, {
+    challenge: grantHash(plan),
+    signature: { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
+  });
   if ("error" in granted) return Response.json(granted, { status: 409 });
   const { level: has, sensitive, holdDays } = granted.connection;
   return { level: has, sensitive, holdDays };
@@ -245,12 +248,14 @@ fetch(location.href, { method: "POST", headers: { authorization: "Bearer " + tok
 
 /**
  * Serves /dev/*. The caller has already checked this stage has a token and isn't prod. `recordOf` is the person's
- * record from the base registry, made on first use (index.ts).
+ * record from the base registry, made on first use (index.ts). `standIn` keeps a check of the dev session's for one
+ * change (approval-passkeys.ts `standInApproval`), false if it has no record.
  */
 export async function serveDev(
   request: Request,
   token: string,
   recordOf: (userId: string) => Promise<DevRecord | undefined>,
+  standIn: (action: string) => Promise<boolean>,
 ): Promise<Response> {
   const url = new URL(request.url);
   const post = request.method === "POST";
@@ -267,6 +272,13 @@ export async function serveDev(
   if (post && (url.pathname === "/dev/passkey" || url.pathname === "/dev/sign-out")) {
     const who = await devSession(request, token);
     if (!who || request.headers.get("origin") !== url.origin) return notFound();
+    const body: unknown = await request.json().catch(() => null);
+    const action = body && typeof body === "object" && "action" in body ? body.action : undefined;
+    if (url.pathname === "/dev/passkey" && action !== undefined) {
+      if (typeof action !== "string" || !action || action.length > ACTION_LENGTH)
+        return Response.json({ error: "action names one change" }, { status: 400 });
+      return (await standIn(action)) ? new Response(null, { status: 204 }) : notFound();
+    }
     const cookie =
       url.pathname === "/dev/passkey"
         ? await sessionCookie(token, request, who.userId, Date.now())

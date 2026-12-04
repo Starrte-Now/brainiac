@@ -1,7 +1,8 @@
 // Approvals (contract §4): a change whose effect alters, clears or deletes a verified value, or sets
 // verification, lands only with the person's approval of its plan hash, or inside a review session they
 // opened. Loosening privacy (a sensitive note made normal) needs its own approval. An approval is a `Signature`:
-// the Worker's proof that the person's session checked a passkey just now (apps/worker/src/auth/identity.ts). This
+// the Worker's proof that the person's session checked a passkey for that one plan, which it takes so the check
+// counts once (apps/worker/src/auth/approval-passkeys.ts `approvalOf`). This
 // module judges effects, hashes plans and keeps each approval to one use, in the mutation's own transaction, so
 // cloud and local judge alike.
 import { createHash, randomBytes } from "node:crypto";
@@ -438,6 +439,9 @@ export function recordApproval(
     const [given] = sql.all<ApprovalRow>("SELECT * FROM approvals WHERE planHash = ?", hash);
     if (given && given.usedAt !== null) return { error: "This plan was already applied." };
     if (given && given.assertion !== "") return { approvalId: given.id };
+    // A note moved on while the person was asked: the plan can't land as signed, so it isn't approved.
+    if (items.some((item) => revisionOf(sql, item.noteId) !== item.baseRev))
+      return { error: "Something in this changed since you were asked. Ask for it again." };
     if (!advance(sql, signature)) return { error: "This passkey signature was already used." };
     if (given) {
       sql.all(

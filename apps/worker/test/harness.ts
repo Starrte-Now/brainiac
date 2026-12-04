@@ -313,10 +313,15 @@ const fakeSession =
     return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
   };
 
+/** The checks the fake site session has let through, as `<user> <change>`: each counts once. */
+const taken = new Set<string>();
+
 /**
  * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
- * a passkey in the last 10 minutes, and `proof=1` says it checked one just now, which is what an approval needs
- * (index.ts decides both for a real session, from auth/approval-passkeys.ts, which has its own tests).
+ * a passkey in the last 10 minutes, and `proof=<change>` says it checked one just now for that change (a plan hash,
+ * challenge or nonce), which is what approving it needs; `proof=1` stands for a check of whatever change the request
+ * names. Each check is taken once, as a real one is; `check=<n>` is her nth check for the same change. (index.ts decides these for a real session, from
+ * auth/approval-passkeys.ts, which tests the real checks.)
  */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
@@ -324,14 +329,17 @@ const fakeSiteSession =
     const cookie = request.headers.get("cookie") ?? "";
     const user = /(?:^|; )user=([\w-]+)/.exec(cookie)?.[1];
     if (user === undefined) return undefined;
-    const proof = /(?:^|; )proof=1(?:;|$)/.test(cookie);
+    const proof = /(?:^|; )proof=([\w-]+)/.exec(cookie)?.[1];
     return {
       userId: user,
       baseId: env.BASE.idFromName(user).toString(),
-      checked: async () => ({
-        passkey: proof || /(?:^|; )passkey=1(?:;|$)/.test(cookie),
-        ...(proof && { proof: { credentialId: `session-${user}`, counter: 0, assertion: "{}" } }),
-      }),
+      checked: async () => ({ passkey: proof === "1" || /(?:^|; )passkey=1(?:;|$)/.test(cookie) }),
+      approval: async (action) => {
+        const taking = `${user} ${action} ${/(?:^|; )check=(\d+)/.exec(cookie)?.[1] ?? "1"}`;
+        if ((proof !== "1" && proof !== action) || taken.has(taking)) return undefined;
+        taken.add(taking);
+        return { credentialId: `session-${user}`, counter: 0, assertion: JSON.stringify({ action }) };
+      },
     };
   };
 

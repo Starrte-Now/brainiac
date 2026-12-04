@@ -36,7 +36,7 @@ async function record(name: string) {
   return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
 }
 
-/** A tab of the person's. `proved`: their session checked a passkey just now (harness.ts, `proof=1`). */
+/** A tab of the person's. `proved`: their session checked a passkey for the review it opens (harness.ts, `proof=1`). */
 function person(user: string) {
   const post = (path: string, body: unknown, proved = false) =>
     mf.dispatchFetch(`${SITE}${path}`, {

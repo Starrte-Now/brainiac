@@ -4,7 +4,7 @@
 // back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose
 // host is on every named secret's saved domain. Nothing here returns a value to a connection, and a lookalike page
 // is named as one.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid, type Placement } from "@brainiac/core";
 
@@ -58,12 +58,23 @@ const hash = (plan: unknown) => createHash("sha256").update(canonical(plan)).dig
 
 /**
  * The challenge for letting a secret fill on `domain` without asking: tagged so it can't equal another plan's hash,
- * and over `save`, the record's count of secret saves so far plus one, so a signature is good for one save only.
- * The count lives in `meta` and never goes back, even when a secret is forgotten and saved again: a passkey that
- * keeps no counter would otherwise sign the same challenge twice.
+ * over the value it will hold (`valueOf`), so a check made for one value saves no other, and over `save`, the record's
+ * count of secret saves so far plus one, so a signature is good for one save only. The count lives in `meta` and never
+ * goes back, even when a secret is forgotten and saved again: a passkey that keeps no counter would otherwise sign the
+ * same challenge twice.
  */
-export const secretHash = (name: string, domain: string | null, save: number): string =>
-  hash({ secret: { name, domain, policy: "allow", save } });
+const secretHash = (name: string, domain: string | null, value: string, save: number): string =>
+  hash({ secret: { name, domain, policy: "allow", value, save } });
+
+/**
+ * The value a save leaves a secret holding, as its challenge names it: a new one as an HMAC under the record's data
+ * key, never a plain digest, which the challenge's copies outside the record would let anyone guess against; a kept
+ * one as a digest of its sealed bytes.
+ */
+const valueOf = (key: Uint8Array, name: string, value: string | undefined, kept: SecretRow | undefined) =>
+  value === undefined
+    ? hash(kept?.ciphertext ?? null)
+    : createHmac("sha256", key).update(`secret:${name}\n${value}`).digest("base64url");
 
 const saves = (sql: Sql): number =>
   Number(sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'secretSaves'")[0]?.value ?? 0);
@@ -118,7 +129,12 @@ export function saveSecret(
       return { error: "A secret filled without asking needs the domain it's for." };
     // Filling without asking where it didn't before is the one change that hands the secret out more freely.
     if (next.policy === "allow" && (existing?.policy !== "allow" || existing.domain !== next.domain)) {
-      const challenge = secretHash(input.name, next.domain, save);
+      const challenge = secretHash(
+        input.name,
+        next.domain,
+        valueOf(key, input.name, input.value, existing),
+        save,
+      );
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge)
         return { error: "This secret changed since you signed. Sign again." };
@@ -174,6 +190,11 @@ export interface FillView {
   readonly connectionId: string | null;
   readonly expiresAt: number;
   readonly fields: readonly FillField[];
+  /**
+   * What the person's passkey signs to release it on the listed page's host, when a secret in it asks for that
+   * (`fillHash`): the record's own, so the site's passkey page signs the fill it shows and no other.
+   */
+  readonly challenge?: string;
 }
 
 export type Requested =
@@ -267,15 +288,38 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
   return sql
     .all<FillRow>("SELECT * FROM fills WHERE expiresAt > ? ORDER BY id", ctx.now)
     .filter((fill) => placement(host, fill.host) === "on")
-    .map(fillView);
+    .map((row) => {
+      const fill = fillView(row);
+      // One whose agent was disconnected is refused on release, so there's nothing to sign.
+      if (row.connectionId !== null && !getConnection(sql, row.connectionId)) return fill;
+      // As releaseFill hashes them: each field's secret in order, and only when all of them are still there.
+      const secrets: SecretRow[] = [];
+      for (const field of fill.fields) {
+        if (!("secret" in field)) continue;
+        const secret = getSecret(sql, field.secret);
+        // One that can't go to this page: releasing it would be refused, so there's nothing to sign.
+        if (!secret || refusal(secret, host) !== undefined) return fill;
+        secrets.push(secret);
+      }
+      if (!secrets.some((secret) => secret.policy === "ask")) return fill;
+      return { ...fill, challenge: fillHash(fill.id, host, secrets) };
+    });
 }
 
 /**
- * The challenge for a fill that uses an `ask` secret: over the fill, the page's host and each secret's domain, so
- * the passkey signs exactly where the values go. A fill is used once, so its signature can't be used again.
+ * The challenge for a fill that uses an `ask` secret: over the fill, the page's host, and each secret's domain and
+ * stored value (a digest of its sealed bytes, which says nothing about the value but changes with every save), so the
+ * passkey signs exactly what goes where: a secret replaced while the prompt is open isn't released on it. A fill is
+ * used once, so its signature can't be used again.
  */
-export const fillHash = (fillId: string, host: string, secrets: readonly SecretView[]): string =>
-  hash({ fill: { id: fillId, host, secrets: secrets.map(({ name, domain }) => ({ name, domain })) } });
+const fillHash = (fillId: string, host: string, secrets: readonly SecretRow[]): string =>
+  hash({
+    fill: {
+      id: fillId,
+      host,
+      secrets: secrets.map(({ name, domain, ciphertext }) => ({ name, domain, sealed: hash(ciphertext) })),
+    },
+  });
 
 export type Released =
   | { readonly fields: readonly { readonly field: string; readonly value: string }[] }
@@ -320,7 +364,7 @@ export function releaseFill(
       secrets.push(secret);
     }
     if (secrets.some((secret) => secret.policy === "ask")) {
-      const challenge = fillHash(fill.id, host, secrets.map(view));
+      const challenge = fillHash(fill.id, host, secrets);
       if (!signed) return { status: "needsApproval", challenge, host };
       if (signed.challenge !== challenge) return { error: "This fill changed since you signed. Sign again." };
       if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };

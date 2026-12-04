@@ -6,10 +6,11 @@ interface Auth {
   /** Renews Clerk's one-minute session cookie if it is about to run out, so the next request carries a good one. */
   fresh(): Promise<void>;
   /**
-   * Has the person sign with one of their approval passkeys, which an approval needs (contract §4); false if they
+   * Has the person sign with one of their approval passkeys (contract §4): for the one change `action` names, which
+   * only the request approving that change can then use, once; with none, for opening originals. False if they
    * didn't answer. Throws with the Worker's reason when their answer was refused.
    */
-  passkey(): Promise<boolean>;
+  passkey(action?: string): Promise<boolean>;
 }
 
 declare global {
@@ -21,12 +22,12 @@ declare global {
 export const fresh = () => globalThis.brainiacAuth?.fresh().catch(() => undefined);
 
 /**
- * Whether the person just checked a passkey: `true`, `false` if they didn't answer (or there is no prompt here), or
- * why their answer didn't count, to show them. Never throws.
+ * Whether the person just checked a passkey, for the change `action` names if it names one: `true`, `false` if they
+ * didn't answer (or there is no prompt here), or why their answer didn't count, to show them. Never throws.
  */
-export const passkey = async (): Promise<boolean | string> => {
+export const passkey = async (action?: string): Promise<boolean | string> => {
   try {
-    return (await globalThis.brainiacAuth?.passkey()) ?? false;
+    return (await globalThis.brainiacAuth?.passkey(action)) ?? false;
   } catch (error) {
     return error instanceof Error && error.message ? error.message : false;
   }

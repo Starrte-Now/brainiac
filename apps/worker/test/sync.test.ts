@@ -404,8 +404,8 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
 });
 
 /**
- * The site's approval route as a tab of `user` posts to it. `proved`: their session checked a passkey just now
- * (harness.ts, `proof=1`), which is what approving takes.
+ * The site's approval route as a tab of `user` posts to it. `proved`: their session checked a passkey just now for
+ * the change `challenge` names (harness.ts, `proof=1`), which is what approving takes.
  */
 const approve = (user: string, body: object, proved = true) =>
   mf.dispatchFetch(`${ORIGIN}/api/approve`, {
@@ -433,11 +433,11 @@ describe("approving a blocked edit on the site", () => {
     expect(await base.rev(id)).toBe(1);
 
     // A session that hasn't checked a passkey just now approves nothing: the page asks for one.
-    const unproved = await approve("approve", { items: plan.items }, false);
+    const unproved = await approve("approve", { items: plan.items, challenge: plan.planHash }, false);
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     const landed = tab.next((m) => m.type === "result" && m.ok);
-    const approved = await approve("approve", { items: plan.items });
+    const approved = await approve("approve", { items: plan.items, challenge: plan.planHash });
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);
 
@@ -455,7 +455,7 @@ describe("approving a blocked edit on the site", () => {
     expect(await base.rev(id)).toBe(2);
 
     // Used up: the plan can't be approved again.
-    expect((await approve("approve", { items: plan.items })).status).toBe(403);
+    expect((await approve("approve", { items: plan.items, challenge: plan.planHash })).status).toBe(403);
   });
 
   it("takes only the session's own passkey check, for this plan, in this record", async () => {
@@ -469,26 +469,31 @@ describe("approving a blocked edit on the site", () => {
     if (!plan) throw new Error("not blocked for approval");
     // A body that names a proof of its own approves nothing: the check is the session's, never the request's.
     const proof = { credentialId: "session-approve-own", counter: 0, assertion: "{}" };
-    expect((await approve("approve-own", { items: plan.items, proof, signed: proof }, false)).status).toBe(
-      403,
-    );
-    // The approval of another plan, and of this plan in another person's record, let nothing through here.
+    expect(
+      (
+        await approve(
+          "approve-own",
+          { items: plan.items, challenge: plan.planHash, proof, signed: proof },
+          false,
+        )
+      ).status,
+    ).toBe(403);
+    // A check made for this plan approves no other items: the record hashes what it's sent.
     const tampered = structuredClone(plan.items).map((item) => ({
       ...item,
       patch: { ...item.patch, fields: { overall: { before: 8, after: 9 } } },
     }));
-    for (const elsewhere of [
-      await approve("approve-own", { items: tampered }),
-      await approve("approve-other", { items: plan.items }),
-    ]) {
-      const { approvalId } = (await elsewhere.json()) as { approvalId: string };
-      expect(elsewhere.status).toBe(200);
-      const again = tab.next((m) => m.type === "result");
-      tab.client.approved(id, plan.planHash, approvalId);
-      expect(await again).toMatchObject({ ok: false, needsApproval: { planHash: plan.planHash } });
-    }
+    const swapped = await approve("approve-own", { items: tampered, challenge: plan.planHash });
+    expect(swapped.status).toBe(403);
+    // Nor is this plan approved in another person's record, which has no such note at that revision.
+    const elsewhere = await approve("approve-other", { items: plan.items, challenge: plan.planHash });
+    expect(elsewhere.status).toBe(403);
     expect(await base.rev(id)).toBe(1);
     expect((await approve("approve-own", { items: [] })).status).toBe(400);
+    // A tab from before approvals named their plan is told to reload, not sent round the passkey prompt forever.
+    expect(await (await approve("approve-own", { items: plan.items })).json()).toEqual({
+      error: "Reload Brainiac, then approve this again.",
+    });
   });
 
   it("lands a laptop's blocked edit from the laptop once the person approves its plan on the site", async () => {
@@ -515,9 +520,12 @@ describe("approving a blocked edit on the site", () => {
     expect(waiting?.items).toEqual(plan.items);
 
     // Naming the waiting plan isn't approving it: without a passkey check just now it stays waiting.
-    expect((await approve("approve-laptop", { approvalId: waiting?.approvalId }, false)).status).toBe(403);
+    const named = { approvalId: waiting?.approvalId, challenge: waiting?.planHash };
+    expect((await approve("approve-laptop", named, false)).status).toBe(403);
     const landed = laptop.next((m) => m.type === "result" && m.ok);
-    const approved = await approve("approve-laptop", { approvalId: waiting?.approvalId });
+    // A check made for another plan's hash doesn't approve this one.
+    expect((await approve("approve-laptop", { ...named, challenge: "0".repeat(64) })).status).toBe(403);
+    const approved = await approve("approve-laptop", named);
     expect(approved.status).toBe(200);
     // The record tells the laptop, which sends the edit again on its own, under a new changeId.
     expect(await landed).toMatchObject({ ok: true, rev: 2 });
@@ -573,7 +581,7 @@ describe("approving a blocked edit on the site", () => {
     ).approvals;
     expect(waiting).toMatchObject({ approvalId, planHash: held["planHash"] });
     expect(waiting?.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
-    expect((await approve("approve-agent", { approvalId })).status).toBe(200);
+    expect((await approve("approve-agent", { approvalId, challenge: waiting?.planHash })).status).toBe(200);
 
     expect(await tool({ ...call, approval_id: approvalId })).toMatchObject({ status: "applied", rev: 2 });
     expect(await base.noteRaw(id)).toContain("overall: 8.5");
@@ -719,7 +727,7 @@ describe("deciding proposals on the site", () => {
     expect(plan.needsApproval).toBe(true);
     expect(await base.rev(id)).toBe(1);
 
-    const approved = await approve(user, { items: plan.items });
+    const approved = await approve(user, { items: plan.items, challenge: plan.planHash });
     const { approvalId } = (await approved.json()) as { approvalId: string };
     expect(approved.status).toBe(200);
     expect(await (await siteCall(user, path, { decision: "accept", approvalId })).json()).toEqual({

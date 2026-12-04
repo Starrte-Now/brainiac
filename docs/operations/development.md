@@ -113,9 +113,9 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
   holds notes is left alone. Her November IELTS score arrives unverified, since verifying takes her passkey;
   verify it on the site to test that flow. `--empty` skips the seed.
 - **Passkeys and approvals:** a dev session is a fixture account with no Clerk user behind it, so it has no
-  approval passkey. Where the site would ask the device for one, it asks the stage instead (`POST /dev/passkey`),
-  and the session then counts as having checked one for two minutes. Pressing Approve on the site does that for
-  you, and `vp run e2e` relies on it. To test the real ceremony (adding an approval passkey, signing with it),
+  approval passkey. Where the site would ask the device for one, it asks the stage instead (`POST /dev/passkey`,
+  with the change it's for), and the request approving that change then gets one check, as a real passkey's
+  would. Pressing Approve on the site does that for you, and `vp run e2e` relies on it. To test the real ceremony (adding an approval passkey, signing with it),
   sign in at `/sign-in` as a real Clerk user of the development instance.
 
 The token rides in the link's `#fragment`, which the browser never sends, so request logs never see it, and the

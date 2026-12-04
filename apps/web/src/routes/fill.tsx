@@ -5,31 +5,35 @@ import { sign } from "../approve.ts";
 import { ApproveButton } from "../components/Approval.tsx";
 import { api } from "../record.ts";
 
-/** A fill as the record lists it for a page: the agent's own values, and secrets by name only. */
+/**
+ * A fill as the record lists it for a page: the agent's own values, secrets by name only, and the challenge the
+ * person's passkey signs to release it there.
+ */
 interface Fill {
   readonly id: string;
   readonly fields: readonly ({ readonly field: string } & ({ value: string } | { secret: string }))[];
+  readonly challenge?: string;
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /**
  * The browser extension's passkey step for a fill that uses an `ask` secret: an extension can't ask for a passkey
- * for the site, so it opens this page with the challenge the record gave it. The person sees where the values go,
- * signs, and the page hands the signature to the extension (a message to itself, which the extension's script here
- * passes on). The extension then presses Fill again with it; this page never sees a value.
+ * for the site, so it opens this page with the fill and the page's host. The person sees where the values go and
+ * signs the record's challenge for that fill, never one from the URL, so what they approve is what they see. The page
+ * hands the challenge to the extension (a message to itself, which the extension's script here passes on), and the
+ * extension presses Fill again with it; this page never sees a value.
  */
 export const Route = createFileRoute("/fill")({
   validateSearch: (search) => ({
     id: text(search["id"]),
     host: text(search["host"]),
-    challenge: text(search["challenge"]),
   }),
   component: FillPasskey,
 });
 
 function FillPasskey() {
-  const { id, host, challenge } = Route.useSearch();
+  const { id, host } = Route.useSearch();
   const [fill, setFill] = useState<Fill | "gone" | "signed-out" | "offline">();
   const [signed, setSigned] = useState(false);
   useEffect(() => {
@@ -51,7 +55,9 @@ function FillPasskey() {
   }, [id, host]);
 
   const approve = async () => {
-    const answer = await sign(challenge);
+    if (typeof fill !== "object" || fill.challenge === undefined)
+      return { error: "This fill doesn't need your passkey. Press Fill in the extension again." };
+    const answer = await sign(fill.challenge);
     if ("error" in answer) return answer;
     postMessage({ type: "brainiac:fill-signed", fill: id, challenge: answer.challenge }, location.origin);
     setSigned(true);

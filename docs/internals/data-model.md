@@ -7,7 +7,8 @@
 // passkey, oauth*) are still in the schema from before the move. Only `user` is read, once per person, to hand
 // them the record their old account owned (registry.ts `claim`); drop them all once everyone has signed in.
 approval_passkeys { credentialId PK, userId, publicKey, counter, transports, createdAt } // passkeys of Brainiac's own for approvals (auth/approval-passkeys.ts): Clerk counts its passkeys as a first factor, so its token can't say one was checked
-passkey_checks    { sessionId PK, userId, challenge?, challengeAt?, checkedAt?, checkedWith? } // each session's last ceremony: its one-use challenge, and when it last signed with which approval passkey
+passkey_checks    { sessionId PK, userId, challenge?, challengeAt?, checkedAt?, checkedWith? } // each session's last ceremony for no change in particular: its one-use challenge, and when it last signed with which approval passkey (opens originals, removes a passkey)
+passkey_approvals { challenge PK, sessionId, userId, baseId, action, challengeAt, answeredAt?, checkedAt?, checkedWith? } // one check for one change (a plan hash, challenge or nonce) on one record: answered once, then deleted by the one request that approves that change
 bases        { id, ownerId, jurisdiction?, createdAt, deletedAt?, vaultKeyId? } // id: the Base DO's id (newUniqueId), as in CLI tokens; one per owner. vaultKeyId: the vault key the record last said wraps its data key (the rotation sweep)
 ```
 

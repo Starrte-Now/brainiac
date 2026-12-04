@@ -12,6 +12,7 @@ import {
   FILL_MS,
   forgetSecret,
   grant,
+  listSecrets,
   migrate,
   pendingFills,
   releaseFill,
@@ -302,6 +303,28 @@ export const fillCases: Record<string, Case> = {
       const again = saveSecret(sql, key, input, human);
       ok("challenge" in again && again.challenge !== first.challenge);
     },
+
+  "an allow check saves only the value it was made for, and names no value in the clear": (sql) => {
+    const { key } = setUp(sql);
+    const input = { name: "portal.lmu", value: "the-value-she-saw", domain: "lmu.de", policy: "allow" };
+    const asked = saveSecret(sql, key, input, human);
+    ok("challenge" in asked);
+    // Another save with the same name and domain but another value, sent with her check: refused, nothing saved.
+    const swapped = saveSecret(sql, key, { ...input, value: "a-value-she-never-saw" }, human, {
+      challenge: asked.challenge,
+      signature: signature(),
+    });
+    same(swapped, { error: "This secret changed since you signed. Sign again." });
+    ok(!JSON.stringify(listSecrets(sql, human)).includes("portal.lmu"));
+    // The challenge names the value under the record's own key, never a plain digest anyone holding a copy could
+    // guess against: the same save under another record's key gets another challenge.
+    const otherKey = new Uint8Array(32).fill(9);
+    const elsewhere = saveSecret(sql, otherKey, input, human);
+    ok("challenge" in elsewhere && elsewhere.challenge !== asked.challenge);
+    ok(
+      "secret" in saveSecret(sql, key, input, human, { challenge: asked.challenge, signature: signature() }),
+    );
+  },
 
   "a fill is judged again when the person presses Fill: a secret moved or removed since doesn't go": (
     sql,

@@ -87,7 +87,7 @@ async function fill(
   const challenge = body["challenge"];
   const host = body["host"];
   if (status === 409 && typeof challenge === "string" && typeof host === "string" && approved === undefined)
-    return sign({ tabId, fillId, url }, challenge, host);
+    return sign({ tabId, fillId, url }, host);
   const released = body["fields"];
   if (status !== 200 || !Array.isArray(released)) return errorOf(body, "That fill didn't go through.");
   const fields: Released[] = released;
@@ -99,15 +99,14 @@ async function fill(
   return "refused" in filled ? { error: filled.refused } : filled;
 }
 
-/** Opens the site's page that signs the fill's challenge with the person's passkey. */
-async function sign(
-  asked: Pick<Signing, "tabId" | "fillId" | "url">,
-  challenge: string,
-  host: string,
-): Promise<Answer> {
+/**
+ * Opens the site's page that signs the fill's challenge with the person's passkey. It signs the record's own challenge
+ * for the fill it shows, so the page is told only which fill and host.
+ */
+async function sign(asked: Pick<Signing, "tabId" | "fillId" | "url">, host: string): Promise<Answer> {
   const site = await siteOrigin();
   if (!site) return { error: NO_SITE };
-  const signPage = `${site}/fill?${new URLSearchParams({ id: asked.fillId, host, challenge })}`;
+  const signPage = `${site}/fill?${new URLSearchParams({ id: asked.fillId, host })}`;
   const window = await chrome.windows.create({ url: signPage, type: "popup", width: 460, height: 620 });
   const signTab = window?.tabs?.[0]?.id;
   if (signTab === undefined) return { error: "The passkey page didn't open." };

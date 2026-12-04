@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { devUserId, proofOf, vouched } from "./auth/identity.ts";
+import { devUserId, vouched } from "./auth/identity.ts";
 import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev, type DevRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
@@ -56,6 +56,9 @@ function setup(answer: SeedAnswer = { status: "applied" }) {
     bases.set(userId, base);
     return base.record;
   };
+  /** The changes a dev session's stand-in check was kept for (index.ts writes them to the record's row). */
+  const stoodIn: string[] = [];
+  const standIn = async (action: string) => (stoodIn.push(action), true);
   /** What the sign-in page does with the link: POST its query, the fragment's token in the header. */
   const signIn = (query: string, token = TOKEN) =>
     serveDev(
@@ -65,16 +68,24 @@ function setup(answer: SeedAnswer = { status: "applied" }) {
       }),
       TOKEN,
       recordOf,
+      standIn,
     );
-  return { signIn, bases, recordOf };
+  return { signIn, bases, recordOf, standIn, stoodIn };
 }
 
 /** The cookie a response set, as a browser sends it back. */
 const cookieOf = (res: Response) => res.headers.get("set-cookie")?.split(";")[0] ?? "";
 
 /** A request from this origin's own page, carrying `cookie`. */
-const fromPage = (path: string, cookie: string, origin = ORIGIN) =>
-  new Request(`${ORIGIN}${path}`, { method: "POST", headers: { cookie, origin } });
+const fromPage = (path: string, cookie: string, origin = ORIGIN, body?: object) =>
+  new Request(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers: { cookie, origin, "content-type": "application/json" },
+    ...(body && { body: JSON.stringify(body) }),
+  });
+
+/** For the routes that never stand in for a check. */
+const noStandIn = () => Promise.reject(new Error("nothing here stands in for a passkey check"));
 
 /** Who a response's cookie signs in, under the stage's dev token or another. */
 const whoIs = (res: Response, devToken = TOKEN) => devSession(fromPage("/", cookieOf(res)), devToken);
@@ -92,13 +103,13 @@ describe("dev sign-in", () => {
     const again = await whoIs(await signIn(""));
     expect(again?.userId).toBe(who?.userId);
     expect(again?.sessionId).not.toBe(who?.sessionId);
-    expect(again && proofOf(again)).toBeUndefined();
+    expect(again && vouched(again)).toBe(false);
   });
 
   it("serves the link's page without the token, and nothing without the right one", async () => {
     const { signIn, recordOf } = setup();
     // The token stays in the link's fragment, so the page itself needs none and sets nothing.
-    const page = await serveDev(new Request(`${ORIGIN}/dev/sign-in?as=x`), TOKEN, recordOf);
+    const page = await serveDev(new Request(`${ORIGIN}/dev/sign-in?as=x`), TOKEN, recordOf, noStandIn);
     expect(page.status).toBe(200);
     expect(page.headers.get("set-cookie")).toBeNull();
     for (const token of ["", "wrong", `${TOKEN}x`]) {
@@ -138,32 +149,55 @@ describe("dev sign-in", () => {
 });
 
 describe("dev passkey", () => {
-  it("lets a dev session approve, only when its own page asks", async () => {
-    const { signIn, recordOf } = setup();
+  it("stands in for a check of one change, or of the session, only when its own page asks", async () => {
+    const { signIn, recordOf, standIn, stoodIn } = setup();
     const cookie = cookieOf(await signIn(""));
-    const checked = await serveDev(fromPage("/dev/passkey", cookie), TOKEN, recordOf);
+    // For one change: kept for that change alone (approval-passkeys.ts `standInApproval`); the session's cookie stays.
+    const forChange = await serveDev(
+      fromPage("/dev/passkey", cookie, ORIGIN, { action: "a".repeat(64) }),
+      TOKEN,
+      recordOf,
+      standIn,
+    );
+    expect(forChange.status).toBe(204);
+    expect(forChange.headers.get("set-cookie")).toBeNull();
+    expect(stoodIn).toEqual(["a".repeat(64)]);
+    const named = (action: unknown) =>
+      serveDev(fromPage("/dev/passkey", cookie, ORIGIN, { action }), TOKEN, recordOf, standIn);
+    for (const action of ["", "a".repeat(129), 7]) expect((await named(action)).status).toBe(400);
+
+    // For the session: it opens vault originals for ten minutes.
+    const checked = await serveDev(fromPage("/dev/passkey", cookie), TOKEN, recordOf, standIn);
     expect(checked.status).toBe(204);
     const who = await whoIs(checked);
     expect(who?.userId).toBe(devUserId(FIXTURE_STUDENT.email));
     expect(who && vouched(who)).toBe(true);
-    expect(who && proofOf(who)).toMatchObject({ credentialId: who?.sessionId, counter: 0 });
-    // The check goes stale: it approves for two minutes and opens vault originals for ten.
     const later = Date.now() + 3 * 60_000;
-    expect(who && proofOf(who, later)).toBeUndefined();
     expect(who && vouched(who, later)).toBe(true);
     expect(who && vouched(who, later + 10 * 60_000)).toBe(false);
 
     // A browser sends the cookie with another site's request too, and no session means no check.
     expect(
-      (await serveDev(fromPage("/dev/passkey", cookie, "https://evil.example"), TOKEN, recordOf)).status,
+      (
+        await serveDev(
+          fromPage("/dev/passkey", cookie, "https://evil.example", { action: "b" }),
+          TOKEN,
+          recordOf,
+          standIn,
+        )
+      ).status,
     ).toBe(404);
-    expect((await serveDev(fromPage("/dev/passkey", ""), TOKEN, recordOf)).status).toBe(404);
+    expect(
+      (await serveDev(fromPage("/dev/passkey", "", ORIGIN, { action: "b" }), TOKEN, recordOf, standIn))
+        .status,
+    ).toBe(404);
+    expect(stoodIn).toEqual(["a".repeat(64)]);
   });
 
   it("signs out", async () => {
     const { signIn, recordOf } = setup();
     const cookie = cookieOf(await signIn(""));
-    const out = await serveDev(fromPage("/dev/sign-out", cookie), TOKEN, recordOf);
+    const out = await serveDev(fromPage("/dev/sign-out", cookie), TOKEN, recordOf, noStandIn);
     expect(out.status).toBe(204);
     expect(out.headers.get("set-cookie")).toMatch(/^brainiac_dev=;.*Max-Age=0/);
   });
@@ -176,6 +210,7 @@ const mint = (authorization: string, query = "") =>
     new Request(`${ORIGIN}/dev/token${query}`, { method: "POST", headers: { authorization } }),
     TOKEN,
     noRecord,
+    noStandIn,
   );
 
 /** The token /dev/token answers for the account `query` names. */
@@ -191,7 +226,7 @@ describe("dev token", () => {
   it("mints a static token that opens its own account's /mcp, and nothing without the dev token", async () => {
     expect((await mint("Bearer wrong")).status).toBe(404);
     const get = new Request(`${ORIGIN}/dev/token`, { headers: { authorization: `Bearer ${TOKEN}` } });
-    expect((await serveDev(get, TOKEN, noRecord)).status).toBe(404);
+    expect((await serveDev(get, TOKEN, noRecord, noStandIn)).status).toBe(404);
 
     const token = await minted();
     const tagged = await minted("?as=e2e-1");
@@ -327,6 +362,7 @@ function granting() {
       new Request(`${ORIGIN}/dev/token${query}`, { method: "POST", headers: { authorization } }),
       TOKEN,
       async () => base.record,
+      noStandIn,
     );
     const body: unknown = await res.json().catch(() => undefined);
     const connection = body && typeof body === "object" && "connection" in body ? body.connection : undefined;
@@ -386,7 +422,8 @@ const seedRequest = (body: unknown, authorization = `Bearer ${TOKEN}`, query = "
 describe("dev seed", () => {
   it("hands the notes to the account's own record as creates by the person", async () => {
     const { bases, recordOf } = setup();
-    const seed = (...args: Parameters<typeof seedRequest>) => serveDev(seedRequest(...args), TOKEN, recordOf);
+    const seed = (...args: Parameters<typeof seedRequest>) =>
+      serveDev(seedRequest(...args), TOKEN, recordOf, noStandIn);
     const notes = [note(ROLE), note(PERSON)];
 
     expect((await seed({ notes }, "Bearer wrong")).status).toBe(404);
@@ -403,11 +440,11 @@ describe("dev seed", () => {
 
   it("says how many notes a used record already held, and passes on a refusal", async () => {
     const used = setup({ status: "notEmpty", notes: 3 });
-    const kept = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, used.recordOf);
+    const kept = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, used.recordOf, noStandIn);
     expect(await kept.json()).toEqual({ seeded: 0, existing: 3 });
 
     const refusing = setup({ status: "invalid" });
-    const refused = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, refusing.recordOf);
+    const refused = await serveDev(seedRequest({ notes: [note(ROLE)] }), TOKEN, refusing.recordOf, noStandIn);
     expect(refused.status).toBe(422);
     expect(await refused.json()).toMatchObject({ result: { status: "invalid" } });
   });

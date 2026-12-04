@@ -404,8 +404,10 @@ const CLERK_UI = "1.46.0";
 /**
  * `/auth.js`: `brainiacAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
  * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
- * it. `passkey()` has the person sign with one of their approval passkeys, which an approval needs (contract §4), and
- * says whether they did; with none yet, it adds one on this device first. `addPasskey()` adds one, from the account
+ * it. `passkey(action)` has the person sign with one of their approval passkeys for the one change `action` names (a
+ * plan's hash, a review's nonce, or the record's challenge), which approving that change needs (contract §4), and says
+ * whether they did; with no `action`, the check opens originals and lets a passkey be removed. With none yet, it adds
+ * one on this device first. `addPasskey()` adds one, from the account
  * page. Both are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never Clerk's prompt: Clerk counts a
  * passkey as a first factor, like an email code, so its session token can't say one was checked. `signIn(element,
  * landsOn)` and `manage()` show Clerk's own components, and say false where there are none. A dev session (dev.ts)
@@ -419,7 +421,7 @@ export function authScript(mode: {
     ready: Promise.resolve(),
     signedIn: async () => ${mode.dev},
     fresh: async () => {},
-    passkey: async () => ${mode.dev ? '(await fetch("/dev/passkey", { method: "POST" })).ok' : "false"},
+    passkey: async (action) => ${mode.dev ? '(await fetch("/dev/passkey", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(action === undefined ? {} : { action }) })).ok' : "false"},
     addPasskey: async () => false,
     signOut: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} },
     signIn: () => false,
@@ -483,12 +485,22 @@ export function authScript(mode: {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
       fresh,
-      passkey: async () => {
+      passkey: async (action) => {
         await ready;
-        const { options } = await ask("options", { purpose: "check" });
-        // None yet: making one on this device takes the same fingerprint, face or PIN, and counts as the check.
-        if (!options) return addPasskey();
+        const check = () => ask("options", action === undefined ? { purpose: "check" } : { purpose: "check", action });
+        let { options } = await check();
+        let added = false;
+        if (!options) {
+          // None yet: making one on this device takes the same fingerprint, face or PIN, and counts as the session's
+          // check. A change needs a check of its own, so the new passkey then signs for it.
+          if (!(await addPasskey())) return false;
+          if (action === undefined) return true;
+          ({ options } = await check());
+          added = true;
+        }
         const signed = await prompt(() => navigator.credentials.get({ publicKey: request(options) }));
+        // A browser may refuse a second prompt that no press of a button started (Safari does).
+        if (!signed && added) throw new Error("Your passkey was added. Press Approve again to approve this.");
         if (!signed) return false;
         await ask("check", { response: json(signed) });
         return true;
