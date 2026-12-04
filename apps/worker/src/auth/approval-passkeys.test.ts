@@ -351,7 +351,11 @@ describe("the pages that run the ceremonies", () => {
       list: [{ credentialId: "abc", addedAt: NOW }],
       approveAt: NOW,
     }).text();
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+    // The page's own inline scripts, which it writes as plain `<script>` tags.
+    const scripts = html
+      .split("<script>")
+      .slice(1)
+      .map((part) => part.split("</script>")[0] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
     for (const script of scripts) expect(() => new Function(script)).not.toThrow();
   });
