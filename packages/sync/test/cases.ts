@@ -69,6 +69,45 @@ const times = (world: World, noteId: string, line: string) =>
     .filter((l) => l === line).length ?? 0;
 
 export const cases: Record<string, Case> = {
+  async "a sensitive delete keeps its approval reference across a restart without storing the plan"(open) {
+    const world = new World();
+    world.seed(A, "sensitive/fixture.md", "Fixture text", "sensitive");
+    const store = open("approval");
+    const tab = world.device("tab", undefined, store);
+    world.settle();
+    tab.client.delete(A, 1);
+    const [pending] = tab.client.state.pending;
+    ok(pending);
+    tab.client.receive({
+      type: "result",
+      clientId: tab.client.state.clientId,
+      clientSeq: pending.clientSeq,
+      changeId: pending.changeId,
+      ok: false,
+      needsApproval: {
+        planHash: "plan",
+        items: [
+          {
+            noteId: A,
+            baseRev: 1,
+            path: "sensitive/fixture.md",
+            class: "sensitive",
+            patch: { fields: {}, live: { before: true, after: false } },
+          },
+        ],
+      },
+    });
+    await tab.client.saved();
+    const again = await world.restart(tab, store);
+    equal(again.client.state.remote.has(A), false);
+    const blocked = again.client.state.blocked.get(A)?.[0];
+    same(blocked?.needsApproval, { planHash: "plan", items: [] });
+    again.client.receive({ type: "approved", approvals: [{ approvalId: "approval", planHash: "plan" }] });
+    const [resent] = again.client.state.pending;
+    same(resent?.change, { kind: "delete", base: 1 });
+    equal(resent?.approvalId, "approval");
+  },
+
   async "an answer spreads like an edit and closes its question on every device, offline too"(open) {
     const world = new World();
     world.seedRaw(

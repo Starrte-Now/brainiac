@@ -88,6 +88,7 @@ export {
 export {
   getNote,
   getNoteByPath,
+  listDeleted,
   listNotes,
   putNote,
   type NoteClass,

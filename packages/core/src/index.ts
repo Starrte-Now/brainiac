@@ -21,6 +21,7 @@ export { merge, merge3, type Merged } from "./merge.ts";
 export {
   ClientMessage,
   decodeClientMessage,
+  type DeletedNote,
   type Change,
   type Diff,
   type Grants,

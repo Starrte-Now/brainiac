@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import {
+  pathKey,
   merge,
   NoteParseError,
   parseNote,
@@ -16,7 +17,7 @@ import {
 import { unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
 import { mutate, propose, type Context, type MutationResult } from "./mutate.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
 import { project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
@@ -377,6 +378,30 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
     return moved.status === "applied" ? { ...done, ok: true, rev: moved.rev } : refused(done, moved);
   }
 
+  if (change.kind === "restore") {
+    if (
+      !current ||
+      current.deletedAt === null ||
+      current.deletedAt + TOMBSTONE_MS <= ctx.now ||
+      current.rev !== change.rev
+    )
+      return { ...done, ok: false, restoreFailure: { gone: true } };
+    const paths = new Set(
+      sql
+        .all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL")
+        .map(({ path }) => pathKey(path)),
+    );
+    const alternate = (rename: number) => `${current.path.replace(/\.md$/i, "")}-restored-${rename}.md`;
+    const path = change.rename === undefined ? current.path : alternate(change.rename);
+    if (paths.has(pathKey(path))) {
+      let rename = 1;
+      while (paths.has(pathKey(alternate(rename)))) rename++;
+      return { ...done, ok: false, restoreFailure: { path: alternate(rename), rename } };
+    }
+    const written = mutate(sql, { op: "put", noteId, baseRev: change.rev, raw: current.raw, path }, ctx);
+    return written.status === "applied" ? { ...done, ok: true, rev: written.rev } : refused(done, written);
+  }
+
   // Text that doesn't parse is refused here, as a result that uses up its number, never thrown: a throw
   // would roll back and leave the client resending it forever, stuck behind it.
   const unreadable = change.kind === "delete" ? undefined : parseError(change.raw);
@@ -398,9 +423,14 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
   if (change.kind === "delete") {
     if (current.deletedAt !== null) return { ...done, ok: true, rev: current.rev };
     // Edited since this client saw it: the note stays, and the delete waits for the person.
-    if (current.raw !== change.base) {
+    if (typeof change.base === "number" ? current.rev !== change.base : current.raw !== change.base) {
       const proposalId = propose(sql, noteId, { fields: {}, live: { before: true, after: false } }, ctx);
-      return { ...done, ok: false, conflict: { proposalId, fields: [], body: false, deleted: true } };
+      return {
+        ...done,
+        ok: false,
+        rev: current.rev,
+        conflict: { proposalId, fields: [], body: false, deleted: true },
+      };
     }
     const deleted = mutate(sql, { op: "delete", noteId, baseRev: current.rev }, ctx);
     return deleted.status === "applied" ? { ...done, ok: true, rev: deleted.rev } : refused(done, deleted);

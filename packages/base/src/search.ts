@@ -180,7 +180,8 @@ const visible = (id: string) => `
  * that stays unclassified because it shows more than its text, once the checks read that text whole and the person
  * confirmed its kind; otherwise a class no family is, so its chunks, if any were left, match nothing.
  */
-const FILE_CLASS = `CASE WHEN files.class = 'unclassified' AND files.textRead = 2 THEN 'sensitive' ELSE files.class END`;
+const FILE_CLASS = `CASE WHEN files.deletedBy IS NOT NULL THEN NULL
+  WHEN files.class = 'unclassified' AND files.textRead = 2 THEN 'sensitive' ELSE files.class END`;
 
 const CANDIDATE = `chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
   coalesce(notes.class, ${FILE_CLASS}) AS class, notes.type AS type, coalesce(chunks.rev < notes.rev, 0) AS stale`;

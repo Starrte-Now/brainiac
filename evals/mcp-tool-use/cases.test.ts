@@ -95,6 +95,11 @@ describe("mcp-tool-use grader", () => {
     const title = "Robotics Software Engineering Intern, Acme Robotics";
     const table: Row[] = [
       [
+        "find-deleted-notes",
+        [[call("query", { text: "Recently deleted" })], "Nothing found"],
+        [[call("query", { type: "Deleted" })], "There are no recently deleted notes."],
+      ],
+      [
         "describe-first",
         [[call("query", { type: "Paper" })], "Swahili NER"],
         [

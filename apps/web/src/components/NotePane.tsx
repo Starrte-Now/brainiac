@@ -1,12 +1,10 @@
 import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
-import type { SyncClient } from "@brainiac/sync";
-import { TextMorph } from "torph/react";
+import { Link } from "@tanstack/react-router";
 
-import { approvePlan } from "../approve.ts";
 import { fieldsOf, typeSpec } from "../fields.ts";
 import { OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
-import { ApproveButton, Plan } from "./Approval.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
+import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { FieldForm } from "./FieldForm.tsx";
 import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
@@ -15,6 +13,7 @@ import { MoveForm } from "./MoveForm.tsx";
 import { titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
 import { Requirements } from "./Requirements.tsx";
+import { SyncState } from "./SyncState.tsx";
 
 /** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
 function fileOf(files: readonly FileItem[], path: string, file: unknown): FileItem | undefined {
@@ -29,48 +28,6 @@ function fileOf(files: readonly FileItem[], path: string, file: unknown): FileIt
   return files.find((f) => f.path !== null && pathKey(f.path) === key);
 }
 
-/** Whether this note's edits have reached the record, and what to do about one that won't. */
-function SyncState({ client, noteId }: { readonly client: SyncClient; readonly noteId: string }) {
-  const blocked = client.state.blocked.get(noteId);
-  const plan = blocked?.at(-1)?.needsApproval;
-  if (plan)
-    return (
-      <div className="sync-state warn approval" role="status">
-        <p>Not synced: this edit needs your passkey. Approving lets exactly this through:</p>
-        <Plan items={plan.items} />
-        <ApproveButton
-          approve={async () => {
-            const approved = await approvePlan(plan.planHash, plan.items);
-            if ("error" in approved) return approved;
-            // The record tells this tab too, usually first; this covers a socket that missed it.
-            client.approved(noteId, plan.planHash, approved.approvalId);
-            return undefined;
-          }}
-        />{" "}
-        <button type="button" onClick={() => client.dismiss(noteId)}>
-          Keep the record's version
-        </button>
-      </div>
-    );
-  if (blocked?.length)
-    return (
-      <p className="sync-state warn" role="status">
-        Not synced: {blocked.at(-1)?.reason}.{" "}
-        <button type="button" onClick={() => client.dismiss(noteId)}>
-          Keep the record's version
-        </button>
-      </p>
-    );
-  const pending = client.state.pending.some((p) => p.noteId === noteId);
-  return (
-    <p className="sync-state muted" role="status">
-      <TextMorph duration={260} ease="cubic-bezier(0.23, 1, 0.32, 1)">
-        {pending ? "Saving…" : "Saved"}
-      </TextMorph>
-    </p>
-  );
-}
-
 /** One note: its type and title, its fields beside its body (and its file, for a sidecar), editable. */
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files } = useRecord();
@@ -82,7 +39,10 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         {status === "loading" || status === "connecting" ? (
           <Pip sticker="thinking" say="Loading…" />
         ) : (
-          <Pip sticker="detective" say="No such note. It may have moved or been deleted." />
+          <>
+            <Pip sticker="detective" say="No such note. It may have moved or been deleted." />
+            <DeletedLink />
+          </>
         )}
       </div>
     );
@@ -111,7 +71,10 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         <NoteDrift client={client} manifest={manifest} noteId={noteId} />
         {file && (
           <div className="file-facts">
-            <span className="small">{fileLabel(file)}</span> <FileFacts file={file} />
+            <Link className="small" to="/files/$fileId" params={{ fileId: file.sha256 }}>
+              {fileLabel(file)}
+            </Link>{" "}
+            <FileFacts file={file} />
           </div>
         )}
       </header>
@@ -136,6 +99,13 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             path={remote.path}
             rev={remote.rev}
             paths={[...client.state.remote.values()].map((note) => note.path)}
+            online={status === "live"}
+          />
+          <DeleteNote
+            client={client}
+            noteId={noteId}
+            title={title}
+            details={file && { linkedFile: fileLabel(file) }}
             online={status === "live"}
           />
           {file && <KindForm key={file.sha256} file={file} />}

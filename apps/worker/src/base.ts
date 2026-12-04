@@ -29,6 +29,7 @@ import {
   syncRepos,
   type Repo,
   type Synced,
+  listDeleted,
   listFiles,
   manifestOf,
   mintFileToken,
@@ -149,7 +150,13 @@ import {
   type Waiting,
   type Signature,
 } from "@brainiac/base";
-import { decodeClientMessage, type Manifest, type PlanItem, type ServerMessage } from "@brainiac/core";
+import {
+  decodeClientMessage,
+  type DeletedNote,
+  type Manifest,
+  type PlanItem,
+  type ServerMessage,
+} from "@brainiac/core";
 import { DurableObject } from "cloudflare:workers";
 
 import { polarApp } from "./billing.ts";
@@ -839,6 +846,12 @@ export class Base extends DurableObject<Env> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     return shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
+  }
+
+  /** The notes still available to restore, as the caller may see them. */
+  deleted(caller: Caller): DeletedNote[] | Forbidden {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : listDeleted(this.sql, principalOf(ctx.connection), ctx.now);
   }
 
   /** Every file, as the caller may know it. */

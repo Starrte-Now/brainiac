@@ -16,6 +16,7 @@ vi.mock(import("../record.ts"), async (importOriginal) => {
       client,
       manifest: null,
       files: [],
+      filesLoaded: true,
       schemaLoaded: true,
       proposals: [],
     }),

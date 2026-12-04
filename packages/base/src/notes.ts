@@ -1,10 +1,20 @@
-import { BUILT_IN_TYPES, findClash, parseNote, type PlanItem } from "@brainiac/core";
+import {
+  BUILT_IN_TYPES,
+  findClash,
+  parseNote,
+  PathError,
+  resolveFile,
+  type DeletedNote,
+  type PlanItem,
+} from "@brainiac/core";
 
 import { manifestOf } from "./hold.ts";
-
+import { project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export type NoteClass = "normal" | "sensitive";
+/** Deleted notes and their undo history are kept for this long (contract §6). */
+export const TOMBSTONE_MS = 30 * 24 * 60 * 60_000;
 
 /** What the mutation path writes; `fm` and the generated columns follow from `raw`. */
 export interface NoteInput {
@@ -16,6 +26,8 @@ export interface NoteInput {
   readonly seq: number;
   readonly class: NoteClass;
   readonly deletedAt?: number | null;
+  /** A deleted sidecar's upload, by its stable id rather than a path another sidecar could move. */
+  readonly deletedFile?: string | null;
 }
 
 /** A stored note, with the hot front-matter fields as columns (`null` when the note doesn't set them). */
@@ -32,16 +44,16 @@ export interface NoteRow extends Required<NoteInput> {
 }
 
 const COLUMNS =
-  "id, path, raw, fm, rev, hash, seq, class, deletedAt, type, title, kind, status, date, deadline, expires";
+  "id, path, raw, fm, rev, hash, seq, class, deletedAt, deletedFile, type, title, kind, status, date, deadline, expires";
 
 /** Inserts or replaces a note by id. Throws `NoteParseError` on front-matter that isn't valid YAML. */
 export function putNote(sql: Sql, note: NoteInput): void {
   const fm = JSON.stringify(parseNote(note.raw).data);
   sql.all(
-    `INSERT INTO notes (id, path, raw, fm, rev, hash, seq, class, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO notes (id, path, raw, fm, rev, hash, seq, class, deletedAt, deletedFile) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET path = excluded.path, raw = excluded.raw, fm = excluded.fm,
        rev = excluded.rev, hash = excluded.hash, seq = excluded.seq, class = excluded.class,
-       deletedAt = excluded.deletedAt`,
+       deletedAt = excluded.deletedAt, deletedFile = excluded.deletedFile`,
     note.id,
     note.path,
     note.raw,
@@ -51,6 +63,7 @@ export function putNote(sql: Sql, note: NoteInput): void {
     note.seq,
     note.class,
     note.deletedAt ?? null,
+    note.deletedFile ?? null,
   );
 }
 
@@ -64,6 +77,18 @@ export function getNoteByPath(sql: Sql, path: string): NoteRow | undefined {
   return sql.all<NoteRow>(`SELECT ${COLUMNS} FROM notes WHERE path = ? AND deletedAt IS NULL`, path)[0];
 }
 
+/** The path a sidecar names in the record, if its `file:` resolves inside the record. */
+export function attachmentPath(note: Pick<NoteRow, "path" | "fm">): string | undefined {
+  const file: unknown = JSON.parse(note.fm)["file"];
+  if (typeof file !== "string") return undefined;
+  try {
+    return resolveFile(note.path, file);
+  } catch (error) {
+    if (!(error instanceof PathError)) throw error;
+    return undefined;
+  }
+}
+
 /** Live notes, optionally of one type, newest `date` first, then by path. */
 export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): NoteRow[] {
   return filter.type === undefined
@@ -74,6 +99,19 @@ export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): No
         `SELECT ${COLUMNS} FROM notes WHERE deletedAt IS NULL AND type = ? ORDER BY date DESC NULLS LAST, path`,
         filter.type,
       );
+}
+
+/** Only the summary is needed to pick a tombstone. Its markdown stays in the record until restored. */
+export function listDeleted(sql: Sql, reader: Principal, now: number): DeletedNote[] {
+  return sql
+    .all<Omit<DeletedNote, "expiresAt">>(
+      `SELECT id, rev, path, title, type, class, deletedAt,
+          (SELECT coalesce(name, files.path) FROM files WHERE sha256 = notes.deletedFile) AS file
+       FROM notes WHERE deletedAt > ? ORDER BY deletedAt DESC, path`,
+      now - TOMBSTONE_MS,
+    )
+    .filter((note) => project(note, reader) !== undefined)
+    .map((note) => ({ ...note, expiresAt: note.deletedAt + TOMBSTONE_MS }));
 }
 
 // Split, not trimmed with `-+$`, which runs in quadratic time on a name of many dashes.

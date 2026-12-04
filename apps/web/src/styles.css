@@ -2462,3 +2462,44 @@ h2 {
 .fields .switch {
   justify-self: start;
 }
+
+.delete-dialog {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.delete-dialog h2 {
+  margin: 0 0 8px;
+}
+.delete-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.delete-confirm {
+  color: var(--danger);
+}
+.deleted-link {
+  display: block;
+  padding: 8px var(--gap);
+  color: var(--fg-muted);
+}
+.recently-deleted {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--gap);
+}
+.recently-deleted ul:not(.plan) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recently-deleted li:not(.plan li) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--gap);
+  padding: var(--gap) 0;
+  border-top: 1px solid var(--border);
+}

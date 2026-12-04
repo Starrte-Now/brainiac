@@ -3,7 +3,16 @@
 // through the client's mutate path; nothing here names a record, the session does. The store is keyed by the
 // signed-in account, so two people sharing a browser never share a copy.
 import { fresh } from "./auth.ts";
-import type { Manifest, PlanItem, ServerMessage } from "@brainiac/core";
+import {
+  parseNote,
+  pathKey,
+  PathError,
+  resolveFile,
+  type DeletedNote,
+  type Manifest,
+  type PlanItem,
+  type ServerMessage,
+} from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 import { openTabStore } from "@brainiac/sync/browser";
 import { useSyncExternalStore } from "react";
@@ -66,6 +75,7 @@ let status: Status = "loading";
 let client: SyncClient | undefined;
 let manifest: Manifest | null = null;
 let files: readonly FileItem[] = [];
+let filesLoaded = false;
 /**
  * The record's open proposals, from `/api/proposals`; `undefined` until it answers. Kept in memory only, like
  * sensitive notes: a proposal can carry one's values, and this device may not be the person's own.
@@ -286,6 +296,7 @@ export async function refresh() {
       manifest: schema.ok ? (await schema.json()).manifest : manifest,
       schemaLoaded: schema.ok || schemaLoaded,
       files: list.ok ? (await list.json()).files : files,
+      filesLoaded: list.ok || filesLoaded,
     }))
     // Offline: what this tab has stays; the next time it goes live it asks again.
     .catch(() => undefined);
@@ -293,7 +304,7 @@ export async function refresh() {
   if (stopped || asked !== refreshAsked) return;
   refreshFailed = !next;
   if (!next) return;
-  ({ manifest, files, schemaLoaded } = next);
+  ({ manifest, files, filesLoaded, schemaLoaded } = next);
   changed();
 }
 
@@ -325,6 +336,7 @@ async function stop() {
   client = undefined;
   accepted.clear();
   files = [];
+  filesLoaded = false;
   proposals = undefined;
   manifest = null;
   schemaLoaded = false;
@@ -392,7 +404,39 @@ export function useRecord() {
     () => version,
     () => 0,
   );
-  return { status, client, manifest, files, schemaLoaded, proposals };
+  return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
+}
+
+/** Live sidecars whose relative file path resolves to this upload. */
+export function sidecarsOf(
+  sync: SyncClient | undefined,
+  path: string | null,
+): { id: string; path: string }[] {
+  if (!sync || path === null) return [];
+  const key = pathKey(path);
+  const sidecars: { id: string; path: string }[] = [];
+  for (const [id, note] of sync.state.remote) {
+    // Remote text identifies the stored attachment even while the sidecar has a pending delete.
+    const file = parseNote(note.raw).data["file"];
+    if (typeof file !== "string") continue;
+    try {
+      if (pathKey(resolveFile(note.path, file)) === key) sidecars.push({ id, path: note.path });
+    } catch (error) {
+      if (!(error instanceof PathError)) throw error;
+    }
+  }
+  return sidecars.toSorted((a, b) => a.path.localeCompare(b.path));
+}
+
+export const deleteNote = (sync: SyncClient, id: string, rev: number) => sync.delete(id, rev);
+
+export const restoreNote = (sync: SyncClient, { id, rev }: DeletedNote, rename?: number) =>
+  sync.restore(id, rev, rename);
+
+export async function loadDeleted(signal: AbortSignal): Promise<readonly DeletedNote[]> {
+  const response = await api("/api/deleted", { signal });
+  if (!response.ok) throw new Error("Recently deleted notes couldn't be loaded.");
+  return (await response.json()).deleted;
 }
 
 /** Every note this tab can show, as the person sees it (remote + pending). */

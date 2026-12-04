@@ -4,9 +4,11 @@ import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { api, refresh, useRecord, type FileItem } from "../record.ts";
+import { api, refresh, sidecarsOf, useRecord, type FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
+import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
+import { SyncState } from "./SyncState.tsx";
 
 const PdfViewer = lazy(() => import("@brainiac/render/pdf").then((m) => ({ default: m.PdfViewer })));
 const OfficeViewer = lazy(() => import("@brainiac/render/office").then((m) => ({ default: m.OfficeViewer })));
@@ -367,8 +369,16 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
 
 /** An upload from before files had sidecar notes: what the record knows about it, its kind, and the file. */
 export function FilePane({ fileId }: { readonly fileId: string }) {
-  const { files } = useRecord();
+  const { client, files, filesLoaded, status } = useRecord();
+  const [selectedNote, setSelectedNote] = useState<string>();
   const file = files.find((f) => f.sha256 === fileId);
+  if (!file && filesLoaded)
+    return (
+      <div className="empty">
+        <p>This file is no longer in the record.</p>
+        <DeletedLink />
+      </div>
+    );
   // The file list comes with the record; until then the whole pane is a sample.
   if (!file)
     return (
@@ -385,16 +395,50 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
         </article>
       </Skeleton>
     );
+  const sidecars = sidecarsOf(client, file.path);
+  const sidecar = sidecars.find((note) => note.id === selectedNote) ?? sidecars[0];
+  const shared = sidecars.length > 1;
   return (
     <article>
       <header className="pane-head">
-        <div className="path">{file.sha256}</div>
+        <div className="path">{file.path ?? file.sha256}</div>
         <h1>{fileLabel(file)}</h1>
         <FileFacts file={file} />
       </header>
       <div className="note-grid">
         <FileView file={file} />
-        <KindForm key={file.sha256} file={file} />
+        <div className="note-side">
+          <KindForm key={file.sha256} file={file} />
+          {client && sidecar && (
+            <>
+              {shared && (
+                <label>
+                  Linked note
+                  <select value={sidecar.id} onChange={(event) => setSelectedNote(event.currentTarget.value)}>
+                    {sidecars.map((note) => (
+                      <option key={note.id} value={note.id}>
+                        {note.path}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <DeleteNote
+                key={sidecar.id}
+                client={client}
+                noteId={sidecar.id}
+                title={shared ? sidecar.path : fileLabel(file)}
+                label={shared ? "Delete note" : "Delete"}
+                details={{
+                  linkedFile: fileLabel(file),
+                  ...(!shared && { alsoDeletes: `the note at ${sidecar.path}` }),
+                }}
+                online={status === "live"}
+              />
+              <SyncState client={client} noteId={sidecar.id} />
+            </>
+          )}
+        </div>
       </div>
     </article>
   );

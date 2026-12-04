@@ -106,6 +106,10 @@ async function serveApi(
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
   if (pathname === "/api/schema" && !post) return json({ manifest: await record.manifest() });
+  if (pathname === "/api/deleted" && !post) {
+    const deleted = await record.deleted(PERSON);
+    return "status" in deleted ? refusal(deleted) : json({ deleted });
+  }
   // What Brainiac emails the person, each on unless they turn it off, on its own.
   if (pathname === "/api/emails") {
     if (!post) return json(await record.emails());

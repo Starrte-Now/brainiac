@@ -418,7 +418,38 @@ const approve = (user: string, body: object, proved = true) =>
     body: JSON.stringify(body),
   });
 
+const deleted = (headers: Record<string, string>) => mf.dispatchFetch(`${ORIGIN}/api/deleted`, { headers });
+
 describe("approving a blocked edit on the site", () => {
+  it("keeps a sensitive verified note live until its delete is signed", async () => {
+    const user = "approve-delete";
+    const base = await record(user);
+    const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "sensitive" }]);
+    const tab = await online("approve-delete-tab", session(user));
+    const rejected = tab.next((m) => m.type === "result");
+    tab.client.delete(id, 1);
+    expect(await rejected).toMatchObject({ ok: false });
+    const plan = tab.client.state.blocked.get(id)?.at(-1)?.needsApproval;
+    if (!plan) throw new Error("no delete approval plan");
+    expect(plan.items).toMatchObject([{ patch: { live: { before: true, after: false } } }]);
+    expect(await (await deleted(session(user))).json()).toEqual({ deleted: [] });
+    expect(tab.client.working(id)).toBe(ielts);
+    expect((await approve(user, { items: plan.items, challenge: plan.planHash }, false)).status).toBe(403);
+
+    const removed = tab.next(
+      (m) => m.type === "changes" && m.items.some((item) => item.noteId === id && item.deleted),
+    );
+    expect((await approve(user, { items: plan.items, challenge: plan.planHash })).status).toBe(200);
+    await removed;
+    expect(tab.client.working(id)).toBeUndefined();
+    const response = await deleted(session(user));
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ deleted: [{ id, rev: 2, path: IELTS }] });
+    expect((await deleted(session("different-person"))).status).toBe(200);
+    expect(await (await deleted(session("different-person"))).json()).toEqual({ deleted: [] });
+    expect((await deleted({})).status).toBe(401);
+  });
+
   it("lands the edit the plan shows, once, resent under a new clientSeq and changeId", async () => {
     const base = await record("approve");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
