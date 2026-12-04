@@ -1,6 +1,6 @@
 import { ulid } from "@brainiac/core";
 
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
 import { PIPELINE } from "./pages.ts";
 import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
@@ -19,8 +19,7 @@ export const LEASE_MS = 5 * 60_000;
  * `brainiac doctor` (#8) and the site's record health should list them.
  */
 export const MAX_ATTEMPTS = 5;
-/** Deleted notes are tombstones this long, then purged, and undo works from revisions this old (contract §6). */
-export const TOMBSTONE_MS = 30 * 24 * 60 * 60_000;
+export { TOMBSTONE_MS } from "./notes.ts";
 /** The change feed keeps this much history; an older cursor gets a snapshot. */
 export const CHANGES_MS = 90 * 24 * 60 * 60_000;
 

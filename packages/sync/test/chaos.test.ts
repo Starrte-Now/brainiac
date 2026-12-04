@@ -46,6 +46,87 @@ function reset(laptop: Device) {
 const copy = (device: Device) => structuredClone(device.client.state);
 
 describe("sync chaos", () => {
+  it("a tab deletes while the laptop is offline, and the same tombstone restores to every device", () => {
+    const { world, laptop, phone } = start();
+    const tab = world.device("tab");
+    world.settle();
+    const before = tab.client.working(A);
+    world.disconnect(laptop);
+    tab.client.delete(A, tab.client.state.remote.get(A)!.rev);
+    world.up(tab);
+    world.down(phone);
+    expect(phone.client.working(A)).toBeUndefined();
+    expect(laptop.client.working(A)).toBe(before);
+    world.settle();
+    expectConverged(world, tab, phone, laptop);
+    expect(laptop.client.working(A)).toBeUndefined();
+
+    tab.client.restore(A, world.note(A)!.rev);
+    world.settle();
+    expectConverged(world, tab, phone, laptop);
+    expect(laptop.client.state.remote.get(A)).toMatchObject({ raw: before, path: "notes/a.md" });
+  });
+
+  it("a tab's offline delete turns into a proposal if another tab edits the note first", () => {
+    const { world, laptop: tab, phone } = start();
+    world.disconnect(tab);
+    tab.client.delete(A, tab.client.state.remote.get(A)!.rev);
+    setField(phone, A, "title", "Changed while the tab was offline");
+    world.up(phone);
+    world.settle();
+    expectConverged(world, tab, phone);
+    expect(field(world, "title")).toBe("Changed while the tab was offline");
+    const proposalId = tab.client.state.blocked.get(A)?.[0]?.proposalId;
+    expect(world.sql.all("SELECT kind, status FROM proposals WHERE id = ?", proposalId ?? "")).toEqual([
+      { kind: "conflict", status: "open" },
+    ]);
+  });
+
+  it("a tab's revision-based delete cannot remove a note moved with unchanged text", () => {
+    const { world, laptop: tab, phone } = start();
+    const seen = tab.client.state.remote.get(A)!;
+    world.disconnect(tab);
+    tab.client.delete(A, seen.rev);
+    phone.client.move(A, "filed/a.md");
+    world.up(phone);
+    world.settle();
+    expectConverged(world, tab, phone);
+    expect(world.note(A)).toMatchObject({ path: "filed/a.md", raw: seen.raw, deletedAt: null });
+    expect(tab.client.state.blocked.get(A)?.[0]?.proposalId).toBeDefined();
+  });
+
+  it("restores beside the new occupant of a taken path, and removes an expired restore option", () => {
+    const { world, laptop: tab, phone } = start();
+    tab.client.delete(A);
+    world.settle();
+    const deleted = world.note(A)!;
+    const other = "01M6AAAAAAAAAAAAAAAAAAAAA2";
+    world.seed(other, deleted.path);
+    world.settle();
+
+    tab.client.restore(A, deleted.rev);
+    world.settle();
+    expect(tab.client.state.blocked.get(A)?.[0]?.restoreFailure).toEqual({
+      path: "notes/a-restored-1.md",
+      rename: 1,
+    });
+    expect(world.note(A)?.deletedAt).not.toBeNull();
+    tab.client.restore(A, deleted.rev, 1);
+    world.settle();
+    expectConverged(world, tab, phone);
+    expect(world.note(other)?.path).toBe(deleted.path);
+    expect(world.note(A)).toMatchObject({ deletedAt: null, path: "notes/a-restored-1.md" });
+
+    tab.client.delete(A);
+    world.settle();
+    const expired = world.note(A)!;
+    world.later(30 * DAY_MS);
+    tab.client.restore(A, expired.rev);
+    world.settle();
+    expect(world.note(A)).toBeUndefined();
+    expect(tab.client.state.blocked.get(A)?.[0]?.restoreFailure).toEqual({ gone: true });
+  });
+
   it("applies reordered and repeated mutations once, in order", () => {
     const { world, laptop } = start();
     setField(laptop, A, "status", "one");

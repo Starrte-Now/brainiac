@@ -161,6 +161,9 @@ export function Shell({
     <>
       <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
+      <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
+        Recently deleted
+      </Link>
       <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );

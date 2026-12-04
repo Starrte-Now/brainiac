@@ -1,4 +1,5 @@
 import type { Sql } from "./sql.ts";
+import { placeExistingUploads } from "./vault.ts";
 
 /**
  * Every migration, in order; migration `i` takes a record from version `i` to `i + 1`. Version 0 is the
@@ -12,7 +13,7 @@ import type { Sql } from "./sql.ts";
  *
  * Column names are camelCase, so rows read as TypeScript objects without a mapping layer.
  */
-const MIGRATIONS: readonly (readonly string[])[] = [
+const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
   [
     // Notes are stored as raw text; `fm` is the front-matter parsed from it, as JSON. `type` and the hot
     // fields queries filter and sort on are generated from `fm`, so they can never disagree with the text.
@@ -434,6 +435,12 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE TRIGGER files_removed AFTER DELETE ON files
      BEGIN UPDATE meta SET value = value + 1 WHERE key = 'files'; END`,
   ],
+  // Keep the encrypted upload when its sidecar is deleted, but hide it even after that tombstone is purged.
+  [
+    "ALTER TABLE notes ADD COLUMN deletedFile TEXT",
+    "ALTER TABLE files ADD COLUMN deletedBy TEXT",
+    placeExistingUploads,
+  ],
 ];
 
 /** The SQL schema version this code writes. */
@@ -455,7 +462,11 @@ export function migrate(sql: Sql): { from: number; to: number } {
     sql.all("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     const from = schemaVersion(sql);
     if (from >= SCHEMA_VERSION) return { from, to: from };
-    for (const statements of MIGRATIONS.slice(from)) for (const statement of statements) sql.all(statement);
+    for (const steps of MIGRATIONS.slice(from))
+      for (const step of steps) {
+        if (typeof step === "string") sql.all(step);
+        else step(sql);
+      }
     sql.all(
       "INSERT INTO meta (key, value) VALUES ('schemaVersion', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       String(SCHEMA_VERSION),

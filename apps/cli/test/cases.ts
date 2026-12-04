@@ -283,7 +283,7 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
   },
 
-  async "a remote delete that arrives during a pause reaches the file on resume"() {
+  async "a site delete reaches the paused daemon's file on resume, and the site can bring it back"() {
     const v = await vault();
     v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
     const site = v.record.client();
@@ -293,6 +293,10 @@ const cases: Record<string, () => Promise<void>> = {
     ok(v.read("notes/a.md") !== undefined, "paused: the file stays");
     await v.daemon.resume();
     await v.until(() => v.read("notes/a.md") === undefined, "the file to go");
+    const tombstone = v.record.note(A);
+    ok(tombstone && tombstone.deletedAt !== null);
+    site.restore(A, tombstone.rev);
+    await v.until(() => v.read("notes/a.md") === tombstone.raw, "the restored file to come back");
     v.daemon.stop();
   },
 

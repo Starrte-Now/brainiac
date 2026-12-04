@@ -3,7 +3,7 @@
 // cases.ts runs them on both engines; apps/worker/test/vault.test.ts runs the DO's sealing and R2 half.
 import { deepStrictEqual as same, equal, notEqual, ok, throws } from "node:assert/strict";
 
-import { parseNote, resolveFile } from "@brainiac/core";
+import { parseNote, resolveFile, ulid } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
@@ -16,21 +16,27 @@ import {
   getFile,
   getNote,
   grant,
+  listDeleted,
   listFiles,
   kindHash,
   migrate,
+  mintFileToken,
   mutate,
   readText,
   recordUpload,
   restrict,
   rewrapDataKey,
   PERSON,
+  purge,
   photoFor,
   showable,
   saveSecret,
   sealFile,
   shareFile,
   shareHash,
+  SCHEMA_VERSION,
+  takeFileToken,
+  TOMBSTONE_MS,
   undoRun,
   unseal,
   vaultKeyId,
@@ -274,6 +280,218 @@ export const vaultCases: Record<string, Case> = {
     const placed = upload(sql, key, TRANSCRIPT, human, undefined, FILENAME);
     ok("sidecar" in placed.result && placed.result.sidecar);
     same([getFile(sql, first.sha256)?.path, getFile(sql, first.sha256)?.name], [path, FILENAME]);
+  },
+
+  "a file follows its sidecar into Recently deleted and comes back with the same bytes and path": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, TRANSCRIPT, human, "transcript", FILENAME);
+    ok("sidecar" in result && result.sidecar);
+    const note = getNote(sql, result.sidecar);
+    const file = getFile(sql, sha256);
+    ok(note && file);
+    const token = () =>
+      mintFileToken(sql, "a", sha256, human, { origin: "https://brainiac.test", passkey: true });
+    const minted = token();
+    ok("token" in minted);
+    equal(mutate(sql, { op: "delete", noteId: note.id, baseRev: note.rev }, human).status, "applied");
+    same(listFiles(sql, undefined), []);
+    same(token(), { error: "No such file." });
+    equal(takeFileToken(sql, minted.token, T0), undefined);
+    const [deleted] = listDeleted(sql, PERSON, T0);
+    ok(deleted);
+    same(
+      [deleted.id, deleted.path, deleted.file, deleted.expiresAt],
+      [note.id, note.path, FILENAME, T0 + TOMBSTONE_MS],
+    );
+    const agent = connectionFor(sql, { sensitive: true });
+    const visible = callTool(sql, "query", { type: "Deleted" }, via(agent));
+    ok(visible.ok);
+    same(visible.value, {
+      rows: [
+        {
+          id: note.id,
+          fields: {
+            title: note.title,
+            path: note.path,
+            rev: deleted.rev,
+            type: "Document",
+            deleted_at: new Date(T0).toISOString(),
+          },
+        },
+      ],
+      next: null,
+    });
+    same(callTool(sql, "query", { type: "Deleted" }, via(connectionFor(sql))), {
+      ok: true,
+      value: { rows: [], next: null },
+    });
+
+    equal(
+      mutate(sql, { op: "put", noteId: note.id, baseRev: deleted.rev, raw: note.raw }, human).status,
+      "applied",
+    );
+    same(listDeleted(sql, PERSON, T0), []);
+    same(
+      listFiles(sql, undefined).map((item) => item.sha256),
+      [sha256],
+    );
+    same(getFile(sql, sha256), file);
+
+    const removed = mutate(sql, { op: "delete", noteId: note.id, baseRev: deleted.rev + 1 }, human);
+    ok(removed.status === "applied");
+    const occupant = ulid(T0);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: note.path,
+          class: "normal",
+          raw: `---\nid: ${occupant}\ntype: Document\ntitle: New occupant\n---\n`,
+        },
+        human,
+      ).status,
+      "applied",
+    );
+    const renamed = mutate(
+      sql,
+      {
+        op: "put",
+        noteId: note.id,
+        baseRev: removed.rev,
+        raw: note.raw,
+        path: note.path.replace(/\.md$/, "-restored.md"),
+      },
+      human,
+    );
+    ok(renamed.status === "applied");
+    equal(undoRun(sql, renamed.runId, human).status, "applied");
+    equal(getNote(sql, occupant)?.deletedAt, null);
+    same(listFiles(sql, undefined), []);
+    same(listDeleted(sql, PERSON, T0 + TOMBSTONE_MS), []);
+    purge(sql, T0 + TOMBSTONE_MS);
+    same(listFiles(sql, undefined), []);
+    equal(getFile(sql, sha256)?.r2Key, file.r2Key);
+  },
+
+  "a migrated upload gets a sidecar, and an older deleted sidecar keeps its file hidden": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const old = upload(sql, key, TRANSCRIPT, human);
+    const archived = upload(sql, key, "A different upload", human);
+    const purged = upload(sql, key, "An upload whose note was purged", human);
+    ok("sidecar" in purged.result && purged.result.sidecar);
+    ok(
+      "sidecar" in old.result &&
+        old.result.sidecar &&
+        "sidecar" in archived.result &&
+        archived.result.sidecar,
+    );
+    // The oldest upload predates sidecars. The other file's note was deleted before files followed their notes.
+    sql.all("DELETE FROM notes WHERE id = ?", old.result.sidecar);
+    sql.all("DELETE FROM notes WHERE id = ?", purged.result.sidecar);
+    sql.all("UPDATE files SET path = NULL WHERE sha256 = ?", old.sha256);
+    sql.all("UPDATE notes SET deletedAt = ? WHERE id = ?", T0, archived.result.sidecar);
+    sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
+    sql.all("ALTER TABLE files DROP COLUMN deletedBy");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    const deleted = [archived.result.sidecar];
+    for (const stored of [old, purged]) {
+      const file = getFile(sql, stored.sha256);
+      ok(file?.path);
+      const [note] = sidecarsOf(sql, file.path);
+      ok(note);
+      const migrated = getNote(sql, note.id);
+      ok(migrated);
+      equal(
+        mutate(sql, { op: "delete", noteId: migrated.id, baseRev: migrated.rev }, human).status,
+        "applied",
+      );
+      deleted.push(migrated.id);
+    }
+    same(listFiles(sql, undefined), []);
+    same(
+      listDeleted(sql, PERSON, T0)
+        .map(({ id }) => id)
+        .toSorted(),
+      deleted.toSorted(),
+    );
+    equal(getFile(sql, archived.sha256)?.deletedBy, archived.result.sidecar);
+  },
+
+  "a case-insensitive sidecar keeps its file when a re-upload is moved and the old note is restored": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+    ok("sidecar" in result && result.sidecar);
+    const old = getNote(sql, result.sidecar);
+    ok(old);
+    const raw = old.raw.replace("file: files/", "file: FILES/");
+    notEqual(raw, old.raw);
+    const changed = mutate(sql, { op: "put", noteId: old.id, baseRev: old.rev, raw }, human);
+    ok(changed.status === "applied");
+    const deleted = mutate(sql, { op: "delete", noteId: old.id, baseRev: changed.rev }, human);
+    ok(deleted.status === "applied");
+    same(listFiles(sql, undefined), []);
+
+    const again = upload(sql, key, TRANSCRIPT, human);
+    ok("sidecar" in again.result && again.result.sidecar);
+    const newer = getNote(sql, again.result.sidecar);
+    ok(newer);
+    const moved = mutate(
+      sql,
+      { op: "move", noteId: newer.id, baseRev: newer.rev, path: "documents/new.md" },
+      human,
+    );
+    ok(moved.status === "applied");
+    equal(mutate(sql, { op: "put", noteId: old.id, baseRev: deleted.rev, raw }, human).status, "applied");
+    const restored = getNote(sql, old.id);
+    ok(restored);
+    equal(restored.path, old.path);
+    equal(
+      resolveFile(restored.path, String(parseNote(restored.raw).data["file"])),
+      getFile(sql, sha256)?.path,
+    );
+
+    const root = mutate(
+      sql,
+      { op: "move", noteId: old.id, baseRev: restored.rev, path: "restored.md" },
+      human,
+    );
+    ok(root.status === "applied");
+    const atRoot = getNote(sql, old.id);
+    ok(atRoot);
+    equal(resolveFile(atRoot.path, String(parseNote(atRoot.raw).data["file"])), getFile(sql, sha256)?.path);
+    const realPath = getFile(sql, sha256)?.path;
+    ok(realPath);
+    const unrelated = upload(
+      sql,
+      key,
+      "An attachment at the path the rewritten link would resolve to",
+      human,
+    );
+    const unrelatedPath = `unorganized/${realPath}`;
+    sql.all("UPDATE files SET path = ? WHERE sha256 = ?", unrelatedPath, unrelated.sha256);
+    equal(undoRun(sql, root.runId, human).status, "applied");
+    equal(getNote(sql, old.id)?.path, old.path);
+    equal(getFile(sql, unrelated.sha256)?.path, unrelatedPath);
+
+    const movedAgain = mutate(
+      sql,
+      { op: "move", noteId: newer.id, baseRev: moved.rev, path: "filed/new.md" },
+      human,
+    );
+    ok(movedAgain.status === "applied");
+    const linked = getNote(sql, old.id);
+    ok(linked);
+    equal(resolveFile(linked.path, String(parseNote(linked.raw).data["file"])), getFile(sql, sha256)?.path);
+    equal(mutate(sql, { op: "delete", noteId: newer.id, baseRev: movedAgain.rev }, human).status, "applied");
+    equal(getFile(sql, sha256)?.deletedBy, null);
   },
 
   "the person's confirmation clears a file the checks found clean": (sql, fixtures) => {

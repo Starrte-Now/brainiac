@@ -48,7 +48,7 @@ import {
   type UndoResult,
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
-import { getNote, getNoteByPath, listNotes, type NoteRow } from "./notes.ts";
+import { getNote, getNoteByPath, listDeleted, listNotes, type NoteRow } from "./notes.ts";
 import { selfTest, type TypeChange } from "./organize.ts";
 import { project, type Principal } from "./project.ts";
 import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
@@ -282,7 +282,7 @@ function liveVisible(sql: Sql, ctx: Context, noteType?: string): NoteRow[] | str
   const rows =
     noteType === undefined
       ? sql.all<NoteRow>(
-          `SELECT id, path, raw, fm, rev, hash, seq, class, deletedAt, type, title, kind, status, date, deadline,
+          `SELECT id, path, raw, fm, rev, hash, seq, class, deletedAt, deletedFile, type, title, kind, status, date, deadline,
              expires FROM notes WHERE deletedAt IS NULL LIMIT ?`,
           SCAN_LIMIT + 1,
         )
@@ -443,13 +443,14 @@ const FilterArgs = {
 } as const;
 
 const query = tool(
-  `Exact lookup over the record's notes by type and fields. Use it before anything else to find notes.
+  `Find notes by type and fields. Use query first.
 where: {"<field>": {<operator>: <value>}}, dotted paths for nested fields ("sections.writing"). Operators: eq, in, gte, lte, exists, has, text; several in one condition must all hold.
 - A missing or null field matches only {"exists": false}.
 - eq on a list means the list contains it; has: a list contains it, or a mapping has that key.
 - Dates compare as dates in UTC; text compares ignoring case. text finds words in a field; the top-level text finds words anywhere in the note.
 sort: fields, "-" for newest or largest first (default ["-date"]; questions come soonest deadline first). fields: which fields each row returns (default type and title).
-Pages hold up to limit rows (default 20, at most 100); pass next as cursor for the next page.
+limit defaults to 20 and caps at 100. Pass next as cursor.
+type "Deleted" lists notes with rev for update {restore: true}.
 type "Proposal" lists proposals (yours: true for this connection's), type "Question" the person's questions: gaps the record found (a field its type asks for that is empty) and ones agents asked, soonest deadline first, each with the note and field its answer goes to and the input it takes. To record the person's reply, update that note's field, which closes the question; "still there" (ongoing) is set {current: true}, and "not applicable" is append {not_applicable: "<field>"}. An asked question that names no field, or whose reply keeps the value it has, takes set {status: "answered", answer} on its own id; "not applicable" there is set {status: "not-applicable"}. type "Check" what Brainiac's checks flag (a value that disagrees with its document or another note, an impossible value, missing proof, a duplicate, a name spelled two ways, an item that expires before an application needs it or within 60 days (flagged on the applications relying on it too), one of the person's profiles saying something else than the record, with the text to paste there, a saved link an open application relies on that is gone), each with its evidence and any fix. Show a check to the person; only they decide it.
 type "Application" rows also carry checks (ask for fields ["checks"]), computed from the record, never stored: each requirement as passing (with the notes that meet it), failing (with why, from stored values) or unsure (a note this connection can't see may meet it). Report those as they are; never judge a requirement from its words. {"checks.failing": {"exists": true}} finds applications that lack something.`,
   type({
@@ -464,7 +465,9 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed 
     const invalid = checkFilter(args);
     if (invalid) return fail(invalid);
     if (args.type === "Proposal" && ctx.offline) return fail(offlineLacks("Proposals aren't"));
-    const virtual = args.type === "Proposal" || args.type === "Question" || args.type === "Check";
+    const deleted = args.type === "Deleted";
+    if (deleted && ctx.offline) return fail(offlineLacks("Recently deleted notes aren't"));
+    const virtual = deleted || args.type === "Proposal" || args.type === "Question" || args.type === "Check";
     const notes = virtual ? [] : liveVisible(sql, ctx, args.type);
     if (typeof notes === "string") return fail(notes);
     const rows: QueryRow[] | string =
@@ -474,19 +477,28 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed 
           ? questionRows(sql, ctx)
           : args.type === "Proposal"
             ? proposalRows(sql, ctx)
-            : notes.map((note) =>
-                note.type === "Application" ? withChecks(sql, ctx, noteRow(note)) : noteRow(note),
-              );
+            : deleted
+              ? listDeleted(sql, principal(ctx), ctx.now).map(
+                  ({ id, title, path, rev, type: noteType, deletedAt }) => ({
+                    id,
+                    data: { title, path, rev, type: noteType, deleted_at: iso(deletedAt) },
+                    text: title ?? path,
+                  }),
+                )
+              : notes.map((note) =>
+                  note.type === "Application" ? withChecks(sql, ctx, noteRow(note)) : noteRow(note),
+                );
     if (typeof rows === "string") return fail(rows);
     const page = paginate(rows, {
       ...args,
-      ...(args.type === "Question" && args.sort === undefined && { sort: ["rank"] }),
+      ...(args.sort === undefined && args.type === "Question" && { sort: ["rank"] }),
+      ...(args.sort === undefined && deleted && { sort: ["-deleted_at"] }),
     });
     if ("error" in page) return fail(page.error);
     // A proposal or question row names the notes it is about, which the caller may see (checked above).
     for (const { id, data, note, checks } of page.rows) {
       showChecks(ctx, checks);
-      if (note) ctx.shown.add(id);
+      if (note || deleted) ctx.shown.add(id);
       else
         for (const ref of [data["note"], data["about"], data["notes"]].flat())
           if (typeof ref === "string") ctx.shown.add(ref);

@@ -4,6 +4,7 @@ import {
   type ClientMessage,
   type NoteState,
   type PlanItem,
+  type Result,
   type ServerMessage,
 } from "@brainiac/core";
 
@@ -41,6 +42,7 @@ export interface Blocked {
   readonly rev?: number;
   /** The plan the person signs to let this edit through (a verified value changed), and its hash. */
   readonly needsApproval?: { readonly planHash: string; readonly items: readonly PlanItem[] };
+  readonly restoreFailure?: Result["restoreFailure"];
 }
 
 /** Everything a client must keep across restarts, kept in a `Store`. */
@@ -146,7 +148,7 @@ export class SyncClient {
   working(noteId: string): string | undefined {
     let text = this.state.remote.get(noteId)?.raw;
     for (const { noteId: id, change } of [...this.#landed, ...this.state.pending]) {
-      if (id !== noteId || change.kind === "move") continue;
+      if (id !== noteId || change.kind === "move" || change.kind === "restore") continue;
       if (change.kind === "delete") text = undefined;
       else if (change.kind === "create" || text === undefined) text = change.raw;
       else {
@@ -216,10 +218,16 @@ export class SyncClient {
     this.#commit();
   }
 
-  /** Queues a delete of the note; `base` is the text it was deleted from, as for `edit`. */
-  delete(noteId: string, base = this.working(noteId)): void {
+  /** Queues a delete against the displayed text, or its revision when the device must not keep that text. */
+  delete(noteId: string, base: string | number | undefined = this.working(noteId)): void {
     if (base === undefined) throw new Error(`No note ${noteId} to delete.`);
     this.#queue(noteId, { kind: "delete", base });
+    this.#commit();
+  }
+
+  /** Restores the exact tombstone the person saw, using text the record still holds. */
+  restore(noteId: string, rev: number, rename?: number): void {
+    this.#queue(noteId, { kind: "restore", rev, ...(rename !== undefined && { rename }) });
     this.#commit();
   }
 
@@ -292,11 +300,32 @@ export class SyncClient {
     const kept = (note: Remote | undefined) =>
       note && (note.class === "normal" || this.#options.keepSensitive) ? note : null;
     const saved = toSaved(this.state);
+    // A revision-only change can still be approved from another tab after a restart. Its plan belongs in
+    // the record, not on the device: the items can contain sensitive paths or values.
+    const blocked = this.#options.keepSensitive
+      ? saved.blocked
+      : saved.blocked.flatMap(([id, list]) => {
+          const safe = list.flatMap((entry) => {
+            const { change, needsApproval } = entry;
+            if (change.kind !== "restore" && !(change.kind === "delete" && typeof change.base === "number"))
+              return [entry];
+            return needsApproval
+              ? [
+                  {
+                    change,
+                    reason: "Approval is needed.",
+                    needsApproval: { planHash: needsApproval.planHash, items: [] },
+                  },
+                ]
+              : [];
+          });
+          return safe.length ? [[id, safe] as const] : [];
+        });
     const withheld = this.#withheld.size > 0 || [...remote.values()].some((note) => !kept(note));
     const write = {
       // Without its sensitive or withheld notes the stored remote layer is incomplete, so a restart starts
       // over, and the snapshot it gets names every note to keep off the device again.
-      saved: withheld ? { ...saved, cursor: null } : saved,
+      saved: { ...saved, blocked, cursor: withheld ? null : saved.cursor },
       clear,
       remote: [...(clear ? remote.keys() : this.#remoteChanged)].map(
         (id) => [id, kept(remote.get(id))] as const,
@@ -452,6 +481,9 @@ export class SyncClient {
         if (pending && message.ok && pending.change.kind === "move") {
           this.#unblock(pending.noteId, (b) => b.change.kind === "move");
         }
+        if (pending && message.ok && pending.change.kind === "restore") {
+          this.#unblock(pending.noteId, (b) => b.change.kind === "restore");
+        }
         if (pending && (!message.ok || message.conflict)) {
           const blocked = state.blocked.get(pending.noteId) ?? [];
           state.blocked.set(pending.noteId, [
@@ -462,6 +494,7 @@ export class SyncClient {
               ...(message.conflict && { proposalId: message.conflict.proposalId }),
               ...(message.conflict && message.rev !== undefined && { rev: message.rev }),
               ...(message.needsApproval && { needsApproval: message.needsApproval }),
+              ...(message.restoreFailure && { restoreFailure: message.restoreFailure }),
             },
           ]);
         }

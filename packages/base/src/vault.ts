@@ -6,22 +6,12 @@
 // single-use file token for the usercontent origin (`mintFileToken`).
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import {
-  parsePassport,
-  PathError,
-  pathKey,
-  relationTo,
-  resolveFile,
-  scan,
-  ulid,
-  type Finding,
-  type Passport,
-} from "@brainiac/core";
+import { parsePassport, pathKey, relationTo, scan, ulid, type Finding, type Passport } from "@brainiac/core";
 
 import { advance, canonical, type Signature } from "./approvals.ts";
 import { canSee, connectionOf, type Connection } from "./connections.ts";
 import { enqueue, finishJob } from "./jobs.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { attachmentPath, freeAt, getNote, type NoteRow } from "./notes.ts";
 import { mutate, type Context, type Forbidden, type MutationResult } from "./mutate.ts";
 import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
 import { chunkFile, fileOwner, putChunks } from "./search.ts";
@@ -242,10 +232,12 @@ export interface FileRow {
    * kind". A confirmation from before that rule (a file uploaded or confirmed then) is no consent, so it stays 0.
    */
   readonly textConsent: 0 | 1;
+  /** The sidecar that hid this upload, even after that note's tombstone expires. */
+  readonly deletedBy: string | null;
 }
 
 const COLUMNS =
-  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent";
+  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy";
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
@@ -253,7 +245,7 @@ export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
 /** Every file in the record, as `connection` may know it (`viewFile`); the person sees them all. */
 export const listFiles = (sql: Sql, connection: Connection | undefined): FileView[] =>
   sql
-    .all<FileRow>(`SELECT ${COLUMNS} FROM files ORDER BY rowid`)
+    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL ORDER BY rowid`)
     .map((file) => viewFile(connection, file))
     .filter((file) => file !== undefined);
 
@@ -318,6 +310,7 @@ const PASSPORT_NOTE = { class: "sensitive", type: "IdDocument" } as const;
  * file has no type, so a type-scoped connection sees none).
  */
 export function viewFile(connection: Connection | undefined, file: FileRow): FileView | undefined {
+  if (file.deletedBy !== null) return undefined;
   const { sha256 } = file;
   if (connection === undefined) {
     return {
@@ -388,7 +381,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
       if (existing) {
         if (ctx.connection === undefined && kind !== undefined && existing.confirmedAt === null)
           confirm(sql, existing, kind, ctx.now, true);
-        const sidecar = placed(sql, existing, upload, ctx);
+        const sidecar = placed(sql, existing, upload.name, ctx);
         return withSidecar(
           { file: viewFile(ctx.connection, getFile(sql, upload.sha256) ?? existing) },
           sidecar,
@@ -424,9 +417,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         shares: 0,
         textRead: 0,
         textConsent: confirmedAt === null ? 0 : 1,
+        deletedBy: null,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -448,9 +442,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.shares,
         row.textRead,
         row.textConsent,
+        row.deletedBy,
       );
       followUp(sql, row);
-      const sidecar = placed(sql, row, upload, ctx);
+      const sidecar = placed(sql, row, upload.name, ctx);
       const file = viewFile(ctx.connection, getFile(sql, row.sha256) ?? row);
       const seesNote = canSee(ctx.connection, PASSPORT_NOTE);
       return withSidecar(written && seesNote ? { file, note: written.result } : { file }, sidecar);
@@ -504,21 +499,28 @@ export const UNORGANIZED = "unorganized";
  * upload, never for the person's filename, which can print a secret and is kept only on the file. Returns the
  * sidecar's id when the caller may see it. Throws `NotWritten` when the sidecar can't be written.
  */
-function placed(sql: Sql, file: FileRow, upload: Upload, ctx: Context): string | undefined {
-  const name = upload.name === undefined ? undefined : cleanName(upload.name);
+function placed(
+  sql: Sql,
+  file: FileRow,
+  filename: string | undefined,
+  ctx: Context,
+  existingUpload?: true,
+): string | undefined {
+  const name = filename === undefined ? undefined : cleanName(filename);
   if (file.name === null && name !== undefined)
     sql.all("UPDATE files SET name = ? WHERE sha256 = ?", name, file.sha256);
   let path = file.path;
   if (path === null) {
-    const stem = `upload-${new Date(ctx.now).toISOString().slice(0, 10)}-${file.sha256.slice(0, 12)}`;
+    const stem = `upload-${new Date(file.uploadedAt ?? ctx.now).toISOString().slice(0, 10)}-${file.sha256.slice(0, 12)}`;
     path = `${UNORGANIZED}/files/${stem}.${EXTENSIONS[mediaType(file.mime)] ?? "bin"}`;
     sql.all("UPDATE files SET path = ? WHERE sha256 = ?", path, file.sha256);
   }
   const found = sidecarOf(sql, path);
   if (found) return canSee(ctx.connection, found) ? found.id : undefined;
   const stem = path.slice(path.lastIndexOf("/") + 1, path.lastIndexOf("."));
-  const notePath = path.slice(0, path.lastIndexOf("/files/") + 1) + `${stem}.md`;
   const id = ulid(ctx.now);
+  const adjacent = path.slice(0, path.lastIndexOf("/files/") + 1) + `${stem}.md`;
+  const notePath = existingUpload ? freeAt(sql, adjacent, id) : adjacent;
   // Nothing an agent shouldn't read: no filename, no kind until the person says what it is.
   const raw = [
     "---",
@@ -529,9 +531,50 @@ function placed(sql: Sql, file: FileRow, upload: Upload, ctx: Context): string |
     "---",
     "",
   ].join("\n");
-  const result = mutate(sql, { op: "create", path: notePath, raw, class: "sensitive" }, ctx);
+  const result = mutate(
+    sql,
+    { op: "create", path: notePath, raw, class: "sensitive", ...(existingUpload && { existingUpload }) },
+    ctx,
+  );
   if (!kept(result)) throw new NotWritten(result);
+  if (result.status === "applied" && file.deletedBy !== null)
+    sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", file.sha256);
   return result.status === "applied" && canSee(ctx.connection, SIDECAR) ? id : undefined;
+}
+
+/** Uploads from before sidecars use the same note mutation as newer uploads once they're given a place. */
+export function placeExistingUploads(sql: Sql): void {
+  const uploads = sql.all<{ sha256: string; path: string | null }>("SELECT sha256, path FROM files");
+  if (uploads.length === 0) return;
+
+  // Older tombstones only have a relative file path. Preserve the attachment now, before a new sidecar moves it.
+  const files = new Map(
+    uploads.flatMap(({ path, sha256 }) => (path === null ? [] : [[pathKey(path), sha256] as const])),
+  );
+  const live = new Set<string>();
+  const hidden = new Map<string, string>();
+  const sidecars = sql.all<Pick<NoteRow, "id" | "path" | "fm" | "deletedAt">>(
+    "SELECT id, path, fm, deletedAt FROM notes WHERE fm ->> '$.file' IS NOT NULL ORDER BY deletedAt",
+  );
+  for (const sidecar of sidecars) {
+    const path = attachmentPath(sidecar);
+    const sha256 = path === undefined ? undefined : files.get(pathKey(path));
+    if (sha256 === undefined) continue;
+    if (sidecar.deletedAt === null) live.add(sha256);
+    else {
+      sql.all("UPDATE notes SET deletedFile = ? WHERE id = ?", sha256, sidecar.id);
+      hidden.set(sha256, sidecar.id);
+    }
+  }
+  for (const [sha256, sidecar] of hidden)
+    if (!live.has(sha256)) sql.all("UPDATE files SET deletedBy = ? WHERE sha256 = ?", sidecar, sha256);
+  // A file whose old sidecar was purged is still a live upload, just like one that never had a sidecar.
+  const ctx = { actor: "migration", now: Date.now() };
+  for (const { sha256 } of uploads) {
+    if (live.has(sha256) || hidden.has(sha256)) continue;
+    const file = getFile(sql, sha256);
+    if (file) placed(sql, file, undefined, ctx, true);
+  }
 }
 
 // What every sidecar starts as: a sensitive Document note.
@@ -547,13 +590,8 @@ function sidecarOf(sql: Sql, path: string) {
     "SELECT id, path, fm FROM notes WHERE deletedAt IS NULL AND type = 'Document'",
   );
   for (const note of notes) {
-    const file: unknown = JSON.parse(note.fm)["file"];
-    if (typeof file !== "string") continue;
-    try {
-      if (pathKey(resolveFile(note.path, file)) === key) return getNote(sql, note.id);
-    } catch (error) {
-      if (!(error instanceof PathError)) throw error;
-    }
+    const file = attachmentPath(note);
+    if (file !== undefined && pathKey(file) === key) return getNote(sql, note.id);
   }
   return undefined;
 }
@@ -695,7 +733,7 @@ export function classifyFile(
   if (!KIND.test(kind)) return { error: `kind must look like "transcript" (was "${kind}").` };
   return sql.transaction((): Classified => {
     const file = getFile(sql, sha256);
-    if (!file) return { error: "No such file." };
+    if (!file || file.deletedBy !== null) return { error: "No such file." };
     const next = classOf({ checks: file.checks, kind, confirmedAt: ctx.now });
     const after = { class: next, textRead: file.textRead === 1 ? 2 : file.textRead };
     const loosens = file.confirmedAt !== null && reach(after) < reach(file);
@@ -770,7 +808,7 @@ export function shareFile(
     return { status: "forbidden", reason: "Only you can let agents see a file." };
   return sql.transaction((): Classified => {
     const file = getFile(sql, sha256);
-    if (!file) return { error: "No such file." };
+    if (!file || file.deletedBy !== null) return { error: "No such file." };
     if (!showable(file)) return { error: "Only a photo or a scan can be shown to your agents." };
     if (on === (file.sharedAt !== null)) return { file: viewFile(undefined, file) };
     if (on) {
@@ -832,17 +870,11 @@ function photoOf(sql: Sql, connection: Connection, noteId: string) {
 
 /** The stored file a sidecar note's `file:` names, if any. */
 export function fileOf(sql: Sql, note: NoteRow): FileRow | undefined {
-  const path = JSON.parse(note.fm)["file"];
-  if (typeof path !== "string") return undefined;
-  let key: string;
-  try {
-    key = pathKey(resolveFile(note.path, path));
-  } catch (error) {
-    if (error instanceof PathError) return undefined;
-    throw error;
-  }
+  const path = attachmentPath(note);
+  if (path === undefined) return undefined;
+  const key = pathKey(path);
   return sql
-    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path IS NOT NULL`)
+    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path IS NOT NULL AND deletedBy IS NULL`)
     .find((row) => pathKey(row.path ?? "") === key);
 }
 
@@ -992,7 +1024,7 @@ export function mintFileToken(
   if (!/^[0-9a-f]{1,128}$/.test(baseId)) throw new Error(`Not a record id: ${baseId}`);
   if (!/^https?:\/\/[^/?#\s]+$/.test(opts.origin)) return { error: "Not a site origin." };
   const file = getFile(sql, sha256);
-  if (!file) return { error: "No such file." };
+  if (!file || file.deletedBy !== null) return { error: "No such file." };
   if ((file.class === "unclassified" || file.class === "vault") && !opts.passkey)
     return { status: "needsPasskey" };
   const token = `brf_${baseId}_${randomBytes(32).toString("base64url")}`;
@@ -1024,7 +1056,7 @@ export function takeFileToken(
     );
     if (!row || row.expiresAt <= now) return undefined;
     const file = getFile(sql, row.sha256);
-    return file && { file, origin: row.origin };
+    return file?.deletedBy === null ? { file, origin: row.origin } : undefined;
   });
 }
 

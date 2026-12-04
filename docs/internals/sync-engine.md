@@ -18,11 +18,12 @@ ones, so the next `welcome` makes the client repair. In a browser each open tab 
 own IndexedDB slot, held with a Web Lock; a closed tab's slot, pending edits and all, goes to the next tab
 that opens.
 
-The pending and blocked layers hold each edit's whole text and are written to the store whatever the note's
-class, so the site never puts a sensitive note's edit in them: it posts it to the record (`/api/notes/<id>`, the
-person's `put` with its base revision, a conflict if the note moved on), online only, and the change comes back
-through the push. Offline, a sensitive note on the site can only be read. Taking an entry out of the queue
-instead isn't possible: the record waits for every `clientSeq` in order.
+Pending text edits are written to the store whatever the note's class. The site posts sensitive edits
+online to `/api/notes/<id>` with their base revision, then gets the change back through the push. The site's
+delete names the revision the person saw, including when an offline delete comes back to a moved note.
+Restore names the tombstone's revision, and the record puts back the text it has. Devices that do not keep
+sensitive notes save the change and plan hash needed to resume approval. The plan's paths and values
+stay in memory or on the record. The site loads Recently deleted on demand with no cache.
 
 ## Protocol
 
@@ -30,7 +31,7 @@ instead isn't possible: the record waits for every `clientSeq` in order.
 // client → DO (one WebSocket per client; packages/core protocol.ts, checked on arrival)
 hello    { clientId, cursor: seq | null, lastAssigned: clientSeq, ackedUpTo, schemaVersion, appVersion, attempt }
 mutate   { clientId, clientSeq, changeId, ackedUpTo, noteId, baseRev, change, approvalId? }   // changeId: random per change
-         change: create { path, raw, class } | put { raw, base } | delete { base } | move { path }   // base: the text it was made on; move: a file renamed on disk
+         change: create { path, raw, class } | put { raw, base } | delete { base: text | rev } | restore { rev, rename? } | move { path }   // base: the text it was made on; move: a file renamed on disk
 // DO → client
 welcome  { clientId, highWater, ackedUpTo, connection?, manifest? }   // answer to hello; a connection's client also gets its grants and the manifest, for offline reads
 snapshot { seq, notes, attempt }       // answers hello `attempt`: cursor missing, ahead of the record, or older than the 90-day log

@@ -16,7 +16,6 @@ import {
   PathError,
   pathKey,
   relationTo,
-  resolveFile,
   resolveRelation,
   splitNote,
   ulid,
@@ -44,7 +43,7 @@ import { PERSON, project, type Principal } from "./project.ts";
 import { diff, side, stateOf, type State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld, type Action, type Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { getNote, putNote, type NoteClass, type NoteRow } from "./notes.ts";
+import { attachmentPath, getNote, putNote, TOMBSTONE_MS, type NoteClass, type NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { chunkNote, putChunks } from "./search.ts";
@@ -87,7 +86,14 @@ export interface Forbidden {
 
 export type Mutation =
   /** A new note. Its ULID is the `id` in its front-matter. */
-  | { readonly op: "create"; readonly path: string; readonly raw: string; readonly class: NoteClass }
+  | {
+      readonly op: "create";
+      readonly path: string;
+      readonly raw: string;
+      readonly class: NoteClass;
+      /** A migration is giving bytes already in the record their first sidecar. */
+      readonly existingUpload?: true;
+    }
   | {
       readonly op: "patch";
       readonly noteId: string;
@@ -95,7 +101,13 @@ export type Mutation =
       readonly ops: readonly PatchOp[];
     }
   /** Sets a note's whole text, as a sync client sends it. On a deleted note it restores the note with that text. */
-  | { readonly op: "put"; readonly noteId: string; readonly baseRev: number; readonly raw: string }
+  | {
+      readonly op: "put";
+      readonly noteId: string;
+      readonly baseRev: number;
+      readonly raw: string;
+      readonly path?: string;
+    }
   /** Leaves a tombstone for 30 days; undoing the run restores it. */
   | { readonly op: "delete"; readonly noteId: string; readonly baseRev: number }
   /**
@@ -353,7 +365,7 @@ function check(
   sql: Sql,
   raw: string,
   was?: Pick<NoteRow, "id" | "type">,
-  manifest?: string,
+  manifest?: string | null,
 ): Issue[] | Readonly<Record<string, unknown>> {
   let data: Readonly<Record<string, unknown>>;
   try {
@@ -367,7 +379,9 @@ function check(
   const [schema] =
     manifest === undefined
       ? sql.all<{ manifest: string }>("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1")
-      : [{ manifest }];
+      : manifest === null
+        ? []
+        : [{ manifest }];
   // shortcut: the manifest is parsed per write; cache it in the DO when profiles show it.
   const issues = validate(schema ? parseManifest(schema.manifest) : NO_MANIFEST, data, {
     undeclared: !schema || (was !== undefined && (was.type ?? undefined) === data["type"]),
@@ -388,13 +402,47 @@ function write(
   op: Op,
 ): Extract<MutationResult, { status: "applied" }> {
   if (!started.has(next.id)) started.set(next.id, prev);
+  const restored = prev && prev.deletedAt !== null && next.deletedAt === null;
   // A sidecar's file goes where its note goes; callers refuse a move whose file would land on another.
-  const file = prev && prev.path !== next.path ? fileMove(sql, prev, next.path) : undefined;
+  const file =
+    prev && !restored && prev.path !== next.path
+      ? fileMove(sql, prev, next.path, JSON.stringify(parseNote(next.raw).data))
+      : undefined;
   if (file === "taken") throw new Error(`${next.path}: its file's place is taken.`);
-  if (file) sql.all("UPDATE files SET path = ? WHERE path = ?", file.to, file.from);
+  if (file && file.from !== file.to)
+    sql.all("UPDATE files SET path = ? WHERE sha256 = ?", file.to, file.sha256);
+  let deletedFile: string | undefined;
+  if (prev && (prev.deletedAt === null) !== (next.deletedAt === null)) {
+    const attachment = storedAttachment(sql, prev);
+    const reader = ctx.reader ?? principalOf(ctx.connection);
+    if (attachment && (reader.sensitive || attachment.class === "normal")) {
+      if (restored) {
+        const previous = JSON.parse(prev.fm)["file"];
+        const raw = parseNote(next.raw).data;
+        if (typeof previous === "string" && raw["file"] === previous) {
+          const target = relationTo(next.path, attachment.path);
+          const resolved = attachmentPath({ path: next.path, fm: prev.fm });
+          if (resolved === undefined || pathKey(resolved) !== pathKey(attachment.path))
+            next = { ...next, raw: patch(next.raw, [{ op: "set", path: ["file"], value: target }]) };
+          sql.all(
+            "UPDATE files SET deletedBy = NULL WHERE sha256 = ? AND deletedBy IS NOT NULL",
+            attachment.sha256,
+          );
+        }
+      } else {
+        deletedFile = attachment.sha256;
+        if (otherSidecars(sql, next.id, attachment.path).length === 0)
+          sql.all(
+            "UPDATE files SET deletedBy = ? WHERE sha256 = ? AND deletedBy IS NULL",
+            next.id,
+            attachment.sha256,
+          );
+      }
+    }
+  }
   const seq = nextSeq(sql);
   const rev = (prev?.rev ?? 0) + 1;
-  putNote(sql, { ...next, rev, seq, hash: sha256(next.raw) });
+  putNote(sql, { ...next, rev, seq, hash: sha256(next.raw), deletedFile: deletedFile ?? null });
   const stored = getNote(sql, next.id);
   sql.all(
     "INSERT INTO revisions (noteId, rev, raw, patch, actor, runId, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -593,7 +641,7 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
       if (error instanceof PathError) return invalid("path", error.message);
       throw error;
     }
-    const data = check(sql, mutation.raw);
+    const data = check(sql, mutation.raw, undefined, mutation.existingUpload ? null : undefined);
     if (Array.isArray(data)) return { status: "invalid", issues: data };
     const id = String(data["id"]);
     if (getNote(sql, id)) return invalid("id", `A note with id ${id} already exists.`);
@@ -603,7 +651,7 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
     const clash = live.find((row) => findClash([row.path], path) !== undefined);
     // Never names the other note: it may be one the caller can't see, and a sync edit carries no connection.
     if (clash !== undefined) return invalid("path", `${path} is taken.`);
-    const full = overLimit(sql, ctx.now, { notes: 1 });
+    const full = mutation.existingUpload ? undefined : overLimit(sql, ctx.now, { notes: 1 });
     if (full !== undefined) return invalid("plan", full);
     return write(
       sql,
@@ -619,7 +667,11 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
   const note = getNote(sql, mutation.noteId);
   const deleted = note?.deletedAt !== null;
   // A note the connection can't see reads as no note at all: not its revision, its values or a failed check.
-  if (!note || (deleted && mutation.op !== "put") || !canSee(ctx.connection, note)) {
+  if (
+    !note ||
+    (note.deletedAt !== null && (mutation.op !== "put" || note.deletedAt + TOMBSTONE_MS <= ctx.now)) ||
+    !canSee(ctx.connection, note)
+  ) {
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
   }
   if (note.rev !== mutation.baseRev) return { status: "conflict", noteId: note.id, rev: note.rev };
@@ -648,10 +700,18 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
   if (raw === note.raw && !deleted) {
     return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
   }
-  const data = check(sql, raw, note);
-  if (Array.isArray(data)) return { status: "invalid", issues: data };
-  const taken = deleted ? findClash(livePaths(sql), note.path) : undefined;
-  if (taken !== undefined) return invalid("path", `${note.path} is taken since this note was deleted.`);
+  const path = mutation.op === "put" && deleted ? (mutation.path ?? note.path) : note.path;
+  const paths = deleted ? livePaths(sql) : [];
+  if (deleted && findClash(paths, path) !== undefined)
+    return invalid("path", `${path} is taken since this note was deleted.`);
+  if (path !== note.path) {
+    // The old path may now be another note's. Only the restored note's own links move with it.
+    raw = movedText(raw, note.path, path, new Set(paths.map(pathKey)));
+  }
+  if (!deleted || raw !== note.raw) {
+    const data = check(sql, raw, note);
+    if (Array.isArray(data)) return { status: "invalid", issues: data };
+  }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", full);
   return write(
@@ -660,7 +720,7 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
     ctx,
     runId,
     note,
-    { ...note, raw, deletedAt: null },
+    { ...note, path, raw, deletedAt: null },
     deleted ? "restore" : "update",
   );
 }
@@ -690,17 +750,31 @@ function move(
   // Only a change of case or Unicode form leaves a note's own path as the clash.
   const others = livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path));
   if (findClash(others, path) !== undefined) return invalid("path", `${path} is taken.`);
-  if (fileMove(sql, note, path) === "taken")
+  const file = fileMove(sql, note, path);
+  if (file === "taken")
     return invalid(
       "path",
       `This note's file would move beside it, onto a file already there. Pick another folder.`,
     );
   const live = new Set(others.map(pathKey));
-  const raw = movedText(note.raw, note.path, path, live);
+  let raw = movedText(note.raw, note.path, path, live);
+  if (file && attachmentPath({ path, fm: note.fm }) === undefined)
+    raw = patch(raw, [{ op: "set", path: ["file"], value: relationTo(path, file.to) }]);
   const data = check(sql, raw, note);
   if (Array.isArray(data)) return { status: "invalid", issues: data };
-  const referrers = namers(sql, note)
-    .map((referrer) => ({ referrer, text: renamedIn(referrer.raw, referrer.path, note.path, path) }))
+  const sharing = file && file.from !== file.to ? otherSidecars(sql, note.id, file.from) : [];
+  const shared = new Set(sharing.map((row) => row.id));
+  const referrers = [...new Map([...namers(sql, note), ...sharing].map((row) => [row.id, row])).values()]
+    .map((referrer) => {
+      const text = renamedIn(referrer.raw, referrer.path, note.path, path);
+      return {
+        referrer,
+        text:
+          file && shared.has(referrer.id)
+            ? patch(text, [{ op: "set", path: ["file"], value: relationTo(referrer.path, file.to) }])
+            : text,
+      };
+    })
     // A relation is checked only as text, so a rewrite can't leave its note failing its type; checked anyway.
     .filter(({ referrer, text }) => text !== referrer.raw && !Array.isArray(check(sql, text, referrer)));
   // A connection never rewrites a note it can't see: the change, or the approval it needs, would show it. A sync
@@ -724,23 +798,50 @@ function fileMove(
   sql: Sql,
   note: Pick<NoteRow, "path" | "fm">,
   to: string,
-): { readonly from: string; readonly to: string } | "taken" | undefined {
-  const file: unknown = JSON.parse(note.fm)["file"];
-  if (typeof file !== "string") return undefined;
-  let from: string;
-  let dest: string;
-  try {
-    from = pathKey(resolveFile(note.path, file));
-    dest = resolveFile(to, file);
-  } catch (error) {
-    if (error instanceof PathError) return undefined;
-    throw error;
-  }
-  const paths = sql.all<{ path: string }>("SELECT path FROM files WHERE path IS NOT NULL").map((f) => f.path);
-  const stored = paths.find((p) => pathKey(p) === from);
+  fm = note.fm,
+): { readonly from: string; readonly to: string; readonly sha256: string } | "taken" | undefined {
+  const from = attachmentPath(note);
+  if (from === undefined) return undefined;
+  const paths = sql.all<{ sha256: string; path: string }>(
+    "SELECT sha256, path FROM files WHERE path IS NOT NULL",
+  );
+  const key = pathKey(from);
+  const stored = paths.find((row) => pathKey(row.path) === key);
   if (stored === undefined) return undefined;
-  if (paths.some((p) => p !== stored && pathKey(p) === pathKey(dest))) return "taken";
-  return { from: stored, to: dest };
+  // A path with too many `../` segments from the destination is rewritten to the upload's existing location.
+  const dest = attachmentPath({ path: to, fm }) ?? stored.path;
+  if (paths.some((row) => row !== stored && pathKey(row.path) === pathKey(dest))) return "taken";
+  return { from: stored.path, to: dest, sha256: stored.sha256 };
+}
+
+/** A tombstone follows its upload by id even if a re-upload moved it to another folder. */
+function storedAttachment(sql: Sql, note: NoteRow) {
+  const columns = "SELECT sha256, path, class FROM files WHERE path IS NOT NULL";
+  if (note.deletedAt !== null && note.deletedFile !== null)
+    return sql.all<{ sha256: string; path: string; class: string }>(
+      `${columns} AND sha256 = ?`,
+      note.deletedFile,
+    )[0];
+  const path = attachmentPath(note);
+  if (path === undefined) return undefined;
+  const key = pathKey(path);
+  return sql
+    .all<{ sha256: string; path: string; class: string }>(columns)
+    .find((file) => pathKey(file.path) === key);
+}
+
+/** An upload may have acquired a second note, for example when the same file was uploaded again. */
+function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
+  const key = pathKey(path);
+  return sql
+    .all<NoteRow>(
+      "SELECT * FROM notes WHERE deletedAt IS NULL AND id != ? AND fm ->> '$.file' IS NOT NULL",
+      noteId,
+    )
+    .filter((note) => {
+      const attached = attachmentPath(note);
+      return attached !== undefined && pathKey(attached) === key;
+    });
 }
 
 /** Front-matter keys a move never rewrites: the id, and `file:`, whose file moves with its note. */
@@ -890,17 +991,21 @@ function movesBack(
   revisions: readonly { readonly noteId: string; readonly patch: string }[],
 ): { readonly before: string; readonly after: string } | undefined {
   for (const revision of revisions) {
-    const { path } = JSON.parse(revision.patch) as Diff;
-    if (!path) continue;
+    const { path, live, fields } = JSON.parse(revision.patch) as Diff;
+    if (!path || live?.before === false) continue;
     const note = getNote(sql, revision.noteId);
+    if (note?.deletedAt !== null || note.path !== path.after) return path;
+    const file = fields["file"];
+    const current = JSON.parse(note.fm)["file"];
+    const fm =
+      typeof file?.before === "string" && current === file.after
+        ? JSON.stringify({ file: file.before })
+        : note.fm;
     const back =
-      note?.deletedAt === null &&
-      note.path === path.after &&
       findClash(
         livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path)),
         path.before,
-      ) === undefined &&
-      fileMove(sql, note, path.before) !== "taken";
+      ) === undefined && fileMove(sql, note, path.before, fm) !== "taken";
     if (!back) return path;
   }
   return undefined;

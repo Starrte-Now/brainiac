@@ -3,12 +3,13 @@ import { type } from "arktype";
 // The sync protocol between a client (tab, phone, daemon) and the record's DO. See docs/internals/sync-engine.md.
 
 /**
- * A client's change to one note. Edits and deletes carry the text they started from, for the three-way merge. A
- * move (a file renamed on disk) carries only where the note goes: the record rewrites every link to it.
+ * Edits and disk deletes carry their base text for merges. A sensitive delete can name its base revision.
+ * Restore names the tombstone revision, and move names the note's destination.
  */
 const Change = type({ kind: "'create'", path: "string", raw: "string", class: "'normal' | 'sensitive'" })
   .or({ kind: "'put'", raw: "string", base: "string" })
-  .or({ kind: "'delete'", base: "string" })
+  .or({ kind: "'delete'", base: "string | number.integer >= 1" })
+  .or({ kind: "'restore'", rev: "number.integer >= 1", "rename?": "number.integer >= 1" })
   .or({ kind: "'move'", path: "string" });
 export type Change = typeof Change.infer;
 
@@ -78,6 +79,19 @@ export type ClientMessage = typeof ClientMessage.infer;
 export type Hello = Extract<ClientMessage, { type: "hello" }>;
 export type Mutate = Extract<ClientMessage, { type: "mutate" }>;
 
+/** A tombstone's summary, without its markdown. */
+export interface DeletedNote {
+  readonly id: string;
+  readonly rev: number;
+  readonly path: string;
+  readonly title: string | null;
+  readonly type: string | null;
+  readonly class: "normal" | "sensitive";
+  readonly deletedAt: number;
+  readonly expiresAt: number;
+  readonly file: string | null;
+}
+
 /** A note as of `seq`: its text, or that it is gone. */
 export type NoteState =
   | {
@@ -116,6 +130,8 @@ export interface Result {
   };
   /** The edit alters a verified value: it lands once the person signs `planHash` with a passkey. */
   readonly needsApproval?: { readonly planHash: string; readonly items: readonly PlanItem[] };
+  /** The tombstone is gone, or the note needs a new name to come back. */
+  readonly restoreFailure?: { readonly gone: true } | { readonly path: string; readonly rename: number };
   /** Why the edit was refused, for the person to fix. */
   readonly error?: string;
 }

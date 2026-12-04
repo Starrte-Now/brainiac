@@ -16,6 +16,7 @@ const NOTE: NoteRow = {
   seq: 1,
   class: "normal",
   deletedAt: null,
+  deletedFile: null,
   type: "Award",
   title: "Dean's list",
   kind: null,
