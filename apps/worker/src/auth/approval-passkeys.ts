@@ -342,8 +342,8 @@ export async function addOptions(
 /**
  * Keeps the passkey the browser made, once its answer checks out. Making it took the person's fingerprint, face or
  * PIN: made over a challenge bound to a change, it is the check for that change only; otherwise the session counts as
- * having just checked it. A credential id that's already kept, anyone's, is refused: a
- * device picks its own ids, and one copying a passkey's id proves nothing about that passkey.
+ * having just checked it. A credential id that's already kept, anyone's, is refused: a device picks its own ids, and
+ * one copying a passkey's id proves nothing about that passkey.
  */
 export async function addPasskey(
   db: Db,
@@ -564,9 +564,10 @@ export async function signInPasskey(
 }
 
 /**
- * Removes one of the person's passkeys, which then neither signs in nor approves. It needs the session to have signed just now (within identity.ts
- * `APPROVE_MS`, a check made for no one change) with a passkey that is still theirs, since taking one away is as weighty as an approval. One
- * lost with its device goes after adding a new one, which counts as signing with it.
+ * Removes one of the person's passkeys, which then neither signs in nor approves. It needs the session to have signed
+ * just now (within identity.ts `APPROVE_MS`, a check made for no one change) with a passkey that is still theirs, since
+ * taking one away is as weighty as an approval. One lost with its device goes after adding a new one, which counts as
+ * signing with it.
  */
 export async function removePasskey(
   db: Db,
