@@ -247,7 +247,8 @@ async function servePasskeys(
  * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
  * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
  * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in: a second
- * factor, and a banned user (`user_banned`). Only on a stage with Clerk.
+ * factor, and a banned user (`user_banned`). Only on a stage with Clerk, and only once its Account Portal is off
+ * (identity.ts `ticketsOpen`); until then both steps send the person to email, before any passkey prompt.
  */
 async function servePasskeySignIn(
   request: Request,
@@ -258,6 +259,11 @@ async function servePasskeySignIn(
   if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   if (request.headers.get("origin") !== url.origin) return new Response(null, { status: 403 });
+
+  const tickets = (await identityOf(env)).passkeyTickets;
+  const closed = () =>
+    answer({ error: "Signing in with a passkey isn't open here yet. Sign in with email instead." }, 503);
+  if (!(await tickets?.open())) return closed();
 
   const passkeys = await import("./auth/approval-passkeys.ts");
   const secret = env.SIGNING_SECRET;
@@ -288,8 +294,8 @@ async function servePasskeySignIn(
   if (isDevUser(signed.userId)) return answer({ error: "A dev account signs in by its link." }, 403);
 
   try {
-    const ticket = await (await identityOf(env)).passkeyTicket?.(signed.userId);
-    if (ticket) return answer({ ticket });
+    const ticket = await tickets?.mint(signed.userId);
+    return ticket ? answer({ ticket }) : closed();
   } catch (error) {
     console.error("Clerk passkey sign-in ticket failed", { user: signed.userId, error: String(error) });
   }

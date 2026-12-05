@@ -62,8 +62,15 @@ export interface Identity {
   emailOf(userId: string): Promise<string | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
-  /** A short-lived, one-use Clerk ticket, issued only after the Worker verifies a Brainiac passkey. */
-  readonly passkeyTicket?: (userId: string) => Promise<string>;
+  /**
+   * Clerk sign-in tickets for a Brainiac passkey the Worker verified. Absent on a stage without Clerk. `open()` says
+   * whether they may be handed out now, and `mint()` makes one only then (`undefined` otherwise): see `ticketsOpen`.
+   */
+  readonly passkeyTickets?: {
+    open(): Promise<boolean>;
+    /** A one-use ticket that lasts 60 seconds. */
+    mint(userId: string): Promise<string | undefined>;
+  };
   /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
   readonly oauth?: {
     /** Its issuer, which `/mcp`'s protected-resource metadata names. */
@@ -92,6 +99,53 @@ const KEY_LOADING = new Set([
 export const frontendApi = (publishableKey: string) =>
   `https://${atob(publishableKey.split("_")[2] ?? "").replace(/\$$/, "")}`;
 
+/**
+ * Clerk's hosted Account Portal for its Frontend API origin: `accounts.<domain>` beside `clerk.<domain>`, and on a
+ * development instance `<slug>.accounts.dev` beside `<slug>.clerk.accounts.dev`. `undefined` for any other host,
+ * whose portal we can't name.
+ */
+export function accountPortal(api: string): string | undefined {
+  const { protocol, host } = new URL(api);
+  const DEV = ".clerk.accounts.dev";
+  if (host.endsWith(DEV)) return `${protocol}//${host.slice(0, -DEV.length)}.accounts.dev`;
+  if (host.startsWith("clerk.")) return `${protocol}//accounts.${host.slice("clerk.".length)}`;
+  return undefined;
+}
+
+/** How long one look at whether the Account Portal is off stands, per isolate. */
+const PORTAL_LOOK_MS = 60_000;
+const portalLooks = new Map<string, { readonly until: number; readonly off: boolean }>();
+
+/**
+ * Whether passkey sign-in tickets may be handed out: only once the instance's Account Portal is off. A ticket is a
+ * bearer token, and whoever asks for one holds it, so anyone with a Brainiac passkey can get one for their own
+ * account. The portal's sign-in page redeems a `__clerk_ticket` in its address on load (seen on the development
+ * instance, December 5, 2026), so a link carrying one would sign a visitor in to that account. Clerk's docs say a
+ * disabled portal answers 404 for every page; anything else, no answer, or a host whose portal we can't name counts
+ * as on. Only the settled answer is kept, never a request's pending one, which dies with a request that hangs up.
+ */
+async function ticketsOpen(api: string): Promise<boolean> {
+  const portal = accountPortal(api);
+  if (!portal) {
+    console.warn("Clerk Account Portal look: no portal known for this Frontend API", { api });
+    return false;
+  }
+  const now = Date.now();
+  const look = portalLooks.get(portal);
+  if (look && now < look.until) return look.off;
+  const seen = await fetch(`${portal}/sign-in`, { redirect: "manual", signal: AbortSignal.timeout(3_000) })
+    .then(async (res) => {
+      await res.body?.cancel();
+      return res.status;
+    })
+    .catch((error: unknown) => String(error));
+  // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
+  if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
+  const off = seen === 404;
+  portalLooks.set(portal, { until: now + PORTAL_LOOK_MS, off });
+  return off;
+}
+
 /** Clerk's Backend API allows 500 users a page. */
 const PAGE = 500;
 
@@ -100,9 +154,11 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return undefined;
   // Loaded on the first request that needs it, never at the Worker's startup, which has a CPU limit.
   const { createClerkClient } = await import("@clerk/backend");
+  const publishableKey = env.CLERK_PUBLISHABLE_KEY;
+  const api = frontendApi(publishableKey);
   const clerk = createClerkClient({
     secretKey: env.CLERK_SECRET_KEY,
-    publishableKey: env.CLERK_PUBLISHABLE_KEY,
+    publishableKey,
     ...(env.CLERK_JWT_KEY && { jwtKey: env.CLERK_JWT_KEY }),
   });
   const verified = (user: Awaited<ReturnType<typeof clerk.users.getUser>>) => {
@@ -119,13 +175,17 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       const auth = state.toAuth();
       return { userId: auth.userId, sessionId: auth.sessionId };
     },
-    async passkeyTicket(userId) {
-      // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
-      const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
-      return token;
+    passkeyTickets: {
+      open: () => ticketsOpen(api),
+      async mint(userId) {
+        if (!(await ticketsOpen(api))) return undefined;
+        // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
+        const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
+        return token;
+      },
     },
     oauth: {
-      issuer: frontendApi(env.CLERK_PUBLISHABLE_KEY),
+      issuer: api,
       async client(request) {
         const state = await clerk.authenticateRequest(request, { acceptsToken: "oauth_token" });
         if (!state.isAuthenticated) {
@@ -181,7 +241,7 @@ export async function identityOf(env: Settings): Promise<Identity> {
       return dev ?? clerk?.who(request);
     },
     ...(clerk?.oauth && { oauth: clerk.oauth }),
-    ...(clerk?.passkeyTicket && { passkeyTicket: clerk.passkeyTicket }),
+    ...(clerk?.passkeyTickets && { passkeyTickets: clerk.passkeyTickets }),
     emailOf: async (userId) => devEmail(userId) ?? clerk?.emailOf(userId),
     async emailsOf(userIds) {
       const emails =
