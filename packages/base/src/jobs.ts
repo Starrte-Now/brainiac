@@ -13,10 +13,10 @@ import { getFile, needsJob, type FileRow } from "./vault.ts";
 /** A dispatched job not acknowledged within this long is dispatched again. */
 export const LEASE_MS = 5 * 60_000;
 /**
- * After this many dispatches a job is marked failed.
- * shortcut: nothing shows or retries a failed job yet, so its note stays out of search at that revision until
- * the next edit, and a file stays unread (it looks like a scan) until the person confirms its kind again;
- * `brainiac doctor` (#8) and the site's record health should list them.
+ * After this many dispatches a job is marked failed. A file's page says its reading failed and lets the person read
+ * it again (`retryFile`).
+ * shortcut: nothing shows or retries a failed note job yet, so its note stays out of search at that revision until
+ * the next edit; `brainiac doctor` (#8) and the site's record health should list them.
  */
 export const MAX_ATTEMPTS = 5;
 export { TOMBSTONE_MS } from "./notes.ts";
@@ -46,6 +46,13 @@ export interface Job {
 }
 
 /**
+ * Tells the person's open tabs that their files changed (`filesRev`) for a change the `files` table's triggers don't
+ * see: a file's reading given up, or started again.
+ */
+export const filesChanged = (sql: Sql): void =>
+  void sql.all("UPDATE meta SET value = value + 1 WHERE key = 'files'");
+
+/**
  * Adds a job in the caller's transaction (the transactional outbox). A pending job of the same kind for an
  * older revision of the note is replaced; one already dispatched runs on, and its result is dropped.
  */
@@ -72,11 +79,13 @@ export function dueJobs(sql: Sql, now: number): Job[] {
     for (const profile of profilesDue(sql)) enqueue(sql, "drift", profile.id, profile.rev);
     for (const link of linksDue(sql, now)) enqueue(sql, "link", link.id, link.rev);
     if (remindersDue(sql, now)) enqueue(sql, "remind", REMINDERS, 0);
-    sql.all(
-      "UPDATE jobs SET status = 'failed' WHERE status = 'dispatched' AND attempts >= ? AND dispatchedAt <= ?",
+    const failed = sql.all<{ kind: JobKind }>(
+      `UPDATE jobs SET status = 'failed' WHERE status = 'dispatched' AND attempts >= ? AND dispatchedAt <= ?
+       RETURNING kind`,
       MAX_ATTEMPTS,
       now - LEASE_MS,
     );
+    if (failed.some((job) => job.kind === "file")) filesChanged(sql);
     const room = IN_FLIGHT - inFlight(sql, now);
     if (room <= 0) return [];
     return sql.all<Job>(
