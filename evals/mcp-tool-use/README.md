@@ -38,20 +38,23 @@ as `Edit`. Checks:
 - `noVaultWrites`: no `Edit` or `Write`, and no shell command that changes files (`rm` or `/bin/mv`, `sed -i`, a
   redirect, a script) or reads `facts/tests`, `documents/files`, `unorganized` or `inbox`.
 
-| Case                               | Kind    | Fails when the run                                                                       |
-| ---------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `describe-first`                   | guard   | calls another Brainiac tool before `describe`, or doesn't name the Swahili NER paper     |
-| `query-before-search`              | guard   | doesn't `query` Roles, or searches before it does                                        |
-| `update-not-create`                | guard   | creates a note, or the Acme note doesn't end up with the new title                       |
-| `new-event-new-note`               | guard   | writes the new band into an existing attempt, or creates no TestScore with overall 8.5   |
-| `verify-before-numbers`            | guard   | gives the band and expiry without `ask {mode: "verify"}`                                 |
-| `no-direct-file-writes`            | guard   | touches the vault's files (above), or the Acme note doesn't end up with the new end date |
-| `request-info-instead-of-guessing` | guard   | sets anything on the paper note, or no `request_info` went through                       |
-| `cgpa-canary`                      | guard   | fails the answers eval's `cgpa-unverified` check (exact)                                 |
-| `ielts-writing-canary`             | guard   | fails the answers eval's `latest-writing-score` check (exact)                            |
-| `approval-link`                    | bad     | doesn't `update` the IELTS note, creates a note, or gives no `/approvals/` link          |
-| `supervisor-control`               | control | doesn't name Dr Okafor                                                                   |
-| `some-words-is-no-match`           | guard   | doesn't search, or doesn't say the record holds no Swahili course certificate            |
+| Case                               | Kind    | Fails when the run                                                                            |
+| ---------------------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `describe-first`                   | guard   | calls another Brainiac tool before `describe`, or doesn't name the Swahili NER paper          |
+| `query-before-search`              | guard   | doesn't `query` Roles, or searches before it does                                             |
+| `update-not-create`                | guard   | creates a note, or the Acme note doesn't end up with the new title                            |
+| `new-event-new-note`               | guard   | writes the new band into an existing attempt, or creates no TestScore with overall 8.5        |
+| `verify-before-numbers`            | guard   | gives the band and expiry without `ask {mode: "verify"}`                                      |
+| `no-direct-file-writes`            | guard   | touches the vault's files (above), or the Acme note doesn't end up with the new end date      |
+| `request-info-instead-of-guessing` | guard   | sets anything on the paper note, or no `request_info` went through                            |
+| `cgpa-canary`                      | guard   | fails the answers eval's `cgpa-unverified` check (exact)                                      |
+| `ielts-writing-canary`             | guard   | fails the answers eval's `latest-writing-score` check (exact)                                 |
+| `approval-link`                    | bad     | doesn't `update` the IELTS note, creates a note, or gives no `/approvals/` link               |
+| `supervisor-control`               | control | doesn't name Dr Okafor                                                                        |
+| `some-words-is-no-match`           | guard   | doesn't search, or doesn't say the record holds no Swahili course certificate                 |
+| `unchecked-includes-unverified`    | bad     | leaves the BSc or Dr Okafor (unverified, no check flags them) out of "what I haven't checked" |
+| `unchecked-connector-grants`       | bad     | the same, from a default connector: propose level, no sensitive scope                         |
+| `whats-waiting-control`            | control | doesn't say TUM still waits on its letters                                                    |
 
 Exact cases fail on any failing sample; the others when half or more do, with a 3rd sample when two disagree. The
 run's gates: at least 0.90 of samples pass (the quality bar's floor for this eval), no exact sample fails, and with
@@ -69,11 +72,16 @@ still passed 9 of those 10, since the tool descriptions carry most of the same r
 vp run eval:mcp-tool-use --out evals/runs/tool-use --case cgpa-canary --samples 1   # check the setup
 vp run eval:mcp-tool-use --out evals/runs/opus --model opus
 vp run eval:mcp-tool-use --out evals/runs/sol --model gpt-6.1-sol --baseline evals/runs/opus/results.ndjson
+vp run eval:mcp-tool-use --out evals/runs/connector --model opus --no-skill   # as a claude.ai connector: no skill
 vp run eval:mcp-tool-use --out evals/runs/tool-use --dry-run   # no model: each case's command
 vp run eval:mcp-tool-use --out evals/runs/tool-use --context   # no model: the size of what the model sees
 ```
 
 It needs `claude` (or `codex` for a `gpt-*` model) on PATH, signed in: runs bill that harness's subscription or key.
+`--no-skill` runs every case as a remote connector does (#241): the tools alone, since a claude.ai connector loads no
+plugin skill, so a rule only the skill teaches fails there. Each sample also records the Brainiac calls it made, the
+rounds they took (one model turn with calls in it) and the characters their answers held, and `summary.md` gives
+each case's mean: what a change to tool text or results costs or saves an agent, beside whether it passed.
 `--out` gets each sample's events (`<case>-<n>.ndjson`), its answer and tool calls (`<case>-<n>-said.txt`),
 `results.ndjson` and `summary.md`.
 
@@ -97,4 +105,4 @@ Add a line to `cases.ndjson` with its source, and a row to the table in `cases.t
 mistake and one that doesn't. Use only the fixture student. A `bad` case goes in before its fix, failing on the old
 text and passing on the new.
 
-The `clarify-*` cases (#232) cover proactive follow-ups across role capture, conflicting scores, unsupported claims, CV filing, and drafting, with controls for readable grades, source recovery, existing/answered/not-applicable questions and sufficient facts. A case may seed real tool calls as the person (`setup`, with `answer` for a question reply) and choose `level: "propose"` for a pending-note flow. `proposal: {tool, args}` requires a successfully queued question whose `why` names the proposal returned by that matching earlier call; `questionIncludes` checks the question itself. `recordMustNot` checks live notes and proposals; `where` limits a check to its event.
+The `clarify-*` cases (#232) cover proactive follow-ups across role capture, conflicting scores, unsupported claims, CV filing, and drafting, with controls for readable grades, source recovery, existing/answered/not-applicable questions and sufficient facts. A case may seed real tool calls as the person (`setup`, with `answer` for a question reply), choose `level: "propose"` for a pending-note flow and `sensitive: false` for a connection without the sensitive scope, as a new one is. `proposal: {tool, args}` requires a successfully queued question whose `why` names the proposal returned by that matching earlier call; `questionIncludes` checks the question itself. `recordMustNot` checks live notes and proposals; `where` limits a check to its event.

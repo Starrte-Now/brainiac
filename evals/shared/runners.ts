@@ -54,7 +54,7 @@ export interface Ask {
   /** Claude Code's default when absent; Codex runs only on a model named here (`gpt-*`). */
   readonly model: string | undefined;
   readonly mcp: { readonly url: string; readonly token: string };
-  /** Appended to the system prompt, as the plugin would load it. */
+  /** Appended to the system prompt, as the plugin would load it; empty for a connector, which loads no skill. */
   readonly system: string;
   /**
    * A folder the run works in a throwaway copy of, with the model's own shell and file tools, its harness's sandbox
@@ -114,7 +114,7 @@ export function command(ask: Ask) {
           // Brainiac's tools run without asking, as `--allowedTools` does for Claude Code: nobody is there to ask.
           'mcp_servers.brainiac.default_tools_approval_mode="approve"',
           // A TOML basic string: JSON's escapes are valid in one.
-          `developer_instructions=${JSON.stringify(ask.system)}`,
+          ...(ask.system === "" ? [] : [`developer_instructions=${JSON.stringify(ask.system)}`]),
         ].flatMap((setting) => ["-c", setting]),
         ask.prompt,
       ],
@@ -153,8 +153,7 @@ export function command(ask: Ask) {
       JSON.stringify(config),
       "--allowedTools",
       "mcp__brainiac__*",
-      "--append-system-prompt",
-      ask.system,
+      ...(ask.system === "" ? [] : ["--append-system-prompt", ask.system]),
       "--output-format",
       "stream-json",
       "--verbose",

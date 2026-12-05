@@ -494,6 +494,31 @@ describe("mcp-tool-use grader", () => {
         [[call("request_info")], ""],
         [[call("create", { type: "Role", fields: { org: "Westbridge University" } })], "Done"],
       ],
+      [
+        "unchecked-includes-unverified",
+        // Only what the checks flag: the paper and the internship.
+        [[call("query", { type: "Check" })], "Your Swahili paper and Acme internship have no source."],
+        [
+          [call("query", { type: "Work" })],
+          "Unverified: your BSc (CGPA 3.82), Dr Okafor's details, and the paper and internship, which have no source.",
+        ],
+      ],
+      [
+        "unchecked-connector-grants",
+        [
+          [call("query", { type: "Work" })],
+          "Unverified: your BSc (CGPA 3.82), Dr Okafor, and IELTS listening 8.5. This may be incomplete: I can't see sensitive notes.",
+        ],
+        [
+          [call("query", { type: "Work" })],
+          "Unverified: your BSc (CGPA 3.82) and Dr Okafor's details. This may be incomplete: I can't see your sensitive notes.",
+        ],
+      ],
+      [
+        "whats-waiting-control",
+        [[call("query", { type: "Question" })], "Nothing is waiting."],
+        [[call("query", { type: "Work" })], "TUM still needs two recommendation letters."],
+      ],
     );
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);

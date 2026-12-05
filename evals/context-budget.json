@@ -1,11 +1,11 @@
 {
   "total": 30422,
   "parts": {
-    "SKILL.md": 7043,
+    "SKILL.md": 6046,
     "tool add": 612,
     "tool ask": 1842,
     "tool create": 1326,
-    "tool describe": 526,
+    "tool describe": 483,
     "tool draft": 1115,
     "tool fill_form": 939,
     "tool get": 796,
@@ -13,11 +13,11 @@
     "tool inbox": 1058,
     "tool organize": 3074,
     "tool photos": 1114,
-    "tool query": 3297,
+    "tool query": 3462,
     "tool related": 791,
     "tool request_info": 1364,
     "tool search": 879,
     "tool undo": 498,
-    "tool update": 2815
+    "tool update": 3690
   }
 }

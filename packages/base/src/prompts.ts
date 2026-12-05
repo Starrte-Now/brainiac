@@ -34,8 +34,8 @@ Answer with each requirement as met, missing or unsure, the note and value behin
     title: "Review my record",
     description: "Review the record for gaps, open questions and values to check.",
     text: () =>
-      `Review my Brainiac record. Call describe first and look at the counts, open questions and open proposals; query {"type": "Question"} lists the questions.
-Then look for: important values nobody has verified, documents and test scores that expired or expire soon, notes missing material facts (including optional ones), likely duplicates, and facts with no source.
+      `Review my Brainiac record. Call describe first, then query {"type": "Work"}: what nobody verified, what the checks flag, questions, proposals, inbox items and unmet requirements, each with whose next step it is.
+Then look for what it can't show: notes missing material facts (including optional ones), and facts with no source. If Work says it isn't complete, say what you couldn't see.
 ${RULES}
 Answer with a short list, most important first, each with the note and the fix you suggest. Do not change facts unless I ask; clarification questions are welcome.`,
   },

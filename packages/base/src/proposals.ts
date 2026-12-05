@@ -33,7 +33,7 @@ import {
 } from "./mutate.ts";
 import { getNote, type NoteRow } from "./notes.ts";
 import { ORCID_ACTOR } from "./orcid.ts";
-import { project, type Principal } from "./project.ts";
+import { PERSON, project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 import { forgetProposed } from "./vault.ts";
 
@@ -226,7 +226,11 @@ export function proposalNotes(
   const seen = items.every((item) => {
     const note = getNote(sql, item.noteId);
     const after = item.patch.fields["type"]?.after ?? note?.type ?? null;
+    // A note gone from the record (purged after its 30 days) can't say who may read it now: only a note the
+    // proposal creates is judged by its plan alone, or the person, who sees every class.
+    const gone = note === undefined && item.baseRev > 0 && reader !== PERSON;
     return (
+      !gone &&
       project({ class: item.class, type: typeof after === "string" ? after : null }, reader) &&
       (note === undefined || project(note, reader))
     );
