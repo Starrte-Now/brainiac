@@ -576,7 +576,12 @@ export const handoffCases: Record<string, Case> = {
       };
 
       // A text-layer PDF vaulted by its checks (an IBAN) has no JPEG page images: never offered as a scan to share.
+      // Before its first job finishes, the person's view marks pageImages pending so the site hides the share button.
       const vaulted = upload(sql, key, Buffer.from("%PDF-1.7\nstatement"), "application/pdf");
+      const pendingRow = getFile(sql, vaulted.sha256);
+      ok(pendingRow);
+      const pendingView = viewFile(undefined, pendingRow);
+      ok(pendingView && "pageImages" in pendingView && pendingView.pageImages === "pending");
       equal(
         installFile(
           sql,
@@ -603,6 +608,9 @@ export const handoffCases: Record<string, Case> = {
         message(vaulted.sidecar),
         "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
       );
+      same(photoFor(sql, granted.connection, vaulted.sidecar), {
+        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+      });
       const vaultedRow = getFile(sql, vaulted.sha256);
       ok(vaultedRow);
       const personView = viewFile(undefined, vaultedRow);
@@ -634,6 +642,9 @@ export const handoffCases: Record<string, Case> = {
         message(flate.sidecar),
         "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
       );
+      same(photoFor(sql, granted.connection, flate.sidecar), {
+        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+      });
 
       // A JPEG scan still reports a shareable scan and gets a prompt.
       const jpeg = upload(sql, key, Buffer.from("%PDF-1.7\njpeg-scan"), "application/pdf");
@@ -667,11 +678,13 @@ export const handoffCases: Record<string, Case> = {
       sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
       same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
+      const legacyRow = getFile(sql, legacy.sha256);
+      ok(legacyRow);
+      const legacyView = viewFile(undefined, legacyRow);
+      ok(legacyView && !("pageImages" in legacyView));
       same(shown(sql, legacy.sidecar).reach, { via: "photo", scan: true, shared: false });
       ok(shown(sql, legacy.sidecar).prompt?.includes(`photos with id ${legacy.sidecar}`));
 
-      const legacyRow = getFile(sql, legacy.sha256);
-      ok(legacyRow);
       ok(
         "file" in
           shareFile(sql, legacy.sha256, true, human, {

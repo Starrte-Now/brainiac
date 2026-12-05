@@ -64,7 +64,7 @@ it("without Workers AI, installs a note's chunks without vectors and leaves a PD
   await consume(batch, env as unknown as Parameters<typeof consume>[1]);
   expect(acked.toSorted()).toEqual(["note", "pdf"]);
   expect(installed).toContainEqual(["note", true, false]);
-  expect(installed).toContainEqual(["pdf", { text: undefined, pages: undefined }, []]);
+  expect(installed).toContainEqual(["pdf", { text: undefined, pages: undefined, pageImages: false }, []]);
 });
 
 /** A one-page PDF of `content` (a page's drawing operators), with a JPEG beside it when `picture` is set. */
@@ -100,6 +100,8 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
     // The same CV, its kind confirmed before the person could consent: read, and nothing embedded yet.
     waiting: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true), false),
     flate: file(flateScan),
+    // A PDF toMarkdown can't convert still records whether pdfJpegs found JPEG page images, without calling OCR.
+    corrupt: file(new TextEncoder().encode("%PDF-1.7\ncorrupt\n")),
   };
   const installed = new Map<string, Extracted>();
   const embedded: string[] = [];
@@ -116,12 +118,16 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   } as unknown as MessageBatch<JobMessage>;
   // What toMarkdown reads of either: the words, whether a reader paints them or not, and blank for an image-only scan.
   const AI = {
-    toMarkdown: async (doc: MarkdownDocument) => ({
-      format: "markdown",
-      data: (await doc.blob.text()).includes("/Font")
-        ? "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n"
-        : "# f.pdf\n## Contents\n### Page 1\n\n",
-    }),
+    toMarkdown: async (doc: MarkdownDocument) => {
+      const text = await doc.blob.text();
+      if (text.includes("corrupt")) return { format: "error" as const, error: "corrupt" };
+      return {
+        format: "markdown" as const,
+        data: text.includes("/Font")
+          ? "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n"
+          : "# f.pdf\n## Contents\n### Page 1\n\n",
+      };
+    },
     run: async (_model: string, inputs: { input: string[] }) => {
       embedded.push(...inputs.input);
       return { data: inputs.input.map(() => ({ embedding: [1, 0, 0] })) };
@@ -142,6 +148,7 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
     pages: ["Hobbies: chess\n"],
   });
   expect(installed.get("flate")).toMatchObject({ more: true, pageImages: false, pages: ["\n"] });
+  expect(installed.get("corrupt")).toEqual({ text: undefined, pages: undefined, pageImages: false });
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });
 

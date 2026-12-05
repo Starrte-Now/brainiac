@@ -110,8 +110,12 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             online={status === "live"}
           />
           {file && <KindForm key={file.sha256} file={file} />}
-          {/* A photo no model takes is never offered for sharing; one shared before can still be stopped. */}
-          {file && showable(file) && (file.shared || !unreadablePhoto(file)) && <ShareForm file={file} />}
+          {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
+          {file &&
+            showable(file) &&
+            (file.shared || (file.pageImages !== "pending" && !unreadablePhoto(file))) && (
+              <ShareForm file={file} />
+            )}
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
           <FieldForm
             fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}

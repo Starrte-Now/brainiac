@@ -142,8 +142,9 @@ async function extract(
     const text = readText(file.bytes, file.mime);
     return { text, pages: text === undefined ? undefined : [text] };
   }
+  const jpegs = pdfJpegs(file.bytes);
   // Without Workers AI nothing reads a PDF's text layer, so it stays unread, as one it can't convert does.
-  if (!ai) return { text: undefined, pages: undefined };
+  if (!ai) return { text: undefined, pages: undefined, pageImages: jpegs.length > 0 };
   const result = await ai.toMarkdown(
     // Named by its id, never the person's filename.
     { name: `${file.sha256.slice(0, 16)}.pdf`, blob: new Blob([file.bytes], { type: "application/pdf" }) },
@@ -151,9 +152,8 @@ async function extract(
     { conversionOptions: { pdf: { metadata: true } } },
   );
   // A PDF it can't convert (encrypted, corrupt) stays unread for good, which the person sees; a failed call throws.
-  if (result.format === "error") return { text: undefined, pages: undefined };
+  if (result.format === "error") return { text: undefined, pages: undefined, pageImages: jpegs.length > 0 };
   // Its JPEGs (a scan's pages, a photo of a passport) are read one at a time: each holds the OCR Worker's memory.
-  const jpegs = pdfJpegs(file.bytes);
   const readings: OcrReading[] = [];
   for (const jpeg of jpegs) {
     const reading = await ocr.read(jpeg);

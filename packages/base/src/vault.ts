@@ -286,8 +286,11 @@ export type FileView =
       readonly shared: boolean;
       /** Its text is read though the file isn't cleared: searched, or waiting for the person to confirm its kind. */
       readonly text?: "searched" | "waiting";
-      /** Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`); omitted while unknown or not a PDF. */
-      readonly pageImages?: boolean;
+      /**
+       * Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`), or `"pending"` before its first
+       * `file` job finishes; omitted while unknown (a PDF read before this column) or not a PDF.
+       */
+      readonly pageImages?: boolean | "pending";
     }
   /** For agents, a file still unclassified or in the vault: the summary, and (with the sensitive scope) its kind and note. */
   | {
@@ -333,7 +336,11 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
       // Only while it is unclassified: a vault kind or a finding keeps it from search whatever the person confirms.
       ...(file.textRead > 0 &&
         file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
-      ...(file.pageImages !== null && { pageImages: file.pageImages === 1 }),
+      ...(file.pageImages !== null
+        ? { pageImages: file.pageImages === 1 }
+        : mediaType(file.mime) === "application/pdf" && file.pipelineVersion === 0
+          ? { pageImages: "pending" as const }
+          : {}),
     };
   }
   if (file.class === "unclassified")
@@ -888,6 +895,9 @@ const unreadableBy = (
         ? "size"
         : undefined;
 
+const NO_PAGE_IMAGES =
+  "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.";
+
 /** `unreadableBy` in words for the agent. */
 function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): string | undefined {
   const why = unreadableBy(file);
@@ -898,7 +908,7 @@ function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): 
     case "size":
       return "It's larger than the 5 MB a model takes. Ask the person what it shows.";
     case "pages":
-      return "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.";
+      return NO_PAGE_IMAGES;
     default: {
       const unknown: never = why;
       return unknown;
@@ -979,6 +989,8 @@ export function photoFor(
 ): { readonly view: PhotoView; readonly file: FileRow } | { readonly error: string } {
   const photo = photoOf(sql, connection, noteId);
   if (!photo) return { error: `No photo's note with id ${noteId}.` };
+  // A PDF known to hold no JPEG page images isn't offered for sharing, so don't tell the agent to ask for it.
+  if (unreadableBy(photo.file) === "pages") return { error: NO_PAGE_IMAGES };
   const view = photoView(sql, connection, photo.note, photo.file);
   if (!view.shared)
     return {
@@ -1014,8 +1026,7 @@ export function photoImages(
     return { images: [{ data: Buffer.from(bytes).toString("base64"), mimeType: mediaType(mime) }] };
   const found = pdfJpegs(bytes, SCAN_PAGES + 1);
   const pages = found.slice(0, SCAN_PAGES);
-  if (pages.length === 0)
-    return { error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows." };
+  if (pages.length === 0) return { error: NO_PAGE_IMAGES };
   if (
     pages.some((page) => page.length > PHOTO_MAX_BYTES) ||
     pages.reduce((sum, page) => sum + page.length, 0) > SCAN_MAX_BYTES
