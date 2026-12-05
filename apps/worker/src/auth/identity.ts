@@ -126,21 +126,22 @@ const portalLooks = new Map<string, { readonly until: number; readonly off: bool
  */
 async function ticketsOpen(api: string): Promise<boolean> {
   const portal = accountPortal(api);
-  if (!portal) return false;
+  if (!portal) {
+    console.warn("Clerk Account Portal look: no portal known for this Frontend API", { api });
+    return false;
+  }
   const now = Date.now();
   const look = portalLooks.get(portal);
   if (look && now < look.until) return look.off;
-  const status = await fetch(`${portal}/sign-in`, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(3_000),
-  }).then(
-    async (res) => (await res.body?.cancel(), res.status),
-    () => undefined,
-  );
+  const seen = await fetch(`${portal}/sign-in`, { redirect: "manual", signal: AbortSignal.timeout(3_000) })
+    .then(async (res) => {
+      await res.body?.cancel();
+      return res.status;
+    })
+    .catch((error: unknown) => String(error));
   // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
-  if (status !== 200 && status !== 404)
-    console.warn("Clerk Account Portal look", { portal, status: status ?? "none" });
-  const off = status === 404;
+  if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
+  const off = seen === 404;
   portalLooks.set(portal, { until: now + PORTAL_LOOK_MS, off });
   return off;
 }
@@ -154,6 +155,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
   // Loaded on the first request that needs it, never at the Worker's startup, which has a CPU limit.
   const { createClerkClient } = await import("@clerk/backend");
   const publishableKey = env.CLERK_PUBLISHABLE_KEY;
+  const api = frontendApi(publishableKey);
   const clerk = createClerkClient({
     secretKey: env.CLERK_SECRET_KEY,
     publishableKey,
@@ -174,16 +176,16 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       return { userId: auth.userId, sessionId: auth.sessionId };
     },
     passkeyTickets: {
-      open: () => ticketsOpen(frontendApi(publishableKey)),
+      open: () => ticketsOpen(api),
       async mint(userId) {
-        if (!(await ticketsOpen(frontendApi(publishableKey)))) return undefined;
+        if (!(await ticketsOpen(api))) return undefined;
         // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
         const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
         return token;
       },
     },
     oauth: {
-      issuer: frontendApi(env.CLERK_PUBLISHABLE_KEY),
+      issuer: api,
       async client(request) {
         const state = await clerk.authenticateRequest(request, { acceptsToken: "oauth_token" });
         if (!state.isAuthenticated) {

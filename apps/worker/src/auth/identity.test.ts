@@ -257,7 +257,11 @@ async function ticketsFor(host: string, portal: () => Promise<Response>) {
         updated_at: 0,
       });
     }
-    if (new URL(request.url).pathname === "/sign-in") return portal();
+    if (new URL(request.url).pathname === "/sign-in") {
+      // Asked without following redirects: a redirect that ends on a 404 must not read as a portal that's off.
+      expect(request.redirect).toBe("manual");
+      return portal();
+    }
     return new Response(null, { status: 500 });
   });
   const tickets = (await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}` }))
