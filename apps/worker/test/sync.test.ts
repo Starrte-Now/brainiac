@@ -544,7 +544,7 @@ describe("approving a blocked edit on the site", () => {
     expect(listed.approvals).toHaveLength(1);
     expect(waiting).toMatchObject({
       planHash: plan.planHash,
-      from: "brainiac on a laptop",
+      from: "Brainiac CLI",
       by: "laptop",
       stale: false,
     });
@@ -749,7 +749,7 @@ describe("deciding proposals on the site", () => {
     );
     expect(made.status).toBe("proposed");
     const [proposal] = (await listed(user)).proposals;
-    expect(proposal).toMatchObject({ by: "brainiac on your laptop", items: [{ noteId: id, baseRev: 1 }] });
+    expect(proposal).toMatchObject({ by: "Brainiac CLI", items: [{ noteId: id, baseRev: 1 }] });
 
     const path = `/api/proposals/${proposal?.id}`;
     const asked = await siteCall(user, path, { decision: "accept" });

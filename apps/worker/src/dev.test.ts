@@ -28,6 +28,7 @@ function stubRecord(answer: SeedAnswer) {
   let connection: Awaited<ReturnType<DevRecord["activity"]>>[number]["connection"] | undefined;
   const grants: Parameters<DevRecord["grant"]>[0][] = [];
   const record: DevRecord = {
+    waitForIndex: async () => "indexed",
     seedIfEmpty: async (...args) => {
       asked.push(args);
       return answer;
@@ -204,6 +205,43 @@ describe("dev passkey", () => {
 });
 
 const noRecord = async () => undefined;
+
+const indexRequest = (authorization: string, body: unknown) =>
+  new Request(`${ORIGIN}/dev/wait-for-index?as=index`, {
+    method: "POST",
+    headers: { authorization, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const unexpectedRecord = () => Promise.reject(new Error("must not read a record"));
+
+describe("dev index barrier", () => {
+  it("requires the dev token and a valid revision before reaching the fixture record", async () => {
+    expect(
+      (
+        await serveDev(
+          indexRequest("Bearer wrong", { id: "note", rev: 1 }),
+          TOKEN,
+          unexpectedRecord,
+          noStandIn,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await serveDev(
+          indexRequest(`Bearer ${TOKEN}`, { id: "note", rev: 0 }),
+          TOKEN,
+          unexpectedRecord,
+          noStandIn,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await serveDev(indexRequest(`Bearer ${TOKEN}`, { id: "note", rev: 1 }), TOKEN, noRecord, noStandIn))
+        .status,
+    ).toBe(410);
+  });
+});
 
 const mint = (authorization: string, query = "") =>
   serveDev(

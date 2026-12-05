@@ -17,16 +17,16 @@ Target, to confirm with real usage: infrastructure cost well under $0.25 per act
 
 ## Fast, with numbers
 
-| Path                                                | Target (p95)                | Checked by                                                                          |
-| --------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------- |
-| First screen (returning user)                       | < 300 ms, from IndexedDB    | Playwright trace on a preview stage, every PR                                       |
-| Edit on site → other tab / phone                    | < 300 ms                    | Sync e2e with two browsers                                                          |
-| Edit on site → file on a laptop                     | < 1 s                       | Sync e2e with a simulated daemon                                                    |
-| MCP `query` / `get` / `related`, warm DO            | < 80 ms server time         | `vp run bench` (the DO's tool call), on the fixture, every PR                       |
-| MCP `search` / `ask context`, warm                  | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record |
-| Same, cold DO (after hibernation, vectors reloaded) | < 600 ms                    | `vp run bench`, the instance aborted before each call (isolate start left out)      |
-| Offline `search`, warm, 20k chunks                  | < 250 ms, question included | `vp run bench:offline`: 218 ms measured on a Mac mini (Apple M4, 16 GB)             |
-| Upload → searchable (10-page PDF)                   | < 20 s                      | Ingest test                                                                         |
+| Path                                                  | Target (p95)                | Checked by                                                                          |
+| ----------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------- |
+| First screen (returning user)                         | < 300 ms, from IndexedDB    | Playwright trace on a preview stage, every PR                                       |
+| Edit on site → other tab / phone                      | < 300 ms                    | Sync e2e with two browsers                                                          |
+| Edit on site → file on a laptop                       | < 1 s                       | Sync e2e with a simulated daemon                                                    |
+| MCP `query` / `get` / `related` / `describe`, warm DO | < 80 ms server time         | `vp run bench` (the DO's tool call), on the fixture and a busy record, every PR     |
+| MCP `search` / `ask context`, warm                    | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record |
+| Same, cold DO (after hibernation, vectors reloaded)   | < 600 ms                    | `vp run bench`, the instance aborted before each call (isolate start left out)      |
+| Offline `search`, warm, 20k chunks                    | < 250 ms, question included | `vp run bench:offline`: 218 ms measured on a Mac mini (Apple M4, 16 GB)             |
+| Upload → searchable (10-page PDF)                     | < 20 s                      | Ingest test                                                                         |
 
 `vp run bench` (`apps/worker/bench`) runs the real Base DO and jobs consumer in workerd through Miniflare and fails when a p95 is over its target. It times the Base DO's tool call (`Base.tool`) over RPC on localhost, from Node, because workerd's clock stands still during CPU work inside the DO: an upper bound on the DO's time, without the network to Cloudflare and without the `/mcp` Worker's own part (checking the token, finding the record, MCP encoding). Vectors are read from SQLite on every search, so cold and warm search cost about the same. GitHub's runners differ by half again in speed from run to run: the 20k-chunk `ask` context has measured 130 ms on one and 207 ms on another, for the same code. So CI runs it on PRs only, never between `main` and the prod deploy, measures `main` first on the same runner, and fails a row only when its p95 is over its target and it is clearly slower than `main` there: a p50 more than 20% above `main`'s, or a p95 more than 50% above (`apps/worker/bench/verdict.ts`; between two runs of the same code a p95 moves by up to a third, a p50 by a tenth); a slow runner alone never fails a PR, and `main` going over a target on that runner shows as a warning. Run locally, the target alone decides. A local FAIL whose p95 is far above its p50 is often the machine being busy: run it again on an idle machine. If it still fails there, the code has a slow path that a few calls hit. Questions are embedded by a stand-in as wide as the model's vectors, so a Workers AI call's own time isn't in it. Cold means the instance was aborted, so the call pays the constructor and reads storage again; Miniflare can't evict the isolate, so module load isn't in it either.
 

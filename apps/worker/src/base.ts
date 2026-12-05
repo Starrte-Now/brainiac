@@ -108,6 +108,7 @@ import {
   EMBED_MODEL,
   embedText,
   finishJob,
+  getNote,
   jobInput,
   manifestVersion,
   markDispatched,
@@ -252,6 +253,8 @@ export interface Caller {
  */
 export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
+  /** Dev scenarios waiting for the index consumer, never for a search result. */
+  readonly #indexWaiters = new Set<() => void>();
   /** The record's data key, unwrapped once per instance; reading the vault key is the only I/O it costs. */
   #dataKey: Promise<Uint8Array> | undefined;
   /** The proposals and files counters the person's sockets last heard about (`proposalsRev`, `filesRev`). */
@@ -1135,9 +1138,42 @@ export class Base extends DurableObject<Env> {
   /** Installs an index job's chunks, only while the note is still at the job's revision. */
   installIndex(jobId: string, chunks: readonly ChunkInput[]): "installed" | "dropped" {
     const result = finishJob(this.sql, jobId, (job) => putChunks(this.sql, job.noteId, job.rev, chunks));
+    for (const check of this.#indexWaiters) check();
     // The job made room on the queue for the next one.
     this.wake();
     return result;
+  }
+
+  /** The dev route's barrier: an exact revision's index job has finished, regardless of what search returns. */
+  async waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout"> {
+    const state = () => {
+      const note = getNote(this.sql, id);
+      if (!note || note.deletedAt !== null || note.rev !== rev) return "changed";
+      const [job] = this.sql.all<{ status: string }>(
+        "SELECT status FROM jobs WHERE kind = 'index' AND noteId = ? AND rev = ?",
+        id,
+        rev,
+      );
+      if (!job) return "indexed";
+      if (job.status === "failed") return "failed";
+      return undefined;
+    };
+    const current = state();
+    if (current) return current;
+    return new Promise((resolve) => {
+      const check = () => {
+        const ready = state();
+        if (!ready) return;
+        clearTimeout(timer);
+        this.#indexWaiters.delete(check);
+        resolve(ready);
+      };
+      const timer = setTimeout(() => {
+        this.#indexWaiters.delete(check);
+        resolve("timeout");
+      }, 30_000);
+      this.#indexWaiters.add(check);
+    });
   }
 
   /**

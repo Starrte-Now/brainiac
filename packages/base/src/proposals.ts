@@ -16,7 +16,7 @@ import {
 } from "@brainiac/core";
 
 import type { NeedsApproval } from "./approvals.ts";
-import { connectionOf } from "./connections.ts";
+import { connectionName, connectionOf } from "./connections.ts";
 import { diff, side, stateOf, type State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
 import type { Action, Proposed } from "./hold.ts";
@@ -33,7 +33,7 @@ import {
 } from "./mutate.ts";
 import { getNote, type NoteRow } from "./notes.ts";
 import { ORCID_ACTOR } from "./orcid.ts";
-import { project, type Principal } from "./project.ts";
+import { PERSON, project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 import { forgetProposed } from "./vault.ts";
 
@@ -226,7 +226,11 @@ export function proposalNotes(
   const seen = items.every((item) => {
     const note = getNote(sql, item.noteId);
     const after = item.patch.fields["type"]?.after ?? note?.type ?? null;
+    // A note gone from the record (purged after its 30 days) can't say who may read it now: only a note the
+    // proposal creates is judged by its plan alone, or the person, who sees every class.
+    const gone = note === undefined && item.baseRev > 0 && reader !== PERSON;
     return (
+      !gone &&
       project({ class: item.class, type: typeof after === "string" ? after : null }, reader) &&
       (note === undefined || project(note, reader))
     );
@@ -255,13 +259,7 @@ function proposer(sql: Sql, actor: string): string {
   if (actor === ORCID_ACTOR) return "ORCID";
   if (!actor.startsWith("connection:")) return "You";
   const connection = connectionOf(sql, actor);
-  if (!connection) return "A connection you removed";
-  if (connection.oauthClientId === null) return "brainiac on your laptop";
-  try {
-    return new URL(connection.oauthClientId).host;
-  } catch {
-    return "An agent";
-  }
+  return connection ? connectionName(connection) : "A connection you removed";
 }
 
 /** Every open proposal `reader` may see, oldest first, with what it would change. Schema proposals are organize's. */

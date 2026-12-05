@@ -162,6 +162,7 @@ export default {
         if (fieldOf(fieldOf(savedOpen, "fields"), "answer") !== ANSWER_TEXT)
           throw new Error(`get did not return saved answer: ${JSON.stringify(got)}`);
 
+        await agent.waitForIndex(openId, revOf(got, openId));
         const searched = await agent.call("search", { text: ANSWER_TEXT });
         const hits = fieldArray(searched, "hits");
         if (!hits.some((hit) => fieldOf(hit, "id") === openId))
