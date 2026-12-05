@@ -86,6 +86,8 @@ verified: {by: human, at: 2026-11-03, rev: 2, fields: [overall, sections]}   # v
 ---
 ```
 
+`verified.fields` names the values the person checked. A note with no value fields shows its body on the review card instead, as written, and Correct records `fields: [], body: true`: the body was checked, so approvals guard it byte for byte as they guard a checked value. `body` is a flag of its own, so a front-matter field named `body` is never taken for it. A note whose body was checked keeps showing it on the card after it gains a value field, and Correct then checks both. A checked body is guarded whatever changes it, so moving a note it links to (which rewrites the link) needs approval too, and so does a laptop editor that only changes its line endings. A block whose `fields` is empty and has no `body: true` checks nothing; one whose `fields` isn't a list of names covers every field and the body for approvals, though `get` and `ask` tell agents the body is checked only for `body: true`.
+
 ```
 # applications/tum-msc-informatics-2027/application.md
 ---

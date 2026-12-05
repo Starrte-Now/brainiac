@@ -3,7 +3,9 @@ import {
   patch,
   reviewFields,
   reviewQueue,
+  reviewsBody,
   show,
+  splitNote,
   verifyOps,
   type Check,
   type Item,
@@ -50,7 +52,7 @@ interface Step {
 }
 
 const KEYS = [
-  ["y", "Correct", CheckMark, "Every value shown is right, at this version"],
+  ["y", "Correct", CheckMark, "What Correct checks is right, at this version"],
   ["e", "Edit", PencilSimple, "Open the note to change it"],
   ["f", "Apply the fix", Wrench, "Set the value the check suggests"],
   ["?", "Not sure", Question, "Come back to it later"],
@@ -182,10 +184,24 @@ function TopCard({
   );
 }
 
+/** The tick beside a value, or the body, the person checked. */
+const Checked = () => (
+  <svg className="drawn-check" viewBox="0 0 16 16" aria-label="checked" role="img">
+    <path d="M3 8.5l3.2 3L13 4.5" />
+  </svg>
+);
+
 /** What the record kept after a key, said in the toast; skips change nothing, so they say nothing. */
 const DONE = { y: "Marked correct", f: "Fix applied" } as const;
 
 const fixOf = (item: Item | undefined): Check | undefined => item?.checks.find((check) => check.fix);
+
+/** Why Correct isn't offered on a note with no value fields and no body: only its title, which it doesn't check. */
+const BARE = "Nothing here to check but its title. Add what it says with e.";
+
+/** A note with no value fields and an empty body: Correct would check nothing the person saw (#221). */
+const bare = (fields: readonly string[], body: string | undefined) =>
+  fields.length === 0 && body?.trim() === "";
 
 /** Review mode: one item at a time, worst first; each key press is a change the person signed for. */
 export function Review() {
@@ -282,6 +298,8 @@ export function Review() {
     const shown = reviewBase(item.noteId);
     if (!shown)
       return setMessage("An edit to this note is still on its way. Check it again once it's saved.");
+    if (key === "y" && bare(reviewFields(parseNote(shown.raw).data, manifest), splitNote(shown.raw).body))
+      return setMessage(BARE);
     const ops: PatchOp[] =
       key === "f" && fix
         ? [{ op: "set", path: [fix.field], value: fix.value }]
@@ -363,6 +381,17 @@ export function Review() {
     // Shown as a note with no fields; its own pane says why.
   }
   const verified = new Set(item.verified);
+  // When Correct checks the body (core `reviewsBody`), the card shows it whole and as written: rendered markdown
+  // would hide comments, HTML and link targets the check still covers.
+  const fields = reviewFields(data, manifest);
+  const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
+  const empty = bare(fields, body);
+  const checks =
+    body === undefined
+      ? "every value shown"
+      : fields.length === 0
+        ? "the body shown"
+        : "every value and the body shown";
   const fix = fixOf(item)?.fix;
   const TypeIcon = typeIcon(item.type);
   // The next two items peek out under the card, so the deck reads as a stack.
@@ -419,21 +448,32 @@ export function Review() {
                 ))}
               </ul>
             )}
-            <dl className="values">
-              {reviewFields(data, manifest).map((field) => (
-                <div key={field}>
-                  <dt>
-                    {field}
-                    {verified.has(field) && (
-                      <svg className="drawn-check" viewBox="0 0 16 16" aria-label="checked" role="img">
-                        <path d="M3 8.5l3.2 3L13 4.5" />
-                      </svg>
-                    )}
-                  </dt>
-                  <dd>{show(data[field])}</dd>
+            {fields.length > 0 && (
+              <dl className="values">
+                {fields.map((field) => (
+                  <div key={field}>
+                    <dt>
+                      {field}
+                      {verified.has(field) && <Checked />}
+                    </dt>
+                    <dd>{show(data[field])}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {body !== undefined && (
+              <section className="review-body" aria-label="body">
+                <div className="review-body-name">
+                  body
+                  {item.bodyVerified && <Checked />}
                 </div>
-              ))}
-            </dl>
+                {body.trim() !== "" ? (
+                  <p className="text">{body}</p>
+                ) : (
+                  <p className="muted">{empty ? BARE : "No text."}</p>
+                )}
+              </section>
+            )}
           </TopCard>
         </AnimatePresence>
       </div>
@@ -447,7 +487,12 @@ export function Review() {
                     type="button"
                     className={key === "y" ? "primary" : undefined}
                     onClick={() => void act(key)}
-                    disabled={busy || (key === "f" && !fix) || (key === "u" && steps.length === 0)}
+                    disabled={
+                      busy ||
+                      (key === "f" && !fix) ||
+                      (key === "y" && empty) ||
+                      (key === "u" && steps.length === 0)
+                    }
                   />
                 }
               >
@@ -464,7 +509,7 @@ export function Review() {
         </div>
       </Tooltip.Provider>
       <p className="muted small rule">
-        Correct checks every value shown, at this version. Swipe right to correct, left to skip.
+        {!empty && `Correct checks ${checks}, at this version. `}Swipe right to correct, left to skip.
         <Tooltip.Root>
           <Tooltip.Trigger
             render={<button type="button" className="ghost info" aria-label="About the passkey session" />}

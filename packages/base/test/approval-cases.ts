@@ -631,7 +631,7 @@ export const approvalCases: Record<string, Case> = {
     }
   },
 
-  "a verified block whose fields aren't a list of names covers every field": (sql) => {
+  "a verified block whose fields aren't a list of names covers every field and the body": (sql) => {
     migrate(sql);
     const text = [
       "---",
@@ -644,6 +644,75 @@ export const approvalCases: Record<string, Case> = {
     const { noteId } = withApproval(sql, { op: "create", path: "a.md", raw: text, class: "normal" }, human());
     untouched(sql, () => mutate(sql, patchOf(sql, noteId, [set("overall", 9)]), agent()));
     untouched(sql, () => mutate(sql, patchOf(sql, noteId, [set("title", "x")]), agent()));
+    untouched(sql, () =>
+      mutate(sql, patchOf(sql, noteId, [{ op: "section", heading: "Notes", content: "x\n" }]), agent()),
+    );
+  },
+
+  "a checked body is held like a checked value; an empty list written before guards no body": (sql) => {
+    migrate(sql);
+    const fact = (path: string, verified: string, body = "Distinction, 2024.") =>
+      withApproval(
+        sql,
+        {
+          op: "create",
+          path,
+          raw: [
+            "---",
+            `id: ${ulid(T0)}`,
+            "type: Fact",
+            "title: Grade 8 piano",
+            "tags: [music]",
+            `verified: {by: human, at: 2026-11-15, rev: 1, ${verified}}`,
+            "---",
+            body,
+            "",
+          ].join("\n"),
+          class: "normal",
+        },
+        human(),
+      ).noteId;
+    const rewrite = (noteId: string): Mutation => {
+      const note = getNote(sql, noteId);
+      ok(note);
+      return { op: "put", noteId, baseRev: note.rev, raw: note.raw.replace("Distinction", "Merit") };
+    };
+    const checked = fact("facts/piano.md", "fields: [], body: true");
+    untouched(sql, () => mutate(sql, rewrite(checked), agent()));
+    untouched(sql, () =>
+      mutate(sql, patchOf(sql, checked, [{ op: "section", heading: "Notes", content: "x\n" }]), agent()),
+    );
+    // Its front-matter beyond the verification isn't what was checked.
+    applied(mutate(sql, patchOf(sql, checked, [{ op: "append", path: ["tags"], value: "exam" }]), agent()));
+    const old = fact("facts/piano-old.md", "fields: []");
+    applied(mutate(sql, rewrite(old), agent()));
+    // `body` in fields names a front-matter field like any other, never the markdown body.
+    const named = fact("facts/piano-named.md", "fields: [body]");
+    applied(mutate(sql, rewrite(named), agent()));
+    // Checked again after it gained a value field: the body stays guarded beside the field.
+    const dated = fact("facts/piano-dated.md", "fields: [date], body: true");
+    untouched(sql, () => mutate(sql, rewrite(dated), agent()));
+    // Moving a note a checked body links to rewrites that link, so it changes the checked body.
+    const cert = applied(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "documents/piano-cert.md",
+          raw: `---\nid: ${ulid(T0)}\n---\n`,
+          class: "normal",
+        },
+        human(),
+      ),
+    ).noteId;
+    fact(
+      "facts/piano-linked.md",
+      "fields: [], body: true",
+      "Distinction: [certificate](../documents/piano-cert.md)",
+    );
+    untouched(sql, () =>
+      mutate(sql, { op: "move", noteId: cert, baseRev: 1, path: "documents/certificate.md" }, agent()),
+    );
   },
 
   "adding, removing or redirecting an edge into a verified note is held, whatever the path's case": (

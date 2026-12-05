@@ -3,6 +3,7 @@
 // Every read goes through `project`; every change goes through the mutation path, as the calling connection.
 import {
   aboutYou,
+  bodyVerified,
   BUILT_IN_TYPES,
   CATALOG,
   detect,
@@ -628,6 +629,7 @@ const get = tool(
         class: note.class,
         fields,
         verified: verifiedOf(fields),
+        bodyVerified: bodyVerified(fields),
         ...(checks && { checks }),
         ...(args.body !== false && { body: splitNote(note.raw).body }),
         ...(args.history && {
@@ -1665,8 +1667,8 @@ const isVerified = (checked: readonly string[], field: string) =>
 
 /**
  * A note as `ask` hands it to the model: each value at its own dotted path with its cite and whether the person
- * verified it, then the body and sources. A list of mappings is cut per item (`awards.0.title`); a plain list stays
- * one value.
+ * verified it, then the body, whether the person checked it, and sources. A list of mappings is cut per item
+ * (`awards.0.title`); a plain list stays one value.
  */
 function contextOf(note: NoteRow) {
   const data = fieldsOf(note);
@@ -1684,6 +1686,7 @@ function contextOf(note: NoteRow) {
     rev: note.rev,
     values,
     body: splitNote(note.raw).body,
+    bodyVerified: bodyVerified(data),
     ...(data["sources"] !== undefined && { sources: data["sources"] }),
   };
 }

@@ -284,8 +284,8 @@ export const toolCases: Record<string, Case> = {
     const seen = call(sql, scoped, "get", { paths: ["FACTS/tests/ielts-2026-11.md"], history: true });
     const [note] = seen["notes"] as Record<string, unknown>[];
     same(
-      [note?.["id"], note?.["rev"], note?.["class"], note?.["verified"]],
-      [n.ielts, 1, "sensitive", ["overall", "sections"]],
+      [note?.["id"], note?.["rev"], note?.["class"], note?.["verified"], note?.["bodyVerified"]],
+      [n.ielts, 1, "sensitive", ["overall", "sections"], false],
     );
     same(note?.["history"], [{ rev: 1, at: new Date(T0).toISOString(), by: "the person" }]);
     const plain = (
@@ -1224,6 +1224,7 @@ export const toolCases: Record<string, Case> = {
       rev: number;
       values: Record<string, unknown>;
       body: string;
+      bodyVerified: boolean;
       why: unknown;
     }[];
     const latest = notes.find((note) => note.id === n.ielts);
@@ -1241,7 +1242,31 @@ export const toolCases: Record<string, Case> = {
     });
     ok(!("id" in latest.values) && !("verified" in latest.values));
     match(latest.body, /computer-delivered/);
+    // Its values were checked, its body wasn't.
+    equal(latest.bodyVerified, false);
     ok(notes.some((note) => note.id === n.oldIelts));
+
+    // A note checked by its body says so.
+    const fact = {
+      op: "create",
+      path: "facts/ielts-prep.md",
+      raw: "---\nid: 01M8000000000000000000PREP\ntype: Fact\ntitle: IELTS writing prep\nverified: {by: human, fields: [], body: true}\n---\nSix weeks of IELTS writing practice.\n",
+      class: "normal",
+    } as const;
+    const asked = mutate(sql, fact, PERSON_CTX);
+    ok(asked.status === "needsApproval");
+    const approved = recordApproval(sql, asked.items, signature(), T0);
+    ok("approvalId" in approved);
+    const made = mutate(sql, fact, { ...PERSON_CTX, approvalId: approved.approvalId });
+    ok(made.status === "applied");
+    indexed(sql);
+    const prep = (
+      call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as {
+        id: string;
+        bodyVerified: boolean;
+      }[]
+    ).find((note) => note.id === made.noteId);
+    equal(prep?.bodyVerified, true);
 
     // A note it can't see is no part of the context, by match or by link.
     const floor = as(connection(sql));

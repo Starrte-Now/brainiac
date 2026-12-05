@@ -1000,4 +1000,25 @@ describe("review", () => {
     // Only the new line: every other byte stays.
     expect(next.replace(/\nverified: .*/, "")).toBe(raw);
   });
+
+  it("Correct on a note with no value fields checks its body; an empty list written before stays unchecked", () => {
+    const fact = note("facts/piano.md", { type: "Fact", title: "Grade 8 piano", tags: ["music"] });
+    const cert = note("documents/piano-cert.md", { type: "Document", proves: "../facts/piano.md" });
+    const [op] = verifyOps(fact.data, manifest, 2, NOW);
+    expect(op).toEqual({
+      op: "set",
+      path: ["verified"],
+      value: { by: "human", at: "2026-11-15", rev: 2, fields: [], body: true },
+    });
+    const markWith = (verified: unknown) =>
+      overview([...fixture, edited(fact, { verified }), cert], manifest, NOW).items.find(
+        (i) => i.noteId === fact.id,
+      )?.mark;
+    expect(markWith(op?.op === "set" ? op.value : undefined)).toBe("checked");
+    // Written before the body was shown on the card: nothing the person saw was checked.
+    expect(markWith({ by: "human", at: "2026-11-15", rev: 2, fields: [] })).toBe("unproven");
+    // Given a value field since, Correct checks it and keeps the body checked.
+    const dated = { ...fact.data, date: "2024-06-20", verified: op?.op === "set" ? op.value : undefined };
+    expect(verifyOps(dated, manifest, 3, NOW)[0]).toMatchObject({ value: { fields: ["date"], body: true } });
+  });
 });

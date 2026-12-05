@@ -1,5 +1,5 @@
-// Approvals (contract §4): a change whose effect alters, clears or deletes a verified value, or sets
-// verification, lands only with the person's approval of its plan hash, or inside a review session they
+// Approvals (contract §4): a change whose effect alters, clears or deletes a verified value or a checked body, or
+// sets verification, lands only with the person's approval of its plan hash, or inside a review session they
 // opened. Loosening privacy (a sensitive note made normal) needs its own approval. An approval is a `Signature`:
 // the Worker's proof that the person's session checked a passkey for that one plan, which it takes so the check
 // counts once (apps/worker/src/auth/approval-passkeys.ts `approvalOf`). This
@@ -7,7 +7,16 @@
 // cloud and local judge alike.
 import { createHash, randomBytes } from "node:crypto";
 
-import { deepEqual, isUlid, PathError, pathKey, resolveRelation, type PlanItem } from "@brainiac/core";
+import {
+  bodyVerified,
+  deepEqual,
+  isUlid,
+  PathError,
+  pathKey,
+  resolveRelation,
+  splitNote,
+  type PlanItem,
+} from "@brainiac/core";
 
 import { connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
@@ -65,8 +74,9 @@ const liveData = (note: NoteRow | undefined): Readonly<Record<string, unknown>> 
 
 /**
  * The top-level fields a note's `verified` block covers. `sections.writing` covers `sections`, and also a
- * top-level field literally named `sections.writing`, since front-matter allows both. A block whose `fields`
- * isn't a list of names covers every field: when it's unclear what was verified, everything is.
+ * top-level field literally named `sections.writing`, since front-matter allows both. A block whose `fields` isn't
+ * a list of names covers every field and the body (`needsApproval`): when it's unclear what was verified,
+ * everything is.
  */
 function verifiedFields(verified: unknown): string[] | "all" {
   const fields =
@@ -143,9 +153,9 @@ function edgesMoved(sql: Sql, { before, after }: Effect): string[] {
 
 /**
  * Whether an effect needs an approval: it sets verification, or it changes a verified note's verification,
- * one of its verified values, its type, its path or whether it exists, or it points `supersedes` at a verified
- * note. Judged on the note as the transaction found it and left it, so clearing `verified` first and editing
- * after, in one transaction or two, is caught at the first step.
+ * one of its verified values, its checked body, its type, its path or whether it exists, or it points
+ * `supersedes` at a verified note. Judged on the note as the transaction found it and left it, so clearing
+ * `verified` first and editing after, in one transaction or two, is caught at the first step.
  */
 function needsApproval(sql: Sql, { before, after }: Effect): boolean {
   const was = liveData(before);
@@ -155,6 +165,9 @@ function needsApproval(sql: Sql, { before, after }: Effect): boolean {
   if (!was || !Object.hasOwn(was, "verified")) return is !== undefined && Object.hasOwn(is, "verified");
   if (!is || before?.path !== after.path) return true;
   const fields = verifiedFields(was["verified"]);
+  // `body: true` (core `bodyVerified`) checked the markdown body, byte for byte.
+  const bodyGuarded = fields === "all" || bodyVerified(was);
+  if (bodyGuarded && splitNote(before?.raw ?? "").body !== splitNote(after.raw).body) return true;
   const guarded = fields === "all" ? [...Object.keys(was), ...Object.keys(is)] : fields;
   return ["verified", "type", "supersedes", ...guarded].some(
     (key) => Object.hasOwn(was, key) !== Object.hasOwn(is, key) || !deepEqual(was[key], is[key]),

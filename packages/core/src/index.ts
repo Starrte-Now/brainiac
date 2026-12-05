@@ -93,6 +93,7 @@ export {
   type Reply,
 } from "./questions.ts";
 export {
+  bodyVerified,
   detect,
   expiresIn,
   headline,
@@ -105,6 +106,7 @@ export {
   requirementsOf,
   reviewFields,
   reviewQueue,
+  reviewsBody,
   show,
   verifyOps,
   type Check,

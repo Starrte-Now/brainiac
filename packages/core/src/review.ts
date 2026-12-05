@@ -67,6 +67,8 @@ export interface Item {
   readonly checks: readonly Check[];
   /** The fields the person verified. */
   readonly verified: readonly string[];
+  /** The person checked its body (`bodyVerified`). */
+  readonly bodyVerified: boolean;
   /** The open applications that rely on this item. */
   readonly usedBy: readonly string[];
   /** A newer note supersedes this one: history, not current. */
@@ -220,8 +222,28 @@ export function reviewFields(data: Readonly<Record<string, unknown>>, manifest: 
 }
 
 /**
- * The edit "Correct" makes: `verified` for the fields shown, at the revision the person saw. Inside a review
- * session the record lets it through on the session's one signature (contract §4).
+ * Whether the person checked the note's markdown body. A note with no value fields (a `Fact` that is all prose)
+ * shows its body on the review card, so Correct writes `body: true` in `verified`, and approvals guard the body
+ * from then. A flag of its own rather than a name in `fields`, so no front-matter field can pass for the body.
+ */
+export function bodyVerified(data: Readonly<Record<string, unknown>>): boolean {
+  const block = data["verified"];
+  return isRecord(block) && block["body"] === true;
+}
+
+/**
+ * Whether Correct checks the note's body, so its review card shows it: the note has no value fields, or its body
+ * was checked before (it has gained a value field since), whose check Correct renews.
+ */
+export function reviewsBody(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): boolean {
+  return reviewFields(data, manifest).length === 0 || bodyVerified(data);
+}
+
+/**
+ * The edit "Correct" makes: `verified` for the fields shown, and for the body when the card shows it
+ * (`reviewsBody`), at the revision the person saw. `fields` stays a list, empty for a body alone, since a block
+ * without one covers every field. Inside a review session the record lets it through on the session's one
+ * signature (contract §4).
  */
 export function verifyOps(
   data: Readonly<Record<string, unknown>>,
@@ -230,7 +252,10 @@ export function verifyOps(
   now: number,
 ): PatchOp[] {
   const fields = reviewFields(data, manifest);
-  return [{ op: "set", path: ["verified"], value: { by: "human", at: today(now), rev, fields } }];
+  const block = { by: "human", at: today(now), rev, fields };
+  return [
+    { op: "set", path: ["verified"], value: reviewsBody(data, manifest) ? { ...block, body: true } : block },
+  ];
 }
 
 const specOf = (manifest: Manifest | null, data: Readonly<Record<string, unknown>>) => {
@@ -1027,11 +1052,14 @@ const DATED = new Set<Detector>(["stale", "expiring"]);
 const rankOf = (check: Check) =>
   check.detector === "conflict" ? 0 : WRONG.has(check.detector) ? 1 : DATED.has(check.detector) ? 2 : 3;
 
-function markOf(checks: readonly Check[], verified: readonly string[]): Mark {
+function markOf(checks: readonly Check[], verified: readonly string[], body: boolean): Mark {
   if (checks.some((c) => c.detector === "conflict")) return "conflict";
   if (checks.some((c) => WRONG.has(c.detector))) return "wrong";
   if (checks.some((c) => DATED.has(c.detector))) return "stale";
-  if (verified.length === 0 || checks.some((c) => c.detector === "proof" || c.detector === "unchecked"))
+  if (
+    (verified.length === 0 && !body) ||
+    checks.some((c) => c.detector === "proof" || c.detector === "unchecked")
+  )
     return "unproven";
   return "checked";
 }
@@ -1056,15 +1084,17 @@ export function overview(notes: readonly ReviewNote[], manifest: Manifest | null
       // Worst first, so the line beside the headline names what the mark is for.
       const mine = checks.filter((c) => c.noteId === note.id).toSorted((a, b) => rankOf(a) - rankOf(b));
       const verified = verifiedFields(note.data);
+      const body = bodyVerified(note.data);
       const [flag] = mine;
       return {
         noteId: note.id,
         path: note.path,
         type: String(note.data["type"]),
         headline: headline(note, manifest),
-        mark: markOf(mine, verified),
+        mark: markOf(mine, verified, body),
         checks: mine,
         verified,
+        bodyVerified: body,
         usedBy: used.get(note.id) ?? [],
         superseded: superseded.has(note.id),
         aside: flag?.evidence ?? (superseded.has(note.id) ? "superseded" : proofOf(note, resolve)),

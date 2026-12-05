@@ -2,6 +2,7 @@ import agentApproval from "./agent-approval.ts";
 import agentProposal from "./agent-proposal.ts";
 import disconnectApp from "./disconnect-app.ts";
 import passkeyApproval from "./passkey-approval.ts";
+import reviewBody from "./review-body.ts";
 import type { Scenario } from "./scenario.ts";
 import seededRecord from "./seeded-record.ts";
 
@@ -11,5 +12,6 @@ export const SCENARIOS = {
   "agent-proposal": agentProposal,
   "disconnect-app": disconnectApp,
   "passkey-approval": passkeyApproval,
+  "review-body": reviewBody,
   "seeded-record": seededRecord,
 } satisfies Record<string, Scenario>;
