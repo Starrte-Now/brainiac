@@ -13,6 +13,8 @@ export type ToolAnswer =
   | { readonly ok: false; readonly error: string };
 
 export interface Agent {
+  /** Waits for this fixture record's exact revision to finish indexing, without retrying search. */
+  waitForIndex(id: string, rev: number): Promise<void>;
   /** Calls one Brainiac tool by the name agents use (packages/base/src/tools.ts). */
   call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
 }
@@ -62,6 +64,15 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
   let accessToken: Promise<string> | undefined;
   let id = 0;
   return {
+    async waitForIndex(noteId, rev) {
+      const res = await fetch(`${origin}/dev/wait-for-index?${new URLSearchParams({ as })}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${devToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ id: noteId, rev }),
+        signal: AbortSignal.timeout(35_000),
+      });
+      if (!res.ok) throw new Error(`index wait answered ${res.status}: ${await res.text()}`);
+    },
     async call(name, args) {
       accessToken ??= mcpToken(origin, devToken, as, grants).then((minted) => minted.access_token);
       const request = ++id;
