@@ -341,7 +341,8 @@ export async function addOptions(
 
 /**
  * Keeps the passkey the browser made, once its answer checks out. Making it took the person's fingerprint, face or
- * PIN, so the session counts as having just checked it. A credential id that's already kept, anyone's, is refused: a
+ * PIN: made over a challenge bound to a change, it is the check for that change only; otherwise the session counts as
+ * having just checked it. A credential id that's already kept, anyone's, is refused: a
  * device picks its own ids, and one copying a passkey's id proves nothing about that passkey.
  */
 export async function addPasskey(

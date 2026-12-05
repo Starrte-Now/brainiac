@@ -216,14 +216,16 @@ async function servePasskeys(
     if (!response) return answer({ error: "Send the passkey your device made." }, 400);
     const added = await passkeys.addPasskey(pool, who, response, origin, now);
     if ("error" in added) return answer(added, 403);
-    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey.
-    try {
-      const email = await person.identity.emailOf(who.userId);
-      if (!email) throw new Error("The account has no verified address to tell.");
-      await mailer(env)(passkeys.newPasskeyNotice(email, `${origin}/account`));
-    } catch (error) {
-      console.error("new passkey notice failed", { user: who.userId, error: String(error) });
-    }
+    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey. A dev account's address
+    // is a fixture's, so nobody is told.
+    if (!isDevUser(who.userId))
+      try {
+        const email = await person.identity.emailOf(who.userId);
+        if (!email) throw new Error("The account has no verified address to tell.");
+        await mailer(env)(passkeys.newPasskeyNotice(email, `${origin}/account`));
+      } catch (error) {
+        console.error("new passkey notice failed", { user: who.userId, error: String(error) });
+      }
     return answer(added);
   }
   if (action === "check") {
@@ -244,8 +246,7 @@ async function servePasskeys(
 /**
  * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
  * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
- * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in (a banned user,
- * a second factor). Only on a stage with Clerk.
+ * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in (a second factor; a banned user, though that is unchecked). Only on a stage with Clerk.
  */
 async function servePasskeySignIn(
   request: Request,

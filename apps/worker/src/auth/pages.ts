@@ -83,14 +83,22 @@ export function signInPage(landsOn: string): Response {
 <div class="or">Continue with email</div></section>
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
+// Clerk's form redeems a ticket in its address by itself, and anyone with a passkey can now get a ticket for their own
+// account: a link carrying one would sign the visitor in to someone else's record. Brainiac never sends one there.
+const address = new URL(location.href);
+if (address.searchParams.has("__clerk_ticket")) {
+  address.searchParams.delete("__clerk_ticket");
+  history.replaceState(null, "", address);
+}
 run(async () => {
   await brainiacAuth.ready;
   if (await brainiacAuth.signedIn()) location.replace(landsOn);
   else if (!brainiacAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
+// Signed in from another tab meanwhile: go on, rather than spend a ticket Clerk would refuse.
 document.getElementById("passkey").onclick = run(async () => {
-  if (await brainiacAuth.passkeySignIn()) location.replace(landsOn);
+  if ((await brainiacAuth.signedIn()) || (await brainiacAuth.passkeySignIn())) location.replace(landsOn);
 });
 document.getElementById("older-passkey").onclick = run(async () => {
   if (await brainiacAuth.olderPasskeySignIn()) location.replace(landsOn);
@@ -106,7 +114,7 @@ const appOf = ({ connection }: Activity) =>
 
 const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
 
-const ADDED = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
+const ADDED = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" });
 
 export function accountPage(
   email: string | undefined,
