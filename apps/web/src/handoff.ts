@@ -17,6 +17,7 @@ export type Reach =
       readonly scan: boolean;
       readonly shared: boolean;
       readonly unreadable?: "type" | "size" | "pages";
+      readonly reading?: "pending" | "failed";
     }
   | { readonly via: "none"; readonly why: "secret" | "unsupported" };
 
@@ -119,6 +120,15 @@ function fileSteps(reach: Reach): Step[] {
           }
         }
       }
+      if (reach.reading === "pending")
+        return [
+          {
+            done: false,
+            title: "Checking its pages",
+            detail: "Brainiac is reading it. This takes a minute.",
+          },
+        ];
+      if (reach.reading === "failed") return [{ done: false, title: "Couldn't read it", action: "retry" }];
       return [
         reach.shared
           ? {

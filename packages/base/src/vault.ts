@@ -1355,6 +1355,8 @@ export type AgentReach =
       readonly shared: boolean;
       /** Why no model can take it, shared or not (`unreadableBy`). */
       readonly unreadable?: "type" | "size" | "pages";
+      /** A vaulted PDF waiting for its first reading to check for JPEG page images, or whose reading failed. */
+      readonly reading?: "pending" | "failed";
     }
   | { readonly via: "none"; readonly why: "secret" | "unsupported" };
 
@@ -1387,12 +1389,15 @@ export function agentReach(sql: Sql, file: FileRow): AgentReach {
       return { via: "text", confirmed: false, reading: "done", pages: 0, whole: file.textRead === 0 };
   }
   if (showable(file)) {
+    const pdf = mediaType(file.mime) === "application/pdf";
     const unreadable = unreadableBy(file);
+    const waiting = pdf && file.pipelineVersion === 0 && file.pageImages === null ? job : undefined;
     return {
       via: "photo",
-      scan: mediaType(file.mime) === "application/pdf",
+      scan: pdf,
       shared: file.sharedAt !== null,
       ...(unreadable !== undefined && { unreadable }),
+      ...(waiting !== undefined && { reading: waiting }),
     };
   }
   return { via: "none", why: file.class === "vault" ? "secret" : "unsupported" };

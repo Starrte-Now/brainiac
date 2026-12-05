@@ -363,7 +363,7 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
       <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
       <p className="small muted">
         {file.shared && file.mime === "application/pdf" && file.pageImages === false
-          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: this PDF has no page images Brainiac can hand over, so your Claude can't see it${file.text === "searched" ? ", though its text goes into search" : ""}.`
+          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : file.class === "vault" ? "It stays in the vault" : "It stays unclassified"}: this PDF has no page images Brainiac can hand over, so your Claude can't see it${file.text === "searched" ? ", though its text goes into search" : ""}.`
           : file.shared
             ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
             : file.checks === "found"

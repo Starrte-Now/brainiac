@@ -50,6 +50,9 @@ function waiting(reach: AgentReach, view: FileView, noteId: string): string {
           }
         }
       }
+      if (reach.reading === "pending") return "Brainiac is still reading this file. Try again in a minute.";
+      if (reach.reading === "failed")
+        return "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.";
       if (!reach.shared)
         return `It's a ${what}: you can see it only once the person opens it on the site and turns on "Let your Claude see it".`;
       return `Get the ${what} with photos {id: "${noteId}"}.`;
@@ -142,7 +145,7 @@ function promptFor(reach: AgentReach, noteId: string): string | undefined {
         ? `In Brainiac, get note ${noteId} and read its file's text: it's a file I uploaded.`
         : `In Brainiac, get note ${noteId}, a file I uploaded. Its text is in search: search for what I need and use the hits from that file. What I need: `;
     case "photo":
-      return reach.unreadable
+      return reach.unreadable || reach.reading !== undefined
         ? undefined
         : `In Brainiac, use photos with id ${noteId} to look at the ${reach.scan ? "scan" : "photo"} I uploaded.`;
     case "none":

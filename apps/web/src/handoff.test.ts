@@ -115,6 +115,21 @@ describe("the Your Claude checklist", () => {
         connections: [connection(true)],
       }),
     ).toBe(true);
+    // A vaulted PDF awaiting its first read shows pending/failed reading with retry rather than asking to share.
+    expect(shown(photo({ scan: true, reading: "pending" }), true)).toEqual({
+      steps: [
+        [true, "Can reach this file", null],
+        [false, "Checking its pages", null],
+      ],
+      prompt: false,
+    });
+    expect(shown(photo({ scan: true, reading: "failed" }), true)).toEqual({
+      steps: [
+        [true, "Can reach this file", null],
+        [false, "Couldn't read it", "retry"],
+      ],
+      prompt: false,
+    });
   });
 
   it("with no connection picked, shows only what the file needs", () => {

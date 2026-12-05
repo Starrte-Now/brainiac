@@ -706,5 +706,53 @@ export const handoffCases: Record<string, Case> = {
       });
       ok("file" in shareFile(sql, legacy.sha256, false, human));
       equal(getFile(sql, legacy.sha256)?.sharedAt, null);
+
+      // A PDF vaulted by kind before its first read reports pending/failed reading rather than offering the hidden share.
+      const vaultedEarly = upload(sql, key, Buffer.from("%PDF-1.7\npassport-scan"), "application/pdf");
+      ok("file" in classifyFile(sql, vaultedEarly.sha256, "passport", human));
+      same(shown(sql, vaultedEarly.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: false,
+        reading: "pending",
+      });
+      equal(shown(sql, vaultedEarly.sidecar).prompt, undefined);
+      equal(message(vaultedEarly.sidecar), "Brainiac is still reading this file. Try again in a minute.");
+      const earlyJob = fileJob(sql, vaultedEarly.sha256);
+      let at = T0;
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
+        markDispatched(sql, [earlyJob], at);
+        at += LEASE_MS + 1;
+        dueJobs(sql, at);
+      }
+      same(shown(sql, vaultedEarly.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: false,
+        reading: "failed",
+      });
+      equal(
+        message(vaultedEarly.sidecar),
+        "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.",
+      );
+      same(retryFile(sql, vaultedEarly.sha256, human), { retried: true });
+      same(shown(sql, vaultedEarly.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: false,
+        reading: "pending",
+      });
+      equal(
+        installFile(
+          sql,
+          key,
+          fileJob(sql, vaultedEarly.sha256),
+          { text: "\n", pages: ["\n"], more: true, pageImages: true },
+          [],
+          T0,
+        ),
+        "installed",
+      );
+      same(shown(sql, vaultedEarly.sidecar).reach, { via: "photo", scan: true, shared: false });
     },
 };
