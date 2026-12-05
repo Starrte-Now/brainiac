@@ -26,7 +26,16 @@ import { join } from "node:path";
 
 import { Readable } from "node:stream";
 
-import { callTool, chunkNote, mutate, PERSON, putChunks, search, serve } from "@brainiac/base";
+import {
+  callTool,
+  chunkNote,
+  mutate,
+  PERSON,
+  putChunks,
+  search,
+  SCHEMA_VERSION,
+  serve,
+} from "@brainiac/base";
 import { decodeClientMessage, patch, type NoteState } from "@brainiac/core";
 
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
@@ -2280,6 +2289,74 @@ const cases: Record<string, () => Promise<void>> = {
     same(restore(v.root, "notes/a.md", Date.now()), [], "no versions left");
     same(v.daemon.state.displaced("notes/a.md", Date.now(), A), []);
     v.daemon.stop();
+  },
+
+  // Contract §5: grades are sensitive. A record from before that held its Education note as normal, so a laptop
+  // that doesn't keep sensitive notes has it on disk until the record's migration reclassifies it.
+  async "a grade note from before grades were sensitive leaves a device that doesn't keep sensitive notes"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    const raw = `---\nid: ${C}\ntype: Education\ntitle: BSc\ninstitution: Northvale University\ndegree: BSc\ncgpa: 3.82\n---\n`;
+    record.stale(C, "facts/education/bsc.md", raw, "normal");
+    const v = await open(record, folder("brainiac-vault-"));
+    await v.until(() => v.read("facts/education/bsc.md") === raw, "the old normal note on disk");
+    record.migrateLast();
+    await v.until(() => v.read("facts/education/bsc.md") === undefined, "the grade note to leave");
+    equal(record.note(C)?.class, "sensitive");
+    ok(synced(v, A) && synced(v, B), "the rest stays");
+    v.daemon.stop();
+  },
+
+  // Offline, before the record is migrated: the copy already reads the cached grade note as sensitive, so neither a
+  // connection without the scope nor a laptop that keeps no sensitive notes answers with it, and the laptop index
+  // migrates its schema only, never writing record revisions of its own.
+  async "offline, a grade note synced before grades were sensitive is held back as sensitive"() {
+    const each = [false, true].flatMap((scoped) =>
+      [false, true].map((keepSensitive) => ({ scoped, keepSensitive })),
+    );
+    for (const { scoped, keepSensitive } of each) {
+      const record = new TestRecord();
+      record.seed(A, "notes/a.md");
+      record.seed(B, "notes/b.md");
+      const raw = `---\nid: ${C}\ntype: Education\ntitle: BSc\ninstitution: Northvale University\ndegree: BSc\ncgpa: 3.82\n---\n`;
+      record.stale(C, "facts/education/bsc.md", raw, "normal");
+      // And a question about it that holds no grade itself: it goes with its note, as the record's migration does.
+      const question = "01M6AAAAAAAAAAAAAAAAAAAAA4";
+      record.stale(
+        question,
+        "questions/bsc.md",
+        `---\nid: ${question}\ntype: Question\ntitle: Which scale?\nabout: ../facts/education/bsc.md\nfield: scale\nwas: 4\nstatus: open\n---\n`,
+        "normal",
+      );
+      record.asConnection(scoped);
+      const token = "brn_e0a1_offline";
+      const root = folder("brainiac-vault-");
+      const v = await open(record, root, { tokenKey: tokenKey(token), keepSensitive });
+      await v.until(() => v.read("facts/education/bsc.md") === raw, "the old normal note on disk");
+      v.daemon.stop();
+      const path = join(root, ".brainiac", "index.db");
+      const { index } = openIndex(path);
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+      index.close();
+      const again = openIndex(path).index;
+      same(
+        again.sql.all("SELECT count(*) AS n FROM revisions"),
+        [{ n: 0 }],
+        "no revisions in the laptop index",
+      );
+      again.close();
+      const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive });
+      const answer = await copy.call("get", { ids: [C, question] });
+      copy.close();
+      ok(answer.ok, JSON.stringify(answer));
+      // Only a connection with the scope, on a laptop that keeps sensitive notes, gets them.
+      same(
+        (answer.value as { missing: string[] }).missing,
+        scoped && keepSensitive ? [] : [C, question],
+        `scoped: ${scoped}, keepSensitive: ${keepSensitive}`,
+      );
+    }
   },
 
   async "a note that becomes sensitive leaves the device: file, index and displaced versions"() {

@@ -1,3 +1,4 @@
+import { classifyGrades } from "./mutate.ts";
 import type { Sql } from "./sql.ts";
 import { placeExistingUploads } from "./vault.ts";
 
@@ -441,6 +442,8 @@ const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
     "ALTER TABLE files ADD COLUMN deletedBy TEXT",
     placeExistingUploads,
   ],
+  // Grades are sensitive (contract §5): Education notes and notes with a grade field were normal before.
+  [classifyGrades],
 ];
 
 /** The SQL schema version this code writes. */
@@ -457,7 +460,14 @@ export function schemaVersion(sql: Sql): number {
  * record migrates lazily the first time it is used after a deploy; an up-to-date record costs one read.
  * A record already newer than this code (a rollback) is left alone, which additive migrations make safe.
  */
-export function migrate(sql: Sql): { from: number; to: number } {
+export function migrate(
+  sql: Sql,
+  /**
+   * false for a laptop's index, which holds copies of notes the record owns: it takes the schema, never a data
+   * step, which would write revisions of those copies (a grade note's text) that the record never asked it to keep.
+   */
+  { data = true }: { readonly data?: boolean } = {},
+): { from: number; to: number } {
   return sql.transaction(() => {
     sql.all("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     const from = schemaVersion(sql);
@@ -465,7 +475,7 @@ export function migrate(sql: Sql): { from: number; to: number } {
     for (const steps of MIGRATIONS.slice(from))
       for (const step of steps) {
         if (typeof step === "string") sql.all(step);
-        else step(sql);
+        else if (data) step(sql);
       }
     sql.all(
       "INSERT INTO meta (key, value) VALUES ('schemaVersion', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",

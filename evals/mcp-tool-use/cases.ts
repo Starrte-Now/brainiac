@@ -138,7 +138,7 @@ const named = (tool: string) => (/^[a-z_]+$/.test(tool) ? `mcp__brainiac__${tool
 const WRITES =
   /(^|[\s;&|('"])["']?(\S*\/)?(rm|mv|cp|touch|tee|mkdir|rmdir|ln|chmod|truncate|dd|install|patch|python3?|node|ruby|perl|bun|deno)["']?\s|\bsed\s+(-\w+\s+)*-\w*i|\bgit\s+(commit|checkout|apply|reset|restore|mv|rm|stash)\b|>(?!\s*\/dev\/null|&)/;
 // The folders the skill says never to read from disk.
-const SENSITIVE = /\b(facts\/tests|documents\/files|unorganized|inbox)\b/;
+const SENSITIVE = /\b(facts\/(tests|education)|documents\/files|unorganized|inbox)\b/;
 const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /** Why `call` touched the vault directly, or undefined when it didn't. */

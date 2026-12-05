@@ -143,7 +143,10 @@ describe("reading an OKF vault", () => {
     for (const note of plan.notes) {
       const raw = vault.get(note.path) ?? "";
       expect(note.raw).toBe(raw.replace(/^verified: .*\n/m, ""));
-      expect(note.sensitive ?? false).toBe(/^(facts\/tests|people)\//.test(note.path));
+      // Sensitive by area, or for holding grades: the degree, and the transcript that prints its CGPA.
+      expect(note.sensitive ?? false).toBe(
+        /^(facts\/tests|people|facts\/education)\/|^documents\/transcript/.test(note.path),
+      );
     }
     expect(plan.left).toEqual([]);
   });
@@ -300,7 +303,10 @@ describe("reading a folder (property)", () => {
           expect(note.raw.length).toBeLessThanOrEqual(IMPORT_CHARS);
           expect(note.path).not.toMatch(/^(identity|finance)\//);
           expect(note.raw).not.toContain("GB29NWBK60161331926819");
-          expect(note.sensitive ?? false).toBe(/^(facts\/tests|people)\//.test(note.path));
+          // Sensitive by area, or for holding grades: the degree, and the transcript that prints its CGPA.
+          expect(note.sensitive ?? false).toBe(
+            /^(facts\/tests|people|facts\/education)\/|^documents\/transcript/.test(note.path),
+          );
         }
       }),
       { numRuns: 300 },

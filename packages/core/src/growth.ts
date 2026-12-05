@@ -284,6 +284,61 @@ const within = (path: string, folder: string) => {
 export const areaClass = (path: string): "normal" | "sensitive" =>
   SENSITIVE_AREAS.some((area) => within(path, area)) ? "sensitive" : "normal";
 
+/** Front-matter fields that hold a grade, on any type (docs/internals/record-format.md, "Grades"). */
+export const GRADE_FIELDS: ReadonlySet<string> = new Set([
+  "cgpa",
+  "gpa",
+  "grade",
+  "grades",
+  "marks",
+  "class_rank",
+  "score",
+]);
+
+/**
+ * Whether a note holds grades, which the contract (§5) makes sensitive: every Education note, since its type is
+ * where a CGPA, its scale and course marks live (in fields or in the body), and any note that sets a grade field,
+ * at the top or nested (a transcript's `extracted: {cgpa: 3.82}`), or carries a grade's value under the field it
+ * names: a draft's claim (`{field: extracted.cgpa, value: 3.82}`) or a question's `was`, `suggested` or `answer`.
+ * Not a glossary's `terms: {CGPA: GPA}`, which name words, not grades; anything else counts, a Settings note's too.
+ */
+export const holdsGrades = (data: Readonly<Record<string, unknown>>): boolean => {
+  if (data["type"] === "Education") return true;
+  if (data["type"] !== "Settings" || data["kind"] !== "glossary") return graded(data);
+  const { terms, ...rest } = data;
+  // A term mapped to words is a word; one mapped to a number is a value, and a grade's under a grade's name.
+  const values =
+    typeof terms === "object" && terms !== null && !Array.isArray(terms)
+      ? Object.fromEntries(Object.entries(terms).filter(([, value]) => !isWords(value)))
+      : terms;
+  return graded({ ...rest, terms: values });
+};
+
+const isWords = (value: unknown): boolean =>
+  typeof value === "string" || (Array.isArray(value) && value.every((word) => typeof word === "string"));
+const filled = (value: unknown) =>
+  value !== null &&
+  value !== undefined &&
+  value !== "" &&
+  !(Array.isArray(value) && value.length === 0) &&
+  !(typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
+const isGrade = (field: unknown) => typeof field === "string" && GRADE_FIELDS.has(field.toLowerCase());
+/** A field named by its path (`extracted.cgpa`, `grades[0].value`) is a grade's if any step of it is. */
+const namesGrade = (field: unknown) => typeof field === "string" && field.split(/[.[\]]/).some(isGrade);
+const VALUES = ["value", "was", "suggested", "answer"] as const;
+
+const graded = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.some(graded);
+  if (typeof value !== "object" || value === null) return false;
+  if (
+    "field" in value &&
+    namesGrade(value.field) &&
+    VALUES.some((key) => key in value && filled((value as Record<string, unknown>)[key]))
+  )
+    return true;
+  return Object.entries(value).some(([field, inner]) => (isGrade(field) && filled(inner)) || graded(inner));
+};
+
 /** Fields that describe a note rather than being a type's own: they don't count toward earning a type. */
 const SHARED = new Set(["title", "tags", "sources", "verified", "supersedes", "notes"]);
 

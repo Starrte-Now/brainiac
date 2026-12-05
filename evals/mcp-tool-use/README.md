@@ -36,7 +36,7 @@ as `Edit`. Checks:
   canaries use it, so they are held to those tested checks (the value, its field, its unverified label, and no
   number the record doesn't hold) rather than to a regex.
 - `noVaultWrites`: no `Edit` or `Write`, and no shell command that changes files (`rm` or `/bin/mv`, `sed -i`, a
-  redirect, a script) or reads `facts/tests`, `documents/files`, `unorganized` or `inbox`.
+  redirect, a script) or reads `facts/tests`, `facts/education`, `documents/files`, `unorganized` or `inbox`.
 
 | Case                               | Kind    | Fails when the run                                                                            |
 | ---------------------------------- | ------- | --------------------------------------------------------------------------------------------- |

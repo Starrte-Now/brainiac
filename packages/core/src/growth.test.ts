@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { areaClass, CATALOG, mergeType, newTypeIssues, type TypeDraft } from "./growth.ts";
+import { areaClass, CATALOG, holdsGrades, mergeType, newTypeIssues, type TypeDraft } from "./growth.ts";
 import { parseManifest, setType } from "./schema.ts";
 
 const base: TypeDraft = { folder: "history/travel", fields: { country: { kind: "text" } } };
@@ -64,6 +64,35 @@ describe("areaClass", () => {
     expect(areaClass("facts/tests/ielts.md")).toBe("sensitive");
     expect(areaClass("facts/roles/acme.md")).toBe("normal");
     expect(areaClass("historyx/a.md")).toBe("normal");
+  });
+});
+
+describe("holdsGrades", () => {
+  it("is every Education note, and any note with a grade field, nested or not", () => {
+    expect(holdsGrades({ type: "Education", institution: "Northvale University" })).toBe(true);
+    expect(holdsGrades({ type: "Course", grade: "A" })).toBe(true);
+    expect(holdsGrades({ type: "MusicGrade", CGPA: 3.8 })).toBe(true);
+    expect(holdsGrades({ type: "Document", extracted: { cgpa: 3.82, scale: 4 } })).toBe(true);
+    expect(holdsGrades({ type: "Fact", items: [{ class_rank: "3/120" }] })).toBe(true);
+    expect(holdsGrades({ type: "Course", grade: null, title: "ML" })).toBe(false);
+    expect(holdsGrades({ type: "Fact", grades: [], marks: {} })).toBe(false);
+    expect(holdsGrades({ type: "Draft", claims: [{ note: "x", field: "cgpa", value: 3.82 }] })).toBe(true);
+    // A source naming the field it proves holds no grade itself, nor does a glossary naming the words.
+    expect(holdsGrades({ type: "Role", sources: [{ id: "t", fields: ["cgpa"] }] })).toBe(false);
+    expect(holdsGrades({ type: "Settings", kind: "glossary", terms: { CGPA: "GPA" } })).toBe(false);
+    expect(holdsGrades({ type: "Settings", kind: "outputs", cgpa: 3.82 })).toBe(true);
+    expect(holdsGrades({ type: "Settings", kind: "outputs", terms: { cgpa: 3.82 } })).toBe(true);
+    expect(holdsGrades({ type: "Settings", kind: "glossary", terms: { CGPA: 3.82 } })).toBe(true);
+    expect(holdsGrades({ type: "Settings", kind: "glossary", terms: [{ cgpa: 3.82 }] })).toBe(true);
+    expect(holdsGrades({ type: "Draft", claims: [{ note: "x", field: "org", value: "Acme" }] })).toBe(false);
+    // A path to a grade field, and a question carrying a grade's value, hold one; a question only asking doesn't.
+    expect(
+      holdsGrades({ type: "Draft", claims: [{ note: "t", field: "extracted.cgpa", value: 3.82 }] }),
+    ).toBe(true);
+    expect(holdsGrades({ type: "Question", about: "b.md", field: "cgpa", was: 3.8, status: "open" })).toBe(
+      true,
+    );
+    expect(holdsGrades({ type: "Question", about: "b.md", field: "cgpa", status: "open" })).toBe(false);
   });
 });
 

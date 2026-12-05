@@ -25,7 +25,8 @@ out, so importing twice changes nothing. When the copy left out says something e
 for you. Text your Claude already filed from the inbox isn't taken into it again while the record remembers it
 (30 days), and a note with no title, key or path is one item by what it says.
 
-- **LinkedIn export** (the zip or its folder): each position is a Role and each school an Education. A month
+- **LinkedIn export** (the zip or its folder): each position is a Role and each school an Education, which is
+  sensitive since it holds grades, so importing schools takes the sensitive scope. A month
   (`Jul 2025`) becomes its first day for a start and its last for an end; a year alone becomes no date. Either way the
   note's text says what LinkedIn wrote (`LinkedIn says Sep 2025 to now.`), and the values stay unverified until you
   check them. A position with no start month can't be a Role, which needs the day it started, so it goes to your
@@ -34,8 +35,8 @@ for you. Text your Claude already filed from the inbox isn't taken into it again
   rest are about other people or LinkedIn itself, and are never read.
 - **OKF vault** (a folder): each note with a `type` goes as it is, at its own path and with its own id, except a
   `verified` mark, since only you verify a value in Brainiac. Notes in `facts/tests/`, `history/`, `health/` and
-  `people/` arrive sensitive, which takes a connection you granted the sensitive scope; without it they are
-  left out with that reason. Notes without a type, files that aren't notes, and anything in `identity/` or
+  `people/`, and notes holding grades (every Education note, anything with a CGPA or a grade), arrive sensitive,
+  which takes a connection you granted the sensitive scope; without it they are left out with that reason. Notes without a type, files that aren't notes, and anything in `identity/` or
   `finance/` stay on disk: upload those on the site. The record checks each note against its own types, and
   every record has Education, Role and TestScore from the start: a role that says `company` where a Role says
   `org`, or has only a year for its start, comes back with that reason and stays on disk. A note of a type the

@@ -24,6 +24,7 @@ import {
   type Sql,
   type ToolContext,
 } from "@brainiac/base";
+import { holdsGrades, isUlid, NoteParseError, parseNote, pathKey, resolveRelation } from "@brainiac/core";
 
 import { chunksOf } from "./embeddings.ts";
 import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported, type Embedder } from "./model.ts";
@@ -109,6 +110,42 @@ const stamp = (path: string) =>
     })
     .join("|");
 
+function dataOf(raw: string): Record<string, unknown> | undefined {
+  try {
+    return parseNote(raw).data;
+  } catch (error) {
+    if (error instanceof NoteParseError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The synced normal notes that count as sensitive already, as the record's grades migration will make them: those
+ * holding grades, and the questions about them (contract §5).
+ */
+function gradedAhead(
+  remote: readonly { noteId: string; path: string; raw: string; class: string }[],
+): Set<string> {
+  const normal = remote.filter((note) => note.class === "normal");
+  const graded = normal.filter((note) => {
+    const data = dataOf(note.raw);
+    return data !== undefined && holdsGrades(data);
+  });
+  const ids = new Set(graded.map((note) => note.noteId));
+  const paths = new Set(graded.map((note) => pathKey(note.path)));
+  for (const note of normal) {
+    const about = dataOf(note.raw);
+    if (about?.["type"] !== "Question" || typeof about["about"] !== "string") continue;
+    const target = about["about"];
+    let key: string | undefined;
+    try {
+      key = isUlid(target) ? undefined : pathKey(resolveRelation(note.path, target));
+    } catch {} // a relation that names no path names no note
+    if (isUlid(target) ? ids.has(target) : key !== undefined && paths.has(key)) ids.add(note.noteId);
+  }
+  return ids;
+}
+
 /** The copy as of state.db now, in memory in the record's schema, or why it can't answer for `options`. */
 function load(state: Database, options: LocalCopyOptions): Loaded | string {
   const meta = (key: string) =>
@@ -129,10 +166,15 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     )
     .all();
   const notes = new Map<string, Held>();
+  const ahead = gradedAhead(remote);
   sql.transaction(() => {
     if (access.manifest !== null)
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);
-    for (const { noteId: id, ...note } of remote) {
+    for (const { noteId: id, ...synced } of remote) {
+      // A copy synced before grades were sensitive holds them as normal until the record's next word: they count
+      // as sensitive here already (contract §5), and a laptop that keeps no sensitive notes doesn't answer from them.
+      if (ahead.has(id) && !options.keepSensitive) continue;
+      const note = { ...synced, class: ahead.has(id) ? "sensitive" : synced.class };
       // Chunked from the text the record sent, as the record chunks it, so offline search ranks as its keywords do.
       const chunks = chunksOf(sql, id, note);
       if (!chunks) continue;

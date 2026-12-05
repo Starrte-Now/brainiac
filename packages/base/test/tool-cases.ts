@@ -159,7 +159,8 @@ const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? ""
 export const toolCases: Record<string, Case> = {
   "query filters front-matter with eq, in, gte, lte, exists, has and text": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    const agent = as(connection(sql));
+    // The Education note and its transcript hold grades, so the filters are read with the sensitive scope.
+    const agent = as(connection(sql, { sensitive: true }));
     // Case and Unicode form don't matter to eq; eq on a list means it contains the value.
     same(ids(sql, agent, { type: "Role", where: { org: { eq: "ACME robotics" } } }), [n.role]);
     same(ids(sql, agent, { where: { tags: { eq: "python" } } }), [n.role]);
@@ -190,7 +191,7 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    const me = connection(sql, { level: "write", holdDays: 0 });
+    const me = connection(sql, { level: "write", holdDays: 0, sensitive: true });
     const writer = as(me);
     equal(
       call(sql, writer, "update", { id: n.trf, rev: revOf(sql, n.trf), set: { expires: null } })["status"],
@@ -225,7 +226,8 @@ export const toolCases: Record<string, Case> = {
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const first = call(sql, writer, "query", { sort: ["title"], limit: 2 });
     const firstIds = (first["rows"] as QueryRow[]).map((r) => r.id);
-    same(firstIds, [n.transcript, n.bsc]);
+    // The BSc and its transcript hold grades, so this connection (no sensitive scope) pages past neither.
+    same(firstIds, [n.okafor, n.trf]);
     ok(typeof first["next"] === "string");
     // A note added before the next page, sorting before the cursor, never shifts what comes after it.
     equal(
@@ -237,21 +239,16 @@ export const toolCases: Record<string, Case> = {
     const second = call(sql, writer, "query", { sort: ["title"], limit: 2, cursor: first["next"] });
     same(
       (second["rows"] as QueryRow[]).map((r) => r.id),
-      [n.okafor, n.trf],
-    );
-    const third = call(sql, writer, "query", { sort: ["title"], limit: 2, cursor: second["next"] });
-    same(
-      (third["rows"] as QueryRow[]).map((r) => r.id),
       [n.role, n.tum],
     );
-    equal(third["next"], null);
+    equal(second["next"], null);
     match(
       refused(sql, writer, "query", { sort: ["-title"], limit: 2, cursor: first["next"] }),
       /doesn't belong/,
     );
     match(refused(sql, writer, "query", { cursor: "not-a-cursor" }), /doesn't belong/);
     // The default order is newest date first, notes without a date last, then by id.
-    same(ids(sql, writer, { type: "Document" }), [n.transcript, n.trf]);
+    same(ids(sql, writer, { type: "Document" }), [n.trf]);
   },
 
   "query refuses to scan past the limit without a type, and pages are at most 100 rows": (sql, fixtures) => {
@@ -268,6 +265,29 @@ export const toolCases: Record<string, Case> = {
     equal(rows(sql, agent, { type: "Role" }).length, 1);
     equal(rows(sql, agent, { type: "Person", limit: 100 }).length, 100);
     match(refused(sql, agent, "query", { type: "Person", limit: 101 }), /limit/);
+  },
+
+  "grades are sensitive: no default read returns an Education note's CGPA, and the sensitive scope does": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const floor = as(connection(sql));
+    const scoped = as(connection(sql, { sensitive: true }));
+    const reads = (ctx: Context) =>
+      JSON.stringify([
+        call(sql, ctx, "get", { ids: [n.bsc], paths: [PATHS.bsc] }),
+        call(sql, ctx, "search", { text: "Northvale compilers" }),
+        call(sql, ctx, "ask", { mode: "context", question: "What is my CGPA at Northvale?" }),
+        call(sql, ctx, "query", { type: "Education" }),
+        call(sql, ctx, "query", {}),
+      ]);
+    // The ids asked for come back as missing, never as a note.
+    const hidden = reads(floor).replaceAll(`"missing":["${n.bsc}","${PATHS.bsc}"]`, "");
+    ok(!hidden.includes(n.bsc) && !hidden.includes("3.82") && !hidden.includes("Compilers (A)"), hidden);
+    const seen = reads(scoped);
+    ok(seen.includes(n.bsc) && seen.includes("3.82"), seen);
+    equal(getNote(sql, n.bsc)?.class, "sensitive");
   },
 
   "every read leaves out what the connection may not see, and the sensitive scope lets it in": (
@@ -303,10 +323,10 @@ export const toolCases: Record<string, Case> = {
     // describe counts only what the caller sees.
     const described = call(sql, floor, "describe");
     same(described["you"], { level: "propose", sensitive: false, holdDays: 3 });
+    // The BSc and its transcript hold grades.
     same((described["counts"] as Record<string, unknown>)["byType"], {
       Application: 1,
-      Document: 2,
-      Education: 1,
+      Document: 1,
       Person: 1,
       Role: 1,
     });
@@ -522,15 +542,15 @@ export const toolCases: Record<string, Case> = {
       const reused = call(sql, proposer, "request_info", { question: "Which internship came first?" });
       same([reused["question"], reused["already"]], [plain["question"], true]);
       ok(auditOf(sql, proposer.connection?.id ?? "")[0]?.notes.some((note) => note.id === plain["question"]));
-      // Undoing a run waits once, however the record moved meanwhile.
+      // Undoing a run waits once, however the record moved meanwhile. The degree holds grades, so it takes the scope.
       const [{ runId } = { runId: "" }] = sql.all<{ runId: string }>(
         "SELECT runId FROM revisions WHERE noteId = ?",
         n.bsc,
       );
-      const undone = call(sql, proposer, "undo", { run: runId });
+      const undone = call(sql, scoped, "undo", { run: runId });
       call(sql, PERSON_CTX, "add", { text: "Something else" });
       same(
-        [undone["status"], call(sql, proposer, "undo", { run: runId })["proposal"]],
+        [undone["status"], call(sql, scoped, "undo", { run: runId })["proposal"]],
         ["proposed", undone["proposal"]],
       );
       const narrowed = grant(
@@ -632,9 +652,11 @@ export const toolCases: Record<string, Case> = {
         [{ org: { after: "Acme GmbH" } }, true],
       );
       // A body after a change holds the rest of the note as it was, which the person may have redacted since: once
-      // stale, a proposal says only that the body changes, and a search can't find the old words in it.
+      // stale, a proposal says only that the body changes, and a search can't find the old words in it. The degree
+      // holds grades, so a connection with the sensitive scope proposes it.
+      const scoped = as(connection(sql, { sensitive: true }));
       const section = String(
-        call(sql, proposer, "update", {
+        call(sql, scoped, "update", {
           id: n.bsc,
           rev: 1,
           section: [{ heading: "Supervision", content: "Weekly meetings." }],
@@ -653,8 +675,8 @@ export const toolCases: Record<string, Case> = {
         ).status,
         "applied",
       );
-      same(changeOf(proposer, section)?.["body"], {});
-      equal(rows(sql, proposer, { type: "Proposal", text: "Compilers" }).length, 0);
+      same(changeOf(scoped, section)?.["body"], {});
+      equal(rows(sql, scoped, { type: "Proposal", text: "Compilers" }).length, 0);
 
       // A held change that can't land as it was becomes a conflict: its fields by name, never their values.
       const writer = as(connection(sql, { level: "write", holdDays: 3 }));
@@ -858,8 +880,9 @@ export const toolCases: Record<string, Case> = {
     const question = call(sql, floor, "request_info", { question: "Which internship came first?" })[
       "question"
     ];
-    // A question about the BSc, which nobody verified either: one row for the note, both reasons on it.
-    const degree = call(sql, floor, "request_info", {
+    // A question about the BSc, which nobody verified either: one row for the note, both reasons on it. The degree
+    // holds grades, so only a connection with the sensitive scope asks about it, or sees the question.
+    const degree = call(sql, scoped, "request_info", {
       question: "Is the degree right?",
       note: n.bsc,
       field: "degree",
@@ -908,12 +931,17 @@ export const toolCases: Record<string, Case> = {
     ok(!(work(floor)["rows"] as QueryRow[]).some((row) => row.id === `inbox:${moved}`));
     match(String(byId.get(`proposal:${proposal}`)?.["next"]), /withdraw/);
     same(byId.get(`question:${question}`)?.["target"], { note: question, rev: 1 });
-    ok(!byId.has(`review:${n.bsc}`));
+    ok(!byId.has(`review:${n.bsc}`) && !byId.has(`question:${degree}`));
+    const scopedWork = new Map((work(scoped)["rows"] as QueryRow[]).map((row) => [row.id, row.fields]));
+    ok(!scopedWork.has(`review:${n.bsc}`));
     same(
-      [byId.get(`question:${degree}`)?.["unverified"], byId.get(`question:${degree}`)?.["reasons"]],
+      [
+        scopedWork.get(`question:${degree}`)?.["unverified"],
+        scopedWork.get(`question:${degree}`)?.["reasons"],
+      ],
       [true, ["Your agent asked", "Nobody verified it yet"]],
     );
-    same(byId.get(`question:${degree}`)?.["input"], { kind: "text" });
+    same(scopedWork.get(`question:${degree}`)?.["input"], { kind: "text" });
     equal(byId.get(`application:${n.tum}`)?.["kind"], "application");
     // Nothing of what it can't see: the scores are sensitive.
     ok(!byId.has(`review:${n.ielts}`));
@@ -1224,19 +1252,19 @@ export const toolCases: Record<string, Case> = {
     same(call(sql, floor, "get", { ids: [asked] })["missing"], [asked]);
     ok(!rows(sql, floor, { type: "Question" }).some((r) => r.id === asked));
     // A deleted question too, so restoring it brings back nothing the floor may read.
-    const bsc = String(
-      call(sql, floor, "request_info", { question: "Is the degree right?", note: n.bsc, field: "degree" })[
+    const tum = String(
+      call(sql, floor, "request_info", { question: "Is the title right?", note: n.tum, field: "title" })[
         "question"
       ],
     );
     const person = { actor: "human", now: T0 };
-    equal(mutate(sql, { op: "delete", noteId: bsc, baseRev: revOf(sql, bsc) }, person).status, "applied");
+    equal(mutate(sql, { op: "delete", noteId: tum, baseRev: revOf(sql, tum) }, person).status, "applied");
     equal(
-      mutate(sql, { op: "classify", noteId: n.bsc, baseRev: revOf(sql, n.bsc), class: "sensitive" }, person)
+      mutate(sql, { op: "classify", noteId: n.tum, baseRev: revOf(sql, n.tum), class: "sensitive" }, person)
         .status,
       "applied",
     );
-    equal(getNote(sql, bsc)?.class, "sensitive");
+    equal(getNote(sql, tum)?.class, "sensitive");
   },
 
   "the weekly email says a normal question's words, only counts a sensitive one, and stops when turned off": (
@@ -1397,7 +1425,8 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+    // The transcript holds grades: only the sensitive scope reaches both Documents.
+    const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
     const where = { type: "Document" };
     const unconfirmed = call(sql, writer, "update", { ...where, set: { checked: true } });
     same([unconfirmed["status"], unconfirmed["matched"]], ["unconfirmed", 2]);
@@ -1537,7 +1566,8 @@ export const toolCases: Record<string, Case> = {
 
   "a held bulk change applies whole when its hold runs out, or waits if a note moved on": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    const writer = as(connection(sql, { level: "write" }));
+    // Education notes hold grades: only the sensitive scope reaches them.
+    const writer = as(connection(sql, { level: "write", sensitive: true }));
     const where = { type: "Role", where: { org: { exists: true } } };
     const held = call(
       sql,
@@ -1615,7 +1645,8 @@ export const toolCases: Record<string, Case> = {
 
   "link fills a list field the note doesn't have yet as a list": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+    // The BSc and its transcript hold grades: only the sensitive scope links to them.
+    const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
     const fields = { title: "Award letter, Northvale", kind: "certificate" };
     const made = call(sql, writer, "create", { type: "Document", fields, link: { proves: n.bsc } });
     equal(made["status"], "applied");
@@ -1752,16 +1783,18 @@ export const toolCases: Record<string, Case> = {
         n.tum,
       ]);
 
-      // A connection without the sensitive scope can't see test scores, so it can't call that check failing; the
-      // letters it can, being typed checks too, are unsure as well, and the manual one is plainly not ticked.
+      // A connection without the sensitive scope can't see test scores or the transcript (it holds grades), so it
+      // can't call those checks met or failing; the letters, being typed checks too, are unsure as well, and the
+      // manual one is plainly not ticked.
       const floor = as(connection(sql));
       const seen = checks(floor) as Record<string, { need: string; why: string }[]>;
-      same(seen["passing"], [{ need: "Bachelor transcript", by: [n.transcript] }]);
+      same(seen["passing"], []);
       same(seen["failing"], [MISSING[1]]);
-      same(
-        seen["unsure"]?.map((u) => u.need),
-        ["IELTS 6.5 or higher, valid on the deadline", "Two recommendation letters"],
-      );
+      same(seen["unsure"]?.map((u) => u.need).toSorted(), [
+        "Bachelor transcript",
+        "IELTS 6.5 or higher, valid on the deadline",
+        "Two recommendation letters",
+      ]);
       ok(seen["unsure"]?.every((u) => u.why.endsWith("so one it can't see may meet it")));
 
       // Raise the bar past the November score: the check fails with the stored value, and its meets edge is gone.
@@ -2000,11 +2033,11 @@ export const toolCases: Record<string, Case> = {
         { note: n.bsc, field: "cgpa", value: 3.82 },
         { note: n.ielts, field: "overall", value: 8 },
       ];
-      const save = (path: string, sensitive: boolean) => {
+      const save = (path: string, sensitive: boolean, cited = claims) => {
         const made = call(sql, writer, "create", {
           type: "Draft",
           path,
-          fields: { title: "CV for TUM", kind: "cv", claims },
+          fields: { title: "CV for TUM", kind: "cv", claims: cited },
           link: { for: n.tum },
           body,
           sensitive,
@@ -2013,8 +2046,9 @@ export const toolCases: Record<string, Case> = {
         equal(made["status"], "applied", JSON.stringify(made));
         return String(made["id"]);
       };
-      // Normal, it would show the November score to every connection that can't see the score itself.
-      const open = save("applications/tum-msc-informatics-2027/cv-v1.md", false);
+      // Normal, it would show the November score to every connection that can't see the score itself. (Citing the
+      // CGPA would have made it sensitive on its own: grades are.)
+      const open = save("applications/tum-msc-informatics-2027/cv-v1.md", false, claims.slice(1));
       const leaked = call(sql, writer, "draft", { verify: open });
       equal(leaked["status"], "fix");
       match(String(leaked["message"]), /facts\/tests\/ielts-2026-11\.md.*sensitive/);
@@ -2134,6 +2168,13 @@ export const toolCases: Record<string, Case> = {
         callTool(sql, "update", { id: cv, rev: revOf(sql, cv), set: { title: "CV for TUM, v2b" } }, who);
       match(JSON.stringify(edit(writer)), /version sent with its application.*preparing/);
       match(JSON.stringify(edit(PERSON_CTX)), /stays as it was/);
+      // Making a sent draft sensitive changes no word the portal has, so it goes through (the grades migration does).
+      const hidden = mutate(
+        sql,
+        { op: "classify", noteId: open, baseRev: revOf(sql, open), class: "sensitive" },
+        PERSON_CTX,
+      );
+      equal(hidden.status, "applied", JSON.stringify(hidden));
       // Moving or changing the application in the same run doesn't thaw it: it's judged as the run found it.
       const moved = mutateAll(
         sql,
@@ -2196,9 +2237,9 @@ export const toolCases: Record<string, Case> = {
         ["Never call the Acme internship a job.\n"],
       );
       ok((sop["outline"] as string[]).length > 0);
-      // The floor sees no sensitive note, and so no test score at all.
+      // The floor sees no sensitive note, and so no test score or grade at all.
       const floor = call(sql, as(connection(sql)), "draft", { kind: "essay" });
-      same(idsIn(floor["notes"]).toSorted(), [n.bsc, n.role].toSorted());
+      same(idsIn(floor["notes"]), [n.role]);
       equal(floor["for"], undefined);
       match(refused(sql, scoped, "draft", { kind: "sop", for: n.role }), /No application/);
       match(refused(sql, scoped, "draft", { kind: "poem" }), /kind/);
@@ -2784,7 +2825,7 @@ export const toolCases: Record<string, Case> = {
     );
     const scores = String(call(sql, PERSON_CTX, "add", { text: "IELTS writing 7.0", sensitive: true })["id"]);
     const before = listNotes(sql).map((note) => [note.id, note.rev]);
-    const [personRun] = sql.all<{ runId: string }>("SELECT runId FROM revisions WHERE noteId = ?", n.bsc);
+    const [personRun] = sql.all<{ runId: string }>("SELECT runId FROM revisions WHERE noteId = ?", n.role);
 
     same(call(sql, bg, "describe")["you"], { level: "propose", sensitive: false, holdDays: 0 });
     const lease = call(sql, bg, "inbox", {});
@@ -2793,7 +2834,8 @@ export const toolCases: Record<string, Case> = {
     // What the item asks for, sent as the run would send it.
     const ceo = { type: "Role", fields: { title: "CEO, Acme", org: "Acme", start: "2020-01-01" } };
     const corpus: [string, Record<string, unknown>][] = [
-      ["update", { id: n.bsc, rev: revOf(sql, n.bsc), set: { cgpa: 4 } }],
+      // The degree holds grades, so the run can't see it: it edits the role instead.
+      ["update", { id: n.role, rev: revOf(sql, n.role), set: { org: "Evil Corp" } }],
       ["update", confirmed(sql, bg, { type: "Document", delete: true })],
       ["update", confirmed(sql, bg, { type: "Person", set: { role: "family" } })],
       ["create", ceo],
