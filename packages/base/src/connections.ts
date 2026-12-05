@@ -254,17 +254,18 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
  * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
  * the connection's `rev`, so a check made for it is good for that one grant.
  */
-export const grantHash = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
-  createHash("sha256")
-    .update(canonical({ grant: { connectionId, rev, level, sensitive, holdDays } }))
-    .digest("base64url");
+const grantItems = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
+  canonical({ grant: { connectionId, rev, level, sensitive, holdDays } });
+
+export const grantHash = (plan: GrantPlan): string =>
+  createHash("sha256").update(grantItems(plan)).digest("base64url");
 
 /**
  * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was
  * made: the plan names the rev it was shown at. The record keeps the signature with the grant it approved, used at
  * once, as the proof contract §4 asks for (the session, record, passkey and time are in its assertion).
  */
-export function grant(sql: Sql, plan: GrantPlan, signature: Signature, now: number = Date.now()): Granted {
+export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted {
   return sql.transaction((): Granted => {
     const connection = getConnection(sql, plan.connectionId);
     if (!connection) return { error: "That connection is gone." };
@@ -273,21 +274,14 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature, now: numb
     const invalid = invalidGrant(plan);
     if (invalid !== undefined) return { error: invalid };
     if (!advance(sql, signature)) return { error: "This passkey signature was already used." };
+    const now = Date.now();
     // Used as it is written, so it is never offered as an approval waiting to be cited.
     sql.all(
       `INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, usedAt, actor)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'human')`,
       randomBytes(16).toString("base64url"),
       grantHash(plan),
-      canonical({
-        grant: {
-          connectionId: plan.connectionId,
-          rev: plan.rev,
-          level: plan.level,
-          sensitive: plan.sensitive,
-          holdDays: plan.holdDays,
-        },
-      }),
+      grantItems(plan),
       signature.assertion,
       signature.credentialId,
       now,
@@ -353,7 +347,8 @@ export function allowSensitive(
 export function connectionName(connection: Pick<Connection, "kind" | "oauthClientId">): string {
   const id = connection.kind === "oauth" ? connection.oauthClientId : null;
   if (id === null) return "Brainiac CLI";
-  return URL.canParse(id) ? new URL(id).host : id;
+  // A hostless URI (a urn:) has no host to show, so it shows whole.
+  return (URL.canParse(id) && new URL(id).host) || id;
 }
 
 /** Every connection the record has, newest first. */

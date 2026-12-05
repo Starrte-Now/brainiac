@@ -83,13 +83,6 @@ describe("the Your Claude checklist", () => {
       prompt: false,
     });
     expect(shown(photo({ shared: true, scan: true }), true).prompt).toBe(true);
-    // Scan steps carry no caveat once PDFs without page images are reported unreadable instead.
-    expect(stepsFor(photo({ shared: false, scan: true }), connection(true))[1]?.detail).toBe(
-      `Turn on "Let your Claude see it" above.`,
-    );
-    expect(stepsFor(photo({ shared: true, scan: true }), connection(true))[1]?.detail).toBe(
-      "Background filing runs don't get it.",
-    );
     for (const [unreadable, title] of [
       ["type", "Models don't read this kind of picture"],
       ["size", "Too large for a model"],
@@ -100,21 +93,6 @@ describe("the Your Claude checklist", () => {
         prompt: false,
       });
     }
-    expect(stepsFor(photo({ scan: true, unreadable: "pages" }), connection(false))[0]?.detail).toBe(
-      "Tell your Claude what it shows, or upload its pages as JPEGs or PNGs.",
-    );
-    expect(
-      showsConnections({
-        reach: photo({ scan: true, unreadable: "pages" }),
-        connections: [connection(false)],
-      }),
-    ).toBe(false);
-    expect(
-      showsConnections({
-        reach: photo({ scan: true, unreadable: "pages" }),
-        connections: [connection(true)],
-      }),
-    ).toBe(true);
     // A vaulted PDF awaiting its first read shows pending/failed reading with retry rather than asking to share.
     expect(shown(photo({ scan: true, reading: "pending" }), true)).toEqual({
       steps: [

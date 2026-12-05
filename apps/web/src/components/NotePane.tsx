@@ -8,7 +8,7 @@ import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { FieldForm } from "./FieldForm.tsx";
-import { FileFacts, FileView, KindForm, ShareForm, showable, unreadablePhoto } from "./FilePane.tsx";
+import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
 import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
 import { titleTransition } from "./Overview.tsx";
@@ -111,11 +111,9 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
           />
           {file && <KindForm key={file.sha256} file={file} />}
           {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
-          {file &&
-            showable(file) &&
-            (file.shared || (file.pageImages !== "pending" && !unreadablePhoto(file))) && (
-              <ShareForm file={file} />
-            )}
+          {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
+            <ShareForm file={file} />
+          )}
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
           <FieldForm
             fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}

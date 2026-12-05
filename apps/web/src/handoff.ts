@@ -50,7 +50,7 @@ export interface Step {
 /** What else the sensitive scope shows a connection, the same words wherever it's asked for. */
 export const SENSITIVE_EXAMPLES = "such as your grades, test scores and IDs";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
 /** What the file itself still needs before an agent that reaches it gets anything of it. */
 function fileSteps(reach: Reach): Step[] {
@@ -78,11 +78,11 @@ function fileSteps(reach: Reach): Step[] {
         return [{ done: false, title: "No text in it", detail: "Tell your Claude what it says." }];
       return [
         reach.whole
-          ? { done: true, title: "Text read", detail: plural(reach.pages, "page", "pages") }
+          ? { done: true, title: "Text read", detail: pages(reach.pages) }
           : {
               done: true,
               title: "Text in search",
-              detail: `${plural(reach.pages, "page", "pages")}. Your Claude finds it by searching; the picture stays with you.`,
+              detail: `${pages(reach.pages)}. Your Claude finds it by searching; the picture stays with you.`,
             },
       ];
     }

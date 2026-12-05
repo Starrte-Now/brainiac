@@ -321,7 +321,7 @@ describe("files", () => {
     };
     const before = await handoff();
     expect(before.connections).toMatchObject([
-      { id: agent.id, name: "Brainiac CLI", level: "propose", sensitive: false, sees: false },
+      { id: agent.id, name: "Brainiac CLI", sensitive: false, sees: false },
     ]);
     expect(before.prompt).toContain(sidecar);
     expect(before.prompt).not.toContain("Nadia");

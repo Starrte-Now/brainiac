@@ -3,7 +3,7 @@
 // Claude at it. The prompt names the note by id, never the file by the name the person gave it, which can print a
 // secret and is never shown to agents. A connection that can't reach a file is told nothing about it: `get` gives it
 // the same words as for a file that isn't there, and lists a note it can't see in missing, as one that doesn't exist.
-import { canSee, connectionName, listConnections, type Connection, type Level } from "./connections.ts";
+import { canSee, connectionName, listConnections, type Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
 import { attachmentPath, getNote, type NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
@@ -12,9 +12,11 @@ import {
   fileOf,
   fileReaches,
   fileText,
+  photoUnreadable,
   viewFile,
   type AgentReach,
   type FilePage,
+  type FileRow,
   type FileView,
 } from "./vault.ts";
 
@@ -23,36 +25,26 @@ const NO_FILE = "There's no file here you can read.";
 
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
+const READ_FAILED =
+  "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.";
+const STILL_READING = "Brainiac is still reading this file. Try again in a minute.";
+
 /** Words for an agent that may reach a file but gets no text of it here: why, and what to do next. */
-function waiting(reach: AgentReach, view: FileView, noteId: string): string {
+function waiting(reach: AgentReach, file: FileRow, noteId: string): string {
   switch (reach.via) {
     case "text":
-      if (reach.reading === "failed")
-        return "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.";
+      if (reach.reading === "failed") return READ_FAILED;
       if (!reach.confirmed)
         return "Its text reaches you once the person confirms what the file is, on its page on the site. Ask them to.";
-      if (reach.reading === "pending") return "Brainiac is still reading this file. Try again in a minute.";
+      if (reach.reading === "pending") return STILL_READING;
       if (reach.pages === 0) return "This file has no text to read.";
-      return `Brainiac searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${view.sha256}.`;
+      return `Brainiac searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${file.sha256}.`;
     case "photo": {
       const what = reach.scan ? "scan" : "photo";
-      if (reach.unreadable !== undefined) {
-        switch (reach.unreadable) {
-          case "type":
-            return "Models don't read this kind of picture. Ask the person what it shows.";
-          case "size":
-            return "It's larger than the 5 MB a model takes. Ask the person what it shows.";
-          case "pages":
-            return "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.";
-          default: {
-            const unknown: never = reach.unreadable;
-            return unknown;
-          }
-        }
-      }
-      if (reach.reading === "pending") return "Brainiac is still reading this file. Try again in a minute.";
-      if (reach.reading === "failed")
-        return "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.";
+      const unreadable = photoUnreadable(file);
+      if (unreadable !== undefined) return unreadable;
+      if (reach.reading === "pending") return STILL_READING;
+      if (reach.reading === "failed") return READ_FAILED;
       if (!reach.shared)
         return `It's a ${what}: you can see it only once the person opens it on the site and turns on "Let your Claude see it".`;
       return `Get the ${what} with photos {id: "${noteId}"}.`;
@@ -104,7 +96,7 @@ export function agentFile(
   const text = fileText(sql, ctx.connection, file, room);
   // No pages yet (a cleared file still being read) says why, as for a file whose text isn't handed out.
   if (!text || (text.pages.length === 0 && text.left === 0))
-    return { ...view, message: waiting(agentReach(sql, file), view, note.id) };
+    return { ...view, message: waiting(agentReach(sql, file), file, note.id) };
   const more =
     text.left === 0
       ? undefined
@@ -121,7 +113,6 @@ export interface ConnectionAccess {
   /** When it connected, and when it last called a tool: how the person tells two of one app apart. */
   readonly connectedAt: number;
   readonly lastUsed: number | null;
-  readonly level: Level;
   readonly sensitive: boolean;
   /** It can see the note and reach the file (`fileReaches`): without that, nothing of the file reaches it. */
   readonly sees: boolean;
@@ -181,7 +172,6 @@ export function handoff(
           "SELECT at FROM audit WHERE actor = ? ORDER BY id DESC LIMIT 1",
           `connection:${connection.id}`,
         )[0]?.at ?? null,
-      level: connection.level,
       sensitive: connection.sensitive,
       sees: canSee(connection, note) && fileReaches(connection, file),
     })),

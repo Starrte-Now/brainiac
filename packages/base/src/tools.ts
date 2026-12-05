@@ -2664,7 +2664,7 @@ const photos = tool(
     if (!connection) return fail("photos answers a connection's calls.");
     if (!principal(ctx).sensitive) {
       const message =
-        "Photos' notes are sensitive, and this connection can't see sensitive notes. The person can grant that on the upload's page on the site.";
+        "Photos' notes are sensitive, and this connection can't see sensitive notes. The person can grant that on the site, on an upload's page or the account page.";
       return args.id === undefined ? ok({ photos: [], message }) : fail(message);
     }
     if (args.id === undefined) {

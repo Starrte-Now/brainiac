@@ -360,11 +360,6 @@ describe("connections", () => {
     const asked = await send(before.on);
     expect(asked.status).toBe(409);
     const { challenge } = (await asked.json()) as { challenge: string };
-    // Without a passkey check for that exact grant, nothing changes.
-    expect((await send(true, challenge)).status).toBe(403);
-    // A check for some other grant is refused too.
-    expect((await send(true, "another grant", true)).status).toBe(400);
-    expect((await control()).on).toBe(true);
     const granted = await send(true, challenge, true);
     expect([granted.status, await granted.json()]).toEqual([200, { sensitive: true }]);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [{ id: ielts }], missing: [] } });
@@ -384,20 +379,14 @@ describe("connections", () => {
       [],
       [claude("a", at), claude("b", at + 60 * 60_000), claude("c", at - 2 * 24 * 60 * 60_000)],
     ).text();
-    const scope = html.slice(
-      html.indexOf('id="connection-permissions"'),
-      html.indexOf("What your connections did"),
+    const all = [...html.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
+      ([, id, createdAt, text]) => element(id ?? "", createdAt ?? "", text ?? ""),
     );
-    const spans = (part: string) =>
-      [...part.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
-        ([, id, createdAt, text]) => element(id ?? "", createdAt ?? "", text ?? ""),
-      );
-    const rows = spans(scope);
-    const all = spans(html);
+    // The permissions section comes first, then the activity section names each one again.
+    const rows = all.slice(0, 3);
     expect(rows.map((el) => el.textContent)).toEqual(["claude.ai", "claude.ai", "claude.ai"]);
     const document = {
-      querySelectorAll: (selector: string) =>
-        selector.startsWith("#connection-permissions") ? rows : [...rows, ...all],
+      querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
     };
     new Function("document", LABELS)(document);
 

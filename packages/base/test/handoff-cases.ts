@@ -142,7 +142,6 @@ export const handoffCases: Record<string, Case> = {
           name: "claude.ai",
           connectedAt: T0,
           lastUsed: T0,
-          level: "propose",
           sensitive: false,
           sees: false,
         },
@@ -606,7 +605,7 @@ export const handoffCases: Record<string, Case> = {
       equal(shown(sql, vaulted.sidecar).prompt, undefined);
       equal(
         message(vaulted.sidecar),
-        "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
       );
       same(photoFor(sql, granted.connection, vaulted.sidecar), {
         error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
@@ -640,7 +639,7 @@ export const handoffCases: Record<string, Case> = {
       equal(shown(sql, flate.sidecar).prompt, undefined);
       equal(
         message(flate.sidecar),
-        "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
       );
       same(photoFor(sql, granted.connection, flate.sidecar), {
         error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",

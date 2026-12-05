@@ -291,6 +291,8 @@ export type FileView =
        * `file` job finishes; omitted while unknown (a PDF read before this column) or not a PDF.
        */
       readonly pageImages?: boolean | "pending";
+      /** A photo or scan no model takes (`unreadableBy`), so sharing it gives agents nothing. */
+      readonly unreadable?: "type" | "size" | "pages";
     }
   /** For agents, a file still unclassified or in the vault: the summary, and (with the sensitive scope) its kind and note. */
   | {
@@ -320,6 +322,7 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
   if (file.deletedBy !== null) return undefined;
   const { sha256 } = file;
   if (connection === undefined) {
+    const unreadable = showable(file) ? unreadableBy(file) : undefined;
     return {
       sha256,
       class: file.class,
@@ -341,6 +344,7 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
         : mediaType(file.mime) === "application/pdf" && file.pipelineVersion === 0
           ? { pageImages: "pending" as const }
           : {}),
+      ...(unreadable !== undefined && { unreadable }),
     };
   }
   if (file.class === "unclassified")
@@ -899,12 +903,12 @@ const NO_PAGE_IMAGES =
   "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.";
 
 /** `unreadableBy` in words for the agent. */
-function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): string | undefined {
+export function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): string | undefined {
   const why = unreadableBy(file);
   if (why === undefined) return undefined;
   switch (why) {
     case "type":
-      return `It's a ${mediaType(file.mime)} file, which models don't read. Ask the person what it shows.`;
+      return "Models don't read this kind of picture. Ask the person what it shows.";
     case "size":
       return "It's larger than the 5 MB a model takes. Ask the person what it shows.";
     case "pages":
@@ -930,6 +934,9 @@ function photoOf(sql: Sql, connection: Connection, noteId: string) {
 export function fileOf(sql: Sql, note: NoteRow): FileRow | undefined {
   const path = attachmentPath(note);
   if (path === undefined) return undefined;
+  // The exact path is indexed; only a `file:` written in another case or form scans the files (`get` asks per note).
+  const [exact] = sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path = ? AND deletedBy IS NULL`, path);
+  if (exact) return exact;
   const key = pathKey(path);
   return sql
     .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path IS NOT NULL AND deletedBy IS NULL`)
@@ -989,15 +996,15 @@ export function photoFor(
 ): { readonly view: PhotoView; readonly file: FileRow } | { readonly error: string } {
   const photo = photoOf(sql, connection, noteId);
   if (!photo) return { error: `No photo's note with id ${noteId}.` };
-  // A PDF known to hold no JPEG page images isn't offered for sharing, so don't tell the agent to ask for it.
-  if (unreadableBy(photo.file) === "pages") return { error: NO_PAGE_IMAGES };
+  // The site offers no share for a photo no model takes, so don't tell the agent to ask for one.
+  const unreadable = photoUnreadable(photo.file);
+  if (unreadable !== undefined) return { error: unreadable };
   const view = photoView(sql, connection, photo.note, photo.file);
   if (!view.shared)
     return {
       error:
         'The person hasn\'t let you see this photo. Ask them to open it on the site and turn on "Let your Claude see it".',
     };
-  if (view.unreadable !== undefined) return { error: view.unreadable };
   return { view, file: photo.file };
 }
 

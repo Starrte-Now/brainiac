@@ -680,7 +680,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * The person lets a connection see sensitive notes from a file's page, or stops it (`allowSensitive`). Only the
+   * The person lets a connection see sensitive notes from the site, or stops it (`allowSensitive`). Only the
    * site's session route may call this. Letting it needs their passkey over the `challenge` a first call returns.
    */
   allowSensitive(connectionId: string, on: boolean, caller: Caller, signed?: Signed): Signable | Forbidden {
@@ -688,10 +688,12 @@ export class Base extends DurableObject<Env> {
     if ("status" in ctx) return ctx;
     if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can grant that." };
     const before = getConnection(this.sql, connectionId)?.sensitive;
-    const result = allowSensitive(this.sql, connectionId, on, on ? signed : undefined);
-    this.wake();
+    const result = allowSensitive(this.sql, connectionId, on, signed);
     // Its sockets close only when what it may see changed, so they sync again with the new grant.
-    if ("connection" in result && result.connection.sensitive !== before) this.resync(connectionId);
+    if ("connection" in result && result.connection.sensitive !== before) {
+      this.wake();
+      this.resync(connectionId);
+    }
     return result;
   }
 
@@ -721,6 +723,8 @@ export class Base extends DurableObject<Env> {
       const socket: Socket | null = ws.deserializeAttachment();
       if (socket?.actor === `connection:${connectionId}`) ws.close(code, reason);
     }
+    // What each file's page says reaches this connection changed too, so the person's open tabs read it again.
+    this.#toPerson("files");
   }
 
   // Approvals. Only the site's session route may call these, with proof the person's session checked a passkey for
@@ -875,7 +879,10 @@ export class Base extends DurableObject<Env> {
   shareFile(sha256: string, on: boolean, caller: Caller, signed?: Signed): Classified {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    return shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
+    const result = shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
+    // Other tabs on this file hear that sharing changed.
+    this.wake();
+    return result;
   }
 
   /** The person asks Brainiac to read a file again after its reading gave up. */
@@ -1287,11 +1294,15 @@ export class Base extends DurableObject<Env> {
     for (const type of ["proposals", "files"] as const) {
       if (now[type] === this.#heard[type]) continue;
       this.#heard[type] = now[type];
-      const text = JSON.stringify({ type } satisfies ServerMessage);
-      for (const ws of this.ctx.getWebSockets()) {
-        const socket: Socket | null = ws.deserializeAttachment();
-        if (socket?.clientId && !socket.actor.startsWith("connection:")) ws.send(text);
-      }
+      this.#toPerson(type);
+    }
+  }
+
+  #toPerson(type: "proposals" | "files"): void {
+    const text = JSON.stringify({ type } satisfies ServerMessage);
+    for (const ws of this.ctx.getWebSockets()) {
+      const socket: Socket | null = ws.deserializeAttachment();
+      if (socket?.clientId && !socket.actor.startsWith("connection:")) ws.send(text);
     }
   }
 

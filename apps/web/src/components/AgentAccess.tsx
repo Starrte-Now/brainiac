@@ -121,14 +121,15 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
     let current = true;
     void api(`/api/notes/${noteId}/handoff`)
       .then(
-        async (res): Promise<HandoffView | "error"> => (res.ok ? await res.json() : "error"),
+        async (res): Promise<HandoffView | "error"> =>
+          res.ok ? await res.json().catch(() => "error" as const) : "error",
         () => "offline" as const,
       )
       .then((answer) => current && setView(answer));
     return () => {
       current = false;
     };
-  }, [noteId, files, changes]);
+  }, [noteId, file.sha256, files, changes]);
 
   if (view === undefined) return <Section />;
   if (view === "offline" || view === "error")
@@ -159,8 +160,9 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       on: true,
       challenge: signed.challenge,
     });
-    if (!sent.ok) return { error: sent.error };
+    // A refused answer (the connection changed since the challenge) needs a fresh one, so start over.
     setAsked(undefined);
+    if (!sent.ok) setMessage(sent.error);
     reload();
     return undefined;
   };
