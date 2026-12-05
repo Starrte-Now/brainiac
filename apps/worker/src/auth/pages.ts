@@ -94,15 +94,21 @@ export function signInPage(landsOn: string): Response {
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a forced landing from their address, the fragment their router reads included, which would beat landsOn. Brainiac
-// sends none of these here.
+// sends none of these here. Cleaned on load and again whenever the address changes without a load (another window that
+// opened this one can change its fragment), so whatever Clerk's router renders from a planted one in between, it signs
+// in with the clean one. The fragment is read as Clerk's router reads it: only from "#/", as a path and query.
 const unwanted = ["__clerk_ticket", "__clerk_invitation_token", "sign_in_force_redirect_url", "sign_up_force_redirect_url"];
-const address = new URL(location.href);
-const inFragment = new URL(address.hash.slice(1), location.origin);
-const strip = (params) => unwanted.filter((name) => params.has(name)).map((name) => params.delete(name)).length;
-if (strip(address.searchParams) + (address.hash ? strip(inFragment.searchParams) : 0)) {
-  if (address.hash) address.hash = inFragment.pathname + inFragment.search;
-  history.replaceState(null, "", address);
-}
+const clean = () => {
+  const address = new URL(location.href);
+  const inFragment = address.hash.startsWith("#/") ? new URL(location.origin + address.hash.slice(1)) : null;
+  const strip = (params) => unwanted.filter((name) => params.has(name)).map((name) => params.delete(name)).length;
+  if (!(strip(address.searchParams) + (inFragment ? strip(inFragment.searchParams) : 0))) return;
+  if (inFragment) address.hash = inFragment.pathname + inFragment.search;
+  history.replaceState(history.state, "", address);
+};
+clean();
+addEventListener("hashchange", clean, true);
+addEventListener("popstate", clean, true);
 run(async () => {
   await brainiacAuth.ready;
   if (await brainiacAuth.signedIn()) brainiacAuth.go(landsOn);
@@ -120,13 +126,14 @@ document.getElementById("older-passkey").onclick = run(async () => {
   );
 }
 
-// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes, whose class comes
-// from a note's area as well as the person), and that the approval list still needs their passkey (contract §4). Keep
-// in step with `connect` and the account page's "Connected apps".
+// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes) and that the
+// approval list still needs the person's passkey (contract §4). A note's class comes from its area (core growth.ts
+// `SENSITIVE_AREAS`), which holds no grades: Education and courses are normal. Keep in step with both, and with the
+// account page's "Connected apps".
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Reads your record</b>, except sensitive notes such as grades, test scores and IDs.",
+    "<b>Reads your record</b>, except sensitive notes such as test scores, IDs and health records.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -148,7 +155,7 @@ export function consentPage(): Response {
   return page(
     "Connect an agent",
     `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
-<div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there.</p><p class="note" id="no-clerk" hidden>No agent can connect through sign-in here: this browser has a dev session, or this server has no Clerk keys. Use <code>vp run dev:token</code>.</p>`,
+<div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there.</p><p class="note" id="no-clerk" hidden>A dev session can't connect an agent through sign-in. Use <code>vp run dev:token</code>.</p>`,
     `run(async () => {
   await brainiacAuth.ready;
   if (!(await brainiacAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
