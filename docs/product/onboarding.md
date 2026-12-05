@@ -2,15 +2,14 @@
 
 ```
 curl -fsSL https://<domain>/install.sh | sh   # CLI + agent skill + Claude Code hook
-brainiac login                                   # browser sign-in; BRAINIAC_TOKEN for CI
-brainiac onboard                                 # mode, folder, privacy defaults, hold window
+brainiac login --server https://<domain>         # browser sign-in; BRAINIAC_TOKEN for CI
 brainiac scan ~/CV.pdf ~/linkedin-export.zip     # read-only preview; nothing leaves the machine
 brainiac import                                  # filed as proposals you review
-brainiac mcp install                             # wires Claude Code, Claude desktop, Codex, Cursor
-brainiac ask "what is my current role and since when?"
+brainiac mcp serve                               # stdio server command for a local MCP client
 ```
 
 - **Claude Code plugin**: `/plugin install brainiac@brainiac`; its skill installs the CLI, signs in and wires MCP on first use.
+- **Connect an agent**: open Account → Connect an agent (also in the sidebar). Copy the current site’s `/mcp` URL and follow the Claude, Codex, Grok Bot or other MCP client instructions there. Remote connections use Streamable HTTP and OAuth with a client metadata URL (CIMD); the CLI’s `brainiac mcp serve` is the local stdio alternative after `brainiac login`. Setup needs internet access. After connecting, ask your agent “what is my current role and since when?” Connected apps and their recent activity show access and let you disconnect; copying the URL or ticking onboarding does not authenticate an agent.
 - **Web only**: sign up (with a passkey), add `https://<domain>/mcp` as a connector in claude.ai, drop a CV or LinkedIn export, and say "file my inbox". Your Claude proposes the notes; you review them on the site. The site's Overview shows a getting-started checklist with an optional tour.
 - **Existing vault**: `brainiac import --vault ~/notes` maps OKF types and keeps your files untouched.
 

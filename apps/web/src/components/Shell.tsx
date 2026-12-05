@@ -164,6 +164,9 @@ export function Shell({
       <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
         Recently deleted
       </Link>
+      <a className="deleted-link" href="/account#connect-agent">
+        Connect an agent
+      </a>
       <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );

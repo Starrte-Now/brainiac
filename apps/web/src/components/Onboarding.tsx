@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
@@ -35,24 +35,6 @@ const ICONS: Record<StepId, Icon> = {
   add: FileArrowUp,
   check: SealCheck,
 };
-
-/** Copies `text`, and says so on the button until the next press. */
-function CopyButton({ text, children }: { readonly text: string; readonly children: ReactNode }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        )
-      }
-    >
-      {copied ? "Copied" : children}
-    </button>
-  );
-}
 
 /** After a tick draws, the next unfinished row opens. */
 const openNext = () => setTimeout(() => setLive({ row: undefined }), calm() ? 0 : 280);
@@ -90,11 +72,11 @@ function Panel({ step }: { readonly step: Step }) {
       return (
         <>
           <p>
-            Add Brainiac as a connector in Claude with this URL. It reads and proposes changes; it never sees
-            your secrets.
+            Connect Claude, Codex, Grok Bot or another MCP client from your account. Mark this step done after
+            your agent can describe your record.
           </p>
           <div className="task-acts">
-            <CopyButton text={`${location.origin}/mcp`}>Copy connector URL</CopyButton>
+            <a href="/account#connect-agent">Connect an agent</a>
             {mark}
           </div>
         </>

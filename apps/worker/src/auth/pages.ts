@@ -43,7 +43,7 @@ button.quiet{color:var(--fg);background:none;border-color:var(--line-2)}button.q
 button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;font-size:13px;font-weight:400;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
 .wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-.note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono)}
+.note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button{transition:none}}
@@ -213,6 +213,18 @@ ${
   return page(
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
+<section id="connect-agent"><h2>Connect an agent</h2>
+<p>Use your own Claude, Codex or another MCP client with your Brainiac record.</p>
+<label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
+<button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button><p id="copy-status" class="note" role="status"></p>
+<p class="note">Add the server in your agent, sign in to Brainiac when asked, then ask it to describe your record. Copying the URL does not connect it. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call.</p>
+<details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Brainiac. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
+<details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Brainiac in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
+<details><summary>Codex</summary><p>Run these in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
+<details><summary>Grok Bot</summary><p>In Grok Bot, add a custom remote MCP server using the URL above and complete OAuth sign-in. Grok Bot documents support for Streamable HTTP and OAuth with a client metadata URL (CIMD), which Brainiac uses. Availability depends on your Grok client; other bots may need an MCP-capable client or bridge.</p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a></details>
+<details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Brainiac requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Brainiac CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>brainiac</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
+<p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Brainiac site.</p>
+</section>
 <section><h2>Passkeys</h2><p class="note">Use your Brainiac passkeys to sign in and approve changes.</p>${
       passkeys.length
         ? `<ul>${passkeys
@@ -226,13 +238,33 @@ ${
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
 <p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Brainiac passkey. After that, use your Brainiac passkey for both.</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
-${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
+<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>
 ${githubSection}
 ${orcidSection}
 ${planSection}
-${activityRows ? `<section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>` : ""}
+${activityRows ? `<section id="connection-permissions"><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>` : ""}
 <button type="button" class="quiet" id="sign-out">Sign out</button>`,
-    `document.getElementById("manage").onclick = run(async () => {
+    `document.getElementById("reload-connections").onclick = (event) => {
+  event.preventDefault();
+  location.hash = "connected-apps";
+  location.reload();
+};
+const mcpUrl = location.origin + "/mcp";
+document.getElementById("mcp-url").value = mcpUrl;
+document.getElementById("claude-command").textContent = "claude mcp add --transport http brainiac " + mcpUrl;
+document.getElementById("codex-command").textContent = "codex mcp add brainiac --url " + mcpUrl + "\\ncodex mcp login brainiac";
+document.getElementById("login-command").textContent = "brainiac login --server " + location.origin;
+document.getElementById("copy-mcp").onclick = async () => {
+  const status = document.getElementById("copy-status");
+  try {
+    await navigator.clipboard.writeText(mcpUrl);
+    status.textContent = "Copied MCP URL. Paste it in your agent to connect.";
+  } catch {
+    document.getElementById("mcp-url").select();
+    status.textContent = "Copy was blocked. Copy the selected URL manually.";
+  }
+};
+document.getElementById("manage").onclick = run(async () => {
   await brainiacAuth.ready;
   if (!brainiacAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
 });

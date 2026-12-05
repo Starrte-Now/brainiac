@@ -5,7 +5,7 @@ import { remembered } from "./record.ts";
 /** The getting-started steps, in the order the checklist shows them. */
 const STEPS = [
   { id: "tour", title: "Take the 30-second tour", tag: "30s" },
-  { id: "connect", title: "Connect your Claude" },
+  { id: "connect", title: "Connect an agent" },
   { id: "add", title: "Put something in your record" },
   { id: "check", title: "Check one fact" },
 ] as const;
