@@ -56,6 +56,27 @@ const fixture = (path: string, at = path) => ({
 });
 
 describe("Base DO", () => {
+  it("waits for the exact revision's indexing job, then leaves search to assert the result", async () => {
+    const base = (await record("index-barrier"))();
+    const { noteId } = await create(base);
+    const [job] = await base.jobs();
+    if (!job) throw new Error("no index job");
+    const waiting = base.waitForIndex(noteId, 1);
+    // RPCs arrive in order: a barrier that mistakes a saved note for an indexed one wins this race.
+    const pending = async () => {
+      await base.schemaVersion();
+      return "pending";
+    };
+    expect(await Promise.race([waiting, pending()])).toBe("pending");
+    // An install can be broken: the barrier must not turn a missing search hit into a pass.
+    expect(await base.installIndex(job.id, [])).toBe("installed");
+    expect(await waiting).toBe("indexed");
+    expect(await base.find(agent, "okafor")).toEqual([]);
+    // Finishing before the waiter subscribes works too; another revision never satisfies it.
+    expect(await base.waitForIndex(noteId, 1)).toBe("indexed");
+    expect(await base.waitForIndex(noteId, 2)).toBe("changed");
+  });
+
   it("a record from before a migration arms its alarm for what the migration added the first time it wakes", async () => {
     const base = await record("migrated");
     // A certificate expiring in 90 days, saved before expiry reminders existed.

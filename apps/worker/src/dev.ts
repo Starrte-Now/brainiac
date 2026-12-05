@@ -11,6 +11,8 @@
 //     real person takes a passkey: an agent can then test a write, or a sensitive note, with no browser.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
+//   POST /dev/wait-for-index[?as=<tag>], the same header, `{ id, rev }`   waits for that revision's index job,
+//     so scenarios can assert search after indexing without retrying the assertion
 //   POST /dev/passkey, with the dev session   stands in for a real person's passkey check
 //     (auth/approval-passkeys.ts). With `{ action }`, a check for that one change on the session's record, which the
 //     request approving it takes once, as a real one is; with none, the session counts as having just checked one,
@@ -41,6 +43,7 @@ export interface SeedNote {
 
 /** What dev sign-in needs of a person's record: the Base DO's own methods, over RPC. */
 export interface DevRecord {
+  waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout">;
   seedIfEmpty(
     mutations: readonly ({ readonly op: "create" } & SeedNote)[],
     caller: { readonly actor: string },
@@ -288,12 +291,37 @@ export async function serveDev(
   const signIn = url.pathname === "/dev/sign-in" && post;
   const mint = url.pathname === "/dev/token" && post;
   const seeding = url.pathname === "/dev/seed" && post;
+  const indexing = url.pathname === "/dev/wait-for-index" && post;
   const given = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   const tag = url.searchParams.get("as");
   const email = fixtureEmail(tag);
   // A wrong token looks the same as no dev sign-in at all.
-  if (!(signIn || mint || seeding) || !given || !email || !(await matches(given, token))) return notFound();
+  if (!(signIn || mint || seeding || indexing) || !given || !email || !(await matches(given, token)))
+    return notFound();
   const userId = devUserId(email);
+
+  if (indexing) {
+    const body: unknown = await request.json().catch(() => null);
+    if (
+      !body ||
+      typeof body !== "object" ||
+      !("id" in body) ||
+      typeof body.id !== "string" ||
+      !body.id ||
+      !("rev" in body) ||
+      typeof body.rev !== "number" ||
+      !Number.isSafeInteger(body.rev) ||
+      body.rev < 1
+    )
+      return Response.json({ error: "expected { id, rev }" }, { status: 400 });
+    const record = await recordOf(userId);
+    if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
+    const status = await record.waitForIndex(body.id, body.rev);
+    return Response.json(
+      { status },
+      { status: status === "indexed" ? 200 : status === "timeout" ? 504 : 409 },
+    );
+  }
 
   if (seeding) {
     const notes = seedNotes(await request.json().catch(() => undefined));

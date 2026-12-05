@@ -20,6 +20,7 @@ export function flags<C extends { readonly id: string }>(all: readonly C[]) {
       baseline: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       context: { type: "boolean", default: false },
+      "no-skill": { type: "boolean", default: false },
     },
   });
   if (!values.out) throw new Error("--out <dir> is required.");
@@ -37,6 +38,8 @@ export function flags<C extends { readonly id: string }>(all: readonly C[]) {
     baseline: values.baseline,
     dryRun: values["dry-run"],
     context: values.context,
+    /** Run as a connector does (a claude.ai one): the tools alone, without the agent skill. */
+    noSkill: values["no-skill"],
   };
 }
 
@@ -50,6 +53,10 @@ export interface Row {
   readonly model: string;
   readonly usage: Usage;
   readonly costUsd?: number;
+  /** Brainiac tool calls the run made, the rounds they took (a model turn with calls in it) and their answers' size. */
+  readonly calls?: number;
+  readonly rounds?: number;
+  readonly bytes?: number;
 }
 
 /** Each case's pass rate in an earlier run's `results.ndjson`. */
@@ -130,6 +137,11 @@ export function report(
   const total = (key: keyof Usage) => run.rows.reduce((sum, row) => sum + row.usage[key], 0);
   const costs = run.rows.flatMap((row) => (row.costUsd === undefined ? [] : [row.costUsd]));
   const answered = [...new Set(run.rows.map((row) => row.model))].join(", ") || "none";
+  const effort = run.rows.some((row) => row.calls !== undefined);
+  const mean = (rows: readonly Row[], key: "calls" | "rounds" | "bytes") =>
+    rows.length === 0
+      ? 0
+      : Math.round((rows.reduce((sum, row) => sum + (row[key] ?? 0), 0) / rows.length) * 10) / 10;
   writeFileSync(join(out, "results.ndjson"), run.rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
   writeFileSync(
     join(out, "summary.md"),
@@ -143,15 +155,24 @@ export function report(
         ? `- Cost $${costs.reduce((a, b) => a + b, 0).toFixed(2)}, as the harness reported it.`
         : "- Cost: not reported (Codex bills its sign-in's plan); the tokens above are the measure.",
       "",
-      `| case | kind | strict | failing samples | verdict |${run.baseline ? " baseline |" : ""}`,
-      `| --- | --- | --- | --- | --- |${run.baseline ? " --- |" : ""}`,
-      ...verdicts.map(
-        (v) =>
+      ...(effort
+        ? [
+            `- Per sample: ${mean(run.rows, "calls")} Brainiac calls in ${mean(run.rows, "rounds")} rounds, ${mean(run.rows, "bytes")} characters of answers.`,
+          ]
+        : []),
+      "",
+      `| case | kind | strict | failing samples | verdict |${effort ? " calls | rounds | chars |" : ""}${run.baseline ? " baseline |" : ""}`,
+      `| --- | --- | --- | --- | --- |${effort ? " --- | --- | --- |" : ""}${run.baseline ? " --- |" : ""}`,
+      ...verdicts.map((v) => {
+        const mine = run.rows.filter((row) => row.case === v.id);
+        return (
           `| ${v.id} | ${v.kind} | ${v.strict ? "yes" : "no"} | ${v.failing}/${v.ran} | ${v.ok ? "pass" : "FAIL"} |` +
+          (effort ? ` ${mean(mine, "calls")} | ${mean(mine, "rounds")} | ${mean(mine, "bytes")} |` : "") +
           (run.baseline
             ? ` ${v.was === undefined ? "new" : `${percent(v.was)}${v.regressed ? ", REGRESSED" : ""}`} |`
-            : ""),
-      ),
+            : "")
+        );
+      }),
       ...(gates.length > 0 ? ["", "## Release gates", "", ...gateTable(gates)] : []),
     ].join("\n") + "\n",
   );

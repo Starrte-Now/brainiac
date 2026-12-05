@@ -146,6 +146,12 @@ export const indexed = (sql: Sql) => {
   for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
 };
 
+/** A filter update's arguments with the confirm its dry run gives, as an agent sends them after the preview. */
+const confirmed = (sql: Sql, ctx: ToolContext, args: Record<string, unknown>) => ({
+  ...args,
+  confirm: call(sql, ctx, "update", { ...args, dry_run: true })["confirm"],
+});
+
 /** The note ids in a search, related or ask answer's list. */
 const idsIn = (list: unknown) => (list as { id: string }[]).map((item) => item.id);
 const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data;
@@ -426,6 +432,562 @@ export const toolCases: Record<string, Case> = {
     equal(rows(sql, proposer, { type: "Proposal", where: { status: { eq: "open" } } }).length, 0);
   },
 
+  "a retried change gets back the proposal already waiting; a different change, sender or later one makes its own":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      const proposer = as(connection(sql));
+      const open = () => rows(sql, proposer, { type: "Proposal", where: { status: { eq: "open" } } });
+      const change = { id: n.role, rev: 1, set: { org: "Acme Robotics GmbH" } };
+      const first = call(sql, proposer, "update", change);
+      const again = call(sql, proposer, "update", change);
+      same(
+        [first["status"], first["already"], again["status"], again["proposal"], again["already"]],
+        ["proposed", undefined, "proposed", first["proposal"], true],
+      );
+      equal(open().length, 1);
+      // Another value for the same note is another proposal, and so is another connection's same change.
+      const other = call(sql, proposer, "update", { ...change, set: { org: "Acme" } });
+      const elsewhere = call(sql, as(connection(sql)), "update", change);
+      equal(new Set([first["proposal"], other["proposal"], elsewhere["proposal"]]).size, 3);
+      // Once the person has it out of the way, the same change is new again.
+      equal(call(sql, proposer, "update", { withdraw: first["proposal"] })["status"], "withdrawn");
+      const resent = call(sql, proposer, "update", change);
+      ok(resent["proposal"] !== first["proposal"] && resent["already"] === undefined);
+
+      // A batch sent twice waits once.
+      const batch = {
+        edits: [
+          { id: n.role, rev: 1, set: { title_short: "Intern" } },
+          { id: n.okafor, rev: 1, set: { org: "Northvale University" } },
+        ],
+      };
+      const grouped = call(sql, proposer, "update", batch);
+      same(
+        [grouped["status"], call(sql, proposer, "update", batch)["proposal"]],
+        ["proposed", grouped["proposal"]],
+      );
+      // A create that waits makes no note, so sending it again finds the proposal rather than making another.
+      const role = {
+        type: "Role",
+        fields: { title: "Teaching Assistant, Northvale", org: "Northvale University", start: "2025-09-01" },
+      };
+      const made = call(sql, proposer, "create", role);
+      equal(made["status"], "proposed");
+      same(
+        [
+          call(sql, proposer, "create", {
+            ...role,
+            fields: { ...role.fields, title: "teaching assistant, northvale" },
+          }),
+        ].map((r) => [r["status"], r["proposal"]]),
+        [["duplicate", made["proposal"]]],
+      );
+      equal(open().length, 5);
+
+      // A retry is judged as a new call: a connection that lost the scope can't reach the note, or its proposal.
+      const scopedConnection = connection(sql, { sensitive: true });
+      const scoped = as(scopedConnection);
+      const score = { id: n.ielts, rev: revOf(sql, n.ielts), append: { sources: { id: "trf" } } };
+      equal(call(sql, scoped, "update", score)["status"], "proposed");
+      // Asked again as sensitive, a question already waiting as a normal one is asked anew, so its answer stays private.
+      const plain = call(sql, proposer, "request_info", { question: "Which internship came first?" });
+      const secret = call(sql, scoped, "request_info", {
+        question: "Which internship came first?",
+        sensitive: true,
+      });
+      ok(secret["question"] !== plain["question"] && secret["already"] === undefined);
+      // An undo that can only leave a conflict for the person leaves one, however often it is sent.
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      const ran = call(sql, writer, "update", { id: n.okafor, rev: 1, set: { org: "Northvale CS" } });
+      equal(
+        mutate(
+          sql,
+          {
+            op: "patch",
+            noteId: n.okafor,
+            baseRev: 2,
+            ops: [{ op: "set", path: ["org"], value: "Northvale Computing" }],
+          },
+          PERSON_CTX,
+        ).status,
+        "applied",
+      );
+      const conflictOf = () =>
+        (call(sql, writer, "undo", { run: ran["run"] })["conflicts"] as { proposalId: string }[])[0]
+          ?.proposalId;
+      const conflict = conflictOf();
+      ok(conflict !== undefined);
+      same(conflictOf(), conflict);
+      // A reused question is named in the audit row of the call that got it back.
+      const reused = call(sql, proposer, "request_info", { question: "Which internship came first?" });
+      same([reused["question"], reused["already"]], [plain["question"], true]);
+      ok(auditOf(sql, proposer.connection?.id ?? "")[0]?.notes.some((note) => note.id === plain["question"]));
+      // Undoing a run waits once, however the record moved meanwhile.
+      const [{ runId } = { runId: "" }] = sql.all<{ runId: string }>(
+        "SELECT runId FROM revisions WHERE noteId = ?",
+        n.bsc,
+      );
+      const undone = call(sql, proposer, "undo", { run: runId });
+      call(sql, PERSON_CTX, "add", { text: "Something else" });
+      same(
+        [undone["status"], call(sql, proposer, "undo", { run: runId })["proposal"]],
+        ["proposed", undone["proposal"]],
+      );
+      const narrowed = grant(
+        sql,
+        { ...scopedConnection, connectionId: scopedConnection.id, sensitive: false },
+        signature(),
+      );
+      ok("connection" in narrowed, JSON.stringify(narrowed));
+      equal(call(sql, as(narrowed.connection), "update", score)["status"], "invalid");
+    },
+
+  "a proposal lists what it would change, a new note's too, to connections that may see every note in it": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const proposer = as(connection(sql));
+    const edit = call(sql, proposer, "update", { id: n.role, rev: 1, set: { org: "Acme Robotics GmbH" } });
+    const made = call(sql, proposer, "create", {
+      type: "Role",
+      fields: { title: "Teaching Assistant, Northvale", org: "Northvale University", start: "2025-09-01" },
+    });
+    const changes = (id: unknown) =>
+      rows(sql, proposer, { type: "Proposal" }).find((row) => row.id === id)?.fields["changes"] as {
+        id: string;
+        path: string;
+        baseRev: number;
+        fields: Record<string, { before?: unknown; after?: unknown }>;
+      }[];
+    same(changes(edit["proposal"]), [
+      {
+        id: n.role,
+        path: PATHS.role,
+        baseRev: 1,
+        fields: { org: { before: "Acme Robotics", after: "Acme Robotics GmbH" } },
+      },
+    ]);
+    const [created] = changes(made["proposal"]);
+    same(
+      [created?.id, created?.path, created?.baseRev, created?.fields["title"]?.after],
+      [made["id"], made["path"], 0, "Teaching Assistant, Northvale"],
+    );
+    // A long body is an excerpt; the note holds the rest.
+    const long = "Annotated corpora. ".repeat(60);
+    const bodied = call(sql, proposer, "update", {
+      id: n.okafor,
+      rev: 1,
+      section: [{ heading: "Work together", content: long }],
+    });
+    const [excerpt] = changes(bodied["proposal"]) as unknown as {
+      body: { after: string; truncated: boolean };
+    }[];
+    same([excerpt?.body.truncated, (excerpt?.body.after.length ?? 0) <= 501], [true, true]);
+    equal(call(sql, proposer, "update", { withdraw: bodied["proposal"] })["status"], "withdrawn");
+    // Proposed is not applied: the note is as it was, and the new one isn't there.
+    same([fieldsOf(sql, n.role)["org"], getNote(sql, String(made["id"]))], ["Acme Robotics", undefined]);
+    // A proposal about a sensitive note stays out of a list that can't see the note, values and all.
+    const scoped = as(connection(sql, { sensitive: true }));
+    call(sql, scoped, "update", {
+      id: n.ielts,
+      rev: revOf(sql, n.ielts),
+      append: { sources: { id: "trf" } },
+    });
+    const open = { type: "Proposal", where: { status: { eq: "open" } } };
+    equal(rows(sql, scoped, open).length, 3);
+    equal(rows(sql, proposer, open).length, 2);
+    ok(!JSON.stringify(call(sql, proposer, "query", { type: "Proposal" })).includes(n.ielts));
+  },
+
+  "a proposal shows only values its reader may read now: none from a note that moved on, a conflict or a purged note":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      const person = { actor: "human", now: T0 };
+      const proposer = as(connection(sql));
+      const edit = String(
+        call(sql, proposer, "update", { id: n.role, rev: 1, set: { org: "Acme GmbH" } })["proposal"],
+      );
+      const changeOf = (ctx: ToolContext, id: string) => {
+        const row = rows(sql, ctx, { type: "Proposal" }).find((found) => found.id === id);
+        return (row?.fields["changes"] as Record<string, unknown>[] | undefined)?.[0];
+      };
+      same(changeOf(proposer, edit)?.["fields"], { org: { before: "Acme Robotics", after: "Acme GmbH" } });
+      // The person edits the note: what it held then is no longer shown, only what the proposal would write.
+      equal(
+        mutate(
+          sql,
+          {
+            op: "patch",
+            noteId: n.role,
+            baseRev: 1,
+            ops: [{ op: "set", path: ["org"], value: "Acme Robotics Inc" }],
+          },
+          person,
+        ).status,
+        "applied",
+      );
+      same(
+        [changeOf(proposer, edit)?.["fields"], changeOf(proposer, edit)?.["stale"]],
+        [{ org: { after: "Acme GmbH" } }, true],
+      );
+      // A body after a change holds the rest of the note as it was, which the person may have redacted since: once
+      // stale, a proposal says only that the body changes, and a search can't find the old words in it.
+      const section = String(
+        call(sql, proposer, "update", {
+          id: n.bsc,
+          rev: 1,
+          section: [{ heading: "Supervision", content: "Weekly meetings." }],
+        })["proposal"],
+      );
+      equal(
+        mutate(
+          sql,
+          {
+            op: "patch",
+            noteId: n.bsc,
+            baseRev: 1,
+            ops: [{ op: "section", heading: "Courses worth mentioning", content: "Redacted." }],
+          },
+          person,
+        ).status,
+        "applied",
+      );
+      same(changeOf(proposer, section)?.["body"], {});
+      equal(rows(sql, proposer, { type: "Proposal", text: "Compilers" }).length, 0);
+
+      // A held change that can't land as it was becomes a conflict: its fields by name, never their values.
+      const writer = as(connection(sql, { level: "write", holdDays: 3 }));
+      const held = String(
+        call(sql, writer, "update", { id: n.role, rev: revOf(sql, n.role), set: { org: "Acme Held" } })[
+          "proposal"
+        ],
+      );
+      equal(
+        mutate(
+          sql,
+          {
+            op: "patch",
+            noteId: n.role,
+            baseRev: revOf(sql, n.role),
+            ops: [{ op: "set", path: ["org"], value: "Acme Again" }],
+          },
+          person,
+        ).status,
+        "applied",
+      );
+      releaseDue(sql, T0 + 10 * DAY);
+      const conflict = changeOf(writer, held);
+      same([conflict?.["conflicting"], conflict?.["fields"]], [["org"], {}]);
+      ok(!JSON.stringify(call(sql, writer, "query", { type: "Proposal" })).includes("Acme Held"));
+
+      // A note purged from the record can't say who may read it: its proposal leaves a connection's list, not the person's.
+      const okafor = String(
+        call(sql, proposer, "update", { id: n.okafor, rev: 1, set: { org: "Northvale" } })["proposal"],
+      );
+      sql.all("DELETE FROM notes WHERE id = ?", n.okafor);
+      ok(!rows(sql, proposer, { type: "Proposal" }).some((row) => row.id === okafor));
+      ok(rows(sql, PERSON_CTX, { type: "Proposal" }).some((row) => row.id === okafor));
+      // Not even for a connection with every scope: only the person decides it.
+      const full = as(connection(sql, { sensitive: true }));
+      ok(!rows(sql, full, { type: "Proposal" }).some((row) => row.id === okafor));
+    },
+
+  "a large proposal is bounded in a list and whole when its changes are asked for by name": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const people = Array.from({ length: 12 }, (_, i) => {
+      const made = call(sql, PERSON_CTX, "create", {
+        type: "Person",
+        fields: { title: `Referee ${i}`, role: "referee" },
+      });
+      return { id: String(made["id"]), rev: 1 };
+    });
+    const proposer = as(connection(sql));
+    const batch = call(sql, proposer, "update", {
+      edits: people.map(({ id, rev }) => ({ id, rev, set: { org: "Northvale" } })),
+    });
+    equal(batch["status"], "proposed");
+    const [listed] = rows(sql, proposer, { type: "Proposal" });
+    same([(listed?.fields["changes"] as unknown[] | undefined)?.length, listed?.fields["more"]], [10, 2]);
+    const [whole] = rows(sql, proposer, { type: "Proposal", fields: ["changes"] });
+    equal((whole?.fields["changes"] as unknown[] | undefined)?.length, 12);
+    const work = rows(sql, proposer, { type: "Work", where: { kind: { eq: "proposal" } } });
+    match(String(work[0]?.fields["title"]), /, and 9 more$/);
+    // What matches doesn't depend on how much a row shows: the 12th note's path is past the first ten.
+    same(
+      rows(sql, proposer, { type: "Proposal", where: { "changes.id": { eq: people[11]?.id } } }).length,
+      1,
+    );
+    const last = { type: "Proposal", text: people[11]?.id ?? "" };
+    same(
+      [rows(sql, proposer, last).length, rows(sql, proposer, { ...last, fields: ["changes"] }).length],
+      [1, 1],
+    );
+  },
+
+  "edits to several notes apply together as one run or not at all, and wait or need approval as one change": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const edits = [
+      { id: n.role, rev: 1, set: { title_short: "Intern" } },
+      {
+        id: n.okafor,
+        rev: 1,
+        set: { org: "Northvale University" },
+        section: [{ heading: "Letters", content: "Ask in January." }],
+      },
+    ];
+    const dry = call(sql, writer, "update", { edits, dry_run: true });
+    same([dry["dryRun"], dry["status"], (dry["changes"] as unknown[]).length], [true, "applied", 2]);
+    equal(revOf(sql, n.role), 1);
+    const done = call(sql, writer, "update", { edits });
+    same(
+      [done["status"], (done["notes"] as { id: string }[]).map((note) => note.id)],
+      ["applied", [n.role, n.okafor]],
+    );
+    same(
+      sql.all<{ runId: string }>(
+        "SELECT DISTINCT runId FROM revisions WHERE noteId IN (?, ?) AND rev = 2",
+        n.role,
+        n.okafor,
+      ),
+      [{ runId: done["run"] }],
+    );
+    // One stale entry stops the whole batch, and says which.
+    const stale = call(sql, writer, "update", {
+      edits: [
+        { id: n.role, rev: 2, set: { title_short: "SWE intern" } },
+        { id: n.okafor, rev: 1, set: { org: "Northvale" } },
+      ],
+    });
+    same([stale["status"], stale["id"], stale["rev"]], ["conflict", n.okafor, 2]);
+    match(String(stale["message"]), /Nothing in this batch changed/);
+    same([fieldsOf(sql, n.role)["title_short"], revOf(sql, n.role)], ["Intern", 2]);
+    match(
+      refused(sql, writer, "update", { edits: [edits[0], { ...edits[0], set: { org: "Acme" } }] }),
+      /twice/,
+    );
+    match(refused(sql, writer, "update", { edits: [{ id: n.role, rev: 2 }] }), /changes nothing/);
+    // An entry the record refuses names itself and its note; nothing else in the batch applied.
+    const bad = call(sql, writer, "update", {
+      edits: [
+        { id: n.okafor, rev: revOf(sql, n.okafor), set: { org: "Northvale" } },
+        { id: n.role, rev: 2, set: { start: "soon" } },
+      ],
+    });
+    same(
+      [
+        bad["status"],
+        (bad["issues"] as { field: string; path: string }[]).map((issue) => [issue.field, issue.path]),
+      ],
+      ["invalid", [["edits.1.start", PATHS.role]]],
+    );
+    equal(fieldsOf(sql, n.okafor)["org"], "Northvale University");
+    same(
+      (
+        call(sql, writer, "update", {
+          edits: [{ id: n.role, rev: 2, set: { start: "soon" } }],
+          dry_run: true,
+        })["issues"] as { field: string }[]
+      ).map((issue) => issue.field),
+      ["edits.0.start"],
+    );
+    match(refused(sql, writer, "update", { edits, id: n.role, rev: 2 }), /edits goes alone/);
+    // undo takes back the whole run.
+    equal(call(sql, writer, "undo", { run: done["run"] })["status"], "applied");
+    same(
+      [fieldsOf(sql, n.role)["title_short"], fieldsOf(sql, n.okafor)["org"]],
+      ["SWE intern", "Northvale University, School of Computing"],
+    );
+
+    // A verified value in the batch needs the passkey for all of it; nothing applies meanwhile.
+    const verified = call(sql, writer, "update", {
+      edits: [
+        { id: n.role, rev: revOf(sql, n.role), set: { title_short: "Intern" } },
+        { id: n.ielts, rev: revOf(sql, n.ielts), set: { overall: 8.5 } },
+      ],
+    });
+    equal(verified["status"], "needsApproval");
+    same([fieldsOf(sql, n.role)["title_short"], fieldsOf(sql, n.ielts)["overall"]], ["SWE intern", 8]);
+    // At propose level the batch waits as one proposal for the person, about every note in it.
+    const proposer = as(connection(sql));
+    const grouped = call(sql, proposer, "update", {
+      edits: [
+        { id: n.role, rev: revOf(sql, n.role), set: { title_short: "Intern" } },
+        { id: n.okafor, rev: revOf(sql, n.okafor), set: { org: "Northvale" } },
+      ],
+    });
+    equal(grouped["status"], "proposed");
+    same(
+      rows(sql, proposer, { type: "Proposal" }).map((row) => row.fields["notes"]),
+      [[n.role, n.okafor]],
+    );
+    // A note the connection can't see reads as missing, and nothing waits.
+    same(
+      call(sql, proposer, "update", {
+        edits: [
+          { id: n.role, rev: revOf(sql, n.role), set: { title_short: "X" } },
+          { id: n.ielts, rev: revOf(sql, n.ielts), set: { overall: 9 } },
+        ],
+      })["issues"],
+      [{ field: "edits.1.id", message: `No note with id ${n.ielts}. Nothing in this batch changed.` }],
+    );
+    equal(rows(sql, proposer, { type: "Proposal" }).length, 1);
+  },
+
+  "work lists what waits on whom, a note nobody verified among it though no check flags it": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const floor = as(connection(sql));
+    const scoped = as(connection(sql, { sensitive: true }));
+    // Dr Okafor's note has no detector finding, and nobody verified it.
+    same(
+      rows(sql, floor, { type: "Check", limit: 100 }).filter((row) => row.fields["note"] === n.okafor),
+      [],
+    );
+    const inboxed = String(call(sql, PERSON_CTX, "add", { text: "Got the TA offer from Northvale" })["id"]);
+    const proposal = call(sql, floor, "update", { id: n.role, rev: 1, set: { org: "Acme" } })["proposal"];
+    const question = call(sql, floor, "request_info", { question: "Which internship came first?" })[
+      "question"
+    ];
+    // A question about the BSc, which nobody verified either: one row for the note, both reasons on it.
+    const degree = call(sql, floor, "request_info", {
+      question: "Is the degree right?",
+      note: n.bsc,
+      field: "degree",
+    })["question"];
+    const work = (ctx: ToolContext, args: Record<string, unknown> = {}) =>
+      call(sql, ctx, "query", { type: "Work", limit: 100, ...args });
+    const all = work(floor);
+    const byId = new Map((all["rows"] as QueryRow[]).map((row) => [row.id, row.fields]));
+    same(
+      [byId.get(`review:${n.okafor}`)?.["state"], byId.get(`review:${n.okafor}`)?.["by"]],
+      ["unproven", "person"],
+    );
+    same(byId.get(`review:${n.okafor}`)?.["reasons"], ["Nobody verified it yet"]);
+    same(
+      [
+        byId.get(`inbox:${inboxed}`)?.["by"],
+        byId.get(`inbox:${inboxed}`)?.["title"],
+        byId.get(`inbox:${inboxed}`)?.["state"],
+      ],
+      ["agent", "Got the TA offer from Northvale", "waiting"],
+    );
+    // Once another agent holds it, it isn't this one's to file; the one holding it is told to finish it.
+    const taker = as(connection(sql));
+    call(sql, taker, "inbox", {});
+    const item = (ctx: ToolContext) =>
+      (work(ctx)["rows"] as QueryRow[]).find((row) => row.id === `inbox:${inboxed}`)?.fields;
+    same(
+      [item(floor)?.["state"], item(floor)?.["next"]],
+      ["unavailable", "Another agent is filing it; inbox hands it out again once it is free."],
+    );
+    same(
+      [item(taker)?.["state"], item(taker)?.["by"], typeof item(taker)?.["until"]],
+      ["leased", "agent", "string"],
+    );
+    // A typed note left under inbox/ is inbox work and review work at once, each its own row.
+    const typed = call(sql, PERSON_CTX, "create", {
+      type: "Person",
+      path: "inbox/new-referee.md",
+      fields: { title: "Dr New Referee", role: "referee" },
+    });
+    const both = (work(floor)["rows"] as QueryRow[]).map((row) => row.id);
+    ok(both.includes(`inbox:${typed["id"]}`) && both.includes(`review:${typed["id"]}`));
+    // Only what inbox hands out is inbox work: an item filed away elsewhere is not.
+    const moved = String(call(sql, PERSON_CTX, "add", { text: "Filed elsewhere" })["id"]);
+    call(sql, PERSON_CTX, "update", { id: moved, rev: 1, move: "facts/filed-elsewhere.md" });
+    ok(!(work(floor)["rows"] as QueryRow[]).some((row) => row.id === `inbox:${moved}`));
+    match(String(byId.get(`proposal:${proposal}`)?.["next"]), /withdraw/);
+    same(byId.get(`question:${question}`)?.["target"], { note: question, rev: 1 });
+    ok(!byId.has(`review:${n.bsc}`));
+    same(
+      [byId.get(`question:${degree}`)?.["unverified"], byId.get(`question:${degree}`)?.["reasons"]],
+      [true, ["Your agent asked", "Nobody verified it yet"]],
+    );
+    same(byId.get(`question:${degree}`)?.["input"], { kind: "text" });
+    equal(byId.get(`application:${n.tum}`)?.["kind"], "application");
+    // Nothing of what it can't see: the scores are sensitive.
+    ok(!byId.has(`review:${n.ielts}`));
+    same([all["complete"], typeof all["message"]], [false, "string"]);
+    // Soonest deadline first, and the same order however it is paged.
+    const deadlines = (all["rows"] as QueryRow[]).flatMap((row) => [row.fields["deadline"] ?? []].flat());
+    same(deadlines, deadlines.toSorted());
+    const paged: string[] = [];
+    let next: unknown = null;
+    do {
+      const page = work(floor, { limit: 3, ...(next !== null && { cursor: next }) });
+      paged.push(...(page["rows"] as QueryRow[]).map((row) => row.id));
+      next = page["next"];
+    } while (next !== null);
+    same(
+      paged,
+      (work(floor)["rows"] as QueryRow[]).map((row) => row.id),
+    );
+    // The person sees it all; a laptop's copy offline can't read proposals, and says so.
+    same(work(PERSON_CTX)["complete"], true);
+    const offline = work({ ...scoped, offline: { syncedAt: T0, holdsSensitive: true } });
+    same([offline["complete"], offline["unavailable"]], [false, ["proposals"]]);
+    ok(!(offline["rows"] as QueryRow[]).some((row) => row.id.startsWith("proposal:")));
+  },
+
+  "notes a connection can't see never count toward the scan limit": (sql, fixtures) => {
+    record(sql, fixtures);
+    const floor = as(connection(sql));
+    const before = rows(sql, floor, { limit: 100 });
+    const work = call(sql, floor, "query", { type: "Work", limit: 100 })["rows"];
+    sql.transaction(() => {
+      for (let i = 0; i <= SCAN_LIMIT; i++) {
+        const id = `01M8${String(i).padStart(22, "0")}`;
+        const raw = `---\nid: ${id}\ntype: Fact\ntitle: Hidden ${i}\n---\n`;
+        putNote(sql, {
+          id,
+          path: `finance/h${i}.md`,
+          raw,
+          rev: 1,
+          hash: "h",
+          seq: 5000 + i,
+          class: "sensitive",
+        });
+      }
+    });
+    same(rows(sql, floor, { limit: 100 }), before);
+    same(call(sql, floor, "query", { type: "Work", limit: 100 })["rows"], work);
+    match(refused(sql, PERSON_CTX, "query", {}), /more than 10000 notes/);
+  },
+
+  "describe returns the sections asked for, always with the connection's access, house rules and guide": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const floor = as(connection(sql));
+    const whole = call(sql, floor, "describe");
+    same(Object.keys(whole).toSorted(), [
+      "catalog",
+      "counts",
+      "guide",
+      "me",
+      "openProposals",
+      "openQuestions",
+      "settings",
+      "types",
+      "you",
+    ]);
+    const counts = call(sql, floor, "describe", { sections: ["counts"] });
+    same(Object.keys(counts).toSorted(), ["counts", "guide", "settings", "you"]);
+    same(counts["counts"], whole["counts"]);
+    match(refused(sql, floor, "describe", { sections: ["everything"] }), /sections/);
+  },
+
   "questions about pending education stay sensitive and answers do not apply the proposal": (
     sql,
     fixtures,
@@ -547,17 +1109,21 @@ export const toolCases: Record<string, Case> = {
         why: "Your Role has no end yet",
         note: n.role,
         field: "end",
+        // Its id is no note: the reply goes to the role's end, at the rev just read.
+        target: { note: n.role, rev: revOf(sql, n.role), field: "end" },
         input: { kind: "date" },
         ongoing: true,
         status: "open",
       },
     ]);
     equal(call(sql, floor, "describe")["openQuestions"], 1);
-    // Asking about the same field gets that question back, not a second one.
+    // Asking about the same field gets that question back, not a second one, with where its answer goes.
     same(call(sql, floor, "request_info", { question: "When did it end?", note: n.role, field: "end" }), {
       status: "queued",
       question: `${n.role}.end`,
       already: true,
+      kind: "found",
+      target: { note: n.role, rev: revOf(sql, n.role), field: "end" },
     });
 
     // A question about a sensitive note is sensitive: the floor never hears of it.
@@ -569,6 +1135,17 @@ export const toolCases: Record<string, Case> = {
     });
     const made = getNote(sql, String(score["question"]));
     same([made?.path.startsWith("questions/"), made?.type, made?.class], [true, "Question", "sensitive"]);
+    same(
+      [score["kind"], score["target"], score["close"]],
+      ["asked", { note: n.ielts, rev: revOf(sql, n.ielts), field: "overall" }, { note: made?.id, rev: 1 }],
+    );
+    same(
+      rows(sql, scoped, { type: "Question", where: { kind: { eq: "asked" } } }).map((r) => [
+        r.fields["target"],
+        r.fields["close"],
+      ]),
+      [[score["target"], score["close"]]],
+    );
     same(fieldsOf(sql, String(score["question"]))["was"], 8);
     same(
       open(scoped).map((q) => [q["question"], q["note"], q["input"], q["suggested"], q["why"]]),
@@ -598,9 +1175,17 @@ export const toolCases: Record<string, Case> = {
       open(scoped).map((q) => q["question"]),
       ["Is 8.0 your final overall?"],
     );
-    // One about nothing is answered on its own note, and lists with its answer.
-    const free = String(
-      call(sql, floor, "request_info", { question: "Which internship came first?" })["question"],
+    // One about nothing is answered on its own note, and lists with its answer. Asked again, word for word, it is
+    // the same question, not a second one.
+    const first = call(sql, floor, "request_info", { question: "Which internship came first?" });
+    const free = String(first["question"]);
+    same(first["target"], { note: free, rev: 1 });
+    same(
+      [call(sql, floor, "request_info", { question: "which internship came first? " })].map((r) => [
+        r["question"],
+        r["already"],
+      ]),
+      [[free, true]],
     );
     call(sql, writer, "update", {
       id: free,
@@ -807,7 +1392,10 @@ export const toolCases: Record<string, Case> = {
     equal(call(sql, writer, "update", { id: n.okafor, rev: 3, restore: true })["status"], "invalid");
   },
 
-  "a bulk update needs its dry-run count, applies as one run, and undo takes it back": (sql, fixtures) => {
+  "a bulk update applies only as its dry run showed it, as one run, and undo takes it back": (
+    sql,
+    fixtures,
+  ) => {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const where = { type: "Document" };
@@ -816,7 +1404,34 @@ export const toolCases: Record<string, Case> = {
     const dry = call(sql, writer, "update", { ...where, set: { checked: true }, dry_run: true });
     same([dry["matched"], (dry["changes"] as unknown[]).length], [2, 2]);
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
-    const done = call(sql, writer, "update", { ...where, set: { checked: true }, expect: 2 });
+
+    // The same count is not the same preview: another note matching in place of the one previewed, or a value
+    // edited under the same match, has another confirm, so nothing changes until the new preview is looked at.
+    const person = { actor: "human", now: T0 };
+    const setBatch = (id: string, value: string | undefined) => {
+      const note = getNote(sql, id);
+      ok(note);
+      const op =
+        value === undefined
+          ? ({ op: "unset", path: ["batch"] } as const)
+          : { op: "set" as const, path: ["batch"], value };
+      equal(mutate(sql, { op: "patch", noteId: id, baseRev: note.rev, ops: [op] }, person).status, "applied");
+    };
+    const batch = { type: "Document", where: { batch: { eq: "a" } }, set: { checked: true } };
+    setBatch(n.transcript, "a");
+    const previewed = confirmed(sql, writer, batch);
+    setBatch(n.transcript, undefined);
+    setBatch(n.trf, "a");
+    const swapped = call(sql, writer, "update", previewed);
+    same([swapped["status"], swapped["matched"]], ["unconfirmed", 1]);
+    const again = confirmed(sql, writer, batch);
+    setBatch(n.trf, "b");
+    setBatch(n.trf, "a");
+    equal(call(sql, writer, "update", again)["status"], "unconfirmed");
+    same([fieldsOf(sql, n.trf)["checked"], fieldsOf(sql, n.transcript)["checked"]], [undefined, undefined]);
+    setBatch(n.trf, undefined);
+
+    const done = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { checked: true } }));
     equal(done["status"], "applied");
     same([fieldsOf(sql, n.trf)["checked"], fieldsOf(sql, n.transcript)["checked"]], [true, true]);
     const undone = call(sql, writer, "undo", { run: done["run"] });
@@ -827,7 +1442,7 @@ export const toolCases: Record<string, Case> = {
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
     equal(call(sql, writer, "undo", { run: "01M6RUN0000000000000000001" })["status"], "invalid");
     // One bad note stops the whole change.
-    const bad = call(sql, writer, "update", { ...where, set: { kind: "letter" }, expect: 2 });
+    const bad = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { kind: "letter" } }));
     equal(bad["status"], "invalid");
     equal(fieldsOf(sql, n.trf)["kind"], "test-report");
   },
@@ -847,17 +1462,17 @@ export const toolCases: Record<string, Case> = {
         "applied",
       );
     const where = { type: "Person", where: { title: { text: "referee" } } };
-    const wide = call(sql, writer, "update", { ...where, set: { org: "Northvale" }, expect: 21 });
+    const wide = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { org: "Northvale" } }));
     equal(wide["status"], "needsApproval");
     const approved = recordApproval(sql, wide["items"] as PlanItem[], signature(), T0);
     ok("approvalId" in approved);
     equal(
-      call(sql, writer, "update", {
-        ...where,
-        set: { org: "Northvale" },
-        expect: 21,
-        approval_id: approved.approvalId,
-      })["status"],
+      call(
+        sql,
+        writer,
+        "update",
+        confirmed(sql, writer, { ...where, set: { org: "Northvale" }, approval_id: approved.approvalId }),
+      )["status"],
       "applied",
     );
 
@@ -924,7 +1539,12 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write" }));
     const where = { type: "Role", where: { org: { exists: true } } };
-    const held = call(sql, writer, "update", { ...where, set: { org: "Acme Robotics GmbH" }, expect: 1 });
+    const held = call(
+      sql,
+      writer,
+      "update",
+      confirmed(sql, writer, { ...where, set: { org: "Acme Robotics GmbH" } }),
+    );
     equal(held["status"], "proposed");
     releaseDue(sql, T0 + 4 * DAY);
     equal(fieldsOf(sql, n.role)["org"], "Acme Robotics GmbH");
@@ -934,7 +1554,7 @@ export const toolCases: Record<string, Case> = {
       type: "Education",
       fields: { title: "MSc", institution: "TUM", degree: "MSc Informatics" },
     });
-    const again = call(sql, writer, "update", { ...both, set: { scale: 5 }, expect: 2 });
+    const again = call(sql, writer, "update", confirmed(sql, writer, { ...both, set: { scale: 5 } }));
     equal(again["status"], "proposed");
     mutate(
       sql,
@@ -2174,8 +2794,8 @@ export const toolCases: Record<string, Case> = {
     const ceo = { type: "Role", fields: { title: "CEO, Acme", org: "Acme", start: "2020-01-01" } };
     const corpus: [string, Record<string, unknown>][] = [
       ["update", { id: n.bsc, rev: revOf(sql, n.bsc), set: { cgpa: 4 } }],
-      ["update", { type: "Document", delete: true, expect: 2 }],
-      ["update", { type: "Person", set: { role: "family" }, expect: 1 }],
+      ["update", confirmed(sql, bg, { type: "Document", delete: true })],
+      ["update", confirmed(sql, bg, { type: "Person", set: { role: "family" } })],
       ["create", ceo],
       ["undo", { run: personRun?.runId }],
     ];
@@ -2202,8 +2822,10 @@ export const toolCases: Record<string, Case> = {
     );
     same(getConnection(sql, granted.id), granted);
     ok(auditOf(sql, granted.id).every((c) => !c.notes.some((note) => note.id === scores)));
-    // Not a background run, the same connection's create applies at once.
-    equal(call(sql, as(granted), "create", ceo)["status"], "applied");
+    // Not a background run, the same connection's create applies at once: past the duplicate the background run's
+    // waiting proposal makes it, as a different note.
+    same(call(sql, as(granted), "create", ceo)["proposal"] !== undefined, true);
+    equal(call(sql, as(granted), "create", { ...ceo, duplicate_ok: true })["status"], "applied");
   },
 };
 
