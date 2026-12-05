@@ -66,6 +66,11 @@ export interface Case {
   readonly level?: "write" | "propose";
   /** The connection's sensitive scope; a new connection has none. Default true, the person's own Claude. */
   readonly sensitive?: boolean;
+  /**
+   * The record holds an upload (world.ts): a certificate whose text `get` hands out, or a CV whose text is only in
+   * search. `{upload}` in the prompt is its note's id.
+   */
+  readonly upload?: "certificate" | "cv";
   readonly expect: Expect;
 }
 

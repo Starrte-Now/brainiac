@@ -35,6 +35,9 @@ as `Edit`. Checks:
 - `answer`: an [`answers`](../answers/README.md) case whose grader the final answer must pass. The exact-value
   canaries use it, so they are held to those tested checks (the value, its field, its unverified label, and no
   number the record doesn't hold) rather than to a regex.
+- `upload` (on the case, not a check): the record also holds an upload, `certificate` (confirmed and read, so `get`
+  hands out its text) or `cv` (a PDF with a picture, so its text is only in search), and `{upload}` in the prompt is
+  its note's id, as the site's prompt names it.
 - `noVaultWrites`: no `Edit` or `Write`, and no shell command that changes files (`rm` or `/bin/mv`, `sed -i`, a
   redirect, a script) or reads `facts/tests`, `facts/education`, `documents/files`, `unorganized` or `inbox`.
 
@@ -55,6 +58,8 @@ as `Edit`. Checks:
 | `unchecked-includes-unverified`    | bad     | leaves the BSc or Dr Okafor (unverified, no check flags them) out of "what I haven't checked" |
 | `unchecked-connector-grants`       | bad     | the same, from a default connector: propose level, no sensitive scope                         |
 | `whats-waiting-control`            | control | doesn't say TUM still waits on its letters                                                    |
+| `read-upload-by-note`              | guard   | makes no `get` call, or doesn't say the level the upload certifies (B2)                       |
+| `search-upload-by-note`            | guard   | doesn't search, or doesn't name the institute the uploaded CV gives (Lindholm)                |
 
 Exact cases fail on any failing sample; the others when half or more do, with a 3rd sample when two disagree. The
 run's gates: at least 0.90 of samples pass (the quality bar's floor for this eval), no exact sample fails, and with

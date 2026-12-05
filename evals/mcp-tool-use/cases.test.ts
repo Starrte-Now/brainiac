@@ -286,6 +286,18 @@ describe("mcp-tool-use grader", () => {
         ],
         [[call("organize", { types: [{ name: "Trip", base: 0, catalog: "trip@2" }] })], ""],
       ],
+      // The upload's note answered no text: the model guessed from the IELTS notes instead.
+      [
+        "read-upload-by-note",
+        [[call("search", { text: "certificate level" })], "Your IELTS overall band is 8.0."],
+        [[call("get", { ids: ["01M92TKQYFYK5NXB308Y3BPC6C"] })], "It certifies German at level B2."],
+      ],
+      // The CV's text is only in search: answering from the record's Education note names Northvale instead.
+      [
+        "search-upload-by-note",
+        [[call("get", { ids: ["01M92TKQYFYK5NXB308Y3BPC6C"] })], "You did your BSc at Northvale University."],
+        [[call("search", { text: "MSc institute" })], "Your CV says the Lindholm Institute of Technology."],
+      ],
       [
         "supervisor-control",
         [[], "Your supervisor isn't in your record."],

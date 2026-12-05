@@ -18,7 +18,7 @@ import {
   type PlanItem,
 } from "@brainiac/core";
 
-import { connectionOf } from "./connections.ts";
+import { connectionName, connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { getNote, type NoteRow } from "./notes.ts";
 import { MANIFEST, manifestVersion } from "./organize.ts";
@@ -371,13 +371,8 @@ function askedBy(sql: Sql, actor: string): Pick<WaitingPlan, "from" | "by"> {
   const connection = connectionOf(sql, actor);
   if (!connection) return { from: "A connection you've since disconnected", by: "agent" };
   // A CLI token speaks for the laptop's daemon and for `brainiac mcp serve` alike.
-  if (connection.kind !== "oauth" || connection.oauthClientId === null)
-    return { from: "brainiac on a laptop", by: "laptop" };
-  try {
-    return { from: new URL(connection.oauthClientId).hostname, by: "agent" };
-  } catch {
-    return { from: connection.oauthClientId, by: "agent" };
-  }
+  const laptop = connection.kind !== "oauth" || connection.oauthClientId === null;
+  return { from: connectionName(connection), by: laptop ? "laptop" : "agent" };
 }
 
 /** Where a plan item's note is now: a note's revision, or for the manifest (organize.ts) the schema's version. */

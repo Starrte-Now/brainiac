@@ -46,6 +46,10 @@ export interface FileItem {
   readonly shared: boolean;
   /** A PDF with a picture whose text the checks read: searched, or waiting for the person to confirm its kind. */
   readonly text?: "searched" | "waiting";
+  /** Whether a PDF holds JPEG page images `photos` can hand over, or `"pending"` before its first reading; omitted while unknown or not a PDF. */
+  readonly pageImages?: boolean | "pending";
+  /** A photo or scan no model takes, so sharing it gives agents nothing (`unreadableBy` in packages/base). */
+  readonly unreadable?: "type" | "size" | "pages";
 }
 
 /** An open proposal as the record lists it for the person (`pending` in packages/base). */

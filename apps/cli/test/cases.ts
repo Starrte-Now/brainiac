@@ -2301,7 +2301,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.stale(C, "facts/education/bsc.md", raw, "normal");
     const v = await open(record, folder("brainiac-vault-"));
     await v.until(() => v.read("facts/education/bsc.md") === raw, "the old normal note on disk");
-    record.migrateLast();
+    record.migrateGrades();
     await v.until(() => v.read("facts/education/bsc.md") === undefined, "the grade note to leave");
     equal(record.note(C)?.class, "sensitive");
     ok(synced(v, A) && synced(v, B), "the rest stays");
@@ -2337,7 +2337,8 @@ const cases: Record<string, () => Promise<void>> = {
       v.daemon.stop();
       const path = join(root, ".brainiac", "index.db");
       const { index } = openIndex(path);
-      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+      index.sql.all("ALTER TABLE files DROP COLUMN pageImages");
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
       index.close();
       const again = openIndex(path).index;
       same(

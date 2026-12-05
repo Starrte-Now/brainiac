@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { fieldsOf, typeSpec } from "../fields.ts";
 import { notesOf, OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
+import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
@@ -109,7 +110,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             online={status === "live"}
           />
           {file && <KindForm key={file.sha256} file={file} />}
-          {file && showable(file) && <ShareForm file={file} />}
+          {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
+          {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
+            <ShareForm file={file} />
+          )}
+          {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
           <FieldForm
             fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
             client={client}

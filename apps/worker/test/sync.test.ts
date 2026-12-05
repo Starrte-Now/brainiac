@@ -544,7 +544,7 @@ describe("approving a blocked edit on the site", () => {
     expect(listed.approvals).toHaveLength(1);
     expect(waiting).toMatchObject({
       planHash: plan.planHash,
-      from: "brainiac on a laptop",
+      from: "Brainiac CLI",
       by: "laptop",
       stale: false,
     });
@@ -737,6 +737,20 @@ describe("deciding proposals on the site", () => {
     expect(agent.received.some((text) => JSON.parse(text).type === "files")).toBe(false);
   });
 
+  it("a connection coming, or what one may see changing, tells the person's open tabs, whose file pages show it", async () => {
+    const user = "access-notice";
+    const base = await record(user);
+    const tab = await online("access-tab", session(user));
+    // Nothing else on this record writes, so each notice is the one the step sent.
+    const connected = tab.next((m) => m.type === "files");
+    const { id } = await base.addConnection({ kind: "cli" });
+    await connected;
+    await base.setGrants(id, { level: "propose", sensitive: true, holdDays: 3 });
+    const stopped = tab.next((m) => m.type === "files");
+    expect((await siteCall(user, `/api/connections/${id}/sensitive`, { on: false })).status).toBe(200);
+    await stopped;
+  });
+
   it("accepting a change to a verified value takes the person's passkey check, then lands once", async () => {
     const user = "proposals-verified";
     const base = await record(user);
@@ -749,7 +763,7 @@ describe("deciding proposals on the site", () => {
     );
     expect(made.status).toBe("proposed");
     const [proposal] = (await listed(user)).proposals;
-    expect(proposal).toMatchObject({ by: "brainiac on your laptop", items: [{ noteId: id, baseRev: 1 }] });
+    expect(proposal).toMatchObject({ by: "Brainiac CLI", items: [{ noteId: id, baseRev: 1 }] });
 
     const path = `/api/proposals/${proposal?.id}`;
     const asked = await siteCall(user, path, { decision: "accept" });

@@ -254,14 +254,16 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
  * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
  * the connection's `rev`, so a check made for it is good for that one grant.
  */
-export const grantHash = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
-  createHash("sha256")
-    .update(canonical({ grant: { connectionId, rev, level, sensitive, holdDays } }))
-    .digest("base64url");
+const grantItems = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
+  canonical({ grant: { connectionId, rev, level, sensitive, holdDays } });
+
+export const grantHash = (plan: GrantPlan): string =>
+  createHash("sha256").update(grantItems(plan)).digest("base64url");
 
 /**
  * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was
- * made: the plan names the rev it was shown at.
+ * made: the plan names the rev it was shown at. The record keeps the signature with the grant it approved, used at
+ * once, as the proof contract §4 asks for (the session, record, passkey and time are in its assertion).
  */
 export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted {
   return sql.transaction((): Granted => {
@@ -272,6 +274,19 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
     const invalid = invalidGrant(plan);
     if (invalid !== undefined) return { error: invalid };
     if (!advance(sql, signature)) return { error: "This passkey signature was already used." };
+    const now = Date.now();
+    // Used as it is written, so it is never offered as an approval waiting to be cited.
+    sql.all(
+      `INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, usedAt, actor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'human')`,
+      randomBytes(16).toString("base64url"),
+      grantHash(plan),
+      grantItems(plan),
+      signature.assertion,
+      signature.credentialId,
+      now,
+      now,
+    );
     return { connection: setGrants(sql, connection.id, plan) };
   });
 }
@@ -300,3 +315,42 @@ export function restrict(
     return { connection: setGrants(sql, id, next) };
   });
 }
+
+/** A grant the person's passkey hasn't signed yet: they sign `challenge` (`grantHash`) and send it back. */
+export type Signable = Granted | { readonly status: "needsApproval"; readonly challenge: string };
+
+/**
+ * The person lets a connection see sensitive notes, or stops it. Letting it is a scope grant (contract §4), so it
+ * needs their passkey over the exact grant at the connection's `rev`, which a first call answers as `challenge`;
+ * stopping it never does and holds from its next call. Nothing else about the connection changes.
+ */
+export function allowSensitive(
+  sql: Sql,
+  connectionId: string,
+  on: boolean,
+  signed?: { readonly challenge: string; readonly signature: Signature },
+): Signable {
+  if (!on) return restrict(sql, connectionId, { sensitive: false });
+  const connection = getConnection(sql, connectionId);
+  if (!connection) return { error: "That connection is gone." };
+  if (connection.sensitive) return { connection };
+  const { rev, level, holdDays } = connection;
+  const plan: GrantPlan = { connectionId, rev, level, sensitive: true, holdDays };
+  const challenge = grantHash(plan);
+  if (!signed) return { status: "needsApproval", challenge };
+  if (signed.challenge !== challenge)
+    return { error: "This connection changed since you signed. Sign again." };
+  return grant(sql, plan, signed.signature);
+}
+
+/** What the person calls a connection: the app's host for an MCP client, else the CLI. */
+export function connectionName(connection: Pick<Connection, "kind" | "oauthClientId">): string {
+  const id = connection.kind === "oauth" ? connection.oauthClientId : null;
+  if (id === null) return "Brainiac CLI";
+  // A hostless URI (a urn:) has no host to show, so it shows whole.
+  return (URL.canParse(id) && new URL(id).host) || id;
+}
+
+/** Every connection the record has, newest first. */
+export const listConnections = (sql: Sql): Connection[] =>
+  sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections ORDER BY createdAt DESC, id`).map(fromRow);

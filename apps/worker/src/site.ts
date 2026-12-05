@@ -86,7 +86,7 @@ async function serveApi(
 ): Promise<Response> {
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
-  const file = /^\/api\/files\/([^/]+)\/(token|kind|share)$/.exec(pathname);
+  const file = /^\/api\/files\/([^/]+)\/(token|kind|share|retry)$/.exec(pathname);
   // Every POST but an upload is JSON.
   const body: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
   const person = await session();
@@ -203,6 +203,28 @@ async function serveApi(
     const opened = await record.openReview(nonce, signed, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
+  // What keeps each of the person's connections from a note's file, and the prompt that hands it to their Claude.
+  const handoffOf = /^\/api\/notes\/([^/]+)\/handoff$/.exec(pathname)?.[1];
+  if (handoffOf !== undefined && !post) {
+    if (!ULID.test(handoffOf)) return failed(404, "Not found");
+    const view = await record.handoff(handoffOf, PERSON);
+    return "status" in view || "error" in view ? refusal(view) : json(view);
+  }
+  // The person lets a connection see sensitive notes, a scope grant that needs their passkey check for the
+  // `challenge` a first call answers (contract §4), or stops it, which needs none.
+  const sensitiveFor = /^\/api\/connections\/([\w-]{1,64})\/sensitive$/.exec(pathname)?.[1];
+  if (sensitiveFor !== undefined && post) {
+    const on = field(body, "on");
+    if (typeof on !== "boolean") return failed(400, "Say whether it may see sensitive notes.");
+    // Stopping it needs no passkey, so it never uses up a check made for something else.
+    const signed = on ? await signedFor(field(body, "challenge")) : undefined;
+    if (signed === "refused") return refused();
+    const granted = await record.allowSensitive(sensitiveFor, on, PERSON, signed);
+    if ("status" in granted && granted.status === "needsApproval")
+      return json({ needsApproval: true, challenge: granted.challenge }, 409);
+    if ("status" in granted || "error" in granted) return refusal(granted);
+    return json({ sensitive: granted.connection.sensitive });
+  }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
     return serveSecrets(request, body, record, signedFor);
   if (pathname === "/api/files") {
@@ -243,6 +265,10 @@ async function serveApi(
       return json({ needsApproval: true, challenge: shared.challenge }, 409);
     if ("status" in shared) return refusal(shared);
     return "error" in shared ? refusal(shared) : json({ file: shared.file });
+  }
+  if (file[2] === "retry") {
+    const retried = await record.retryFile(sha256, PERSON);
+    return "status" in retried || "error" in retried ? refusal(retried) : json(retried);
   }
   if (file[2] === "kind") {
     const kind = typeof body === "object" && body !== null && "kind" in body ? body.kind : undefined;

@@ -101,10 +101,11 @@ export class TestRecord {
     this.sql.all("UPDATE notes SET class = ? WHERE id = ?", cls, id);
   }
 
-  /** Runs the record's newest migration again, as a deploy waking it would, and pushes what it changed. */
-  migrateLast(): void {
+  /** Runs the grades migration and the one after it again, as a deploy waking the record would, and pushes what changed. */
+  migrateGrades(): void {
     const before = currentSeq(this.sql);
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
     migrate(this.sql);
     const pushed = changesSince(this.sql, before, this.reader);
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));

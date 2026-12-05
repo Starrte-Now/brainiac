@@ -614,12 +614,14 @@ export const privacyCases: Record<string, Case> = {
       ok(loosening.status === "proposed", JSON.stringify(loosening));
       const loosened = sql.all("SELECT patch FROM proposals WHERE id = ?", loosening.proposalId);
       install(sql);
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+      // Back to before the grades migration, which the page-images column follows.
+      sql.all("ALTER TABLE files DROP COLUMN pageImages");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
       const cursor = currentSeq(sql);
       // As a delete of the transcript with its upload stored would leave it.
       sql.all("UPDATE notes SET deletedFile = 'f00d' WHERE id = ?", transcript);
 
-      same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+      same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
       // Still in the trash with its upload, for a restore to follow.
       equal(getNote(sql, transcript)?.deletedFile, "f00d");
       same([getNote(sql, bsc)?.class, getNote(sql, role)?.class], ["sensitive", "normal"]);

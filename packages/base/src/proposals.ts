@@ -17,7 +17,7 @@ import {
 } from "@brainiac/core";
 
 import type { NeedsApproval } from "./approvals.ts";
-import { connectionOf } from "./connections.ts";
+import { connectionName, connectionOf } from "./connections.ts";
 import { diff, side, stateOf, type State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
 import type { Action, Proposed } from "./hold.ts";
@@ -266,13 +266,7 @@ function proposer(sql: Sql, actor: string): string {
   if (actor === ORCID_ACTOR) return "ORCID";
   if (!actor.startsWith("connection:")) return "You";
   const connection = connectionOf(sql, actor);
-  if (!connection) return "A connection you removed";
-  if (connection.oauthClientId === null) return "brainiac on your laptop";
-  try {
-    return new URL(connection.oauthClientId).host;
-  } catch {
-    return "An agent";
-  }
+  return connection ? connectionName(connection) : "A connection you removed";
 }
 
 /**

@@ -276,9 +276,13 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   return (
     <div className="fields">
       <p className="small muted">
-        {file.shared
-          ? `Your Claude can see this ${what}, to file it and fill in what it shows.`
-          : `Your Claude can't see this ${what}. Let it, and it can file the ${what} and fill in what it shows.`}
+        {file.shared && file.unreadable
+          ? file.unreadable === "pages"
+            ? "This PDF has no page images Brainiac can hand over, so your Claude gets nothing of it. You can stop it seeing it."
+            : "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
+          : file.shared
+            ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
+            : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
       </p>
       <button type="button" onClick={() => void toggle()}>
         {file.shared ? "Stop your Claude seeing it" : "Let your Claude see it"}
@@ -349,7 +353,7 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
       <span className="badge">{file.mime}</span>
       <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
       <p className="small muted">
-        {file.shared
+        {file.shared && !file.unreadable
           ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
           : file.checks === "found"
             ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`

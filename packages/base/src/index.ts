@@ -19,8 +19,10 @@ export {
 } from "./approvals.ts";
 export { activity, auditOf, type AuditCall } from "./audit.ts";
 export {
+  allowSensitive,
   authenticate,
   canSee,
+  connectionName,
   connectionOf,
   principalOf,
   allowApp,
@@ -43,7 +45,9 @@ export {
   type GrantPlan,
   type Granted,
   type Level,
+  type Signable,
 } from "./connections.ts";
+export { handoff, type Handoff } from "./handoff.ts";
 export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";
 export { BACKGROUND_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";
@@ -194,6 +198,7 @@ export { doSql, type DurableObjectSql, type Sql, type SqlValue } from "./sql.ts"
 export {
   classifyFile,
   dataKey,
+  FILE_TEXT_CHARS,
   FILE_TOKEN_MS,
   fileTokenBase,
   getFile,
@@ -208,6 +213,7 @@ export {
   readText,
   recordUpload,
   refuseUpload,
+  retryFile,
   rewrapDataKey,
   sealFile,
   shareFile,

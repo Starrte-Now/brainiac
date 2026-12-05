@@ -131,8 +131,9 @@ export class TestBase extends Base {
       this.sql.all(`DROP TRIGGER ${trigger}`);
     this.sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     this.sql.all("ALTER TABLE files DROP COLUMN deletedBy");
+    this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 10));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 11));
     await this.ctx.storage.deleteAlarm();
   }
 

@@ -1,7 +1,7 @@
 // The audit log (docs/internals/security.md): one row per tool call, written in the call's own transaction, naming
 // the notes it showed or changed and the approval it cited. The person reads it per connection on their account
 // page; no tool reads it, so an agent can't learn what another connection did.
-import { getConnection, type Connection } from "./connections.ts";
+import { listConnections, type Connection } from "./connections.ts";
 import type { Sql } from "./sql.ts";
 
 export interface AuditEntry {
@@ -79,10 +79,5 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Aud
 
 /** Every connection the record has, newest first, each with its most recent calls. */
 export function activity(sql: Sql): { readonly connection: Connection; readonly calls: AuditCall[] }[] {
-  return sql
-    .all<{ id: string }>("SELECT id FROM connections ORDER BY createdAt DESC, id")
-    .flatMap(({ id }) => {
-      const connection = getConnection(sql, id);
-      return connection ? [{ connection, calls: auditOf(sql, id) }] : [];
-    });
+  return listConnections(sql).map((connection) => ({ connection, calls: auditOf(sql, connection.id) }));
 }

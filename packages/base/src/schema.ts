@@ -444,6 +444,9 @@ const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
   ],
   // Grades are sensitive (contract §5): Education notes and notes with a grade field were normal before.
   [classifyGrades],
+  // Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`), recorded by its `file` job:
+  // 1 when it does, 0 when it doesn't, null while unknown (files read before this column, non-PDFs).
+  ["ALTER TABLE files ADD COLUMN pageImages INTEGER"],
 ];
 
 /** The SQL schema version this code writes. */
