@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { sign } from "../approve.ts";
-import { ApproveButton } from "../components/Approval.tsx";
+import { ApproveButton, FIRST_APPROVAL } from "../components/Approval.tsx";
 import { api } from "../record.ts";
 
 /**
@@ -99,6 +99,7 @@ function FillPasskey() {
             ))}
           </ul>
           <ApproveButton approve={approve} />
+          <p className="muted small">{FIRST_APPROVAL}</p>
         </>
       )}
     </main>

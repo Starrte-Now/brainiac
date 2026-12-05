@@ -14,7 +14,7 @@ import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
  * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. What their
- * passkey checks allow comes from the Worker's own record of the session signing with an approval passkey
+ * passkey checks allow comes from the Worker's own record of the session signing with a Brainiac passkey
  * (auth/approval-passkeys.ts), never from the request's body: `checked` whether it may open an original, and
  * `approval(action)` the proof that it signed for that one change on this record, taken so no other request gets it.
  * Only a request that approves or opens an original asks.

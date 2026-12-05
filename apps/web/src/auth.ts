@@ -6,9 +6,10 @@ interface Auth {
   /** Renews Clerk's one-minute session cookie if it is about to run out, so the next request carries a good one. */
   fresh(): Promise<void>;
   /**
-   * Has the person sign with one of their approval passkeys (contract §4): for the one change `action` names, which
-   * only the request approving that change can then use, once; with none, for opening originals. False if they
-   * didn't answer. Throws with the Worker's reason when their answer was refused.
+   * Has the person sign with one of their Brainiac passkeys (contract §4): for the one change `action` names, which
+   * only the request approving that change can then use, once; with none, for opening originals. A person with no
+   * passkey yet makes one instead, which counts as the same check. False if they didn't answer. Throws with the
+   * Worker's reason when their answer was refused.
    */
   passkey(action?: string): Promise<boolean>;
 }

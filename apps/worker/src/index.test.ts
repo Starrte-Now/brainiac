@@ -124,6 +124,8 @@ describe("for any request", () => {
       "/dev/sign-in",
       "/dev/token",
       "/dev/passkey",
+      "/sign-in/passkey/options",
+      "/sign-in/passkey/check",
       "/.well-known/oauth-protected-resource/mcp",
       "/auth.js",
       "/api/session",

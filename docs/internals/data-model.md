@@ -3,12 +3,13 @@
 ## Neon (shared across users)
 
 ```
-// People, sessions, sign-in passkeys and MCP clients' grants live in Clerk, not here. Better Auth's tables (user, session,
+// People, sessions, Clerk-managed credentials and MCP clients' grants live in Clerk. Better Auth's tables (user, session,
 // passkey, oauth*) are still in the schema from before the move. Only `user` is read, once per person, to hand
 // them the record their old account owned (registry.ts `claim`); drop them all once everyone has signed in.
-approval_passkeys { credentialId PK, userId, publicKey, counter, transports, createdAt } // passkeys of Brainiac's own for approvals (auth/approval-passkeys.ts): Clerk counts its passkeys as a first factor, so its token can't say one was checked
-passkey_checks    { sessionId PK, userId, challenge?, challengeAt?, checkedAt?, checkedWith? } // each session's last ceremony for no change in particular: its one-use challenge, and when it last signed with which approval passkey (opens originals, removes a passkey)
-passkey_approvals { challenge PK, sessionId, userId, baseId, action, challengeAt, answeredAt?, checkedAt?, checkedWith? } // one check for one change (a plan hash, challenge or nonce) on one record: answered once, then deleted by the one request that approves that change
+approval_passkeys { credentialId PK, userId, publicKey, counter, transports, createdAt } // Brainiac's own passkeys (auth/approval-passkeys.ts), which sign in and approve: Clerk can't say which passkey answered which challenge
+passkey_checks    { sessionId PK, userId, challenge?, challengeAt?, checkedAt?, checkedWith? } // each session's last ceremony for no change in particular: its one-use challenge, and when it last signed with which passkey (opens originals, removes a passkey)
+passkey_approvals { challenge PK, sessionId, userId, baseId, action, challengeAt, ceremony, answeredAt?, checkedAt?, checkedWith? } // one check for one change (a plan hash, challenge or nonce) on one record: answered once, then deleted by the one request that approves that change; `ceremony` says whether the device signs it (`check`) or makes the first passkey over it (`add`)
+passkey_sign_ins  { challenge PK, expiresAt } // each sign-in challenge a verified passkey answered, so it is used once; a later sign-in deletes it five minutes after it expires
 bases        { id, ownerId, jurisdiction?, createdAt, deletedAt?, vaultKeyId? } // id: the Base DO's id (newUniqueId), as in CLI tokens; one per owner. vaultKeyId: the vault key the record last said wraps its data key (the rotation sweep)
 ```
 

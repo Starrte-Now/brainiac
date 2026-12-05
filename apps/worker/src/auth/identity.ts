@@ -29,7 +29,7 @@ export interface Who {
   readonly userId: string;
   readonly sessionId: string;
   /**
-   * When this session last signed with one of the person's approval passkeys (ms since epoch), if it ever did: from
+   * When this session last signed with one of the person's Brainiac passkeys (ms since epoch), if it ever did: from
    * the Worker's own check (approval-passkeys.ts), or a dev session's stand-in. Never from Clerk, which counts a
    * passkey as a first factor, the same as an email code.
    */
@@ -62,6 +62,8 @@ export interface Identity {
   emailOf(userId: string): Promise<string | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
+  /** A short-lived, one-use Clerk ticket, issued only after the Worker verifies a Brainiac passkey. */
+  readonly passkeyTicket?: (userId: string) => Promise<string>;
   /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
   readonly oauth?: {
     /** Its issuer, which `/mcp`'s protected-resource metadata names. */
@@ -116,6 +118,11 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       if (state.status !== "signed-in") return undefined;
       const auth = state.toAuth();
       return { userId: auth.userId, sessionId: auth.sessionId };
+    },
+    async passkeyTicket(userId) {
+      // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
+      const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
+      return token;
     },
     oauth: {
       issuer: frontendApi(env.CLERK_PUBLISHABLE_KEY),
@@ -174,6 +181,7 @@ export async function identityOf(env: Settings): Promise<Identity> {
       return dev ?? clerk?.who(request);
     },
     ...(clerk?.oauth && { oauth: clerk.oauth }),
+    ...(clerk?.passkeyTicket && { passkeyTicket: clerk.passkeyTicket }),
     emailOf: async (userId) => devEmail(userId) ?? clerk?.emailOf(userId),
     async emailsOf(userIds) {
       const emails =

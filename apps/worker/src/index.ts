@@ -7,6 +7,7 @@ import {
   checkedOf,
   frontendApi,
   identityOf,
+  isDevUser,
   type Identity,
   type Who,
 } from "./auth/identity.ts";
@@ -170,10 +171,11 @@ const bodyField = (body: unknown, key: string): unknown =>
   typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
 
 /**
- * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
- * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey, a check for the one change
- * `action` names if it names one; `add` and `check` take its answer; `remove` takes one away. A passkey just added
- * signs with no wait, and the person's address is told.
+ * One step of a passkey ceremony for the signed-in person. `options` hands the browser a challenge to make
+ * (`purpose: "add"`) or sign with (`"check"`) a passkey, a check for the one change `action` names if it names one;
+ * while they have none, a `"check"` gets `registration` instead, a challenge to make one with that counts as the check.
+ * `add` and `check` take its answer; `remove` takes one away. A passkey just added works with no wait, and the
+ * person's address is told.
  */
 async function servePasskeys(
   action: string,
@@ -198,7 +200,14 @@ async function servePasskeys(
       if (change !== undefined && (typeof change !== "string" || !change || change.length > ACTION_LENGTH))
         return answer({ error: "Say which change this check is for." }, 400);
       const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
-      return answer({ options: (await passkeys.checkOptions(pool, who, origin, now, bound)) ?? null });
+      const options = await passkeys.checkOptions(pool, who, origin, now, bound);
+      if (options) return answer({ options });
+      // None yet: the device makes one over this same challenge, and making it is the check (one prompt).
+      const email = await person.identity.emailOf(who.userId);
+      return answer({
+        options: null,
+        registration: await passkeys.addOptions(pool, who, email, origin, now, bound),
+      });
     }
     return answer({ error: "Say whether to add a passkey or check one." }, 400);
   }
@@ -207,14 +216,16 @@ async function servePasskeys(
     if (!response) return answer({ error: "Send the passkey your device made." }, 400);
     const added = await passkeys.addPasskey(pool, who, response, origin, now);
     if ("error" in added) return answer(added, 403);
-    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey.
-    try {
-      const email = await person.identity.emailOf(who.userId);
-      if (!email) throw new Error("The account has no verified address to tell.");
-      await mailer(env)(passkeys.newPasskeyNotice(email, `${origin}/account`));
-    } catch (error) {
-      console.error("new passkey notice failed", { user: who.userId, error: String(error) });
-    }
+    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey. A dev account's address
+    // is a fixture's, so nobody is told.
+    if (!isDevUser(who.userId))
+      try {
+        const email = await person.identity.emailOf(who.userId);
+        if (!email) throw new Error("The account has no verified address to tell.");
+        await mailer(env)(passkeys.newPasskeyNotice(email, `${origin}/account`));
+      } catch (error) {
+        console.error("new passkey notice failed", { user: who.userId, error: String(error) });
+      }
     return answer(added);
   }
   if (action === "check") {
@@ -230,6 +241,59 @@ async function servePasskeys(
   if (removed === "needsPasskey")
     return answer({ needsPasskey: true, error: "Confirm with your passkey to remove this one." }, 403);
   return answer({ removed: removed === "removed" });
+}
+
+/**
+ * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
+ * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
+ * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in: a second
+ * factor, and a banned user (`user_banned`). Only on a stage with Clerk.
+ */
+async function servePasskeySignIn(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+): Promise<Response> {
+  if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) return new Response(null, { status: 404 });
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (request.headers.get("origin") !== url.origin) return new Response(null, { status: 403 });
+
+  const passkeys = await import("./auth/approval-passkeys.ts");
+  const secret = env.SIGNING_SECRET;
+  const origin = url.origin;
+  const now = Date.now();
+  if (url.pathname === "/sign-in/passkey/options") {
+    const { options, cookie } = await passkeys.signInOptions(origin, secret, now);
+    const result = answer({ options });
+    result.headers.set(
+      "set-cookie",
+      `${passkeys.SIGN_IN_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${passkeys.SIGN_IN_COOKIE_AGE}`,
+    );
+    return result;
+  }
+
+  const body: unknown = await request.json().catch(() => null);
+  const response = passkeys.assertionOf(bodyField(body, "response"));
+  if (!response) return answer({ error: "Send your passkey's answer." }, 400);
+  const cookie = request.headers
+    .get("cookie")
+    ?.split(/;\s*/)
+    .find((entry) => entry.startsWith(`${passkeys.SIGN_IN_COOKIE}=`))
+    ?.slice(passkeys.SIGN_IN_COOKIE.length + 1);
+  const signed = await withDb(env, ctx, (pool) =>
+    passkeys.signInPasskey(pool, { cookie, response, origin, secret, now }),
+  );
+  if ("error" in signed) return answer(signed, 403);
+  if (isDevUser(signed.userId)) return answer({ error: "A dev account signs in by its link." }, 403);
+
+  try {
+    const ticket = await (await identityOf(env)).passkeyTicket?.(signed.userId);
+    if (ticket) return answer({ ticket });
+  } catch (error) {
+    console.error("Clerk passkey sign-in ticket failed", { user: signed.userId, error: String(error) });
+  }
+  return answer({ error: "Sign-in couldn't start. Try again or sign in another way." }, 503);
 }
 
 /** The signed-in person for the site's routes (site.ts), and what their session's passkey check allows. */
@@ -510,7 +574,7 @@ export default {
         );
       });
     }
-    // The person's approval passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
+    // The person's Brainiac passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
     // `addPasskey()` run (auth/pages.ts `authScript`), and removing one on the account page.
     const passkeyAction = /^\/account\/passkeys\/(options|add|check|remove)$/.exec(pathname)?.[1];
     if (passkeyAction !== undefined && request.method === "POST") {
@@ -525,6 +589,8 @@ export default {
     if (pathname === "/sync") return openSync(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/login") return cliLogin(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/logout") return cliLogout(request, env);
+    if (pathname === "/sign-in/passkey/options" || pathname === "/sign-in/passkey/check")
+      return servePasskeySignIn(request, env, ctx, url);
     if (pathname === "/sign-in") return signInPage(landing(url.searchParams.get("next"), url.origin));
     // Every other page belongs to the web app: its shell, whose router reads the path. Only pages, so a missing
     // script or image is a 404 and not HTML.

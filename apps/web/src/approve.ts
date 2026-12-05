@@ -7,9 +7,9 @@ import type { PlanItem } from "@brainiac/core";
 import { passkey } from "./auth.ts";
 import { api } from "./record.ts";
 
-// The device's prompt offers only the person's approval passkeys, so on a device with none it can only be dismissed.
+// The device's prompt offers only the person's Brainiac passkeys, so on a device with none it can only be dismissed.
 const NO_ANSWER =
-  "No passkey answered, so nothing was approved. If this device has no passkey for approvals, add one on your account page.";
+  "No passkey answered, so nothing was approved. If this device has none of your Brainiac passkeys, add one on your account page.";
 
 /**
  * Has the person check a passkey to approve `challenge`, the change a `needsApproval` answer named, and only it. What
