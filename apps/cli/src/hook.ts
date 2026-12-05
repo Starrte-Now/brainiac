@@ -9,10 +9,11 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { type } from "arktype";
 
 /**
- * Folders file reads stay out of: the sensitive areas (docs/internals/record-format.md), vault documents, uploads not
- * filed yet, the inbox.
+ * Folders file reads stay out of: the sensitive areas and Education's folder, whose notes hold grades
+ * (docs/internals/record-format.md), vault documents, uploads not filed yet, the inbox.
  */
 const PRIVATE = [
+  "facts/education",
   "facts/tests",
   "history",
   "identity",

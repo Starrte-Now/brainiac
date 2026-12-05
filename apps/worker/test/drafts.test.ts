@@ -73,8 +73,9 @@ async function record(user: string, cv: string) {
     "- **BSc Computer Science**, Northvale University, CGPA 3.82",
     "",
   ].join("\n");
+  // It quotes the CGPA, a grade, so it is sensitive like the note it quotes (draft verify checks that).
   const draft = await base.mutate(
-    { op: "create", path: "applications/tum-msc-informatics-2027/cv-v2.md", raw, class: "normal" },
+    { op: "create", path: "applications/tum-msc-informatics-2027/cv-v2.md", raw, class: "sensitive" },
     human,
   );
   if (draft.status !== "applied") throw new Error(JSON.stringify(draft));

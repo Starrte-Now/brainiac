@@ -21,8 +21,10 @@ migration is for the record's own tables. Read [record format](../../../docs/int
 2. **The spec.** A fact type is `held: true` (the hold window). `headline` and `key` drive the overview and the
    duplicate and conflict checks (`packages/core/src/review.ts`); `ask` turns an empty field into a question
    (`questions.ts`). A new field starts optional: a required one makes every note without it fail validation.
-3. **Privacy.** The folder sets the class through `SENSITIVE_AREAS` in `growth.ts`: grades, scores, IDs, health,
-   family and money belong in a sensitive area. Numbers that are secrets never go in a field; they go to the
+3. **Privacy.** The folder sets the class through `SENSITIVE_AREAS` in `growth.ts`: test scores, IDs, health,
+   family and money belong in a sensitive area. Grades are sensitive by what a note holds, wherever it sits
+   (`holdsGrades`): an Education note, or a field named in `GRADE_FIELDS`; a new field that holds a grade under
+   another name goes in that list. Numbers that are secrets never go in a field; they go to the
    vault as a `secret:` reference. Changing what is sensitive is a contract change (§5).
 4. **The site.** Forms, `describe` and search fields follow the manifest. Only a new field `kind` needs code: add it
    to `KINDS` and `EXAMPLES` in `schema.ts` (their `satisfies` makes the compiler list the rest), then

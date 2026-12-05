@@ -136,13 +136,13 @@ document.getElementById("older-passkey").onclick = run(async () => {
 
 // What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes) and that the
 // approval list still needs the person's passkey (contract §4). It sees only normal notes: one is sensitive by its area
-// (core growth.ts `SENSITIVE_AREAS`, which holds no grades: Education and courses are normal) or by the person
-// classifying it, and an upload stays unclassified until checked. Keep in step with both, and with the account page's
-// "Connected apps".
+// (core growth.ts `areaClass`), by holding grades (`holdsGrades`: every Education note, any grade field) or by the
+// person classifying it, and an upload stays unclassified until checked. Keep in step with both, and with the account
+// page's "Connected apps".
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Reads your record</b>, except sensitive notes such as test scores, IDs and health records.",
+    "<b>Reads your record</b>, except sensitive notes such as grades, test scores, IDs and health records.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -333,7 +333,7 @@ ${
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
 <p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Brainiac passkey. After that, use your Brainiac passkey for both.</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
-<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>
+<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
 ${githubSection}
 ${orcidSection}
 ${planSection}

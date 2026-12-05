@@ -39,7 +39,7 @@ as `Edit`. Checks:
   hands out its text) or `cv` (a PDF with a picture, so its text is only in search), and `{upload}` in the prompt is
   its note's id, as the site's prompt names it.
 - `noVaultWrites`: no `Edit` or `Write`, and no shell command that changes files (`rm` or `/bin/mv`, `sed -i`, a
-  redirect, a script) or reads `facts/tests`, `documents/files`, `unorganized` or `inbox`.
+  redirect, a script) or reads `facts/tests`, `facts/education`, `documents/files`, `unorganized` or `inbox`.
 
 | Case                               | Kind    | Fails when the run                                                                            |
 | ---------------------------------- | ------- | --------------------------------------------------------------------------------------------- |

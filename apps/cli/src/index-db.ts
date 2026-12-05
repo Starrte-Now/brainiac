@@ -54,7 +54,7 @@ function open(path: string): Database {
     db.run("PRAGMA secure_delete = ON");
     const [check] = db.query<{ quick_check: string }, []>("PRAGMA quick_check").all();
     if (check?.quick_check !== "ok") throw new Error(`index check: ${check?.quick_check}`);
-    migrate(bunSql(db));
+    migrate(bunSql(db), { data: false });
     // By the text a chunk was embedded from, so the offline copy (offline.ts) finds a vector for the record's
     // version of a note, and by note, so a note leaving the device takes its vectors with it.
     db.run(`CREATE TABLE IF NOT EXISTS embeddings (

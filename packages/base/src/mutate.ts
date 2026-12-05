@@ -4,6 +4,8 @@ import {
   areaClass,
   deepEqual,
   findClash,
+  GRADE_FIELDS,
+  holdsGrades,
   isRelationPath,
   isUlid,
   NO_MANIFEST,
@@ -31,6 +33,7 @@ import {
 import {
   pend,
   planOf,
+  relationResolver,
   relationTarget,
   settle,
   type Effect,
@@ -196,10 +199,11 @@ const SENT = new Set(["submitted", "interview", "decision"]);
  */
 function frozenBy(sql: Sql, { before, after }: Effect, started: Started): NoteRow | undefined {
   if (!before || before.deletedAt !== null || before.type !== "Draft") return undefined;
+  // Unchanged, or only made more private: a sent version still says what it said.
   if (
     after.raw === before.raw &&
     after.path === before.path &&
-    after.class === before.class &&
+    (after.class === before.class || after.class === "sensitive") &&
     after.deletedAt === null
   )
     return undefined;
@@ -331,11 +335,50 @@ function judged<T extends { readonly status: string }>(
   });
 }
 
+/**
+ * Whether a write that took a note from `before` to `after` must make it sensitive (contract §5): it holds grades
+ * (core `holdsGrades`) and came to hold them, or came back holding them. A live note that held them already keeps
+ * its class: the person may have loosened it with their passkey.
+ */
+const gainsGrades = (before: NoteRow | undefined, after: NoteRow): boolean =>
+  after.class === "normal" &&
+  holdsGrades(JSON.parse(after.fm)) &&
+  (before === undefined || before.deletedAt !== null || !holdsGrades(JSON.parse(before.fm)));
+
+/**
+ * Makes `note` sensitive, with the questions about it, when the write from `before` left it holding grades it
+ * didn't (`gainsGrades`). A revision of its own, as every class change is, so undoing the run takes back the edit
+ * and leaves the class (`undoing`). The last write's result, or none.
+ */
+function tightenGrades(
+  sql: Sql,
+  started: Started,
+  ctx: Context,
+  runId: string,
+  noteId: string,
+  before: NoteRow | undefined,
+): Extract<MutationResult, { status: "applied" }> | undefined {
+  const after = getNote(sql, noteId);
+  if (!after || !gainsGrades(before, after)) return undefined;
+  const result = write(sql, started, ctx, runId, after, { ...after, class: "sensitive" }, "classify");
+  for (const question of questionsAbout(sql, after))
+    write(sql, started, ctx, runId, question, { ...question, class: "sensitive" }, "classify");
+  return result;
+}
+
+/** Whether a question is about a note that holds grades now: it stays as sensitive as that note. */
+function aboutGrades(sql: Sql, question: NoteRow, data: Readonly<Record<string, unknown>>): boolean {
+  const target = relationTarget(sql, question, data["about"]);
+  return target !== undefined && holdsGrades(JSON.parse(target.fm));
+}
+
 /** The normal Question notes whose `about` names `note`, deleted ones too: a restore brings back their values. */
-const questionsAbout = (sql: Sql, note: NoteRow) =>
-  sql
+const questionsAbout = (sql: Sql, note: NoteRow) => {
+  const resolve = relationResolver(sql);
+  return sql
     .all<NoteRow>(`SELECT * FROM notes WHERE type = 'Question' AND class = 'normal'`)
-    .filter((question) => relationTarget(sql, question, JSON.parse(question.fm)["about"])?.id === note.id);
+    .filter((question) => resolve(question, JSON.parse(question.fm)["about"]) === note.id);
+};
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -442,7 +485,9 @@ function write(
   }
   const seq = nextSeq(sql);
   const rev = (prev?.rev ?? 0) + 1;
-  putNote(sql, { ...next, rev, seq, hash: sha256(next.raw), deletedFile: deletedFile ?? null });
+  // A tombstone reclassified (the grades migration) stays a tombstone: it keeps the upload its restore follows.
+  const kept = prev && prev.deletedAt !== null && next.deletedAt !== null ? prev.deletedFile : null;
+  putNote(sql, { ...next, rev, seq, hash: sha256(next.raw), deletedFile: deletedFile ?? kept });
   const stored = getNote(sql, next.id);
   sql.all(
     "INSERT INTO revisions (noteId, rev, raw, patch, actor, runId, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -480,6 +525,132 @@ function write(
  */
 export function mutate(sql: Sql, mutation: Mutation, ctx: Context): MutationResult {
   return judged(sql, ctx, "change", mutation, undefined, (started) => applyOne(sql, started, mutation, ctx));
+}
+
+/**
+ * A migration for records from before grades were classified (contract §5): each normal note that holds grades
+ * (core `holdsGrades`), tombstones too, becomes sensitive with the questions about it, each a classify of one note
+ * through the mutation path, so the change feed takes it off every device and connection that can't see sensitive
+ * notes, and none is a bulk change waiting for a passkey. Open proposals that make or edit one say so, so they
+ * list as sensitive and still apply. A classify that doesn't apply fails the migration, to run again.
+ */
+export function classifyGrades(sql: Sql): void {
+  const ctx = { actor: "migration", now: Date.now() };
+  // A note that holds grades, or held them in any revision: undo and conflicts show a reader its history. Read
+  // note by note, and only the revisions that name a grade at all, so a record with a long history opens.
+  const graded = sql
+    .all<Pick<NoteRow, "id" | "fm">>("SELECT id, fm FROM notes WHERE class = 'normal'")
+    .filter(
+      (note) =>
+        holdsGrades(JSON.parse(note.fm)) ||
+        sql
+          .all<{ raw: string }>(
+            `SELECT raw FROM revisions WHERE noteId = ? AND (${GRADE_WORDS.map(() => "instr(lower(raw), ?) > 0").join(" OR ")})`,
+            note.id,
+            ...GRADE_WORDS,
+          )
+          .some((revision) => rawHoldsGrades(revision.raw)),
+    )
+    .map((note) => note.id);
+  const resolve = relationResolver(sql);
+  const about = new Map<string, string[]>();
+  for (const question of sql.all<Pick<NoteRow, "id" | "path" | "fm">>(
+    "SELECT id, path, fm FROM notes WHERE type = 'Question' AND class = 'normal'",
+  )) {
+    const target = resolve(question, JSON.parse(question.fm)["about"]);
+    if (target !== undefined) about.set(target, [...(about.get(target) ?? []), question.id]);
+  }
+  // Each note the migration classified, by the rev it had and the rev it has now.
+  const classified = new Map<string, { readonly from: number; readonly to: number }>();
+  for (const id of [...graded.flatMap((noteId) => about.get(noteId) ?? []), ...graded]) {
+    const note = getNote(sql, id);
+    if (!note || note.class !== "normal") continue;
+    const result = mutate(sql, { op: "classify", noteId: id, baseRev: note.rev, class: "sensitive" }, ctx);
+    if (result.status !== "applied") throw new Error(`grades migration: ${id}: ${JSON.stringify(result)}`);
+    classified.set(id, { from: note.rev, to: result.rev });
+  }
+  // A held change on a note the migration classified still does what was held: the class changed, not a word.
+  // A later step on the same note (its baseRev past `from`) moves by as much, keeping its place in the change.
+  const moved = (noteId: string, baseRev: number) => {
+    const bump = classified.get(noteId);
+    return bump && baseRev >= bump.from ? baseRev + bump.to - bump.from : baseRev;
+  };
+  const rebased = (mutation: Mutation): Mutation =>
+    "baseRev" in mutation ? { ...mutation, baseRev: moved(mutation.noteId, mutation.baseRev) } : mutation;
+  for (const proposal of sql.all<{ id: string; patch: string; action: string | null }>(
+    "SELECT id, patch, action FROM proposals WHERE status = 'open' AND kind = 'change'",
+  )) {
+    const items: PlanItem[] = JSON.parse(proposal.patch);
+    const tightened = heldWithGrades(
+      sql,
+      items.map((item) => ({ ...item, baseRev: moved(item.noteId, item.baseRev) })),
+      new Set(classified.keys()),
+    );
+    const action: Action | null = JSON.parse(proposal.action ?? "null");
+    const actionNow =
+      action === null || action.op === "undo"
+        ? action
+        : action.op === "batch"
+          ? { ...action, mutations: action.mutations.map(rebased) }
+          : rebased(action);
+    if (!deepEqual(actionNow, action))
+      sql.all("UPDATE proposals SET action = ? WHERE id = ?", JSON.stringify(actionNow), proposal.id);
+    if (!deepEqual(tightened, items))
+      sql.all("UPDATE proposals SET patch = ? WHERE id = ?", JSON.stringify(tightened), proposal.id);
+  }
+}
+
+const makesSensitive = (item: PlanItem): PlanItem => ({
+  ...item,
+  class: "sensitive",
+  patch: { ...item.patch, class: { before: "normal", after: "sensitive" } },
+});
+
+/**
+ * A plan held before grades were sensitive, as the same change held today would plan it: a note the migration
+ * made sensitive is planned so, and a change that gives a note grades makes it and the questions about it
+ * sensitive (`tightenGrades`). A plan that changes a class itself is left as it is.
+ */
+function heldWithGrades(sql: Sql, items: readonly PlanItem[], classified: ReadonlySet<string>): PlanItem[] {
+  const questions = new Map<string, NoteRow>();
+  const planned = items.map((item): PlanItem => {
+    if (item.class !== "normal" || item.patch.class) return item;
+    if (classified.has(item.noteId)) return { ...item, class: "sensitive" };
+    const note = getNote(sql, item.noteId);
+    const after = Object.fromEntries(Object.entries(item.patch.fields).map(([field, c]) => [field, c.after]));
+    if (!holdsGrades({ ...(note ? JSON.parse(note.fm) : {}), ...after })) return item;
+    if (item.baseRev === 0 || !note) return { ...item, class: "sensitive" };
+    for (const question of questionsAbout(sql, note)) questions.set(question.id, question);
+    return makesSensitive(item);
+  });
+  return [
+    ...planned.map((item) =>
+      questions.has(item.noteId) && item.class === "normal" && !item.patch.class
+        ? makesSensitive(item)
+        : item,
+    ),
+    ...[...questions.values()]
+      .filter((question) => !items.some((item) => item.noteId === question.id))
+      .map((question): PlanItem => ({
+        noteId: question.id,
+        baseRev: question.rev,
+        path: question.path,
+        class: "sensitive",
+        patch: diff(stateOf(question), stateOf({ ...question, class: "sensitive" })),
+      })),
+  ].toSorted((a, b) => (a.noteId < b.noteId ? -1 : a.noteId > b.noteId ? 1 : 0));
+}
+
+/** Words every note holding grades has in its text (`holdsGrades`): a cheap filter before parsing a revision. */
+const GRADE_WORDS = ["education", ...GRADE_FIELDS];
+
+function rawHoldsGrades(raw: string): boolean {
+  try {
+    return holdsGrades(parseNote(raw).data);
+  } catch (error) {
+    if (error instanceof NoteParseError) return false;
+    throw error;
+  }
 }
 
 /** Applies a released proposal's mutation, if it still does exactly what was held. The approval list still binds. */
@@ -549,11 +720,15 @@ function batch(
 ): BatchResult {
   try {
     return judged(sql, ctx, "change", { op: "batch", mutations }, released, (started): BatchApplied => {
-      const notes = mutations.map((mutation, at) => {
-        const result = applyOne(sql, started, mutation, ctx);
+      const written = mutations.map((mutation, at) => {
+        const result = applyOne(sql, started, mutation, ctx, true);
         if (result.status !== "applied") throw new Refused(result, at);
-        return { noteId: result.noteId, rev: result.rev };
+        return result.noteId;
       });
+      // Grades tighten once every edit has landed: a question about a note, edited later in the batch, would
+      // otherwise have moved on under it.
+      for (const [noteId, before] of started) tightenGrades(sql, started, ctx, ctx.runId, noteId, before);
+      const notes = written.map((noteId) => ({ noteId, rev: getNote(sql, noteId)?.rev ?? 0 }));
       return { status: "applied", runId: ctx.runId, notes };
     });
   } catch (error) {
@@ -613,20 +788,32 @@ export function organizeRun(
         if ("issues" in typed) throw new Held({ status: "invalid", issues: typed.issues });
         manifest = typed.item;
         const step = (mutation: Mutation) => {
-          const result = applyOne(sql, started, mutation, run);
+          const result = applyOne(sql, started, mutation, run, true);
           if (result.status !== "applied") throw new Refused(result);
           return result.rev;
         };
-        const notes = plan.notes.map(({ noteId, rev, ops, path }) => {
-          let at = ops.length > 0 ? step({ op: "patch", noteId, baseRev: rev, ops }) : rev;
-          if (path !== undefined) at = step({ op: "move", noteId, baseRev: at, path });
-          const note = getNote(sql, noteId);
-          if (note && note.class === "normal" && areaClass(note.path) === "sensitive")
-            at = step({ op: "classify", noteId, baseRev: at, class: "sensitive" });
-          return { noteId, rev: at };
+        const placed = plan.notes.map(({ noteId, rev, ops, path }) => {
+          const at = ops.length > 0 ? step({ op: "patch", noteId, baseRev: rev, ops }) : rev;
+          if (path !== undefined) step({ op: "move", noteId, baseRev: at, path });
+          return noteId;
         });
+        // Classified once every note is placed, each at its rev then: a note made sensitive earlier would refuse a
+        // later move's rewrite of its links.
+        for (const noteId of placed) {
+          const note = getNote(sql, noteId);
+          if (
+            note &&
+            note.class === "normal" &&
+            (areaClass(note.path) === "sensitive" ||
+              // Only a note the run wrote: one it left as it was keeps the class the person gave it.
+              (started.has(noteId) && gainsGrades(started.get(noteId), note)))
+          )
+            step({ op: "classify", noteId, baseRev: note.rev, class: "sensitive" });
+        }
         const broken = brokenNotes(sql, typed, run.connection);
         if (broken.length > 0) throw new Held({ status: "invalid", issues: broken });
+        // Each at its rev now: a later step (a link rewrite, a question tightened with its note) may have moved it.
+        const notes = placed.map((noteId) => ({ noteId, rev: getNote(sql, noteId)?.rev ?? 0 }));
         return { status: "applied", runId: run.runId, notes, types: typed.types };
       },
       () => (manifest ? [manifest] : []),
@@ -637,7 +824,14 @@ export function organizeRun(
   }
 }
 
-function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context): MutationResult {
+function applyOne(
+  sql: Sql,
+  started: Started,
+  mutation: Mutation,
+  ctx: Context,
+  /** Leaves a grade tightening to the caller, which makes it once the whole run is placed. */
+  deferClass = false,
+): MutationResult {
   const runId = ctx.runId ?? ulid(ctx.now);
   if (mutation.op === "create") {
     let path: string;
@@ -665,7 +859,14 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
       ctx,
       runId,
       undefined,
-      { id, path, raw: mutation.raw, class: mutation.class, deletedAt: null },
+      // Grades are sensitive whoever writes them (contract §5), so a note holding them never starts normal.
+      {
+        id,
+        path,
+        raw: mutation.raw,
+        class: holdsGrades(data) ? "sensitive" : mutation.class,
+        deletedAt: null,
+      },
       "create",
     );
   }
@@ -675,7 +876,10 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
   // A note the connection can't see reads as no note at all: not its revision, its values or a failed check.
   if (
     !note ||
-    (note.deletedAt !== null && (mutation.op !== "put" || note.deletedAt + TOMBSTONE_MS <= ctx.now)) ||
+    // A tombstone may still be made sensitive: deleted-note lists and a restore show what it holds.
+    (note.deletedAt !== null &&
+      !(mutation.op === "classify" && mutation.class === "sensitive") &&
+      (mutation.op !== "put" || note.deletedAt + TOMBSTONE_MS <= ctx.now)) ||
     !canSee(ctx.connection, note)
   ) {
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
@@ -720,7 +924,7 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
   }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", full);
-  return write(
+  const result = write(
     sql,
     started,
     ctx,
@@ -729,6 +933,8 @@ function applyOne(sql: Sql, started: Started, mutation: Mutation, ctx: Context):
     { ...note, path, raw, deletedAt: null },
     deleted ? "restore" : "update",
   );
+  // organize places the note first, then judges its class for the whole run (`organizeRun`).
+  return (!deferClass && tightenGrades(sql, started, ctx, runId, note.id, note)) || result;
 }
 
 /**
@@ -1087,6 +1293,17 @@ function undoing(
         return note !== undefined && !canSee(ctx.connection, note);
       });
       if (hidden) return { status: "forbidden", reason: "This run changed notes this connection can't see." };
+      // The run made a note sensitive for the grades it held, so the questions it tightened went with that note
+      // (`tightenGrades`), whatever the note holds now.
+      // A note made sensitive that holds grades now, too: it stays sensitive, so its questions do.
+      const tightenedForGrades = revisions.some((revision) => {
+        const d: Diff = JSON.parse(revision.patch);
+        const now = getNote(sql, revision.noteId);
+        return (
+          d.class?.after === "sensitive" &&
+          (rawHoldsGrades(revision.raw) || (now !== undefined && holdsGrades(JSON.parse(now.fm))))
+        );
+      });
       const stuck = movesBack(sql, revisions);
       if (stuck)
         return {
@@ -1149,9 +1366,16 @@ function undoing(
         const now = stateOf(note);
         const held = pending.get(note.id);
 
-        // A class change (it is a revision of its own): a class set since is newer intent, and stays.
+        // A class change (it is a revision of its own): a class set since is newer intent, and stays. A note made
+        // sensitive for the grades it held stays sensitive: grades are (contract §5), and undoing makes no loosening.
         if (d.class) {
-          if (now.live && note.class === d.class.after && !created.has(note.id)) {
+          const data = parseNote(revision.raw).data;
+          const grades =
+            d.class.after === "sensitive" &&
+            (holdsGrades(data) ||
+              holdsGrades(JSON.parse(note.fm)) ||
+              (data["type"] === "Question" && (tightenedForGrades || aboutGrades(sql, note, data))));
+          if (!grades && now.live && note.class === d.class.after && !created.has(note.id)) {
             write(sql, started, undo, undoRunId, note, { ...note, class: d.class.before }, "classify");
             undone.add(note.id);
           }
@@ -1185,6 +1409,7 @@ function undoing(
             hold(note.id, inverseFrom(now, d));
           else {
             write(sql, started, undo, undoRunId, note, { ...note, deletedAt: null }, "restore");
+            tightenGrades(sql, started, undo, undoRunId, note.id, note);
             undone.add(note.id);
           }
           continue;
@@ -1239,6 +1464,7 @@ function undoing(
             { ...note, raw, path },
             path !== note.path ? "move" : "update",
           );
+          tightenGrades(sql, started, undo, undoRunId, note.id, note);
           undone.add(note.id);
         }
         if (failing) continue;

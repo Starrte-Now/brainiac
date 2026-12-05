@@ -397,8 +397,8 @@ export const vaultCases: Record<string, Case> = {
     sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
-    same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
+    same(migrate(sql), { from: SCHEMA_VERSION - 3, to: SCHEMA_VERSION });
     const deleted = [archived.result.sidecar];
     for (const stored of [old, purged]) {
       const file = getFile(sql, stored.sha256);

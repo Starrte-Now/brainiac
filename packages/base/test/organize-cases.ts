@@ -240,6 +240,67 @@ export const organizeCases: Record<string, Case> = {
     );
   },
 
+  // Grades make a note sensitive once the run has placed everything: one made sensitive early would refuse a later
+  // move's rewrite of its links, for a connection that can't see sensitive notes.
+  "organize that gives a note a grade and moves a note it links to lands both, the graded one sensitive": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const jp = fact(sql, JP, "facts/japan-2024.md", "Japan, March 2024 for ACL");
+    const th = fact(sql, TH, "facts/thailand-2023.md", "Thailand, December 2023");
+    const linking = getNote(sql, th);
+    ok(linking);
+    const linked = mutate(
+      sql,
+      { op: "put", noteId: th, baseRev: 1, raw: `${linking.raw}Before [Japan](japan-2024.md).\n` },
+      PERSON_CTX,
+    );
+    ok(linked.status === "applied", JSON.stringify(linked));
+    // And a question about it the same run edits: tightened with its note after its own edit.
+    const question = "01M6QVEST0N000000000000TH1";
+    const asked = mutate(
+      sql,
+      {
+        op: "create",
+        path: "questions/thailand.md",
+        raw: `---\nid: ${question}\ntype: Question\ntitle: Which month?\nabout: ../facts/thailand-2023.md\nfield: date\nstatus: open\n---\n`,
+        class: "normal",
+      },
+      PERSON_CTX,
+    );
+    ok(asked.status === "applied", JSON.stringify(asked));
+    // And a grade note the person loosened, named in the run but left as it was: it stays loosened.
+    const loosened = "01M6GPA0000000000000000NV1";
+    kept(sql, "facts/old-gpa.md", `---\nid: ${loosened}\ntype: Fact\ntitle: Old GPA\ngpa: 3.9\n---\n`);
+    sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", loosened);
+    const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+    const { done } = signed(sql, writer, {
+      notes: [
+        { id: th, rev: linked.rev, set: { score: 92 } },
+        { id: jp, rev: 1, move: "facts/travel/japan-2024.md" },
+        { id: question, rev: asked.rev, set: { why: "For the visa form" } },
+        { id: loosened, rev: 1, move: "facts/old-gpa.md" },
+      ],
+    });
+    equal(done["status"], "applied", JSON.stringify(done));
+    // Each note comes back at its rev now, so the next edit with it lands.
+    same(
+      (done["notes"] as { rev: number }[]).map((note) => note.rev),
+      [th, jp, question, loosened].map((id) => getNote(sql, id)?.rev),
+    );
+    equal(getNote(sql, loosened)?.class, "normal");
+    equal(getNote(sql, question)?.class, "sensitive");
+    same(
+      [
+        getNote(sql, th)?.class,
+        getNote(sql, jp)?.path,
+        getNote(sql, th)?.raw.includes("travel/japan-2024.md"),
+      ],
+      ["sensitive", "facts/travel/japan-2024.md", true],
+    );
+  },
+
   "organize never leaves a note failing its type": (sql, fixtures) => {
     record(sql, fixtures);
     const jp = fact(sql, JP, "facts/japan-2024.md", "Japan, March 2024 for ACL");
@@ -317,10 +378,8 @@ export const organizeCases: Record<string, Case> = {
       const floor = call(sql, as(connection(sql)), "describe");
       const text = String(floor["me"]);
       match(text, /# From your record/);
-      match(
-        text,
-        /\[BSc Computer Science · Northvale University · 2021–2025 · CGPA 3\.82\]\(<facts\/education\/bsc-northvale\.md>\)/,
-      );
+      // The degree holds grades: only the sensitive scope reads it.
+      ok(!text.includes("Northvale") && !text.includes("3.82"), text);
       match(text, /## Open applications\n\n- \[TUM MSc Informatics, Winter 2027/);
       match(text, /# In your words\n\nI want to study NLP in Germany\./);
       ok(!text.includes("IELTS"), text);
@@ -335,6 +394,10 @@ export const organizeCases: Record<string, Case> = {
       // With the sensitive scope, the current IELTS attempt and not the one it supersedes.
       const scoped = String(call(sql, as(connection(sql, { sensitive: true })), "describe")["me"]);
       match(scoped, /## TestScore\n\n- \[ielts-academic · 8\.0/);
+      match(
+        scoped,
+        /\[BSc Computer Science · Northvale University · 2021–2025 · CGPA 3\.82\]\(<facts\/education\/bsc-northvale\.md>\)/,
+      );
       ok(!scoped.includes("ielts-2025-03"), scoped);
       ok(n.ielts);
     },
