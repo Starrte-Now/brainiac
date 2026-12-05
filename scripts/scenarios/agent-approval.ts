@@ -70,11 +70,18 @@ let sixth: Held | undefined;
 let seventh: Held | undefined;
 
 export default {
+  empty: true,
   agent: { level: "write", hold: "0" },
   steps: [
     {
       name: "her agent deletes five notes, and the sixth waits for her passkey",
       run: async (_page, { agent }) => {
+        // Seeded Papers and Profiles get connector updates in the background, which can invalidate a delete's
+        // revision. These plain notes keep the scenario about bulk-delete approval, with no outside writers.
+        for (let i = 1; i <= 7; i++) {
+          const made = await agent.call("create", { type: "Fact", fields: { title: `Fixture note ${i}` } });
+          if (statusOf(made) !== "applied") throw new Error(`create didn't land: ${JSON.stringify(made)}`);
+        }
         const all = await notes(agent);
         if (all.length < 7) throw new Error(`the agent sees ${all.length} notes; the scenario needs seven`);
         for (const note of all.slice(0, 5)) {
