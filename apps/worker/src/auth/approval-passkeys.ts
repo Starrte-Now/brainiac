@@ -530,7 +530,7 @@ export async function signInPasskey(
   // Most likely a Clerk passkey for the same site, which the device offers too: only Clerk can check that one.
   if (!passkey)
     return {
-      error: `That isn't one of your Brainiac passkeys. If you made it before, press "Use an older passkey on this browser".`,
+      error: `That isn't one of your Brainiac passkeys. If you made it before, press "Use an older passkey on this browser"; if you removed it, sign in with email below.`,
     };
   // Nobody was named before the ceremony, so the device must say whose passkey it is (WebAuthn §7.2 step 6).
   if (response.response.userHandle !== Buffer.from(userHandle(passkey.userId)).toString("base64url"))
@@ -600,6 +600,6 @@ export const newPasskeyNotice = (to: string, accountURL: string) => ({
   text: [
     "A passkey was added to your Brainiac account. It can sign in and approve changes to your record now.",
     "If you added it, there's nothing to do.",
-    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys", and change your email account's password: ${accountURL}`,
+    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys", sign out your other sessions under "Manage sign-in", and change your email account's password: ${accountURL}`,
   ].join("\n\n"),
 });

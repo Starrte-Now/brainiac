@@ -501,7 +501,7 @@ export function authScript(mode: {
       const { options } = await ask("options", { purpose: "add" });
       return register(options);
     };
-    // A sign-in Clerk finished starts its session here; one that still wants another factor goes on in Clerk's form.
+    // A sign-in Clerk finished starts its session here.
     const finish = async (signIn) => {
       // A ticket is the first factor only: an account with a second factor signs in by email and that factor instead.
       if (signIn.status !== "complete") throw new Error("Your account needs another sign-in step. Sign in with email below.");
@@ -559,7 +559,9 @@ export function authScript(mode: {
       addPasskey,
       signOut: async () => { await ready; await window.Clerk.signOut(); },
       signIn: (element, landsOn) => {
-        form = { element, props: { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true } };
+        // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
+        // Brainiac passkey to the right button.
+        form = { element, props: { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true, appearance: { elements: { footerAction__usePasskey: { display: "none" } } } } };
         showForm();
         return true;
       },

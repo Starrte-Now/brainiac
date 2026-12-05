@@ -301,6 +301,22 @@ describe("approving one change", () => {
     expect(await addPasskey(db, NADIA, response, ORIGIN, NOW)).toHaveProperty("error");
   });
 
+  it("never takes a challenge handed out to sign as one to make a passkey, or the other way round", async () => {
+    const phone = await maturePhone();
+    const signing = await checkOptions(db, NADIA, ORIGIN, NOW, PLAN);
+    if (!signing) throw new Error("no passkey to sign with");
+    const made = registration(createAuthenticator(ORIGIN).register(signing));
+    expect(await addPasskey(db, NADIA, made, ORIGIN, NOW)).toHaveProperty("error");
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+    await db.query(`delete from "approval_passkeys"`);
+    const making = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW, PLAN);
+    await add(NADIA, phone);
+    expect(await checkPasskey(db, NADIA, assertion(phone.authenticate(making)), ORIGIN, NOW)).toHaveProperty(
+      "error",
+    );
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+  });
+
   it("never approves with a first passkey made too late, or made for no change, or with its prompt canceled", async () => {
     // Canceled: the device made nothing, so nothing is answered and nothing approves.
     await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW, PLAN);
