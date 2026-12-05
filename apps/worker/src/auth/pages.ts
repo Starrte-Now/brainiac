@@ -503,9 +503,34 @@ export function authScript(mode: {
     };
     // A sign-in Clerk finished starts its session here; one that still wants another factor goes on in Clerk's form.
     const finish = async (signIn) => {
-      if (signIn.status !== "complete") throw new Error("Finish signing in with your email below.");
+      if (signIn.status !== "complete") throw new Error("Your account needs another sign-in step. Continue with email below.");
       await window.Clerk.setActive({ session: signIn.createdSessionId });
       return true;
+    };
+    // Clerk's form keeps a passkey autofill request open, and a browser runs one WebAuthn request at a time, so a
+    // passkey sign-in takes the form down first (its cleanup aborts that request) and puts it back if it didn't sign in.
+    let form;
+    const showForm = () => form && window.Clerk.mountSignIn(form.element, form.props);
+    const withoutForm = async (ceremony) => {
+      await ready;
+      const element = form?.element;
+      if (element?.childElementCount) {
+        const gone = new Promise((resolve) => {
+          const watch = new MutationObserver(() => { if (!element.childElementCount) { watch.disconnect(); resolve(); } });
+          watch.observe(element, { childList: true });
+        });
+        window.Clerk.unmountSignIn(element);
+        await gone;
+        // The cleanup that aborts runs after the removal is committed.
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      let signedIn = false;
+      try {
+        signedIn = await ceremony();
+        return signedIn;
+      } finally {
+        if (!signedIn) showForm();
+      }
     };
     return {
       ready,
@@ -522,11 +547,11 @@ export function authScript(mode: {
       addPasskey,
       signOut: async () => { await ready; await window.Clerk.signOut(); },
       signIn: (element, landsOn) => {
-        window.Clerk.mountSignIn(element, { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true });
+        form = { element, props: { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true } };
+        showForm();
         return true;
       },
-      passkeySignIn: async () => {
-        await ready;
+      passkeySignIn: () => withoutForm(async () => {
         const step = async (name, body) => {
           const res = await fetch("/sign-in/passkey/" + name, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
           const answer = await res.json().catch(() => ({}));
@@ -538,15 +563,14 @@ export function authScript(mode: {
         if (!signed) return false;
         const { ticket } = await step("check", { response: json(signed) });
         return finish(await window.Clerk.client.signIn.create({ strategy: "ticket", ticket }));
-      },
-      olderPasskeySignIn: async () => {
-        await ready;
+      }),
+      olderPasskeySignIn: () => withoutForm(async () => {
         const signIn = await window.Clerk.client.signIn.authenticateWithPasskey({ flow: "discoverable" }).catch((error) => {
           if (error?.code === "passkey_retrieval_cancelled") return null;
           throw new Error(error?.errors?.[0]?.longMessage ?? error?.message ?? "That passkey couldn't sign you in.");
         });
         return signIn ? finish(signIn) : false;
-      },
+      }),
       manage: () => { window.Clerk.openUserProfile(); return true; },
     };
   })()`;
