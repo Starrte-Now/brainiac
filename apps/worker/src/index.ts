@@ -7,6 +7,7 @@ import {
   checkedOf,
   frontendApi,
   identityOf,
+  isDevUser,
   type Identity,
   type Who,
 } from "./auth/identity.ts";
@@ -198,7 +199,13 @@ async function servePasskeys(
       if (change !== undefined && (typeof change !== "string" || !change || change.length > ACTION_LENGTH))
         return answer({ error: "Say which change this check is for." }, 400);
       const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
-      return answer({ options: (await passkeys.checkOptions(pool, who, origin, now, bound)) ?? null });
+      const options = await passkeys.checkOptions(pool, who, origin, now, bound);
+      if (options) return answer({ options });
+      const email = await person.identity.emailOf(who.userId);
+      return answer({
+        options: null,
+        registration: await passkeys.addOptions(pool, who, email, origin, now, bound),
+      });
     }
     return answer({ error: "Say whether to add a passkey or check one." }, 400);
   }
@@ -230,6 +237,53 @@ async function servePasskeys(
   if (removed === "needsPasskey")
     return answer({ needsPasskey: true, error: "Confirm with your passkey to remove this one." }, 403);
   return answer({ removed: removed === "removed" });
+}
+
+/** The browser's Clerk ticket after a verified Brainiac passkey assertion. */
+async function servePasskeySignIn(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+): Promise<Response> {
+  if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) return new Response(null, { status: 404 });
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (request.headers.get("origin") !== url.origin) return new Response(null, { status: 403 });
+
+  const passkeys = await import("./auth/approval-passkeys.ts");
+  const secret = env.SIGNING_SECRET;
+  const origin = url.origin;
+  const now = Date.now();
+  if (url.pathname === "/sign-in/passkey/options") {
+    const { options, cookie } = await passkeys.signInOptions(origin, secret, now);
+    const result = answer({ options });
+    result.headers.set(
+      "set-cookie",
+      `${passkeys.SIGN_IN_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${passkeys.SIGN_IN_COOKIE_AGE}`,
+    );
+    return result;
+  }
+
+  const body: unknown = await request.json().catch(() => null);
+  const response = passkeys.assertionOf(bodyField(body, "response"));
+  if (!response) return answer({ error: "Send your passkey's answer." }, 400);
+  const cookie = request.headers
+    .get("cookie")
+    ?.split(/;\s*/)
+    .find((entry) => entry.startsWith(`${passkeys.SIGN_IN_COOKIE}=`))
+    ?.slice(passkeys.SIGN_IN_COOKIE.length + 1);
+  const user = await withDb(env, ctx, (pool) =>
+    passkeys.signInPasskey(pool, { cookie, response, origin, secret, now }),
+  );
+  if (!user || isDevUser(user)) return answer({ error: "This passkey couldn't sign you in." }, 403);
+
+  try {
+    const ticket = await (await identityOf(env)).passkeyTicket?.(user);
+    if (ticket) return answer({ ticket });
+  } catch {
+    console.error("Clerk passkey sign-in ticket failed");
+  }
+  return answer({ error: "Sign-in couldn't start. Try again or sign in another way." }, 503);
 }
 
 /** The signed-in person for the site's routes (site.ts), and what their session's passkey check allows. */
@@ -525,6 +579,8 @@ export default {
     if (pathname === "/sync") return openSync(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/login") return cliLogin(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/logout") return cliLogout(request, env);
+    if (pathname === "/sign-in/passkey/options" || pathname === "/sign-in/passkey/check")
+      return servePasskeySignIn(request, env, ctx, url);
     if (pathname === "/sign-in") return signInPage(landing(url.searchParams.get("next"), url.origin));
     // Every other page belongs to the web app: its shell, whose router reads the path. Only pages, so a missing
     // script or image is a 404 and not HTML.

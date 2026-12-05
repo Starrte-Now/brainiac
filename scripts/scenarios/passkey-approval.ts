@@ -1,13 +1,47 @@
+import type { Page } from "playwright";
+
+import { authScript } from "../../apps/worker/src/auth/pages.ts";
 import type { Scenario } from "./scenario.ts";
 
 // A session can't approve until it checks a passkey. She saves a secret that fills its portal without asking, which
 // hands the secret out more freely, so the record holds it; it is saved only once she approves with her passkey.
 // A check approves only the change it was made for: while one she made for a secret is still unused, a script sending
 // another change with that change's own challenge is refused, and her check still saves her secret, once.
-// The account is a dev session, whose passkey check is the stage's stand-in for an approval passkey's
-// (apps/worker/src/dev.ts), so this shows the record's side of an approval end to end, not the device's ceremony.
-// Then she signs out.
+// The fixture session stands in for Clerk. Chromium and the Worker run the actual WebAuthn ceremonies.
 const SECRET = "portal.northvale";
+
+const CLERK = "https://clerk.fixture.test";
+
+/** Run the site's actual ceremony with a fixture cookie and no requests to Clerk. */
+async function useVirtualPasskey(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page.route(`${CLERK}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      headers: { "access-control-allow-origin": "*" },
+      body: `window.Clerk = {
+        load: async () => {},
+        session: { getToken: async () => {} },
+      };`,
+    }),
+  );
+  await page.route("**/auth.js", async (route) => {
+    const script = authScript({ dev: false, clerk: { key: "pk_test_fixture", frontendApi: CLERK } });
+    await route.fulfill({ contentType: "text/javascript", body: await script.text() });
+  });
+  await page.reload();
+}
 
 export default {
   empty: true,
@@ -16,6 +50,7 @@ export default {
     {
       name: "a secret that fills without asking waits for her passkey",
       run: async (page) => {
+        await useVirtualPasskey(page);
         await page.getByLabel("Name").fill(SECRET);
         await page.getByLabel("Value").fill("a-fixture-password");
         await page.getByLabel("The portal's address").fill("https://portal.northvale.example/login");
@@ -29,10 +64,18 @@ export default {
       },
     },
     {
-      name: "approving with her passkey saves it",
+      name: "her first approval saves it after one passkey prompt",
       run: async (page) => {
         await page.getByRole("button", { name: "Approve with your passkey" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor({ state: "detached" });
+        const ceremonies = await page.evaluate(() =>
+          performance
+            .getEntriesByType("resource")
+            .map(({ name }) => new URL(name).pathname)
+            .filter((path) => /^\/account\/passkeys\/(add|check)$/.test(path)),
+        );
+        if (ceremonies.join() !== "/account/passkeys/add")
+          throw new Error(`first approval ceremonies: ${ceremonies.join(", ")}`);
         const res = await page.request.get(new URL("/api/secrets", page.url()).toString());
         const listed = JSON.stringify(await res.json());
         if (!listed.includes(`"name":"${SECRET}"`) || !listed.includes('"policy":"allow"'))
@@ -83,6 +126,8 @@ export default {
     {
       name: "sign out returns to sign-in",
       run: async (page, { tag }) => {
+        await page.unroute("**/auth.js");
+        await page.unroute(`${CLERK}/**`);
         await page.goto(new URL("/account", page.url()).toString());
         await page.getByText(new RegExp(`Signed in as \\S+\\+${tag}@`)).waitFor();
         await page.locator("#sign-out").click();

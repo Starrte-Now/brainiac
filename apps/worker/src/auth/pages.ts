@@ -473,34 +473,24 @@ export function authScript(mode: {
           : { clientDataJSON: text(response.clientDataJSON), authenticatorData: text(response.authenticatorData), signature: text(response.signature), ...(response.userHandle && { userHandle: text(response.userHandle) }) },
       };
     };
-    const addPasskey = async () => {
-      await ready;
-      const { options } = await ask("options", { purpose: "add" });
+    const register = async (options) => {
       const made = await prompt(() => navigator.credentials.create({ publicKey: creation(options) }));
       if (!made) return false;
       await ask("add", { response: json(made) });
       return true;
+    };
+    const addPasskey = async () => {
+      const { options } = await ask("options", { purpose: "add" });
+      return register(options);
     };
     return {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
       fresh,
       passkey: async (action) => {
-        await ready;
-        const check = () => ask("options", action === undefined ? { purpose: "check" } : { purpose: "check", action });
-        let { options } = await check();
-        let added = false;
-        if (!options) {
-          // None yet: making one on this device takes the same fingerprint, face or PIN, and counts as the session's
-          // check. A change needs a check of its own, so the new passkey then signs for it.
-          if (!(await addPasskey())) return false;
-          if (action === undefined) return true;
-          ({ options } = await check());
-          added = true;
-        }
+        const { options, registration } = await ask("options", { purpose: "check", action });
+        if (registration) return register(registration);
         const signed = await prompt(() => navigator.credentials.get({ publicKey: request(options) }));
-        // A browser may refuse a second prompt that no press of a button started (Safari does).
-        if (!signed && added) throw new Error("Your passkey was added. Press Approve again to approve this.");
         if (!signed) return false;
         await ask("check", { response: json(signed) });
         return true;

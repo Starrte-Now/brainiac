@@ -4,7 +4,7 @@
 // says. A check made for one change on one record approves that change once (`approvalOf`); a check made for none
 // opens originals for a while (`sessionChecked`) and lets a passkey be removed. A new one signs with no wait, and the
 // person's address is told (`newPasskeyNotice`).
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { Signature } from "@brainiac/base";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -14,6 +14,8 @@ import { APPROVE_MS, checkedOf, isDevUser, type Checked } from "./identity.ts";
 
 /** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;
+export const SIGN_IN_COOKIE = "__Host-brainiac-passkey";
+export const SIGN_IN_COOKIE_AGE = CHALLENGE_MS / 1_000;
 /** How long a session's row outlives its last ceremony: past both windows a check can count for. */
 const KEEP_MS = 24 * 60 * 60_000;
 /** The longest credential id kept or named: WebAuthn allows 1,023 bytes, which is 1,364 base64url characters. */
@@ -22,6 +24,7 @@ export const ID_LENGTH = 1_364;
 const DEV_CHECK = "dev";
 /** The most checks for a change a session may have waiting for an answer: far more tabs than anyone opens. */
 const OPEN_CHECKS = 20;
+type Ceremony = "add" | "check";
 
 /** The one change a passkey check is for: on which record, and the plan hash, challenge or nonce that names it. */
 export interface Bound {
@@ -129,7 +132,7 @@ async function remember(db: Db, asker: Asker, challenge: string, now: number) {
  * Hands this session a challenge for a check of one change (`bound`). Each is a row of its own, so two tabs approving
  * two changes never take each other's.
  */
-async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: number) {
+async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: number, ceremony: Ceremony) {
   // Rows nobody used go once they can't count: answered within CHALLENGE_MS, used within APPROVE_MS of the answer.
   await db.query(`delete from "passkey_approvals" where "challengeAt" < $1`, [
     new Date(now - CHALLENGE_MS - APPROVE_MS),
@@ -143,22 +146,23 @@ async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: 
     [asker.sessionId, OPEN_CHECKS - 1],
   );
   await db.query(
-    `insert into "passkey_approvals" ("challenge", "sessionId", "userId", "baseId", "action", "challengeAt")
-     values ($1, $2, $3, $4, $5, $6)`,
-    [challenge, asker.sessionId, asker.userId, bound.baseId, bound.action, new Date(now)],
+    `insert into "passkey_approvals" ("challenge", "sessionId", "userId", "baseId", "action", "challengeAt", "ceremony")
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [challenge, asker.sessionId, asker.userId, bound.baseId, bound.action, new Date(now), ceremony],
   );
 }
 
 /** Takes a challenge `bind` handed this session if `clientDataJSON` answers it in time, once. */
-async function takeBound(db: Db, asker: Asker, clientDataJSON: string, now: number) {
+async function takeBound(db: Db, asker: Asker, clientDataJSON: string, now: number, ceremony: Ceremony) {
   const challenge = answered(clientDataJSON);
   if (!challenge) return undefined;
   // One statement: of two answers at once, the second finds it answered.
   const { rows: taken } = await db.query(
     `update "passkey_approvals" set "answeredAt" = $4
      where "challenge" = $1 and "sessionId" = $2 and "userId" = $3 and "answeredAt" is null and "challengeAt" > $5
+       and "ceremony" = $6
      returning "challenge"`,
-    [challenge, asker.sessionId, asker.userId, new Date(now), new Date(now - CHALLENGE_MS)],
+    [challenge, asker.sessionId, asker.userId, new Date(now), new Date(now - CHALLENGE_MS), ceremony],
   );
   return taken.length > 0 ? challenge : undefined;
 }
@@ -219,7 +223,7 @@ export async function approvalOf(
 export async function standInApproval(db: Db, asker: Asker, bound: Bound, now: number): Promise<void> {
   if (!isDevUser(asker.userId)) throw new Error("Only a dev session's check is stood in for.");
   const challenge = `${DEV_CHECK}:${crypto.randomUUID()}`;
-  await bind(db, asker, bound, challenge, now);
+  await bind(db, asker, bound, challenge, now, "check");
   await db.query(
     `update "passkey_approvals" set "answeredAt" = $2, "checkedAt" = $2, "checkedWith" = $3 where "challenge" = $1`,
     [challenge, new Date(now), DEV_CHECK],
@@ -293,8 +297,7 @@ const checked = (db: Db, asker: Asker, credentialId: string, now: number) =>
   );
 
 /**
- * Its own user handle, never Clerk's: a passkey made for the same site and user handle would replace the person's
- * sign-in passkey on their device.
+ * Keep the original Brainiac user handle so credentials enrolled before passkey sign-in still work.
  */
 const userHandle = (userId: string) =>
   new Uint8Array(createHash("sha256").update(`brainiac approvals ${userId}`).digest());
@@ -306,6 +309,7 @@ export async function addOptions(
   email: string | undefined,
   origin: string,
   now: number,
+  bound?: Bound,
 ) {
   const { generateRegistrationOptions } = await import("@simplewebauthn/server");
   const options = await generateRegistrationOptions({
@@ -313,18 +317,17 @@ export async function addOptions(
     rpID: new URL(origin).hostname,
     userID: userHandle(asker.userId),
     userName: email ?? "Brainiac",
-    // Shown in the device's passkey list beside the sign-in passkey, so the two can be told apart.
-    userDisplayName: `${email ?? "Your record"} (approvals)`,
+    userDisplayName: `${email ?? "Your record"} (Brainiac)`,
     attestationType: "none",
     excludeCredentials: (await rows(db, asker.userId)).map((row) => ({
       id: row.credentialId,
       transports: transportsOf(row),
     })),
-    // Not discoverable where the device lets it choose: signing names it (`allowCredentials`), and one offered at
-    // Clerk's passkey sign-in would only fail there.
-    authenticatorSelection: { residentKey: "discouraged", userVerification: "required" },
+    // Sign-in can discover a new passkey without knowing who is signing in.
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
-  await remember(db, asker, options.challenge, now);
+  if (bound) await bind(db, asker, bound, options.challenge, now, "add");
+  else await remember(db, asker, options.challenge, now);
   return options;
 }
 
@@ -340,7 +343,9 @@ export async function addPasskey(
   origin: string,
   now: number,
 ): Promise<{ readonly added: true } | { readonly error: string }> {
-  const challenge = await take(db, asker, response.response.clientDataJSON, now);
+  const { clientDataJSON } = response.response;
+  const bound = await takeBound(db, asker, clientDataJSON, now, "add");
+  const challenge = bound ?? (await take(db, asker, clientDataJSON, now));
   if (!challenge) return { error: "That took too long. Try again." };
   const { verifyRegistrationResponse } = await import("@simplewebauthn/server");
   const verified = await verifyRegistrationResponse({
@@ -354,8 +359,17 @@ export async function addPasskey(
   const { credential } = verified.registrationInfo;
   if (credential.id.length > ID_LENGTH) return { error: "Your device's answer didn't check out. Try again." };
   const { rows: kept } = await db.query(
-    `insert into "approval_passkeys" ("credentialId", "userId", "publicKey", "counter", "transports", "createdAt")
-     values ($1, $2, $3, $4, $5, $6) on conflict do nothing returning "credentialId"`,
+    `with kept as (
+       insert into "approval_passkeys" ("credentialId", "userId", "publicKey", "counter", "transports", "createdAt")
+       values ($1, $2, $3, $4, $5, $6) on conflict do nothing returning "credentialId"
+     ), approval as (
+       update "passkey_approvals" set "checkedAt" = $6, "checkedWith" = kept."credentialId"
+       from kept where "challenge" = $7
+     ), session as (
+       update "passkey_checks" set "checkedAt" = $6, "checkedWith" = kept."credentialId"
+       from kept where $7 is null and "sessionId" = $8 and "userId" = $2
+     )
+     select "credentialId" from kept`,
     [
       credential.id,
       asker.userId,
@@ -363,10 +377,11 @@ export async function addPasskey(
       credential.counter,
       (credential.transports ?? []).join(","),
       new Date(now),
+      bound ?? null,
+      asker.sessionId,
     ],
   );
   if (kept.length === 0) return { error: "That passkey is already added." };
-  await checked(db, asker, credential.id, now);
   return { added: true };
 }
 
@@ -384,7 +399,7 @@ export async function checkOptions(db: Db, asker: Asker, origin: string, now: nu
     allowCredentials: passkeys.map((row) => ({ id: row.credentialId, transports: transportsOf(row) })),
     userVerification: "required",
   });
-  if (bound) await bind(db, asker, bound, options.challenge, now);
+  if (bound) await bind(db, asker, bound, options.challenge, now, "check");
   else await remember(db, asker, options.challenge, now);
   return options;
 }
@@ -403,10 +418,35 @@ export async function checkPasskey(
   const passkey = (await rows(db, asker.userId)).find((row) => row.credentialId === response.id);
   // Taken whatever happens next, so a wrong answer can't be retried against the same challenge.
   const { clientDataJSON } = response.response;
-  const bound = await takeBound(db, asker, clientDataJSON, now);
+  const bound = await takeBound(db, asker, clientDataJSON, now, "check");
   const challenge = bound ?? (await take(db, asker, clientDataJSON, now));
   if (!passkey) return { error: "That passkey isn't one of your passkeys for approvals." };
   if (!challenge) return { error: "That took too long. Try again." };
+  const next = await authenticationCounter(passkey, response, challenge, origin);
+  if (next === undefined) return { error: "Your passkey's answer didn't check out. Try again." };
+  // Only forward, or 0 to 0 for a device that keeps no counter: a concurrent answer never moves it back.
+  const { rows: moved } = await db.query(
+    `update "approval_passkeys" set "counter" = $3 where "credentialId" = $1 and "userId" = $2
+     and ("counter" < $3 or ("counter" = 0 and $3 = 0)) returning "credentialId"`,
+    [passkey.credentialId, asker.userId, next],
+  );
+  if (moved.length === 0) return { error: "Your passkey's answer didn't check out. Try again." };
+  if (bound)
+    await db.query(
+      `update "passkey_approvals" set "checkedAt" = $2, "checkedWith" = $3 where "challenge" = $1`,
+      [bound, new Date(now), passkey.credentialId],
+    );
+  else await checked(db, asker, passkey.credentialId, now);
+  return { checked: true };
+}
+
+/** The next counter after a verified assertion, for either sign-in or approval. */
+async function authenticationCounter(
+  passkey: Row,
+  response: AuthenticationResponseJSON,
+  challenge: string,
+  origin: string,
+) {
   const { verifyAuthenticationResponse } = await import("@simplewebauthn/server");
   const verified = await verifyAuthenticationResponse({
     response,
@@ -421,23 +461,77 @@ export async function checkPasskey(
     },
     requireUserVerification: true,
   }).catch(() => undefined);
-  if (!verified?.verified) return { error: "Your passkey's answer didn't check out. Try again." };
-  // Only forward, or 0 to 0 for a device that keeps no counter: of two answers at once, one that lost the race to a
-  // higher counter doesn't count, and never moves it back.
-  const next = verified.authenticationInfo.newCounter;
-  const { rows: moved } = await db.query(
-    `update "approval_passkeys" set "counter" = $3 where "credentialId" = $1 and "userId" = $2
-     and ("counter" < $3 or ("counter" = 0 and $3 = 0)) returning "credentialId"`,
-    [passkey.credentialId, asker.userId, next],
+  return verified?.verified ? verified.authenticationInfo.newCounter : undefined;
+}
+
+const sealSignInChallenge = (secret: string, origin: string, challenge: string, expiry: string) =>
+  createHmac("sha256", secret).update(`passkey sign-in ${origin} ${challenge} ${expiry}`).digest();
+
+/** Discoverable credentials work on a new browser. A browser can also supply remembered credential IDs. */
+export async function signInOptions(origin: string, secret: string, now: number) {
+  const { generateAuthenticationOptions } = await import("@simplewebauthn/server");
+  const options = await generateAuthenticationOptions({
+    rpID: new URL(origin).hostname,
+    userVerification: "required",
+  });
+  const expiry = String(now + CHALLENGE_MS);
+  const mac = sealSignInChallenge(secret, origin, options.challenge, expiry).toString("base64url");
+  return { options, cookie: `${options.challenge}.${expiry}.${mac}` };
+}
+
+/**
+ * A sign-in challenge belongs to the browser that received its sealed cookie. Only a verified assertion
+ * records it in the database, where it is taken once even for authenticators that do not use counters.
+ */
+export async function signInPasskey(
+  db: Db,
+  {
+    cookie,
+    response,
+    origin,
+    secret,
+    now,
+  }: {
+    cookie: string | undefined;
+    response: AuthenticationResponseJSON;
+    origin: string;
+    secret: string;
+    now: number;
+  },
+): Promise<string | undefined> {
+  const sealed = /^([\w-]{43})\.(\d{13})\.([\w-]{43})$/.exec(cookie ?? "");
+  if (!sealed) return undefined;
+  const [, challenge, expiry, mac] = sealed;
+  if (!challenge || !expiry || !mac || Number(expiry) <= now) return undefined;
+  if (answered(response.response.clientDataJSON) !== challenge) return undefined;
+  if (!timingSafeEqual(sealSignInChallenge(secret, origin, challenge, expiry), Buffer.from(mac, "base64url")))
+    return undefined;
+
+  const { rows: found } = await db.query<Row & { userId: string }>(
+    `select "credentialId", "userId", "publicKey", "counter", "transports", "createdAt"
+     from "approval_passkeys" where "credentialId" = $1`,
+    [response.id],
   );
-  if (moved.length === 0) return { error: "Your passkey's answer didn't check out. Try again." };
-  if (bound)
-    await db.query(
-      `update "passkey_approvals" set "checkedAt" = $2, "checkedWith" = $3 where "challenge" = $1`,
-      [bound, new Date(now), passkey.credentialId],
-    );
-  else await checked(db, asker, passkey.credentialId, now);
-  return { checked: true };
+  const [passkey] = found;
+  if (!passkey) return undefined;
+  const { userHandle: handle } = response.response;
+  if (handle && handle !== Buffer.from(userHandle(passkey.userId)).toString("base64url")) return undefined;
+  const counter = await authenticationCounter(passkey, response, challenge, origin);
+  if (counter === undefined) return undefined;
+
+  const { rows: moved } = await db.query<{ userId: string }>(
+    `with expired as (
+       delete from "passkey_sign_ins" where "expiresAt" <= $5
+     ), used as (
+       insert into "passkey_sign_ins" ("challenge", "expiresAt") values ($4, $6)
+       on conflict do nothing returning "challenge"
+     )
+     update "approval_passkeys" set "counter" = $3 where "credentialId" = $1 and "userId" = $2
+       and ("counter" < $3 or ("counter" = 0 and $3 = 0)) and exists (select 1 from used)
+     returning "userId"`,
+    [passkey.credentialId, passkey.userId, counter, challenge, new Date(now), new Date(Number(expiry))],
+  );
+  return moved[0]?.userId;
 }
 
 /**

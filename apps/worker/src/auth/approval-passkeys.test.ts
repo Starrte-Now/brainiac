@@ -17,6 +17,8 @@ import {
   checkPasskey,
   ID_LENGTH,
   sessionChecked,
+  signInOptions,
+  signInPasskey,
   registrationOf,
   removePasskey,
   standInApproval,
@@ -275,12 +277,30 @@ describe("an approval passkey", () => {
     const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW);
     // The same user handle as Clerk's would replace her sign-in passkey for this site.
     expect(Buffer.from(options.user.id, "base64url").toString()).not.toContain(NADIA.userId);
-    expect(options.user.displayName).toBe("nadia@example.com (approvals)");
+    expect(options.user.displayName).toBe("nadia@example.com (Brainiac)");
     expect(options.authenticatorSelection?.userVerification).toBe("required");
   });
 });
 
 describe("approving one change", () => {
+  it("uses first passkey registration as approval for exactly the change shown, once", async () => {
+    const device = createAuthenticator(ORIGIN);
+    const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW, PLAN);
+    const response = registration(device.register(options));
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+    expect(await addPasskey(db, { ...NADIA, sessionId: "sess_other" }, response, ORIGIN, NOW)).toHaveProperty(
+      "error",
+    );
+    expect(await addPasskey(db, OMAR, response, ORIGIN, NOW)).toHaveProperty("error");
+    expect(await addPasskey(db, NADIA, response, ORIGIN, NOW)).toEqual({ added: true });
+    expect(await approval(NADIA, NOW, { ...PLAN, action: "another" })).toBeUndefined();
+    expect(await approval(NADIA, NOW, { ...PLAN, baseId: "base_other" })).toBeUndefined();
+    expect(await approval({ ...NADIA, sessionId: "sess_other" }, NOW)).toBeUndefined();
+    expect(await approval(NADIA, NOW)).toMatchObject({ credentialId: NADIA.sessionId });
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+    expect(await addPasskey(db, NADIA, response, ORIGIN, NOW)).toHaveProperty("error");
+  });
+
   it("approves exactly the change the passkey signed for, on that record, from that session, once", async () => {
     const phone = await maturePhone();
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
@@ -377,6 +397,46 @@ describe("approving one change", () => {
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeUndefined();
     // A real person's account never takes a stand-in.
     await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow();
+  });
+});
+
+describe("signing in with a Brainiac passkey", () => {
+  const secret = "fixture-stage-signing-secret";
+
+  it("signs in with a previously enrolled approval passkey, without another enrollment", async () => {
+    const phone = await maturePhone();
+    const { options, cookie } = await signInOptions(ORIGIN, secret, NOW);
+    const response = assertion(phone.authenticate(options));
+    expect(await signInPasskey(db, { cookie, response, origin: ORIGIN, secret, now: NOW })).toBe(
+      NADIA.userId,
+    );
+    expect(await signInPasskey(db, { cookie, response, origin: ORIGIN, secret, now: NOW })).toBeUndefined();
+    expect(await approval(NADIA, NOW)).toBeUndefined();
+    expect(await signFor(NADIA, phone)).toEqual({ checked: true });
+    expect(await approval(NADIA, NOW)).toBeDefined();
+    expect(await approvalPasskeys(db, NADIA.userId)).toHaveLength(1);
+  });
+
+  it("requires the browser's fresh challenge and a passkey still enrolled with Brainiac", async () => {
+    const { device } = await add(NADIA);
+    const { options, cookie } = await signInOptions(ORIGIN, secret, NOW);
+    const request = {
+      cookie,
+      response: assertion(device.authenticate(options)),
+      origin: ORIGIN,
+      secret,
+      now: NOW,
+    };
+    const other = await signInOptions(ORIGIN, secret, NOW);
+    expect(await signInPasskey(db, { ...request, cookie: other.cookie })).toBeUndefined();
+    expect(await signInPasskey(db, { ...request, origin: "https://elsewhere.example" })).toBeUndefined();
+    expect(await signInPasskey(db, { ...request, now: NOW + 5 * 60_000 })).toBeUndefined();
+    const clerkOnly = createAuthenticator(ORIGIN);
+    expect(
+      await signInPasskey(db, { ...request, response: assertion(clerkOnly.authenticate(options)) }),
+    ).toBeUndefined();
+    expect(await removePasskey(db, NADIA, device.id, NOW)).toBe("removed");
+    expect(await signInPasskey(db, request)).toBeUndefined();
   });
 });
 
