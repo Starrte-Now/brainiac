@@ -2,7 +2,7 @@ import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
 import { Link } from "@tanstack/react-router";
 
 import { fieldsOf, typeSpec } from "../fields.ts";
-import { OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
+import { notesOf, OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
@@ -98,7 +98,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             noteId={noteId}
             path={remote.path}
             rev={remote.rev}
-            paths={[...client.state.remote.values()].map((note) => note.path)}
+            paths={notesOf(client).map((note) => note.path)}
             online={status === "live"}
           />
           <DeleteNote
