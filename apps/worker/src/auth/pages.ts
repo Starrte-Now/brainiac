@@ -92,12 +92,17 @@ export function signInPage(landsOn: string): Response {
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
-// get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. Brainiac
-// sends neither tickets nor invitations here.
+// get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
+// take a forced landing from their address, the fragment their router reads included, which would beat landsOn. Brainiac
+// sends none of these here.
+const unwanted = ["__clerk_ticket", "__clerk_invitation_token", "sign_in_force_redirect_url", "sign_up_force_redirect_url"];
 const address = new URL(location.href);
-const tickets = ["__clerk_ticket", "__clerk_invitation_token"].filter((name) => address.searchParams.has(name));
-for (const name of tickets) address.searchParams.delete(name);
-if (tickets.length) history.replaceState(null, "", address);
+const inFragment = new URL(address.hash.slice(1), location.origin);
+const strip = (params) => unwanted.filter((name) => params.has(name)).map((name) => params.delete(name)).length;
+if (strip(address.searchParams) + (address.hash ? strip(inFragment.searchParams) : 0)) {
+  if (address.hash) address.hash = inFragment.pathname + inFragment.search;
+  history.replaceState(null, "", address);
+}
 run(async () => {
   await brainiacAuth.ready;
   if (await brainiacAuth.signedIn()) brainiacAuth.go(landsOn);
@@ -115,12 +120,13 @@ document.getElementById("older-passkey").onclick = run(async () => {
   );
 }
 
-// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes), and that the
-// approval list still needs the person's passkey (contract §4). Keep in step with `connect`.
+// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes, whose class comes
+// from a note's area as well as the person), and that the approval list still needs their passkey (contract §4). Keep
+// in step with `connect` and the account page's "Connected apps".
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Reads your record</b>, except notes you marked sensitive.",
+    "<b>Reads your record</b>, except sensitive notes such as grades, test scores and IDs.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -141,8 +147,8 @@ const CAN = [
 export function consentPage(): Response {
   return page(
     "Connect an agent",
-    `<ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
-<div id="consent"></div><p class="note">You can change what it may do, or disconnect it, on your account page later.</p><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so no agent can connect here through sign-in. Use <code>vp run dev:token</code>.</p>`,
+    `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
+<div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there.</p><p class="note" id="no-clerk" hidden>No agent can connect through sign-in here: this browser has a dev session, or this server has no Clerk keys. Use <code>vp run dev:token</code>.</p>`,
     `run(async () => {
   await brainiacAuth.ready;
   if (!(await brainiacAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
@@ -540,7 +546,11 @@ export function authScript(mode: {
     olderPasskeySignIn: async () => false,
     manage: () => false,
     consent: () => false,
-    go: (url) => location.replace(url),
+    // Clerk's authorize step would find no Clerk session for a dev one and send it straight back here, forever.
+    go: (url) => {
+      if (new URL(url, location.href).origin !== location.origin) throw new Error("A dev session can't sign an agent in. Use vp run dev:token.");
+      location.replace(url);
+    },
   }`;
   const clerk =
     mode.clerk &&
@@ -684,12 +694,12 @@ export function authScript(mode: {
         });
         return signIn ? finish(signIn) : false;
       }),
+      // Clerk's consent card for the MCP client its authorize step sent here: it reads the request from the address and
+      // posts the answer to Clerk itself. As wide as the page's column, not Clerk's 25rem.
+      consent: (element) => { window.Clerk.mountOAuthConsent(element, { appearance: { elements: { cardBox: { width: "100%" } } } }); return true; },
+      go: (url) => location.replace(window.Clerk.buildUrlWithAuth(url)),
       // Clerk's profile, without its button to add a Clerk passkey, which would be a second one that approves nothing.
       // Its list stays, so an older one can be removed.
-      // Clerk's consent card for the MCP client its authorize step sent here: it reads the request from the address and
-      // posts the answer to Clerk itself.
-      consent: (element) => { window.Clerk.mountOAuthConsent(element); return true; },
-      go: (url) => location.replace(window.Clerk.buildUrlWithAuth(url)),
       manage: () => { window.Clerk.openUserProfile({ appearance: { elements: { profileSectionPrimaryButton__passkeys: { display: "none" } } } }); return true; },
     };
   })()`;
