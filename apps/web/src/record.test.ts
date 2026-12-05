@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // A tab's start-up racing a sign-out: everything else here is the browser, faked as little as it can be.
-import type { Store } from "@brainiac/sync";
+import { emptyState, SyncClient, type Store } from "@brainiac/sync";
 import { createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -218,5 +218,82 @@ describe("the manifest and the file list", () => {
     await live();
     await visa;
     expect(schemaReads).toBe(5);
+  });
+});
+
+const makeClient = (
+  notes: readonly {
+    readonly id: string;
+    readonly path: string;
+    readonly raw: string;
+    readonly class?: "normal" | "sensitive";
+  }[],
+) => {
+  const state = emptyState("tab");
+  for (const note of notes)
+    state.remote.set(note.id, { rev: 1, path: note.path, raw: note.raw, class: note.class ?? "normal" });
+  return new SyncClient(state, {
+    send: () => {},
+    newClientId: () => "tab-2",
+    schemaVersion: 0,
+    appVersion: "test",
+  });
+};
+
+describe("notesOf", () => {
+  it("hides Question notes by type in every status and folder while keeping ordinary notes visible", async () => {
+    const { notesOf } = await import("./record.ts");
+    const client = makeClient([
+      {
+        id: "01QOPEN0000000000000000001",
+        path: "questions/01qopen.md",
+        raw: "---\nid: 01QOPEN0000000000000000001\ntype: Question\ntitle: Which semester?\nstatus: open\n---\n",
+      },
+      {
+        id: "01QANS00000000000000000002",
+        path: "questions/01qans.md",
+        raw: '---\nid: 01QANS00000000000000000002\ntype: "Question"\ntitle: Confirm GPA scale\nstatus: answered\nanswer: 4.0\n---\n',
+        class: "sensitive",
+      },
+      {
+        id: "01QNA000000000000000000003",
+        path: "questions/01qna.md",
+        raw: "---\nid: 01QNA000000000000000000003\ntype: Question\ntitle: Optional funding?\nstatus: not-applicable\n---\n",
+      },
+      {
+        id: "01QMOVED000000000000000004",
+        path: "facts/roles/moved-question.md",
+        raw: "---\nid: 01QMOVED000000000000000004\ntype: Question\ntitle: Moved question\nstatus: answered\n---\n",
+      },
+      {
+        id: "01FACTINQ00000000000000005",
+        path: "questions/interview-prep.md",
+        raw: "---\nid: 01FACTINQ00000000000000005\ntype: Fact\ntitle: Interview prep\n---\nMentions type: Question in body.\n",
+      },
+      {
+        id: "01ROLE00000000000000000006",
+        path: "facts/roles/acme-intern-2025.md",
+        raw: "---\nid: 01ROLE00000000000000000006\ntype: Role\ntitle: Acme Intern\n---\n",
+      },
+      {
+        id: "01BROKEN000000000000000007",
+        path: "notes/broken-yaml.md",
+        raw: "---\n: [unclosed\n---\nBody\n",
+      },
+    ]);
+
+    expect(notesOf(client).map((note) => note.path)).toEqual([
+      "facts/roles/acme-intern-2025.md",
+      "notes/broken-yaml.md",
+      "questions/interview-prep.md",
+    ]);
+
+    // A pending edit that changes a note's type updates visibility from the working copy.
+    const raw = client.working("01FACTINQ00000000000000005")!;
+    client.edit("01FACTINQ00000000000000005", raw.replace("type: Fact", "type: Question"), raw);
+    expect(notesOf(client).map((note) => note.path)).toEqual([
+      "facts/roles/acme-intern-2025.md",
+      "notes/broken-yaml.md",
+    ]);
   });
 });

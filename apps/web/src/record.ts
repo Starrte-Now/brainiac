@@ -439,13 +439,48 @@ export async function loadDeleted(signal: AbortSignal): Promise<readonly Deleted
   return (await response.json()).deleted;
 }
 
-/** Every note this tab can show, as the person sees it (remote + pending). */
+/** A note's `type` from its front-matter, per client and reused while the text is unchanged. */
+const noteTypes = new WeakMap<
+  SyncClient,
+  Map<string, { readonly raw: string; readonly type: string | undefined }>
+>();
+
+function typeOf(
+  cache: Map<string, { readonly raw: string; readonly type: string | undefined }>,
+  id: string,
+  raw: string,
+): string | undefined {
+  const cached = cache.get(id);
+  if (cached?.raw === raw) return cached.type;
+  let type: string | undefined;
+  try {
+    const value = parseNote(raw).data["type"];
+    type = typeof value === "string" ? value : undefined;
+  } catch {
+    // Unreadable front-matter stays visible so the person can open and fix the note.
+    type = undefined;
+  }
+  cache.set(id, { raw, type });
+  return type;
+}
+
+/** Every record note this tab browses (remote + pending), leaving out internal `Question` notes. */
 export function notesOf(sync: SyncClient | undefined): NoteView[] {
   if (!sync) return [];
+  let cache = noteTypes.get(sync);
+  if (!cache) {
+    cache = new Map();
+    noteTypes.set(sync, cache);
+  }
   const notes: NoteView[] = [];
+  const seen = new Set<string>();
   for (const [id, remote] of sync.state.remote) {
     const raw = sync.working(id);
-    if (raw !== undefined) notes.push({ id, path: remote.path, raw, class: remote.class });
+    if (raw === undefined) continue;
+    seen.add(id);
+    if (typeOf(cache, id, raw) === "Question") continue;
+    notes.push({ id, path: remote.path, raw, class: remote.class });
   }
+  for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
   return notes.toSorted((a, b) => a.path.localeCompare(b.path));
 }

@@ -3,6 +3,7 @@ import agentProposal from "./agent-proposal.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import passkeyApproval from "./passkey-approval.ts";
+import questionsHidden from "./questions-hidden.ts";
 import reviewBody from "./review-body.ts";
 import reviewChecked from "./review-checked.ts";
 import reviewUnchecked from "./review-unchecked.ts";
@@ -17,6 +18,7 @@ export const SCENARIOS = {
   "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,
   "passkey-approval": passkeyApproval,
+  "questions-hidden": questionsHidden,
   "review-body": reviewBody,
   "review-checked": reviewChecked,
   "review-unchecked": reviewUnchecked,
