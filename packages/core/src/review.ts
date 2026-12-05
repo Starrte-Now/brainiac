@@ -1135,13 +1135,13 @@ function proofOf(note: ReviewNote, resolve: Resolve): string {
 const SEVERITY: Record<Mark, number> = { conflict: 0, wrong: 1, stale: 2, unproven: 3, checked: 4 };
 
 /**
- * What review mode walks, worst first: flags, then what an open application relies on, then the rest. History
- * (a superseded note) is left out.
+ * What review mode walks, worst first: flags, then what an open application relies on, then the rest. Checked
+ * items and history (a superseded note) are left out.
  */
 export function reviewQueue(items: readonly Item[]): Item[] {
   const tier = (item: Item) =>
     item.mark === "conflict" || item.mark === "wrong" ? 0 : item.usedBy.length > 0 ? 1 : 2;
   return items
-    .filter((item) => !item.superseded)
+    .filter((item) => !item.superseded && item.mark !== "checked")
     .toSorted((a, b) => tier(a) - tier(b) || SEVERITY[a.mark] - SEVERITY[b.mark]);
 }

@@ -49,6 +49,8 @@ function reviewing(note: ReturnType<typeof piano>) {
     }));
 }
 
+const isoDay = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
 it("a note with no value fields shows its body, and Correct checks that body", async () => {
   reviewing(piano());
   await using screen = await render(<Review />);
@@ -72,7 +74,7 @@ it("a note with no value fields shows its body, and Correct checks that body", a
 
 it("a checked body that has gained a value field shows both, since Correct renews the body's check", async () => {
   reviewing(
-    piano("date: 2024-06-20\nverified: {by: human, at: 2026-11-15, rev: 3, fields: [], body: true}\n"),
+    piano(`date: 2024-06-20\nverified: {by: human, at: ${isoDay(-400)}, rev: 3, fields: [], body: true}\n`),
   );
   await using screen = await render(<Review />);
   await expect.element(screen.getByText("2024-06-20")).toBeVisible();
@@ -80,6 +82,14 @@ it("a checked body that has gained a value field shows both, since Correct renew
     .element(screen.getByRole("region", { name: "body" }).getByRole("img", { name: "checked" }))
     .toBeInTheDocument();
   await expect.element(screen.getByText(/Correct checks every value and the body shown/)).toBeVisible();
+});
+
+it("an all-checked record shows the empty review state", async () => {
+  reviewing(piano(`verified: {by: human, at: ${isoDay()}, rev: 3, fields: [], body: true}\n`));
+  await using screen = await render(<Review />);
+  await expect
+    .element(screen.getByText("Nothing to review. Everything your Claude filed is checked."))
+    .toBeVisible();
 });
 
 it("a note with neither value fields nor a body isn't offered Correct", async () => {
