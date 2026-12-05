@@ -661,18 +661,47 @@ describe("drift", () => {
     expect(drift([...fixture, read]).map((c) => c.field)).toEqual(["about"]);
   });
 
-  it("compares nothing until the profile shows its code, and gives the code to paste", () => {
-    const notes = read({ owned: false });
-    expect(drift(notes)).toEqual([
-      {
-        noteId: LINKEDIN.id,
-        detector: "unchecked",
-        field: undefined,
-        evidence: `Not shown to be yours yet: add ${CODE} to your LinkedIn about, then check again`,
-        paste: CODE,
-      },
-    ]);
-    expect(overview(notes, manifest, NOW).items.find((i) => i.noteId === LINKEDIN.id)?.mark).toBe("unproven");
+  it.each([undefined, "", "  "])(
+    "compares nothing until the profile shows its code, with unchecked=%j",
+    (unchecked) => {
+      const notes = read({ owned: false, unchecked });
+      expect(drift(notes)).toEqual([
+        {
+          noteId: LINKEDIN.id,
+          detector: "unchecked",
+          field: undefined,
+          evidence: `Not shown to be yours yet: add ${CODE} to your LinkedIn about, then check again`,
+          paste: CODE,
+        },
+      ]);
+      expect(overview(notes, manifest, NOW).items.find((i) => i.noteId === LINKEDIN.id)?.mark).toBe(
+        "unproven",
+      );
+      const profile = notes.find((n) => n.id === LINKEDIN.id)!;
+      const [op] = verifyOps(profile.data, manifest, 2, NOW);
+      const checked = edited(profile, { verified: op?.op === "set" ? op.value : undefined });
+      expect(
+        overview(replace(notes, checked), manifest, NOW).items.find((i) => i.noteId === LINKEDIN.id)?.mark,
+      ).toBe("unproven");
+    },
+  );
+
+  it("Correct checks a profile that couldn't be read, without checking what the connector saw", () => {
+    const notes = read({ owned: false, unchecked: "drift checks aren't set up here yet" });
+    const profile = notes.find((n) => n.id === LINKEDIN.id);
+    const [op] = profile ? verifyOps(profile.data, manifest, 2, NOW) : [];
+    expect(op).toMatchObject({ value: { fields: ["site", "url", "name", "headline", "location"] } });
+    const item = overview(
+      replace(
+        notes,
+        edited(LINKEDIN, { ...profile?.data, verified: op?.op === "set" ? op.value : undefined }),
+      ),
+      manifest,
+      NOW,
+    ).items.find((i) => i.noteId === LINKEDIN.id);
+    // The flag still says the site wasn't read; the mark says the person checked the record's values.
+    expect(item?.checks.map((c) => c.detector)).toEqual(["unchecked"]);
+    expect(item?.mark).toBe("checked");
   });
 
   it("a blocked read is unchecked, never drift; a block read for another link says nothing", () => {
