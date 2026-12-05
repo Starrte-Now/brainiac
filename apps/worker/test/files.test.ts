@@ -289,6 +289,74 @@ describe("files", () => {
     expect(files[0]?.path).toMatch(/^documents\/files\/upload-/);
   });
 
+  it("lets the person grant a connection sensitive notes from a file's page with a passkey, and its agent find the file by its note", async () => {
+    const res = await mf.dispatchFetch(`${SITE}/api/files`, {
+      method: "POST",
+      headers: {
+        ...tab("handoff"),
+        "content-type": "text/plain",
+        "x-file-name": "Nadia_Karim_transcript.txt",
+      },
+      body: TRANSCRIPT,
+    });
+    const { sidecar, file } = (await res.json()) as { sidecar: string; file: { sha256: string } };
+    const base = await record("handoff");
+    // Reading again is only for a reading that gave up: this one didn't, so nothing is queued.
+    const retried = await mf.dispatchFetch(`${SITE}/api/files/${file.sha256}/retry`, {
+      method: "POST",
+      headers: { ...tab("handoff"), "content-type": "application/json" },
+      body: "{}",
+    });
+    expect([retried.status, await retried.json()]).toEqual([200, { retried: false }]);
+    const agent = await base.addConnection({ kind: "cli" });
+    const get = () => base.tool({ connectionId: agent.id }, "get", { ids: [sidecar] });
+    expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [sidecar] } });
+
+    const handoff = async () => {
+      const answer = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/handoff`, {
+        headers: tab("handoff"),
+      });
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as { connections: { id: string; sees: boolean }[]; prompt: string };
+    };
+    const before = await handoff();
+    expect(before.connections).toMatchObject([
+      { id: agent.id, name: "Brainiac CLI", level: "propose", sensitive: false, sees: false },
+    ]);
+    expect(before.prompt).toContain(sidecar);
+    expect(before.prompt).not.toContain("Nadia");
+
+    const allow = (body: object, proved = false) =>
+      mf.dispatchFetch(`${SITE}/api/connections/${agent.id}/sensitive`, {
+        method: "POST",
+        headers: { ...(proved ? proving("handoff") : tab("handoff")), "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const asked = await allow({ on: true });
+    expect(asked.status).toBe(409);
+    const { challenge } = (await asked.json()) as { challenge: string };
+    // A session that checked no passkey for it can't send the challenge back.
+    expect((await allow({ on: true, challenge })).status).toBe(403);
+    const granted = await allow({ on: true, challenge }, true);
+    expect(granted.status).toBe(200);
+    expect(await granted.json()).toEqual({ sensitive: true });
+    expect((await handoff()).connections[0]?.sees).toBe(true);
+    expect(await get()).toMatchObject({
+      ok: true,
+      value: { notes: [{ id: sidecar, file: { class: "unclassified" } }], missing: [] },
+    });
+    expect(JSON.stringify(await get())).not.toContain("Nadia");
+
+    // Stopping it needs no passkey and holds at once.
+    expect((await allow({ on: false })).status).toBe(200);
+    expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [sidecar] } });
+    // Another record's note, or none, is the same 400.
+    const other = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/handoff`, {
+      headers: tab("stranger"),
+    });
+    expect(other.status).toBe(400);
+  });
+
   it("hands a shared scanned transcript to the person's agent as its page images, read from R2", async () => {
     const scan = readFileSync(join(import.meta.dirname, "../../../fixtures/scans/transcript-scan.pdf"));
     const res = await mf.dispatchFetch(`${SITE}/api/files`, {

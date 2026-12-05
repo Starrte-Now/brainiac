@@ -3,11 +3,12 @@ import { Link } from "@tanstack/react-router";
 
 import { fieldsOf, typeSpec } from "../fields.ts";
 import { OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
+import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { FieldForm } from "./FieldForm.tsx";
-import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
+import { FileFacts, FileView, KindForm, ShareForm, showable, unreadablePhoto } from "./FilePane.tsx";
 import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
 import { titleTransition } from "./Overview.tsx";
@@ -109,7 +110,9 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             online={status === "live"}
           />
           {file && <KindForm key={file.sha256} file={file} />}
-          {file && showable(file) && <ShareForm file={file} />}
+          {/* A photo no model takes is never offered for sharing; one shared before can still be stopped. */}
+          {file && showable(file) && (file.shared || !unreadablePhoto(file)) && <ShareForm file={file} />}
+          {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
           <FieldForm
             fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
             client={client}

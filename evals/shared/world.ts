@@ -12,15 +12,23 @@ import {
   BACKGROUND_HEADER,
   callTool,
   chunkNote,
+  classifyFile,
   connect,
+  dataKey,
+  dueJobs,
+  fileOwner,
   grant,
+  installFile,
   listNotes,
   migrate,
   mintToken,
   mutate,
   photoImages,
   putChunks,
+  readText,
   recordApproval,
+  recordUpload,
+  sealFile,
   type Answer,
   type Level,
   type Sql,
@@ -105,6 +113,57 @@ export function addItem(sql: Sql, text: string, sensitive = false) {
   const added = callTool(sql, "add", { text, sensitive }, PERSON);
   if (!added.ok) throw new Error(added.error);
   return String((added.value as { id: string }).id);
+}
+
+/** What the fixture student's uploaded certificate says: a fact the rest of her record doesn't hold. */
+const CERTIFICATE =
+  "Northvale Language Centre\nCertificate of proficiency in German\nLevel B2, issued 2026-02-20\n";
+
+/** A CV as the fixture student's PDF holds it beside her headshot: what only this file says. */
+const CV = "Nadia Karim\nMSc in Data Science, Lindholm Institute of Technology, 2024\n";
+
+/**
+ * Her CV, a PDF with a picture, uploaded as the person, its text read and her kind confirmed: it stays unclassified
+ * and its text is only in search (`textRead` 2). Returns its sidecar note's id.
+ */
+export function uploadCv(sql: Sql): string {
+  const key = dataKey(sql, { current: "the eval's vault key", previous: undefined });
+  const bytes = Buffer.from("%PDF-1.7\nfixture CV with a headshot");
+  const { sha256 } = sealFile(key, bytes);
+  const upload = { sha256, r2Key: `blobs/eval/${sha256}`, mime: "application/pdf", bytes: bytes.length };
+  const uploaded = recordUpload(sql, key, { ...upload, text: undefined }, PERSON);
+  if (!("sidecar" in uploaded) || !uploaded.sidecar) throw new Error(JSON.stringify(uploaded));
+  const read = () => {
+    const job = dueJobs(sql, PERSON.now).find((j) => j.noteId === fileOwner(sha256));
+    if (!job) throw new Error("the CV has no file job");
+    installFile(sql, key, job.id, { text: CV, pages: [CV], more: true }, [], PERSON.now);
+  };
+  read();
+  classifyFile(sql, sha256, "cv", PERSON);
+  read();
+  return uploaded.sidecar;
+}
+
+/**
+ * The certificate uploaded on the site as the person, its kind confirmed and its text read, as the record leaves an
+ * upload its agents may read: returns its sidecar note's id, what the site's prompt names.
+ */
+export function uploadCertificate(sql: Sql): string {
+  const key = dataKey(sql, { current: "the eval's vault key", previous: undefined });
+  const bytes = Buffer.from(CERTIFICATE);
+  const { sha256 } = sealFile(key, bytes);
+  const upload = { sha256, r2Key: `blobs/eval/${sha256}`, mime: "text/plain", bytes: bytes.length };
+  const uploaded = recordUpload(
+    sql,
+    key,
+    { ...upload, text: readText(bytes, "text/plain"), kind: "certificate", name: "German-B2.txt" },
+    PERSON,
+  );
+  if (!("sidecar" in uploaded) || !uploaded.sidecar) throw new Error(JSON.stringify(uploaded));
+  const job = dueJobs(sql, PERSON.now).find((j) => j.noteId === fileOwner(sha256));
+  if (!job) throw new Error("the certificate has no file job");
+  installFile(sql, key, job.id, { text: CERTIFICATE, pages: [CERTIFICATE] }, [], PERSON.now);
+  return uploaded.sidecar;
 }
 
 /** A photo's bytes, by sha256, as R2 would hold them. */

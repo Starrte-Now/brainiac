@@ -64,6 +64,11 @@ export interface Case {
     readonly answer?: string;
   })[];
   readonly level?: "write" | "propose";
+  /**
+   * The record holds an upload (world.ts): a certificate whose text `get` hands out, or a CV whose text is only in
+   * search. `{upload}` in the prompt is its note's id.
+   */
+  readonly upload?: "certificate" | "cv";
   readonly expect: Expect;
 }
 

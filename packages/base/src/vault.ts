@@ -10,7 +10,7 @@ import { parsePassport, pathKey, relationTo, scan, ulid, type Finding, type Pass
 
 import { advance, canonical, type Signature } from "./approvals.ts";
 import { canSee, connectionOf, type Connection } from "./connections.ts";
-import { enqueue, finishJob } from "./jobs.ts";
+import { enqueue, filesChanged, finishJob } from "./jobs.ts";
 import { attachmentPath, freeAt, getNote, type NoteRow } from "./notes.ts";
 import { mutate, type Context, type Forbidden, type MutationResult } from "./mutate.ts";
 import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
@@ -858,6 +858,28 @@ export type PhotoView =
       readonly unreadable?: string;
     });
 
+/**
+ * Why a model can't take a photo, if it can't: a type models don't read, or more than the 5 MB one takes. A scan's
+ * size is its pages': each is judged once its bytes are read (`photoImages`).
+ */
+const unreadableBy = (file: Pick<FileRow, "mime" | "bytes">): "type" | "size" | undefined =>
+  mediaType(file.mime) === "application/pdf"
+    ? undefined
+    : !READABLE.has(mediaType(file.mime))
+      ? "type"
+      : file.bytes > PHOTO_MAX_BYTES
+        ? "size"
+        : undefined;
+
+/** `unreadableBy` in words for the agent. */
+function photoUnreadable(file: Pick<FileRow, "mime" | "bytes">): string | undefined {
+  const why = unreadableBy(file);
+  if (why === undefined) return undefined;
+  return why === "type"
+    ? `It's a ${mediaType(file.mime)} file, which models don't read. Ask the person what it shows.`
+    : "It's larger than the 5 MB a model takes. Ask the person what it shows.";
+}
+
 /** The photo a sidecar note names, if the note is a live sidecar of a stored photo that `connection` can see. */
 function photoOf(sql: Sql, connection: Connection, noteId: string) {
   // Every upload's sidecar is sensitive; any other note naming the photo needs the same scope to reach it.
@@ -888,15 +910,7 @@ function photoView(sql: Sql, connection: Connection, note: NoteRow, file: FileRo
   };
   if (file.sharedAt === null) return { ...base, shared: false };
   const parsed = file.noteId === null ? undefined : getNote(sql, file.noteId);
-  // A scan's size is its pages': each is judged once its bytes are read (`photoImages`).
-  const unreadable =
-    mediaType(file.mime) === "application/pdf"
-      ? undefined
-      : !READABLE.has(mediaType(file.mime))
-        ? `It's a ${mediaType(file.mime)} file, which models don't read. Ask the person what it shows.`
-        : file.bytes > PHOTO_MAX_BYTES
-          ? "It's larger than the 5 MB a model takes. Ask the person what it shows."
-          : undefined;
+  const unreadable = photoUnreadable(file);
   return {
     ...base,
     shared: true,
@@ -1245,5 +1259,196 @@ export function installFile(
         return { ...chunk, family, ...(vector && { vector }) };
       }),
     );
+  });
+}
+
+/** Where a file's `file` job stands at its current revision: waiting or running, failed, or none. */
+function reading(sql: Sql, file: Pick<FileRow, "sha256" | "rev">): "pending" | "failed" | undefined {
+  const [job] = sql.all<{ status: string }>(
+    "SELECT status FROM jobs WHERE kind = 'file' AND noteId = ? AND rev = ? ORDER BY rowid DESC LIMIT 1",
+    fileOwner(file.sha256),
+    file.rev,
+  );
+  return job === undefined ? undefined : job.status === "failed" ? "failed" : "pending";
+}
+
+/**
+ * How the person's agents can come to an upload, judged by the record alone (what one connection may reach of it
+ * is `fileReaches`, on top): by its text once the person confirmed what it is and a `file` job read it, by the
+ * picture itself once they share a photo or a scan, or not at all, for a vault document or a type nobody reads.
+ * The site shows it as the steps left, and `get` turns it into words for an agent that can't read the file yet.
+ */
+export type AgentReach =
+  | {
+      readonly via: "text";
+      /** The person confirmed its kind under the rule that hands agents its text (`textConsent`). */
+      readonly confirmed: boolean;
+      /**
+       * Its `file` job: still to run or running, given up after its attempts, or done. "done" whenever it has pages,
+       * which stay readable while a re-index reads it again.
+       */
+      readonly reading: "pending" | "failed" | "done";
+      /** How many of its pages are searched now. */
+      readonly pages: number;
+      /**
+       * `get` hands out its pages whole (`fileText`): a cleared file. A file that shows more than its text (a CV
+       * with a headshot) stays unclassified, and its text reaches agents only as search finds it.
+       */
+      readonly whole: boolean;
+    }
+  | {
+      readonly via: "photo";
+      /** A PDF whose pages are images, rather than a photo. */
+      readonly scan: boolean;
+      /** The person lets their agents see it (`shareFile`). */
+      readonly shared: boolean;
+      /** Why no model can take it, shared or not (`unreadableBy`). */
+      readonly unreadable?: "type" | "size";
+    }
+  | { readonly via: "none"; readonly why: "secret" | "unsupported" };
+
+export function agentReach(sql: Sql, file: FileRow): AgentReach {
+  const job = reading(sql, file);
+  if (textClass(file) !== undefined) {
+    const [row] = sql.all<{ n: number }>(
+      "SELECT count(*) AS n FROM chunks WHERE noteId = ?",
+      fileOwner(file.sha256),
+    );
+    const pages = row?.n ?? 0;
+    // Pages it has stay readable while a re-index reads it again, and if that reading fails.
+    return {
+      via: "text",
+      confirmed: true,
+      reading: pages > 0 ? "done" : (job ?? "done"),
+      pages,
+      whole: cleared(file),
+    };
+  }
+  // A vault document's text never reaches agents, however its reading goes.
+  if (file.class !== "vault") {
+    const confirmed = file.confirmedAt !== null && file.textConsent === 1;
+    // Until a PDF is read, nobody knows whether it holds text or only pictures. A photo's job is OCR, for the
+    // checks alone.
+    if (job !== undefined && !isImage(file.mime))
+      return { via: "text", confirmed, reading: job, pages: 0, whole: file.textRead === 0 };
+    // Read and clean, or its text read beside a picture: waiting for the person to say what it is.
+    if (file.checks === "clean" || file.textRead === 1)
+      return { via: "text", confirmed: false, reading: "done", pages: 0, whole: file.textRead === 0 };
+  }
+  if (showable(file)) {
+    const unreadable = unreadableBy(file);
+    return {
+      via: "photo",
+      scan: mediaType(file.mime) === "application/pdf",
+      shared: file.sharedAt !== null,
+      ...(unreadable !== undefined && { unreadable }),
+    };
+  }
+  return { via: "none", why: file.class === "vault" ? "secret" : "unsupported" };
+}
+
+/**
+ * Whether `connection` may reach anything of a file: the family its text is searched in, or for a file not cleared
+ * (unclassified, a vault document, a photo), the sensitive class every upload's sidecar starts in. A note that names
+ * the file never lends it more, so a normal note naming an upload tells a connection without the scope nothing.
+ */
+export const fileReaches = (connection: Connection | undefined, file: FileRow): boolean =>
+  file.deletedBy === null && canSee(connection, { class: textClass(file) ?? "sensitive", type: null });
+
+/** The most of files' text one answer holds: a transcript's or a CV's pages, not a thesis's. */
+export const FILE_TEXT_CHARS = 40_000;
+
+const WHITESPACE = /\s/;
+/** How far back from the room's end a cut looks for a space to stop at. */
+const WORD_REACH = 200;
+
+/** The least of a page worth cutting off for an answer. */
+const MIN_CUT = 1_000;
+
+/** A page of a file's text as `get` hands it out: `cut` when the answer's room ran out inside it. */
+export interface FilePage {
+  readonly page: number;
+  readonly text: string;
+  readonly cut?: true;
+}
+
+/**
+ * A cleared file's pages, as `connection` may read them, in order, until `room` characters (counted as the answer
+ * counts them, JavaScript's): its text exactly as the checks read it and search holds it. A page that doesn't fit
+ * whole is cut at the last space before the room runs out, so no word or number is split, and nothing is larger than
+ * `room`. `left` counts the pages not handed out whole. `undefined` when the file isn't cleared, or its class is one
+ * the connection can't see. An unclassified file whose text is searched (`textRead` 2) isn't here: contract §5 lets
+ * that text be searched, and search hands it out as excerpts.
+ */
+export function fileText(
+  sql: Sql,
+  connection: Connection | undefined,
+  file: FileRow,
+  room: number = FILE_TEXT_CHARS,
+): { readonly pages: readonly FilePage[]; readonly left: number } | undefined {
+  if (!cleared(file) || !fileReaches(connection, file)) return undefined;
+  const owner = fileOwner(file.sha256);
+  // Page numbers first, and each page's text only while there is room: a long file's later pages are never read.
+  const numbers = sql.all<{ page: number }>(
+    "SELECT page FROM chunks WHERE noteId = ? AND family = ? ORDER BY page",
+    owner,
+    file.class,
+  );
+  const pages: FilePage[] = [];
+  let left = room;
+  for (const { page } of numbers) {
+    if (left <= 0) break;
+    // At most one character past the room (SQLite counts code points, each at least one of JavaScript's units), so a
+    // one-page upload of many megabytes is never copied into the Worker to hand out its first 40,000 characters.
+    const [row] = sql.all<{ text: string }>(
+      "SELECT substr(text, 1, ?) AS text FROM chunks WHERE noteId = ? AND family = ? AND page = ?",
+      left + 1,
+      owner,
+      file.class,
+      page,
+    );
+    if (!row) continue;
+    if (row.text.length <= left) {
+      pages.push({ page, text: row.text });
+      left -= row.text.length;
+      continue;
+    }
+    // A sliver of a page is noise: what's left of the room goes unused rather than cut that small.
+    if (left < MIN_CUT) break;
+    const cut = row.text.slice(0, left);
+    // Back over the last word the room split, then the spaces before it: one pass, no regex backtracking, and only
+    // through the cut's last characters, so text written without spaces (Chinese, say) keeps nearly all its room.
+    const floor = Math.max(0, cut.length - WORD_REACH);
+    let end = cut.length;
+    while (end > floor && !WHITESPACE.test(cut[end - 1] ?? "")) end--;
+    const found = end > floor;
+    if (found) while (end > 0 && WHITESPACE.test(cut[end - 1] ?? "")) end--;
+    // No space near the room's end: stop at the room, never inside a character written as two.
+    const text = found && end > 0 ? cut.slice(0, end) : cut.replace(/[\uD800-\uDBFF]$/, "");
+    pages.push({ page, text, cut: true });
+    break;
+  }
+  const whole = pages.filter((page) => !page.cut).length;
+  return { pages, left: numbers.length - whole };
+}
+
+/**
+ * The person asks Brainiac to read a file again after its `file` job gave up (`MAX_ATTEMPTS`). Only the person; a
+ * file with no failed job is left as it is. Their open tabs hear of it as they do of any change to a file.
+ */
+export function retryFile(
+  sql: Sql,
+  sha256: string,
+  ctx: Context,
+): { readonly retried: boolean } | Forbidden | { readonly error: string } {
+  if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can ask for that." };
+  return sql.transaction(() => {
+    const file = getFile(sql, sha256);
+    if (!file || file.deletedBy !== null) return { error: "No such file." };
+    if (reading(sql, file) !== "failed") return { retried: false };
+    sql.all("DELETE FROM jobs WHERE kind = 'file' AND noteId = ?", fileOwner(sha256));
+    enqueue(sql, "file", fileOwner(sha256), file.rev);
+    filesChanged(sql);
+    return { retried: true };
   });
 }

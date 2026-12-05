@@ -243,6 +243,14 @@ export const showable = (file: FileItem) =>
   file.mime.startsWith("image/") ||
   (file.mime === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
 
+/** The photo types a model reads, and the most it takes: `unreadableBy` in packages/base. */
+const READABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** A photo no model takes, so letting agents see it gives them nothing. */
+export const unreadablePhoto = (file: FileItem) =>
+  file.mime.startsWith("image/") && (!READABLE.has(file.mime) || file.bytes > PHOTO_MAX_BYTES);
+
 export function ShareForm({ file }: { readonly file: FileItem }) {
   const what = file.mime === "application/pdf" ? "scan" : "photo";
   const [message, setMessage] = useState<string>();
@@ -276,9 +284,11 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   return (
     <div className="fields">
       <p className="small muted">
-        {file.shared
-          ? `Your Claude can see this ${what}, to file it and fill in what it shows.`
-          : `Your Claude can't see this ${what}. Let it, and it can file the ${what} and fill in what it shows.`}
+        {file.shared && unreadablePhoto(file)
+          ? "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
+          : file.shared
+            ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
+            : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
       </p>
       <button type="button" onClick={() => void toggle()}>
         {file.shared ? "Stop your Claude seeing it" : "Let your Claude see it"}

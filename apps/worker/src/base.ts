@@ -81,9 +81,12 @@ import {
   filesRev,
   disconnect,
   getConnection,
+  allowSensitive,
   grant,
   grantHash,
+  handoff,
   listNotes,
+  retryFile,
   mintToken,
   oauthConnection,
   PERSON,
@@ -133,6 +136,8 @@ import {
   type Forbidden,
   type GrantPlan,
   type Granted,
+  type Handoff,
+  type Signable,
   type Mutation,
   type MutationResult,
   type NoteRow,
@@ -671,6 +676,28 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
+  /**
+   * The person lets a connection see sensitive notes from a file's page, or stops it (`allowSensitive`). Only the
+   * site's session route may call this. Letting it needs their passkey over the `challenge` a first call returns.
+   */
+  allowSensitive(connectionId: string, on: boolean, caller: Caller, signed?: Signed): Signable | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can grant that." };
+    const before = getConnection(this.sql, connectionId)?.sensitive;
+    const result = allowSensitive(this.sql, connectionId, on, on ? signed : undefined);
+    this.wake();
+    // Its sockets close only when what it may see changed, so they sync again with the new grant.
+    if ("connection" in result && result.connection.sensitive !== before) this.resync(connectionId);
+    return result;
+  }
+
+  /** How a note's file reaches each of the person's connections, and the prompt that hands it over (`handoff`). */
+  handoff(noteId: string, caller: Caller): Handoff | Forbidden | { readonly error: string } {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : handoff(this.sql, noteId, ctx);
+  }
+
   /** Each connection and its most recent tool calls (the audit log), for the person's account page. */
   activity(): ReturnType<typeof activity> {
     return activity(this.sql);
@@ -846,6 +873,16 @@ export class Base extends DurableObject<Env> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     return shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
+  }
+
+  /** The person asks Brainiac to read a file again after its reading gave up. */
+  retryFile(sha256: string, caller: Caller): ReturnType<typeof retryFile> {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const result = retryFile(this.sql, sha256, ctx);
+    // The job it queues waits for the alarm.
+    this.wake();
+    return result;
   }
 
   /** The notes still available to restore, as the caller may see them. */

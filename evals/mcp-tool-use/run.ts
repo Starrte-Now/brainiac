@@ -19,7 +19,16 @@ import { context, dryRun, flags, readBaseline, report, type Row } from "../share
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
-import { connection, FIXTURES, fixtureRecord, PERSON, serve, SKILL } from "../shared/world.ts";
+import {
+  connection,
+  FIXTURES,
+  fixtureRecord,
+  PERSON,
+  serve,
+  SKILL,
+  uploadCertificate,
+  uploadCv,
+} from "../shared/world.ts";
 import { CASES, grade, type State } from "./cases.ts";
 
 const options = flags(CASES);
@@ -122,12 +131,15 @@ for (const c of options.cases)
       if (c.setup?.length)
         for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
       const { token, connection: reader } = connection(sql, c.level ?? "write", true);
+      const uploaded =
+        c.upload === "certificate" ? uploadCertificate(sql) : c.upload === "cv" ? uploadCv(sql) : undefined;
+      const prompt = uploaded === undefined ? c.prompt : c.prompt.replaceAll("{upload}", uploaded);
       // The values before the run: an answer quotes the record as it was asked.
       const facts = factsFor(sql, reader);
       const mcp = await serve(sql);
       let done;
       try {
-        done = await run(ask(c.prompt, c.native, mcp.url, token));
+        done = await run(ask(prompt, c.native, mcp.url, token));
       } finally {
         mcp.close();
       }

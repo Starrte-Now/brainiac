@@ -49,6 +49,7 @@ import {
   type UndoResult,
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
+import { agentFile } from "./handoff.ts";
 import { getNote, getNoteByPath, listDeleted, listNotes, type NoteRow } from "./notes.ts";
 import { selfTest, type TypeChange } from "./organize.ts";
 import { project, type Principal } from "./project.ts";
@@ -57,7 +58,7 @@ import { requestFill, type FillField } from "./secrets.ts";
 import { completeVectors, fileOwner, neighbors, search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { currentSeq } from "./sync.ts";
-import { photoFor, unorganizedPhotos, type PhotoImage } from "./vault.ts";
+import { FILE_TEXT_CHARS, photoFor, unorganizedPhotos, type PhotoImage } from "./vault.ts";
 
 /**
  * What a tool call answers: a JSON value for the agent, or why the call itself was wrong. `attach` names a stored
@@ -612,6 +613,8 @@ const get = tool(
     const live = livePaths(sql);
     const found: Record<string, unknown>[] = [];
     const missing: string[] = [];
+    // Files' text shares one answer's room, however many notes name a file.
+    let room = FILE_TEXT_CHARS;
     for (const ref of refs) {
       const note = "id" in ref ? visible(sql, ctx, ref.id) : atPath(sql, ctx, live, ref.path);
       if (!note) {
@@ -622,6 +625,13 @@ const get = tool(
       const fields = fieldsOf(note);
       const checks = note.type === "Application" ? checksOf(sql, principal(ctx), note, ctx.now) : undefined;
       showChecks(ctx, checks);
+      const file = args.body === false ? undefined : agentFile(sql, ctx, note, room);
+      // The person's log shows which pages a connection read, as it does for search.
+      if (file && "pages" in file)
+        for (const { page, text } of file.pages) {
+          ctx.shown.add(pageOf({ fileSha: file.sha256, page }));
+          room -= text.length;
+        }
       found.push({
         id: note.id,
         path: note.path,
@@ -632,6 +642,7 @@ const get = tool(
         bodyVerified: bodyVerified(fields),
         ...(checks && { checks }),
         ...(args.body !== false && { body: splitNote(note.raw).body }),
+        ...(file && { file }),
         ...(args.history && {
           history: sql
             .all<{ rev: number; actor: string; at: number }>(
@@ -2001,7 +2012,7 @@ const photos = tool(
     if (!connection) return fail("photos answers a connection's calls.");
     if (!principal(ctx).sensitive) {
       const message =
-        "Photos' notes are sensitive, and this connection can't see sensitive notes. The person can grant that on the site.";
+        "Photos' notes are sensitive, and this connection can't see sensitive notes. The person can grant that on the upload's page on the site.";
       return args.id === undefined ? ok({ photos: [], message }) : fail(message);
     }
     if (args.id === undefined) {
