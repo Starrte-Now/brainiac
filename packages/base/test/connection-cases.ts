@@ -485,8 +485,8 @@ export const connectionCases: Record<string, Case> = {
       same(
         pending(sql, PERSON).map((p) => [p.id, p.kind, p.by, p.autoApplyAt, p.items.map((i) => i.path)]),
         [
-          [held.proposalId, "change", "brainiac on your laptop", held.autoApplyAt, [ROLE]],
-          [secret.proposalId, "change", "brainiac on your laptop", secret.autoApplyAt, [IELTS_OLD]],
+          [held.proposalId, "change", "Brainiac CLI", held.autoApplyAt, [ROLE]],
+          [secret.proposalId, "change", "Brainiac CLI", secret.autoApplyAt, [IELTS_OLD]],
         ],
       );
       same(pending(sql, PERSON)[0]?.items[0]?.patch.fields["end"], {

@@ -1,7 +1,7 @@
 // The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
 // inline script. `/auth.js` (below) wraps sign-in and passkeys as `brainiacAuth`, for these pages and the web app
 // alike: Brainiac's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
-import type { AuditCall, Connection, PlanView } from "@brainiac/base";
+import { connectionName, type AuditCall, type Connection, type PlanView } from "@brainiac/base";
 
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
@@ -50,7 +50,7 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
+ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}li>button{flex:none}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
@@ -179,7 +179,7 @@ export function consentPage(): Response {
 const appOf = ({ connection }: Activity) =>
   connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
-const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
+const hostOf = (oauthClientId: string) => connectionName({ kind: "oauth", oauthClientId });
 
 // In UTC, and saying so: the person compares it with when they added one.
 const ADDED = new Intl.DateTimeFormat("en-US", {
@@ -191,6 +191,29 @@ const ADDED = new Intl.DateTimeFormat("en-US", {
   timeZoneName: "short",
   timeZone: "UTC",
 });
+
+const DAY = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/**
+ * Each connection as the file page names it (apps/web AgentAccess.tsx): its name and the day it connected, or the
+ * minute when two of one app connected the same day, so the person can tell which one they're changing.
+ */
+function labelsOf(connections: readonly Activity["connection"][]): ReadonlyMap<string, string> {
+  const day = (c: Activity["connection"]) => `${connectionName(c)}, connected ${DAY.format(c.createdAt)}`;
+  const counts = new Map<string, number>();
+  for (const c of connections) counts.set(day(c), (counts.get(day(c)) ?? 0) + 1);
+  return new Map(
+    connections.map((c) => [
+      c.id,
+      (counts.get(day(c)) ?? 0) > 1 ? `${connectionName(c)}, connected ${ADDED.format(c.createdAt)}` : day(c),
+    ]),
+  );
+}
 
 export function accountPage(
   email: string | undefined,
@@ -219,16 +242,23 @@ export function accountPage(
 <button type="button" class="quiet" data-allow="${escape(clientId)}">Allow again</button></li>`,
     )
     .join("");
+  const labels = labelsOf(connections.map((c) => c.connection));
+  // Granting is a passkey check over the exact grant; stopping needs none (contract §4), as on a file's page.
+  const scopeRows = connections
+    .map(({ connection }) => {
+      const label = labels.get(connection.id) ?? connectionName(connection);
+      const grants = `Can ${connection.level}${connection.sensitive ? ", sees sensitive notes" : ", no sensitive notes"}`;
+      return `<li><span>${escape(label)}<br><span class="note">${grants}</span></span>
+<button type="button" class="quiet" data-sensitive="${escape(connection.id)}" data-on="${!connection.sensitive}" data-name="${escape(label)}">${connection.sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button></li>`;
+    })
+    .join("");
   const activityRows = connections
     .map(({ connection, calls }) => {
-      const id = connection.oauthClientId;
-      const name = connection.kind === "cli" ? "Brainiac CLI" : id && hostOf(id);
-      const grants = `${connection.level}${connection.sensitive ? ", sees sensitive notes" : ""}`;
       const items = calls.map(
         (call) =>
           `<li><span>${escape(call.tool)}${describeNotes(call)}</span><span class="note">${new Date(call.at).toUTCString()}</span></li>`,
       );
-      return `<details><summary>${escape(name ?? "An app")} <span class="note">${escape(grants)}</span></summary>${items.length ? `<ul>${items.join("")}</ul>` : '<p class="note">No calls yet.</p>'}</details>`;
+      return `<details><summary>${escape(labels.get(connection.id) ?? connectionName(connection))}</summary>${items.length ? `<ul>${items.join("")}</ul>` : '<p class="note">No calls yet.</p>'}</details>`;
     })
     .join("");
   const githubRows = (github?.installations ?? [])
@@ -310,7 +340,12 @@ ${
 ${githubSection}
 ${orcidSection}
 ${planSection}
-${activityRows ? `<section id="connection-permissions"><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>` : ""}
+${
+  activityRows
+    ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul>${scopeRows}</ul><p class="note">Sensitive notes are your grades, test scores, IDs and health records. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
+<section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>`
+    : ""
+}
 <button type="button" class="quiet" id="sign-out">Sign out</button>`,
     `document.getElementById("reload-connections").onclick = (event) => {
   event.preventDefault();
@@ -361,6 +396,23 @@ for (const button of document.querySelectorAll("[data-disconnect]")) {
     if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it, and can't use your record until you allow it again.")) return;
     const res = await fetch("/api/apps/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.disconnect }) });
     if (!res.ok) throw new Error("Couldn't disconnect. Try again.");
+    location.reload();
+  });
+}
+for (const button of document.querySelectorAll("[data-sensitive]")) {
+  button.onclick = run(async () => {
+    const on = button.dataset.on === "true";
+    if (on && !confirm("Let " + button.dataset.name + ", see every sensitive note, such as your grades, test scores and IDs? It needs your passkey.")) return;
+    const send = (challenge) => fetch("/api/connections/" + encodeURIComponent(button.dataset.sensitive) + "/sensitive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
+    let res = await send();
+    // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
+    if (res.status === 409) {
+      const { challenge } = await res.json();
+      await brainiacAuth.ready;
+      if (!(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
+      res = await send(challenge);
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
     location.reload();
   });
 }
@@ -466,7 +518,10 @@ export interface GithubSection {
 
 /** A connection and its most recent calls, from the record's audit log. */
 export interface Activity {
-  readonly connection: Pick<Connection, "kind" | "oauthClientId" | "level" | "sensitive">;
+  readonly connection: Pick<
+    Connection,
+    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "createdAt"
+  >;
   readonly calls: readonly AuditCall[];
 }
 

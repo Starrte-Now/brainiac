@@ -20,6 +20,7 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { accountPage } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
+const SITE = "https://brainiac.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");
 const IELTS = "facts/tests/ielts-2025-03.md";
@@ -43,6 +44,7 @@ beforeAll(async () => {
     durableObjects: { BASE: { className: "TestBase", useSQLite: true } },
     queueProducers: { JOBS: { queueName: "jobs" } },
     queueConsumers: { jobs: { maxBatchTimeout: 0 } },
+    bindings: { USERCONTENT_ORIGIN: "https://usercontent.brainiac.test" },
   });
 });
 afterAll(() => mf.dispose());
@@ -75,6 +77,19 @@ async function raise(base: DurableObjectStub<TestBase>, connection: Connection, 
   if (!("connection" in result)) throw new Error(result.error);
   return result.connection;
 }
+
+/** A claude.ai connection made at `createdAt`, with no calls yet, as the account page gets it. */
+const claude = (id: string, createdAt: number) => ({
+  connection: {
+    id,
+    kind: "oauth",
+    oauthClientId: "https://claude.ai/oauth/brainiac",
+    level: "propose",
+    sensitive: false,
+    createdAt,
+  } as const,
+  calls: [],
+});
 
 describe("connections", () => {
   it("canary: a new connection sees no sensitive note until the person's passkey grants the scope", async () => {
@@ -303,6 +318,68 @@ describe("connections", () => {
     expect(html).toContain(`describe: ${TUM} <span class="note">by background filing</span>`);
     expect(html).toContain("claude.ai");
     expect(html).toContain("Brainiac CLI");
+  });
+
+  it("the account page lets each connection see sensitive notes with the person's passkey, and stops it without", async () => {
+    const base = await record("account-scope");
+    const ielts = await created(base, IELTS, "sensitive");
+    const cli = await base.addConnection({ kind: "cli" });
+    const get = () => base.tool({ connectionId: cli.id }, "get", { ids: [ielts] });
+    // The page's control for the connection, as its script reads it: which one, and which way it turns the scope.
+    const control = async () => {
+      const html = await accountPage("nadia@example.com", [], await base.activity()).text();
+      const button = new RegExp(
+        `data-sensitive="${cli.id}" data-on="(true|false)" data-name="([^"]+)">([^<]+)<`,
+      ).exec(html);
+      if (!button) throw new Error("No sensitive control for the connection");
+      return { on: button[1] === "true", name: button[2], label: button[3] };
+    };
+    const send = async (on: boolean, challenge?: string, proved = false) =>
+      mf.dispatchFetch(`${SITE}/api/connections/${cli.id}/sensitive`, {
+        method: "POST",
+        headers: {
+          cookie: `user=account-scope${proved ? "; proof=1" : ""}`,
+          origin: SITE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }),
+      });
+
+    const before = await control();
+    expect(before).toMatchObject({ on: true, label: "Let it see sensitive notes" });
+    expect(before.name).toMatch(/^Brainiac CLI, connected \w{3} \d{1,2}, \d{4}$/);
+    expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
+
+    const asked = await send(before.on);
+    expect(asked.status).toBe(409);
+    const { challenge } = (await asked.json()) as { challenge: string };
+    // Without a passkey check for that exact grant, nothing changes.
+    expect((await send(true, challenge)).status).toBe(403);
+    // A check for some other grant is refused too.
+    expect((await send(true, "another grant", true)).status).toBe(400);
+    expect((await control()).on).toBe(true);
+    const granted = await send(true, challenge, true);
+    expect([granted.status, await granted.json()]).toEqual([200, { sensitive: true }]);
+    expect(await get()).toMatchObject({ ok: true, value: { notes: [{ id: ielts }], missing: [] } });
+
+    const after = await control();
+    expect(after).toMatchObject({ on: false, label: "Stop it seeing sensitive notes" });
+    // Stopping needs no passkey, and holds from the connection's next call.
+    expect((await send(after.on)).status).toBe(200);
+    expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
+    expect((await control()).on).toBe(true);
+  });
+
+  it("names two connections of one app made the same day apart by the minute", async () => {
+    const at = Date.UTC(2026, 11, 5, 9, 30);
+    const html = await accountPage(
+      "nadia@example.com",
+      [],
+      [claude("a", at), claude("b", at + 60 * 60_000), claude("c", at - 2 * 24 * 60 * 60_000)],
+    ).text();
+    expect(html).toContain('data-name="claude.ai, connected December 5, 2026 at 9:30 AM UTC"');
+    expect(html).toContain('data-name="claude.ai, connected December 5, 2026 at 10:30 AM UTC"');
+    expect(html).toContain('data-name="claude.ai, connected Dec 3, 2026"');
   });
 
   it("holds a write connection's change to a held value until the person accepts it", async () => {
