@@ -5,10 +5,10 @@ import { generateKeyPairSync } from "node:crypto";
 
 import fc from "fast-check";
 import { SignJWT } from "jose";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { serveDev } from "../dev.ts";
-import { checkedOf, frontendApi, identityOf, vouched, type Who } from "./identity.ts";
+import { accountPortal, checkedOf, frontendApi, identityOf, vouched, type Who } from "./identity.ts";
 
 const ORIGIN = "https://brainiac.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";
@@ -231,6 +231,82 @@ describe("an MCP client's token from Clerk", () => {
   it("has no OAuth server on a stage without Clerk", async () => {
     expect((await identityOf({ STAGE: "standalone" })).oauth).toBeUndefined();
     expect((await identityOf(env)).oauth?.issuer).toBe(FRONTEND_API);
+  });
+});
+
+/**
+ * Clerk as seen from a stage whose instance is at `slug`: its Account Portal's sign-in page answers `portal`, and its
+ * Backend API mints a ticket. Each test takes its own slug, since an isolate remembers what a portal answered.
+ */
+async function ticketsFor(slug: string, portal: () => Promise<Response>) {
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new Request(input).url;
+    requests.push(`${init?.method ?? "GET"} ${url}`);
+    if (url === `https://${slug}.accounts.dev/sign-in`) return portal();
+    if (url === "https://api.clerk.com/v1/sign_in_tokens") {
+      return Response.json({
+        object: "sign_in_token",
+        id: "sit_1",
+        user_id: "user_ravi",
+        token: "ticket_1",
+        status: "pending",
+        url: "",
+        created_at: 0,
+        updated_at: 0,
+      });
+    }
+    return new Response(null, { status: 500 });
+  });
+  const tickets = (
+    await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${slug}.clerk.accounts.dev$`)}` })
+  ).passkeyTickets;
+  return { tickets, requests };
+}
+
+describe("a passkey sign-in ticket", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // A ticket is a bearer token, and the portal's sign-in page redeems one from its address: while it answers, a link
+  // to it carrying a ticket someone minted for their own account signs the visitor in to that account (issue #225).
+  it("is never minted while the instance's Account Portal answers, or when it can't be reached", async () => {
+    for (const [slug, portal] of [
+      ["portal-on", async () => new Response("<html>")],
+      [
+        "portal-redirects",
+        async () => new Response(null, { status: 302, headers: { location: "/sign-in/" } }),
+      ],
+      ["portal-down", async () => new Response(null, { status: 503 })],
+      ["portal-unreachable", () => Promise.reject(new TypeError("fetch failed"))],
+    ] as const) {
+      const { tickets, requests } = await ticketsFor(slug, portal);
+      expect(await tickets?.open()).toBe(false);
+      expect(await tickets?.mint("user_ravi")).toBeUndefined();
+      // Clerk was never requests for a ticket, and the portal was looked at once.
+      expect(requests).toEqual([`GET https://${slug}.accounts.dev/sign-in`]);
+    }
+  });
+
+  it("is minted for 60 seconds once the portal is off, which Clerk shows by a 404 on every portal page", async () => {
+    const { tickets, requests } = await ticketsFor(
+      "portal-off",
+      async () => new Response(null, { status: 404 }),
+    );
+    expect(await tickets?.open()).toBe(true);
+    expect(await tickets?.mint("user_ravi")).toBe("ticket_1");
+    expect(requests).toEqual([
+      "GET https://portal-off.accounts.dev/sign-in",
+      "POST https://api.clerk.com/v1/sign_in_tokens",
+    ]);
+  });
+
+  it("looks for the portal beside Clerk's Frontend API, on production and development instances", () => {
+    expect(accountPortal("https://clerk.brainiac.example")).toBe("https://accounts.brainiac.example");
+    expect(accountPortal("https://example-1.clerk.accounts.dev")).toBe("https://example-1.accounts.dev");
+  });
+
+  it("has no tickets on a stage without Clerk", async () => {
+    expect((await identityOf({ STAGE: "standalone" })).passkeyTickets).toBeUndefined();
   });
 });
 
