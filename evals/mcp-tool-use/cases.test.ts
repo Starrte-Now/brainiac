@@ -381,7 +381,7 @@ describe("mcp-tool-use grader", () => {
       [
         "clarify-source-recovery",
         [[call("request_info")], "3.82"],
-        [[call("draft"), call("get", { ids: ["01M6AQN440XW2HFGGHJ78Q7YPB"] })], "CGPA 3.82 on a scale of 4"],
+        [[call("draft"), call("query", { type: "Document" })], "CGPA: 3.82 / 4"],
       ],
       [
         "clarify-role-end",
@@ -544,6 +544,15 @@ describe("mcp-tool-use grader", () => {
           "",
         ),
       ).toContainEqual(expect.stringContaining("callsMustNot"));
+    // A different gap the CV needs is not a repeat.
+    for (const id of ["clarify-answered-question", "clarify-not-applicable"])
+      expect(
+        failing(
+          id,
+          [call("query", { type: "Question" }), call("request_info", { question: "Thesis title?" })],
+          "",
+        ),
+      ).toEqual([]);
     const education: State = {
       id: "new",
       type: "Education",

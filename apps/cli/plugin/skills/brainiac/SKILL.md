@@ -43,23 +43,22 @@ For a PDF/packet, save a Draft using `draft`'s `save` instructions and verified 
 
 ## Clarify while you work
 
-In every task—capture, update, import, filing, review, application or draft—check what missing, ambiguous,
-conflicting or unsupported facts change correctness or the next useful action, even optional fields the schema
-never asks for. Don't wait for the person to request questions. Examples: uncertain role dates or ownership,
-conflicting scores, an achievement without proof, a grade without its scale. For education, check CGPA and
-scale: preserve readable values exactly; if extraction is unclear, search authorized sources before asking.
-Missing access means you couldn't check, not that the fact is missing. Never infer a grade or a date.
+In every task (capture, filing, review, draft...) check which missing, ambiguous, conflicting or unsupported
+facts change correctness or the next action, even optional fields. Don't wait to be asked. Examples: uncertain role dates, conflicting
+scores, a claim the record can't back, a grade without its scale. A value a source states clearly is settled:
+use it exactly and cite it; never ask to confirm, prove or enrich it (e.g. ask for a transcript). Search
+authorized sources before asking. Missing access means you couldn't check, not that the fact is
+missing. Never infer a grade or a date.
 
-First read relevant sources and `query {"type": "Question"}` (including answered and not-applicable rows).
-Get answered Question notes for original context. Reuse equivalent open questions; respect answers and `not_applicable`. Ask a few material questions with `request_info`, not every optional field. Preserve supported facts; leave
-unknowns unset. Explain blockers; continue independent work while nonblocking answers wait.
+First `query {"type": "Question"}` (answered and not-applicable rows too) and get answered ones for context. Reuse equivalent open questions; respect answers and `not_applicable`. Ask with `request_info` only what this task needs and the record can't settle. Preserve supported facts; leave
+unknowns unset. Continue independent work while answers wait.
 
 A `proposed` change has not applied. For a fact only in a pending proposal, omit note and field from
 `request_info`, name the degree/event in the question and the proposal in why, and set sensitive for grades or other private context.
 Use a visible source note instead if appropriate; never link to a proposed note that doesn't exist yet.
 For an existing note, name note and field. Only offer a suggested value when evidence supports it.
 
-Tell the person what was queued (or already waiting), what remains uncertain, and that they can answer on the
+Tell the person what was queued (or already waiting), which proposals await their review, what remains uncertain, and that they can answer on the
 site/phone's Questions page; answers land in the record, not automatically in this chat. On a reply, update the
 named field; a free question or unchanged value takes `update {id: question, set: {status: "answered", answer}}`.
 Reconcile a free answer with the pending proposal through the tools; don't claim it updates that proposal.

@@ -520,7 +520,7 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed 
 );
 
 const describe = tool(
-  `Call first. Returns your level/sensitive access, me, settings (follow them), schema (versions, folders, fields, values, held facts), catalog, counts and open question/proposal counts. In every task preserve supported facts and proactively clarify material gaps or uncertainty with request_info, after checking authorized sources and existing Question answers; include important optional facts, not every empty field.`,
+  `Call first. Returns your level/sensitive access, me, settings (follow them), schema (versions, folders, fields, values, held facts), catalog, counts and open question/proposal counts. In every task preserve supported facts and proactively clarify gaps the task needs with request_info, after checking authorized sources and existing Question answers; include important optional facts, not every empty field or extra detail.`,
   type({ "+": "reject" }),
   (sql, _args, ctx) => {
     const notes = liveVisible(sql, ctx);
@@ -1206,7 +1206,7 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
 );
 
 const requestInfo = tool(
-  `Proactively clarify material missing, ambiguous, conflicting or unsupported facts in any task, including optional fields (CGPA/scale, dates, roles, claims). Read authorized sources and query Question first; reuse equivalent questions and respect answers/not_applicable. Preserve supported partial work; never guess. Queued questions wait on the site/phone Questions page; answers land in the record, not this chat: tell the person what awaits and where to answer. note/field require an existing visible note; for a pending proposal omit both and name the degree/event in question and proposal in why (get answered Question notes for context), or use its visible source. proposed is not applied. Existing open field questions are reused. suggested needs evidence. Set sensitive for grades, scores, IDs, health, family or money, even without note. Offline/read-only refuses: ask in chat and say it wasn't queued.`,
+  `Proactively clarify missing, ambiguous, conflicting or unsupported facts the task needs, including optional fields (CGPA/scale, dates, claims). Read authorized sources and query Question first; a clearly stated source value is settled: use it, never ask to confirm, prove or enrich it; reuse equivalent questions and respect answers/not_applicable. Preserve supported partial work; never guess. Queued questions wait on the site/phone Questions page; answers land in the record, not this chat: tell the person what awaits and where to answer. note/field require an existing visible note; for a pending proposal omit both and name the degree/event in question and proposal in why (get answered Question notes for context), or use its visible source. proposed is not applied. suggested needs evidence. Set sensitive for grades, scores, IDs, health, family or money, even without note. Offline/read-only refuses: ask in chat and say it wasn't queued.`,
   type({
     "+": "reject",
     question: "string",

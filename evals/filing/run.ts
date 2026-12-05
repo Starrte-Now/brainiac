@@ -46,7 +46,7 @@ function askedAbout(sql: Sql) {
   const answer = callTool(
     sql,
     "query",
-    { type: "Question", fields: ["about", "note", "status", "question"], limit: 100 },
+    { type: "Question", fields: ["about", "status", "question"], limit: 100 },
     { actor: "human", now: Date.now() },
   );
   if (!answer.ok) throw new Error(answer.error);
@@ -54,7 +54,8 @@ function askedAbout(sql: Sql) {
   return rows
     .filter((row) => row.fields["status"] === "open")
     .map(({ id, fields }) => {
-      const about = fields["about"] ?? fields["note"];
+      // A Question's `note` is its own id; only `about` names the note it asks about.
+      const about = fields["about"];
       return {
         noteId: typeof about === "string" ? about : null,
         text: String(fields["question"] ?? ""),
