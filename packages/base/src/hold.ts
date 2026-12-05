@@ -32,6 +32,8 @@ export interface Proposed {
   readonly proposalId: string;
   /** When it applies on its own; null when it waits for the person (a propose-level connection). */
   readonly autoApplyAt: number | null;
+  /** The same change from the same actor was already waiting: this is that proposal, not a new one. */
+  readonly again?: true;
 }
 
 export const DAY_MS = 24 * 60 * 60_000;
@@ -120,7 +122,19 @@ export function holds(sql: Sql, manifest: Manifest | undefined, { before, after 
   );
 }
 
-/** Records a held change, after its transaction rolled back: the plan it would apply, and how to apply it. */
+/**
+ * Whether two held actions are one: equal, or an undo of the same run (its `upTo` is when it was held, which any
+ * other write moves; the plan, compared beside this, says what it undoes).
+ */
+const sameAction = (a: Action, b: Action) =>
+  a.op === "undo" && b.op === "undo" ? a.runId === b.runId : deepEqual(a, b);
+
+/**
+ * Records a held change, after its transaction rolled back: the plan it would apply, and how to apply it. An exact
+ * retry (the same actor sending the same action, against the same revisions, to the same plan while that one is
+ * still open) gets the waiting proposal back, so a lost or repeated answer never puts a second copy in front of
+ * the person. A different change, or the same one after the first was decided or withdrawn, is a new proposal.
+ */
 export function recordHeld(
   sql: Sql,
   action: Action,
@@ -129,6 +143,16 @@ export function recordHeld(
   autoApplyAt: number | null,
   id: string,
 ): Proposed {
+  const [waiting] = sql
+    .all<{ id: string; autoApplyAt: number | null; action: string }>(
+      `SELECT id, autoApplyAt, action FROM proposals
+       WHERE status = 'open' AND kind = 'change' AND actor = ? AND patch = ?`,
+      ctx.actor,
+      JSON.stringify(items),
+    )
+    .filter((row) => sameAction(JSON.parse(row.action), action));
+  if (waiting)
+    return { status: "proposed", proposalId: waiting.id, autoApplyAt: waiting.autoApplyAt, again: true };
   sql.all(
     `INSERT INTO proposals (id, noteId, patch, actor, autoApplyAt, status, kind, action, runId)
      VALUES (?, ?, ?, ?, ?, 'open', 'change', ?, ?)`,

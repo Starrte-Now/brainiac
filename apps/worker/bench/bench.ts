@@ -22,6 +22,12 @@ import type { BenchBase } from "./worker.ts";
 const APPLICATION = "01M6AM78G0STS7TB29G7A10DCY";
 const FIXTURE = "fixture";
 const BIG = "20k chunks";
+/** The fixture with many applications and a long proposal history: what Work, describe and proposals read. */
+const BUSY = "busy";
+/** The fixture's Acme role, which the busy record's proposals change. */
+const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
+const APPLICATIONS = 20;
+const PROPOSALS = 300;
 
 // p95 targets in ms, from docs/operations/quality-bar.md ("Fast, with numbers"). Keep the two in step.
 const CASES = [
@@ -33,6 +39,18 @@ const CASES = [
     args: { type: "Role", where: { start: { gte: "2024-01-01" } } },
   },
   { record: FIXTURE, path: "get", warm: 80, tool: "get", args: { ids: [APPLICATION] } },
+  // What waits on whom: review marks, questions, proposals and every application's checks, in one call.
+  { record: FIXTURE, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
+  { record: BUSY, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
+  {
+    record: BUSY,
+    path: "proposals",
+    warm: 80,
+    tool: "query",
+    args: { type: "Proposal", where: { status: { eq: "open" } } },
+  },
+  { record: BUSY, path: "describe", warm: 80, tool: "describe", args: {} },
+  { record: BUSY, path: "describe min", warm: 80, tool: "describe", args: { sections: ["counts"] } },
   { record: FIXTURE, path: "related", warm: 80, tool: "related", args: { id: APPLICATION, depth: 2 } },
   {
     record: FIXTURE,
@@ -201,9 +219,11 @@ async function measure() {
   if (seeded.status !== "applied") throw new Error(`seed refused: ${JSON.stringify(seeded)}`);
   // One create per note: a bulk change this big would take the person's passkey.
   await record(BIG).seed(bigNotes());
+  await seedBusy(record(BUSY));
   for (const [name, word] of [
     [FIXTURE, "Swahili"],
     [BIG, "corpus"],
+    [BUSY, "Swahili"],
   ] as const) {
     await indexAll(record(name));
     // Both halves of search must run, or the bench times a cheaper path: hybrid means the vectors took part, and a hit
@@ -218,7 +238,7 @@ async function measure() {
   // Round robin over the cases, so a burst of other load on the machine costs every case one sample rather than one
   // case many: a run's p95 then moves with the code, not with what else the machine was doing.
   const results = CASES.map((bench) => ({ bench, warm: [] as number[], cold: [] as number[] }));
-  const warmed = { [FIXTURE]: record(FIXTURE), [BIG]: record(BIG) };
+  const warmed = { [FIXTURE]: record(FIXTURE), [BIG]: record(BIG), [BUSY]: record(BUSY) };
   for (let round = 0; round < WARMUP + SAMPLES.warm; round++)
     for (const result of results) {
       const elapsed = await time(warmed[result.bench.record], result.bench);
@@ -235,6 +255,32 @@ async function measure() {
       result.cold.push(await time(record(result.bench.record), result.bench));
     }
   return results;
+}
+
+/**
+ * The fixture with APPLICATIONS applications like its TUM one, and PROPOSALS proposals from the bench's connection,
+ * every other one withdrawn: history a proposal list reads past, and open ones Work and describe count.
+ */
+async function seedBusy(base: DurableObjectStub<BenchBase>) {
+  const notes = fixtureNotes();
+  const tum = notes.find((note) => note.raw.includes(APPLICATION));
+  if (!tum) throw new Error("the fixture has no TUM application");
+  await base.seed([
+    ...notes,
+    ...Array.from({ length: APPLICATIONS - 1 }, (_, i) => ({
+      path: `applications/bench-${i}/application.md`,
+      raw: tum.raw.replace(APPLICATION, ulid()).replace(/^title: .*$/m, `title: "Bench application ${i}"`),
+      class: tum.class,
+    })),
+  ]);
+  for (let i = 0; i < PROPOSALS; i++) {
+    const made = await call(base, {
+      tool: "update",
+      args: { id: ROLE, rev: 1, set: { title_short: `v${i}` } },
+    });
+    if (i % 2 === 0 && made && typeof made === "object" && "proposal" in made)
+      await call(base, { tool: "update", args: { withdraw: made.proposal } });
+  }
 }
 
 /** A search answer that ran both ways: vectors (hybrid) and at least one hit matched by its words. */

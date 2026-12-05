@@ -17,17 +17,49 @@ import type { PlanItem } from "../../packages/core/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
 import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
-import { installed, isCodex, run } from "../shared/runners.ts";
+import { installed, isCodex, run, type Event } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, FIXTURES, fixtureRecord, PERSON, serve, SKILL } from "../shared/world.ts";
 import { CASES, grade, type State } from "./cases.ts";
 
 const options = flags(CASES);
+
+/**
+ * How many model turns called Brainiac: calls sent together in one turn are one round. Claude Code's events carry
+ * each turn's message; Codex's don't, so there every call counts as its own round.
+ */
+function roundsOf(events: readonly Event[]): number {
+  const turns = new Set<unknown>();
+  let codex = 0;
+  for (const event of events) {
+    const message = event["message"];
+    if (
+      event["type"] === "assistant" &&
+      typeof message === "object" &&
+      message !== null &&
+      "content" in message
+    ) {
+      const content = Array.isArray(message.content) ? message.content : [];
+      if (
+        content.some(
+          (part: unknown) =>
+            typeof part === "object" &&
+            part !== null &&
+            "name" in part &&
+            String(part.name).startsWith("mcp__brainiac__"),
+        )
+      )
+        turns.add("id" in message ? message.id : turns.size);
+    }
+    if (event["type"] === "item.completed" && JSON.stringify(event).includes('"server":"brainiac"')) codex++;
+  }
+  return turns.size + codex;
+}
 const ask = (prompt: string, native: boolean | undefined, url: string, token: string) => ({
   prompt,
   model: options.model,
   mcp: { url, token },
-  system: SKILL,
+  system: options.noSkill ? "" : SKILL,
   ...(native && { vault: FIXTURES }),
 });
 
@@ -121,7 +153,7 @@ for (const c of options.cases)
       }
       if (c.setup?.length)
         for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
-      const { token, connection: reader } = connection(sql, c.level ?? "write", true);
+      const { token, connection: reader } = connection(sql, c.level ?? "write", c.sensitive ?? true);
       // The values before the run: an answer quotes the record as it was asked.
       const facts = factsFor(sql, reader);
       const mcp = await serve(sql);
@@ -142,6 +174,7 @@ for (const c of options.cases)
       writeFileSync(`${base}.ndjson`, done.events.map((e) => JSON.stringify(e)).join("\n"));
       const calls = done.calls.map((call) => `${call.tool} ${JSON.stringify(call.input)}`);
       writeFileSync(`${base}-said.txt`, `${done.text}\n\n---\n${calls.join("\n")}\n`);
+      const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
       return {
         case: c.id,
         sample,
@@ -150,6 +183,9 @@ for (const c of options.cases)
         model: done.model,
         usage: done.usage,
         ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
+        calls: brainiac.length,
+        rounds: roundsOf(done.events),
+        bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
       };
     })),
   );

@@ -499,14 +499,19 @@ export interface BatchApplied {
   readonly notes: readonly { readonly noteId: string; readonly rev: number }[];
 }
 
-export type BatchResult = BatchApplied | Exclude<MutationResult, { readonly status: "applied" }>;
+/** `at`: which of the batch's mutations refused, so its caller can name the note. */
+export type BatchResult =
+  | BatchApplied
+  | (Exclude<MutationResult, { readonly status: "applied" }> & { readonly at?: number });
 
 /** Thrown to roll back a whole batch when one of its mutations can't apply. */
 class Refused extends Error {
   readonly result: Exclude<MutationResult, { readonly status: "applied" }>;
-  constructor(result: Refused["result"]) {
+  readonly at: number | undefined;
+  constructor(result: Refused["result"], at?: number) {
     super("refused");
     this.result = result;
+    this.at = at;
   }
 }
 
@@ -544,15 +549,16 @@ function batch(
 ): BatchResult {
   try {
     return judged(sql, ctx, "change", { op: "batch", mutations }, released, (started): BatchApplied => {
-      const notes = mutations.map((mutation) => {
+      const notes = mutations.map((mutation, at) => {
         const result = applyOne(sql, started, mutation, ctx);
-        if (result.status !== "applied") throw new Refused(result);
+        if (result.status !== "applied") throw new Refused(result, at);
         return { noteId: result.noteId, rev: result.rev };
       });
       return { status: "applied", runId: ctx.runId, notes };
     });
   } catch (error) {
-    if (error instanceof Refused) return error.result;
+    if (error instanceof Refused)
+      return error.at === undefined ? error.result : { ...error.result, at: error.at };
     throw error;
   }
 }
@@ -936,6 +942,14 @@ function namers(sql: Sql, note: NoteRow): NoteRow[] {
 
 /** Records a conflict proposal: `change` goes from the note as it is (`before`) to the side it kept out (`after`). */
 export function propose(sql: Sql, noteId: string, change: Diff, ctx: Context): string {
+  // The same side kept out again (an undo or a sync edit retried) is the conflict already waiting, not another.
+  const [waiting] = sql.all<{ id: string }>(
+    "SELECT id FROM proposals WHERE status = 'open' AND kind = 'conflict' AND noteId = ? AND actor = ? AND patch = ?",
+    noteId,
+    ctx.actor,
+    JSON.stringify(change),
+  );
+  if (waiting) return waiting.id;
   const id = ulid(ctx.now);
   sql.all(
     "INSERT INTO proposals (id, noteId, patch, actor, status, kind) VALUES (?, ?, ?, ?, 'open', 'conflict')",
