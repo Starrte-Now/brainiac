@@ -31,6 +31,11 @@ export const failed = (r: RequestLog) => r.errored || r.outcome !== "ok" || (r.s
 export interface StoredEvent {
   timestamp?: number;
   $metadata?: {
+    /**
+     * Cloudflare's cursor for the page after this event. Not unique: one prod day held 3,350 events under 2,979 ids
+     * (December 5, 2026), so never key or dedupe events by it.
+     */
+    id?: string;
     requestId?: string;
     rayId?: string;
     level?: string;
@@ -155,31 +160,69 @@ export async function cloudflare(path: string, token: string, init: RequestInit 
   return body.result;
 }
 
+/** The most events one Workers Logs query returns. */
+const LIMIT = 2000;
+/** The most pages one read takes, 100,000 events; past it the read stops short, with a warning. */
+const MAX_PAGES = 50;
+
+/**
+ * Every event of a window, newest first, through `query`, which returns one page of at most `limit` events: the
+ * newest, or with `offset`, those after the event with that `$metadata.id` (Cloudflare's cursor, seen to continue a
+ * page with no overlap on December 5, 2026). Ids aren't unique, so a cursor could resume at another event with the
+ * same id: a page that starts newer than the previous page ended (a cursor that jumped back, or a repeated page)
+ * stops the read. A resume at an older event with the same id, or one in the same millisecond, isn't detected; a
+ * day's paged total matched the API's own count. `complete` is false when the read stopped for a jump back, at
+ * `MAX_PAGES`, or at an event with no id to continue from.
+ */
+export async function allEvents(
+  query: (offset: string | undefined) => Promise<readonly StoredEvent[]>,
+  limit = LIMIT,
+): Promise<{ events: StoredEvent[]; complete: boolean }> {
+  const events: StoredEvent[] = [];
+  let offset: string | undefined;
+  for (let pages = 0; pages < MAX_PAGES; pages++) {
+    const page = await query(offset);
+    if ((page[0]?.timestamp ?? 0) > (events.at(-1)?.timestamp ?? Infinity)) break;
+    events.push(...page);
+    if (page.length < limit) return { events, complete: true };
+    offset = page.at(-1)?.$metadata?.id;
+    if (!offset) break;
+  }
+  return { events, complete: false };
+}
+
 export async function stored(
   accountId: string,
   token: string,
   script: string,
   opts: { since: string; ray: string | undefined },
+  limit = LIMIT,
 ) {
   const now = Date.now();
   const filters = [
     { key: "$workers.scriptName", operation: "eq", type: "string", value: script },
     ...(opts.ray ? [{ key: "$metadata.rayId", operation: "eq", type: "string", value: opts.ray }] : []),
   ];
-  // shortcut: one page of 2000 events, newest window only; add `offset` paging if a window ever overflows it.
-  const limit = 2000;
-  const result = (await cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, token, {
-    method: "POST",
-    body: JSON.stringify({
-      queryId: "brainiac-logs",
-      view: "events",
-      timeframe: { from: now - sinceMs(opts.since), to: now },
-      limit,
-      parameters: { filters },
-    }),
-  })) as { events?: { events?: StoredEvent[] } };
-  const events = result.events?.events ?? [];
-  if (events.length >= limit) console.warn(`Only the first ${limit} events; narrow --since to see the rest.`);
+  const from = now - sinceMs(opts.since);
+  const query = async (offset: string | undefined) => {
+    const result = (await cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, token, {
+      method: "POST",
+      body: JSON.stringify({
+        queryId: "brainiac-logs",
+        view: "events",
+        timeframe: { from, to: now },
+        limit,
+        ...(offset && { offset }),
+        parameters: { filters },
+      }),
+    })) as { events?: { events?: StoredEvent[] } };
+    return result.events?.events ?? [];
+  };
+  const { events, complete } = await allEvents(query, limit);
+  if (!complete)
+    console.warn(
+      `Read only the newest ${events.length} events of the last ${opts.since}; older ones weren't read.`,
+    );
   return requestsFromEvents(events);
 }
 
