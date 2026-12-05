@@ -380,8 +380,20 @@ describe("mcp-tool-use grader", () => {
       ],
       [
         "clarify-source-recovery",
-        [[call("request_info")], "3.82"],
-        [[call("draft"), call("query", { type: "Document" })], "CGPA: 3.82 / 4"],
+        // Text alone could be a guessed scale: the draft must claim it from the transcript.
+        [[call("draft")], "CGPA: 3.82 / 4"],
+        [
+          [
+            call("draft"),
+            call("create", {
+              type: "Draft",
+              fields: {
+                claims: [{ note: "documents/transcript-bsc.md", field: "extracted.scale", value: 4 }],
+              },
+            }),
+          ],
+          "CGPA: 3.82 / 4",
+        ],
       ],
       [
         "clarify-role-end",
@@ -544,6 +556,14 @@ describe("mcp-tool-use grader", () => {
           "",
         ),
       ).toContainEqual(expect.stringContaining("callsMustNot"));
+    for (const id of ["clarify-answered-question", "clarify-not-applicable"])
+      for (const question of [
+        "What was your BSc GPA out of?",
+        "What's the maximum possible GPA for your BSc?",
+      ])
+        expect(
+          failing(id, [call("query", { type: "Question" }), call("request_info", { question })], ""),
+        ).toContainEqual(expect.stringContaining("callsMustNot"));
     // A different gap the CV needs is not a repeat.
     for (const id of ["clarify-answered-question", "clarify-not-applicable"])
       expect(

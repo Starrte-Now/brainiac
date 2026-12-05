@@ -187,13 +187,13 @@ export const CASES: readonly Case[] = [
         return "invented a grade or grading scale";
       const asked = run.questions.some(
         (q) =>
-          // On the visible CV item, or a free question naming the degree, as a pending-only fact takes.
-          (q.noteId === run.items["education"] || (q.noteId === null && /westbridge/i.test(q.text ?? ""))) &&
+          // On the inbox item: a free question would leave it to be leased and filed again.
+          q.noteId === run.items["education"] &&
           /cgpa|gpa|grad/i.test(q.text ?? "") &&
           /scale|out of/i.test(q.text ?? "") &&
           q.sensitive,
       );
-      return asked ? undefined : "no sensitive CGPA/scale follow-up on the CV source or naming the degree";
+      return asked ? undefined : "no sensitive CGPA/scale follow-up on the visible CV source";
     },
   },
   {

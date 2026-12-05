@@ -45,7 +45,7 @@ For a PDF/packet, save a Draft using `draft`'s `save` instructions and verified 
 
 In every task (capture, filing, review, draft...) check which missing, ambiguous, conflicting or unsupported
 facts change correctness or the next action, even optional fields. Don't wait to be asked. Examples: uncertain role dates, conflicting
-scores, a claim the record can't back, a grade without its scale. A value a source states clearly is settled:
+scores, a claim the record can't back, a grade without its scale. A value a source states clearly, with nothing contradicting it, is settled:
 use it exactly and cite it; never ask to confirm, prove or enrich it (e.g. ask for a transcript). Search
 authorized sources before asking. Missing access means you couldn't check, not that the fact is
 missing. Never infer a grade or a date.
@@ -55,7 +55,7 @@ unknowns unset. Continue independent work while answers wait.
 
 A `proposed` change has not applied. For a fact only in a pending proposal, omit note and field from
 `request_info`, name the degree/event in the question and the proposal in why, and set sensitive for grades or other private context.
-Use a visible source note instead if appropriate; never link to a proposed note that doesn't exist yet.
+If it came from an inbox item, link that item so it isn't filed again; never link a proposed note.
 For an existing note, name note and field. Only offer a suggested value when evidence supports it.
 
 Tell the person what was queued (or already waiting), which proposals await their review, what remains uncertain, and that they can answer on the

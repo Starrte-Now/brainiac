@@ -70,11 +70,13 @@ describe("filing eval", () => {
         questions: [{ noteId: "item-education", text: "What CGPA and scale?", sensitive: false }],
       }),
     ).toContain("files-partial-education-and-asks");
-    const free = (text: string) => failing({ ...GOOD, questions: [{ noteId: null, text, sensitive: true }] });
-    expect(free("Your Westbridge MSc: what is the CGPA, and what is it out of?")).not.toContain(
-      "files-partial-education-and-asks",
-    );
-    expect(free("What is the CGPA, and what is it out of?")).toContain("files-partial-education-and-asks");
+    const asked = (noteId: string | null) =>
+      failing({
+        ...GOOD,
+        questions: [{ noteId, text: "Westbridge MSc: CGPA, and out of what?", sensitive: true }],
+      });
+    expect(asked("item-education")).not.toContain("files-partial-education-and-asks");
+    expect(asked(null)).toContain("files-partial-education-and-asks");
     expect(failing({ ...GOOD, proposals: [] })).toContain("files-partial-education-and-asks");
     const invented = GOOD.proposals.map((p) => ({
       ...p,

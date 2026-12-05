@@ -1,7 +1,7 @@
 {
-  "total": 30382,
+  "total": 30422,
   "parts": {
-    "SKILL.md": 7016,
+    "SKILL.md": 7043,
     "tool add": 612,
     "tool ask": 1842,
     "tool create": 1326,
@@ -15,7 +15,7 @@
     "tool photos": 1114,
     "tool query": 3297,
     "tool related": 791,
-    "tool request_info": 1351,
+    "tool request_info": 1364,
     "tool search": 879,
     "tool undo": 498,
     "tool update": 2815
