@@ -1,6 +1,6 @@
 // The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
-// inline script. Signing in, passkeys and the prompt that checks one are Clerk's own components, which `/auth.js`
-// (below) loads and wraps as `brainiacAuth`, for these pages and the web app alike.
+// inline script. `/auth.js` (below) wraps sign-in and passkeys as `brainiacAuth`, for these pages and the web app
+// alike: Brainiac's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
 import type { AuditCall, Connection, PlanView } from "@brainiac/base";
 
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
@@ -41,7 +41,7 @@ button{display:inline-flex;align-items:center;justify-content:center;gap:9px;hei
 button:hover{background:#2b2822}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
 button.quiet{color:var(--fg);background:none;border-color:var(--line-2)}button.quiet:hover{background:var(--hover)}
 button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;font-size:13px;font-weight:400;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
-.wide{width:100%;height:44px}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
+.wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono)}
 ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
@@ -70,19 +70,31 @@ ${script}
   );
 
 /**
- * Sign in or up, in Clerk's component. `landsOn` is where it lands, from `landing`: the account page, or the page that
- * sent the person here. A stage without Clerk's keys has only dev sign-in, and says so.
+ * Sign in or up. A Brainiac passkey signs in first (approval-passkeys.ts `signInPasskey`, which hands back a Clerk
+ * ticket); an older Clerk passkey and Clerk's own email form stay below it. `landsOn` is where it lands, from
+ * `landing`: the account page, or the page that sent the person here. A stage without Clerk's keys has only dev
+ * sign-in, and says so.
  */
 export function signInPage(landsOn: string): Response {
   return page(
     "Sign in",
-    `<div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
+    `<section id="passkeys" hidden><button type="button" class="wide" id="passkey">Sign in with your passkey</button>
+<p class="center"><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
+<div class="or">Continue with email</div></section>
+<div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
 run(async () => {
   await brainiacAuth.ready;
   if (await brainiacAuth.signedIn()) location.replace(landsOn);
   else if (!brainiacAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
-})();`,
+  else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
+})();
+document.getElementById("passkey").onclick = run(async () => {
+  if (await brainiacAuth.passkeySignIn()) location.replace(landsOn);
+});
+document.getElementById("older-passkey").onclick = run(async () => {
+  if (await brainiacAuth.olderPasskeySignIn()) location.replace(landsOn);
+});`,
     "",
     "Sign in <span>to your record.</span>",
   );
@@ -93,6 +105,8 @@ const appOf = ({ connection }: Activity) =>
   connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
 const hostOf = (clientId: string) => (URL.canParse(clientId) ? new URL(clientId).host : clientId);
+
+const ADDED = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 export function accountPage(
   email: string | undefined,
@@ -183,18 +197,18 @@ ${
   return page(
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
-<section><h2>Passkeys for approvals</h2>${
+<section><h2>Passkeys</h2><p class="note">Use your Brainiac passkeys to sign in and approve changes.</p>${
       passkeys.length
         ? `<ul>${passkeys
             .map(
               (passkey) =>
-                `<li><span>Added ${new Date(passkey.addedAt).toUTCString()}</span>
+                `<li><span>Added ${ADDED.format(passkey.addedAt)}</span>
 <button type="button" class="quiet" data-passkey="${escape(passkey.credentialId)}">Remove</button></li>`,
             )
             .join("")}</ul>`
-        : `<p role="status">You have no passkey for approvals yet, so you can't approve changes. Add one below.</p>`
+        : `<p role="status">You have no Brainiac passkey yet. Add one here, or your first approval makes one.</p>`
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
-<p class="note">A passkey approves important changes to your record, so nobody else can. Add one on each device you use. It's kept apart from any passkey you sign in with, and your device lists it as "(approvals)".</p></section>
+<p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Brainiac passkey. After that, use your Brainiac passkey for both.</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
 ${appRows || blockedRows ? `<section><h2>Connected apps</h2><ul>${appRows}${blockedRows}</ul><p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes, and asks you for anything more.</p></section>` : ""}
 ${githubSection}
@@ -213,7 +227,7 @@ document.getElementById("add-passkey").onclick = run(async () => {
 });
 for (const button of document.querySelectorAll("[data-passkey]")) {
   button.onclick = run(async () => {
-    if (!confirm("Remove this passkey? It can't approve anything after this. Remove it from your device's passkeys too.")) return;
+    if (!confirm("Remove this passkey? It can't sign in or approve anything after this. Remove it from your device's passkeys too.")) return;
     const remove = () => fetch("/account/passkeys/remove", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credentialId: button.dataset.passkey }) });
     let res = await remove();
     // One that can approve goes only with a passkey check just now.
@@ -404,14 +418,16 @@ const CLERK_UI = "1.46.0";
 /**
  * `/auth.js`: `brainiacAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
  * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
- * it. `passkey(action)` has the person sign with one of their approval passkeys for the one change `action` names (a
+ * it. `passkey(action)` has the person sign with one of their Brainiac passkeys for the one change `action` names (a
  * plan's hash, a review's nonce, or the record's challenge), which approving that change needs (contract §4), and says
- * whether they did; with no `action`, the check opens originals and lets a passkey be removed. With none yet, it adds
- * one on this device first. `addPasskey()` adds one, from the account
- * page. Both are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never Clerk's prompt: Clerk counts a
- * passkey as a first factor, like an email code, so its session token can't say one was checked. `signIn(element,
- * landsOn)` and `manage()` show Clerk's own components, and say false where there are none. A dev session (dev.ts)
- * gets stand-ins that ask the stage instead; a stage with neither gets ones that refuse.
+ * whether they did; with no `action`, the check opens originals and lets a passkey be removed. With none yet, the
+ * device makes one over that same challenge, and making it is the check: one prompt. `addPasskey()` adds one, from the
+ * account page. `passkeySignIn()` signs in with one: the Worker checks it and hands back a Clerk sign-in ticket, which
+ * Clerk turns into the session. All of these are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never
+ * Clerk's prompt: Clerk can't say which passkey answered which challenge. `olderPasskeySignIn()` is Clerk's own
+ * passkey sign-in, for people who made one before Brainiac's signed in. `signIn(element, landsOn)` and `manage()`
+ * show Clerk's own components, and say false where there are none. A dev session (dev.ts) gets stand-ins that ask the
+ * stage instead; a stage with neither gets ones that refuse.
  */
 export function authScript(mode: {
   readonly dev: boolean;
@@ -425,6 +441,8 @@ export function authScript(mode: {
     addPasskey: async () => false,
     signOut: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} },
     signIn: () => false,
+    passkeySignIn: async () => false,
+    olderPasskeySignIn: async () => false,
     manage: () => false,
   }`;
   const clerk =
@@ -483,6 +501,12 @@ export function authScript(mode: {
       const { options } = await ask("options", { purpose: "add" });
       return register(options);
     };
+    // A sign-in Clerk finished starts its session here; one that still wants another factor goes on in Clerk's form.
+    const finish = async (signIn) => {
+      if (signIn.status !== "complete") throw new Error("Finish signing in with your email below.");
+      await window.Clerk.setActive({ session: signIn.createdSessionId });
+      return true;
+    };
     return {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
@@ -500,6 +524,28 @@ export function authScript(mode: {
       signIn: (element, landsOn) => {
         window.Clerk.mountSignIn(element, { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true });
         return true;
+      },
+      passkeySignIn: async () => {
+        await ready;
+        const step = async (name, body) => {
+          const res = await fetch("/sign-in/passkey/" + name, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+          const answer = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(answer.error ?? "Your passkey couldn't sign you in. Try again.");
+          return answer;
+        };
+        const { options } = await step("options", {});
+        const signed = await prompt(() => navigator.credentials.get({ publicKey: request(options) }));
+        if (!signed) return false;
+        const { ticket } = await step("check", { response: json(signed) });
+        return finish(await window.Clerk.client.signIn.create({ strategy: "ticket", ticket }));
+      },
+      olderPasskeySignIn: async () => {
+        await ready;
+        const signIn = await window.Clerk.client.signIn.authenticateWithPasskey({ flow: "discoverable" }).catch((error) => {
+          if (error?.code === "passkey_retrieval_cancelled") return null;
+          throw new Error(error?.errors?.[0]?.longMessage ?? error?.message ?? "That passkey couldn't sign you in.");
+        });
+        return signIn ? finish(signIn) : false;
       },
       manage: () => { window.Clerk.openUserProfile(); return true; },
     };

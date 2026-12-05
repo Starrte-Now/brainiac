@@ -72,6 +72,10 @@ export function Plan({ items }: { readonly items: readonly PlanItem[] }) {
   );
 }
 
+/** Under an approve button: a person with no passkey yet makes one in the same prompt (auth.ts `passkey`). */
+export const FIRST_APPROVAL =
+  "On your first approval, your device asks you to create a passkey. Creating it approves the change shown here.";
+
 /** A button that runs `approve` (a passkey ceremony and the record's check), and says why one failed. */
 export function ApproveButton({
   approve,

@@ -171,10 +171,11 @@ const bodyField = (body: unknown, key: string): unknown =>
   typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
 
 /**
- * One step of an approval passkey's ceremony for the signed-in person. `options` hands the browser a challenge to
- * make (`purpose: "add"`) or sign with (`"check"`, `null` while they have none) a passkey, a check for the one change
- * `action` names if it names one; `add` and `check` take its answer; `remove` takes one away. A passkey just added
- * signs with no wait, and the person's address is told.
+ * One step of a passkey ceremony for the signed-in person. `options` hands the browser a challenge to make
+ * (`purpose: "add"`) or sign with (`"check"`) a passkey, a check for the one change `action` names if it names one;
+ * while they have none, a `"check"` gets `registration` instead, a challenge to make one with that counts as the check.
+ * `add` and `check` take its answer; `remove` takes one away. A passkey just added works with no wait, and the
+ * person's address is told.
  */
 async function servePasskeys(
   action: string,
@@ -201,6 +202,7 @@ async function servePasskeys(
       const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
       const options = await passkeys.checkOptions(pool, who, origin, now, bound);
       if (options) return answer({ options });
+      // None yet: the device makes one over this same challenge, and making it is the check (one prompt).
       const email = await person.identity.emailOf(who.userId);
       return answer({
         options: null,
@@ -239,7 +241,12 @@ async function servePasskeys(
   return answer({ removed: removed === "removed" });
 }
 
-/** The browser's Clerk ticket after a verified Brainiac passkey assertion. */
+/**
+ * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
+ * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
+ * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in (a banned user,
+ * a second factor). Only on a stage with Clerk.
+ */
 async function servePasskeySignIn(
   request: Request,
   env: Env,
@@ -272,16 +279,17 @@ async function servePasskeySignIn(
     ?.split(/;\s*/)
     .find((entry) => entry.startsWith(`${passkeys.SIGN_IN_COOKIE}=`))
     ?.slice(passkeys.SIGN_IN_COOKIE.length + 1);
-  const user = await withDb(env, ctx, (pool) =>
+  const signed = await withDb(env, ctx, (pool) =>
     passkeys.signInPasskey(pool, { cookie, response, origin, secret, now }),
   );
-  if (!user || isDevUser(user)) return answer({ error: "This passkey couldn't sign you in." }, 403);
+  if ("error" in signed) return answer(signed, 403);
+  if (isDevUser(signed.userId)) return answer({ error: "A dev account signs in by its link." }, 403);
 
   try {
-    const ticket = await (await identityOf(env)).passkeyTicket?.(user);
+    const ticket = await (await identityOf(env)).passkeyTicket?.(signed.userId);
     if (ticket) return answer({ ticket });
-  } catch {
-    console.error("Clerk passkey sign-in ticket failed");
+  } catch (error) {
+    console.error("Clerk passkey sign-in ticket failed", { user: signed.userId, error: String(error) });
   }
   return answer({ error: "Sign-in couldn't start. Try again or sign in another way." }, 503);
 }
@@ -564,7 +572,7 @@ export default {
         );
       });
     }
-    // The person's approval passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
+    // The person's Brainiac passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
     // `addPasskey()` run (auth/pages.ts `authScript`), and removing one on the account page.
     const passkeyAction = /^\/account\/passkeys\/(options|add|check|remove)$/.exec(pathname)?.[1];
     if (passkeyAction !== undefined && request.method === "POST") {

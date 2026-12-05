@@ -1,9 +1,11 @@
-// Brainiac's own passkeys for approvals (contract §4). Clerk's passkeys sign people in, but Clerk counts a passkey
-// as a first factor, like an email code, so nothing in its session token says a passkey was checked. So the person
-// keeps passkeys of Brainiac's own for approving, and the Worker checks each WebAuthn signature itself, whatever Clerk
-// says. A check made for one change on one record approves that change once (`approvalOf`); a check made for none
-// opens originals for a while (`sessionChecked`) and lets a passkey be removed. A new one signs with no wait, and the
-// person's address is told (`newPasskeyNotice`).
+// Brainiac's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
+// answered which challenge: its session token records only a factor's age, and no Backend API hands over a Clerk
+// passkey's public key. So the Worker keeps the keys and checks each WebAuthn signature itself, whatever Clerk says.
+// Signing in (`signInPasskey`) picks the account by the passkey and gets a Clerk ticket for its session, and approves
+// nothing. A check made for one change on one record approves that change once (`approvalOf`); a check made for none
+// opens originals for a while (`sessionChecked`) and lets a passkey be removed. A person with none makes one at their
+// first approval over that change's own challenge, which approves it in the same prompt. A new one works with no
+// wait, and the person's address is told (`newPasskeyNotice`).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { Signature } from "@brainiac/base";
@@ -32,7 +34,7 @@ export interface Bound {
   readonly action: string;
 }
 
-/** One of the person's approval passkeys, as the account page lists it. */
+/** One of the person's Brainiac passkeys, as the account page lists it. */
 export interface ApprovalPasskey {
   readonly credentialId: string;
   readonly addedAt: number;
@@ -106,7 +108,7 @@ const rows = (db: Db, userId: string) =>
 
 const transportsOf = (row: Row) => (row.transports ? row.transports.split(",") : []);
 
-/** The person's approval passkeys, oldest first. */
+/** The person's Brainiac passkeys, oldest first. */
 export const approvalPasskeys = async (db: Db, userId: string): Promise<ApprovalPasskey[]> =>
   (await rows(db, userId)).map((row) => ({
     credentialId: row.credentialId,
@@ -267,7 +269,7 @@ async function take(db: Db, asker: Asker, clientDataJSON: string, now: number): 
 }
 
 /**
- * When this session last signed with one of the person's approval passkeys, counted only while that passkey is
+ * When this session last signed with one of the person's passkeys, counted only while that passkey is
  * still theirs: a check by one since removed proves nothing. One statement, so a removal can't land in between.
  */
 export async function checkedAt(db: Db, asker: Asker): Promise<number | undefined> {
@@ -297,12 +299,16 @@ const checked = (db: Db, asker: Asker, credentialId: string, now: number) =>
   );
 
 /**
- * Keep the original Brainiac user handle so credentials enrolled before passkey sign-in still work.
+ * Its own user handle, never Clerk's: a passkey made for the same site and user handle would replace the person's
+ * Clerk passkey on their device. Unchanged since these only approved, so the ones made then sign in too.
  */
 const userHandle = (userId: string) =>
   new Uint8Array(createHash("sha256").update(`brainiac approvals ${userId}`).digest());
 
-/** What the browser needs to make a new approval passkey on this device. */
+/**
+ * What the browser needs to make a new passkey on this device. With `bound`, making it is the check for that one
+ * change (`approvalOf`): a person's first approval takes one prompt.
+ */
 export async function addOptions(
   db: Db,
   asker: Asker,
@@ -317,13 +323,14 @@ export async function addOptions(
     rpID: new URL(origin).hostname,
     userID: userHandle(asker.userId),
     userName: email ?? "Brainiac",
+    // Shown in the device's passkey list beside any Clerk passkey for the same site, so the two can be told apart.
     userDisplayName: `${email ?? "Your record"} (Brainiac)`,
     attestationType: "none",
     excludeCredentials: (await rows(db, asker.userId)).map((row) => ({
       id: row.credentialId,
       transports: transportsOf(row),
     })),
-    // Sign-in can discover a new passkey without knowing who is signing in.
+    // Discoverable, so signing in can offer it before anyone says who they are.
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
   if (bound) await bind(db, asker, bound, options.challenge, now, "add");
@@ -386,7 +393,7 @@ export async function addPasskey(
 }
 
 /**
- * What the browser needs to sign with one of the person's approval passkeys; `undefined` while they have none. With
+ * What the browser needs to sign with one of the person's passkeys; `undefined` while they have none. With
  * `bound`, the check is for that one change (`approvalOf`); without, for the session (`sessionChecked`).
  */
 export async function checkOptions(db: Db, asker: Asker, origin: string, now: number, bound?: Bound) {
@@ -395,7 +402,7 @@ export async function checkOptions(db: Db, asker: Asker, origin: string, now: nu
   const { generateAuthenticationOptions } = await import("@simplewebauthn/server");
   const options = await generateAuthenticationOptions({
     rpID: new URL(origin).hostname,
-    // Only these: the device's sign-in passkey for the same site is never offered.
+    // Only these: a Clerk passkey for the same site is never offered.
     allowCredentials: passkeys.map((row) => ({ id: row.credentialId, transports: transportsOf(row) })),
     userVerification: "required",
   });
@@ -405,7 +412,7 @@ export async function checkOptions(db: Db, asker: Asker, origin: string, now: nu
 }
 
 /**
- * Checks the browser's signature with one of the person's approval passkeys, and notes that this session did: for
+ * Checks the browser's signature with one of the person's passkeys, and notes that this session did: for
  * the one change its challenge was handed out for, or for the session when it was handed out for none.
  */
 export async function checkPasskey(
@@ -420,7 +427,7 @@ export async function checkPasskey(
   const { clientDataJSON } = response.response;
   const bound = await takeBound(db, asker, clientDataJSON, now, "check");
   const challenge = bound ?? (await take(db, asker, clientDataJSON, now));
-  if (!passkey) return { error: "That passkey isn't one of your passkeys for approvals." };
+  if (!passkey) return { error: "That passkey isn't one of your Brainiac passkeys." };
   if (!challenge) return { error: "That took too long. Try again." };
   const next = await authenticationCounter(passkey, response, challenge, origin);
   if (next === undefined) return { error: "Your passkey's answer didn't check out. Try again." };
@@ -467,7 +474,10 @@ async function authenticationCounter(
 const sealSignInChallenge = (secret: string, origin: string, challenge: string, expiry: string) =>
   createHmac("sha256", secret).update(`passkey sign-in ${origin} ${challenge} ${expiry}`).digest();
 
-/** Discoverable credentials work on a new browser. A browser can also supply remembered credential IDs. */
+/**
+ * A challenge to sign in with, naming no passkey: the device offers the discoverable ones it has for this site. Nothing
+ * is written for it; the cookie this returns, sealed with the stage's secret, ties it to this browser for CHALLENGE_MS.
+ */
 export async function signInOptions(origin: string, secret: string, now: number) {
   const { generateAuthenticationOptions } = await import("@simplewebauthn/server");
   const options = await generateAuthenticationOptions({
@@ -480,8 +490,10 @@ export async function signInOptions(origin: string, secret: string, now: number)
 }
 
 /**
- * A sign-in challenge belongs to the browser that received its sealed cookie. Only a verified assertion
- * records it in the database, where it is taken once even for authenticators that do not use counters.
+ * Whose account a passkey just signed in to: the challenge must be the one sealed in this browser's cookie, still in
+ * time, and the passkey one of a person's Brainiac passkeys now. Only a verified answer writes, taking the challenge
+ * once (devices that keep no counter included) in the statement that moves the counter, so a replay finds it taken
+ * and a removal can't land between the check and the use. Signing in approves nothing and opens nothing.
  */
 export async function signInPasskey(
   db: Db,
@@ -498,14 +510,15 @@ export async function signInPasskey(
     secret: string;
     now: number;
   },
-): Promise<string | undefined> {
+): Promise<{ readonly userId: string } | { readonly error: string }> {
+  const refused = { error: "Your passkey couldn't sign you in. Try again." };
   const sealed = /^([\w-]{43})\.(\d{13})\.([\w-]{43})$/.exec(cookie ?? "");
-  if (!sealed) return undefined;
+  if (!sealed) return refused;
   const [, challenge, expiry, mac] = sealed;
-  if (!challenge || !expiry || !mac || Number(expiry) <= now) return undefined;
-  if (answered(response.response.clientDataJSON) !== challenge) return undefined;
+  if (!challenge || !expiry || !mac || Number(expiry) <= now) return refused;
+  if (answered(response.response.clientDataJSON) !== challenge) return refused;
   if (!timingSafeEqual(sealSignInChallenge(secret, origin, challenge, expiry), Buffer.from(mac, "base64url")))
-    return undefined;
+    return refused;
 
   const { rows: found } = await db.query<Row & { userId: string }>(
     `select "credentialId", "userId", "publicKey", "counter", "transports", "createdAt"
@@ -513,11 +526,15 @@ export async function signInPasskey(
     [response.id],
   );
   const [passkey] = found;
-  if (!passkey) return undefined;
+  // Most likely a Clerk passkey for the same site, which the device offers too: only Clerk can check that one.
+  if (!passkey)
+    return {
+      error: `That isn't one of your Brainiac passkeys. If you made it before, press "Use an older passkey on this browser".`,
+    };
   const { userHandle: handle } = response.response;
-  if (handle && handle !== Buffer.from(userHandle(passkey.userId)).toString("base64url")) return undefined;
+  if (handle && handle !== Buffer.from(userHandle(passkey.userId)).toString("base64url")) return refused;
   const counter = await authenticationCounter(passkey, response, challenge, origin);
-  if (counter === undefined) return undefined;
+  if (counter === undefined) return refused;
 
   const { rows: moved } = await db.query<{ userId: string }>(
     `with expired as (
@@ -531,11 +548,12 @@ export async function signInPasskey(
      returning "userId"`,
     [passkey.credentialId, passkey.userId, counter, challenge, new Date(now), new Date(Number(expiry))],
   );
-  return moved[0]?.userId;
+  const [user] = moved;
+  return user ? { userId: user.userId } : refused;
 }
 
 /**
- * Removes one of the person's approval passkeys. It needs the session to have signed just now (within identity.ts
+ * Removes one of the person's passkeys, which then neither signs in nor approves. It needs the session to have signed just now (within identity.ts
  * `APPROVE_MS`, a check made for no one change) with a passkey that is still theirs, since taking one away is as weighty as an approval. One
  * lost with its device goes after adding a new one, which counts as signing with it.
  */
@@ -563,15 +581,15 @@ export async function removePasskey(
 }
 
 /**
- * The email the person's address gets when an approval passkey is added: it can approve at once, so if it wasn't
+ * The email the person's address gets when a passkey is added: it can sign in and approve at once, so if it wasn't
  * them, this is how they find out and where to remove it.
  */
 export const newPasskeyNotice = (to: string, accountURL: string) => ({
   to,
   subject: "A passkey was added to your Brainiac account",
   text: [
-    "A passkey for approvals was added to your Brainiac account. It can approve changes to your record now.",
+    "A passkey was added to your Brainiac account. It can sign in and approve changes to your record now.",
     "If you added it, there's nothing to do.",
-    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys for approvals", and change your email account's password: ${accountURL}`,
+    `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys", and change your email account's password: ${accountURL}`,
   ].join("\n\n"),
 });

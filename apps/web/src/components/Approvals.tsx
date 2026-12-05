@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { approveWaiting, declineWaiting, waitingPlans, type Waiting } from "../approve.ts";
-import { ApproveButton, Plan } from "./Approval.tsx";
+import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 
 const when = (at: number) =>
@@ -86,6 +86,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
               : "Nothing waits for your passkey."
             : "Changes to values you checked wait for your passkey. You sign exactly what's shown."}
         </p>
+        {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
       {plans.length === 0 && approvalId === undefined && (
         <div className="empty">
