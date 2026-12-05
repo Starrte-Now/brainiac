@@ -85,11 +85,21 @@ const pdfOf = (content: string, picture: boolean) =>
   );
 
 it("gives a CV's printed text its pages beside its headshot, and invisible text none, and embeds each page as a document", async () => {
+  const flateScan = new TextEncoder().encode(
+    [
+      "%PDF-1.7",
+      "1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj",
+      "2 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj",
+      "3 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /Filter /FlateDecode /Length 2 >>\nstream\nAB\nendstream\nendobj",
+      "%%EOF\n",
+    ].join("\n"),
+  );
   const files: Record<string, JobWork> = {
     cv: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true)),
     hidden: file(pdfOf("BT 3 Tr /F1 12 Tf (Hobbies: chess) Tj ET", false)),
     // The same CV, its kind confirmed before the person could consent: read, and nothing embedded yet.
     waiting: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true), false),
+    flate: file(flateScan),
   };
   const installed = new Map<string, Extracted>();
   const embedded: string[] = [];
@@ -104,11 +114,13 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
       retry: () => {},
     })),
   } as unknown as MessageBatch<JobMessage>;
-  // What toMarkdown reads of either: the words, whether a reader paints them or not.
+  // What toMarkdown reads of either: the words, whether a reader paints them or not, and blank for an image-only scan.
   const AI = {
-    toMarkdown: async () => ({
+    toMarkdown: async (doc: MarkdownDocument) => ({
       format: "markdown",
-      data: "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n",
+      data: (await doc.blob.text()).includes("/Font")
+        ? "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n"
+        : "# f.pdf\n## Contents\n### Page 1\n\n",
     }),
     run: async (_model: string, inputs: { input: string[] }) => {
       embedded.push(...inputs.input);
@@ -121,9 +133,15 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
     AI,
   };
   await consume(batch, env as unknown as Parameters<typeof consume>[1]);
-  expect(installed.get("cv")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
+  expect(installed.get("cv")).toMatchObject({ more: true, pageImages: true, pages: ["Hobbies: chess\n"] });
+  expect(installed.get("hidden")).toMatchObject({ pageImages: false });
   expect(installed.get("hidden")?.pages).toBeUndefined();
-  expect(installed.get("waiting")).toMatchObject({ more: true, pages: ["Hobbies: chess\n"] });
+  expect(installed.get("waiting")).toMatchObject({
+    more: true,
+    pageImages: true,
+    pages: ["Hobbies: chess\n"],
+  });
+  expect(installed.get("flate")).toMatchObject({ more: true, pageImages: false, pages: ["\n"] });
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });
 

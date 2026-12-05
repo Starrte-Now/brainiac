@@ -153,8 +153,9 @@ async function extract(
   // A PDF it can't convert (encrypted, corrupt) stays unread for good, which the person sees; a failed call throws.
   if (result.format === "error") return { text: undefined, pages: undefined };
   // Its JPEGs (a scan's pages, a photo of a passport) are read one at a time: each holds the OCR Worker's memory.
+  const jpegs = pdfJpegs(file.bytes);
   const readings: OcrReading[] = [];
-  for (const jpeg of pdfJpegs(file.bytes)) {
+  for (const jpeg of jpegs) {
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
   }
@@ -164,6 +165,7 @@ async function extract(
   return {
     text: result.data,
     pages: pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
+    pageImages: jpegs.length > 0,
     ...(more && { more }),
     ...(readings.length > 0 && { ocr: readings }),
   };

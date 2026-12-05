@@ -25,12 +25,15 @@ import {
   MAX_ATTEMPTS,
   migrate,
   mutate,
+  photoFor,
   readText,
   recordUpload,
   retryFile,
+  SCHEMA_VERSION,
   sealFile,
   shareFile,
   shareHash,
+  viewFile,
   type Connection,
   type Context,
   type Signature,
@@ -553,4 +556,142 @@ export const handoffCases: Record<string, Case> = {
     // And the site doesn't tell her it does: the note is visible, the file isn't.
     for (const id of Object.values(naming)) equal(shown(sql, id).connections[0]?.sees, false, id);
   },
+
+  "a PDF with no page images Brainiac can hand over is reported unreadable, while a JPEG scan or pre-column PDF stays shareable":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const agent = connect(sql, { kind: "cli" }, T0);
+      const asked = allowSensitive(sql, agent.id, true);
+      ok("challenge" in asked);
+      const granted = allowSensitive(sql, agent.id, true, {
+        challenge: asked.challenge,
+        signature: signed(),
+      });
+      ok("connection" in granted);
+      const ctx = via(granted.connection);
+      const message = (noteId: string) => {
+        const file = getFileOf(sql, ctx, noteId);
+        ok(file && file !== "missing", JSON.stringify(file));
+        return file["message"];
+      };
+
+      // A text-layer PDF vaulted by its checks (an IBAN) has no JPEG page images: never offered as a scan to share.
+      const vaulted = upload(sql, key, Buffer.from("%PDF-1.7\nstatement"), "application/pdf");
+      equal(
+        installFile(
+          sql,
+          key,
+          fileJob(sql, vaulted.sha256),
+          {
+            text: "IBAN: DE89 3704 0044 0532 0130 00",
+            pages: ["IBAN: DE89 3704 0044 0532 0130 00"],
+            pageImages: false,
+          },
+          [],
+          T0,
+        ),
+        "installed",
+      );
+      same(shown(sql, vaulted.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: false,
+        unreadable: "pages",
+      });
+      equal(shown(sql, vaulted.sidecar).prompt, undefined);
+      equal(
+        message(vaulted.sidecar),
+        "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+      );
+      const vaultedRow = getFile(sql, vaulted.sha256);
+      ok(vaultedRow);
+      const personView = viewFile(undefined, vaultedRow);
+      ok(personView && "pageImages" in personView && personView.pageImages === false);
+      const agentView = viewFile(granted.connection, vaultedRow);
+      ok(agentView && !("pageImages" in agentView));
+
+      // A Flate-image scan (no text layer, no JPEG page images) is also reported unreadable, with no prompt.
+      const flate = upload(sql, key, Buffer.from("%PDF-1.7\nflate-scan"), "application/pdf");
+      equal(
+        installFile(
+          sql,
+          key,
+          fileJob(sql, flate.sha256),
+          { text: "\n", pages: ["\n"], more: true, pageImages: false },
+          [],
+          T0,
+        ),
+        "installed",
+      );
+      same(shown(sql, flate.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: false,
+        unreadable: "pages",
+      });
+      equal(shown(sql, flate.sidecar).prompt, undefined);
+      equal(
+        message(flate.sidecar),
+        "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+      );
+
+      // A JPEG scan still reports a shareable scan and gets a prompt.
+      const jpeg = upload(sql, key, Buffer.from("%PDF-1.7\njpeg-scan"), "application/pdf");
+      equal(
+        installFile(
+          sql,
+          key,
+          fileJob(sql, jpeg.sha256),
+          { text: "\n", pages: ["\n"], more: true, pageImages: true },
+          [],
+          T0,
+        ),
+        "installed",
+      );
+      same(shown(sql, jpeg.sidecar).reach, { via: "photo", scan: true, shared: false });
+      ok(shown(sql, jpeg.sidecar).prompt?.includes(`photos with id ${jpeg.sidecar}`));
+      const jpegRow = getFile(sql, jpeg.sha256);
+      ok(jpegRow);
+      const jpegView = viewFile(undefined, jpegRow);
+      ok(jpegView && "pageImages" in jpegView && jpegView.pageImages === true);
+
+      // A PDF whose first reading predates the column migrates with pageImages = null: treated as unknown (shareable),
+      // never unreadable, until a re-read finds no page images. If it was already shared, photos refuses it and the
+      // person can still turn sharing off.
+      const legacy = upload(sql, key, Buffer.from("%PDF-1.7\nlegacy-scan"), "application/pdf");
+      equal(
+        installFile(sql, key, fileJob(sql, legacy.sha256), { text: "\n", pages: ["\n"], more: true }, [], T0),
+        "installed",
+      );
+      sql.all("ALTER TABLE files DROP COLUMN pageImages");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+      same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+      equal(getFile(sql, legacy.sha256)?.pageImages, null);
+      same(shown(sql, legacy.sidecar).reach, { via: "photo", scan: true, shared: false });
+      ok(shown(sql, legacy.sidecar).prompt?.includes(`photos with id ${legacy.sidecar}`));
+
+      const legacyRow = getFile(sql, legacy.sha256);
+      ok(legacyRow);
+      ok(
+        "file" in
+          shareFile(sql, legacy.sha256, true, human, {
+            challenge: shareHash(legacyRow),
+            signature: signed(),
+          }),
+      );
+      // After a re-read discovers no page images, it becomes unreadable, photos refuses it, and stopping the share works.
+      sql.all("UPDATE files SET pageImages = 0 WHERE sha256 = ?", legacy.sha256);
+      same(shown(sql, legacy.sidecar).reach, {
+        via: "photo",
+        scan: true,
+        shared: true,
+        unreadable: "pages",
+      });
+      equal(shown(sql, legacy.sidecar).prompt, undefined);
+      same(photoFor(sql, granted.connection, legacy.sidecar), {
+        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+      });
+      ok("file" in shareFile(sql, legacy.sha256, false, human));
+      equal(getFile(sql, legacy.sha256)?.sharedAt, null);
+    },
 };

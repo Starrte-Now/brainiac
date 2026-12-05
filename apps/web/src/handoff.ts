@@ -16,7 +16,7 @@ export type Reach =
       readonly via: "photo";
       readonly scan: boolean;
       readonly shared: boolean;
-      readonly unreadable?: "type" | "size";
+      readonly unreadable?: "type" | "size" | "pages";
     }
   | { readonly via: "none"; readonly why: "secret" | "unsupported" };
 
@@ -87,35 +87,49 @@ function fileSteps(reach: Reach): Step[] {
     }
     case "photo": {
       const what = reach.scan ? "scan" : "photo";
-      if (reach.unreadable)
-        return [
-          {
-            done: false,
-            title:
-              reach.unreadable === "type"
-                ? "Models don't read this kind of picture"
-                : "Too large for a model",
-            detail:
-              reach.unreadable === "type"
-                ? "Tell your Claude what it shows, or upload it as a JPEG or PNG."
-                : "Tell your Claude what it shows, or upload a smaller copy.",
-          },
-        ];
+      if (reach.unreadable !== undefined) {
+        switch (reach.unreadable) {
+          case "type":
+            return [
+              {
+                done: false,
+                title: "Models don't read this kind of picture",
+                detail: "Tell your Claude what it shows, or upload it as a JPEG or PNG.",
+              },
+            ];
+          case "size":
+            return [
+              {
+                done: false,
+                title: "Too large for a model",
+                detail: "Tell your Claude what it shows, or upload a smaller copy.",
+              },
+            ];
+          case "pages":
+            return [
+              {
+                done: false,
+                title: "No page images Brainiac can hand over",
+                detail: "Tell your Claude what it shows, or upload its pages as JPEGs or PNGs.",
+              },
+            ];
+          default: {
+            const unknown: never = reach.unreadable;
+            return unknown;
+          }
+        }
+      }
       return [
         reach.shared
           ? {
               done: true,
               title: `You let your Claude see this ${what}`,
-              detail: reach.scan
-                ? "If its pages aren't photos, your Claude can't open them: upload them as JPEGs instead. Background filing runs don't get it."
-                : "Background filing runs don't get it.",
+              detail: "Background filing runs don't get it.",
             }
           : {
               done: false,
               title: `Let your Claude see this ${what}`,
-              detail: reach.scan
-                ? `Turn on "Let your Claude see it" above. If its pages aren't photos, your Claude can't open them: upload them as JPEGs instead.`
-                : `Turn on "Let your Claude see it" above.`,
+              detail: `Turn on "Let your Claude see it" above.`,
             },
       ];
     }

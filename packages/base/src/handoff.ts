@@ -36,10 +36,20 @@ function waiting(reach: AgentReach, view: FileView, noteId: string): string {
       return `Brainiac searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${view.sha256}.`;
     case "photo": {
       const what = reach.scan ? "scan" : "photo";
-      if (reach.unreadable === "type")
-        return "Models don't read this kind of picture. Ask the person what it shows.";
-      if (reach.unreadable === "size")
-        return `It's larger than the 5 MB a model takes. Ask the person what it shows.`;
+      if (reach.unreadable !== undefined) {
+        switch (reach.unreadable) {
+          case "type":
+            return "Models don't read this kind of picture. Ask the person what it shows.";
+          case "size":
+            return "It's larger than the 5 MB a model takes. Ask the person what it shows.";
+          case "pages":
+            return "This PDF's pages aren't images Brainiac can hand over. Ask the person what it shows.";
+          default: {
+            const unknown: never = reach.unreadable;
+            return unknown;
+          }
+        }
+      }
       if (!reach.shared)
         return `It's a ${what}: you can see it only once the person opens it on the site and turns on "Let your Claude see it".`;
       return `Get the ${what} with photos {id: "${noteId}"}.`;

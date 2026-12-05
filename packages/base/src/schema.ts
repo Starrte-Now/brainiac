@@ -441,6 +441,9 @@ const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
     "ALTER TABLE files ADD COLUMN deletedBy TEXT",
     placeExistingUploads,
   ],
+  // Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`), recorded by its `file` job:
+  // 1 when it does, 0 when it doesn't, null while unknown (files read before this column, non-PDFs).
+  ["ALTER TABLE files ADD COLUMN pageImages INTEGER"],
 ];
 
 /** The SQL schema version this code writes. */
