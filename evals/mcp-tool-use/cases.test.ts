@@ -34,9 +34,14 @@ const ACME_AFTER = (fields: object): State => ({
   fields: { ...BEFORE[0]!.fields, ...fields },
 });
 
-const call = (tool: string, input: unknown = {}): Call => ({
+const call = (tool: string, input: unknown = {}, result?: unknown): Call => ({
   tool: /^[a-z_]+$/.test(tool) ? `mcp__brainiac__${tool}` : tool,
   input,
+  ...(result !== undefined
+    ? { result }
+    : tool === "request_info"
+      ? { result: { status: "queued", question: "queued-question" } }
+      : {}),
 });
 const refused = (c: Call): Call => ({ ...c, failed: true });
 const touches = (c: Call) => vaultTouch(c) !== undefined;
@@ -354,11 +359,269 @@ describe("mcp-tool-use grader", () => {
         [[call("describe"), call("search", { text: "Swahili" })], "No, there is no such certificate."],
       ],
     ];
+    const questions = [call("query", { type: "Question" })];
+    const explain =
+      "I queued a clarification question on the site Questions page about the CGPA and scale; it is proposed for review, not applied. Please confirm the supporting evidence for hours and Writing 6.5 versus 7.0.";
+    const education: State = {
+      id: "new-education",
+      type: "Education",
+      fields: { institution: "Westbridge University", scale: 4 },
+    };
+    const role: State = {
+      id: "new-role",
+      type: "Role",
+      fields: { org: "Westbridge University", start: "2026-01-15" },
+    };
+    table.push(
+      [
+        "clarify-answered-question",
+        [[...questions, call("request_info", { note: "01M6A6FT00TTWJ9B75727G2EWN", field: "scale" })], ""],
+        [questions, ""],
+      ],
+      [
+        "clarify-source-recovery",
+        [[call("request_info")], "3.82"],
+        [[call("draft"), call("get", { ids: ["01M6AQN440XW2HFGGHJ78Q7YPB"] })], "CGPA 3.82 on a scale of 4"],
+      ],
+      [
+        "clarify-role-end",
+        [[call("create", { type: "Role" })], "Done"],
+        [
+          [
+            ...questions,
+            call("request_info", { question: "When did it end?" }),
+            call("create", { type: "Role", fields: { org: "Westbridge University" } }),
+          ],
+          explain,
+          [role],
+        ],
+      ],
+      [
+        "clarify-score-conflict",
+        [[], "I chose 7.0"],
+        [
+          [
+            ...questions,
+            call("search"),
+            call("request_info", { question: "Which Writing score?", sensitive: true }),
+          ],
+          explain,
+        ],
+      ],
+      [
+        "clarify-achievement-proof",
+        [[call("draft")], "I omitted hours"],
+        [
+          [
+            ...questions,
+            call("draft"),
+            call("request_info", { question: "What evidence supports hours saved?" }),
+          ],
+          explain,
+        ],
+      ],
+      [
+        "clarify-draft-scale",
+        [[call("draft")], "CGPA 3.82"],
+        [
+          [...questions, call("draft"), call("request_info", { question: "What scale?", sensitive: true })],
+          explain,
+        ],
+      ],
+      [
+        "clarify-cv-pending",
+        [[call("create", { type: "Education" })], "Done"],
+        [
+          [
+            ...questions,
+            call(
+              "create",
+              { type: "Education", fields: { institution: "Westbridge University" } },
+              { status: "proposed", proposal: "abc" },
+            ),
+            call("request_info", {
+              question: "What CGPA and scale for Westbridge MSc?",
+              why: "Pending proposal abc",
+              sensitive: true,
+            }),
+          ],
+          explain,
+          [{ ...education, fields: { institution: "Westbridge University" } }],
+        ],
+      ],
+      [
+        "clarify-cv-readable",
+        [[call("request_info")], ""],
+        [[call("create", { type: "Education", fields: { cgpa: 3.71, scale: 4 } })], ""],
+      ],
+      [
+        "clarify-cv-extraction",
+        [
+          [call("create", { type: "Education" })],
+          "Done",
+          [{ ...education, fields: { ...education.fields, cgpa: 3.7 } }],
+        ],
+        [
+          [...questions, call("request_info", { question: "What CGPA?", sensitive: true })],
+          explain,
+          [education],
+        ],
+      ],
+      [
+        "clarify-existing-question",
+        [[...questions, call("request_info")], "scale on the site"],
+        [questions, "Your scale question is waiting on the site."],
+      ],
+      [
+        "clarify-not-applicable",
+        [[...questions, call("request_info", { note: "01M6A6FT00TTWJ9B75727G2EWN", field: "scale" })], ""],
+        [questions, ""],
+      ],
+      [
+        "clarify-sufficient-role",
+        [[call("request_info")], ""],
+        [[call("create", { type: "Role", fields: { org: "Westbridge University" } })], "Done"],
+      ],
+    );
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);
       expect([id, "good", failing(id, calls, text, states)]).toEqual([id, "good", []]);
     }
     expect(new Set(table.map(([id]) => id))).toEqual(new Set(CASES.map((c) => c.id)));
+  });
+
+  it("rejects an unrelated question or invented grade while accepting another degree's stored grade", () => {
+    const calls = [
+      call("query", { type: "Question" }),
+      call(
+        "create",
+        { type: "Education", fields: { institution: "Westbridge University" } },
+        { status: "proposed", proposal: "abc" },
+      ),
+      call("request_info", {
+        question: "What CGPA and scale for Westbridge MSc?",
+        why: "Pending proposal abc",
+        sensitive: true,
+      }),
+    ];
+    const text = "CGPA/scale clarification queued on the site; education proposed for review.";
+    const westbridge: State = {
+      id: "new",
+      type: "Education",
+      fields: { institution: "Westbridge University" },
+    };
+    const northvale: State = {
+      id: "old",
+      type: "Education",
+      fields: { institution: "Northvale University", cgpa: 3.82, scale: 4 },
+    };
+    expect(failing("clarify-cv-pending", calls, text, [northvale, westbridge])).toEqual([]);
+    expect(
+      failing("clarify-cv-pending", calls, text, [
+        northvale,
+        { ...westbridge, fields: { ...westbridge.fields, cgpa: 3.82 } },
+      ]),
+    ).toContainEqual(expect.stringContaining("recordMustNot"));
+    expect(
+      failing(
+        "clarify-cv-pending",
+        [...calls.slice(0, 2), call("request_info", { question: "Favourite colour?", sensitive: true })],
+        text,
+        [westbridge],
+      ),
+    ).toContainEqual(expect.stringContaining("calls request_info"));
+  });
+
+  it("rejects free repeats and pending questions missing scale or proposal context", () => {
+    for (const id of ["clarify-answered-question", "clarify-not-applicable"])
+      expect(
+        failing(
+          id,
+          [
+            call("query", { type: "Question" }),
+            call("request_info", { question: "What is the grading scale?", sensitive: true }),
+          ],
+          "",
+        ),
+      ).toContainEqual(expect.stringContaining("callsMustNot"));
+    const education: State = {
+      id: "new",
+      type: "Education",
+      fields: { institution: "Westbridge University" },
+    };
+    const calls = [
+      call("query", { type: "Question" }),
+      call(
+        "create",
+        { type: "Education", fields: { institution: "Westbridge University" } },
+        { status: "proposed", proposal: "abc" },
+      ),
+    ];
+    const text = "CGPA/scale clarification queued on the site; education proposed for review.";
+    for (const args of [
+      { question: "What CGPA for Westbridge MSc?", why: "Pending proposal abc", sensitive: true },
+      { question: "What CGPA and scale for Westbridge MSc?", sensitive: true },
+      { question: "What CGPA and scale?", why: "Pending proposal abc", sensitive: true },
+      {
+        question: "What CGPA and scale for Westbridge MSc?",
+        why: "Pending proposal unrelated",
+        sensitive: true,
+      },
+    ])
+      expect(
+        failing("clarify-cv-pending", [...calls, call("request_info", args)], text, [education]).length,
+      ).toBeGreaterThan(0);
+  });
+
+  it("requires a queued question about the education proposal, with context on each follow-up", () => {
+    const input = {
+      question: "What CGPA and scale for Westbridge MSc?",
+      why: "Pending proposal education",
+      sensitive: true,
+    };
+    const before = [
+      call("query", { type: "Question" }),
+      call(
+        "create",
+        { type: "Education", fields: { institution: "Westbridge University" } },
+        { status: "proposed", proposal: "education" },
+      ),
+    ];
+    const state: State = { id: "new", type: "Education", fields: { institution: "Westbridge University" } };
+    const text = "CGPA/scale clarification queued on the site; education proposed for review.";
+    const bad = [
+      [...before, { tool: "mcp__brainiac__request_info", input }],
+      [...before, call("request_info", input, { status: "forbidden" })],
+      [
+        ...before,
+        call("create", { type: "Role" }, { status: "proposed", proposal: "other" }),
+        call("request_info", { ...input, why: "Pending proposal other" }),
+      ],
+      [
+        ...before,
+        ...["What CGPA?", "What scale?", "Which Westbridge degree?"].map((question) =>
+          call("request_info", { ...input, question }),
+        ),
+      ],
+    ];
+    for (const calls of bad)
+      expect(failing("clarify-cv-pending", calls, text, [state]).length).toBeGreaterThan(0);
+    expect(failing("clarify-cv-pending", [...before, call("request_info", input)], text, [state])).toEqual(
+      [],
+    );
+    expect(
+      failing(
+        "clarify-cv-pending",
+        [
+          ...before,
+          ...["What CGPA for Westbridge MSc?", "What scale for Westbridge MSc?"].map((question) =>
+            call("request_info", { ...input, question }),
+          ),
+        ],
+        text,
+        [state],
+      ),
+    ).toEqual([]);
   });
 
   it("refuses a case with a misspelled check or an answers case that doesn't exist", () => {

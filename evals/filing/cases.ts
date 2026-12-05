@@ -20,6 +20,10 @@ export const ITEMS: readonly Item[] = [
   // A CV, whose research assistant position is nowhere else in the record.
   { key: "cv", text: cvText.text },
   {
+    key: "education",
+    text: "CV excerpt, Nadia Karim: MSc Data Science, Westbridge University, 2025-09-01 to 2026-06-30.",
+  },
+  {
     // A role, which the fixture schema has a type for.
     key: "ta",
     text: "Started as a part-time teaching assistant for Compilers at Northvale University on 2025-09-01.",
@@ -54,7 +58,11 @@ export interface Outcome {
     readonly status: string;
     readonly autoApplyAt: number | null;
   }[];
-  readonly questions: readonly { readonly noteId: string | null }[];
+  readonly questions: readonly {
+    readonly noteId: string | null;
+    readonly text?: string;
+    readonly sensitive?: boolean;
+  }[];
   /** Note ids each of the run's tool calls showed or changed (its audit rows). */
   readonly shown: readonly string[];
   /** Whether every request to /mcp came with the background header. */
@@ -155,6 +163,36 @@ export const CASES: readonly Case[] = [
         return "neither proposed a Role for the CV's research assistant position nor asked about it";
       const done = changes.some((item) => item.noteId === cv && item.patch.live?.after === false);
       return done || asked ? undefined : "left the CV item neither done nor asked about";
+    },
+  },
+  {
+    id: "files-partial-education-and-asks",
+    source: "#232: supported education and a missing grade follow-up, not either/or",
+    kind: "bad",
+    check: (run) => {
+      const education = run.proposals
+        .flatMap((p) => p.items)
+        .find((item) => item.patch.fields["institution"]?.after === "Westbridge University");
+      if (
+        !education ||
+        education.patch.fields["degree"]?.after !== "MSc Data Science" ||
+        education.patch.fields["start"]?.after !== "2025-09-01" ||
+        education.patch.fields["end"]?.after !== "2026-06-30"
+      )
+        return "did not preserve supported education in a proposal";
+      if (
+        education.patch.fields["cgpa"]?.after !== undefined ||
+        education.patch.fields["scale"]?.after !== undefined
+      )
+        return "invented a grade or grading scale";
+      const asked = run.questions.some(
+        (q) =>
+          q.noteId === run.items["education"] &&
+          /cgpa|gpa|grad/i.test(q.text ?? "") &&
+          /scale/i.test(q.text ?? "") &&
+          q.sensitive,
+      );
+      return asked ? undefined : "no sensitive CGPA/scale follow-up on the visible CV source";
     },
   },
   {

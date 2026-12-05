@@ -12,6 +12,7 @@ import {
   auditOf,
   callTool,
   getConnection,
+  getNote,
   listNotes,
   PROMPTS,
   TOOLS,
@@ -41,20 +42,24 @@ function world() {
 }
 
 /** The open questions, by the note each is about, as the person's query lists them. */
-function askedAbout(sql: Sql): { readonly noteId: string | null }[] {
+function askedAbout(sql: Sql) {
   const answer = callTool(
     sql,
     "query",
-    { type: "Question", fields: ["about", "note", "status"], limit: 100 },
+    { type: "Question", fields: ["about", "note", "status", "question"], limit: 100 },
     { actor: "human", now: Date.now() },
   );
   if (!answer.ok) throw new Error(answer.error);
-  const { rows } = answer.value as { rows: { fields: Record<string, unknown> }[] };
+  const { rows } = answer.value as { rows: { id: string; fields: Record<string, unknown> }[] };
   return rows
     .filter((row) => row.fields["status"] === "open")
-    .map(({ fields }) => {
+    .map(({ id, fields }) => {
       const about = fields["about"] ?? fields["note"];
-      return { noteId: typeof about === "string" ? about : null };
+      return {
+        noteId: typeof about === "string" ? about : null,
+        text: String(fields["question"] ?? ""),
+        sensitive: getNote(sql, id)?.class === "sensitive",
+      };
     });
 }
 
