@@ -54,6 +54,15 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
+  // Clerk's consent card posts to its Frontend API, which refuses `Origin: null`; and a page that lets an agent into the
+  // record must never sit in another site's frame, where a click could be borrowed.
+  it("serves the consent page unframeable, with the referrer policy Clerk's consent form needs", async () => {
+    const res = await get("/oauth-consent");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(await res.text()).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
+  });
+
   it("404s unknown paths", async () => {
     const res = await get("/nope");
     expect(res.status).toBe(404);
@@ -136,6 +145,7 @@ describe("for any request", () => {
       "/account/passkeys/options",
       "/account/passkeys/check",
       "/sign-in",
+      "/oauth-consent",
       "/sync",
       "/cli/login",
       "/billing/checkout",
