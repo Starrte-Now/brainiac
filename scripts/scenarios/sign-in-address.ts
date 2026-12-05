@@ -36,8 +36,12 @@ export default {
     {
       name: "a forced landing put in its fragment later is gone too",
       run: async (page) => {
-        // What a window that opened this one can do: change only the fragment, so the page doesn't load. It loads again.
-        await page.evaluate(`location.hash = "#/?sign_in_force_redirect_url=${PLANTED}&keep=2"`);
+        // What a window that opened this one can do: change only the fragment, which doesn't load the page. The page
+        // then reloads itself, since Clerk's router may already hold what was planted; a clean address alone isn't enough.
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.evaluate(`location.hash = "#/?sign_in_force_redirect_url=${PLANTED}&keep=2"`),
+        ]);
         await page.waitForURL((url) => url.hash === "#/?keep=2");
       },
     },

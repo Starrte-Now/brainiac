@@ -94,8 +94,8 @@ export function signInPage(landsOn: string): Response {
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
-// So tickets go, and so does any landing parameter with a value that isn't landsOn itself (Clerk reads a repeated one as
-// all its values): Clerk's own round trips (a social sign-up that turns into a sign-in) carry landsOn there, once, and
+// So tickets go, and so does any landing parameter with a value that isn't landsOn itself (Clerk joins a repeated one's
+// values into one address): Clerk's own round trips (a social sign-up that turns into a sign-in) carry landsOn there, once, and
 // keep it. The fragment is read as Clerk's router reads it: only from "#/". This runs before Clerk loads. If another
 // window that opened this one plants something later by changing only the fragment, Clerk's router may already hold it,
 // so the page loads again, clean, rather than trust a cleaned address.
@@ -113,7 +113,8 @@ const clean = () => {
   return true;
 };
 clean();
-const cleanAgain = () => { if (clean()) location.reload(); };
+// Nothing on the old page can be used while it loads again.
+const cleanAgain = () => { if (clean()) { document.body.inert = true; location.reload(); } };
 addEventListener("hashchange", cleanAgain, true);
 addEventListener("popstate", cleanAgain, true);
 run(async () => {
