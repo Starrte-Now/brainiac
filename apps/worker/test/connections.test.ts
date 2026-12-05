@@ -17,7 +17,7 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { accountPage } from "../src/auth/pages.ts";
+import { accountPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";
@@ -77,6 +77,12 @@ async function raise(base: DurableObjectStub<TestBase>, connection: Connection, 
   if (!("connection" in result)) throw new Error(result.error);
   return result.connection;
 }
+
+/** A name the account page renders, as its script sees the element. */
+const element = (connection: string, createdAt: string, text: string) => ({
+  dataset: { connection, at: createdAt },
+  textContent: text,
+});
 
 /** A claude.ai connection made at `createdAt`, with no calls yet, as the account page gets it. */
 const claude = (id: string, createdAt: number) => ({
@@ -329,10 +335,11 @@ describe("connections", () => {
     const control = async () => {
       const html = await accountPage("nadia@example.com", [], await base.activity()).text();
       const button = new RegExp(
-        `data-sensitive="${cli.id}" data-on="(true|false)" data-name="([^"]+)">([^<]+)<`,
+        `<span data-connection="${cli.id}" data-at="\\d+">([^<]+)</span>.*?data-sensitive="${cli.id}" data-on="(true|false)">([^<]+)<`,
+        "s",
       ).exec(html);
       if (!button) throw new Error("No sensitive control for the connection");
-      return { on: button[1] === "true", name: button[2], label: button[3] };
+      return { on: button[2] === "true", name: button[1], label: button[3] };
     };
     const send = async (on: boolean, challenge?: string, proved = false) =>
       mf.dispatchFetch(`${SITE}/api/connections/${cli.id}/sensitive`, {
@@ -347,7 +354,7 @@ describe("connections", () => {
 
     const before = await control();
     expect(before).toMatchObject({ on: true, label: "Let it see sensitive notes" });
-    expect(before.name).toMatch(/^Brainiac CLI, connected \w{3} \d{1,2}, \d{4}$/);
+    expect(before.name).toBe("Brainiac CLI");
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
 
     const asked = await send(before.on);
@@ -370,16 +377,39 @@ describe("connections", () => {
     expect((await control()).on).toBe(true);
   });
 
-  it("names two connections of one app made the same day apart by the minute", async () => {
+  it("names connections as the file page does, in the person's time zone, two of one app on one day by the minute", async () => {
     const at = Date.UTC(2026, 11, 5, 9, 30);
     const html = await accountPage(
       "nadia@example.com",
       [],
       [claude("a", at), claude("b", at + 60 * 60_000), claude("c", at - 2 * 24 * 60 * 60_000)],
     ).text();
-    expect(html).toContain('data-name="claude.ai, connected December 5, 2026 at 9:30 AM UTC"');
-    expect(html).toContain('data-name="claude.ai, connected December 5, 2026 at 10:30 AM UTC"');
-    expect(html).toContain('data-name="claude.ai, connected Dec 3, 2026"');
+    const scope = html.slice(
+      html.indexOf('id="connection-permissions"'),
+      html.indexOf("What your connections did"),
+    );
+    const spans = (part: string) =>
+      [...part.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
+        ([, id, createdAt, text]) => element(id ?? "", createdAt ?? "", text ?? ""),
+      );
+    const rows = spans(scope);
+    const all = spans(html);
+    expect(rows.map((el) => el.textContent)).toEqual(["claude.ai", "claude.ai", "claude.ai"]);
+    const document = {
+      querySelectorAll: (selector: string) =>
+        selector.startsWith("#connection-permissions") ? rows : [...rows, ...all],
+    };
+    new Function("document", LABELS)(document);
+
+    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+    const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+    expect(rows.map((el) => el.textContent)).toEqual([
+      `claude.ai, connected ${minute.format(at)}`,
+      `claude.ai, connected ${minute.format(at + 60 * 60_000)}`,
+      `claude.ai, connected ${day.format(at - 2 * 24 * 60 * 60_000)}`,
+    ]);
+    // The activity section names each one the same.
+    expect(all.slice(3).map((el) => el.textContent)).toEqual(rows.map((el) => el.textContent));
   });
 
   it("holds a write connection's change to a held value until the person accepts it", async () => {
