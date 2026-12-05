@@ -16,6 +16,7 @@ import {
   type Connection,
   type Extracted,
   type Sql,
+  type ToolContext,
 } from "../../packages/base/src/index.ts";
 import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
 
@@ -727,15 +728,16 @@ function askPaths(sql: Sql, value: Record<string, unknown>) {
 }
 
 /**
- * Asks `c` through `route` as `reader`, given the question's embedding on a hybrid run. The paths are what the answer
- * shows, best first: query's rows; search's hits, then the notes related to them; the notes of an ask context.
+ * Asks `c` through `route` as `reader`, given the question's embedding (and the model that made it) on a hybrid or
+ * local run. The paths are what the answer shows, best first: query's rows; search's hits, then the notes related
+ * to them; the notes of an ask context.
  */
 export function retrieve(
   sql: Sql,
   reader: Connection,
   c: Case,
   route: Route,
-  vector?: readonly number[],
+  embedding?: Pick<ToolContext, "vector" | "model" | "whole">,
 ): Retrieved | undefined {
   const made = callFor(c, route);
   if (!made) return undefined;
@@ -743,7 +745,7 @@ export function retrieve(
     actor: `connection:${reader.id}`,
     connection: reader,
     now: Date.now(),
-    ...(vector && { vector }),
+    ...embedding,
   });
   if (!answer.ok) throw new Error(`${c.id} ${route}: ${answer.error}`);
   const value = answer.value as Record<string, unknown>;
@@ -817,32 +819,42 @@ const HELD = { partial: 0.66, searchGuards: 0.7 } as const;
  *   paraphrase is gated where the person's own words go.
  *
  * And at `HELD`, so a change can't lose them unseen: keyword-only, the `partial` cases, where no note holds all
- * the words; hybrid, `search` on `guard` cases. What only meaning can find is what offline costs, measured and not
- * gated.
+ * the words; hybrid, `search` on `guard` cases.
+ *
+ * Local (`--local`): `search` ranks with the laptop's own model, as a laptop answers offline once its notes are
+ * embedded, and `ask` stays a keyword comparator. Upload cases are gated by keywords in the keyword run.
+ * The local keyword gates count reachable notes. The paraphrase gate keeps the shared set: 20 of 28 answers.
  */
-export function gates(
-  cases: readonly Case[],
-  retrieved: readonly Retrieved[],
-  mode: Retrieved["mode"],
-): Gate[] {
+export function gates(cases: readonly Case[], retrieved: readonly Retrieved[], run: Run): Gate[] {
   const held = (route: Route, label: string, keep: (c: Case) => boolean, floor: number = FLOORS.recall) => {
     const m = measure(cases.filter(keep), retrieved, route);
-    return atLeast(`Recall@8, ${route}${label} (${mode})`, floor, m.found, m.of);
+    return atLeast(`Recall@8, ${route}${label} (${run})`, floor, m.found, m.of);
   };
-  const worded = (c: Case) => c.kind === "control" || c.kind === "variant";
-  const partial = (c: Case) => c.kind === "partial";
+  const searchable = (c: Case) => run !== "local" || c.source !== UPLOADS;
+  const worded = (c: Case) => searchable(c) && (c.kind === "control" || c.kind === "variant");
+  const partial = (c: Case) => searchable(c) && c.kind === "partial";
   const guard = (c: Case) => c.kind === "guard";
+  const keywordGates = (["search", "ask"] as const).flatMap((route) => [
+    held(route, ", the words in a note", worded),
+    held(route, ", some of the words", partial, HELD.partial),
+  ]);
   return [
     held("query", "", () => true),
-    ...(mode === "keyword"
-      ? (["search", "ask"] as const).flatMap((route) => [
-          held(route, ", the words in a note", worded),
-          held(route, ", some of the words", partial, HELD.partial),
-        ])
-      : [
-          held("search", ", all but paraphrases", (c) => !guard(c)),
-          held("search", ", paraphrases", guard, HELD.searchGuards),
-          held("ask", "", () => true),
-        ]),
+    ...(run === "keyword"
+      ? keywordGates
+      : run === "local"
+        ? [...keywordGates, held("search", ", paraphrases", guard, HELD.searchGuards)]
+        : [
+            held("search", ", all but paraphrases", (c) => !guard(c)),
+            held("search", ", paraphrases", guard, HELD.searchGuards),
+            held("ask", "", () => true),
+          ]),
   ];
 }
+
+/** How a run ranks: words alone, the cloud's model too (`--hybrid`), or the laptop's own (`--local`). */
+export type Run = "keyword" | "hybrid" | "local";
+
+/** The mode a route answers in on a run: offline, `ask` refuses, so a local run asks it keyword-only. */
+export const modeOf = (run: Run, route: Route): Retrieved["mode"] =>
+  run === "keyword" || (run === "local" && route === "ask") ? "keyword" : "hybrid";

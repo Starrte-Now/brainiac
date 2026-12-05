@@ -7,6 +7,7 @@
     "dev": "doppler run -- alchemy dev",
     "dev:standalone": "node apps/worker/standalone/standalone.ts",
     "bench": "node apps/worker/bench/bench.ts",
+    "bench:offline": "cd apps/cli && pnpm exec bun bench/offline.ts",
     "deploy": "doppler run -- alchemy deploy",
     "plan": "doppler run -- alchemy plan",
     "destroy": "doppler run -- alchemy destroy",

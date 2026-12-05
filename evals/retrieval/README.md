@@ -63,21 +63,27 @@ them unseen:
 | keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 (now 11 of 13) |
 | `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 (now 25 of 28) |
 
-Keyword-only guards are measured and not gated: what only meaning finds is what offline costs. Offline only `search`
-answers (`ask` refuses there), so the keyword `ask` rows are the cloud's `ask` before a record is embedded.
+Keyword-only guards are measured and not gated: they are what a laptop finds offline before its notes are embedded,
+or with its model off. Offline only `search` answers (`ask` refuses there), so the keyword `ask` rows are the cloud's
+`ask` before a record is embedded.
+
+`--local` runs `search` over the notes a laptop can hold. It uses the laptop's model and requires a vector for every searchable chunk, as offline search does. The local keyword gates cover notes, and the standalone keyword run still checks uploaded pages. The paraphrase gate keeps all 28 shared answers, including one available only in an uploaded page, and requires 20 hits (#205). The local run found 23 of 28. It also measures keyword `ask` for comparison, since the offline tool refuses `ask`.
 
 ## Running it
 
 ```sh
 vp run eval:retrieval --out evals/runs/retrieval                 # keyword-only, as a laptop's copy offline
 doppler run --project braniac --config dev -- vp run eval:retrieval --out evals/runs/retrieval --hybrid
+vp run eval:retrieval --out evals/runs/retrieval --local          # the laptop's model, as it searches offline
 vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```
 
 Keyword-only calls nothing and is what CI runs, as a test (`cases.test.ts`) and as this command. `--hybrid` is the
 cloud's ranking: it embeds every chunk and question with the record's model (`EMBED_MODEL`) on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`) exactly as the record's jobs and `ask` do, then runs the same `packages/base` search the
-Durable Object runs. It costs well under a cent of Workers AI neurons. A run of chosen cases (`--case`) measures
+Durable Object runs. It costs well under a cent of Workers AI neurons. `--local` needs no account: it downloads the
+laptop's model into the CLI's data folder (218 MB, once, as the daemon does) and runs it on this computer, some 30 s
+on a Mac mini. A run of chosen cases (`--case`) measures
 them and is held to no gate. `--out` gets `results.ndjson` (one row per case and route, with the paths shown) and
 `summary.md`.
 

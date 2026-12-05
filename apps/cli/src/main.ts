@@ -29,6 +29,7 @@ brainiac import [<file or folder>...] [--vault <folder>]
 brainiac questions [--all] [--json]
 brainiac photos [--json]
 brainiac filing [on|off|now]
+brainiac search [--offline-model on|off]
 brainiac hook
 brainiac resume [--undo]
 brainiac repair
@@ -84,6 +85,7 @@ async function main(argv: readonly string[]): Promise<void> {
       all: { type: "boolean" },
       json: { type: "boolean" },
       background: { type: "boolean" },
+      "offline-model": { type: "string" },
     },
   });
   const dir = configDir();
@@ -148,12 +150,14 @@ async function main(argv: readonly string[]): Promise<void> {
 
   if (command === "daemon" && sub === "run") {
     if (!vault || !config.server) fail("brainiac daemon run needs --vault <dir> and --server <url> once.");
-    const [{ lockVault, watchRequests }, { Daemon }, { fileable, filer }, { tokenKey }] = await Promise.all([
-      import("./commands.ts"),
-      import("./daemon.ts"),
-      import("./filing.ts"),
-      import("./offline.ts"),
-    ]);
+    const [{ lockVault, watchRequests }, { Daemon }, { fileable, filer }, { tokenKey }, { modelDir }] =
+      await Promise.all([
+        import("./commands.ts"),
+        import("./daemon.ts"),
+        import("./filing.ts"),
+        import("./offline.ts"),
+        import("./model.ts"),
+      ]);
     let unlock: () => void;
     try {
       unlock = lockVault(dir, vault); // two daemons on one vault would share one client id
@@ -167,6 +171,14 @@ async function main(argv: readonly string[]): Promise<void> {
       ...(token && { tokenKey: tokenKey(token) }),
       ...(config.keepSensitive && { keepSensitive: true }),
       ...(values.repair && { repair: true }),
+      ...(config.offlineModel !== false && {
+        // Downloaded on first use; ended a minute after the last note it embedded.
+        embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
+          fetch: true,
+          idleMs: 60_000,
+          enabled: () => loadConfig(dir).offlineModel !== false,
+        }),
+      }),
     });
     watchRequests(dir, vault, (what) => {
       // A request that fails is reported, and the daemon keeps running.
@@ -226,8 +238,20 @@ async function main(argv: readonly string[]): Promise<void> {
       token,
       keepSensitive: config.keepSensitive ?? false,
       ...(values.background && { background: true }),
+      // Keep the factory lazy and check the flag on each request, so an open session can resume when indexing is on.
+      model: async () => {
+        const [{ inWorker }, { modelDir }] = await Promise.all([
+          import("./offline-model.ts"),
+          import("./model.ts"),
+        ]);
+        return inWorker(modelDir(dir), {
+          fetch: false,
+          idleMs: 5 * 60_000,
+          enabled: () => loadConfig(dir).offlineModel !== false,
+        });
+      },
     };
-    let copy: Promise<{ call: (name: string, args: unknown) => Answer }> | undefined;
+    let copy: Promise<{ call: (name: string, args: unknown) => Promise<Answer> }> | undefined;
     try {
       await serveStdio({
         server: config.server,
@@ -348,6 +372,31 @@ async function main(argv: readonly string[]): Promise<void> {
       config.filing
         ? `Filing is on with ${config.filing.claude}.`
         : "Filing is off: brainiac filing on turns it on.",
+    );
+  }
+  if (command === "search") {
+    const { MODEL_FILES, modelDir } = await import("./model.ts");
+    const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
+    const choice = values["offline-model"];
+    if (sub !== undefined || (choice !== undefined && choice !== "on" && choice !== "off")) fail(USAGE);
+    if (choice === "off") {
+      saveConfig(dir, { ...config, offlineModel: false });
+      rmSync(modelDir(dir), { recursive: true, force: true });
+      return console.log(
+        "The offline search model is off and deleted. Search is keyword-only. Restart the daemon to clear the stored vectors. `brainiac search --offline-model on` brings it back.",
+      );
+    }
+    if (choice === "on") {
+      const { offlineModel: _on, ...kept } = config;
+      saveConfig(dir, kept);
+      return console.log(
+        `Offline search will find notes by meaning too. Restart the daemon: it downloads the model (EmbeddingGemma 300M, ${mb} MB) once and embeds your notes in the background.`,
+      );
+    }
+    return console.log(
+      config.offlineModel === false
+        ? "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning."
+        : `Offline search finds notes by meaning with a model of this computer's own (EmbeddingGemma 300M, ${mb} MB); \`brainiac doctor\` shows how far it got. \`brainiac search --offline-model off\` turns it off.`,
     );
   }
   if (command === "hook") {

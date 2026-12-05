@@ -41,7 +41,7 @@ every change is considerate of that budget.
 ### 6. Cloud or local, same product
 
 Cloud is the full product; a local copy on a laptop is an option on top. Tool names, answers and rules are
-the same in both, and offline answers say they are keyword-only. A feature that works in one mode and not
+the same in both, and an offline answer says so when it is keyword-only. A feature that works in one mode and not
 the other is unfinished. See [Two modes](docs/product/overview.md#two-modes-every-feature-in-each).
 
 ### 7. Multi-surface

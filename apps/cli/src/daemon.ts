@@ -40,8 +40,10 @@ import {
   type Disk,
   type Placed,
 } from "./disk.ts";
+import { embedInBackground, type BackgroundEmbedder, type Embedding } from "./embeddings.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
 import { openIndex, type Index } from "./index-db.ts";
+import { LOCAL_MODEL } from "./model.ts";
 import { openState, type Known, type State } from "./state.ts";
 
 /** One socket to the record. */
@@ -68,6 +70,11 @@ export interface DaemonOptions {
   readonly tokenKey?: string;
   /** Bring the vault back from the record: files are diffed against it, nothing local is assumed. */
   readonly repair?: boolean;
+  /**
+   * The laptop's own model, for offline search by meaning (`brainiac search --offline-model on`, the default):
+   * the notes are embedded in the background. Without it the model is off, and index.db's vectors are forgotten.
+   */
+  readonly embedder?: BackgroundEmbedder;
   readonly now?: () => number;
   /** Saves are collected this long after the last one, then synced together (300 ms). */
   readonly debounceMs?: number;
@@ -105,6 +112,7 @@ export class Daemon {
   readonly #options: DaemonOptions;
   #state: State;
   #index: Index;
+  #embedding: Embedding | undefined;
   #client!: SyncClient;
   #link: Link | undefined;
   #watcher: FSWatcher | undefined;
@@ -196,6 +204,7 @@ export class Daemon {
       daemon.#reindex();
       index.built();
     }
+    daemon.#embed();
     daemon.#watch();
     if (!repairing) {
       daemon.#salvage();
@@ -207,6 +216,38 @@ export class Daemon {
 
   get client(): SyncClient {
     return this.#client;
+  }
+
+  /**
+   * Embeds every note the laptop holds and each one that changes, or forgets every vector if the model is off. A
+   * note the device doesn't keep (sensitive here, or withheld by the record) is no note to it: the sync client still
+   * has it in memory, but only what state.db keeps is embedded, and any vector it had is forgotten, from the notes
+   * that still have one too (a note that left while the daemon was stopped).
+   */
+  #embed(): void {
+    const { embedder } = this.#options;
+    if (!embedder) {
+      try {
+        this.#index.forgetVectors();
+      } catch (error) {
+        console.error("brainiac: couldn't clear offline search vectors:", error);
+      }
+      return;
+    }
+    const embedding = embedInBackground({
+      index: () => this.#index,
+      note: (id) => (this.#withheld(id) ? undefined : this.#client.state.remote.get(id)),
+      embedder,
+      model: LOCAL_MODEL,
+    });
+    this.#embedding = embedding;
+    this.subscribe((ids) => embedding.touch(ids));
+    embedding.touch(this.#client.state.remote.keys());
+  }
+
+  /** Resolves once every note's vectors are made (`embedder` given), for tests. */
+  embedded(): Promise<void> {
+    return this.#embedding?.idle() ?? Promise.resolve();
   }
 
   readonly #listeners = new Set<(noteIds: ReadonlySet<string>) => void>();
@@ -320,6 +361,7 @@ export class Daemon {
     clearTimeout(this.#grace);
     this.#watcher?.close();
     this.#link?.close();
+    this.#embedding?.stop();
     this.#index.close();
     this.#state.close();
   }
@@ -961,6 +1003,7 @@ export class Daemon {
     const path = join(this.root, ".brainiac", "index.db");
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
     this.#index = openIndex(path).index;
+    this.#embedding?.touch(this.#client.state.remote.keys()); // the new index has no vectors yet
     this.#repairing = true;
     this.#client.connect(); // its catch-up starts the comparison
   }
@@ -981,6 +1024,7 @@ export class Daemon {
     this.#state.setOwner(this.#options.deviceId);
     this.#index = openIndex(join(this.root, ".brainiac", "index.db")).index;
     this.#client = new SyncClient(this.#client.state, this.#clientOptions());
+    this.#embedding?.touch(this.#client.state.remote.keys());
     this.#client.subscribe((ids) => this.#reflect(ids));
     for (const listener of this.#listeners) this.#client.subscribe(listener);
     this.#client.saveAll();

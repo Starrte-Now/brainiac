@@ -52,7 +52,7 @@ export interface ChunkInput {
   readonly text: string;
   readonly fileSha?: string;
   readonly page?: number;
-  /** The chunk's embedding as int8 (`quantize`), made with `EMBED_MODEL`. */
+  /** The chunk's embedding as int8 (`quantize`), made with `putChunks`' model (`EMBED_MODEL` unless named). */
   readonly vector?: Uint8Array;
 }
 
@@ -65,9 +65,16 @@ export const fileOwner = (sha256: string) => `file:${sha256}`;
 /**
  * Replaces every chunk of an owner (a note, or a file's `fileOwner`), in both families, with `chunks` for
  * revision `rev`; the old chunks' vectors go with them. Removing the old ones from both families is what makes a
- * note that turned sensitive leave the normal index at once.
+ * note that turned sensitive leave the normal index at once. Vectors are stored with `model`: a laptop's copy
+ * names its own, so they are never compared with the cloud's.
  */
-export function putChunks(sql: Sql, owner: string, rev: number, chunks: readonly ChunkInput[]): void {
+export function putChunks(
+  sql: Sql,
+  owner: string,
+  rev: number,
+  chunks: readonly ChunkInput[],
+  model: string = EMBED_MODEL,
+): void {
   // The only place chunks and vectors are written, so the only place the vectors held in memory go out of date.
   // A new mark each time, never a count: a write that is rolled back takes its mark with it, and a count would
   // come round again for a later write of something else.
@@ -100,7 +107,7 @@ export function putChunks(sql: Sql, owner: string, rev: number, chunks: readonly
       fold(chunk.text),
     );
     if (chunk.vector) {
-      sql.all("INSERT INTO vectors (chunkId, model, q) VALUES (?, ?, ?)", row.id, EMBED_MODEL, chunk.vector);
+      sql.all("INSERT INTO vectors (chunkId, model, q) VALUES (?, ?, ?)", row.id, model, chunk.vector);
     }
   }
 }
@@ -136,8 +143,16 @@ export interface Results {
 }
 
 export interface Query {
-  /** The question's embedding with `EMBED_MODEL`, which only the cloud makes; without one, search is keyword-only. */
+  /** The question's embedding; without one, search is keyword-only. */
   readonly vector?: readonly number[];
+  /** The model `vector` was made with, and the only one whose stored vectors it is compared with (`EMBED_MODEL`). */
+  readonly model?: string;
+  /**
+   * Rank by meaning only if every chunk the principal may search has a vector of `model`, else keyword-only: a
+   * laptop still embedding its notes (offline.ts) says so rather than miss the ones it hasn't reached. Only what the
+   * principal sees counts, so a note it can't see never changes its answer.
+   */
+  readonly whole?: boolean;
   /** At most this many hits (20 by default, never more than 100), and as many neighbors. */
   readonly limit?: number;
   /** The time `meets` edges are judged at, since a check can depend on the day; without it they're left out. */
@@ -190,11 +205,11 @@ const CANDIDATE = `chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha 
  * Search over the families `principal` may see, best first: notes and the pages of cleared files, by keyword
  * (`keywordRanking`: the ones holding every word, then the ones holding some) and, given the question's vector, by
  * exact cosine over every stored int8 vector, merged by reciprocal rank fusion; then one hop of graph neighbors. The
- * DO and a laptop's local copy run it alike; a local copy has no vectors and no way to embed offline, so there it
- * is keyword-only and `mode` says so.
+ * DO and a laptop's local copy run it alike, each with its own model's vectors (`query.model`); without a vector
+ * search is keyword-only, and `mode` says so.
  */
 export function search(sql: Sql, principal: Principal, text: string, query: Query = {}): Results {
-  const { vector } = query;
+  const { vector, model = EMBED_MODEL } = query;
   // A whole number from 0 to POOL, whatever a caller passes.
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 0, 0), POOL);
   const slots = slotsOf(sql, principal, text);
@@ -202,7 +217,10 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
-  const nearest = vector ? nearestChunks(sql, principal, families, types, vector) : [];
+  const nearest =
+    vector && (!query.whole || completeVectors(sql, principal, model))
+      ? nearestChunks(sql, principal, families, types, vector, model)
+      : [];
 
   const fused = new Map<string, Fused>();
   const vote = (candidate: Candidate, rank: number, weight: number) => {
@@ -615,7 +633,7 @@ function ownIdf(rows: number, holders: number): number {
 }
 
 /**
- * The visible chunks with an `EMBED_MODEL` vector, nearest the question first, by exact cosine over every one: the
+ * The visible chunks with a vector of `model`, nearest the question first, by exact cosine over every one: the
  * best chunk of each note or page, as many as a ranking puts into the fusion.
  *
  * The vectors are held in memory between questions (`heldVectors`), which is most of what a question used to cost:
@@ -628,12 +646,38 @@ function nearestChunks(
   families: readonly Family[],
   types: string | null,
   vector: readonly number[],
+  model: string,
 ): Candidate[] {
-  const held = heldVectors(sql);
+  const held = heldVectors(sql, model);
   return held
-    ? nearestHeld(sql, principal, families, types, vector, held)
-    : nearestStreamed(sql, principal, families, types, vector);
+    ? nearestHeld(sql, principal, families, types, vector, model, held)
+    : nearestStreamed(sql, principal, families, types, vector, model);
 }
+
+/** Whether every chunk this principal may search has a vector from this model. */
+export function completeVectors(sql: Sql, principal: Principal, model: string): boolean {
+  const types = principal.types ? JSON.stringify(principal.types) : null;
+  const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  return (
+    !families.some((family) => unembedded(sql, family, types, model)) &&
+    families.some(
+      (family) =>
+        sql.all(`SELECT 1 FROM chunks AS embedded ${visible("embedded.id")} LIMIT 1`, family, types, types)
+          .length > 0,
+    )
+  );
+}
+
+/** Whether any chunk of `family` the type scope lets through has no vector of `model`. */
+const unembedded = (sql: Sql, family: Family, types: string | null, model: string) =>
+  sql.all(
+    `SELECT 1 FROM chunks AS embedded ${visible("embedded.id")}
+       AND NOT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId = chunks.id AND vectors.model = ?) LIMIT 1`,
+    family,
+    types,
+    types,
+    model,
+  ).length > 0;
 
 /** The best chunk of each note or page among `ranked`, best first, up to a ranking's pool. */
 function bestOfEach(
@@ -663,6 +707,7 @@ export function nearestStreamed(
   families: readonly Family[],
   types: string | null,
   vector: readonly number[],
+  model: string = EMBED_MODEL,
 ): Candidate[] {
   return bestOfEach(
     families
@@ -672,7 +717,7 @@ export function nearestStreamed(
           family,
           types,
           types,
-          EMBED_MODEL,
+          model,
         ),
       )
       .filter((row) => project(row, principal))
@@ -700,6 +745,8 @@ interface Slot {
 interface Held {
   /** The `chunks` mark in `meta` when these were read: `putChunks` writes a new one. */
   readonly version: string;
+  /** The model whose vectors these are. */
+  readonly model: string;
   /** Every vector's components, one after another; absent for a record too large to hold. */
   readonly numbers?: Int8Array;
   readonly byOwner: ReadonlyMap<string, readonly Slot[]>;
@@ -719,16 +766,16 @@ const HELD = new WeakMap<Sql, Held>();
  * hold. A chunk's vector never changes (re-indexing a note makes new chunks), and a chunk whose note is gone is
  * never asked for, so the mark `putChunks` leaves is the only thing that can make these stale.
  */
-function heldVectors(sql: Sql): Held | undefined {
+function heldVectors(sql: Sql, model: string): Held | undefined {
   const version = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'chunks'")[0]?.value ?? "";
   const have = HELD.get(sql);
-  if (have?.version === version) return have.numbers ? have : undefined;
+  if (have?.version === version && have.model === model) return have.numbers ? have : undefined;
   const [{ bytes } = { bytes: 0 }] = sql.all<{ bytes: number }>(
     "SELECT coalesce(sum(length(q)), 0) AS bytes FROM vectors WHERE model = ?",
-    EMBED_MODEL,
+    model,
   );
   if (bytes > HELD_BYTES) {
-    HELD.set(sql, { version, byOwner: new Map() });
+    HELD.set(sql, { version, model, byOwner: new Map() });
     return undefined;
   }
   const numbers = new Int8Array(bytes);
@@ -740,7 +787,7 @@ function heldVectors(sql: Sql): Held | undefined {
     `SELECT vectors.chunkId AS chunkId, chunks.noteId AS owner, chunks.family AS family, chunks.fileSha AS fileSha,
        chunks.page AS page, chunks.rev AS rev, vectors.q AS q
      FROM vectors JOIN chunks ON chunks.id = vectors.chunkId WHERE vectors.model = ?`,
-    EMBED_MODEL,
+    model,
   )) {
     const stored = dequantize(row.q);
     const size = stored.length;
@@ -760,7 +807,7 @@ function heldVectors(sql: Sql): Held | undefined {
     else byOwner.set(row.owner, [slot]);
     at += size;
   }
-  const held = { version, numbers, byOwner };
+  const held = { version, model, numbers, byOwner };
   HELD.set(sql, held);
   return held;
 }
@@ -775,10 +822,11 @@ export function nearestHeld(
   families: readonly Family[],
   types: string | null,
   vector: readonly number[],
-  held: Held | undefined = heldVectors(sql),
+  model: string = EMBED_MODEL,
+  held: Held | undefined = heldVectors(sql, model),
 ): Candidate[] {
   const numbers = held?.numbers;
-  if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector);
+  if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
   const ranked: { candidate: Candidate; similarity: number }[] = [];

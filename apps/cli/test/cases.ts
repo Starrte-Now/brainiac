@@ -20,6 +20,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,9 +32,19 @@ import { decodeClientMessage, patch, type NoteState } from "@brainiac/core";
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
 import { Daemon, type DaemonOptions } from "../src/daemon.ts";
 import type { Step } from "../src/disk.ts";
+import { embedInBackground } from "../src/embeddings.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
+import {
+  download,
+  LOCAL_MODEL,
+  ModelMissing,
+  ModelUnsupported,
+  openModel,
+  type Embedder,
+  type ModelFile,
+} from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";
@@ -52,7 +63,7 @@ interface Vault {
   read(path: string): string | undefined;
   write(path: string, text: string): void;
   /** Waits, on each synced batch or delivered message, until `done` holds. */
-  until(done: () => boolean, what: string): Promise<void>;
+  until(done: () => boolean | Promise<boolean>, what: string): Promise<void>;
 }
 
 /** Every folder a case made, removed after the run. */
@@ -92,7 +103,7 @@ async function open(record: TestRecord, root: string, options: Partial<DaemonOpt
     read,
     write: (path, text) => writeFileSync(join(root, path), text),
     async until(done, what) {
-      for (let events = 0; !done(); events++) {
+      for (let events = 0; !(await done()); events++) {
         if (events > 2_000) throw new Error(`never happened: ${what}`);
         await Promise.race([daemon.nextBatch(), record.nextEvent()]);
       }
@@ -147,6 +158,51 @@ const fed = (noteId: string, path: string): NoteState => ({
 function feed(v: Vault, ...items: NoteState[]): void {
   const cursor = v.daemon.client.state.cursor ?? 0;
   v.daemon.client.receive({ type: "changes", from: cursor, to: cursor + 1, items });
+}
+
+/**
+ * A stand-in for the laptop's model, behind the same seam (`Embedder`): a text about the night sky is near any other,
+ * and everything else is elsewhere. `hold` keeps it from answering (texts matching `only`, or any) until the test
+ * lets it, and `seen` is every text it was given.
+ */
+function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: string[] } {
+  let held: { readonly gate: PromiseWithResolvers<void>; readonly only: RegExp | undefined } | undefined;
+  const seen: string[] = [];
+  return {
+    seen,
+    async embed(texts) {
+      seen.push(...texts);
+      if (held && texts.some((text) => held?.only?.test(text) ?? true)) await held.gate.promise;
+      return texts.map((text) => (/astrophysics|night sky/i.test(text) ? [1, 0] : [0, 1]));
+    },
+    hold: (only) => void (held = { gate: Promise.withResolvers(), only }),
+    release: () => held?.gate.resolve(),
+  };
+}
+
+/** The notes index.db holds any vector of. */
+function vectorNotes(root: string): string[] {
+  const { index } = openIndex(join(root, ".brainiac", "index.db"));
+  try {
+    return index.vectorNotes().toSorted();
+  } finally {
+    index.close();
+  }
+}
+
+/** A download that answers with `body`, whatever was asked. */
+const served = (body: Uint8Array | ReadableStream<Uint8Array>) => () => Promise.resolve(new Response(body));
+
+/** The offline copy's search for `text`: its mode, message, and each hit's path and what it holds. */
+async function searched(copy: ReturnType<typeof localCopy>, text: string) {
+  const answer = await copy.call("search", { text });
+  ok(answer.ok, JSON.stringify(answer));
+  const value = answer.value as {
+    mode: string;
+    message?: string;
+    hits: { path: string; matched: string }[];
+  };
+  return { mode: value.mode, message: value.message, hits: value.hits.map((h) => [h.path, h.matched]) };
 }
 
 const cases: Record<string, () => Promise<void>> = {
@@ -284,20 +340,105 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "a site delete reaches the paused daemon's file on resume, and the site can bring it back"() {
-    const v = await vault();
+    const model = sky();
+    const v = await vault({ embedder: model });
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C]);
+
     v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
     const site = v.record.client();
-    await v.until(() => site.working(A) !== undefined, "the site to load");
+    await v.until(() => site.working(B) !== undefined, "the site to load");
+    model.hold(/astrophysics/);
+    site.edit(B, site.working(B)!.replace("start", "Studied astrophysics at Northvale."));
+    await v.until(
+      () => model.seen.some((text) => text.includes("astrophysics")),
+      "the other note's re-embed",
+    );
     site.delete(A);
     await v.until(() => v.daemon.client.state.remote.get(A) === undefined, "the delete to arrive");
     ok(v.read("notes/a.md") !== undefined, "paused: the file stays");
+    same(vectorNotes(v.root), [B, C], "vectors leave even while another note is being embedded");
+
     await v.daemon.resume();
     await v.until(() => v.read("notes/a.md") === undefined, "the file to go");
     const tombstone = v.record.note(A);
     ok(tombstone && tombstone.deletedAt !== null);
     site.restore(A, tombstone.rev);
     await v.until(() => v.read("notes/a.md") === tombstone.raw, "the restored file to come back");
+    model.release();
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C], "the restored note has vectors again");
     v.daemon.stop();
+  },
+
+  async "a locked offline index cannot interrupt sync or lose a vector purge"() {
+    const v = await vault({ embedder: sky() });
+    await v.daemon.embedded();
+    same(vectorNotes(v.root), [A, B, C]);
+    v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
+
+    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    try {
+      index.sql.transaction(() => {
+        index.sql.all("INSERT INTO meta (key, value) VALUES ('test-lock', 'held')");
+        feed(v, { noteId: A, seq: 9, deleted: true });
+        equal(v.daemon.client.state.remote.get(A), undefined, "the delete still reaches the synced copy");
+        const changed = setField(v.read("notes/b.md")!, "status", "sync continued");
+        feed(v, {
+          noteId: B,
+          seq: 10,
+          deleted: false,
+          rev: 2,
+          path: "notes/b.md",
+          raw: changed,
+          class: "normal",
+        });
+        equal(v.daemon.client.state.remote.get(B)?.raw, changed, "later edits still sync");
+      });
+      feed(v, { noteId: A, seq: 11, deleted: true });
+      same(index.vectorNotes().toSorted(), [B, C], "the purge succeeds once the index is writable");
+    } finally {
+      index.close();
+      v.daemon.stop();
+    }
+  },
+
+  async "a failed vector purge retries while model preparation is still pending"() {
+    const { index } = openIndex(":memory:");
+    const notes = new Set([A, B]);
+    const gate = Promise.withResolvers<boolean>();
+    let retry: (() => void) | undefined;
+    const queue = embedInBackground({
+      index: () => index,
+      note: (id) =>
+        notes.has(id)
+          ? { class: "normal", path: `${id}.md`, raw: "---\ntype: Fact\n---\nfixture", rev: 1 }
+          : undefined,
+      embedder: { prepare: () => gate.promise, embed: async () => [] },
+      model: LOCAL_MODEL,
+      schedule(run) {
+        retry = run;
+        return () => {
+          retry = undefined;
+        };
+      },
+    });
+    try {
+      index.embed(A, LOCAL_MODEL, ["chunk"], new Map([["chunk", new Uint8Array([1])]]));
+      queue.touch([B]); // Preparation blocks before the ordinary indexing loop.
+      index.sql.all("PRAGMA query_only = ON");
+      notes.delete(A);
+      queue.touch([A]);
+      same(index.vectorNotes(), [A], "the read-only index still has the withdrawn vector");
+      index.sql.all("PRAGMA query_only = OFF");
+      ok(retry, "a failed purge schedules a retry");
+      retry();
+      same(index.vectorNotes(), [], "the retry purges the vector while model preparation is pending");
+    } finally {
+      gate.resolve(false);
+      queue.stop();
+      index.close();
+    }
   },
 
   async "a note file replaced by a symlink is never read or written through"() {
@@ -1568,20 +1709,20 @@ const cases: Record<string, () => Promise<void>> = {
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
     before.daemon.stop();
-    const ask = (name: string, args: unknown) => {
+    const ask = async (name: string, args: unknown) => {
       const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: true });
-      const answer = copy.call(name, args);
+      const answer = await copy.call(name, args);
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
       return answer.value as Record<string, unknown> & { you: { sensitive: boolean }; missing: string[] };
     };
-    same(ask("get", { ids: [C] }).missing, [], "held, with the scope");
+    same((await ask("get", { ids: [C] })).missing, [], "held, with the scope");
     record.restrict(id, { sensitive: false });
     const after = await open(record, root, options);
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
     after.daemon.stop();
-    same(ask("get", { ids: [C] }).missing, [C]);
-    equal(ask("describe", {}).you.sensitive, false, "the grants as the record last said");
+    same((await ask("get", { ids: [C] })).missing, [C]);
+    equal((await ask("describe", {})).you.sensitive, false, "the grants as the record last said");
   },
 
   async "a manifest changed online reaches the offline copy over the open socket, without reconnecting"() {
@@ -1592,17 +1733,17 @@ const cases: Record<string, () => Promise<void>> = {
     const token = "brn_e0a1_manifest";
     const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token) });
     const sockets = record.connections;
-    const note = () => {
+    const note = async () => {
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
-      const answer = copy.call("describe", {});
+      const answer = await copy.call("describe", {});
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
       return (answer.value as { types: Record<string, unknown> }).types["Note"];
     };
-    equal(note(), undefined, "no manifest yet");
+    equal(await note(), undefined, "no manifest yet");
     // An organize run online adds a type: the copy answers with it once the next welcome lands.
     record.requireTitles();
-    await v.until(() => note() !== undefined, "the new manifest in the copy");
+    await v.until(async () => (await note()) !== undefined, "the new manifest in the copy");
     equal(record.connections, sockets, "the same socket");
     v.daemon.stop();
   },
@@ -1619,22 +1760,347 @@ const cases: Record<string, () => Promise<void>> = {
     });
     clock += 60 * 60_000; // an hour on, with nothing received: stopping must not make the copy look fresher
     v.daemon.stop();
-    const ask = (token: string, deviceId = "laptop") => {
+    const ask = async (token: string, deviceId = "laptop") => {
       const copy = localCopy({ vault: v.root, deviceId, token, keepSensitive: false });
-      const answer = copy.call("query", {});
+      const answer = await copy.call("query", {});
       copy.close();
       return answer;
     };
-    const mine = ask("brn_e0a1_daemon");
+    const mine = await ask("brn_e0a1_daemon");
     ok(mine.ok && typeof mine.value === "object" && mine.value !== null && "syncedAt" in mine.value);
     equal(mine.value.syncedAt, new Date(Date.UTC(2026, 10, 15, 9)).toISOString(), "as of the last sync");
-    const other = ask("brn_e0a1_narrower");
+    const other = await ask("brn_e0a1_narrower");
     ok(!other.ok && /hasn't synced as this connection/.test(other.error), JSON.stringify(other));
-    const copied = ask("brn_e0a1_daemon", "another-laptop");
+    const copied = await ask("brn_e0a1_daemon", "another-laptop");
     ok(!copied.ok && /another computer's/.test(copied.error), JSON.stringify(copied));
     const none = localCopy({ vault: undefined, deviceId: "laptop", token: "brn_x", keepSensitive: false });
-    const answer = none.call("describe", {});
+    const answer = await none.call("describe", {});
     ok(!answer.ok && /no local copy/.test(answer.error), JSON.stringify(answer));
+  },
+
+  // Offline, the copy ranks by meaning once the daemon has embedded every chunk of it with the laptop's model. An
+  // edit made offline reaches the copy when it syncs, found by its words until its new text is embedded, and then by
+  // meaning too; the search never waits for the model.
+  async "offline, a note edited offline is found by keyword before its re-embed and by meaning after"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md");
+    record.asConnection();
+    const token = "brn_e0a1_meaning";
+    const model = sky();
+    const options = { tokenKey: tokenKey(token), embedder: model };
+    const first = await open(record, folder("brainiac-vault-"), options);
+    await first.daemon.embedded();
+    first.daemon.stop(); // the laptop goes offline, and the person edits a note
+    first.write(
+      "notes/a.md",
+      first.read("notes/a.md")!.replace("start", "Studied astrophysics at Northvale."),
+    );
+    model.hold(/^title: none/); // the note's re-embed waits; questions don't
+    const v = await open(record, first.root, options); // back online: the edit syncs, its re-embed waits
+    await v.until(
+      () => v.daemon.client.state.remote.get(A)?.raw.includes("astrophysics") ?? false,
+      "the edit in the record's version",
+    );
+    const copy = localCopy({
+      vault: v.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: async () => model,
+    });
+    const before = await searched(copy, "astrophysics");
+    same(
+      [before.mode, before.hits],
+      ["keyword", [["notes/a.md", "words"]]],
+      "by its words before the re-embed",
+    );
+    ok(before.message?.startsWith("Keyword-only"), "and it says so");
+    same((await searched(copy, "night sky")).hits, [], "nothing by meaning yet");
+    model.release();
+    await v.daemon.embedded();
+    const after = await searched(copy, "night sky");
+    same([after.mode, after.hits[0]], ["hybrid", ["notes/a.md", "meaning"]], "by meaning after");
+    equal(after.message, undefined);
+    copy.close();
+    v.daemon.stop();
+  },
+
+  async "offline search without the model, never downloaded or turned off, is keyword-only and says so"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.asConnection();
+    const token = "brn_e0a1_nomodel";
+    const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
+    await v.daemon.embedded();
+    v.daemon.stop();
+    const keywordOnly = async (model: (() => Promise<Embedder>) | undefined, what: string) => {
+      const copy = localCopy({
+        vault: v.root,
+        deviceId: "laptop",
+        token,
+        keepSensitive: false,
+        ...(model && { model }),
+      });
+      for (const text of ["astrophysics", "night sky"]) {
+        const found = await searched(copy, text);
+        equal(found.mode, "keyword", `${text}, ${what}`);
+        ok(found.message?.startsWith("Keyword-only"), `${text} says so, ${what}`);
+      }
+      same(
+        (await searched(copy, "astrophysics")).hits,
+        [["notes/a.md", "words"]],
+        `words still find it, ${what}`,
+      );
+      copy.close();
+    };
+    // Every chunk has a vector, but this computer can't embed the question.
+    await keywordOnly(
+      () => Promise.reject(new ModelMissing("model_q4.onnx isn't downloaded")),
+      "never downloaded",
+    );
+    await keywordOnly(undefined, "turned off for questions");
+    // Turned off for the daemon too: it forgets the vectors it made.
+    const off = await open(record, v.root, { tokenKey: tokenKey(token) });
+    off.daemon.stop();
+    await keywordOnly(async () => sky(), "turned off");
+  },
+
+  // Contract §5: a device that doesn't keep sensitive notes never holds anything made from one, a vector included,
+  // though its sync client has the note in memory (it withholds it from the disk).
+  async "a device that doesn't keep sensitive notes never embeds one, and forgets their vectors when it stops keeping them"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret transit plans\n", "sensitive");
+    record.asConnection(true); // the connection may read sensitive notes; the device doesn't keep them
+    const root = folder("brainiac-vault-");
+    const keeps = await open(record, root, { keepSensitive: true, embedder: sky() });
+    await keeps.until(() => keeps.read("notes/c.md") !== undefined, "the sensitive note");
+    await keeps.daemon.embedded();
+    same(vectorNotes(root), [A, B, C].toSorted(), "embedded where it is kept");
+    keeps.daemon.stop();
+    const model = sky();
+    const v = await open(record, root, { embedder: model });
+    await v.until(() => v.read("notes/c.md") === undefined, "the sensitive note to leave");
+    await v.daemon.embedded();
+    same(vectorNotes(root), [A, B].toSorted(), "its vectors left with it");
+    ok(!model.seen.some((text) => text.includes("secret")), "and nothing of it reached the model");
+    // While it runs: the record turns a kept note sensitive.
+    record.classify(A, "sensitive");
+    await v.until(() => v.read("notes/a.md") === undefined, "the newly sensitive note to leave");
+    await v.daemon.embedded();
+    same(vectorNotes(root), [B]);
+    v.daemon.stop();
+  },
+
+  // Which notes a search covers is the caller's: a note it can't see, embedded or not, never changes its answer.
+  async "offline, a note the caller can't see doesn't change whether its search ranks by meaning"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret transit plans\n", "sensitive");
+    record.asConnection(true);
+    const token = "brn_e0a1_scoped";
+    const model = sky();
+    model.hold(/secret/);
+    const v = await open(record, folder("brainiac-vault-"), {
+      keepSensitive: true,
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
+    const copy = (background: boolean) =>
+      localCopy({
+        vault: v.root,
+        deviceId: "laptop",
+        token,
+        keepSensitive: true,
+        model: async () => model,
+        ...(background && { background }),
+      });
+    const filer = copy(true); // the daemon's filer: narrowed to normal notes
+    const person = copy(false);
+    await v.until(
+      async () => (await searched(filer, "night sky")).mode === "hybrid",
+      "the normal notes' vectors",
+    );
+    same(
+      (await searched(filer, "night sky")).hits[0],
+      ["notes/a.md", "meaning"],
+      "by meaning, its notes all ready",
+    );
+    const requests = model.seen.length;
+    equal((await searched(person, "night sky")).mode, "keyword", "the sensitive note isn't embedded yet");
+    equal(model.seen.length, requests, "the keyword fallback doesn't start question inference");
+    model.release();
+    await v.daemon.embedded();
+    equal((await searched(person, "night sky")).mode, "hybrid");
+    filer.close();
+    person.close();
+    v.daemon.stop();
+  },
+
+  async "a hidden duplicate cannot supply vectors for an unembedded note"() {
+    const record = new TestRecord();
+    const body = "Studied astrophysics at Northvale.\n";
+    record.seed(A, "notes/a.md", body);
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", body, "sensitive", "notes/a.md");
+    record.asConnection(true);
+    const token = "brn_e0a1_duplicate";
+    const model = sky();
+    const v = await open(record, folder("brainiac-vault-"), {
+      keepSensitive: true,
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive duplicate");
+    await v.daemon.embedded();
+    v.daemon.stop();
+    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    same(index.embedded(A, LOCAL_MODEL), index.embedded(C, LOCAL_MODEL), "the searchable text is identical");
+    index.dropVectors(A);
+    index.close();
+    const copy = localCopy({
+      vault: v.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: true,
+      model: async () => model,
+      background: true,
+    });
+    const found = await searched(copy, "night sky");
+    same([found.mode, found.hits], ["keyword", []]);
+    copy.close();
+  },
+
+  // `brainiac repair` makes index.db anew under a `brainiac mcp serve` that has the copy open.
+  async "an open offline copy keeps answering after index.db is made anew, and takes the new vectors"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.asConnection();
+    const token = "brn_e0a1_repair";
+    const model = sky();
+    const first = await open(record, folder("brainiac-vault-"), {
+      tokenKey: tokenKey(token),
+      embedder: model,
+    });
+    await first.daemon.embedded();
+    const copy = localCopy({
+      vault: first.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: async () => model,
+    });
+    equal((await searched(copy, "night sky")).mode, "hybrid");
+    first.daemon.stop();
+    for (const suffix of ["", "-wal", "-shm"])
+      rmSync(join(first.root, ".brainiac", `index.db${suffix}`), { force: true });
+    const index = join(first.root, ".brainiac", "index.db");
+    symlinkSync(join(first.root, ".brainiac", "state.db"), index);
+    const freshCopy = localCopy({
+      vault: first.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: async () => model,
+    });
+    const fallback = await searched(freshCopy, "astrophysics");
+    same([fallback.mode, fallback.hits], ["keyword", [["notes/a.md", "words"]]]);
+    freshCopy.close();
+    const again = await open(record, first.root, { tokenKey: tokenKey(token), embedder: model });
+    await again.daemon.embedded();
+    same((await searched(copy, "night sky")).hits[0], ["notes/a.md", "meaning"]);
+    copy.close();
+    again.daemon.stop();
+  },
+
+  async "a model file that fails its hash, or a download cut short, is deleted and search stays keyword-only"() {
+    const right = new TextEncoder().encode("the pinned weights");
+    const file: ModelFile = {
+      name: "weights.bin",
+      url: "https://models.invalid/weights.bin",
+      sha256: createHash("sha256").update(right).digest("hex"),
+      size: right.length,
+    };
+    const dir = folder("brainiac-model-");
+    const left = () => readdirSync(dir).toSorted();
+    const wrong = new TextEncoder().encode("other weights here");
+    equal(wrong.length, right.length, "the same size, so only the hash tells");
+    await download(dir, { files: [file], fetch: served(wrong) }).then(
+      () => ok(false, "other bytes were taken"),
+      (error: Error) => ok(/not the pinned/.test(error.message), error.message),
+    );
+    same(left(), [], "nothing kept of other bytes");
+    await download(dir, { files: [file], fetch: served(new Uint8Array(right.length + 1)) }).then(
+      () => ok(false, "more bytes than pinned were taken"),
+      (error: Error) => ok(/exceeds the pinned size/.test(error.message), error.message),
+    );
+    same(left(), [], "nothing kept of a download larger than the pin");
+    const cut = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(right.subarray(0, 4));
+        controller.error(new Error("connection reset"));
+      },
+    });
+    await download(dir, { files: [file], fetch: served(cut) }).then(
+      () => ok(false, "a cut download was taken"),
+      (error: Error) => ok(/connection reset/.test(error.message), error.message),
+    );
+    same(left(), [], "nothing kept of a download cut short");
+    await download(dir, { files: [file], fetch: served(right) });
+    same(left(), ["weights.bin"]);
+    // Changed on disk after it was checked: found when it is opened, and deleted.
+    writeFileSync(join(dir, "weights.bin"), wrong);
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
+    record.seed(B, "notes/b.md");
+    record.asConnection();
+    const token = "brn_e0a1_badmodel";
+    const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
+    await v.daemon.embedded();
+    const copy = localCopy({
+      vault: v.root,
+      deviceId: "laptop",
+      token,
+      keepSensitive: false,
+      model: () => openModel(dir, new Uint8Array(), [file]),
+    });
+    const found = await searched(copy, "night sky");
+    same([found.mode, found.hits], ["keyword", []]);
+    ok(found.message?.startsWith("Keyword-only"), "and says so");
+    same(left(), [], "the file that failed its hash is gone");
+    copy.close();
+    v.daemon.stop();
+
+    const restored = {
+      ...sky(),
+      async prepare() {
+        await download(dir, { files: [file], fetch: served(right) });
+        return true;
+      },
+    };
+    const restarted = await open(record, v.root, { tokenKey: tokenKey(token), embedder: restored });
+    await restarted.daemon.embedded();
+    same(left(), ["weights.bin"], "the daemon fetches missing weights even with no chunks waiting");
+    same(restored.seen, [], "existing vectors are reused");
+    restarted.daemon.stop();
+  },
+
+  async "doctor reports when the runtime cannot embed notes"() {
+    const config = folder("brainiac-config-");
+    const v = await vault({
+      embedder: { embed: () => Promise.reject(new ModelUnsupported("no SIMD")) },
+    });
+    await v.daemon.embedded();
+    const row = (await doctor(config, v.root)).find((check) => check.text.includes("WebAssembly SIMD"));
+    ok(row && !row.ok && row.text.includes("0 of 3 chunks embedded"), JSON.stringify(row));
+    v.daemon.stop();
   },
 
   async "a note moved on disk stays searchable"() {

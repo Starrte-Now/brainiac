@@ -53,7 +53,7 @@ import { selfTest, type TypeChange } from "./organize.ts";
 import { project, type Principal } from "./project.ts";
 import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
 import { requestFill, type FillField } from "./secrets.ts";
-import { fileOwner, neighbors, search } from "./search.ts";
+import { completeVectors, fileOwner, neighbors, search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { currentSeq } from "./sync.ts";
 import { photoFor, unorganizedPhotos, type PhotoImage } from "./vault.ts";
@@ -101,8 +101,12 @@ export interface ToolContext extends Context {
     /** The device keeps sensitive notes ("keep sensitive notes on this laptop"). */
     readonly holdsSensitive: boolean;
   };
-  /** The embedding of the call's question (`questionOf`), which only the cloud makes; without it, search is keyword-only. */
+  /** The embedding of the call's question (`questionOf`); without it, search is keyword-only. */
   readonly vector?: readonly number[];
+  /** The model that made `vector`: `EMBED_MODEL` in the cloud, a laptop's own offline. */
+  readonly model?: string;
+  /** Rank by meaning only if every chunk the caller may search has a vector (`Query.whole`): a laptop offline. */
+  readonly whole?: boolean;
   /** The site's origin (`https://<domain>`), for links the person opens, like an approval's. */
   readonly origin?: string;
 }
@@ -1536,20 +1540,38 @@ const summary = (note: NoteRow) => ({ id: note.id, path: note.path, type: note.t
 const KEYWORD_ONLY =
   "Keyword-only: meaning took no part (offline, or nothing is embedded yet), so a miss may only mean the record uses other words.";
 
+const SearchInput = type({
+  "+": "reject",
+  text: "string",
+  "type?": "string | null",
+  "limit?": "1 <= number.integer <= 100 | null",
+});
+
+/** Avoids opening the model for a search that would discard the question vector. */
+export function offlineSearchQuestion(
+  sql: Sql,
+  args: unknown,
+  ctx: ToolContext,
+  model: string,
+): string | undefined {
+  const input = SearchInput(args);
+  if (input instanceof type.errors || input.text.trim() === "") return undefined;
+  const caller =
+    ctx.background && ctx.connection ? { ...ctx, connection: inBackground(ctx.connection) } : ctx;
+  return completeVectors(sql, scoped(caller, input.type ?? undefined), model) ? input.text : undefined;
+}
+
 const searchTool = tool(
   `Search the record's notes and its files' checked text, by words and by meaning, when query can't name the fields. matched says what a hit holds: "words" every word, "some" of them, "meaning" none (only near in meaning), "both". mode "keyword": meaning took no part (offline or not embedded yet), so a miss may mean other words. type narrows to one type. related lists notes one link away from a hit, with the field that links them (direction "out": the hit's field names it; "in": its field names the hit). Snippets are from the current text; get a note before you quote its values.`,
-  type({
-    "+": "reject",
-    text: "string",
-    "type?": "string | null",
-    "limit?": "1 <= number.integer <= 100 | null",
-  }),
+  SearchInput,
   (sql, args, ctx) => {
     if (args.text.trim() === "") return fail("text is empty: say what to search for.");
     const results = search(sql, scoped(ctx, args.type), args.text, {
       limit: args.limit ?? 20,
       now: ctx.now,
       ...(ctx.vector && { vector: ctx.vector }),
+      ...(ctx.model && { model: ctx.model }),
+      ...(ctx.whole && { whole: true }),
     });
     const hits = results.hits.flatMap((hit): Record<string, unknown>[] => {
       const found = { snippet: hit.snippet, matched: hit.matched };
@@ -1675,6 +1697,8 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     limit,
     now: ctx.now,
     ...(ctx.vector && { vector: ctx.vector }),
+    ...(ctx.model && { model: ctx.model }),
+    ...(ctx.whole && { whole: true }),
   });
   const me = project(getNoteByPath(sql, "me.md"), reader);
   const picked = [

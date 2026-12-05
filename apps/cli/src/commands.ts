@@ -17,12 +17,18 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { SyncClient } from "@brainiac/sync";
+import { bunSql } from "@brainiac/base/bun";
+import { migrate } from "@brainiac/base";
+import { SyncClient, type Remote } from "@brainiac/sync";
 import { parseNote } from "@brainiac/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";
+import { loadConfig } from "./config.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
-import { openState } from "./state.ts";
+import { chunksOf } from "./embeddings.ts";
+import { EMBEDDING_FAILURE } from "./index-db.ts";
+import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } from "./model.ts";
+import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
 
 /** What a running daemon is asked to do; it takes the request when its file appears. */
@@ -180,6 +186,7 @@ export async function doctor(config: string, vault: string, service?: string): P
         },
   );
   for (const text of otherSyncTools(vault)) checks.push({ ok: false, text });
+  checks.push(offlineModel(config, vault));
 
   const state = openState(join(vault, ".brainiac", "state.db"));
   try {
@@ -228,6 +235,78 @@ export async function doctor(config: string, vault: string, service?: string): P
     state.close();
   }
   return checks;
+}
+
+/** What offline search ranks by: the laptop's model, its size, and how many of the chunks it covers it embedded. */
+function offlineModel(config: string, vault: string): Check {
+  if (loadConfig(config).offlineModel === false)
+    return {
+      ok: true,
+      text: "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning.",
+    };
+  const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
+  const hasFiles = downloaded(modelDir(config));
+  // The chunks of the record's version of each note kept here, as the daemon embeds them, against what index.db holds.
+  const read = (name: string) => {
+    const path = join(vault, ".brainiac", name);
+    refuseSymlinks(path);
+    return existsSync(path) ? new Database(path, { readonly: true, strict: true }) : undefined;
+  };
+  const [state, index] = [read("state.db"), read("index.db")];
+  const scratch = new Database(":memory:", { strict: true });
+  let embedded = 0;
+  let chunks = 0;
+  let failure: string | undefined;
+  try {
+    const sql = bunSql(scratch);
+    migrate(sql);
+    let held = new Set<string>();
+    try {
+      failure = index
+        ?.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
+        .get(EMBEDDING_FAILURE)?.value;
+      held = new Set(
+        index
+          ?.query<{ at: string }, [string]>(
+            "SELECT noteId || ' ' || key AS at FROM embeddings WHERE model = ?",
+          )
+          .all(LOCAL_MODEL)
+          .map((row) => row.at),
+      );
+    } catch {} // an index.db from before vectors: none yet
+    for (const { noteId, ...note } of state
+      ?.query<Remote & { noteId: string }, []>("SELECT noteId, rev, path, raw, class FROM sync_remote")
+      .all() ?? []) {
+      for (const chunk of chunksOf(sql, noteId, note) ?? []) {
+        chunks++;
+        if (held.has(`${noteId} ${keyOf(documentOf(chunk))}`)) embedded++;
+      }
+    }
+  } finally {
+    scratch.close();
+    state?.close();
+    index?.close();
+  }
+  const progress = `EmbeddingGemma 300M (4-bit, ${mb} MB), ${embedded} of ${chunks} chunks embedded.`;
+  if (failure === "unsupported")
+    return {
+      ok: false,
+      text: `Offline search is keyword-only because this runtime lacks WebAssembly SIMD. ${progress}`,
+    };
+  if (failure === "error")
+    return {
+      ok: false,
+      text: `The offline search model failed to download or run. See the daemon log. ${progress}`,
+    };
+  if (!hasFiles)
+    return {
+      ok: true,
+      text: `Offline search is keyword-only until the daemon downloads its model. ${progress}`,
+    };
+  return {
+    ok: true,
+    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${embedded < chunks ? "; it is keyword-only until the daemon has the rest" : ""}.`,
+  };
 }
 
 /**
