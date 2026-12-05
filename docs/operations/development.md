@@ -116,10 +116,12 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
   passkey. Where the site would ask the device for one, it asks the stage instead (`POST /dev/passkey`,
   with the change it's for), and the request approving that change then gets one check, as a real passkey's
   would. Pressing Approve on the site does that for you, and `vp run e2e` relies on it. To test the real ceremonies
-  (a first approval making a passkey, signing in with it), run `doppler run -- vp run dev:standalone` and sign in at
+  (a first approval making a passkey), run `doppler run -- vp run dev:standalone` and sign in at
   `/sign-in` as a fictional user of the development instance (a `+clerk_test` address takes the code `424242`), in
   Chromium with a virtual authenticator. Clerk turns its own passkeys off when `navigator.webdriver` is set or the user
-  agent says `HeadlessChrome`, and a virtual authenticator answers Clerk's autofill request by itself.
+  agent says `HeadlessChrome`, and a virtual authenticator answers Clerk's autofill request by itself. Signing in
+  with a Brainiac passkey answers "isn't open here yet" while the instance's Account Portal is on, which it is on the
+  development instance (security.md, "Passkey sign-in").
 
 The token rides in the link's `#fragment`, which the browser never sends, so request logs never see it, and the
 page drops it from the address bar. Your browser's own history may still keep the link, so treat it like a password and never paste one into an issue, PR or chat. Prod has none: the

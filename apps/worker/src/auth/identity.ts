@@ -101,30 +101,46 @@ export const frontendApi = (publishableKey: string) =>
 
 /**
  * Clerk's hosted Account Portal for its Frontend API origin: `accounts.<domain>` beside `clerk.<domain>`, and on a
- * development instance `<slug>.accounts.dev` beside `<slug>.clerk.accounts.dev`.
+ * development instance `<slug>.accounts.dev` beside `<slug>.clerk.accounts.dev`. `undefined` for any other host,
+ * whose portal we can't name.
  */
-export const accountPortal = (api: string) =>
-  api.replace("://clerk.", "://accounts.").replace(/\.clerk\.accounts\.dev$/, ".accounts.dev");
+export function accountPortal(api: string): string | undefined {
+  const { protocol, host } = new URL(api);
+  const DEV = ".clerk.accounts.dev";
+  if (host.endsWith(DEV)) return `${protocol}//${host.slice(0, -DEV.length)}.accounts.dev`;
+  if (host.startsWith("clerk.")) return `${protocol}//accounts.${host.slice("clerk.".length)}`;
+  return undefined;
+}
 
 /** How long one look at whether the Account Portal is off stands, per isolate. */
 const PORTAL_LOOK_MS = 60_000;
-const portalLooks = new Map<string, { readonly until: number; readonly off: Promise<boolean> }>();
+const portalLooks = new Map<string, { readonly until: number; readonly off: boolean }>();
 
 /**
  * Whether passkey sign-in tickets may be handed out: only once the instance's Account Portal is off. A ticket is a
  * bearer token, and whoever asks for one holds it, so anyone with a Brainiac passkey can get one for their own
  * account. The portal's sign-in page redeems a `__clerk_ticket` in its address on load (seen on the development
- * instance, December 5, 2026), so a link carrying one would sign a visitor in to that account, on the portal and on
- * the site. Clerk answers 404 for every portal page once it's disabled; anything else, or no answer, counts as on.
+ * instance, December 5, 2026), so a link carrying one would sign a visitor in to that account. Clerk's docs say a
+ * disabled portal answers 404 for every page; anything else, no answer, or a host whose portal we can't name counts
+ * as on. Only the settled answer is kept, never a request's pending one, which dies with a request that hangs up.
  */
-function ticketsOpen(api: string, now = Date.now()): Promise<boolean> {
+async function ticketsOpen(api: string): Promise<boolean> {
   const portal = accountPortal(api);
+  if (!portal) return false;
+  const now = Date.now();
   const look = portalLooks.get(portal);
   if (look && now < look.until) return look.off;
-  const off = fetch(`${portal}/sign-in`, { redirect: "manual", signal: AbortSignal.timeout(3_000) }).then(
-    (res) => res.status === 404,
-    () => false,
+  const status = await fetch(`${portal}/sign-in`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(3_000),
+  }).then(
+    async (res) => (await res.body?.cancel(), res.status),
+    () => undefined,
   );
+  // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
+  if (status !== 200 && status !== 404)
+    console.warn("Clerk Account Portal look", { portal, status: status ?? "none" });
+  const off = status === 404;
   portalLooks.set(portal, { until: now + PORTAL_LOOK_MS, off });
   return off;
 }

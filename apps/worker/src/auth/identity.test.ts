@@ -235,16 +235,17 @@ describe("an MCP client's token from Clerk", () => {
 });
 
 /**
- * Clerk as seen from a stage whose instance is at `slug`: its Account Portal's sign-in page answers `portal`, and its
- * Backend API mints a ticket. Each test takes its own slug, since an isolate remembers what a portal answered.
+ * Clerk as seen from a stage whose Frontend API is `host`: its Account Portal's sign-in page answers `portal`, and its
+ * Backend API mints a ticket. Each test takes its own host, since an isolate remembers what a portal answered.
  */
-async function ticketsFor(slug: string, portal: () => Promise<Response>) {
+async function ticketsFor(host: string, portal: () => Promise<Response>) {
   const requests: string[] = [];
+  const minted: unknown[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new Request(input).url;
-    requests.push(`${init?.method ?? "GET"} ${url}`);
-    if (url === `https://${slug}.accounts.dev/sign-in`) return portal();
-    if (url === "https://api.clerk.com/v1/sign_in_tokens") {
+    const request = new Request(input, init);
+    requests.push(`${request.method} ${request.url}`);
+    if (request.url === "https://api.clerk.com/v1/sign_in_tokens") {
+      minted.push(await request.json());
       return Response.json({
         object: "sign_in_token",
         id: "sit_1",
@@ -256,16 +257,19 @@ async function ticketsFor(slug: string, portal: () => Promise<Response>) {
         updated_at: 0,
       });
     }
+    if (new URL(request.url).pathname === "/sign-in") return portal();
     return new Response(null, { status: 500 });
   });
-  const tickets = (
-    await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${slug}.clerk.accounts.dev$`)}` })
-  ).passkeyTickets;
-  return { tickets, requests };
+  const tickets = (await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}` }))
+    .passkeyTickets;
+  return { tickets, requests, minted };
 }
 
 describe("a passkey sign-in ticket", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   // A ticket is a bearer token, and the portal's sign-in page redeems one from its address: while it answers, a link
   // to it carrying a ticket someone minted for their own account signs the visitor in to that account (issue #225).
@@ -279,30 +283,63 @@ describe("a passkey sign-in ticket", () => {
       ["portal-down", async () => new Response(null, { status: 503 })],
       ["portal-unreachable", () => Promise.reject(new TypeError("fetch failed"))],
     ] as const) {
-      const { tickets, requests } = await ticketsFor(slug, portal);
+      const { tickets, requests } = await ticketsFor(`${slug}.clerk.accounts.dev`, portal);
       expect(await tickets?.open()).toBe(false);
       expect(await tickets?.mint("user_ravi")).toBeUndefined();
-      // Clerk was never requests for a ticket, and the portal was looked at once.
+      // Clerk was never asked for a ticket, and the portal was looked at once.
       expect(requests).toEqual([`GET https://${slug}.accounts.dev/sign-in`]);
     }
   });
 
-  it("is minted for 60 seconds once the portal is off, which Clerk shows by a 404 on every portal page", async () => {
+  it("is never minted for a Frontend API whose portal it can't name, which would look at the wrong host", async () => {
+    // A Frontend API answers 404 at /sign-in itself, which must not read as a portal that's off.
     const { tickets, requests } = await ticketsFor(
-      "portal-off",
+      "auth.brainiac.example",
+      async () => new Response(null, { status: 404 }),
+    );
+    expect(await tickets?.open()).toBe(false);
+    expect(await tickets?.mint("user_ravi")).toBeUndefined();
+    expect(requests).toEqual([]);
+  });
+
+  it("is minted for 60 seconds once the portal is off, which Clerk shows by a 404 on every portal page", async () => {
+    const { tickets, requests, minted } = await ticketsFor(
+      "portal-off.clerk.accounts.dev",
       async () => new Response(null, { status: 404 }),
     );
     expect(await tickets?.open()).toBe(true);
     expect(await tickets?.mint("user_ravi")).toBe("ticket_1");
+    expect(minted).toEqual([{ user_id: "user_ravi", expires_in_seconds: 60 }]);
     expect(requests).toEqual([
       "GET https://portal-off.accounts.dev/sign-in",
       "POST https://api.clerk.com/v1/sign_in_tokens",
     ]);
   });
 
+  it("shuts again within a minute of the portal coming back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let status = 404;
+    const { tickets, requests } = await ticketsFor(
+      "portal-back.clerk.accounts.dev",
+      async () => new Response(null, { status }),
+    );
+    expect(await tickets?.open()).toBe(true);
+    status = 200;
+    vi.setSystemTime(Date.now() + 59_999);
+    expect(await tickets?.open()).toBe(true);
+    vi.setSystemTime(Date.now() + 1);
+    expect(await tickets?.open()).toBe(false);
+    expect(await tickets?.mint("user_ravi")).toBeUndefined();
+    expect(requests).toEqual([
+      "GET https://portal-back.accounts.dev/sign-in",
+      "GET https://portal-back.accounts.dev/sign-in",
+    ]);
+  });
+
   it("looks for the portal beside Clerk's Frontend API, on production and development instances", () => {
     expect(accountPortal("https://clerk.brainiac.example")).toBe("https://accounts.brainiac.example");
     expect(accountPortal("https://example-1.clerk.accounts.dev")).toBe("https://example-1.accounts.dev");
+    expect(accountPortal("https://auth.brainiac.example")).toBeUndefined();
   });
 
   it("has no tickets on a stage without Clerk", async () => {
