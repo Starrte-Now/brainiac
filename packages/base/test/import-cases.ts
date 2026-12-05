@@ -172,7 +172,8 @@ export const importCases: Record<string, Case> = {
     (sql, fixtures) => {
       record(sql, fixtures);
       const before = listNotes(sql).length;
-      const results = importing(sql, as(connection(sql, "write")), args);
+      // Schools are Education notes, which hold grades: only a connection with the sensitive scope imports them.
+      const results = importing(sql, as(connection(sql, "write", true)), args);
       same(
         results.map(({ status, path, of }) => [status, path, of]),
         [
@@ -212,6 +213,11 @@ export const importCases: Record<string, Case> = {
         current: true,
         id: role.id,
       });
+      // Without the scope, the school is refused and the agent is told why; the rest goes on.
+      same(
+        importing(sql, as(connection(sql, "write")), args).map((r) => r.status),
+        ["duplicate", "duplicate", "forbidden", "duplicate"],
+      );
     },
 
   "importing the same export again changes nothing: open proposals and inbox items count as already there": (
@@ -219,7 +225,7 @@ export const importCases: Record<string, Case> = {
     fixtures,
   ) => {
     record(sql, fixtures);
-    const ctx = as(connection(sql, "propose"));
+    const ctx = as(connection(sql, "propose", true));
     importing(sql, ctx, args);
     const proposals = openProposals(sql);
     const notes = listNotes(sql).length;
@@ -249,9 +255,14 @@ export const importCases: Record<string, Case> = {
       ok(note, draft.path);
       equal(note.raw, draft.raw, draft.path);
       equal(note.id, parseNote(draft.raw).data["id"]);
-      equal(
-        note.class,
-        draft.path.startsWith("people/") || draft.path.startsWith("facts/tests/") ? "sensitive" : "normal",
+      // Sensitive by area, or because it holds grades: the degree and its transcript.
+      const sensitive = ["people/", "facts/tests/", "facts/education/", "documents/transcript"].some((at) =>
+        draft.path.startsWith(at),
+      );
+      same(
+        [note.class, draft.sensitive === true],
+        [sensitive ? "sensitive" : "normal", sensitive],
+        draft.path,
       );
     }
     // Only the November score was marked verified; it arrives without the mark, every other byte the same.
@@ -285,7 +296,7 @@ export const importCases: Record<string, Case> = {
     fixtures,
   ) => {
     record(sql, fixtures);
-    const [stale, agreeing] = importing(sql, as(connection(sql, "write")), {
+    const [stale, agreeing] = importing(sql, as(connection(sql, "write", true)), {
       notes: [
         { path: "old/education copy.md", raw: copy(3.74, "scale: 4\n") },
         { path: "old/education again.md", raw: copy(3.82) },
@@ -525,7 +536,8 @@ export const importCases: Record<string, Case> = {
   ) => {
     migrate(sql);
     const made = connect(sql, { kind: "cli" }, T0);
-    sql.all("UPDATE connections SET level = 'write' WHERE id = ?", made.id);
+    // The copies hold grades, which only the sensitive scope reaches.
+    sql.all("UPDATE connections SET level = 'write', sensitive = 1 WHERE id = ?", made.id);
     const writer = getConnection(sql, made.id);
     ok(writer);
     let round = 0;

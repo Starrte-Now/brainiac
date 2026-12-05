@@ -4,6 +4,7 @@
 // it brought in (a passport's number) with it.
 import {
   deepEqual,
+  holdsGrades,
   NoteParseError,
   parseNote,
   patch,
@@ -104,7 +105,9 @@ function rebases(note: NoteRow, ops: readonly PatchOp[], held: Diff): boolean {
     raw = patch(note.raw, ops);
     const data: unknown = JSON.parse(JSON.stringify(parseNote(raw).data));
     const after = diff(stateOf(note), { data: data as State["data"], body: splitNote(raw).body, live: true });
-    return deepEqual(JSON.parse(JSON.stringify(after)), held);
+    // The class a write gives (grades made sensitive) isn't the patch's: `release` checks the whole effect.
+    const { class: _class, ...edit } = held;
+    return deepEqual(JSON.parse(JSON.stringify(after)), edit);
   } catch (error) {
     if (error instanceof PatchError || error instanceof NoteParseError) return false;
     throw error;
@@ -138,8 +141,10 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
         )
           mutation = { ...mutation, baseRev: note.rev };
         else {
+          // Named by its note: a held change with the questions it tightens (`tightenGrades`) planned none.
           sql.all(
-            "UPDATE proposals SET kind = 'conflict', patch = ?, action = NULL, autoApplyAt = NULL WHERE id = ?",
+            "UPDATE proposals SET kind = 'conflict', noteId = ?, patch = ?, action = NULL, autoApplyAt = NULL WHERE id = ?",
+            note.id,
             JSON.stringify(towards(stateOf(note), d)),
             proposal.id,
           );
@@ -217,10 +222,12 @@ export function proposalNotes(
   proposal: Pick<ProposalRow, "kind" | "patch" | "noteId">,
   reader: Principal,
 ): string[] | undefined {
-  if (proposal.kind === "conflict")
-    return proposal.noteId !== null && project(getNote(sql, proposal.noteId), reader)
-      ? [proposal.noteId]
+  if (proposal.kind === "conflict") {
+    const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
+    return note && project({ ...note, class: conflictClass(note, JSON.parse(proposal.patch)) }, reader)
+      ? [note.id]
       : undefined;
+  }
   if (proposal.kind !== "change") return undefined;
   const items: PlanItem[] = JSON.parse(proposal.patch);
   const seen = items.every((item) => {
@@ -268,6 +275,20 @@ function proposer(sql: Sql, actor: string): string {
   }
 }
 
+/**
+ * A conflict's class: its note's, or sensitive when either side of it holds grades (contract §5), since it shows
+ * both. The note may still be normal: the grade it brought never landed.
+ */
+function conflictClass(note: NoteRow, kept: Diff): NoteRow["class"] {
+  if (note.class === "sensitive") return "sensitive";
+  const data = JSON.parse(note.fm);
+  const valuesOn = (key: "before" | "after") =>
+    Object.fromEntries(Object.entries(kept.fields).map(([field, c]) => [field, c[key]]));
+  return holdsGrades({ ...data, ...valuesOn("before") }) || holdsGrades({ ...data, ...valuesOn("after") })
+    ? "sensitive"
+    : "normal";
+}
+
 /** Every open proposal `reader` may see, oldest first, with what it would change. Schema proposals are organize's. */
 export function pending(sql: Sql, reader: Principal): Pending[] {
   return sql
@@ -280,7 +301,8 @@ export function pending(sql: Sql, reader: Principal): Pending[] {
         const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
         if (!note) return [];
         const kept: Diff = JSON.parse(proposal.patch);
-        items = [{ noteId: note.id, baseRev: note.rev, path: note.path, class: note.class, patch: kept }];
+        const cls = conflictClass(note, kept);
+        items = [{ noteId: note.id, baseRev: note.rev, path: note.path, class: cls, patch: kept }];
       }
       return [
         {

@@ -6,6 +6,7 @@
 // its title), or an inbox item with the same text.
 import {
   BUILT_IN_TYPES,
+  holdsGrades,
   isUlid,
   NoteParseError,
   normalizePath,
@@ -150,16 +151,18 @@ export function importInto(
 
   const results: Imported[] = [];
   for (const note of notes) {
-    if (note.sensitive && !reader.sensitive) {
-      results.push({ ...(note.path !== undefined && { path: note.path }), result: BLIND });
-      continue;
-    }
     let data: Readonly<Record<string, unknown>>;
     try {
       data = parseNote(note.raw).data;
     } catch (error) {
       if (!(error instanceof NoteParseError)) throw error;
       results.push(invalid(note.path, "front-matter", error.message));
+      continue;
+    }
+    // A note holding grades is made sensitive whatever the caller said (mutate.ts).
+    const sensitive = note.sensitive === true || holdsGrades(data);
+    if (sensitive && !reader.sensitive) {
+      results.push({ ...(note.path !== undefined && { path: note.path }), result: BLIND });
       continue;
     }
     if (typeof data["type"] !== "string") {
@@ -207,7 +210,7 @@ export function importInto(
     const raw = id === given ? note.raw : patch(note.raw, [{ op: "set", path: ["id"], value: id }]);
     const result = mutate(
       sql,
-      { op: "create", path, raw, class: note.sensitive ? "sensitive" : "normal" },
+      { op: "create", path, raw, class: sensitive ? "sensitive" : "normal" },
       { ...ctx, connection },
     );
     if (result.status === "proposed") known.set(twin, { path, data });

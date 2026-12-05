@@ -1281,7 +1281,7 @@ export const cases: Record<string, Case> = {
       putChunks(sql, id, 1, chunkNote(note));
       return id;
     });
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
     same(hitIds(search(sql, PERSON, "mentoring")), []);
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
     // The migrations after it add a column search reads and the files counter's triggers, so they go only now.
@@ -1291,7 +1291,7 @@ export const cases: Record<string, Case> = {
       sql.all(`DROP TRIGGER ${trigger}`);
     sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    same(migrate(sql), { from: SCHEMA_VERSION - 4, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: SCHEMA_VERSION - 5, to: SCHEMA_VERSION });
     same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
     // What was folded stays folded: nothing stops matching while a record waits for a re-index it no longer needs.
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);

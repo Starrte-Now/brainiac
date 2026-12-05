@@ -70,7 +70,7 @@ describe("brainiac scan", () => {
     );
     expect(scanReport(zip).slice(0, 4)).toEqual([
       `${join(scratch, "linkedin-export.zip")}: a LinkedIn export`,
-      "  Education  BSc Computer Science, Northvale University  facts/education/bsc-computer-science-northvale-university.md",
+      "  Education  BSc Computer Science, Northvale University  facts/education/bsc-computer-science-northvale-university.md (sensitive)",
       "  Role       Teaching Assistant, Northvale University    facts/roles/teaching-assistant-northvale-university-2025.md",
       "  Role       Software Engineering Intern, Acme Robotics  facts/roles/software-engineering-intern-acme-robotics-2025.md",
     ]);
@@ -88,12 +88,14 @@ describe("brainiac import", () => {
   it("proposes the export's new role, leaves out what the record has, and puts the CV in the inbox; again, it does nothing", async () => {
     const { sql, call } = record();
     const sources = [await readSource(await zipped()), cv];
+    // The school holds grades, which this connection (no sensitive scope) can't import, and it is told how to.
     expect((await importSources(sources, call)).lines).toEqual([
       "Proposed 1 note: each waits for you to accept or reject it.",
       'Added 3 inbox items: say "file my inbox" to your Claude, or run brainiac filing now.',
-      "Already in your record: 2 items.",
-      "  facts/education/bsc-computer-science-northvale-university.md, as facts/education/bsc-northvale.md",
+      "Already in your record: 1 item.",
       "  facts/roles/software-engineering-intern-acme-robotics-2025.md, as facts/roles/acme-intern-2025.md",
+      "Not imported: 1 note.",
+      "  facts/education/bsc-computer-science-northvale-university.md: This connection can't see sensitive notes, so it can't import one. Grant it the sensitive scope on the account page, then import again.",
     ]);
     const [proposal] = sql.all<{ patch: string }>("SELECT patch FROM proposals WHERE status = 'open'");
     expect(JSON.parse(proposal?.patch ?? "[]")[0].path).toBe(
@@ -102,7 +104,7 @@ describe("brainiac import", () => {
     expect(listNotes(sql, { type: "InboxItem" }).length).toBe(3);
 
     const again = await importSources(sources, call);
-    expect(again.lines[0]).toBe("Already in your record: 6 items.");
+    expect(again.lines[0]).toBe("Already in your record: 5 items.");
     expect(listNotes(sql, { type: "InboxItem" }).length).toBe(3);
   });
 });

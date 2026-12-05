@@ -5,7 +5,9 @@
 // file: Brainiac runs no model. Text that prints an ID or account number is never sent; it goes through the site's
 // vault instead (contract §5).
 import { scan } from "./checks.ts";
+import { areaClass, holdsGrades } from "./growth.ts";
 import { NoteParseError, parseNote } from "./note.ts";
+import { PathError } from "./paths.ts";
 import { patch, type PatchOp, type YamlValue } from "./patch.ts";
 
 /** A note to propose: its whole markdown, and where it goes. The record gives it an id when it has none. */
@@ -45,7 +47,7 @@ const long = <T extends { readonly raw: string } | { readonly text: string }>(it
  */
 function fitting(plan: Plan): Plan {
   return {
-    notes: plan.notes.filter((note) => !long(note)),
+    notes: plan.notes.filter((note) => !long(note)).map(graded),
     inbox: plan.inbox.filter((item) => !long(item)),
     left: [
       ...plan.left,
@@ -53,6 +55,17 @@ function fitting(plan: Plan): Plan {
       ...plan.inbox.filter(long).map((item) => ({ what: item.label, why: TOO_LONG })),
     ],
   };
+}
+
+/** `note`, sensitive if it holds grades (core `holdsGrades`), as the record will make it. */
+function graded(note: Draft): Draft {
+  if (note.sensitive) return note;
+  try {
+    return holdsGrades(parseNote(note.raw).data) ? { ...note, sensitive: true } : note;
+  } catch (error) {
+    if (error instanceof NoteParseError) return note;
+    throw error;
+  }
 }
 
 /** Rows of a CSV with a header row, as `{header: cell}`, cells trimmed. Quoted cells may hold commas and newlines. */
@@ -256,8 +269,16 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
 const VAULT_AREAS = ["identity/", "finance/"];
 const VAULT_AREA =
   "it's in identity/ or finance/, where ID and account numbers live: add it on the site, where those go into the vault";
-/** Areas whose notes are sensitive (docs/internals/record-format.md, "Structure that grows"). */
-const SENSITIVE_AREAS = ["facts/tests/", "history/", "health/", "people/"];
+
+/** Whether `path` is in a sensitive area (core `areaClass`); a path the record would refuse is in none. */
+function sensitiveArea(path: string): boolean {
+  try {
+    return areaClass(path) === "sensitive";
+  } catch (error) {
+    if (error instanceof PathError) return false;
+    throw error;
+  }
+}
 
 const inArea = (path: string, areas: readonly string[]) =>
   areas.some((area) => path.toLowerCase().startsWith(area));
@@ -296,7 +317,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
     }
     // A `verified` mark from elsewhere isn't the person checking it in Brainiac, so the note arrives unverified.
     const kept = "verified" in data ? patch(raw, [{ op: "unset", path: ["verified"] }]) : raw;
-    notes.push({ raw: kept, path, ...(inArea(path, SENSITIVE_AREAS) && { sensitive: true }) });
+    notes.push({ raw: kept, path, ...(sensitiveArea(path) && { sensitive: true }) });
   }
   if (attachments > 0)
     left.push({

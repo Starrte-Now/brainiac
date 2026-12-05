@@ -18,6 +18,7 @@ import {
   principalOf,
   recordApproval,
   restrict,
+  SCHEMA_VERSION,
   serve,
   type Connection,
   type NoteClass,
@@ -87,6 +88,24 @@ export class TestRecord {
     const before = currentSeq(this.sql);
     const baseRev = getNote(this.sql, id)?.rev ?? 0;
     mutate(this.sql, { op: "classify", noteId: id, baseRev, class: cls }, { actor: "site", now: this.#now });
+    const pushed = changesSince(this.sql, before, this.reader);
+    for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
+  }
+
+  /**
+   * Stands a note in for one from an older version of the record, of the class it had then, as no write can now
+   * leave it; the clients that load after see it as it was.
+   */
+  stale(id: string, path: string, raw: string, cls: NoteClass): void {
+    mutate(this.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: this.#now });
+    this.sql.all("UPDATE notes SET class = ? WHERE id = ?", cls, id);
+  }
+
+  /** Runs the record's newest migration again, as a deploy waking it would, and pushes what it changed. */
+  migrateLast(): void {
+    const before = currentSeq(this.sql);
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    migrate(this.sql);
     const pushed = changesSince(this.sql, before, this.reader);
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
   }

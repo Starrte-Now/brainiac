@@ -2,7 +2,7 @@
 // fixture student's sensitive notes must never reach a principal without access, on any read surface.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ulid, type ClientMessage, type ServerMessage } from "@brainiac/core";
+import { ulid, type ClientMessage, type PlanItem, type ServerMessage } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
@@ -12,16 +12,20 @@ import {
   getNote,
   connect,
   decide,
+  mutateAll,
+  pending,
   getNoteByPath,
   grant,
   migrate,
   mutate,
   openReview,
   PERSON,
+  principalOf,
   purge,
   putChunks,
   putNote,
   recordApproval,
+  SCHEMA_VERSION,
   search,
   serve,
   startReview,
@@ -40,6 +44,8 @@ const ctx = { actor: "connection:agent", now: T0 };
 const IELTS = "facts/tests/ielts-2026-11.md";
 const OKAFOR = "people/dr-okafor.md";
 const ROLE = "facts/roles/acme-intern-2025.md";
+const BSC = "facts/education/bsc-northvale.md";
+const TRANSCRIPT = "documents/transcript-bsc.md";
 
 let signatures = 100;
 /** A passkey assertion the DO has checked, as approval-cases.ts makes them. */
@@ -59,7 +65,9 @@ const plant = (path: string, raw: string) =>
         .replace("city centre.", "city centre. CANARY-BODY-7Q3X")
     : path === OKAFOR
       ? raw.replace("Thesis supervisor.", "Thesis supervisor. CANARY-PERSON-7Q3X")
-      : raw;
+      : path === BSC
+        ? raw.replace("Compilers (A)", "Compilers (A) CANARY-GRADE-7Q3X")
+        : raw;
 
 /** Indexes every live note at its current revision, as the jobs consumer would. */
 function install(sql: Sql): void {
@@ -73,16 +81,18 @@ function install(sql: Sql): void {
 
 /**
  * The fixture student's record, made through the mutation path and indexed, with canaries planted in its
- * sensitive notes (test scores and people are sensitive, as their areas are).
+ * sensitive notes (test scores and people are sensitive, as their areas are, and grades wherever they are).
  */
 export function record(sql: Sql, fixtures: readonly Fixture[]) {
   migrate(sql);
   const ids: Record<string, string> = {};
   const hidden = new Set<string>();
   for (const fixture of fixtures.filter((f) => f.path.endsWith(".md"))) {
-    const sensitive = fixture.path.startsWith("facts/tests/") || fixture.path.startsWith("people/");
+    const grades = fixture.path === BSC || fixture.path === TRANSCRIPT;
+    const sensitive = fixture.path.startsWith("facts/tests/") || fixture.path.startsWith("people/") || grades;
     const raw = plant(fixture.path, fixture.raw);
-    const cls = sensitive ? "sensitive" : "normal";
+    // The degree and its transcript are sent as normal: the record makes them sensitive, as they hold grades.
+    const cls = sensitive && !grades ? "sensitive" : "normal";
     const create = { op: "create", path: fixture.path, raw, class: cls } as const;
     const person = { actor: "human", now: T0 };
     let result = mutate(sql, create, person);
@@ -135,6 +145,8 @@ function readEverything(sql: Sql, reader: Principal, clientId: string, actor = c
     "CANARY-TRF-7Q3X",
     "CANARY-BODY-7Q3X",
     "CANARY-PERSON-7Q3X",
+    "CANARY-GRADE-7Q3X",
+    "Northvale",
     "computer",
     "supervisor",
     "British Council",
@@ -236,6 +248,427 @@ export const privacyCases: Record<string, Case> = {
     same(leaks([...outputs, refused, clashed, pushed, changesSince(sql, before, AGENT)], hidden), []);
   },
 
+  "a note that comes to hold grades, or comes back holding them, turns sensitive in the same write": (
+    sql,
+    fixtures,
+  ) => {
+    const { ids } = record(sql, fixtures);
+    const role = ids[ROLE];
+    ok(role);
+    const question = ulid(T0);
+    const asked = mutate(
+      sql,
+      {
+        op: "create",
+        path: "questions/when.md",
+        raw: `---\nid: ${question}\ntype: Question\ntitle: When did it end?\nabout: ../${ROLE}\nfield: end\nstatus: open\n---\n`,
+        class: "normal",
+      },
+      { actor: "human", now: T0 },
+    );
+    equal(asked.status, "applied", JSON.stringify(asked));
+    const cursor = currentSeq(sql);
+    const raw = getNote(sql, role)?.raw ?? "";
+    const graded = mutate(
+      sql,
+      { op: "put", noteId: role, baseRev: 1, raw: raw.replace("\n---", "\nscore: 92\n---") },
+      ctx,
+    );
+    equal(graded.status, "applied", JSON.stringify(graded));
+    equal(getNote(sql, role)?.class, "sensitive");
+    // The tightening is a revision of its own, so undoing the edit takes the score away and leaves the class.
+    same(changesSince(sql, cursor, AGENT), {
+      type: "changes",
+      from: cursor,
+      to: cursor + 3,
+      items: [
+        { noteId: role, seq: cursor + 2, deleted: true, withheld: true },
+        { noteId: question, seq: cursor + 3, deleted: true, withheld: true },
+      ],
+    });
+    ok(graded.status === "applied");
+    const undone = undoRun(sql, graded.runId, { actor: "human", now: T0 });
+    equal(undone.status, "applied", JSON.stringify(undone));
+    const after = getNote(sql, role);
+    same(
+      [after?.class, after?.raw.includes("score: 92"), getNote(sql, question)?.class],
+      ["sensitive", false, "sensitive"],
+    );
+    const person = { actor: "human", now: T0 };
+    // Made sensitive by hand, then given a grade: undoing the classify doesn't loosen it, grades hold it.
+    const kept = ulid(T0 + 1);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "facts/kept.md",
+          raw: `---\nid: ${kept}\ntype: Fact\ntitle: Kept\n---\n`,
+          class: "normal",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    const keptQuestion = ulid(T0 + 2);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "questions/kept.md",
+          raw: `---\nid: ${keptQuestion}\ntype: Question\ntitle: When?\nabout: ../facts/kept.md\nfield: date\nstatus: open\n---\n`,
+          class: "normal",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    const hand = mutate(sql, { op: "classify", noteId: kept, baseRev: 1, class: "sensitive" }, person);
+    ok(hand.status === "applied", JSON.stringify(hand));
+    equal(
+      mutate(
+        sql,
+        { op: "patch", noteId: kept, baseRev: 2, ops: [{ op: "set", path: ["cgpa"], value: 3.82 }] },
+        person,
+      ).status,
+      "applied",
+    );
+    const unhand = undoRun(sql, hand.runId, person);
+    equal(unhand.status, "applied", JSON.stringify(unhand));
+    same([getNote(sql, kept)?.class, getNote(sql, keptQuestion)?.class], ["sensitive", "sensitive"]);
+    // The question made sensitive on its own, by hand: undoing that keeps it too, its note holds grades.
+    sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", keptQuestion);
+    const alone = mutate(
+      sql,
+      {
+        op: "classify",
+        noteId: keptQuestion,
+        baseRev: getNote(sql, keptQuestion)?.rev ?? 0,
+        class: "sensitive",
+      },
+      person,
+    );
+    ok(alone.status === "applied", JSON.stringify(alone));
+    equal(undoRun(sql, alone.runId, person).status, "applied");
+    equal(getNote(sql, keptQuestion)?.class, "sensitive");
+    const bsc = ids[BSC];
+    ok(bsc);
+    const degree = getNote(sql, bsc);
+    ok(degree);
+    equal(mutate(sql, { op: "delete", noteId: bsc, baseRev: degree.rev }, person).status, "applied");
+    // A tombstone from before grades were sensitive comes back sensitive.
+    sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", bsc);
+    const gone = getNote(sql, bsc);
+    ok(gone);
+    const back = mutate(sql, { op: "put", noteId: bsc, baseRev: gone.rev, raw: gone.raw }, person);
+    equal(back.status, "applied", JSON.stringify(back));
+    same([getNote(sql, bsc)?.class, getNote(sql, bsc)?.deletedAt], ["sensitive", null]);
+  },
+
+  // A grade edit that touches the questions about its note: as a batch with one of them, held until it conflicts, and
+  // undone after the note moved on.
+  "a grade edit with questions about its note lands in a batch, conflicts in view of the person only, and undoes without a passkey":
+    (sql, fixtures) => {
+      const { ids } = record(sql, fixtures);
+      const role = ids[ROLE];
+      ok(role);
+      const person = { actor: "human", now: T0 };
+      const question = ulid(T0);
+      const ask = mutate(
+        sql,
+        {
+          op: "create",
+          path: "questions/when.md",
+          raw: `---\nid: ${question}\ntype: Question\ntitle: When did it end?\nabout: ../${ROLE}\nfield: end\nstatus: open\n---\n`,
+          class: "normal",
+        },
+        person,
+      );
+      ok(ask.status === "applied", JSON.stringify(ask));
+
+      // Held by a connection without the scope, then the note moves on: the conflict is the person's to see.
+      const floor = connect(sql, { kind: "cli" }, T0);
+      const agent = { actor: `connection:${floor.id}`, connection: floor, now: T0 };
+      const held = mutate(
+        sql,
+        { op: "patch", noteId: role, baseRev: 1, ops: [{ op: "set", path: ["score"], value: 92 }] },
+        agent,
+      );
+      ok(held.status === "proposed", JSON.stringify(held));
+      const moved = mutate(
+        sql,
+        { op: "patch", noteId: role, baseRev: 1, ops: [{ op: "set", path: ["score"], value: null }] },
+        person,
+      );
+      equal(moved.status, "applied", JSON.stringify(moved));
+      equal(decide(sql, held.proposalId, "accept", person).status, "conflict");
+      equal(getNote(sql, role)?.class, "normal");
+      const theirs = pending(sql, PERSON).find((proposal) => proposal.id === held.proposalId);
+      same(
+        theirs?.items.map((item) => [item.noteId, item.class]),
+        [[role, "sensitive"]],
+      );
+      same(pending(sql, principalOf(floor)), []);
+
+      // In one batch with the question: the score lands, then both turn sensitive, each at its rev now.
+      const batch = mutateAll(
+        sql,
+        [
+          { op: "patch", noteId: role, baseRev: 2, ops: [{ op: "set", path: ["score"], value: 92 }] },
+          {
+            op: "patch",
+            noteId: question,
+            baseRev: 1,
+            ops: [{ op: "set", path: ["why"], value: "For the CV" }],
+          },
+        ],
+        person,
+      );
+      ok(batch.status === "applied", JSON.stringify(batch));
+      same(
+        batch.notes.map((note) => [note.noteId, note.rev, getNote(sql, note.noteId)?.class]),
+        [role, question].map((id) => [id, getNote(sql, id)?.rev, "sensitive"]),
+      );
+
+      // A note the batch makes and then gives a grade ends sensitive too.
+      const fresh = ulid(T0 + 5);
+      const made = mutateAll(
+        sql,
+        [
+          {
+            op: "create",
+            path: "facts/gpa.md",
+            raw: `---\nid: ${fresh}\ntype: Fact\ntitle: GPA\n---\n`,
+            class: "normal",
+          },
+          { op: "patch", noteId: fresh, baseRev: 1, ops: [{ op: "set", path: ["gpa"], value: 3.9 }] },
+        ],
+        person,
+      );
+      equal(made.status, "applied", JSON.stringify(made));
+      equal(getNote(sql, fresh)?.class, "sensitive");
+      // And one it gives a grade and then deletes leaves a sensitive tombstone: the trash shows what it held.
+      const plain = ulid(T0 + 6);
+      equal(
+        mutate(
+          sql,
+          {
+            op: "create",
+            path: "facts/plain.md",
+            raw: `---\nid: ${plain}\ntype: Fact\ntitle: Plain\n---\n`,
+            class: "normal",
+          },
+          person,
+        ).status,
+        "applied",
+      );
+      const gone = mutateAll(
+        sql,
+        [
+          { op: "patch", noteId: plain, baseRev: 1, ops: [{ op: "set", path: ["gpa"], value: 3.9 }] },
+          { op: "delete", noteId: plain, baseRev: 2 },
+        ],
+        person,
+      );
+      equal(gone.status, "applied", JSON.stringify(gone));
+      same([getNote(sql, plain)?.class, getNote(sql, plain)?.deletedAt !== null], ["sensitive", true]);
+
+      // Moved on since, the score taken out: undoing the batch still keeps both sensitive, without a passkey.
+      const cleared = mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: role,
+          baseRev: getNote(sql, role)?.rev ?? 0,
+          ops: [{ op: "unset", path: ["score"] }],
+        },
+        person,
+      );
+      equal(cleared.status, "applied", JSON.stringify(cleared));
+      const undone = undoRun(sql, batch.runId, person);
+      equal(undone.status, "applied", JSON.stringify(undone));
+      same([getNote(sql, role)?.class, getNote(sql, question)?.class], ["sensitive", "sensitive"]);
+    },
+
+  "a record from before grades were sensitive ends with its grade notes sensitive, and the feed tells devices":
+    (sql, fixtures) => {
+      const { ids } = record(sql, fixtures);
+      const [bsc, role] = [ids[BSC], ids[ROLE]];
+      ok(bsc && role);
+      const person = { actor: "human", now: T0 };
+      // More questions about the degree than one change may touch without a signature, and a deleted transcript.
+      const questions = Array.from({ length: 21 }, (_, i) => {
+        const id = ulid(T0 + i);
+        const made = mutate(
+          sql,
+          {
+            op: "create",
+            path: `questions/q-${i}.md`,
+            raw: `---\nid: ${id}\ntype: Question\ntitle: Which year, ${i}?\nabout: ../facts/education/bsc-northvale.md\nstatus: open\n---\n`,
+            class: "normal",
+          },
+          person,
+        );
+        equal(made.status, "applied", JSON.stringify(made));
+        return id;
+      });
+      // And one about the role, which a held change gives a score.
+      const aboutRole = ulid(T0 + 50);
+      equal(
+        mutate(
+          sql,
+          {
+            op: "create",
+            path: "questions/when.md",
+            raw: `---\nid: ${aboutRole}\ntype: Question\ntitle: When did it end?\nabout: ../${ROLE}\nfield: end\nstatus: open\n---\n`,
+            class: "normal",
+          },
+          person,
+        ).status,
+        "applied",
+      );
+      const transcript = ids[TRANSCRIPT] ?? "";
+      // A note whose grade was taken out again: its history still holds it, and undo shows history.
+      const formerly = ulid(T0 + 60);
+      const graded = `---\nid: ${formerly}\ntype: Fact\ntitle: Old GPA\ngpa: 3.9\n---\n`;
+      equal(
+        mutate(sql, { op: "create", path: "facts/old-gpa.md", raw: graded, class: "normal" }, person).status,
+        "applied",
+      );
+      const cleared = mutate(
+        sql,
+        {
+          op: "put",
+          noteId: formerly,
+          baseRev: getNote(sql, formerly)?.rev ?? 0,
+          raw: graded.replace("gpa: 3.9\n", ""),
+        },
+        person,
+      );
+      equal(cleared.status, "applied", JSON.stringify(cleared));
+      equal(
+        mutate(sql, { op: "delete", noteId: transcript, baseRev: getNote(sql, transcript)?.rev ?? 0 }, person)
+          .status,
+        "applied",
+      );
+      // The record as the version before left it: grade notes normal, in the normal index.
+      sql.all(
+        "UPDATE notes SET class = 'normal' WHERE id IN (?, ?, ?) OR type = 'Question'",
+        bsc,
+        transcript,
+        formerly,
+      );
+      // A change held before the deploy that gives the role a score, edits the question about it and the degree
+      // (normal then): planned as normal, with no class change. And one that loosens the IELTS score, which the
+      // migration leaves as it is.
+      const floor = connect(sql, { kind: "cli" }, T0);
+      const degreeRev = getNote(sql, bsc)?.rev ?? 0;
+      const held = mutateAll(
+        sql,
+        [
+          { op: "patch", noteId: role, baseRev: 1, ops: [{ op: "set", path: ["score"], value: 92 }] },
+          {
+            op: "patch",
+            noteId: aboutRole,
+            baseRev: 1,
+            ops: [{ op: "set", path: ["why"], value: "For the CV" }],
+          },
+          {
+            op: "patch",
+            noteId: bsc,
+            baseRev: degreeRev,
+            ops: [{ op: "set", path: ["degree"], value: "BSc (Hons)" }],
+          },
+          // A second step on the same note, from the rev the first leaves it at.
+          {
+            op: "patch",
+            noteId: bsc,
+            baseRev: degreeRev + 1,
+            ops: [{ op: "set", path: ["title"], value: "BSc CS" }],
+          },
+        ],
+        { actor: `connection:${floor.id}`, connection: floor, now: T0 },
+      );
+      ok(held.status === "proposed", JSON.stringify(held));
+      const [{ patch } = { patch: "[]" }] = sql.all<{ patch: string }>(
+        "SELECT patch FROM proposals WHERE id = ?",
+        held.proposalId,
+      );
+      const before = (JSON.parse(patch) as PlanItem[])
+        .filter((item) => [role, aboutRole, bsc].includes(item.noteId))
+        .map(({ patch: { class: _class, ...diff }, ...item }) => ({
+          ...item,
+          class: "normal",
+          patch: diff,
+        }));
+      sql.all("UPDATE proposals SET patch = ? WHERE id = ?", JSON.stringify(before), held.proposalId);
+      const scoped = connect(sql, { kind: "cli" }, T0);
+      sql.all("UPDATE connections SET sensitive = 1 WHERE id = ?", scoped.id);
+      const ielts = ids[IELTS] ?? "";
+      const loosening = mutate(
+        sql,
+        { op: "classify", noteId: ielts, baseRev: getNote(sql, ielts)?.rev ?? 0, class: "normal" },
+        { actor: `connection:${scoped.id}`, connection: { ...scoped, sensitive: true }, now: T0 },
+      );
+      ok(loosening.status === "proposed", JSON.stringify(loosening));
+      const loosened = sql.all("SELECT patch FROM proposals WHERE id = ?", loosening.proposalId);
+      install(sql);
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+      const cursor = currentSeq(sql);
+      // As a delete of the transcript with its upload stored would leave it.
+      sql.all("UPDATE notes SET deletedFile = 'f00d' WHERE id = ?", transcript);
+
+      same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+      // Still in the trash with its upload, for a restore to follow.
+      equal(getNote(sql, transcript)?.deletedFile, "f00d");
+      same([getNote(sql, bsc)?.class, getNote(sql, role)?.class], ["sensitive", "normal"]);
+      same(
+        [...questions, transcript].filter((id) => getNote(sql, id)?.class !== "sensitive"),
+        [],
+      );
+      // The held change now says it makes the role sensitive, and still lands.
+      same(
+        (
+          JSON.parse(
+            sql.all<{ patch: string }>("SELECT patch FROM proposals WHERE id = ?", held.proposalId)[0]
+              ?.patch ?? "[]",
+          ) as PlanItem[]
+        ).map((item) => [item.noteId, item.class, item.patch.class]),
+        [role, aboutRole, bsc]
+          .toSorted()
+          .map((id) => [id, "sensitive", id === bsc ? undefined : { before: "normal", after: "sensitive" }]),
+      );
+      // Every device hears of each one: a connection without the scope that the note left, the person its new class.
+      const forAgent = changesSince(sql, cursor, AGENT);
+      ok(forAgent.type === "changes");
+      const tightened = [...questions, bsc, transcript, formerly].toSorted();
+      same(
+        forAgent.items.map((item) => [item.noteId, item.deleted && item.withheld]).toSorted(),
+        tightened.map((id) => [id, true]),
+      );
+      const forPerson = changesSince(sql, cursor, PERSON);
+      ok(forPerson.type === "changes");
+      same(
+        forPerson.items.map((item) => [item.noteId, item.deleted ? "deleted" : item.class]).toSorted(),
+        tightened.map((id) => [id, id === transcript ? "deleted" : "sensitive"]),
+      );
+      same(hitIds(search(sql, AGENT, "Northvale")), []);
+      same(sql.all("SELECT rowid FROM chunks_fts_normal WHERE chunks_fts_normal MATCH 'Northvale'"), []);
+      same(sql.all("SELECT patch FROM proposals WHERE id = ?", loosening.proposalId), loosened);
+      const accepted = decide(sql, held.proposalId, "accept", person);
+      equal(accepted.status, "applied", JSON.stringify(accepted));
+      same(
+        [
+          getNote(sql, role)?.class,
+          getNote(sql, aboutRole)?.class,
+          getNote(sql, bsc)?.raw.includes("BSc (Hons)"),
+          getNote(sql, bsc)?.raw.includes("title: BSc CS"),
+        ],
+        ["sensitive", "sensitive", true, true],
+      );
+    },
+
   "a note made sensitive leaves normal search and the feed at once, before any job runs": (sql, fixtures) => {
     const { ids } = record(sql, fixtures);
     const role = ids[ROLE];
@@ -312,8 +745,9 @@ export const privacyCases: Record<string, Case> = {
     ]);
     same(search(sql, AGENT, "British Council").neighbors, []);
     same(search(sql, { sensitive: true, types: ["Document"] }, "British Council").neighbors, []);
-    // Inbound too: the transcript's `proves` names the degree.
-    same(search(sql, AGENT, "Compilers").neighbors, [
+    // Inbound too: the transcript's `proves` names the degree (both hold grades, so only the person sees them).
+    same(search(sql, AGENT, "Compilers").neighbors, []);
+    same(search(sql, PERSON, "Compilers").neighbors, [
       {
         noteId: transcript,
         via: { noteId: ids["facts/education/bsc-northvale.md"], field: "proves", direction: "in" },
@@ -323,6 +757,9 @@ export const privacyCases: Record<string, Case> = {
 
   "body links are graph edges too, both ways, and reach only notes the reader may see": (sql, fixtures) => {
     const { ids } = record(sql, fixtures);
+    // The person loosened the transcript with their passkey (approval cases cover that), so it is normal here.
+    sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", ids[TRANSCRIPT] ?? "");
+    install(sql);
     const role = getNote(sql, ids[ROLE] ?? "");
     ok(role);
     const links =
@@ -338,10 +775,8 @@ export const privacyCases: Record<string, Case> = {
     same(search(sql, PERSON, "telemetry").neighbors, [out(transcript), out(ids[OKAFOR])]);
     same(
       search(sql, AGENT, "registrar").neighbors.map((n) => [n.noteId, n.via.field, n.via.direction]),
-      [
-        [ids["facts/education/bsc-northvale.md"], "proves", "out"],
-        [role.id, "body", "in"],
-      ],
+      // Not the degree it proves: that holds grades.
+      [[role.id, "body", "in"]],
     );
   },
 
