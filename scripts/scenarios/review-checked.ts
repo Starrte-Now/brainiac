@@ -1,0 +1,57 @@
+import type { Scenario } from "./scenario.ts";
+
+// An item marked Correct in Review can be undone in the same session, stays visible as Checked in the overview,
+// and does not return when Review is opened again; when nothing eligible remains, Review shows its empty state.
+const TITLE = "Grade 8 piano, distinction";
+const BODY = "Passed the Grade 8 piano exam with distinction in June 2024.\n";
+
+export default {
+  empty: true,
+  next: "/",
+  agent: { level: "write", hold: "0" },
+  steps: [
+    {
+      name: "her agent files one fixture fact to review",
+      run: async (page, { agent }) => {
+        const made = await agent.call("create", {
+          type: "Fact",
+          fields: { title: TITLE, tags: ["music"] },
+          body: BODY,
+        });
+        if (!made.ok) throw new Error(`create answered ${JSON.stringify(made)}`);
+        await page.getByRole("link", { name: TITLE }).waitFor();
+      },
+    },
+    {
+      name: "Correct checks it, undo brings it back in the session, and the overview marks it checked",
+      run: async (page) => {
+        await page.goto(new URL("/review", page.url()).toString());
+        await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
+        await page.getByRole("button", { name: /^Correct/ }).click();
+        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("button", { name: /Undo the last one/ }).click();
+        await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
+        await page.getByRole("img", { name: "Not checked or not proven", exact: true }).waitFor();
+        await page
+          .getByRole("region", { name: "body" })
+          .getByRole("img", { name: "checked" })
+          .waitFor({ state: "detached" });
+        await page.getByRole("button", { name: /^Correct/ }).click();
+        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("link", { name: "Back to the overview" }).click();
+        await page
+          .getByRole("listitem")
+          .filter({ has: page.getByRole("link", { name: TITLE }) })
+          .getByRole("img", { name: "Checked", exact: true })
+          .waitFor();
+      },
+    },
+    {
+      name: "reopening Review leaves the checked item out and shows the empty state",
+      run: async (page) => {
+        await page.goto(new URL("/review", page.url()).toString());
+        await page.getByText("Nothing to review. Everything your Claude filed is checked.").waitFor();
+      },
+    },
+  ],
+} satisfies Scenario;

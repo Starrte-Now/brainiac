@@ -1008,13 +1008,65 @@ describe("seeded errors", () => {
 
 describe("review", () => {
   it("walks flags first, then what an open application uses, then the rest, and skips history", () => {
-    const notes = replace(fixture, edited(BSC, { cgpa: 3.71 }));
+    const notes = replace(
+      replace(fixture, edited(BSC, { cgpa: 3.71 })),
+      edited(IELTS, { verified: undefined }),
+    );
     const queue = reviewQueue(overview(notes, manifest, NOW).items);
     expect(queue[0]?.noteId).toBe(BSC.id);
-    expect(queue.findIndex((i) => i.noteId === IELTS.id)).toBeLessThan(
-      queue.findIndex((i) => i.noteId === ROLE.id),
-    );
+    const ielts = queue.findIndex((i) => i.noteId === IELTS.id);
+    expect(ielts).toBeGreaterThan(0);
+    expect(ielts).toBeLessThan(queue.findIndex((i) => i.noteId === ROLE.id));
     expect(queue.some((i) => i.noteId === OLD_IELTS.id)).toBe(false);
+  });
+
+  it("leaves out already-checked items, empties when all are checked, and keeps partially verified notes with checks", () => {
+    // IELTS is already checked in the fixture: it stays in the overview, not in the review queue.
+    const { items } = overview(fixture, manifest, NOW);
+    expect(items.find((i) => i.noteId === IELTS.id)?.mark).toBe("checked");
+    expect(reviewQueue(items).some((i) => i.noteId === IELTS.id)).toBe(false);
+
+    // An all-checked record (with superseded history beside it) leaves nothing to review.
+    const allChecked = [
+      IELTS,
+      OLD_IELTS,
+      edited(TRF, { verified: { by: "human", at: "2026-11-15", rev: 1, fields: ["kind"] } }),
+    ];
+    const checkedOverview = overview(allChecked, manifest, NOW);
+    expect(checkedOverview.counts).toMatchObject({ items: 2, checked: 2 });
+    expect(reviewQueue(checkedOverview.items)).toEqual([]);
+
+    // Partially verified notes with unresolved checks still enter the queue (conflict, wrong, stale, unproven).
+    const wrong = edited(BSC, {
+      cgpa: 3.71,
+      verified: { by: "human", at: "2026-11-15", rev: 2, fields: ["degree"] },
+    });
+    const otherRole = note("facts/roles/acme-dup.md", { ...ROLE.data, end: "2025-09-01" });
+    const conflict = edited(ROLE, {
+      verified: { by: "human", at: "2026-11-15", rev: 2, fields: ["org"] },
+    });
+    const staleIelts = edited(IELTS, {
+      verified: { by: "human", at: "2025-10-01", rev: 2, fields: ["overall"] },
+    });
+    const unproven = edited(PAPER, {
+      verified: { by: "human", at: "2026-11-15", rev: 2, fields: ["doi"] },
+    });
+    const mixed = [
+      ...replace(replace(replace(replace(fixture, wrong), conflict), staleIelts), unproven),
+      otherRole,
+    ];
+    const mixedItems = overview(mixed, manifest, NOW).items;
+    const mixedQueue = reviewQueue(mixedItems);
+    const markOfId = (id: string) => mixedItems.find((i) => i.noteId === id)?.mark;
+    expect(markOfId(conflict.id)).toBe("conflict");
+    expect(markOfId(wrong.id)).toBe("wrong");
+    expect(markOfId(staleIelts.id)).toBe("stale");
+    expect(markOfId(unproven.id)).toBe("unproven");
+    const pos = (id: string) => mixedQueue.findIndex((i) => i.noteId === id);
+    expect(pos(conflict.id)).toBeGreaterThanOrEqual(0);
+    expect(pos(conflict.id)).toBeLessThan(pos(wrong.id));
+    expect(pos(wrong.id)).toBeLessThan(pos(staleIelts.id));
+    expect(pos(staleIelts.id)).toBeLessThan(pos(unproven.id));
   });
 
   it("Correct verifies the type's own values at the revision shown, and nothing structural", () => {

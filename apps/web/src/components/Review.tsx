@@ -220,8 +220,10 @@ export function Review() {
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   // Fixed only once the record answered: this device's copy lacks sensitive notes and the schema's checks.
   const ready = status === "live" && schemaLoaded;
-  if (order === undefined && client && ready && health.items.length > 0)
-    setOrder(reviewQueue(health.items).map((item) => item.noteId));
+  if (order === undefined && client && ready) {
+    const queue = reviewQueue(health.items);
+    if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
+  }
   const noteId = order?.[at];
   const item = noteId === undefined ? undefined : items.get(noteId);
 
