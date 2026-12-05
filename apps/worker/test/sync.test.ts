@@ -737,6 +737,20 @@ describe("deciding proposals on the site", () => {
     expect(agent.received.some((text) => JSON.parse(text).type === "files")).toBe(false);
   });
 
+  it("a connection coming, or what one may see changing, tells the person's open tabs, whose file pages show it", async () => {
+    const user = "access-notice";
+    const base = await record(user);
+    const tab = await online("access-tab", session(user));
+    // Nothing else on this record writes, so each notice is the one the step sent.
+    const connected = tab.next((m) => m.type === "files");
+    const { id } = await base.addConnection({ kind: "cli" });
+    await connected;
+    await base.setGrants(id, { level: "propose", sensitive: true, holdDays: 3 });
+    const stopped = tab.next((m) => m.type === "files");
+    expect((await siteCall(user, `/api/connections/${id}/sensitive`, { on: false })).status).toBe(200);
+    await stopped;
+  });
+
   it("accepting a change to a verified value takes the person's passkey check, then lands once", async () => {
     const user = "proposals-verified";
     const base = await record(user);

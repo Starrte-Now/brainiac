@@ -373,7 +373,7 @@ export class Base extends DurableObject<Env> {
       };
     const found =
       "oauthClientId" in via
-        ? connect(this.sql, { kind: "oauth", oauthClientId: via.oauthClientId }, Date.now())
+        ? this.addConnection({ kind: "oauth", oauthClientId: via.oauthClientId })
         : getConnection(this.sql, via.connectionId);
     if (!found) return { ok: false, error: "This connection was disconnected." };
     const question = questionOf(name, args);
@@ -633,7 +633,11 @@ export class Base extends DurableObject<Env> {
   /** A new connection at the floor (propose, no sensitive notes, a 3-day hold), or an MCP client's existing one. */
   // Not `connect`: a Durable Object's `connect` is its TCP socket handler.
   addConnection(input: Parameters<typeof connect>[1]): Connection {
-    return connect(this.sql, input, Date.now());
+    const now = Date.now();
+    const connection = connect(this.sql, input, now);
+    // A new one shows on every open file's page, as one more agent the file could reach.
+    if (connection.createdAt === now) this.#toPerson("files");
+    return connection;
   }
 
   /** A new token for a CLI connection, naming this record. Shown once. */

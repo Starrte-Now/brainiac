@@ -223,7 +223,6 @@ export {
   unseal,
   vaultKeyId,
   viewFile,
-  type AgentReach,
   type Classified,
   type FileToken,
   type Extracted,

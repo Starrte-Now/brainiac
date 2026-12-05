@@ -860,6 +860,8 @@ interface PhotoBase {
   /** The day it was uploaded. */
   readonly uploaded: string | null;
   readonly mime: string;
+  /** Why the agent can't get it as an image, if it can't: so it doesn't ask for a share the site never offers. */
+  readonly unreadable?: string;
 }
 
 /** A photo as the person's agent may know it, beside its sidecar note: more only once the person shared it. */
@@ -876,8 +878,6 @@ export type PhotoView =
       readonly found: readonly Finding[];
       /** The note written from what its MRZ said, if any. */
       readonly note: string | null;
-      /** Why the agent can't get it as an image, if it can't. */
-      readonly unreadable?: string;
     });
 
 /**
@@ -951,9 +951,10 @@ function photoView(sql: Sql, connection: Connection, note: NoteRow, file: FileRo
     uploaded: file.uploadedAt === null ? null : new Date(file.uploadedAt).toISOString().slice(0, 10),
     mime: mediaType(file.mime),
   };
-  if (file.sharedAt === null) return { ...base, shared: false };
-  const parsed = file.noteId === null ? undefined : getNote(sql, file.noteId);
   const unreadable = photoUnreadable(file);
+  if (file.sharedAt === null)
+    return { ...base, shared: false, ...(unreadable !== undefined && { unreadable }) };
+  const parsed = file.noteId === null ? undefined : getNote(sql, file.noteId);
   return {
     ...base,
     shared: true,
@@ -1452,23 +1453,21 @@ export function fileText(
   if (!cleared(file) || !fileReaches(connection, file)) return undefined;
   const owner = fileOwner(file.sha256);
   // Page numbers first, and each page's text only while there is room: a long file's later pages are never read.
-  const numbers = sql.all<{ page: number }>(
-    "SELECT page FROM chunks WHERE noteId = ? AND family = ? ORDER BY page",
+  const numbers = sql.all<{ id: number; page: number }>(
+    "SELECT id, page FROM chunks WHERE noteId = ? AND family = ? ORDER BY page",
     owner,
     file.class,
   );
   const pages: FilePage[] = [];
   let left = room;
-  for (const { page } of numbers) {
+  for (const { id, page } of numbers) {
     if (left <= 0) break;
     // At most one character past the room (SQLite counts code points, each at least one of JavaScript's units), so a
     // one-page upload of many megabytes is never copied into the Worker to hand out its first 40,000 characters.
     const [row] = sql.all<{ text: string }>(
-      "SELECT substr(text, 1, ?) AS text FROM chunks WHERE noteId = ? AND family = ? AND page = ?",
+      "SELECT substr(text, 1, ?) AS text FROM chunks WHERE id = ?",
       left + 1,
-      owner,
-      file.class,
-      page,
+      id,
     );
     if (!row) continue;
     if (row.text.length <= left) {

@@ -10,6 +10,7 @@ import {
   callTool,
   classifyFile,
   connect,
+  connectionName,
   dataKey,
   dueJobs,
   FILE_TEXT_CHARS,
@@ -135,6 +136,8 @@ export const handoffCases: Record<string, Case> = {
       // The person sees why on the site: this connection can't see the note, and the kind isn't confirmed yet.
       const before = shown(sql, sidecar);
       same(before.reach, { via: "text", confirmed: false, reading: "done", pages: 0, whole: true });
+      // A client id with no host (a urn:) is shown whole, never as a blank name.
+      equal(connectionName({ kind: "oauth", oauthClientId: "urn:example:client" }), "urn:example:client");
       // Named by its app, when it connected and when it last called, so two of one app can be told apart.
       same(before.connections, [
         {
@@ -427,6 +430,10 @@ export const handoffCases: Record<string, Case> = {
       same(shown(sql, heic.sidecar).reach, { via: "photo", scan: false, shared: false, unreadable: "type" });
       equal(shown(sql, heic.sidecar).prompt, undefined);
       equal(message(heic.sidecar), "Models don't read this kind of picture. Ask the person what it shows.");
+      // photos says the same, never sending the agent to ask for a share the site doesn't offer.
+      same(photoFor(sql, granted.connection, heic.sidecar), {
+        error: "Models don't read this kind of picture. Ask the person what it shows.",
+      });
       const large = upload(
         sql,
         key,
@@ -435,6 +442,9 @@ export const handoffCases: Record<string, Case> = {
       );
       same(shown(sql, large.sidecar).reach, { via: "photo", scan: false, shared: false, unreadable: "size" });
       equal(message(large.sidecar), "It's larger than the 5 MB a model takes. Ask the person what it shows.");
+      same(photoFor(sql, granted.connection, large.sidecar), {
+        error: "It's larger than the 5 MB a model takes. Ask the person what it shows.",
+      });
 
       // A PDF that shows more than its text (a CV with a headshot) stays unclassified: once she confirms it, its
       // text is searched, and the agent is sent to search rather than handed the pages.

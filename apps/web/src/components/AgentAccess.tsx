@@ -162,7 +162,7 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
     });
     // A refused answer (the connection changed since the challenge) needs a fresh one, so start over.
     setAsked(undefined);
-    if (!sent.ok) setMessage(sent.error);
+    setMessage(sent.ok ? undefined : sent.error);
     reload();
     return undefined;
   };
@@ -248,7 +248,8 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
           : `Last used ${DAY.format(connection.lastUsed)}.`}
       </p>
       {checklist}
-      {asked?.id === connection.id && (
+      {/* Only while the grant is still the step to take: another tab may have granted it, or the file left reach. */}
+      {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
         <div className="approval" role="status">
           <p>
             This lets {labels.get(connection.id)}, see every sensitive note, {SENSITIVE_EXAMPLES}. It needs
