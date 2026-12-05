@@ -134,7 +134,6 @@ async function main() {
   const fails = (await runChecks(await stageCheckList("prod")))
     .filter(({ check, result }) => result !== true && !check.optional)
     .map(({ check, result }) => ({ name: check.name, fix: String(result) }));
-  // shortcut: stored() reads one page of 2,000 events, so a busy day shows only its newest; page it when that bites.
   const requests = await stored(accountId, token, workerName("prod"), { since: "24h", ray: undefined });
   const found = problems(fails, requests);
   const issues = JSON.parse(

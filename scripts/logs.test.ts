@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { failed, requestFromTail, requestsFromEvents, sinceMs } from "./logs.ts";
+import {
+  allEvents,
+  failed,
+  requestFromTail,
+  requestsFromEvents,
+  sinceMs,
+  stored,
+  type StoredEvent,
+} from "./logs.ts";
 
 const invocation = (requestId: string, status: number, timestamp: number) => ({
   timestamp,
@@ -37,6 +45,74 @@ describe("requestsFromEvents", () => {
   it("counts a 500 with no log lines as a failure", () => {
     const [request] = requestsFromEvents([invocation("a", 500, 1)]);
     expect(failed(request!)).toBe(true);
+  });
+});
+
+// Workers Logs as the API answers: `limit` events a page, newest first, and with `offset` those after that event.
+const api = (events: readonly StoredEvent[], limit: number) => {
+  const newestFirst = events.toSorted((x, y) => y.timestamp! - x.timestamp!);
+  const asked: (string | undefined)[] = [];
+  const query = async (offset: string | undefined, size = limit) => {
+    asked.push(offset);
+    const after = offset ? newestFirst.findIndex((e) => e.$metadata?.id === offset) + 1 : 0;
+    return newestFirst.slice(after, after + size);
+  };
+  return { asked, query };
+};
+const line = (requestId: string, timestamp: number): StoredEvent => ({
+  timestamp,
+  $metadata: {
+    id: `${requestId}@${timestamp}`,
+    requestId,
+    level: "error",
+    message: `failed at ${timestamp}`,
+  },
+});
+const summary = (i: number): StoredEvent => {
+  const event = invocation(`r${i}`, 200, 10 * i + 8);
+  return { ...event, $metadata: { ...event.$metadata, id: `r${i}` } };
+};
+
+describe("stored", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("reads every page of a window, and groups a request whose lines land on two pages", async () => {
+    // Nine requests of two events each, five events a page: r6's error line (72) ends page 1, newest first, and
+    // its summary (68) starts page 2.
+    const events = Array.from({ length: 9 }, (_, i) => [summary(i), line(`r${i}`, 10 * i + 12)]).flat();
+    // The page size is the one `stored()` asks for, which the API would otherwise default.
+    const { asked, query } = api(events, 2000);
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const { offset, limit } = JSON.parse(String(init.body)) as { offset?: string; limit?: number };
+      return Response.json({ success: true, result: { events: { events: await query(offset, limit) } } });
+    });
+
+    const requests = await stored("account", "token", "worker", { since: "1h", ray: undefined }, 5);
+
+    expect(asked).toEqual([undefined, "r6@72", "r4", "r1@22"]);
+    expect(requests).toHaveLength(9);
+    const r6 = requests.find((r) => r.ray === "ray-r6")!;
+    expect([r6.status, r6.lines, failed(r6)]).toEqual([200, ["error: failed at 72"], true]);
+  });
+});
+
+describe("allEvents", () => {
+  it("stops at its page budget and says the read is short", async () => {
+    const events = Array.from({ length: 200 }, (_, i) => line(`r${i}`, i));
+    const { asked, query } = api(events, 2);
+    const read = await allEvents(query, 2);
+    expect([asked.length, read.events.length, read.complete]).toEqual([50, 100, false]);
+  });
+
+  it("stops short when a shared id sends the cursor back to newer events", async () => {
+    // a (90) and d (60) share the id "x": the cursor at d resumes after a, so page 3 would start at 80 again.
+    const events = [line("a", 90), line("b", 80), line("c", 70), line("d", 60), line("e", 50)];
+    events[0]!.$metadata!.id = "x";
+    events[3]!.$metadata!.id = "x";
+    const { asked, query } = api(events, 2);
+    const read = await allEvents(query, 2);
+    expect(asked).toEqual([undefined, "b@80", "x"]);
+    expect([read.events.map((e) => e.timestamp), read.complete]).toEqual([[90, 80, 70, 60], false]);
   });
 });
 
