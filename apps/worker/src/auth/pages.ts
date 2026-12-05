@@ -94,17 +94,17 @@ export function signInPage(landsOn: string): Response {
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
-// So tickets go, and so does any landing parameter with a value that isn't landsOn itself (Clerk joins a repeated one's
-// values into one address): Clerk's own round trips (a social sign-up that turns into a sign-in) carry landsOn there, once, and
-// keep it. The fragment is read as Clerk's router reads it: only from "#/". This runs before Clerk loads. If another
-// window that opened this one plants something later by changing only the fragment, Clerk's router may already hold it,
-// so the page loads again, clean, rather than trust a cleaned address.
+// So tickets go, and so does any landing parameter that isn't landsOn alone, written once (Clerk joins a repeated
+// one's values into one address): Clerk's own round trips (a social sign-up that turns into a sign-in) carry landsOn
+// there, once, and keep it. The fragment is read as Clerk's router reads it: only from "#/". This runs before Clerk
+// loads. If another window that opened this one plants something later by changing only the fragment, Clerk's router
+// may already hold it, so the page loads again, clean, rather than trust a cleaned address.
 const tickets = ["__clerk_ticket", "__clerk_invitation_token"];
 const landings = ["redirect_url", "sign_in_force_redirect_url", "sign_up_force_redirect_url", "sign_in_fallback_redirect_url", "sign_up_fallback_redirect_url"];
 const clean = () => {
   const address = new URL(location.href);
   const inFragment = address.hash.startsWith("#/") ? new URL(location.origin + address.hash.slice(1)) : null;
-  const strip = (params) => [...tickets, ...landings.filter((name) => params.getAll(name).some((value) => value !== landsOn))]
+  const strip = (params) => [...tickets, ...landings.filter((name) => { const all = params.getAll(name); return !(all.length === 1 && all[0] === landsOn); })]
     .filter((name) => params.has(name))
     .map((name) => params.delete(name)).length;
   if (!(strip(address.searchParams) + (inFragment ? strip(inFragment.searchParams) : 0))) return false;
