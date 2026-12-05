@@ -83,17 +83,53 @@ describe("the Your Claude checklist", () => {
       prompt: false,
     });
     expect(shown(photo({ shared: true, scan: true }), true).prompt).toBe(true);
-    for (const unreadable of ["type", "size"] as const)
-      expect(shown(photo({ unreadable }), false)).toEqual({
-        steps: [
-          [
-            false,
-            unreadable === "type" ? "Models don't read this kind of picture" : "Too large for a model",
-            null,
-          ],
-        ],
+    // Scan steps carry no caveat once PDFs without page images are reported unreadable instead.
+    expect(stepsFor(photo({ shared: false, scan: true }), connection(true))[1]?.detail).toBe(
+      `Turn on "Let your Claude see it" above.`,
+    );
+    expect(stepsFor(photo({ shared: true, scan: true }), connection(true))[1]?.detail).toBe(
+      "Background filing runs don't get it.",
+    );
+    for (const [unreadable, title] of [
+      ["type", "Models don't read this kind of picture"],
+      ["size", "Too large for a model"],
+      ["pages", "No page images Brainiac can hand over"],
+    ] as const) {
+      expect(shown(photo({ scan: unreadable === "pages", unreadable }), false)).toEqual({
+        steps: [[false, title, null]],
         prompt: false,
       });
+    }
+    expect(stepsFor(photo({ scan: true, unreadable: "pages" }), connection(false))[0]?.detail).toBe(
+      "Tell your Claude what it shows, or upload its pages as JPEGs or PNGs.",
+    );
+    expect(
+      showsConnections({
+        reach: photo({ scan: true, unreadable: "pages" }),
+        connections: [connection(false)],
+      }),
+    ).toBe(false);
+    expect(
+      showsConnections({
+        reach: photo({ scan: true, unreadable: "pages" }),
+        connections: [connection(true)],
+      }),
+    ).toBe(true);
+    // A vaulted PDF awaiting its first read shows pending/failed reading with retry rather than asking to share.
+    expect(shown(photo({ scan: true, reading: "pending" }), true)).toEqual({
+      steps: [
+        [true, "Can reach this file", null],
+        [false, "Checking its pages", null],
+      ],
+      prompt: false,
+    });
+    expect(shown(photo({ scan: true, reading: "failed" }), true)).toEqual({
+      steps: [
+        [true, "Can reach this file", null],
+        [false, "Couldn't read it", "retry"],
+      ],
+      prompt: false,
+    });
   });
 
   it("with no connection picked, shows only what the file needs", () => {

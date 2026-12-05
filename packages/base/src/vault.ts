@@ -234,10 +234,12 @@ export interface FileRow {
   readonly textConsent: 0 | 1;
   /** The sidecar that hid this upload, even after that note's tombstone expires. */
   readonly deletedBy: string | null;
+  /** Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`): 1 yes, 0 no, null unknown. */
+  readonly pageImages: 0 | 1 | null;
 }
 
 const COLUMNS =
-  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy";
+  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy, pageImages";
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
@@ -284,6 +286,11 @@ export type FileView =
       readonly shared: boolean;
       /** Its text is read though the file isn't cleared: searched, or waiting for the person to confirm its kind. */
       readonly text?: "searched" | "waiting";
+      /**
+       * Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`), or `"pending"` before its first
+       * `file` job finishes; omitted while unknown (a PDF read before this column) or not a PDF.
+       */
+      readonly pageImages?: boolean | "pending";
     }
   /** For agents, a file still unclassified or in the vault: the summary, and (with the sensitive scope) its kind and note. */
   | {
@@ -329,6 +336,11 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
       // Only while it is unclassified: a vault kind or a finding keeps it from search whatever the person confirms.
       ...(file.textRead > 0 &&
         file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
+      ...(file.pageImages !== null
+        ? { pageImages: file.pageImages === 1 }
+        : mediaType(file.mime) === "application/pdf" && file.pipelineVersion === 0
+          ? { pageImages: "pending" as const }
+          : {}),
     };
   }
   if (file.class === "unclassified")
@@ -418,9 +430,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         textRead: 0,
         textConsent: confirmedAt === null ? 0 : 1,
         deletedBy: null,
+        pageImages: null,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -443,6 +456,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.textRead,
         row.textConsent,
         row.deletedBy,
+        row.pageImages,
       );
       followUp(sql, row);
       const sidecar = placed(sql, row, upload.name, ctx);
@@ -501,7 +515,7 @@ export const UNORGANIZED = "unorganized";
  */
 function placed(
   sql: Sql,
-  file: FileRow,
+  file: Pick<FileRow, "sha256" | "mime" | "path" | "name" | "uploadedAt" | "deletedBy">,
   filename: string | undefined,
   ctx: Context,
   existingUpload?: true,
@@ -569,10 +583,14 @@ export function placeExistingUploads(sql: Sql): void {
   for (const [sha256, sidecar] of hidden)
     if (!live.has(sha256)) sql.all("UPDATE files SET deletedBy = ? WHERE sha256 = ?", sidecar, sha256);
   // A file whose old sidecar was purged is still a live upload, just like one that never had a sidecar.
+  // Read only the columns that exist at this migration, never `getFile` (which selects columns later migrations add).
   const ctx = { actor: "migration", now: Date.now() };
   for (const { sha256 } of uploads) {
     if (live.has(sha256) || hidden.has(sha256)) continue;
-    const file = getFile(sql, sha256);
+    const [file] = sql.all<Pick<FileRow, "sha256" | "mime" | "path" | "name" | "uploadedAt" | "deletedBy">>(
+      "SELECT sha256, mime, path, name, uploadedAt, deletedBy FROM files WHERE sha256 = ?",
+      sha256,
+    );
     if (file) placed(sql, file, undefined, ctx, true);
   }
 }
@@ -859,25 +877,43 @@ export type PhotoView =
     });
 
 /**
- * Why a model can't take a photo, if it can't: a type models don't read, or more than the 5 MB one takes. A scan's
- * size is its pages': each is judged once its bytes are read (`photoImages`).
+ * Why a model can't take a photo or scan, if it can't: a picture type models don't read, a photo over the 5 MB one
+ * takes, or a PDF whose reading found no JPEG page images (`pdfJpegs`). A PDF with `pageImages === null` predates
+ * the column (or hasn't been checked yet) and stays unknown rather than unreadable. A scan's page sizes are judged
+ * once its bytes are read (`photoImages`).
  */
-const unreadableBy = (file: Pick<FileRow, "mime" | "bytes">): "type" | "size" | undefined =>
+const unreadableBy = (
+  file: Pick<FileRow, "mime" | "bytes" | "pageImages">,
+): "type" | "size" | "pages" | undefined =>
   mediaType(file.mime) === "application/pdf"
-    ? undefined
+    ? file.pageImages === 0
+      ? "pages"
+      : undefined
     : !READABLE.has(mediaType(file.mime))
       ? "type"
       : file.bytes > PHOTO_MAX_BYTES
         ? "size"
         : undefined;
 
+const NO_PAGE_IMAGES =
+  "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.";
+
 /** `unreadableBy` in words for the agent. */
-function photoUnreadable(file: Pick<FileRow, "mime" | "bytes">): string | undefined {
+function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): string | undefined {
   const why = unreadableBy(file);
   if (why === undefined) return undefined;
-  return why === "type"
-    ? `It's a ${mediaType(file.mime)} file, which models don't read. Ask the person what it shows.`
-    : "It's larger than the 5 MB a model takes. Ask the person what it shows.";
+  switch (why) {
+    case "type":
+      return `It's a ${mediaType(file.mime)} file, which models don't read. Ask the person what it shows.`;
+    case "size":
+      return "It's larger than the 5 MB a model takes. Ask the person what it shows.";
+    case "pages":
+      return NO_PAGE_IMAGES;
+    default: {
+      const unknown: never = why;
+      return unknown;
+    }
+  }
 }
 
 /** The photo a sidecar note names, if the note is a live sidecar of a stored photo that `connection` can see. */
@@ -953,6 +989,8 @@ export function photoFor(
 ): { readonly view: PhotoView; readonly file: FileRow } | { readonly error: string } {
   const photo = photoOf(sql, connection, noteId);
   if (!photo) return { error: `No photo's note with id ${noteId}.` };
+  // A PDF known to hold no JPEG page images isn't offered for sharing, so don't tell the agent to ask for it.
+  if (unreadableBy(photo.file) === "pages") return { error: NO_PAGE_IMAGES };
   const view = photoView(sql, connection, photo.note, photo.file);
   if (!view.shared)
     return {
@@ -988,8 +1026,7 @@ export function photoImages(
     return { images: [{ data: Buffer.from(bytes).toString("base64"), mimeType: mediaType(mime) }] };
   const found = pdfJpegs(bytes, SCAN_PAGES + 1);
   const pages = found.slice(0, SCAN_PAGES);
-  if (pages.length === 0)
-    return { error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows." };
+  if (pages.length === 0) return { error: NO_PAGE_IMAGES };
   if (
     pages.some((page) => page.length > PHOTO_MAX_BYTES) ||
     pages.reduce((sum, page) => sum + page.length, 0) > SCAN_MAX_BYTES
@@ -1125,6 +1162,11 @@ export interface Extracted {
    * image says.
    */
   readonly ocr?: readonly OcrReading[];
+  /**
+   * Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`): `true` when it does, `false` when it
+   * doesn't, omitted when unknown (non-PDF, or a reading that couldn't check).
+   */
+  readonly pageImages?: boolean;
 }
 
 /**
@@ -1227,7 +1269,15 @@ export function installFile(
     }
     // Searched once the person consented (`textConsent`), else waiting for them to.
     const textRead = !more || unreadText || findings.length > 0 ? 0 : file.textConsent === 1 ? 2 : 1;
-    const next: FileRow = { ...file, checks, findings: JSON.stringify(findings), noteId, textRead };
+    const pageImages = extracted.pageImages === undefined ? file.pageImages : extracted.pageImages ? 1 : 0;
+    const next: FileRow = {
+      ...file,
+      checks,
+      findings: JSON.stringify(findings),
+      noteId,
+      textRead,
+      pageImages,
+    };
     const updated = {
       ...next,
       class: classOf(next),
@@ -1236,7 +1286,7 @@ export function installFile(
     };
     sql.all(
       `UPDATE files SET checks = ?, findings = ?, class = ?, noteId = ?, pipelineVersion = ?, pages = ?,
-         textRead = ?
+         textRead = ?, pageImages = ?
        WHERE sha256 = ?`,
       updated.checks,
       updated.findings,
@@ -1245,6 +1295,7 @@ export function installFile(
       updated.pipelineVersion,
       updated.pages,
       updated.textRead,
+      updated.pageImages,
       file.sha256,
     );
     const owner = fileOwner(file.sha256);
@@ -1303,7 +1354,9 @@ export type AgentReach =
       /** The person lets their agents see it (`shareFile`). */
       readonly shared: boolean;
       /** Why no model can take it, shared or not (`unreadableBy`). */
-      readonly unreadable?: "type" | "size";
+      readonly unreadable?: "type" | "size" | "pages";
+      /** A vaulted PDF waiting for its first reading to check for JPEG page images, or whose reading failed. */
+      readonly reading?: "pending" | "failed";
     }
   | { readonly via: "none"; readonly why: "secret" | "unsupported" };
 
@@ -1336,12 +1389,15 @@ export function agentReach(sql: Sql, file: FileRow): AgentReach {
       return { via: "text", confirmed: false, reading: "done", pages: 0, whole: file.textRead === 0 };
   }
   if (showable(file)) {
+    const pdf = mediaType(file.mime) === "application/pdf";
     const unreadable = unreadableBy(file);
+    const waiting = pdf && file.pipelineVersion === 0 && file.pageImages === null ? job : undefined;
     return {
       via: "photo",
-      scan: mediaType(file.mime) === "application/pdf",
+      scan: pdf,
       shared: file.sharedAt !== null,
       ...(unreadable !== undefined && { unreadable }),
+      ...(waiting !== undefined && { reading: waiting }),
     };
   }
   return { via: "none", why: file.class === "vault" ? "secret" : "unsupported" };

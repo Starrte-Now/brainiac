@@ -247,9 +247,10 @@ export const showable = (file: FileItem) =>
 const READABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
-/** A photo no model takes, so letting agents see it gives them nothing. */
+/** A photo or scan no model can take, so letting agents see it gives them nothing. */
 export const unreadablePhoto = (file: FileItem) =>
-  file.mime.startsWith("image/") && (!READABLE.has(file.mime) || file.bytes > PHOTO_MAX_BYTES);
+  (file.mime.startsWith("image/") && (!READABLE.has(file.mime) || file.bytes > PHOTO_MAX_BYTES)) ||
+  (file.mime === "application/pdf" && file.pageImages === false);
 
 export function ShareForm({ file }: { readonly file: FileItem }) {
   const what = file.mime === "application/pdf" ? "scan" : "photo";
@@ -285,7 +286,9 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
     <div className="fields">
       <p className="small muted">
         {file.shared && unreadablePhoto(file)
-          ? "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
+          ? file.mime === "application/pdf"
+            ? "This PDF has no page images Brainiac can hand over, so your Claude gets nothing of it. You can stop it seeing it."
+            : "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
           : file.shared
             ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
             : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
@@ -359,19 +362,21 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
       <span className="badge">{file.mime}</span>
       <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
       <p className="small muted">
-        {file.shared
-          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
-          : file.checks === "found"
-            ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`
-            : file.text === "waiting"
-              ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text goes into search for you and agents you let see sensitive notes."
-              : file.text === "searched"
-                ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified and only you can open it. Its text goes into search for you and agents you let see sensitive notes."
-                : file.checks === "unreadable"
-                  ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
-                  : file.confirmed
-                    ? "The checks found nothing secret, and you confirmed what it is."
-                    : "The checks found nothing secret. Confirm what it is to clear it."}
+        {file.shared && file.mime === "application/pdf" && file.pageImages === false
+          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : file.class === "vault" ? "It stays in the vault" : "It stays unclassified"}: this PDF has no page images Brainiac can hand over, so your Claude can't see it${file.text === "searched" ? ", though its text goes into search" : ""}.`
+          : file.shared
+            ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
+            : file.checks === "found"
+              ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`
+              : file.text === "waiting"
+                ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text goes into search for you and agents you let see sensitive notes."
+                : file.text === "searched"
+                  ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified and only you can open it. Its text goes into search for you and agents you let see sensitive notes."
+                  : file.checks === "unreadable"
+                    ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
+                    : file.confirmed
+                      ? "The checks found nothing secret, and you confirmed what it is."
+                      : "The checks found nothing secret. Confirm what it is to clear it."}
       </p>
     </>
   );
