@@ -78,7 +78,23 @@ export default {
         // The text is read by a background job (the jobs queue, then Workers AI's embeddings), which a cold stage
         // can take longer than one step's wait to run. Meanwhile the page says "Reading its text", and it moves on by
         // itself, with no reload, once the record tells it the reading is done: given the minute the page promises.
-        await rail.getByRole("button", { name: "Copy prompt" }).waitFor({ timeout: READING_MS });
+        await rail
+          .getByRole("button", { name: "Copy prompt" })
+          .waitFor({ timeout: READING_MS })
+          .catch(async (error: unknown) => {
+            // Which side is behind: the record (still reading) or the page (the record is done, the page isn't).
+            const said = noteId === undefined ? undefined : await fileFor(agent, noteId);
+            const record = JSON.stringify(said)?.includes("overall band 7.5")
+              ? "has read the file"
+              : "is still reading";
+            const shown = (await rail.textContent())?.replaceAll(/\s+/g, " ").slice(0, 400);
+            throw new Error(
+              `no prompt after ${READING_MS / 1000} s; the record ${record}: ${JSON.stringify(said)}; the page says: ${shown}`,
+              {
+                cause: error,
+              },
+            );
+          });
         const prompt = await rail.getByText(/^In Brainiac, /).textContent();
         if (!noteId || !prompt?.includes(noteId) || prompt.includes("Nadia"))
           throw new Error(`the prompt should name the note and not her file: ${prompt}`);
