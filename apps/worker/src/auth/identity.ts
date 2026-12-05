@@ -120,7 +120,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       return { userId: auth.userId, sessionId: auth.sessionId };
     },
     async passkeyTicket(userId) {
-      // A ticket verifies Clerk's first factor. Preserve any other factors the instance requires.
+      // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
       const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
       return token;
     },

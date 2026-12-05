@@ -247,7 +247,7 @@ async function servePasskeys(
  * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
  * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
  * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in: a second
- * factor, and a banned user (unchecked). Only on a stage with Clerk.
+ * factor, and a banned user (`user_banned`). Only on a stage with Clerk.
  */
 async function servePasskeySignIn(
   request: Request,

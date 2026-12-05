@@ -101,7 +101,7 @@ async function maturePhone() {
   return phone;
 }
 
-describe("an approval passkey", () => {
+describe("a Brainiac passkey", () => {
   it("lets the session that signed with it approve, which Clerk's own passkey check never could", async () => {
     // Her first passkey counts at once, and making it counted as the session's check.
     expect(await checkOptions(db, NADIA, ORIGIN, NOW)).toBeUndefined();
@@ -273,9 +273,9 @@ describe("an approval passkey", () => {
     expect(await sign(NADIA, nadias)).toEqual({ checked: true });
   });
 
-  it("is kept apart from the person's sign-in passkey on their device", async () => {
+  it("is kept apart from the person's Clerk passkey on their device", async () => {
     const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW);
-    // The same user handle as Clerk's would replace her sign-in passkey for this site.
+    // The same user handle as Clerk's would replace her Clerk passkey for this site.
     expect(Buffer.from(options.user.id, "base64url").toString()).not.toContain(NADIA.userId);
     expect(options.user.displayName).toBe("nadia@example.com (Brainiac)");
     expect(options.authenticatorSelection?.userVerification).toBe("required");
