@@ -1,5 +1,6 @@
 import agentApproval from "./agent-approval.ts";
 import agentProposal from "./agent-proposal.ts";
+import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import passkeyApproval from "./passkey-approval.ts";
 import reviewBody from "./review-body.ts";
@@ -10,6 +11,7 @@ import seededRecord from "./seeded-record.ts";
 export const SCENARIOS = {
   "agent-approval": agentApproval,
   "agent-proposal": agentProposal,
+  "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,
   "passkey-approval": passkeyApproval,
   "review-body": reviewBody,

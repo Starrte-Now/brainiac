@@ -51,7 +51,7 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
 
 it("a step the person ticked can be unticked", async () => {
   await using screen = await render(checklist);
-  const connect = screen.getByRole("button", { name: /Connect your Claude/ });
+  const connect = screen.getByRole("button", { name: /Connect an agent/ });
   await connect.click();
   await screen.getByRole("button", { name: "Mark done" }).click();
   await expect.element(connect).toHaveAccessibleName(/\(done\)/);
