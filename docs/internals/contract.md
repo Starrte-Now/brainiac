@@ -36,7 +36,7 @@ Each approval takes a fresh passkey challenge for the change the site shows, bou
 
 A check for no change in particular opens originals (§5) or lets you remove a passkey. A review session opens with a check just for its nonce and covers verify, fix and undo on the items shown for ten minutes. A new check renews it. Scope grants, privacy loosening, secret use and bulk deletes take their own checks. The device prompt identifies Brainiac. The site shows the change, so a script running as you on the site could request a different change, but it can't reuse an existing check for it. Agents, tokens, settings notes and chat clients can only link you to the approval page.
 
-- Any change whose _effect_ alters, clears or deletes a value you verified, or sets verification, however it arrives: an update, a delete, an `undo`, a move or type change, a replacement or a schema change. The DO checks the transaction's result against its own verification records, so clearing `verified` first and then editing doesn't get around this.
+- Any change whose _effect_ alters, clears or deletes a value you verified (or the body of a note whose body you checked, `body: true`, or any body when the verification doesn't list its fields), or sets verification, however it arrives: an update, a delete, an `undo`, a move or type change, a replacement or a schema change. The DO checks the transaction's result against its own verification records, so clearing `verified` first and then editing doesn't get around this.
 - Deleting more than 5 notes, or an update matching more than 20
 - Loosening privacy (for example making a sensitive note normal, or a local-only note synced)
 - Granting or raising a connection's level or a token's scope

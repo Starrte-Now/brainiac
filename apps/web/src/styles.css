@@ -1042,6 +1042,29 @@ a.button:active {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* The body, in the values' panel, when Correct checks it (core `reviewsBody`). */
+.review-body {
+  margin: var(--gap) 0 0;
+  padding: 7px 10px 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.review-body-name {
+  margin-bottom: 4px;
+  font: 11px var(--mono);
+  color: var(--fg-faint);
+}
+.review-body > p {
+  margin: 0;
+}
+.review-body .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--fg-prose);
+}
 .keys {
   display: flex;
   flex-wrap: wrap;
