@@ -7,13 +7,19 @@ import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Clerk's authorize steps, which send a signed-out MCP client's browser to `/sign-in` to come back to them. */
+const AUTHORIZE = new Set(["/oauth/authorize", "/oauth/authorize-with-immediate-redirect"]);
+
 /**
- * Where to land after signing in: only somewhere on this origin, as an absolute URL. Browsers read `/\\host` as
- * `//host`, and `/.//host` normalizes to a path of `//host`, so neither a prefix check nor a bare path is safe.
+ * Where to land after signing in, as an absolute URL: somewhere on this origin, or back to Clerk's authorize step on
+ * its Frontend API (`clerk`) when an MCP client's sign-in sent the person here. Browsers read `/\\host` as `//host`,
+ * and `/.//host` normalizes to a path of `//host`, so neither a prefix check nor a bare path is safe.
  */
-export const landing = (next: string | null, origin: string) => {
+export const landing = (next: string | null, origin: string, clerk?: string) => {
   const target = next ? URL.parse(next, origin) : null;
-  return target?.origin === origin ? target.href : `${origin}/account`;
+  if (target?.origin === origin) return target.href;
+  if (clerk && target?.origin === clerk && AUTHORIZE.has(target.pathname)) return target.href;
+  return `${origin}/account`;
 };
 
 // The public site's ink mark (apps/marketing/public/mark-ink.svg), inline so these pages load nothing extra.
@@ -46,6 +52,8 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer}
+:where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
+.can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button{transition:none}}
 </style></head><body><header><a href="/">${MARK}Brainiac</a></header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
@@ -84,26 +92,86 @@ export function signInPage(landsOn: string): Response {
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
-// get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. Brainiac
-// sends neither tickets nor invitations here.
-const address = new URL(location.href);
-const tickets = ["__clerk_ticket", "__clerk_invitation_token"].filter((name) => address.searchParams.has(name));
-for (const name of tickets) address.searchParams.delete(name);
-if (tickets.length) history.replaceState(null, "", address);
+// get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
+// take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
+// So tickets go, and so does any landing parameter that isn't landsOn alone, written once (Clerk joins a repeated
+// one's values into one address): Clerk's own round trips (a social sign-up that turns into a sign-in) carry landsOn
+// there, once, and keep it. The fragment is read as Clerk's router reads it: only from "#/". This runs before Clerk
+// loads. If another window that opened this one plants something later by changing only the fragment, Clerk's router
+// may already hold it, so the page loads again, clean, rather than trust a cleaned address.
+const tickets = ["__clerk_ticket", "__clerk_invitation_token"];
+const landings = ["redirect_url", "sign_in_force_redirect_url", "sign_up_force_redirect_url", "sign_in_fallback_redirect_url", "sign_up_fallback_redirect_url"];
+const clean = () => {
+  const address = new URL(location.href);
+  const inFragment = address.hash.startsWith("#/") ? new URL(location.origin + address.hash.slice(1)) : null;
+  const strip = (params) => [...tickets, ...landings.filter((name) => { const all = params.getAll(name); return !(all.length === 1 && all[0] === landsOn); })]
+    .filter((name) => params.has(name))
+    .map((name) => params.delete(name)).length;
+  if (!(strip(address.searchParams) + (inFragment ? strip(inFragment.searchParams) : 0))) return false;
+  if (inFragment) address.hash = inFragment.pathname + inFragment.search;
+  history.replaceState(history.state, "", address);
+  return true;
+};
+clean();
+// Nothing on the old page can be used while it loads again.
+const cleanAgain = () => { if (clean()) { document.body.inert = true; location.reload(); } };
+addEventListener("hashchange", cleanAgain, true);
+addEventListener("popstate", cleanAgain, true);
 run(async () => {
   await brainiacAuth.ready;
-  if (await brainiacAuth.signedIn()) location.replace(landsOn);
+  if (await brainiacAuth.signedIn()) brainiacAuth.go(landsOn);
   else if (!brainiacAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
 document.getElementById("passkey").onclick = run(async () => {
-  if (await brainiacAuth.passkeySignIn()) location.replace(landsOn);
+  if (await brainiacAuth.passkeySignIn()) brainiacAuth.go(landsOn);
 });
 document.getElementById("older-passkey").onclick = run(async () => {
-  if (await brainiacAuth.olderPasskeySignIn()) location.replace(landsOn);
+  if (await brainiacAuth.olderPasskeySignIn()) brainiacAuth.go(landsOn);
 });`,
     "",
     "Sign in <span>to your record.</span>",
+  );
+}
+
+// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes) and that the
+// approval list still needs the person's passkey (contract §4). It sees only normal notes: one is sensitive by its area
+// (core growth.ts `SENSITIVE_AREAS`, which holds no grades: Education and courses are normal) or by the person
+// classifying it, and an upload stays unclassified until checked. Keep in step with both, and with the account page's
+// "Connected apps".
+const CAN = [
+  [
+    `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
+    "<b>Reads your record</b>, except sensitive notes such as test scores, IDs and health records.",
+  ],
+  [
+    `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
+    "<b>Proposes changes</b>, which wait for you to accept.",
+  ],
+  [
+    `<path d="M8 1.5 13.5 4v4c0 3-2.5 5.5-5.5 6.5C5 13.5 2.5 11 2.5 8V4z"/>`,
+    "<b>Needs your passkey</b> for anything on the approval list.",
+  ],
+];
+
+/**
+ * Letting an MCP client into the record. Clerk's authorize step sends the person here once they're signed in (the
+ * instance's Paths, "OAuth consent"), with the client's request in the address; Clerk's card does the allowing, and
+ * above it the page says what a new connection can do. The card posts to Clerk's Frontend API, which refuses a form
+ * whose `Origin` is `null`, hence the referrer policy Clerk asks for. Someone signed out is sent to sign in first.
+ */
+export function consentPage(): Response {
+  return page(
+    "Connect an agent",
+    `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
+<div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there, when it starts over as a new agent.</p><p class="note" id="no-clerk" hidden>A dev session can't connect an agent through sign-in. Use <code>vp run dev:token</code>.</p>`,
+    `run(async () => {
+  await brainiacAuth.ready;
+  if (!(await brainiacAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
+  else if (!brainiacAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
+})();`,
+    `<meta name="referrer" content="strict-origin-when-cross-origin">`,
+    "Connect an agent <span>to your record.</span>",
   );
 }
 
@@ -473,9 +541,10 @@ const CLERK_UI = "1.46.0";
  * account page. `passkeySignIn()` signs in with one: the Worker checks it and hands back a Clerk sign-in ticket, which
  * Clerk turns into the session. All of these are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never
  * Clerk's prompt: Clerk can't say which passkey answered which challenge. `olderPasskeySignIn()` is Clerk's own
- * passkey sign-in, for people who made one before Brainiac's signed in. `signIn(element, landsOn)` and `manage()`
- * show Clerk's own components, and say false where there are none. A dev session (dev.ts) gets stand-ins that ask the
- * stage instead; a stage with neither gets ones that refuse.
+ * passkey sign-in, for people who made one before Brainiac's signed in. `signIn(element, landsOn)`, `consent(element)`
+ * and `manage()` show Clerk's own components, and say false where there are none. `go(url)` leaves for `url` (from
+ * `landing`) through Clerk, which carries a development instance's session along to its own pages. A dev session
+ * (dev.ts) gets stand-ins that ask the stage instead; a stage with neither gets ones that refuse.
  */
 export function authScript(mode: {
   readonly dev: boolean;
@@ -492,6 +561,12 @@ export function authScript(mode: {
     passkeySignIn: async () => false,
     olderPasskeySignIn: async () => false,
     manage: () => false,
+    consent: () => false,
+    // Clerk's authorize step would find no Clerk session for a dev one and send it straight back here, forever.
+    go: (url) => {
+      if (new URL(url, location.href).origin !== location.origin) throw new Error("A dev session can't sign an agent in. Use vp run dev:token.");
+      location.replace(url);
+    },
   }`;
   const clerk =
     mode.clerk &&
@@ -607,9 +682,10 @@ export function authScript(mode: {
       addPasskey,
       signOut: async () => { await ready; await window.Clerk.signOut(); },
       signIn: (element, landsOn) => {
+        // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
         // Brainiac passkey to the right button.
-        form = { element, props: { fallbackRedirectUrl: landsOn, signUpFallbackRedirectUrl: landsOn, withSignUp: true, appearance: { elements: { footerAction__usePasskey: { display: "none" } } } } };
+        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: { elements: { footerAction__usePasskey: { display: "none" } } } } };
         showForm();
         return true;
       },
@@ -634,6 +710,10 @@ export function authScript(mode: {
         });
         return signIn ? finish(signIn) : false;
       }),
+      // Clerk's consent card for the MCP client its authorize step sent here: it reads the request from the address and
+      // posts the answer to Clerk itself. As wide as the page's column, not Clerk's 25rem.
+      consent: (element) => { window.Clerk.mountOAuthConsent(element, { appearance: { elements: { cardBox: { width: "100%" } } } }); return true; },
+      go: (url) => location.replace(window.Clerk.buildUrlWithAuth(url)),
       // Clerk's profile, without its button to add a Clerk passkey, which would be a second one that approves nothing.
       // Its list stays, so an older one can be removed.
       manage: () => { window.Clerk.openUserProfile({ appearance: { elements: { profileSectionPrimaryButton__passkeys: { display: "none" } } } }); return true; },

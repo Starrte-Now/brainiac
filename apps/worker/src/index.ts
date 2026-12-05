@@ -11,7 +11,7 @@ import {
   type Identity,
   type Who,
 } from "./auth/identity.ts";
-import { accountPage, authScript, landing, signInPage, type Activity } from "./auth/pages.ts";
+import { accountPage, authScript, consentPage, landing, signInPage, type Activity } from "./auth/pages.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
 import type { Env } from "./env.ts";
@@ -597,7 +597,13 @@ export default {
     if (pathname === "/cli/logout") return cliLogout(request, env);
     if (pathname === "/sign-in/passkey/options" || pathname === "/sign-in/passkey/check")
       return servePasskeySignIn(request, env, ctx, url);
-    if (pathname === "/sign-in") return signInPage(landing(url.searchParams.get("next"), url.origin));
+    if (pathname === "/sign-in") {
+      // `next` is ours; `redirect_url` is Clerk's, when its authorize step sends an MCP client's sign-in here.
+      const next = url.searchParams.get("next") ?? url.searchParams.get("redirect_url");
+      const clerk = env.CLERK_PUBLISHABLE_KEY ? frontendApi(env.CLERK_PUBLISHABLE_KEY) : undefined;
+      return signInPage(landing(next, url.origin, clerk));
+    }
+    if (pathname === "/oauth-consent" && request.method === "GET") return consentPage();
     // Every other page belongs to the web app: its shell, whose router reads the path. Only pages, so a missing
     // script or image is a 404 and not HTML.
     if (request.method === "GET" && request.headers.get("accept")?.includes("text/html"))

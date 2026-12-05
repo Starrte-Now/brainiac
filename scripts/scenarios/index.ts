@@ -6,6 +6,7 @@ import passkeyApproval from "./passkey-approval.ts";
 import reviewBody from "./review-body.ts";
 import type { Scenario } from "./scenario.ts";
 import seededRecord from "./seeded-record.ts";
+import signInAddress from "./sign-in-address.ts";
 
 /** Every scenario by the name `vp run e2e --scenario` and `vp run scenarios:prove` take. Add a new one here. */
 export const SCENARIOS = {
@@ -16,4 +17,5 @@ export const SCENARIOS = {
   "passkey-approval": passkeyApproval,
   "review-body": reviewBody,
   "seeded-record": seededRecord,
+  "sign-in-address": signInAddress,
 } satisfies Record<string, Scenario>;

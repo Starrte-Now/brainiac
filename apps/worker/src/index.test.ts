@@ -54,6 +54,40 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
+  // Clerk's consent card posts to its Frontend API, which refuses `Origin: null`; and a page that lets an agent into the
+  // record must never sit in another site's frame, where a click could be borrowed.
+  it("serves the consent page unframeable, with the referrer policy Clerk's consent form needs", async () => {
+    const res = await get("/oauth-consent");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(await res.text()).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
+  });
+
+  // Clerk's authorize step sends an MCP client's signed-out browser to /sign-in with `redirect_url`; the page must go
+  // back there, on the Frontend API the stage's publishable key names, and nowhere else on it.
+  it("lands sign-in back on Clerk's authorize step for an MCP client, and on the site's own pages first", async () => {
+    const clerk = "https://example-1.clerk.accounts.dev";
+    const env = { CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example-1.clerk.accounts.dev$")}` } as Env;
+    const landsOn = async (query: string) => {
+      const res = await worker.fetch(
+        new Request(`https://brainiac.test/sign-in?${query}`),
+        env,
+        {} as ExecutionContext,
+      );
+      return /const landsOn = ("[^"]*");/.exec(await res.text())?.[1];
+    };
+    const authorize = `${clerk}/oauth/authorize-with-immediate-redirect?client_id=c1`;
+    expect(await landsOn(new URLSearchParams({ redirect_url: authorize }).toString())).toBe(
+      JSON.stringify(authorize),
+    );
+    expect(
+      await landsOn(new URLSearchParams({ redirect_url: `${clerk}/v1/tickets/accept?ticket=t1` }).toString()),
+    ).toBe(JSON.stringify("https://brainiac.test/account"));
+    expect(
+      await landsOn(new URLSearchParams({ next: "/approvals", redirect_url: authorize }).toString()),
+    ).toBe(JSON.stringify("https://brainiac.test/approvals"));
+  });
+
   it("404s unknown paths", async () => {
     const res = await get("/nope");
     expect(res.status).toBe(404);
@@ -136,6 +170,7 @@ describe("for any request", () => {
       "/account/passkeys/options",
       "/account/passkeys/check",
       "/sign-in",
+      "/oauth-consent",
       "/sync",
       "/cli/login",
       "/billing/checkout",
