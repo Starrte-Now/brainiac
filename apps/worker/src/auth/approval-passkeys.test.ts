@@ -1,4 +1,4 @@
-// Brainiac's own approval passkeys, against real Postgres (PGlite) with every migration deploys apply, and a software
+// Brainiac's own passkeys, for signing in and approving, against real Postgres (PGlite) with every migration deploys apply, and a software
 // passkey whose answers SimpleWebAuthn checks exactly as it would a browser's.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -437,6 +437,21 @@ describe("signing in with a Brainiac passkey", () => {
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW)).toBeDefined();
     expect(await approvalPasskeys(db, NADIA.userId)).toHaveLength(1);
+  });
+
+  it("takes each challenge once for a synced passkey that keeps no counter, and wants its user handle", async () => {
+    const { device } = await add(NADIA, createAuthenticator(ORIGIN, undefined, { counter: false }));
+    const { options, cookie } = await signInOptions(ORIGIN, secret, NOW);
+    const response = assertion(device.authenticate(options));
+    const request = { cookie, response, origin: ORIGIN, secret, now: NOW };
+    const { userHandle: _, ...anonymous } = response.response;
+    expect(
+      await signInPasskey(db, { ...request, response: { ...response, response: anonymous } }),
+    ).toHaveProperty("error");
+    expect(await signInPasskey(db, request)).toEqual({ userId: NADIA.userId });
+    // The counter stays at 0, so only the taken challenge stops the same answer, even a minute later.
+    expect(await signInPasskey(db, request)).toHaveProperty("error");
+    expect(await signInPasskey(db, { ...request, now: NOW + 60_000 })).toHaveProperty("error");
   });
 
   it("requires the browser's fresh challenge and a passkey still enrolled with Brainiac", async () => {

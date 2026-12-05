@@ -503,33 +503,45 @@ export function authScript(mode: {
     };
     // A sign-in Clerk finished starts its session here; one that still wants another factor goes on in Clerk's form.
     const finish = async (signIn) => {
-      if (signIn.status !== "complete") throw new Error("Your account needs another sign-in step. Continue with email below.");
+      // A ticket is the first factor only: an account with a second factor signs in by email and that factor instead.
+      if (signIn.status !== "complete") throw new Error("Your account needs another sign-in step. Sign in with email below.");
       await window.Clerk.setActive({ session: signIn.createdSessionId });
       return true;
     };
     // Clerk's form keeps a passkey autofill request open, and a browser runs one WebAuthn request at a time, so a
     // passkey sign-in takes the form down first (its cleanup aborts that request) and puts it back if it didn't sign in.
+    // Unmounted even before it rendered, so its request never starts; a second press while one runs does nothing.
     let form;
+    let busy = false;
     const showForm = () => form && window.Clerk.mountSignIn(form.element, form.props);
     const withoutForm = async (ceremony) => {
-      await ready;
-      const element = form?.element;
-      if (element?.childElementCount) {
-        const gone = new Promise((resolve) => {
-          const watch = new MutationObserver(() => { if (!element.childElementCount) { watch.disconnect(); resolve(); } });
-          watch.observe(element, { childList: true });
-        });
-        window.Clerk.unmountSignIn(element);
-        await gone;
-        // The cleanup that aborts runs after the removal is committed.
-        await new Promise((resolve) => setTimeout(resolve));
-      }
-      let signedIn = false;
+      if (busy) return false;
+      busy = true;
       try {
-        signedIn = await ceremony();
-        return signedIn;
+        await ready;
+        const element = form?.element;
+        if (element) {
+          const gone = new Promise((resolve) => {
+            if (!element.childElementCount) return resolve();
+            const watch = new MutationObserver(() => { if (!element.childElementCount) { watch.disconnect(); resolve(); } });
+            watch.observe(element, { childList: true });
+            // Should Clerk ever leave something behind, go on rather than leave the button dead.
+            setTimeout(() => { watch.disconnect(); resolve(); }, 1000);
+          });
+          window.Clerk.unmountSignIn(element);
+          await gone;
+          // The cleanup that aborts runs after the removal is committed.
+          await new Promise((resolve) => setTimeout(resolve));
+        }
+        let signedIn = false;
+        try {
+          signedIn = await ceremony();
+          return signedIn;
+        } finally {
+          if (!signedIn) showForm();
+        }
       } finally {
-        if (!signedIn) showForm();
+        busy = false;
       }
     };
     return {
@@ -567,11 +579,14 @@ export function authScript(mode: {
       olderPasskeySignIn: () => withoutForm(async () => {
         const signIn = await window.Clerk.client.signIn.authenticateWithPasskey({ flow: "discoverable" }).catch((error) => {
           if (error?.code === "passkey_retrieval_cancelled") return null;
-          throw new Error(error?.errors?.[0]?.longMessage ?? error?.message ?? "That passkey couldn't sign you in.");
+          // Most likely a Brainiac passkey for the same site, which the device offers here too.
+          throw new Error("That passkey couldn't sign you in this way. If it's a Brainiac passkey, press \\"Sign in with your passkey\\".");
         });
         return signIn ? finish(signIn) : false;
       }),
-      manage: () => { window.Clerk.openUserProfile(); return true; },
+      // Clerk's profile, without its button to add a Clerk passkey, which would be a second one that approves nothing.
+      // Its list stays, so an older one can be removed.
+      manage: () => { window.Clerk.openUserProfile({ appearance: { elements: { profileSectionPrimaryButton__passkeys: { display: "none" } } } }); return true; },
     };
   })()`;
   return new Response(`window.brainiacAuth = ${mode.dev || !clerk ? none : clerk};\n`, {

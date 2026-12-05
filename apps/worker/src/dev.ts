@@ -11,7 +11,7 @@
 //     real person takes a passkey: an agent can then test a write, or a sensitive note, with no browser.
 //   POST /dev/seed[?as=<tag>], the same header, `{ notes }`   fills an empty record with the fixture's notes, made
 //     by the person through the record's own mutation path, so an agent testing the site isn't looking at nothing
-//   POST /dev/passkey, with the dev session   stands in for a real person's approval passkey check
+//   POST /dev/passkey, with the dev session   stands in for a real person's passkey check
 //     (auth/approval-passkeys.ts). With `{ action }`, a check for that one change on the session's record, which the
 //     request approving it takes once, as a real one is; with none, the session counts as having just checked one,
 //     which opens originals. So a scenario can approve a change, and only the change it names

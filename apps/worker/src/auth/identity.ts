@@ -29,7 +29,7 @@ export interface Who {
   readonly userId: string;
   readonly sessionId: string;
   /**
-   * When this session last signed with one of the person's approval passkeys (ms since epoch), if it ever did: from
+   * When this session last signed with one of the person's Brainiac passkeys (ms since epoch), if it ever did: from
    * the Worker's own check (approval-passkeys.ts), or a dev session's stand-in. Never from Clerk, which counts a
    * passkey as a first factor, the same as an email code.
    */

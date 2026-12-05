@@ -323,15 +323,16 @@ export async function addOptions(
     rpID: new URL(origin).hostname,
     userID: userHandle(asker.userId),
     userName: email ?? "Brainiac",
-    // Shown in the device's passkey list beside any Clerk passkey for the same site, so the two can be told apart.
+    // Where the device's passkey list shows it, this tells it from a Clerk passkey for the same site and address.
     userDisplayName: `${email ?? "Your record"} (Brainiac)`,
     attestationType: "none",
     excludeCredentials: (await rows(db, asker.userId)).map((row) => ({
       id: row.credentialId,
       transports: transportsOf(row),
     })),
-    // Discoverable, so signing in can offer it before anyone says who they are.
-    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+    // Discoverable where the device can, so signing in can offer it before anyone says who they are. An old security
+    // key that can't still approves; it just doesn't sign in.
+    authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
   });
   if (bound) await bind(db, asker, bound, options.challenge, now, "add");
   else await remember(db, asker, options.challenge, now);
@@ -531,14 +532,15 @@ export async function signInPasskey(
     return {
       error: `That isn't one of your Brainiac passkeys. If you made it before, press "Use an older passkey on this browser".`,
     };
-  const { userHandle: handle } = response.response;
-  if (handle && handle !== Buffer.from(userHandle(passkey.userId)).toString("base64url")) return refused;
+  // Nobody was named before the ceremony, so the device must say whose passkey it is (WebAuthn §7.2 step 6).
+  if (response.response.userHandle !== Buffer.from(userHandle(passkey.userId)).toString("base64url"))
+    return refused;
   const counter = await authenticationCounter(passkey, response, challenge, origin);
   if (counter === undefined) return refused;
 
   const { rows: moved } = await db.query<{ userId: string }>(
     `with expired as (
-       delete from "passkey_sign_ins" where "expiresAt" <= $5
+       delete from "passkey_sign_ins" where "expiresAt" < $5
      ), used as (
        insert into "passkey_sign_ins" ("challenge", "expiresAt") values ($4, $6)
        on conflict do nothing returning "challenge"
@@ -546,7 +548,15 @@ export async function signInPasskey(
      update "approval_passkeys" set "counter" = $3 where "credentialId" = $1 and "userId" = $2
        and ("counter" < $3 or ("counter" = 0 and $3 = 0)) and exists (select 1 from used)
      returning "userId"`,
-    [passkey.credentialId, passkey.userId, counter, challenge, new Date(now), new Date(Number(expiry))],
+    // Rows go a full window after they expire, so a replay just short of expiry still finds its row.
+    [
+      passkey.credentialId,
+      passkey.userId,
+      counter,
+      challenge,
+      new Date(now - CHALLENGE_MS),
+      new Date(Number(expiry)),
+    ],
   );
   const [user] = moved;
   return user ? { userId: user.userId } : refused;

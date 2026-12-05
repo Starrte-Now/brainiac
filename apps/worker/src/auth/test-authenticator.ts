@@ -24,14 +24,16 @@ const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).
 
 /**
  * A passkey made on a device at `origin`, as the browser answers for it. `copying` gives it another passkey's id, as
- * a device can: it picks its own ids.
+ * a device can: it picks its own ids. `counter: false` is a synced passkey's, which reports 0 every time.
  */
-export function createAuthenticator(origin: string, copying?: string) {
+export function createAuthenticator(origin: string, copying?: string, { counter: counts = true } = {}) {
   const rpIdHash = sha256(new URL(origin).hostname);
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = publicKey.export({ format: "jwk" });
   const credentialId = copying === undefined ? randomBytes(16) : Buffer.from(copying, "base64url");
   let counter = 0;
+  // The user handle it was made with, which a discoverable passkey returns when it signs.
+  let user: string | undefined;
   const coseKey = new Map<Cbor, Cbor>([
     [1, 2], // EC2
     [3, -7], // ES256
@@ -45,14 +47,15 @@ export function createAuthenticator(origin: string, copying?: string) {
   const flagsAndCount = (flags: number) => {
     const out = Buffer.alloc(5);
     out[0] = flags;
-    out.writeUInt32BE(++counter, 1);
+    out.writeUInt32BE(counts ? ++counter : 0, 1);
     return out;
   };
 
   return {
     id: b64url(credentialId),
     /** Answers the options to add a passkey (approval-passkeys.ts `addOptions`). */
-    register(options: { challenge: string }) {
+    register(options: { challenge: string; user?: { id: string } }) {
+      user = options.user?.id;
       const credentialLength = Buffer.alloc(2);
       credentialLength.writeUInt16BE(credentialId.length);
       // Flags: user present, user verified, attested credential data.
@@ -101,6 +104,7 @@ export function createAuthenticator(origin: string, copying?: string) {
           clientDataJSON: b64url(clientDataJSON),
           authenticatorData: b64url(authenticatorData),
           signature: b64url(signature),
+          ...(user && { userHandle: user }),
         },
         clientExtensionResults: {},
         authenticatorAttachment: "platform" as const,
