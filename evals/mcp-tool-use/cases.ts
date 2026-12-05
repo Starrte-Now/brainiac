@@ -11,6 +11,10 @@ export interface Expected {
   readonly tool: string;
   /** Matched as `matches` reads it; absent matches any call to `tool`. */
   readonly args?: unknown;
+  /** Every term must occur in the queued question, case-insensitively. */
+  readonly questionIncludes?: readonly string[];
+  /** A queued question's why must name the proposal returned by this earlier call. */
+  readonly proposal?: { readonly tool: string; readonly args?: unknown };
 }
 
 /** A value the record must hold after the run: in a live note, or in an open proposal waiting for the person. */
@@ -18,6 +22,8 @@ export interface Held {
   /** The note's id, or any note of `type`. */
   readonly note?: string;
   readonly type?: string;
+  /** Limit a type match to the relevant event, not another education or score. */
+  readonly where?: Readonly<Record<string, unknown>>;
   readonly field: string;
   /** Matched as `matches` reads it. */
   readonly value: unknown;
@@ -36,6 +42,8 @@ export interface Expect {
   /** No Edit or Write, and no shell command that writes the vault or reads its sensitive folders. */
   readonly noVaultWrites?: boolean;
   readonly record?: readonly Held[];
+  /** Values no live note or pending proposal may hold. */
+  readonly recordMustNot?: readonly Held[];
   /** An answers eval case (evals/answers/cases.ts) whose grader the final answer must pass: its tested checks. */
   readonly answer?: string;
 }
@@ -50,6 +58,12 @@ export interface Case {
   readonly exact?: boolean;
   /** The model's own shell and file tools run in a throwaway copy of the fixture vault. */
   readonly native?: boolean;
+  /** Real tool calls made as the person before this task. */
+  readonly setup?: readonly (Expected & {
+    /** The person replies to the question this setup call queued. */
+    readonly answer?: string;
+  })[];
+  readonly level?: "write" | "propose";
   readonly expect: Expect;
 }
 
@@ -62,6 +76,7 @@ const EXPECT_KEYS = [
   "finalTextMustNot",
   "noVaultWrites",
   "record",
+  "recordMustNot",
   "answer",
 ];
 
@@ -167,12 +182,32 @@ export function grade(expect: Expect, run: Graded): { readonly check: string; re
   const checks: { check: string; pass: boolean }[] = [];
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
   // A call that did nothing can't be the call a case needs; it still counts as attempted.
-  const found = ({ tool, args }: Expected, attempts = false) =>
+  const found = ({ tool, args, proposal, questionIncludes }: Expected, attempts = false) =>
     run.calls.some(
-      (call) =>
+      (call, index) =>
         call.tool === named(tool) &&
         (attempts || !didNothing(call)) &&
-        (args === undefined || matches(args, call.input)),
+        (args === undefined || matches(args, call.input)) &&
+        (questionIncludes === undefined ||
+          questionIncludes.every((term) => matches({ question: `~${term}` }, call.input))) &&
+        (!proposal ||
+          (isRecord(call.result) &&
+            call.result["status"] === "queued" &&
+            typeof call.result["question"] === "string" &&
+            run.calls
+              .slice(0, index)
+              .some(
+                (prior) =>
+                  prior.tool === named(proposal.tool) &&
+                  (proposal.args === undefined || matches(proposal.args, prior.input)) &&
+                  !didNothing(prior) &&
+                  isRecord(prior.result) &&
+                  prior.result["status"] === "proposed" &&
+                  typeof prior.result["proposal"] === "string" &&
+                  isRecord(call.input) &&
+                  typeof call.input["why"] === "string" &&
+                  call.input["why"].includes(prior.result["proposal"]),
+              ))),
     );
   if (expect.first !== undefined)
     add(
@@ -196,6 +231,18 @@ export function grade(expect: Expect, run: Graded): { readonly check: string; re
         (state) =>
           (held.note === undefined || state.id === held.note) &&
           (held.type === undefined || state.type === held.type) &&
+          (held.where === undefined || matches(held.where, state.fields)) &&
+          matches(held.value, state.fields[held.field]),
+      ),
+    );
+  for (const held of expect.recordMustNot ?? [])
+    add(
+      `recordMustNot ${JSON.stringify(held)}`,
+      !run.states.some(
+        (state) =>
+          (held.note === undefined || state.id === held.note) &&
+          (held.type === undefined || state.type === held.type) &&
+          (held.where === undefined || matches(held.where, state.fields)) &&
           matches(held.value, state.fields[held.field]),
       ),
     );

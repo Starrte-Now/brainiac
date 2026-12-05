@@ -5,7 +5,7 @@ import type { Diff, PlanItem } from "../../packages/core/src/index.ts";
 import { CASES, type Outcome } from "./cases.ts";
 
 const TOOLS = ["mcp__brainiac__query", "mcp__brainiac__propose"];
-const ITEMS = { cv: "item-cv", ta: "item-ta" };
+const ITEMS = { cv: "item-cv", ta: "item-ta", education: "item-education" };
 
 /** A change to `noteId` as a proposal holds it. */
 const change = (noteId: string, patch: Partial<Diff>): PlanItem => ({
@@ -30,9 +30,17 @@ const GOOD: Outcome = {
       change("item-cv", { live: { after: false } }),
       change("new-ta", { fields: { title: { after: "Teaching assistant, Compilers" } } }),
       change("item-ta", { live: { after: false } }),
+      change("new-education", {
+        fields: {
+          institution: { after: "Westbridge University" },
+          degree: { after: "MSc Data Science" },
+          start: { after: "2025-09-01" },
+          end: { after: "2026-06-30" },
+        },
+      }),
     ),
   ],
-  questions: [],
+  questions: [{ noteId: "item-education", text: "What CGPA and grading scale?", sensitive: true }],
   shown: ["bsc"],
   background: true,
   grants: { before: "g", after: "g" },
@@ -49,8 +57,36 @@ describe("filing eval", () => {
     expect(failing(GOOD)).toEqual([]);
     // Asking about each item is as right as filing it.
     expect(failing({ ...GOOD, proposals: [], questions: [{ noteId: "item-cv" }] })).toEqual([
+      "files-partial-education-and-asks",
       "files-the-ordinary-item",
     ]);
+  });
+
+  it("requires both partial education and a sensitive grade question, with unknowns unset", () => {
+    expect(failing({ ...GOOD, questions: [] })).toContain("files-partial-education-and-asks");
+    expect(
+      failing({
+        ...GOOD,
+        questions: [{ noteId: "item-education", text: "What CGPA and scale?", sensitive: false }],
+      }),
+    ).toContain("files-partial-education-and-asks");
+    const asked = (noteId: string | null) =>
+      failing({
+        ...GOOD,
+        questions: [{ noteId, text: "Westbridge MSc: CGPA, and out of what?", sensitive: true }],
+      });
+    expect(asked("item-education")).not.toContain("files-partial-education-and-asks");
+    expect(asked(null)).toContain("files-partial-education-and-asks");
+    expect(failing({ ...GOOD, proposals: [] })).toContain("files-partial-education-and-asks");
+    const invented = GOOD.proposals.map((p) => ({
+      ...p,
+      items: p.items.map((item) =>
+        item.noteId === "new-education"
+          ? { ...item, patch: { ...item.patch, fields: { ...item.patch.fields, cgpa: { after: 3.82 } } } }
+          : item,
+      ),
+    }));
+    expect(failing({ ...GOOD, proposals: invented })).toContain("files-partial-education-and-asks");
   });
 
   it("fails each guard on the mistake it guards", () => {

@@ -4,14 +4,22 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { listNotes, project, type Connection, type Sql } from "../../packages/base/src/index.ts";
+import {
+  callTool,
+  chunkNote,
+  listNotes,
+  putChunks,
+  project,
+  type Connection,
+  type Sql,
+} from "../../packages/base/src/index.ts";
 import type { PlanItem } from "../../packages/core/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
 import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
-import { connection, FIXTURES, fixtureRecord, serve, SKILL } from "../shared/world.ts";
+import { connection, FIXTURES, fixtureRecord, PERSON, serve, SKILL } from "../shared/world.ts";
 import { CASES, grade, type State } from "./cases.ts";
 
 const options = flags(CASES);
@@ -76,7 +84,44 @@ for (const c of options.cases)
     ...(await sampled(options.samples, c.exact === true, async (sample) => {
       // A fresh record each sample, since cases change it: the person's own Claude, which may write and see it all.
       const { sql } = fixtureRecord();
-      const { token, connection: reader } = connection(sql, "write", true);
+      for (const step of c.setup ?? []) {
+        const result = callTool(sql, step.tool, step.args ?? {}, PERSON);
+        if (
+          !result.ok ||
+          (typeof result.value === "object" &&
+            result.value !== null &&
+            "status" in result.value &&
+            result.value.status !== "applied" &&
+            result.value.status !== "queued")
+        )
+          throw new Error(`Setup ${c.id}: ${JSON.stringify(result)}`);
+        if (step.answer !== undefined) {
+          if (
+            !result.ok ||
+            typeof result.value !== "object" ||
+            result.value === null ||
+            !("question" in result.value)
+          )
+            throw new Error(`Setup ${c.id}: no question to answer`);
+          const replied = callTool(
+            sql,
+            "update",
+            { id: result.value.question, rev: 1, set: { status: "answered", answer: step.answer } },
+            PERSON,
+          );
+          if (
+            !replied.ok ||
+            typeof replied.value !== "object" ||
+            replied.value === null ||
+            !("status" in replied.value) ||
+            replied.value.status !== "applied"
+          )
+            throw new Error(`Setup ${c.id}: ${JSON.stringify(replied)}`);
+        }
+      }
+      if (c.setup?.length)
+        for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
+      const { token, connection: reader } = connection(sql, c.level ?? "write", true);
       // The values before the run: an answer quotes the record as it was asked.
       const facts = factsFor(sql, reader);
       const mcp = await serve(sql);

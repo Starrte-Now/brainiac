@@ -96,3 +96,5 @@ unlabeled; that answer is now one of its tests, and the run above is on the fixe
 Add a line to `cases.ndjson` with its source, and a row to the table in `cases.test.ts` with a run that makes the
 mistake and one that doesn't. Use only the fixture student. A `bad` case goes in before its fix, failing on the old
 text and passing on the new.
+
+The `clarify-*` cases (#232) cover proactive follow-ups across role capture, conflicting scores, unsupported claims, CV filing, and drafting, with controls for readable grades, source recovery, existing/answered/not-applicable questions and sufficient facts. A case may seed real tool calls as the person (`setup`, with `answer` for a question reply) and choose `level: "propose"` for a pending-note flow. `proposal: {tool, args}` requires a successfully queued question whose `why` names the proposal returned by that matching earlier call; `questionIncludes` checks the question itself. `recordMustNot` checks live notes and proposals; `where` limits a check to its event.

@@ -1,0 +1,1 @@
+../../cli/plugin/skills/brainiac/SKILL.md

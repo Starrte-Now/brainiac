@@ -12,6 +12,7 @@ import {
   chunkNote,
   connect,
   digest,
+  decide,
   draftRendering,
   mutateAll,
   getNote,
@@ -423,6 +424,96 @@ export const toolCases: Record<string, Case> = {
     equal(call(sql, scoped, "update", { withdraw: mine["proposal"] })["status"], "invalid");
     equal(call(sql, proposer, "update", { withdraw: mine["proposal"] })["status"], "withdrawn");
     equal(rows(sql, proposer, { type: "Proposal", where: { status: { eq: "open" } } }).length, 0);
+  },
+
+  "questions about pending education stay sensitive and answers do not apply the proposal": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const proposer = as(connection(sql, { sensitive: true }));
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const pending = call(sql, proposer, "create", {
+      type: "Education",
+      path: "facts/education/westbridge.md",
+      fields: {
+        title: "MSc Data Science",
+        institution: "Westbridge University",
+        degree: "MSc Data Science",
+        start: "2025-09-01",
+        end: "2026-06-30",
+      },
+      sensitive: true,
+    });
+    equal(pending["status"], "proposed");
+    const proposal = String(pending["proposal"]);
+    const plan = rows(sql, proposer, { type: "Proposal", fields: ["notes"] }).find((r) => r.id === proposal);
+    ok(plan);
+    const [note] = plan.fields["notes"] as string[];
+    ok(note);
+    equal(getNote(sql, note), undefined);
+    match(refused(sql, proposer, "request_info", { question: "What CGPA?", note, field: "cgpa" }), /No note/);
+    const question = String(
+      call(sql, proposer, "request_info", {
+        question: "What CGPA and grading scale for your Westbridge MSc?",
+        why: `Education in pending proposal ${proposal}; the CV gives no grade`,
+        sensitive: true,
+      })["question"],
+    );
+    equal(getNote(sql, question)?.class, "sensitive");
+    same(rows(sql, as(connection(sql)), { type: "Question" }), []);
+    // Repeated filing first surfaces this existing question instead of asking a second free question.
+    equal(rows(sql, proposer, { type: "Question", where: { status: { eq: "open" } } }).length, 1);
+    call(sql, writer, "update", {
+      id: question,
+      rev: revOf(sql, question),
+      set: { status: "answered", answer: "3.71 out of 4" },
+    });
+    equal(rows(sql, proposer, { type: "Question", where: { status: { eq: "open" } } }).length, 0);
+    equal(getNote(sql, note), undefined);
+    equal(decide(sql, proposal, "accept", PERSON_CTX).status, "applied");
+    equal(fieldsOf(sql, note)["cgpa"], undefined);
+    equal(fieldsOf(sql, note)["scale"], undefined);
+    // Only now can a field-linked question be attached; duplicates return the existing question.
+    const ask = { question: "Confirm the MSc grading scale", note, field: "scale", sensitive: true };
+    const first = call(sql, proposer, "request_info", ask);
+    equal(first["already"], undefined);
+    const stored = getNote(sql, String(first["question"]));
+    ok(stored);
+    equal(stored.class, "sensitive");
+    const repeated = call(sql, proposer, "request_info", ask);
+    equal(repeated["already"], true);
+    equal(repeated["question"], stored.id);
+    call(sql, writer, "update", { id: note, rev: revOf(sql, note), set: { cgpa: 3.71, scale: 4 } });
+    ok(
+      !rows(sql, proposer, { type: "Question", where: { status: { eq: "open" } } }).some(
+        (r) => r.id === first["question"],
+      ),
+    );
+    call(sql, writer, "update", {
+      id: note,
+      rev: revOf(sql, note),
+      unset: ["scale"],
+    });
+    const declined = call(sql, proposer, "request_info", ask);
+    const declinedId = String(declined["question"]);
+    ok(getNote(sql, declinedId));
+    call(sql, writer, "update", {
+      id: declinedId,
+      rev: revOf(sql, declinedId),
+      set: { status: "not-applicable" },
+    });
+    call(sql, writer, "update", {
+      id: note,
+      rev: revOf(sql, note),
+      append: { not_applicable: "scale" },
+    });
+    same(fieldsOf(sql, note)["not_applicable"], ["scale"]);
+    ok(
+      !rows(sql, proposer, { type: "Question", where: { status: { eq: "open" } } }).some(
+        (r) => r.fields["note"] === note,
+      ),
+    );
   },
 
   "questions: gaps the record finds and ones agents ask, each closed by the edit that answers it": (
