@@ -4,6 +4,7 @@ import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import passkeyApproval from "./passkey-approval.ts";
 import reviewBody from "./review-body.ts";
+import reviewUnchecked from "./review-unchecked.ts";
 import type { Scenario } from "./scenario.ts";
 import seededRecord from "./seeded-record.ts";
 import signInAddress from "./sign-in-address.ts";
@@ -16,6 +17,7 @@ export const SCENARIOS = {
   "disconnect-app": disconnectApp,
   "passkey-approval": passkeyApproval,
   "review-body": reviewBody,
+  "review-unchecked": reviewUnchecked,
   "seeded-record": seededRecord,
   "sign-in-address": signInAddress,
 } satisfies Record<string, Scenario>;

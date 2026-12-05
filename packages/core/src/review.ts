@@ -214,7 +214,8 @@ function verifiedFields(data: Readonly<Record<string, unknown>>): string[] {
 export function reviewFields(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): string[] {
   const spec = specOf(manifest, data);
   return Object.keys(data).filter((key) => {
-    if (STRUCTURAL.has(key)) return false;
+    // A person checks the record's values, not a connector's snapshot of another site.
+    if (key === "synced" || STRUCTURAL.has(key)) return false;
     const kind = spec?.fields[key]?.kind;
     if (spec) return Object.hasOwn(spec.fields, key) && kind !== "list" && kind !== "relation";
     return !Array.isArray(data[key]);
@@ -1052,14 +1053,24 @@ const DATED = new Set<Detector>(["stale", "expiring"]);
 const rankOf = (check: Check) =>
   check.detector === "conflict" ? 0 : WRONG.has(check.detector) ? 1 : DATED.has(check.detector) ? 2 : 3;
 
-function markOf(checks: readonly Check[], verified: readonly string[], body: boolean): Mark {
+function markOf(
+  checks: readonly Check[],
+  verified: readonly string[],
+  body: boolean,
+  data: Readonly<Record<string, unknown>>,
+): Mark {
   if (checks.some((c) => c.detector === "conflict")) return "conflict";
   if (checks.some((c) => WRONG.has(c.detector))) return "wrong";
   if (checks.some((c) => DATED.has(c.detector))) return "stale";
-  if (
-    (verified.length === 0 && !body) ||
-    checks.some((c) => c.detector === "proof" || c.detector === "unchecked")
-  )
+  if (verified.length === 0 && !body) return "unproven";
+  // An outside check that couldn't run doesn't undo the person's own: they checked what the record says.
+  const synced = data["synced"];
+  const unreadProfile =
+    data["type"] === "Profile" &&
+    isRecord(synced) &&
+    typeof synced["unchecked"] === "string" &&
+    synced["unchecked"].trim() !== "";
+  if (checks.some((c) => c.detector === "proof" || (c.detector === "unchecked" && !unreadProfile)))
     return "unproven";
   return "checked";
 }
@@ -1091,7 +1102,7 @@ export function overview(notes: readonly ReviewNote[], manifest: Manifest | null
         path: note.path,
         type: String(note.data["type"]),
         headline: headline(note, manifest),
-        mark: markOf(mine, verified, body),
+        mark: markOf(mine, verified, body, note.data),
         checks: mine,
         verified,
         bodyVerified: body,
