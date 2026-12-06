@@ -2,8 +2,8 @@
 // the person saved it for and a policy: `ask` (their passkey each time, over the page's host), `allow` (on the saved
 // domain without asking) or `never`. An agent asks for a fill with `fill_form`, naming fields and secrets, and gets
 // back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose
-// host is on every named secret's saved domain. Nothing here returns a value to a connection, and a lookalike page
-// is named as one.
+// host is on every named secret's saved domain, and a lookalike page is named as one. A connection with the sensitive
+// scope reads secrets itself with `get` (`readSecrets`): identity numbers masked, `never` ones withheld.
 import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid, type Placement } from "@brainiac/core";
@@ -158,6 +158,88 @@ export function saveSecret(
     );
     return { secret: { name: input.name, ...next } };
   });
+}
+
+/**
+ * A secret as a connection with the sensitive scope reads it. `value` is the secret itself; an identity number (one
+ * an IdDocument's `number` names, like a passport's) comes `masked` to its last three characters, since a model
+ * never needs the whole of one and the forms that do get it by `fill_form`. A secret the person set `never`, or one
+ * waiting on the proposal of the note that brought it in, is `withheld`, with why.
+ */
+export type ReadSecret = SecretView &
+  (
+    | { readonly value: string }
+    | { readonly masked: string; readonly why: string }
+    | { readonly withheld: string }
+  );
+
+/** The secrets an IdDocument's `number` names: identity numbers, which a connection reads masked. */
+const idNumbers = (sql: Sql): ReadonlySet<string> =>
+  new Set(
+    sql
+      .all<{ ref: string }>(
+        `SELECT json_extract(fm, '$.number') AS ref FROM notes
+         WHERE deletedAt IS NULL AND type = 'IdDocument' AND json_extract(fm, '$.number') LIKE 'secret:%'`,
+      )
+      .map(({ ref }) => ref.slice("secret:".length)),
+  );
+
+/** Every secret's name, domain and policy, for a connection that may read secrets: never a value. */
+export const secretNames = (sql: Sql): SecretView[] =>
+  sql
+    .all<SecretRow>(
+      "SELECT name, ciphertext, policy, domain FROM secrets WHERE proposalId IS NULL ORDER BY name",
+    )
+    .map(view);
+
+/**
+ * The secrets named, as a connection with the sensitive scope reads them, and the names the record has no secret
+ * by. The caller checks the scope; each one read goes in the person's log as `secret:<name>`.
+ */
+export function readSecrets(
+  sql: Sql,
+  key: Uint8Array,
+  names: readonly string[],
+  shown: Set<string>,
+): { readonly secrets: ReadSecret[]; readonly missing: string[] } {
+  const ids = idNumbers(sql);
+  const secrets: ReadSecret[] = [];
+  const missing: string[] = [];
+  for (const name of new Set(names)) {
+    const row = sql.all<SecretRow & { proposalId: string | null }>(
+      "SELECT name, ciphertext, policy, domain, proposalId FROM secrets WHERE name = ?",
+      name,
+    )[0];
+    if (!row) {
+      missing.push(name);
+      continue;
+    }
+    if (row.proposalId !== null) {
+      secrets.push({
+        ...view(row),
+        withheld: "It waits on the person accepting the note that brought it in.",
+      });
+      continue;
+    }
+    if (row.policy === "never") {
+      secrets.push({ ...view(row), withheld: "The person set it never to leave the record." });
+      continue;
+    }
+    shown.add(`secret:${name}`);
+    const value = Buffer.from(
+      unseal(key, Buffer.from(row.ciphertext, "base64"), `secret:${name}`),
+    ).toString();
+    secrets.push(
+      ids.has(name)
+        ? {
+            ...view(row),
+            masked: `${"*".repeat(Math.max(value.length - 3, 0))}${value.slice(-3)}`,
+            why: "An identity number reads masked. fill_form enters the whole of it on a portal; the person sees it on the site.",
+          }
+        : { ...view(row), value },
+    );
+  }
+  return { secrets, missing };
 }
 
 /** The person removes a secret; notes that name it keep the reference, which then fills nothing. */

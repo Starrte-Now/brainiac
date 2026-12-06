@@ -15,6 +15,7 @@ import {
   grant,
   listSecrets,
   migrate,
+  mutate,
   pendingFills,
   releaseFill,
   saveSecret,
@@ -24,6 +25,7 @@ import {
   type Level,
   type Released,
   type Signature,
+  type ToolContext,
   type Sql,
 } from "../src/index.ts";
 import type { Case } from "./cases.ts";
@@ -400,6 +402,77 @@ export const fillCases: Record<string, Case> = {
     const kept = waiting(sql, agent);
     sql.all("DELETE FROM connections WHERE id = ?", agent.id);
     match(String((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error), /disconnected/);
+  },
+
+  "a connection with the sensitive scope reads secrets; an identity number comes masked and never stays in": (
+    sql,
+  ) => {
+    const { key, agent } = setUp(sql, "read");
+    saveSecret(sql, key, { name: "passport.uto", value: "A1234567" }, human);
+    saveSecret(sql, key, { name: "bank.pin", value: "pin-NEVER-8093", policy: "never" }, human);
+    const passport = mutate(
+      sql,
+      {
+        op: "create",
+        path: "identity/passport.md",
+        raw: '---\nid: 01M9SECRETREAD0000000000PP\ntype: IdDocument\ntitle: Passport\nkind: passport\nnumber: "secret:passport.uto"\n---\n',
+        class: "sensitive",
+      },
+      human,
+    );
+    equal(passport.status, "applied", JSON.stringify(passport));
+    const read = (connection: Connection, extra: Partial<ToolContext> = { key }) =>
+      callTool(
+        sql,
+        "get",
+        { secrets: ["portal.tum", "passport.uto", "bank.pin", "portal.none"] },
+        {
+          ...via(connection),
+          ...extra,
+        },
+      );
+    // Without the sensitive scope, nothing: the person grants it with their passkey.
+    const floor = read(agent);
+    ok(!floor.ok && /sensitive scope/.test(floor.error), JSON.stringify(floor));
+    const granted = grant(
+      sql,
+      { connectionId: agent.id, level: "read", sensitive: true, holdDays: 0, rev: agent.rev },
+      signature(),
+    );
+    ok("connection" in granted, JSON.stringify(granted));
+    const answer = read(granted.connection);
+    ok(answer.ok, JSON.stringify(answer));
+    const { secrets, missing } = answer.value as { secrets: Record<string, unknown>[]; missing: string[] };
+    same(secrets[0], { name: "portal.tum", domain: "campus.tum.de", policy: "ask", value: PASSWORD });
+    same(
+      [secrets[1]?.["name"], secrets[1]?.["masked"], secrets[1]?.["value"]],
+      ["passport.uto", "*****567", undefined],
+    );
+    same(
+      [secrets[2]?.["name"], typeof secrets[2]?.["withheld"], secrets[2]?.["value"]],
+      ["bank.pin", "string", undefined],
+    );
+    same(missing, ["secret:portal.none"]);
+    ok(!JSON.stringify(answer).includes("A1234567") && !JSON.stringify(answer).includes("NEVER-8093"));
+    // The person's log names each secret the connection read, and no withheld one.
+    same(
+      auditOf(sql, agent.id)[0]?.notes.map((n) => n.path),
+      ["secret:portal.tum", "secret:passport.uto"],
+    );
+    // Offline, a laptop's copy holds no secrets, and without the record's key nothing unseals.
+    const offline = read(granted.connection, { key, offline: { syncedAt: T0, holdsSensitive: true } });
+    ok(!offline.ok && /laptop/.test(offline.error), JSON.stringify(offline));
+    const keyless = read(granted.connection, {});
+    ok(!keyless.ok, JSON.stringify(keyless));
+    // describe lists their names, never a value, and only when asked.
+    const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
+    ok(described.ok && !JSON.stringify(described).includes(PASSWORD), JSON.stringify(described));
+    same(
+      (described.value as { secrets: { name: string }[] }).secrets.map((s) => s.name),
+      ["bank.pin", "passport.uto", "portal.tum"],
+    );
+    const plain = callTool(sql, "describe", {}, via(granted.connection));
+    ok(plain.ok && !("secrets" in (plain.value as object)));
   },
 
   "a secret with no saved domain fills nowhere, and a new secret needs its value": (sql) => {

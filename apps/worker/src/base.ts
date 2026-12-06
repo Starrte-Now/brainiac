@@ -8,6 +8,7 @@ import {
   type BlockedApp,
   callTool,
   questionOf,
+  readsSecrets,
   canSee,
   changesSince,
   classifyFile,
@@ -365,8 +366,8 @@ export class Base extends DurableObject<Env> {
    * connected at the floor on its first call), or the CLI connection whose token the Worker checked here. Which
    * record answers is the Worker's choice from the token; nothing in the call names one. A background call
    * (nobody there) runs narrowed: normal notes only, and every change waits for the person. A call that asks a
-   * question (`questionOf`) has it embedded first, and its grants are read after, so a scope narrowed while the
-   * model works applies to the answer.
+   * question (`questionOf`) has it embedded first, and one that reads secrets (`readsSecrets`) gets the data key;
+   * its grants are read after both, so a scope narrowed while the model works applies to the answer.
    */
   async tool(
     via: ({ readonly oauthClientId: string } | { readonly connectionId: string }) & {
@@ -389,6 +390,8 @@ export class Base extends DurableObject<Env> {
     if (!found) return { ok: false, error: "This connection was disconnected." };
     const question = questionOf(name, args);
     const vector = question === undefined ? undefined : await this.#embed(question);
+    // Only a call that reads secrets has the record's data key, so no other call can unseal one.
+    const key = readsSecrets(name, args) ? await this.dataKey() : undefined;
     // Read again after the model call, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
     // stays disconnected (`connect` would make it a new connection).
     const now = Date.now();
@@ -401,6 +404,7 @@ export class Base extends DurableObject<Env> {
       now,
       ...(via.background && { background: true }),
       ...(vector && { vector }),
+      ...(key && { key }),
       ...(via.origin !== undefined && { origin: via.origin }),
     });
     this.changed(before);

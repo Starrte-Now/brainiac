@@ -105,6 +105,11 @@ const FIRST = "#151";
 const LARGER = "the larger record";
 /** What a real agent typed into `search` on a test vault (2 December 2026), where no note held all four words. */
 const AGENT_SEARCH = "an agent's own search";
+/**
+ * A list question real agents asked in past eval runs, whose `ask` came back without one of the answers: notes of
+ * other types holding the question's words (a Person's `role:`) took their places (December 2026).
+ */
+const AGENT_RUNS = "agents' list questions in past runs";
 /** A question in one language about a note in another: the person writes Bangla and English, and so do their notes. */
 const ACROSS = "the record's two languages";
 /** Files the person uploaded: an old CV with a headshot, whose printed text is searched, and a scan, whose isn't. */
@@ -246,6 +251,33 @@ export const CASES: readonly Case[] = [
     answers: [NOTE.role, NOTE.ta, NOTE.ra, NOTE.freelance],
     search: "job employment",
     query: { type: "Role" },
+  },
+  {
+    id: "every-role",
+    source: AGENT_RUNS,
+    kind: "partial",
+    question: "List every job or role I've had, paid or not.",
+    answers: [NOTE.role, NOTE.ta, NOTE.ra, NOTE.freelance, NOTE.codeClub],
+    search: "job role",
+    query: { type: "Role" },
+  },
+  {
+    id: "every-paper",
+    source: AGENT_RUNS,
+    kind: "partial",
+    question: "What papers have I written?",
+    answers: [NOTE.paper, NOTE.banglaPaper, NOTE.thesis],
+    search: "papers written",
+    query: { type: "Paper" },
+  },
+  {
+    id: "every-award",
+    source: AGENT_RUNS,
+    kind: "partial",
+    question: "What awards or honours have I received?",
+    answers: [NOTE.deansList, NOTE.hackathon, NOTE.meritScholarship, NOTE.olympiad],
+    search: "awards honours",
+    query: { type: "Fact", where: { tags: { has: "award" } } },
   },
   {
     id: "acme-work",
@@ -694,11 +726,15 @@ export interface Retrieved {
   readonly paths: readonly string[];
 }
 
-/** The call `route` makes for `c`, if it can ask it, and the words the cloud embeds for it (`questionOf`). */
-export function callFor(c: Case, route: Route) {
-  if (route === "query") return c.query && { name: route, args: { limit: K, ...c.query } };
-  if (route === "search") return { name: route, args: { text: c.search, limit: K }, words: c.search };
-  return { name: route, args: { mode: "context", question: c.question, limit: K }, words: c.question };
+/**
+ * The call `route` makes for `c`, if it can ask it, and the words the cloud embeds for it (`questionOf`). `limit`
+ * is `K` for recall@8, or `"default"` for the call as an agent sends it, at the tool's own default.
+ */
+export function callFor(c: Case, route: Route, limit: number | "default" = K) {
+  const at = limit === "default" ? {} : { limit };
+  if (route === "query") return c.query && { name: route, args: { ...at, ...c.query } };
+  if (route === "search") return { name: route, args: { text: c.search, ...at }, words: c.search };
+  return { name: route, args: { mode: "context", question: c.question, ...at }, words: c.question };
 }
 
 /** The notes' paths in `value[key]`, and each file page as `file:<the person's name for it>`. */
@@ -738,8 +774,9 @@ export function retrieve(
   c: Case,
   route: Route,
   embedding?: Pick<ToolContext, "vector" | "model" | "whole">,
+  limit: number | "default" = K,
 ): Retrieved | undefined {
-  const made = callFor(c, route);
+  const made = callFor(c, route, limit);
   if (!made) return undefined;
   const answer = callTool(sql, made.name, made.args, {
     actor: `connection:${reader.id}`,
@@ -787,6 +824,24 @@ export function measure(cases: readonly Case[], retrieved: readonly Retrieved[],
 
 export type Measured = ReturnType<typeof measure>;
 
+/**
+ * A route called as an agent calls it, at the tool's default limit, scored on everything it shows: `found` of
+ * `of` answering notes anywhere in it, and `shown` notes in all. `found / shown` is its precision, the share of
+ * what the agent reads that answers; the rest is noise it has to read past.
+ */
+export function whole(cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) {
+  const scores = retrieved.flatMap((r) => {
+    const c = cases.find((each) => each.id === r.case);
+    if (r.route !== route || !c) return [];
+    const shown = new Set(r.paths);
+    return [
+      { found: c.answers.filter((path) => shown.has(path)).length, of: c.answers.length, shown: shown.size },
+    ];
+  });
+  const sum = (key: "found" | "of" | "shown") => scores.reduce((total, s) => total + s[key], 0);
+  return { route, cases: scores.length, found: sum("found"), of: sum("of"), shown: sum("shown") };
+}
+
 const KINDS = ["control", "partial", "variant", "guard"] as const satisfies readonly Case["kind"][];
 
 /** Recall@8 for one route, over all its cases and over each kind of them. */
@@ -807,7 +862,7 @@ export const byKind = (cases: readonly Case[], retrieved: readonly Retrieved[], 
  * not a bar it was built to. Keyword-only, 10 of the 12 answers of `partial` cases; hybrid `search`, 19 of 24 of
  * `guard` cases.
  */
-const HELD = { partial: 0.66, searchGuards: 0.7 } as const;
+const HELD = { partial: 0.66, searchGuards: 0.7, searchPrecision: 0.09 } as const;
 
 /**
  * The gates a run is held to (docs/operations/quality-bar.md). At the quality bar's floor for recall@8:
@@ -825,7 +880,12 @@ const HELD = { partial: 0.66, searchGuards: 0.7 } as const;
  * embedded, and `ask` stays a keyword comparator. Upload cases are gated by keywords in the keyword run.
  * The local keyword gates count reachable notes. The paraphrase gate keeps the shared set: 20 of 28 answers.
  */
-export function gates(cases: readonly Case[], retrieved: readonly Retrieved[], run: Run): Gate[] {
+export function gates(
+  cases: readonly Case[],
+  retrieved: readonly Retrieved[],
+  run: Run,
+  asSent: readonly Retrieved[] = [],
+): Gate[] {
   const held = (route: Route, label: string, keep: (c: Case) => boolean, floor: number = FLOORS.recall) => {
     const m = measure(cases.filter(keep), retrieved, route);
     return atLeast(`Recall@8, ${route}${label} (${run})`, floor, m.found, m.of);
@@ -848,7 +908,22 @@ export function gates(cases: readonly Case[], retrieved: readonly Retrieved[], r
             held("search", ", all but paraphrases", (c) => !guard(c)),
             held("search", ", paraphrases", guard, HELD.searchGuards),
             held("ask", "", () => true),
+            // Only a run that sent the calls as an agent does measured them.
+            ...(asSent.length > 0 ? sentGates(cases, asSent) : []),
           ]),
+  ];
+}
+
+/**
+ * Hybrid `search` as an agent sends it, at the tool's default limit: it still finds the answers, and what it shows
+ * is mostly not padding. Precision is held where the floor on meaning (`NEAR_Z` in search.ts) first measured it,
+ * 0.11, less a margin; `main` before it showed 0.05, the nearest of every note in the record.
+ */
+function sentGates(cases: readonly Case[], asSent: readonly Retrieved[]): Gate[] {
+  const s = whole(cases, asSent, "search");
+  return [
+    atLeast("As sent, search: answers shown (hybrid)", FLOORS.recall, s.found, s.of),
+    atLeast("As sent, search: shown notes that answer (hybrid)", HELD.searchPrecision, s.found, s.shown),
   ];
 }
 

@@ -377,6 +377,89 @@ export const toolCases: Record<string, Case> = {
     match(refused(sql, proposer, "request_info", { question: "x", note: n.ielts }), /No note with id/);
   },
 
+  "a question naming a kind of note gets every one of it, and request_info names the proposal a new note waits on":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      const person = { actor: "human", now: T0 };
+      const put = (i: number, path: string, front: string) => {
+        const id = `01M9A${String(i).padStart(21, "0")}`;
+        const made = mutate(
+          sql,
+          { op: "create", path, raw: `---\nid: ${id}\n${front}\n---\n`, class: "normal" },
+          person,
+        );
+        equal(made.status, "applied", JSON.stringify(made));
+        return id;
+      };
+      // Past runs: a Person whose `role:` holds the word took a Role's place in "every role I've had".
+      const roles = [
+        n.role,
+        put(
+          1,
+          "facts/roles/ta.md",
+          "type: Role\ntitle: Teaching Assistant\norg: Northvale University\nstart: 2023-09-01",
+        ),
+        put(
+          2,
+          "facts/roles/club.md",
+          "type: Role\ntitle: Volunteer Mentor\norg: Code Club\nstart: 2022-03-01",
+        ),
+      ];
+      for (let i = 3; i < 9; i++)
+        put(i, `people/referee-${i}.md`, `type: Person\ntitle: Referee ${i}\nrole: referee`);
+      const awards = [
+        put(10, "facts/awards/deans-list.md", "type: Fact\ntitle: Dean's List\ntags: [award]"),
+        put(11, "facts/awards/hackathon.md", "type: Fact\ntitle: Hackathon winner\ntags: [award]"),
+      ];
+      const agent = as(connection(sql));
+      const asked = (question: string) =>
+        (
+          call(sql, agent, "ask", { mode: "context", question, limit: 2 })["notes"] as {
+            id: string;
+            why: object;
+          }[]
+        )
+          .filter((note) => "kind" in note.why)
+          .map((note) => note.id)
+          .toSorted();
+      same(asked("List every role I've had, paid or not."), roles.toSorted());
+      same(asked("What awards have I won?"), awards.toSorted());
+      same(asked("What is my CGPA?"), []);
+      // search ranks one by one, so it says how to list every one.
+      same(call(sql, agent, "search", { text: "my roles" })["every"], [
+        { kind: "Role", notes: 3, query: { type: "Role" } },
+      ]);
+      same(call(sql, agent, "search", { text: "awards" })["every"], [
+        { kind: "award", notes: 2, query: { where: { tags: { has: "award" } } } },
+      ]);
+      equal(call(sql, agent, "search", { text: "Northvale" })["every"], undefined);
+      // A path names a note as well as its id does.
+      equal(
+        call(sql, agent, "request_info", { question: "When did it end?", note: PATHS.role, field: "end" })[
+          "status"
+        ],
+        "queued",
+      );
+      // A note this connection's own proposal would create isn't in the record yet, and the answer says what to do.
+      const created = call(sql, agent, "create", {
+        type: "Role",
+        fields: { title: "Library tutor", org: "City Library", start: "2021-01-01" },
+      });
+      equal(created["status"], "proposed");
+      match(
+        refused(sql, agent, "request_info", {
+          question: "Which kind?",
+          note: String(created["id"]),
+          field: "kind",
+        }),
+        new RegExp(`your proposal ${String(created["proposal"])} would create.*Ask without note and field`),
+      );
+      match(
+        refused(sql, agent, "request_info", { question: "x", note: "facts/roles/nowhere.md" }),
+        /No note with id/,
+      );
+    },
+
   "checks list what the detectors flag, only from notes the connection may see": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const floor = as(connection(sql));
@@ -1042,7 +1125,10 @@ export const toolCases: Record<string, Case> = {
     const [note] = plan.fields["notes"] as string[];
     ok(note);
     equal(getNote(sql, note), undefined);
-    match(refused(sql, proposer, "request_info", { question: "What CGPA?", note, field: "cgpa" }), /No note/);
+    match(
+      refused(sql, proposer, "request_info", { question: "What CGPA?", note, field: "cgpa" }),
+      new RegExp(`your proposal ${proposal} would create`),
+    );
     const question = String(
       call(sql, proposer, "request_info", {
         question: "What CGPA and grading scale for your Westbridge MSc?",

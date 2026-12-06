@@ -11,6 +11,7 @@ import {
   authenticate,
   BACKGROUND_HEADER,
   callTool,
+  questionOf,
   chunkNote,
   classifyFile,
   connect,
@@ -173,9 +174,14 @@ export type Photos = ReadonlyMap<string, { readonly bytes: Buffer; readonly mime
  * This record's `/mcp` on a local port, answering as the Worker does: as the token's connection, narrowed when a
  * request comes through the daemon's background bridge, with the photo a `photos` answer names attached from
  * `photos`, as the record attaches it from R2. `background()` says whether every request came through the bridge,
- * and `handed()` which photos went to the agent.
+ * and `handed()` which photos went to the agent. Given `meaning`, a call that asks a question (`questionOf`) has it
+ * embedded first, as the Worker does, so `search` and `ask` rank by meaning too; without it they are keyword-only.
  */
-export async function serve(sql: Sql, photos: Photos = new Map()) {
+export async function serve(
+  sql: Sql,
+  photos: Photos = new Map(),
+  meaning?: { readonly embed: (question: string) => Promise<readonly number[]>; readonly model: string },
+) {
   let background = true;
   const handed: string[] = [];
   const server = createServer(async (req, res) => {
@@ -194,7 +200,10 @@ export async function serve(sql: Sql, photos: Photos = new Map()) {
       ...(req.method === "POST" && { body: Buffer.concat(chunks) }),
     });
     const response = await serveTools(request, async (name, args): Promise<Answer> => {
+      const question = meaning && questionOf(name, args);
+      const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
       const answer = callTool(sql, name, args, {
+        ...(meaning && vector && { vector, model: meaning.model }),
         actor: `connection:${caller.id}`,
         connection: caller,
         now: Date.now(),

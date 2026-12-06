@@ -17,9 +17,9 @@ the person instead of guessing. A wrong CGPA on an application is worse than no 
 
 ### 2. Your data stays yours
 
-One database per person, permissions checked on every read surface, secrets never shown to agents, risky
-changes approved with a passkey. See [The contract](docs/internals/contract.md); it wins over every other
-doc.
+One database per person, permissions checked on every read surface, secrets shown only to an agent the person
+granted the sensitive scope (identity numbers masked), risky changes approved with a passkey. See
+[The contract](docs/internals/contract.md); it wins over every other doc.
 
 ### 3. Your Claude does the work
 

@@ -82,7 +82,7 @@ rules). Put synonyms ("CGPA = GPA") in the glossary's `terms`.
 
 ## Filling a portal form
 
-Use `fill_form` with record values or secret names (`secret:portal.tum`; you never see the value). If it is
+Use `fill_form` with record values or secret names (`secret:portal.tum`; fills never show the value). If it is
 refused as a lookalike, tell them it may be phishing; don't send them there.
 
 ## Filing photos

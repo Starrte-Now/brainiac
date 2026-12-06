@@ -64,11 +64,13 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Aud
       tool: row.tool,
       notes: ids.map((id) => ({
         id,
-        // A file's page (`file:<sha256>#p2`, from search and ask) has no note path: it is named as it is.
-        path: id.startsWith("file:")
-          ? id
-          : (sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ? AND deletedAt IS NULL", id)[0]
-              ?.path ?? null),
+        // A file's page (`file:<sha256>#p2`, from search and ask) and a secret read (`secret:<name>`, from get) have
+        // no note path: each is named as it is.
+        path:
+          id.startsWith("file:") || id.startsWith("secret:")
+            ? id
+            : (sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ? AND deletedAt IS NULL", id)[0]
+                ?.path ?? null),
       })),
       approvalId: row.approvalId,
       secretName: row.secretName,

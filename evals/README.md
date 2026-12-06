@@ -9,7 +9,7 @@ results, the agent skill, or prompts. The planned evals and their release gates 
 
 The evals so far are [`filing`](filing/README.md), [`answers`](answers/README.md),
 [`photos`](photos/README.md), [`mcp-tool-use`](mcp-tool-use/README.md), [`drafts`](drafts/README.md),
-[`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md) and [`retrieval`](retrieval/README.md);
+[`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md), [`retrieval`](retrieval/README.md) and [`agent-search`](agent-search/README.md);
 every eval follows this shape (retrieval runs no model that answers, so it takes only `--out`, `--case`, and `--hybrid` or `--local` for the embedding model):
 
 - `evals/<eval>/run.ts` is the entry point, with a script of the same name in `package.json`.
@@ -66,6 +66,8 @@ A run checks the [release gates](../docs/operations/quality-bar.md#release-gates
 | `review-detectors` | Precision: new flags that name a seeded error                                  | >= 0.90            |
 | `retrieval`        | Recall@8 per route (query, search, ask context), keyword-only and `--hybrid`   | >= 0.95            |
 | `retrieval`        | `--local` (the laptop's model): paraphrases by `search`, keyword gates held    | >= 0.70            |
+| `retrieval`        | `--hybrid` `search` as sent: answers shown, and shown notes that answer        | >= 0.95, >= 0.09   |
+| `agent-search`     | Answered right and complete; lists complete                                    | >= 0.90 each       |
 
 Answerability exists because over-refusal invents no number: an answer that says "not in your record" to
 every question would pass a check that only looks for wrong values. It counts a sample as answered only when its

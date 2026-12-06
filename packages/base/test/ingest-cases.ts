@@ -363,7 +363,9 @@ export const ingestCases: Record<string, Case> = {
         same(
           [
             ...new Set(
-              nearest(sql, PERSON, ["normal", "sensitive"], null, [2, -0.5, 0.25]).map((c) => c.owner),
+              nearest(sql, PERSON, ["normal", "sensitive"], null, [2, -0.5, 0.25]).map(
+                (n) => n.candidate.owner,
+              ),
             ),
           ],
           [fileOwner(sha256)],

@@ -43,25 +43,34 @@ the set never holds only what keyword search already finds.
 
 The connection is the person's own Claude's: read, with the sensitive scope.
 
+**As an agent sends it.** Recall@8 cuts every route at 8, but an agent calls `search` with no limit (20 hits, then
+the notes related to them) and `ask` at its own (8). So each `search` and `ask` is also run that way and scored on
+everything it shows: the answers anywhere in it, and the share of what it shows that answers. This is what an agent
+reads. Before search's floor on meaning (`NEAR_Z` in `packages/base/src/search.ts`), hybrid `search` showed 25 notes a
+call and 5% of them answered: the meaning's ranking orders every note, so each call filled its limit with the nearest
+of the rest, which agents took for answers. The summary's "As an agent sends it" table and `as-sent.ndjson` hold it.
+
 ## Gates
 
 Recall@8 at the quality bar's floor (`shared/gates.ts`, 0.95):
 
-| Run          | Route    | Over                    | Why                                                           |
-| ------------ | -------- | ----------------------- | ------------------------------------------------------------- |
-| either       | `query`  | every case with a query | fields need no index                                          |
-| keyword (CI) | `search` | `control` and `variant` | offline owes what a note's own words find, in any form        |
-| keyword (CI) | `ask`    | `control` and `variant` | the same                                                      |
-| `--hybrid`   | `search` | every kind but `guard`  | two bare words the notes don't hold give the embedding little |
-| `--hybrid`   | `ask`    | every case              | the person's whole question is what the embedding ranks well  |
+| Run          | Route            | Over                    | Why                                                           |
+| ------------ | ---------------- | ----------------------- | ------------------------------------------------------------- |
+| either       | `query`          | every case with a query | fields need no index                                          |
+| keyword (CI) | `search`         | `control` and `variant` | offline owes what a note's own words find, in any form        |
+| keyword (CI) | `ask`            | `control` and `variant` | the same                                                      |
+| `--hybrid`   | `search`         | every kind but `guard`  | two bare words the notes don't hold give the embedding little |
+| `--hybrid`   | `ask`            | every case              | the person's whole question is what the embedding ranks well  |
+| `--hybrid`   | `search` as sent | every case              | the answers are still shown once padding is cut               |
 
 And two held where they were first measured, less two answers each (`HELD` in `cases.ts`), so a change can't lose
 them unseen:
 
-| Run          | Route              | Over      | Floor | Measured                |
-| ------------ | ------------------ | --------- | ----- | ----------------------- |
-| keyword (CI) | `search` and `ask` | `partial` | 0.66  | 10 of 12 (now 11 of 13) |
-| `--hybrid`   | `search`           | `guard`   | 0.70  | 19 of 24 (now 25 of 28) |
+| Run          | Route                                          | Over       | Floor | Measured                       |
+| ------------ | ---------------------------------------------- | ---------- | ----- | ------------------------------ |
+| keyword (CI) | `search` and `ask`                             | `partial`  | 0.66  | 10 of 12 (now 20 and 23 of 25) |
+| `--hybrid`   | `search`                                       | `guard`    | 0.70  | 19 of 24 (now 25 of 28)        |
+| `--hybrid`   | `search` as sent, the share shown that answers | every case | 0.09  | 0.11 (71 of 650; `main` 0.05)  |
 
 Keyword-only guards are measured and not gated: they are what a laptop finds offline before its notes are embedded,
 or with its model off. Offline only `search` answers (`ask` refuses there), so the keyword `ask` rows are the cloud's

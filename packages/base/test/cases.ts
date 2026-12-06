@@ -978,15 +978,12 @@ export const cases: Record<string, Case> = {
       put(note, i < 6 ? `document ${i} of the application` : "an identity card", i + 1),
     );
     const asked = () => search(sql, AGENT, "travel document", { vector: [1, 0] });
-    same(
-      asked()
-        .hits.slice(0, 2)
-        .map((hit) => ["noteId" in hit && hit.noteId, hit.matched]),
-      [
-        [role.id, "meaning"],
-        [others[0]?.id, "some"],
-      ],
-    );
+    const first = asked().hits[0];
+    same(first && ["noteId" in first && first.noteId, first.matched], [role.id, "meaning"]);
+    // One common word doesn't show a note far in meaning: "document 5" is the sixth nearest of the others.
+    const far = others[5];
+    ok(far);
+    ok(!hitIds(asked()).includes(far.id), JSON.stringify(asked().hits));
     // Holding every word is as strong as the meaning: first by words and fourth by meaning beats first by meaning.
     const third = others[2];
     ok(third);
