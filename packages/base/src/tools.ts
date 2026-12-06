@@ -1054,13 +1054,13 @@ function openWork(sql: Sql, ctx: ToolContext, notes: readonly NoteRow[]) {
 /** This connection's open proposal that would create the note with this id or path, if there is one. */
 const proposingIt = (sql: Sql, ctx: Context, ref: string): string | undefined =>
   sql
-    .all<{ id: string; patch: string }>(
-      "SELECT id, patch FROM proposals WHERE status = 'open' AND kind = 'change' AND actor = ?",
+    .all<{ id: string; plan: string }>(
+      "SELECT id, patch AS plan FROM proposals WHERE status = 'open' AND kind = 'change' AND actor = ?",
       ctx.actor,
     )
     // The record wrote the plan (hold.ts `recordHeld`), as notes.ts reads it back.
-    .find(({ patch }) =>
-      (JSON.parse(patch) as PlanItem[]).some(
+    .find(({ plan }) =>
+      (JSON.parse(plan) as PlanItem[]).some(
         (item) => item.baseRev === 0 && (item.noteId === ref || item.path === ref),
       ),
     )?.id;
@@ -2413,7 +2413,7 @@ function contextOf(note: NoteRow) {
  * search ranks notes one by one and a list question wants every one.
  */
 const everyOf = (kinds: readonly Kind[]) =>
-  kinds.map(({ name, query, notes }) => ({ kind: name, notes: notes.length, query }));
+  kinds.map(({ name, query: lists, notes }) => ({ kind: name, notes: notes.length, query: lists }));
 
 /** Where search ranked a note among its hits; after every hit when it didn't find it. */
 const rankOf = (
@@ -2445,6 +2445,12 @@ interface Kind {
   readonly notes: readonly NoteRow[];
 }
 
+/** A note's tags: its `tags` field's strings. */
+const tagsOf = (note: NoteRow) => {
+  const tags = fieldsOf(note)["tags"];
+  return Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === "string") : [];
+};
+
 /**
  * The kinds a question names, as the reader sees them: a type ("my roles", "papers") or a tag ("my awards"), in any
  * form of the word. A question about a kind of thing wants all of that kind, and search ranks notes one by one: in a
@@ -2458,10 +2464,6 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Kind[] {
   };
   const types = Object.keys(typesOf(sql)).filter((name) => !VIRTUAL.has(name) && names(name));
   const seen = listNotes(sql).filter((note) => note.deletedAt === null && project(note, reader));
-  const tagsOf = (note: NoteRow) => {
-    const tags = fieldsOf(note)["tags"];
-    return Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === "string") : [];
-  };
   const tags = [...new Set(seen.flatMap(tagsOf))].filter(names);
   return [
     ...types.map((name) => ({
