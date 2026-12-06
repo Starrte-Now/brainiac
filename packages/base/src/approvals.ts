@@ -310,7 +310,7 @@ export function lastCounter(sql: Sql, credentialId: string): number {
  * Takes a credential's counter forward, or refuses a proof that doesn't move it. A proof from a session always
  * reports 0 and relies on the one-use rows instead; the counter is for a credential that keeps one.
  */
-export function advance(sql: Sql, signature: Signature): boolean {
+function advance(sql: Sql, signature: Signature): boolean {
   const last = lastCounter(sql, signature.credentialId);
   if ((signature.counter > 0 || last > 0) && signature.counter <= last) return false;
   sql.all(
@@ -318,6 +318,32 @@ export function advance(sql: Sql, signature: Signature): boolean {
      ON CONFLICT (credentialId) DO UPDATE SET counter = excluded.counter`,
     signature.credentialId,
     signature.counter,
+  );
+  return true;
+}
+
+/**
+ * Advances a credential's counter and records its signature with the change it approved, used at once so nothing
+ * can cite it as an unused approval (contract §4). False when the passkey's counter doesn't move forward.
+ */
+export function recordCheck(
+  sql: Sql,
+  challenge: string,
+  change: Readonly<Record<string, unknown>>,
+  signature: Signature,
+  now: number,
+): boolean {
+  if (!advance(sql, signature)) return false;
+  sql.all(
+    `INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, usedAt, actor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'human')`,
+    randomBytes(16).toString("base64url"),
+    challenge,
+    canonical(change),
+    signature.assertion,
+    signature.credentialId,
+    now,
+    now,
   );
   return true;
 }

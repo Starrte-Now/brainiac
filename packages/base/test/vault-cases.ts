@@ -39,6 +39,7 @@ import {
   TOMBSTONE_MS,
   undoRun,
   unseal,
+  unused,
   vaultKeyId,
   withdraw,
   type Classified,
@@ -813,6 +814,29 @@ export const vaultCases: Record<string, Case> = {
       fileOf(classifyFile(sql, sha256, "transcript", human, { challenge: asked.challenge, signature })).class,
       "sensitive",
     );
+    // The record keeps the passkey proof for loosening a confirmed kind, used at once (contract §4).
+    const [kindProof] = sql.all<{
+      planHash: string;
+      items: string;
+      assertion: string;
+      credentialId: string;
+      at: number;
+      usedAt: number | null;
+      actor: string;
+    }>(
+      "SELECT planHash, items, assertion, credentialId, at, usedAt, actor FROM approvals WHERE planHash = ?",
+      asked.challenge,
+    );
+    same(kindProof && { ...kindProof, items: JSON.parse(kindProof.items) }, {
+      planHash: asked.challenge,
+      items: { kind: { sha256, kind: "transcript", from: "vault", rev: file.rev } },
+      assertion: signature.assertion,
+      credentialId: signature.credentialId,
+      at: T0,
+      usedAt: T0,
+      actor: "human",
+    });
+    same(unused(sql), []);
     // Tightening needs nothing; loosening again asks again, for a new challenge, and the old signature is spent.
     equal(fileOf(classifyFile(sql, sha256, "visa", human)).class, "vault");
     const reasked = classifyFile(sql, sha256, "transcript", human);
@@ -1104,6 +1128,29 @@ export const vaultCases: Record<string, Case> = {
     equal(getFile(sql, passport.sha256)?.sharedAt, null);
     const signature = { challenge: shareHash(file), signature: signed() };
     ok("file" in shareFile(sql, passport.sha256, true, human, signature));
+    // The record keeps the passkey proof for sharing a photo, used at once (contract §4).
+    const [shareProof] = sql.all<{
+      planHash: string;
+      items: string;
+      assertion: string;
+      credentialId: string;
+      at: number;
+      usedAt: number | null;
+      actor: string;
+    }>(
+      "SELECT planHash, items, assertion, credentialId, at, usedAt, actor FROM approvals WHERE planHash = ?",
+      signature.challenge,
+    );
+    same(shareProof && { ...shareProof, items: JSON.parse(shareProof.items) }, {
+      planHash: signature.challenge,
+      items: { share: { sha256: passport.sha256, shares: file.shares } },
+      assertion: signature.signature.assertion,
+      credentialId: signature.signature.credentialId,
+      at: T0,
+      usedAt: T0,
+      actor: "human",
+    });
+    same(unused(sql), []);
 
     // Shared: what Brainiac knows about it, and the photo itself, still nothing of its text.
     const shared = JSON.stringify(photosOf(sql, ctx).value);
