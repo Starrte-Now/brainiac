@@ -13,10 +13,10 @@ import {
   type Results,
 } from "@brainiac/base";
 import fc from "fast-check";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import { accountPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 

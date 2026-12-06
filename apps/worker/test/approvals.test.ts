@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { planHash, type MutationResult, type NeedsApproval } from "@brainiac/base";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
 const IELTS = "facts/tests/ielts-2026-11.md";

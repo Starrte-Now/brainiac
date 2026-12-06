@@ -21,7 +21,6 @@
     "@electric-sql/pglite": "0.5.16",
     "@types/pg": "8.23.1",
     "bun": "1.4.4",
-    "fast-check": "4.10.2",
-    "miniflare": "4.20260730.0"
+    "fast-check": "4.10.2"
   }
 }

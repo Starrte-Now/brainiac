@@ -2,10 +2,10 @@
 // fakes only the session. An agent's fill_form answer never holds a secret's value, and the value leaves only to the
 // person's own session, on the saved domain, after their passkey check for that fill when the secret is `ask`.
 import { EXTENSION_ORIGIN } from "@brainiac/core";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";
