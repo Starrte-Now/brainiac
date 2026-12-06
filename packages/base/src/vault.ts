@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 
 import { parsePassport, pathKey, relationTo, scan, ulid, type Finding, type Passport } from "@brainiac/core";
 
-import { advance, canonical, type Signature } from "./approvals.ts";
+import { canonical, recordCheck, type Signature } from "./approvals.ts";
 import { canSee, connectionOf, type Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
 import { attachmentPath, freeAt, getNote, type NoteRow } from "./notes.ts";
@@ -728,14 +728,18 @@ export type Classified =
   | Forbidden
   | { readonly error: string };
 
+const kindPlan = (file: FileRow, kind: string) => ({
+  kind: { sha256: file.sha256, kind, from: file.class, rev: file.rev },
+});
+
 /**
  * The challenge for confirming `kind` on a file as it is now: tagged so it can't equal any other plan's hash,
  * and over the file's `rev`, which every confirmation bumps, so a signature can't be used twice.
  */
-export function kindHash(file: FileRow, kind: string): string {
-  const plan = { kind: { sha256: file.sha256, kind, from: file.class, rev: file.rev } };
-  return createHash("sha256").update(canonical(plan)).digest("base64url");
-}
+export const kindHash = (file: FileRow, kind: string): string =>
+  createHash("sha256")
+    .update(canonical(kindPlan(file, kind)))
+    .digest("base64url");
 
 /**
  * The person says what a file is. That clears a file the checks found clean, or keeps it in the vault; it never
@@ -763,7 +767,8 @@ export function classifyFile(
       const challenge = kindHash(file, kind);
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge) return { error: "This file changed since you signed. Sign again." };
-      if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };
+      if (!recordCheck(sql, challenge, kindPlan(file, kind), signed.signature, ctx.now))
+        return { error: "This passkey signature was already used." };
     }
     // Consent to search its text comes with a first confirmation, or with a passkey: a kind changed on a file
     // confirmed before this rule, its text not read yet, mustn't hand agents that text once it is.
@@ -804,14 +809,16 @@ export const showable = (file: Pick<FileRow, "mime" | "class">) =>
   isImage(file.mime) ||
   (mediaType(file.mime) === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
 
+const sharePlan = (file: FileRow) => ({ share: { sha256: file.sha256, shares: file.shares } });
+
 /**
  * The challenge for letting agents see a file's photo, as it is now: tagged so it can't equal any other plan's
  * hash, and over how many times it was turned on or off, so a signature can't be used twice.
  */
-export function shareHash(file: FileRow): string {
-  const plan = { share: { sha256: file.sha256, shares: file.shares } };
-  return createHash("sha256").update(canonical(plan)).digest("base64url");
-}
+export const shareHash = (file: FileRow): string =>
+  createHash("sha256")
+    .update(canonical(sharePlan(file)))
+    .digest("base64url");
 
 /**
  * The person lets their agents see a photo itself, or stops them (contract §5). Letting them hands an unread photo
@@ -837,7 +844,8 @@ export function shareFile(
       const challenge = shareHash(file);
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge) return { error: "This file changed since you signed. Sign again." };
-      if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };
+      if (!recordCheck(sql, challenge, sharePlan(file), signed.signature, ctx.now))
+        return { error: "This passkey signature was already used." };
     }
     sql.all(
       "UPDATE files SET sharedAt = ?, shares = shares + 1 WHERE sha256 = ?",

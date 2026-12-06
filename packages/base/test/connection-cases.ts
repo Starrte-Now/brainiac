@@ -17,6 +17,7 @@ import {
   getConnection,
   getNote,
   grant,
+  grantHash,
   migrate,
   mintToken,
   openReview,
@@ -31,6 +32,7 @@ import {
   startReview,
   tokenBase,
   undoRun,
+  unused,
   withdraw,
   type Connection,
   type Context,
@@ -168,6 +170,38 @@ export const connectionCases: Record<string, Case> = {
     const raised = grant(sql, plan, signature);
     ok("connection" in raised, JSON.stringify(raised));
     same([raised.connection.level, raised.connection.sensitive], ["write", true]);
+    const [proof] = sql.all<{
+      planHash: string;
+      items: string;
+      assertion: string;
+      credentialId: string;
+      at: number;
+      usedAt: number | null;
+      actor: string;
+    }>(
+      "SELECT planHash, items, assertion, credentialId, at, usedAt, actor FROM approvals WHERE planHash = ?",
+      grantHash(plan),
+    );
+    ok(proof);
+    same(
+      {
+        planHash: proof.planHash,
+        items: JSON.parse(proof.items),
+        assertion: proof.assertion,
+        credentialId: proof.credentialId,
+        used: proof.usedAt === proof.at,
+        actor: proof.actor,
+      },
+      {
+        planHash: grantHash(plan),
+        items: { grant: plan },
+        assertion: signature.assertion,
+        credentialId: signature.credentialId,
+        used: true,
+        actor: "human",
+      },
+    );
+    same(unused(sql), []);
     // Lowered afterwards: the old signature can't raise it again, nor can a fresh one over the old plan.
     ok("connection" in restrict(sql, cli.id, { level: "read", sensitive: false }));
     ok("error" in grant(sql, plan, signature));

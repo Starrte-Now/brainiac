@@ -3,6 +3,7 @@
 // person presses Fill, once. cases.ts runs them on both engines; apps/worker/test/fill.test.ts runs the routes and a
 // real passkey.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 import {
   auditOf,
@@ -17,10 +18,12 @@ import {
   pendingFills,
   releaseFill,
   saveSecret,
+  unused,
   type Connection,
   type Context,
   type Level,
   type Released,
+  type Signature,
   type Sql,
 } from "../src/index.ts";
 import type { Case } from "./cases.ts";
@@ -84,6 +87,44 @@ const values = (released: Released) => {
   ok("fields" in released, JSON.stringify(released));
   return released.fields;
 };
+
+/** Asserts the record kept `signed` for `challenge` as a used proof naming no plaintext secret. */
+function assertProof(sql: Sql, challenge: string, signed: Signature, now = T0): void {
+  const [row] = sql.all<{
+    planHash: string;
+    items: string;
+    assertion: string;
+    credentialId: string;
+    at: number;
+    usedAt: number | null;
+    actor: string;
+  }>(
+    "SELECT planHash, items, assertion, credentialId, at, usedAt, actor FROM approvals WHERE planHash = ?",
+    challenge,
+  );
+  ok(row);
+  ok(!row.items.includes(PASSWORD), row.items);
+  equal(createHash("sha256").update(row.items).digest("base64url"), challenge);
+  same(
+    {
+      planHash: row.planHash,
+      assertion: row.assertion,
+      credentialId: row.credentialId,
+      at: row.at,
+      usedAt: row.usedAt,
+      actor: row.actor,
+    },
+    {
+      planHash: challenge,
+      assertion: signed.assertion,
+      credentialId: signed.credentialId,
+      at: now,
+      usedAt: now,
+      actor: "human",
+    },
+  );
+  same(unused(sql), []);
+}
 
 export const fillCases: Record<string, Case> = {
   "an agent's fill waits for the person and never carries a secret's value": (sql) => {
@@ -208,6 +249,7 @@ export const fillCases: Record<string, Case> = {
         { field: "Password", value: PASSWORD },
       ],
     );
+    assertProof(sql, first.challenge, signed);
     // Used once.
     match(
       String(
@@ -248,15 +290,17 @@ export const fillCases: Record<string, Case> = {
           signature: signature(),
         }),
     );
+    const allowSigned = signature();
     same(
       saveSecret(sql, key, { name: "portal.tum", policy: "allow" }, human, {
         challenge: loosen.challenge,
-        signature: signature(),
+        signature: allowSigned,
       }),
       {
         secret: { name: "portal.tum", domain: "campus.tum.de", policy: "allow" },
       },
     );
+    assertProof(sql, loosen.challenge, allowSigned);
     same(values(releaseFill(sql, key, waiting(sql, agent), PAGE, human))[1], {
       field: "Password",
       value: PASSWORD,

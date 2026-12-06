@@ -8,7 +8,7 @@ import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid, type Placement } from "@brainiac/core";
 
-import { advance, canonical, type Signature } from "./approvals.ts";
+import { canonical, recordCheck, type Signature } from "./approvals.ts";
 import { recordAudit } from "./audit.ts";
 import { getConnection } from "./connections.ts";
 import type { Context, Forbidden } from "./mutate.ts";
@@ -63,8 +63,9 @@ const hash = (plan: unknown) => createHash("sha256").update(canonical(plan)).dig
  * goes back, even when a secret is forgotten and saved again: a passkey that keeps no counter would otherwise sign the
  * same challenge twice.
  */
-const secretHash = (name: string, domain: string | null, value: string, save: number): string =>
-  hash({ secret: { name, domain, policy: "allow", value, save } });
+const secretPlan = (name: string, domain: string | null, value: string, save: number) => ({
+  secret: { name, domain, policy: "allow", value, save },
+});
 
 /**
  * The value a save leaves a secret holding, as its challenge names it: a new one as an HMAC under the record's data
@@ -129,16 +130,13 @@ export function saveSecret(
       return { error: "A secret filled without asking needs the domain it's for." };
     // Filling without asking where it didn't before is the one change that hands the secret out more freely.
     if (next.policy === "allow" && (existing?.policy !== "allow" || existing.domain !== next.domain)) {
-      const challenge = secretHash(
-        input.name,
-        next.domain,
-        valueOf(key, input.name, input.value, existing),
-        save,
-      );
+      const plan = secretPlan(input.name, next.domain, valueOf(key, input.name, input.value, existing), save);
+      const challenge = hash(plan);
       if (!signed) return { status: "needsApproval", challenge };
       if (signed.challenge !== challenge)
         return { error: "This secret changed since you signed. Sign again." };
-      if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };
+      if (!recordCheck(sql, challenge, plan, signed.signature, ctx.now))
+        return { error: "This passkey signature was already used." };
     }
     const ciphertext =
       input.value === undefined
@@ -312,14 +310,16 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
  * passkey signs exactly what goes where: a secret replaced while the prompt is open isn't released on it. A fill is
  * used once, so its signature can't be used again.
  */
+const fillPlan = (fillId: string, host: string, secrets: readonly SecretRow[]) => ({
+  fill: {
+    id: fillId,
+    host,
+    secrets: secrets.map(({ name, domain, ciphertext }) => ({ name, domain, sealed: hash(ciphertext) })),
+  },
+});
+
 const fillHash = (fillId: string, host: string, secrets: readonly SecretRow[]): string =>
-  hash({
-    fill: {
-      id: fillId,
-      host,
-      secrets: secrets.map(({ name, domain, ciphertext }) => ({ name, domain, sealed: hash(ciphertext) })),
-    },
-  });
+  hash(fillPlan(fillId, host, secrets));
 
 export type Released =
   | { readonly fields: readonly { readonly field: string; readonly value: string }[] }
@@ -364,10 +364,12 @@ export function releaseFill(
       secrets.push(secret);
     }
     if (secrets.some((secret) => secret.policy === "ask")) {
-      const challenge = fillHash(fill.id, host, secrets);
+      const plan = fillPlan(fill.id, host, secrets);
+      const challenge = hash(plan);
       if (!signed) return { status: "needsApproval", challenge, host };
       if (signed.challenge !== challenge) return { error: "This fill changed since you signed. Sign again." };
-      if (!advance(sql, signed.signature)) return { error: "This passkey signature was already used." };
+      if (!recordCheck(sql, challenge, plan, signed.signature, ctx.now))
+        return { error: "This passkey signature was already used." };
     }
     sql.all("DELETE FROM fills WHERE id = ?", fill.id);
     if (secrets.length > 0)

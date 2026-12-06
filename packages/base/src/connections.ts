@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { ulid } from "@brainiac/core";
 
-import { advance, canonical, type Signature } from "./approvals.ts";
+import { canonical, recordCheck, type Signature } from "./approvals.ts";
 import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
 import { PERSON, project, type Principal } from "./project.ts";
@@ -254,11 +254,14 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
  * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
  * the connection's `rev`, so a check made for it is good for that one grant.
  */
-const grantItems = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan): string =>
-  canonical({ grant: { connectionId, rev, level, sensitive, holdDays } });
+const grantPlan = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan) => ({
+  grant: { connectionId, rev, level, sensitive, holdDays },
+});
 
 export const grantHash = (plan: GrantPlan): string =>
-  createHash("sha256").update(grantItems(plan)).digest("base64url");
+  createHash("sha256")
+    .update(canonical(grantPlan(plan)))
+    .digest("base64url");
 
 /**
  * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was
@@ -273,20 +276,8 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
       return { error: "This connection changed since you signed. Sign again." };
     const invalid = invalidGrant(plan);
     if (invalid !== undefined) return { error: invalid };
-    if (!advance(sql, signature)) return { error: "This passkey signature was already used." };
-    const now = Date.now();
-    // Used as it is written, so it is never offered as an approval waiting to be cited.
-    sql.all(
-      `INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, usedAt, actor)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'human')`,
-      randomBytes(16).toString("base64url"),
-      grantHash(plan),
-      grantItems(plan),
-      signature.assertion,
-      signature.credentialId,
-      now,
-      now,
-    );
+    if (!recordCheck(sql, grantHash(plan), grantPlan(plan), signature, Date.now()))
+      return { error: "This passkey signature was already used." };
     return { connection: setGrants(sql, connection.id, plan) };
   });
 }
