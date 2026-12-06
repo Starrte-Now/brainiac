@@ -1,7 +1,6 @@
 import { ulid } from "@brainiac/core";
 
-import { otherSidecars } from "./mutate.ts";
-import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
+import { getNote, otherSidecars, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
 import { PIPELINE } from "./pages.ts";
 import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
@@ -308,7 +307,7 @@ export function purge(sql: Sql, now: number): void {
  * gone, no other tombstone restores them (`deletedFile`) and no live note names them. A re-upload clears `deletedBy`,
  * so it is never among them. Records purged before this ran have such files too, and lose them on their next wake.
  */
-function purgeFiles(sql: Sql, now: number): void {
+export function purgeFiles(sql: Sql, now: number): void {
   const files = sql.all<Pick<FileRow, "sha256" | "r2Key" | "path">>(
     `SELECT sha256, r2Key, path FROM files WHERE deletedBy IS NOT NULL
        AND deletedBy NOT IN (SELECT id FROM notes)

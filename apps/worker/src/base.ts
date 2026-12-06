@@ -1323,7 +1323,6 @@ export class Base extends DurableObject<Env> {
     if (currentSeq(this.sql) > seq) this.push((reader) => changesSince(this.sql, seq, reader));
     // Re-armed with the purge, no await between: a crash before the blobs below are deleted leaves the alarm on them.
     this.wake();
-    await this.#dropPurgedBlobs(now);
     const due = dueJobs(this.sql, now);
     if (due.length > 0) {
       try {
@@ -1343,6 +1342,8 @@ export class Base extends DurableObject<Env> {
         now,
       );
     }
+    // After the jobs, so a slow R2 never holds up indexing.
+    await this.#dropPurgedBlobs(now);
     this.wake();
   }
 

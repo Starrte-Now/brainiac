@@ -3,6 +3,7 @@ import {
   findClash,
   parseNote,
   PathError,
+  pathKey,
   resolveFile,
   type DeletedNote,
   type PlanItem,
@@ -147,4 +148,18 @@ export function freeAt(sql: Sql, path: string, id: string): string {
   return findClash(takenPaths(sql), path) === undefined
     ? path
     : `${path.slice(0, -".md".length)}-${id.slice(-6).toLowerCase()}.md`;
+}
+
+/** An upload may have acquired a second note, for example when the same file was uploaded again. */
+export function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
+  const key = pathKey(path);
+  return sql
+    .all<NoteRow>(
+      "SELECT * FROM notes WHERE deletedAt IS NULL AND id != ? AND fm ->> '$.file' IS NOT NULL",
+      noteId,
+    )
+    .filter((note) => {
+      const attached = attachmentPath(note);
+      return attached !== undefined && pathKey(attached) === key;
+    });
 }

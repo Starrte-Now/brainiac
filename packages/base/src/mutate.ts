@@ -46,7 +46,15 @@ import { PERSON, project, type Principal } from "./project.ts";
 import { diff, side, stateOf, type State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld, type Action, type Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, getNote, putNote, TOMBSTONE_MS, type NoteClass, type NoteRow } from "./notes.ts";
+import {
+  attachmentPath,
+  getNote,
+  otherSidecars,
+  putNote,
+  TOMBSTONE_MS,
+  type NoteClass,
+  type NoteRow,
+} from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { gainsGrades } from "./privacy.ts";
@@ -1031,20 +1039,6 @@ function storedAttachment(sql: Sql, note: NoteRow) {
   return sql
     .all<{ sha256: string; path: string; class: string }>(columns)
     .find((file) => pathKey(file.path) === key);
-}
-
-/** An upload may have acquired a second note, for example when the same file was uploaded again. */
-export function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
-  const key = pathKey(path);
-  return sql
-    .all<NoteRow>(
-      "SELECT * FROM notes WHERE deletedAt IS NULL AND id != ? AND fm ->> '$.file' IS NOT NULL",
-      noteId,
-    )
-    .filter((note) => {
-      const attached = attachmentPath(note);
-      return attached !== undefined && pathKey(attached) === key;
-    });
 }
 
 /** Front-matter keys a move never rewrites: the id, and `file:`, whose file moves with its note. */

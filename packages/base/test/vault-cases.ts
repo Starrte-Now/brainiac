@@ -459,6 +459,27 @@ export const vaultCases: Record<string, Case> = {
       equal(getFile(sql, sha256)?.deletedBy, null);
     },
 
+  "an agent's re-upload of a hidden file keeps it past the purge while its sidecar waits for the person": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+    ok("sidecar" in result && result.sidecar);
+    const sidecar = getNote(sql, result.sidecar);
+    ok(sidecar);
+    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+    const agent = connectionFor(sql);
+    upload(sql, key, TRANSCRIPT, { ...via(agent), now: T0 + DAY });
+    same(
+      sql.all<{ status: string }>("SELECT status FROM proposals").map((row) => row.status),
+      ["open"],
+    );
+    purge(sql, T0 + TOMBSTONE_MS);
+    ok(getFile(sql, sha256));
+    same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
+  },
+
   "a file a live note still names outlives its sidecar's tombstone": (sql, fixtures) => {
     const key = record(sql, fixtures);
     const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
@@ -753,6 +774,51 @@ export const vaultCases: Record<string, Case> = {
     equal(getFile(sql, sha256)?.class, "vault");
     equal(getFile(sql, sha256)?.noteId, null);
     equal(sql.all("SELECT name FROM secrets").length, 1);
+  },
+
+  "a passport purged with its scan comes back from the same scan, its number kept for its note": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, PASSPORT, human);
+    ok("sidecar" in result && result.sidecar);
+    const sidecar = getNote(sql, result.sidecar);
+    ok(sidecar);
+    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+    purge(sql, T0 + TOMBSTONE_MS);
+    equal(getFile(sql, sha256), undefined);
+    // The number stays with the IdDocument note, which still names it.
+    same(
+      sql.all<{ name: string }>("SELECT name FROM secrets").map((secret) => secret.name),
+      [`passport.uto.${sha256.slice(0, 12)}`],
+    );
+    const again = upload(sql, key, PASSPORT, { ...human, now: T0 + TOMBSTONE_MS });
+    ok("sidecar" in again.result && again.result.sidecar, JSON.stringify(again.result));
+    equal(getFile(sql, sha256)?.class, "vault");
+    equal(sql.all("SELECT name FROM secrets").length, 1);
+  },
+
+  "a record whose sidecar tombstone was purged before files went with it loses the file when it migrates": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+    ok("sidecar" in result && result.sidecar);
+    const sidecar = getNote(sql, result.sidecar);
+    ok(sidecar);
+    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+    // As the purge before this left it: the tombstone gone, the hidden file kept.
+    sql.all("DELETE FROM notes WHERE id = ?", sidecar.id);
+    sql.all("DROP TABLE blobs_gone");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    equal(getFile(sql, sha256), undefined);
+    same(
+      blobsDue(sql, Infinity).map((blob) => blob.sha256),
+      [sha256],
+    );
   },
 
   "a passport proposal the person rejects or its agent withdraws takes its secret with it": (
