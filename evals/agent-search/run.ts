@@ -1,0 +1,100 @@
+// The agent-search eval (evals/agent-search/README.md): asks the larger fixture record a person's question in a real
+// headless run of the model asked for, with only Brainiac's tools and the agent skill, and checks the answer names
+// everything that answers it. Search ranks as the cloud's does: the record and each question embedded with the
+// record's model on Workers AI.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { EMBED_MODEL } from "../../packages/base/src/index.ts";
+import { addFiles, RECORD } from "../retrieval/cases.ts";
+import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { cloud, embedRecord } from "../shared/embed.ts";
+import { installed, isCodex, run } from "../shared/runners.ts";
+import { sampled } from "../shared/sampling.ts";
+import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
+import { CASES, gates, grade } from "./cases.ts";
+
+const options = flags(CASES);
+
+if (options.context) {
+  context({
+    "SKILL.md": SKILL,
+    ...Object.fromEntries(options.cases.map((c) => [`question ${c.id}`, c.question])),
+  });
+  process.exit(0);
+}
+if (options.dryRun) {
+  for (const c of options.cases) {
+    console.log(`${c.id} (${c.kind}):`);
+    dryRun({
+      prompt: c.question,
+      model: options.model,
+      mcp: { url: "http://127.0.0.1:<port>/mcp", token: "<token>" },
+      system: SKILL,
+    });
+  }
+  console.log(`${options.samples} samples each, a 3rd when they disagree.`);
+  process.exit(0);
+}
+const bin = isCodex(options.model) ? "codex" : "claude";
+if (!installed(bin)) throw new Error(`The agent-search eval runs ${bin}: it must be on PATH and signed in.`);
+
+mkdirSync(options.out, { recursive: true });
+const { sql } = fixtureRecord(RECORD);
+addFiles(sql, Date.now());
+await embedRecord(sql, cloud, EMBED_MODEL);
+// The person's own Claude: it may read everything, sensitive notes included.
+const reader = connection(sql, "read", true);
+const mcp = await serve(sql, new Map(), {
+  embed: async (question) => (await cloud("query", [question]))[0] ?? [],
+  model: EMBED_MODEL,
+});
+const rows: Row[] = [];
+try {
+  for (const c of options.cases)
+    rows.push(
+      ...(await sampled(options.samples, false, async (sample) => {
+        const done = await run({
+          prompt: c.question,
+          model: options.model,
+          mcp: { url: mcp.url, token: reader.token },
+          system: options.noSkill ? "" : SKILL,
+        });
+        const failed = grade(c, done.text);
+        const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
+        console.log(
+          `${failed === undefined ? "pass" : "FAIL"} ${c.id} (sample ${sample})${failed ? `: ${failed}` : ""}`,
+        );
+        const base = join(options.out, `${c.id}-${sample}`);
+        writeFileSync(`${base}.ndjson`, done.events.map((e) => JSON.stringify(e)).join("\n"));
+        writeFileSync(
+          `${base}-said.txt`,
+          `${done.text}\n\n---\n${brainiac.map((call) => `${call.tool} ${JSON.stringify(call.input)}`).join("\n")}\n`,
+        );
+        return {
+          case: c.id,
+          sample,
+          ok: failed === undefined,
+          ...(failed && { why: failed }),
+          model: done.model,
+          usage: done.usage,
+          ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
+          calls: brainiac.length,
+          bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
+        };
+      })),
+    );
+} finally {
+  mcp.close();
+}
+
+const passed = report(options.out, {
+  name: "agent-search",
+  model: options.model,
+  samples: options.samples,
+  cases: options.cases.map((c) => ({ ...c, strict: false })),
+  rows,
+  gates: gates(options.cases, rows),
+  ...(options.baseline && { baseline: readBaseline(options.baseline) }),
+});
+if (!passed) process.exitCode = 1;

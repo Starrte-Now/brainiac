@@ -176,6 +176,17 @@ interface Candidate {
 const RRF_K = 60;
 /** How many notes or pages each ranking puts into the fusion, and so the most a search returns: a limit only cuts. */
 const POOL = 100;
+/**
+ * When meaning takes part, how near a note must be to be shown, unless it holds every word of the question: its
+ * cosine at least this many standard deviations above the mean over every note the caller may search. The meaning's
+ * ranking orders every note in the record, so without a floor each search filled its limit with the nearest of the
+ * rest, and agents read that as the answer. A spread, not a fixed distance, because a short question's cosines
+ * bunch together. Measured on the retrieval eval's record with EmbeddingGemma: answering notes stood a median 2.8
+ * deviations above the mean (5th percentile 1.0), the rest a median 0.1 below (90th percentile 1.1).
+ */
+const NEAR_Z = 1;
+/** Below this many notes with vectors there is no spread to judge nearness by, so every one counts as near. */
+const SPREAD_NOTES = 8;
 
 /**
  * The chunks of `family` a principal may see, joined on `id`. The class and the type scope are checked here, in
@@ -204,7 +215,8 @@ const CANDIDATE = `chunks.id AS chunkId, chunks.noteId AS owner, chunks.fileSha 
 /**
  * Search over the families `principal` may see, best first: notes and the pages of cleared files, by keyword
  * (`keywordRanking`: the ones holding every word, then the ones holding some) and, given the question's vector, by
- * exact cosine over every stored int8 vector, merged by reciprocal rank fusion; then one hop of graph neighbors. The
+ * exact cosine over every stored int8 vector, merged by reciprocal rank fusion, keeping only the notes near the
+ * question (`NEAR_Z`) or holding every word of it; then one hop of graph neighbors. The
  * DO and a laptop's local copy run it alike, each with its own model's vectors (`query.model`); without a vector
  * search is keyword-only, and `mode` says so.
  */
@@ -236,22 +248,25 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   // A note holding part of the question votes with the square of its share: every word is as strong as the
   // meaning's ranking, one common word too weak to lift a note over the notes nearest in meaning.
   keyword.pool.forEach(({ candidate, share }, i) => vote(candidate, i + 1, share * share));
-  const near = new Set<string>();
-  for (const candidate of nearest) {
-    // A note's nearest chunk stands for it.
-    if (near.has(keyOf(candidate))) continue;
-    if (near.size === POOL) break;
-    near.add(keyOf(candidate));
-    vote(candidate, near.size, 1);
+  // Whether each note or page with a vector is near the question, by its nearest chunk; the pool's vote.
+  const near = new Map<string, boolean>();
+  for (const { candidate, near: close } of nearest) {
+    near.set(keyOf(candidate), close);
+    if (near.size <= POOL) vote(candidate, near.size, 1);
   }
+  // What the meaning's ranking judged far is shown only when it holds every word. A note it never saw has no vector
+  // yet (just written, waiting for its job), so its words alone decide.
+  const shown = ([key, { candidate }]: [string, Fused]) =>
+    keyword.held(candidate) === "every" || near.get(key) !== false;
   const hits = [...fused.entries()]
+    .filter(shown)
     .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
     .slice(0, limit)
     .flatMap(([key, { candidate, score }]): Hit[] => {
       // What it holds, even when only the meaning's ranking had room for it.
       const holds = keyword.held(candidate);
       const snippet = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
-      const matched = holds === "every" ? (near.has(key) ? "both" : "words") : (holds ?? "meaning");
+      const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
       return snippet === undefined ? [] : [{ ...found(candidate), score, snippet, matched }];
     });
   const noteHits = hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
@@ -634,7 +649,7 @@ function ownIdf(rows: number, holders: number): number {
 
 /**
  * The visible chunks with a vector of `model`, nearest the question first, by exact cosine over every one: the
- * best chunk of each note or page, as many as a ranking puts into the fusion.
+ * best chunk of each note or page, each judged near or not (`bestOfEach`).
  *
  * The vectors are held in memory between questions (`heldVectors`), which is most of what a question used to cost:
  * reading 20k of them from SQLite with their joins took longer than comparing them. Who may see what is still
@@ -647,7 +662,7 @@ function nearestChunks(
   types: string | null,
   vector: readonly number[],
   model: string,
-): Candidate[] {
+): Near[] {
   const held = heldVectors(sql, model);
   return held
     ? nearestHeld(sql, principal, families, types, vector, model, held)
@@ -679,22 +694,38 @@ const unembedded = (sql: Sql, family: Family, types: string | null, model: strin
     model,
   ).length > 0;
 
-/** The best chunk of each note or page among `ranked`, best first, up to a ranking's pool. */
-function bestOfEach(
-  ranked: readonly { readonly candidate: Candidate; readonly similarity: number }[],
-): Candidate[] {
+/** A chunk the meaning's ranking found, and its cosine to the question. */
+interface Cosine {
+  readonly candidate: Candidate;
+  readonly similarity: number;
+}
+
+/** The nearest chunk of a note or page, and whether it stands out from the rest (`NEAR_Z`). */
+interface Near extends Cosine {
+  readonly near: boolean;
+}
+
+/**
+ * The best chunk of each note or page among `ranked`, best first, each judged near or not against all of them. Every
+ * one, not a ranking's pool: what lies past the pool is far too, and a note missing from it has no vector yet.
+ */
+function bestOfEach(ranked: readonly Cosine[]): Near[] {
   const seen = new Set<string>();
-  const best: Candidate[] = [];
-  for (const { candidate } of ranked.toSorted(
+  const best: Cosine[] = [];
+  for (const one of ranked.toSorted(
     (a, b) => b.similarity - a.similarity || a.candidate.chunkId - b.candidate.chunkId,
   )) {
-    const key = keyOf(candidate);
+    const key = keyOf(one.candidate);
     if (seen.has(key)) continue;
     seen.add(key);
-    best.push(candidate);
-    if (best.length === POOL) break;
+    best.push(one);
   }
-  return best;
+  const mean = best.reduce((sum, { similarity }) => sum + similarity, 0) / best.length;
+  const spread = Math.sqrt(
+    best.reduce((sum, { similarity }) => sum + (similarity - mean) ** 2, 0) / best.length,
+  );
+  const judged = best.length >= SPREAD_NOTES && spread > 0;
+  return best.map((one) => ({ ...one, near: !judged || (one.similarity - mean) / spread >= NEAR_Z }));
 }
 
 /**
@@ -708,7 +739,7 @@ export function nearestStreamed(
   types: string | null,
   vector: readonly number[],
   model: string = EMBED_MODEL,
-): Candidate[] {
+): Near[] {
   return bestOfEach(
     families
       .flatMap((family) =>
@@ -824,12 +855,12 @@ export function nearestHeld(
   vector: readonly number[],
   model: string = EMBED_MODEL,
   held: Held | undefined = heldVectors(sql, model),
-): Candidate[] {
+): Near[] {
   const numbers = held?.numbers;
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
-  const ranked: { candidate: Candidate; similarity: number }[] = [];
+  const ranked: Cosine[] = [];
   for (const family of families) {
     // A file has no type, so a type-scoped principal sees none, as in `visible`.
     const owners = sql.all<{ owner: string; class: Family; type: string | null; rev: number | null }>(

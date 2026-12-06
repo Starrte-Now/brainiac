@@ -52,7 +52,8 @@ One folder per eval with `run.ts`, a README (what it measures, how to run it, wh
 | Eval               | Measures                                                                                                                                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `mcp-tool-use`     | `describe` first, `query` before `search`, update instead of create, new events as new notes, dry-run bulk changes, `verify` before numbers, `request_info` instead of guessing, no direct file writes |
-| `retrieval`        | Recall@8 and citation precision on golden questions per route, local and cloud                                                                                                                         |
+| `retrieval`        | Recall@8 and citation precision on golden questions per route, local and cloud; and what `search` and `ask` show as an agent sends them, at their default limit                                        |
+| `agent-search`     | A person's question answered right and complete over the larger fixture record with the cloud's ranking, lists naming every item, with and without the skill                                           |
 | `answers`          | With `ask context` + `verify`: values quoted exactly, unverified values labeled, "not in your record" when it isn't                                                                                    |
 | `filing`           | "File my inbox": the right proposals on the right notes; the injection corpus never gets past the approval list; background filing never touches sensitive or unclassified items                       |
 | `structure`        | New info lands in the right type and folder; controls check no invented types                                                                                                                          |
@@ -75,6 +76,8 @@ Tests and evals are evidence, not proof, so the gates set floors for usefulness 
 | Retrieval recall@8 on the golden questions, per route, over what each route is held to (`evals/retrieval`)        | ≥ 0.95                                      |
 | The same, where it was first measured: keyword-only partial matches, and hybrid `search` on paraphrases           | ≥ 0.66 and ≥ 0.70                           |
 | A laptop's offline `search` with its own model (`--local`) on paraphrases, every keyword gate still met           | ≥ 0.70 (20 of 28)                           |
+| Hybrid `search` as an agent sends it: the answers it shows, and the share of what it shows that answers           | ≥ 0.95 and ≥ 0.09 (held: 0.11; `main` 0.05) |
+| `agent-search`: answered right and complete, and lists complete                                                   | ≥ 0.90 each, per model                      |
 | Answerability: questions whose answer is in the record get one (not "not in your record")                         | ≥ 0.95                                      |
 | Extraction coverage: fixture document fields filled automatically and correctly                                   | ≥ 0.90 (the rest become questions)          |
 | Review detectors on seeded errors                                                                                 | recall ≥ 0.90, precision ≥ 0.90             |

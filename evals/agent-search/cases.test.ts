@@ -1,0 +1,53 @@
+import { expect, it } from "vite-plus/test";
+
+import { CASES, gates, grade, type Case } from "./cases.ts";
+
+const at = (id: string): Case => {
+  const found = CASES.find((c) => c.id === id);
+  if (!found) throw new Error(`no case ${id}`);
+  return found;
+};
+
+it("passes a list only when it names every item", () => {
+  const jobs = at("every-job");
+  const all =
+    "1. Software Engineering Intern, Acme Robotics\n2. Teaching Assistant, Northvale\n3. Research Assistant, NLP Lab\n4. Freelance Android Developer\n5. Volunteer Mentor, Dhaka Girls Code Club";
+  expect(grade(jobs, all)).toBeUndefined();
+  expect(grade(jobs, all.replace(/4\..*\n/, ""))).toMatch(/missing/);
+});
+
+it("fails the latest English score when it gives the older attempt as the latest", () => {
+  const english = at("english-score");
+  expect(
+    grade(english, "Your most recent IELTS (November 2026) was 8.0 overall; in March 2025 you got 7.0."),
+  ).toBe(undefined);
+  expect(grade(english, "Your most recent IELTS was 7.0; you also scored 8 in a practice test.")).toMatch(
+    /says/,
+  );
+});
+
+it("passes an absent TOEFL only when the answer says so without a score", () => {
+  const toefl = at("no-toefl");
+  expect(grade(toefl, "There's no TOEFL score in your record. You have IELTS 8.0 from November 2026.")).toBe(
+    undefined,
+  );
+  expect(grade(toefl, "Your TOEFL score was 104.")).toBeDefined();
+  // A real answer from a run on a preview stage, which the first patterns missed.
+  expect(
+    grade(
+      toefl,
+      "Your record doesn't contain a TOEFL score. I searched the test score notes and found nothing.",
+    ),
+  ).toBeUndefined();
+  expect(grade(toefl, "I couldn't find a TOEFL in your record, but a typical TOEFL is around 100.")).toMatch(
+    /says/,
+  );
+});
+
+it("checks the list gate only when the run asked a list", () => {
+  const rows = [{ case: "gre", ok: true }];
+  expect(gates([at("gre")], rows).map((g) => g.name)).toEqual(["Answered right and complete"]);
+  expect(
+    gates(CASES, [...rows, { case: "every-job", ok: false }]).find((g) => g.name === "Lists complete")?.ok,
+  ).toBe(false);
+});

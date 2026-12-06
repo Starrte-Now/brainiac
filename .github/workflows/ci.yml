@@ -45,7 +45,7 @@ jobs:
           # Paid eval runs stay local; CI proves each eval still loads its world and cases (graders run in Test).
           # Retrieval calls no model offline, so CI runs it whole, keyword-only.
           - name: Eval dry runs
-            run: vp run eval:answers --out evals/runs/ci --dry-run && vp run eval:drafts --out evals/runs/ci --dry-run && vp run eval:filing --out evals/runs/ci --dry-run && vp run eval:photos --out evals/runs/ci --dry-run && vp run eval:structure --out evals/runs/ci --dry-run && vp run eval:mcp-tool-use --out evals/runs/ci --dry-run && vp run eval:retrieval --out evals/runs/ci/retrieval
+            run: vp run eval:answers --out evals/runs/ci --dry-run && vp run eval:drafts --out evals/runs/ci --dry-run && vp run eval:filing --out evals/runs/ci --dry-run && vp run eval:photos --out evals/runs/ci --dry-run && vp run eval:structure --out evals/runs/ci --dry-run && vp run eval:mcp-tool-use --out evals/runs/ci --dry-run && vp run eval:agent-search --out evals/runs/ci --dry-run && vp run eval:retrieval --out evals/runs/ci/retrieval
     steps:
       - uses: actions/checkout@v7
         with:

@@ -8,23 +8,16 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import {
-  chunkNote,
-  EMBED_MODEL,
-  embedText,
-  listNotes,
-  putChunks,
-  quantize,
-  type ChunkInput,
-  type Sql,
-} from "../../packages/base/src/index.ts";
+import { EMBED_MODEL, embedText, listNotes } from "../../packages/base/src/index.ts";
 import { configDir } from "../../apps/cli/src/config.ts";
 import { download, LOCAL_MODEL, modelDir, openModel, type Embedder } from "../../apps/cli/src/model.ts";
+import { cloud, embedRecord, type Embed } from "../shared/embed.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
 import {
   addFiles,
   byKind,
+  whole,
   callFor,
   CASES,
   gates as gatesOf,
@@ -52,36 +45,6 @@ if (values.hybrid && values.local) throw new Error("--hybrid or --local, not bot
 const run: Run = values.hybrid ? "hybrid" : values.local ? "local" : "keyword";
 const model = run === "local" ? LOCAL_MODEL : EMBED_MODEL;
 
-// Texts per embedding call, as the jobs consumer sends them.
-const BATCH = 100;
-
-/**
- * Workers AI over its REST API: the model the record embeds with, on the account's own token, each text as a chunk or
- * a question (`embedText`), as the jobs consumer and the record send them.
- */
-async function cloud(as: "document" | "query", texts: readonly string[]): Promise<number[][]> {
-  const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
-  const token = process.env["CLOUDFLARE_API_TOKEN"];
-  if (!account || !token)
-    throw new Error("--hybrid needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Doppler dev has both).");
-  const vectors: number[][] = [];
-  for (let i = 0; i < texts.length; i += BATCH) {
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${EMBED_MODEL}`,
-      {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ input: texts.slice(i, i + BATCH).map((text) => embedText(as, text)) }),
-      },
-    );
-    if (!response.ok) throw new Error(`${EMBED_MODEL}: ${response.status} ${await response.text()}`);
-    const { result } = (await response.json()) as { result: { data: { embedding: number[] }[] } };
-    vectors.push(...result.data.map(({ embedding }) => embedding));
-  }
-  if (vectors.length !== texts.length) throw new Error(`${EMBED_MODEL} returned ${vectors.length} vectors`);
-  return vectors;
-}
-
 /**
  * The laptop's model, downloaded into the CLI's data folder (as `brainiac daemon run` does) if it isn't there yet,
  * and run as the CLI runs it: ONNX Runtime's WebAssembly build, on one thread.
@@ -98,49 +61,11 @@ async function laptop(): Promise<Embedder> {
 let local: Promise<Embedder> | undefined;
 
 /** Each text as a chunk or a question (`embedText`), by the run's model. */
-async function embed(as: "document" | "query", texts: readonly string[]): Promise<number[][]> {
+const embed: Embed = async (as, texts) => {
   if (run !== "local") return cloud(as, texts);
   local ??= laptop();
   return (await local).embed(texts.map((text) => embedText(as, text)));
-}
-
-/**
- * Re-indexes every note and file page with its chunks' vectors, of the header and text together, as the jobs
- * consumer embeds. A local run never loads uploads, so there are only note chunks to embed.
- */
-async function embedRecord(sql: Sql) {
-  const notes = listNotes(sql).map((note) => ({ owner: note.id, rev: note.rev, chunks: chunkNote(note) }));
-  const pages = Map.groupBy(
-    sql.all<ChunkInput & { owner: string; rev: number }>(
-      `SELECT noteId AS owner, rev, family, fileSha, page, header, text FROM chunks
-       WHERE noteId LIKE 'file:%' ORDER BY id`,
-    ),
-    (chunk) => chunk.owner,
-  );
-  const owners = [
-    ...notes,
-    ...[...pages].map(([owner, chunks]) => ({ owner, rev: chunks[0]?.rev ?? 0, chunks })),
-  ];
-  const vectors = await embed(
-    "document",
-    owners.flatMap(({ chunks }) => chunks.map((c) => `${c.header}\n${c.text}`)),
-  );
-  let at = 0;
-  for (const { owner, rev, chunks } of owners)
-    putChunks(
-      sql,
-      owner,
-      rev,
-      chunks.map(({ family, fileSha, page, header, text }) => ({
-        family,
-        header,
-        text,
-        ...(fileSha && { fileSha, page }),
-        vector: quantize(vectors[at++] ?? []),
-      })),
-      model,
-    );
-}
+};
 
 const { sql } = fixtureRecord(RECORD);
 if (run !== "local") addFiles(sql, Date.now());
@@ -150,7 +75,7 @@ const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: cal
 const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : [])))];
 const vectorOf = new Map<string, number[]>();
 if (run !== "keyword") {
-  await embedRecord(sql);
+  await embedRecord(sql, embed, model);
   const embedded = [
     ...new Set(
       asked.flatMap(({ route, words }) => (modeOf(run, route) === "hybrid" && words ? [words] : [])),
@@ -169,9 +94,28 @@ const retrieved = asked.flatMap(({ c, route, words }) => {
   return [got];
 });
 
+// The same questions as an agent sends them, with no limit: what it actually reads.
+const DEFAULT_ROUTES = ["search", "ask"] as const;
+const asSent = cases.flatMap((c) =>
+  DEFAULT_ROUTES.flatMap((route) => {
+    const words = callFor(c, route)?.words;
+    const vector = modeOf(run, route) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
+    const got = retrieve(
+      sql,
+      reader,
+      c,
+      route,
+      vector && { vector, model, whole: run === "local" },
+      "default",
+    );
+    return got ? [got] : [];
+  }),
+);
+const sent = DEFAULT_ROUTES.map((route) => whole(cases, asSent, route));
+
 const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
 // A run of some cases only (`--case`) measures them, and is held to no gate.
-const gates = values.case ? [] : gatesOf(cases, retrieved, run);
+const gates = values.case ? [] : gatesOf(cases, retrieved, run, asSent);
 const ok = gates.every((g) => g.ok);
 const rate = (found: number, of: number) => (of === 0 ? "-" : `${(found / of).toFixed(2)} (${found}/${of})`);
 const missed = retrieved.flatMap((r) => {
@@ -182,6 +126,7 @@ const missed = retrieved.flatMap((r) => {
 
 mkdirSync(values.out, { recursive: true });
 writeFileSync(join(values.out, "results.ndjson"), retrieved.map((r) => JSON.stringify(r)).join("\n") + "\n");
+writeFileSync(join(values.out, "as-sent.ndjson"), asSent.map((r) => JSON.stringify(r)).join("\n") + "\n");
 writeFileSync(
   join(values.out, "summary.md"),
   [
@@ -212,6 +157,18 @@ writeFileSync(
           ...missed,
         ]
       : []),
+    "",
+    "## As an agent sends it",
+    "",
+    "The same questions at the tool's default limit, scored on everything the answer shows: the answering notes",
+    "found anywhere in it, and the share of what it shows that answers.",
+    "",
+    "| route | cases | notes shown per call | recall | precision |",
+    "| --- | --- | --- | --- | --- |",
+    ...sent.map(
+      (s) =>
+        `| ${s.route} | ${s.cases} | ${s.cases === 0 ? "-" : (s.shown / s.cases).toFixed(1)} | ${rate(s.found, s.of)} | ${rate(s.found, s.shown)} |`,
+    ),
     "",
     "## Release gates",
     "",

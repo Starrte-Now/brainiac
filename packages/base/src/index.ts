@@ -243,6 +243,7 @@ export {
   INBOX_LEASE_MS,
   offlineSearchQuestion,
   questionOf,
+  readsSecrets,
   SCAN_LIMIT,
   TOOLS,
   type Answer,
