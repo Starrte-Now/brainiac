@@ -305,8 +305,9 @@ export function purge(sql: Sql, now: number): void {
 
 /**
  * Files hidden by a sidecar's delete (`deletedBy`) once nothing can bring them back: the tombstone that hid them is
- * gone, no other tombstone restores them (`deletedFile`) and no live note names them. A re-upload clears `deletedBy`,
- * so it is never among them. Records purged before this ran have such files too, and lose them on their next wake.
+ * gone, no other tombstone restores them (`deletedFile`), no live note names them and no open proposal would. An
+ * applied re-upload clears `deletedBy`, so it is never among them. Records purged before this have such files too: the
+ * migration that brought `blobs_gone` purges them.
  */
 export function purgeFiles(sql: Sql, now: number): void {
   const files = sql.all<Pick<FileRow, "sha256" | "r2Key" | "path">>(
@@ -354,9 +355,12 @@ function proposedFiles(sql: Sql): Set<string> {
   );
 }
 
-/** Purged files' blobs whose delete is due: `sha256` says whether a re-upload has the same blob again. */
+/**
+ * Purged files' blobs whose delete is due: `sha256` says whether a re-upload has the same blob again. At most 50 a
+ * wake, inside a Worker's subrequest limit; `nextWake` brings the alarm straight back for the rest.
+ */
 export function blobsDue(sql: Sql, now: number): { readonly r2Key: string; readonly sha256: string }[] {
-  return sql.all("SELECT r2Key, sha256 FROM blobs_gone WHERE at <= ?", now);
+  return sql.all("SELECT r2Key, sha256 FROM blobs_gone WHERE at <= ? ORDER BY at LIMIT 50", now);
 }
 
 /** A purged file's blob is deleted, or a re-upload of the same bytes owns it now: nothing is left to do. */

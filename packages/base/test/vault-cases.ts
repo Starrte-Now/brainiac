@@ -483,7 +483,8 @@ export const vaultCases: Record<string, Case> = {
       };
       const rejected = hideAndReupload(TRANSCRIPT);
       const accepted = hideAndReupload(STATEMENT);
-      // Past the deleted sidecar's 30 days, the waiting proposals keep both.
+      const withdrawn = hideAndReupload("Offer letter\nNorthvale University\n");
+      // Past the deleted sidecar's 30 days, the waiting proposals keep them.
       purge(sql, T0 + TOMBSTONE_MS);
       ok(getFile(sql, rejected.sha256));
       ok(getFile(sql, accepted.sha256));
@@ -497,9 +498,14 @@ export const vaultCases: Record<string, Case> = {
       // Turned down after the tombstone's 30 days, the file goes at once: no tombstone is left to wake the purge.
       equal(getFile(sql, rejected.sha256), undefined);
       ok(getFile(sql, accepted.sha256));
+      // Withdrawn by its agent, the same.
+      equal(withdraw(sql, withdrawn.proposal, via(agent)).status, "withdrawn");
+      equal(getFile(sql, withdrawn.sha256), undefined);
       same(
-        blobsDue(sql, Infinity).map((blob) => blob.sha256),
-        [rejected.sha256],
+        blobsDue(sql, Infinity)
+          .map((blob) => blob.sha256)
+          .toSorted(),
+        [rejected.sha256, withdrawn.sha256].toSorted(),
       );
     },
 
