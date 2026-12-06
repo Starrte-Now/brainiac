@@ -85,6 +85,7 @@ import {
   grant,
   grantHash,
   handoff,
+  notePrivacy,
   listNotes,
   retryFile,
   mintToken,
@@ -138,6 +139,7 @@ import {
   type GrantPlan,
   type Granted,
   type Handoff,
+  type NotePrivacy,
   type Signable,
   type Mutation,
   type MutationResult,
@@ -705,6 +707,12 @@ export class Base extends DurableObject<Env> {
   handoff(noteId: string, caller: Caller): Handoff | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : handoff(this.sql, noteId, ctx);
+  }
+
+  /** Why a note is sensitive, and which other sensitive notes quote it (`notePrivacy`). */
+  notePrivacy(noteId: string, caller: Caller): NotePrivacy | Forbidden | { readonly error: string } {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : notePrivacy(this.sql, noteId, ctx);
   }
 
   /** Each connection and its most recent tool calls (the audit log), for the person's account page. */

@@ -49,6 +49,7 @@ import { enqueue } from "./jobs.ts";
 import { attachmentPath, getNote, putNote, TOMBSTONE_MS, type NoteClass, type NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
+import { gainsGrades } from "./privacy.ts";
 import { chunkNote, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
@@ -336,16 +337,6 @@ function judged<T extends { readonly status: string }>(
 }
 
 /**
- * Whether a write that took a note from `before` to `after` must make it sensitive (contract §5): it holds grades
- * (core `holdsGrades`) and came to hold them, or came back holding them. A live note that held them already keeps
- * its class: the person may have loosened it with their passkey.
- */
-const gainsGrades = (before: NoteRow | undefined, after: NoteRow): boolean =>
-  after.class === "normal" &&
-  holdsGrades(JSON.parse(after.fm)) &&
-  (before === undefined || before.deletedAt !== null || !holdsGrades(JSON.parse(before.fm)));
-
-/**
  * Makes `note` sensitive, with the questions about it, when the write from `before` left it holding grades it
  * didn't (`gainsGrades`). A revision of its own, as every class change is, so undoing the run takes back the edit
  * and leaves the class (`undoing`). The last write's result, or none.
@@ -359,7 +350,7 @@ function tightenGrades(
   before: NoteRow | undefined,
 ): Extract<MutationResult, { status: "applied" }> | undefined {
   const after = getNote(sql, noteId);
-  if (!after || !gainsGrades(before, after)) return undefined;
+  if (!after || !gainsGrades(sql, before, after, started)) return undefined;
   const result = write(sql, started, ctx, runId, after, { ...after, class: "sensitive" }, "classify");
   for (const question of questionsAbout(sql, after))
     write(sql, started, ctx, runId, question, { ...question, class: "sensitive" }, "classify");
@@ -806,7 +797,7 @@ export function organizeRun(
             note.class === "normal" &&
             (areaClass(note.path) === "sensitive" ||
               // Only a note the run wrote: one it left as it was keeps the class the person gave it.
-              (started.has(noteId) && gainsGrades(started.get(noteId), note)))
+              (started.has(noteId) && gainsGrades(sql, started.get(noteId), note, started)))
           )
             step({ op: "classify", noteId, baseRev: note.rev, class: "sensitive" });
         }

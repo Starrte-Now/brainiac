@@ -6,9 +6,12 @@ export {
   areaClass,
   CATALOG,
   GRADE_FIELDS,
+  gradeFields,
+  gradeOccurrences,
   holdsGrades,
   mergeType,
   newTypeIssues,
+  sensitiveArea,
   type TypeDraft,
 } from "./growth.ts";
 export { isUlid, ulid } from "./ids.ts";

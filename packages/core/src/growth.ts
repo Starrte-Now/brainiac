@@ -280,9 +280,13 @@ const within = (path: string, folder: string) => {
   return p === f || p.startsWith(`${f}/`);
 };
 
+/** The sensitive folder `path` sits in, if any (docs/internals/record-format.md). */
+export const sensitiveArea = (path: string): string | undefined =>
+  SENSITIVE_AREAS.find((area) => within(path, area));
+
 /** The class a note placed at `path` takes: sensitive in a sensitive area, else normal. */
 export const areaClass = (path: string): "normal" | "sensitive" =>
-  SENSITIVE_AREAS.some((area) => within(path, area)) ? "sensitive" : "normal";
+  sensitiveArea(path) !== undefined ? "sensitive" : "normal";
 
 /** Front-matter fields that hold a grade, on any type (docs/internals/record-format.md, "Grades"). */
 export const GRADE_FIELDS: ReadonlySet<string> = new Set([
@@ -295,6 +299,44 @@ export const GRADE_FIELDS: ReadonlySet<string> = new Set([
   "score",
 ]);
 
+/** Unwraps glossary word-only terms so word mappings (`CGPA: GPA`) never count as grades. */
+const gradeTarget = (data: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
+  if (data["type"] !== "Settings" || data["kind"] !== "glossary") return data;
+  const { terms, ...rest } = data;
+  // A term mapped to words is a word; one mapped to a number is a value, and a grade's under a grade's name.
+  const values =
+    typeof terms === "object" && terms !== null && !Array.isArray(terms)
+      ? Object.fromEntries(Object.entries(terms).filter(([, value]) => !isWords(value)))
+      : terms;
+  return { ...rest, terms: values };
+};
+
+/**
+ * The grade fields a note's front-matter holds (docs/internals/record-format.md, "Grades"), each by its path
+ * (`grade`, `extracted.cgpa`, `claims:cgpa`), lowercased and deduplicated. Not `type: Education` itself, which is a
+ * type rule, and not a glossary's `terms: {CGPA: GPA}`, which name words, not grades.
+ */
+export const gradeFields = (data: Readonly<Record<string, unknown>>): string[] => {
+  const out = new Set<string>();
+  collectGrades(gradeTarget(data), "", (path) => out.add(path));
+  return [...out];
+};
+
+/**
+ * Every grade occurrence in a note's front-matter, preserving multiplicity across array items, entries inside
+ * grade containers (`grades: [3.8, 3.9]`, `marks: { math: 90, physics: 95 }`), and each filled value slot (`was`,
+ * `suggested`, `answer`, `value`) separately. Used to detect newly added grades on a loosened note without
+ * collapsing two items, two container entries, or a new Question answer onto an existing one.
+ */
+export const gradeOccurrences = (data: Readonly<Record<string, unknown>>): string[] => {
+  const out: string[] = [];
+  collectGrades(gradeTarget(data), "", (path, slot, leaf) => {
+    if (leaf !== undefined) out.push(`leaf:${leaf}`);
+    else out.push(slot ? `${path}:${slot}` : path);
+  });
+  return out;
+};
+
 /**
  * Whether a note holds grades, which the contract (§5) makes sensitive: every Education note, since its type is
  * where a CGPA, its scale and course marks live (in fields or in the body), and any note that sets a grade field,
@@ -302,17 +344,8 @@ export const GRADE_FIELDS: ReadonlySet<string> = new Set([
  * names: a draft's claim (`{field: extracted.cgpa, value: 3.82}`) or a question's `was`, `suggested` or `answer`.
  * Not a glossary's `terms: {CGPA: GPA}`, which name words, not grades; anything else counts, a Settings note's too.
  */
-export const holdsGrades = (data: Readonly<Record<string, unknown>>): boolean => {
-  if (data["type"] === "Education") return true;
-  if (data["type"] !== "Settings" || data["kind"] !== "glossary") return graded(data);
-  const { terms, ...rest } = data;
-  // A term mapped to words is a word; one mapped to a number is a value, and a grade's under a grade's name.
-  const values =
-    typeof terms === "object" && terms !== null && !Array.isArray(terms)
-      ? Object.fromEntries(Object.entries(terms).filter(([, value]) => !isWords(value)))
-      : terms;
-  return graded({ ...rest, terms: values });
-};
+export const holdsGrades = (data: Readonly<Record<string, unknown>>): boolean =>
+  data["type"] === "Education" || gradeFields(data).length > 0;
 
 const isWords = (value: unknown): boolean =>
   typeof value === "string" || (Array.isArray(value) && value.every((word) => typeof word === "string"));
@@ -327,16 +360,48 @@ const isGrade = (field: unknown) => typeof field === "string" && GRADE_FIELDS.ha
 const namesGrade = (field: unknown) => typeof field === "string" && field.split(/[.[\]]/).some(isGrade);
 const VALUES = ["value", "was", "suggested", "answer"] as const;
 
-const graded = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.some(graded);
-  if (typeof value !== "object" || value === null) return false;
-  if (
-    "field" in value &&
-    namesGrade(value.field) &&
-    VALUES.some((key) => key in value && filled((value as Record<string, unknown>)[key]))
-  )
-    return true;
-  return Object.entries(value).some(([field, inner]) => (isGrade(field) && filled(inner)) || graded(inner));
+const collectLeaves = (value: unknown, path: string, emit: (leafPath: string) => void): number => {
+  if (!filled(value)) return 0;
+  if (Array.isArray(value)) {
+    let count = 0;
+    for (const item of value) count += collectLeaves(item, path, emit);
+    return count;
+  }
+  if (typeof value === "object" && value !== null) {
+    let count = 0;
+    for (const [k, inner] of Object.entries(value))
+      count += collectLeaves(inner, `${path}.${k.toLowerCase()}`, emit);
+    return count;
+  }
+  emit(path);
+  return 1;
+};
+
+const collectGrades = (
+  value: unknown,
+  prefix: string,
+  add: (path: string, slot?: (typeof VALUES)[number], leaf?: string) => void,
+): void => {
+  if (Array.isArray(value)) {
+    for (const item of value) collectGrades(item, prefix, add);
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  if ("field" in value && namesGrade(value.field)) {
+    const field = String(value.field).toLowerCase();
+    const path = prefix ? `${prefix}:${field}` : field;
+    for (const key of VALUES) {
+      if (key in value && filled((value as Record<string, unknown>)[key])) add(path, key);
+    }
+  }
+  for (const [field, inner] of Object.entries(value)) {
+    const path = prefix ? `${prefix}.${field.toLowerCase()}` : field.toLowerCase();
+    if (isGrade(field) && filled(inner)) {
+      const leaves = collectLeaves(inner, path, (leaf) => add(path, undefined, leaf));
+      if (leaves === 0) add(path);
+    }
+    collectGrades(inner, path, add);
+  }
 };
 
 /** Fields that describe a note rather than being a type's own: they don't count toward earning a type. */
