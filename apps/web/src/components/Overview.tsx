@@ -1,4 +1,4 @@
-import type { Item, Mark, Question } from "@brainiac/core";
+import { reviewQueue, type Item, type Mark, type Question } from "@brainiac/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";
@@ -322,9 +322,11 @@ export function Overview() {
           </p>
         )}
         <div className="health-actions">
-          <Link to="/review" className="stamp" data-tour="review">
-            Review, worst first
-          </Link>
+          {reviewQueue(health.items).length > 0 && (
+            <Link to="/review" className="stamp" data-tour="review">
+              Review, worst first
+            </Link>
+          )}
           <Pip sticker="detective" size={44} say={nextStep(counts, questions.length)} />
         </div>
       </header>
