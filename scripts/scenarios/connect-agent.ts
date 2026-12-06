@@ -17,7 +17,11 @@ export default {
       run: async (page) => {
         const origin = new URL(page.url()).origin;
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
-        if ((await url.inputValue()) !== `${origin}/mcp`) throw new Error("wrong MCP origin");
+        // The page's script fills the URL once /auth.js, which loads before it, has arrived.
+        await page.waitForFunction(`document.getElementById("mcp-url").value !== ""`);
+        const mcp = await url.inputValue();
+        if (mcp !== `${origin}/mcp`)
+          throw new Error(`wrong MCP origin: ${JSON.stringify(mcp)} on ${page.url()}`);
         await page.getByText("Claude Code", { exact: true }).click();
         if (
           (await page.locator("#claude-command").textContent()) !==
@@ -30,6 +34,11 @@ export default {
           `codex mcp add brainiac --url ${origin}/mcp\ncodex mcp login brainiac`
         )
           throw new Error("wrong Codex commands");
+        await page.getByText("Antigravity", { exact: true }).click();
+        if (
+          (await page.locator("#antigravity-command").textContent()) !== `agy mcp add brainiac ${origin}/mcp`
+        )
+          throw new Error("wrong Antigravity command");
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.getByRole("button", { name: "Copy MCP URL" }).click();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
