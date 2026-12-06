@@ -1034,7 +1034,7 @@ function storedAttachment(sql: Sql, note: NoteRow) {
 }
 
 /** An upload may have acquired a second note, for example when the same file was uploaded again. */
-function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
+export function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
   const key = pathKey(path);
   return sql
     .all<NoteRow>(

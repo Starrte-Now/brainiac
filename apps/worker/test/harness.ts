@@ -51,6 +51,40 @@ export class TestBase extends Base {
     return super.alarm();
   }
 
+  /** R2 deletes left to fail, as if R2 were down. */
+  #blobDeletesFailing = 0;
+
+  /** Resolves a held R2 delete, letting it reach R2. */
+  #heldDelete: (() => void) | undefined;
+  #holdingDeletes = false;
+
+  protected override async deleteBlob(r2Key: string): Promise<void> {
+    if (this.#holdingDeletes) await new Promise<void>((resolve) => (this.#heldDelete = resolve));
+    if (this.#blobDeletesFailing === 0) return super.deleteBlob(r2Key);
+    this.#blobDeletesFailing--;
+    throw new Error("R2 is down");
+  }
+
+  failBlobDeletes(n: number): void {
+    this.#blobDeletesFailing = n;
+  }
+
+  /** The next R2 delete waits for `releaseBlobDelete`, as a slow R2 would. */
+  holdBlobDeletes(): void {
+    this.#holdingDeletes = true;
+  }
+
+  releaseBlobDelete(): void {
+    this.#holdingDeletes = false;
+    this.#heldDelete?.();
+  }
+
+  /** Moves every tombstone and pending blob delete back by `ms`, as if that much time had passed. */
+  age(ms: number): void {
+    this.sql.all("UPDATE notes SET deletedAt = deletedAt - ? WHERE deletedAt IS NOT NULL", ms);
+    this.sql.all("UPDATE blobs_gone SET at = at - ?", ms);
+  }
+
   /** Ends this instance mid-flight; the next call gets a fresh one over the same storage. */
   crash(): void {
     this.ctx.abort("test crash");
@@ -132,8 +166,9 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     this.sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
+    this.sql.all("DROP TABLE blobs_gone");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 11));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 12));
     await this.ctx.storage.deleteAlarm();
   }
 

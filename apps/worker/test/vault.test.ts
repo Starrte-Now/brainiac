@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   EMBED_MODEL,
   grantHash,
+  TOMBSTONE_MS,
   unseal,
   type Classified,
   type Forbidden,
@@ -198,6 +199,64 @@ describe("vault", () => {
     const id = (await mf.getDurableObjectNamespace("BASE")).idFromName("refused").toString();
     const bucket = await mf.getR2Bucket("BLOBS");
     expect((await bucket.list({ prefix: `blobs/${id}/` })).objects).toEqual([]);
+  });
+
+  it("deletes a purged file's blob once nothing can restore it, again after R2 fails, and never a re-upload's", async () => {
+    const base = await record("purged");
+    const id = (await mf.getDurableObjectNamespace("BASE")).idFromName("purged").toString();
+    const bucket = await mf.getR2Bucket("BLOBS");
+    const keys = async () => (await bucket.list({ prefix: `blobs/${id}/` })).objects.map((o) => o.key);
+    const remove = async () => {
+      const uploaded = await base.upload(TRANSCRIPT, { mime: "text/plain" }, human);
+      const sidecar = "sidecar" in uploaded ? uploaded.sidecar : undefined;
+      if (typeof sidecar !== "string") throw new Error(JSON.stringify(uploaded));
+      expect(await base.mutate({ op: "delete", noteId: sidecar, baseRev: 1 }, human)).toMatchObject({
+        status: "applied",
+      });
+      return fileOf(uploaded).sha256;
+    };
+    const sha256 = await remove();
+    const blob = `blobs/${id}/${sha256}`;
+    // Inside the 30 days the blob stays for a restore.
+    await base.dispatch();
+    expect(await keys()).toEqual([blob]);
+
+    // R2 fails the first delete: the row is gone, the blob waits, and the alarm is armed for the retry.
+    await base.age(TOMBSTONE_MS);
+    await base.failBlobDeletes(1);
+    await base.dispatch();
+    expect(await base.file(sha256, human)).toBeUndefined();
+    expect(await keys()).toEqual([blob]);
+    expect(await base.alarmAt()).not.toBeNull();
+    await base.age(60_000);
+    await base.dispatch();
+    expect(await keys()).toEqual([]);
+
+    // The same bytes again, deleted and purged, then uploaded once more before the alarm: the new upload keeps
+    // the blob it shares with the purged one.
+    expect(await remove()).toBe(sha256);
+    await base.age(TOMBSTONE_MS);
+    await base.failBlobDeletes(1);
+    await base.dispatch();
+    expect(await keys()).toEqual([blob]);
+    expect(fileOf(await base.upload(TRANSCRIPT, { mime: "text/plain" }, human)).sha256).toBe(sha256);
+    await base.age(60_000);
+    await base.dispatch();
+    expect(await keys()).toEqual([blob]);
+
+    // A re-upload that arrives while the delete is on its way to R2 waits for it, then puts its blob back.
+    await base.dispatch();
+    expect(await remove()).toBe(sha256);
+    await base.age(TOMBSTONE_MS);
+    await base.holdBlobDeletes();
+    const purging = base.dispatch();
+    const again = base.upload(TRANSCRIPT, { mime: "text/plain" }, human);
+    // Calls on one stub arrive in order: this one runs once the upload awaits R2 (or the delete it waits for).
+    await base.alarmAt();
+    await base.releaseBlobDelete();
+    await purging;
+    expect(fileOf(await again).sha256).toBe(sha256);
+    expect(await keys()).toEqual([blob]);
   });
 
   it("loosens a kind the person confirmed only with their passkey check for that change", async () => {
