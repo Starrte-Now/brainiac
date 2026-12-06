@@ -39,8 +39,28 @@ function NoteLinks({ notes }: { readonly notes: readonly PrivacyNoteRef[] }) {
   );
 }
 
+function Fields({ fields }: { readonly fields: readonly string[] }) {
+  return (
+    <>
+      {fields.map((field, i) => (
+        <Fragment key={field}>
+          {i > 0 && ", "}
+          <code className="font-mono text-fg">{field}</code>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /** Why a sensitive note is sensitive, and any sensitive notes that quote it. */
 function Reasons({ view, hasFile }: { readonly view: NotePrivacyView; readonly hasFile: boolean }) {
+  // core `gradeFields` names a grade a claim quotes as `claims:<field>`: said in words, not as a path.
+  const held = view.gradeFields.filter((field) => !field.includes(":"));
+  const cited = [
+    ...new Set(
+      view.gradeFields.flatMap((field) => (field.includes(":") ? [field.split(":").at(-1) ?? field] : [])),
+    ),
+  ];
   const hasRule =
     view.folder !== null || view.type !== null || view.gradeFields.length > 0 || view.quotes.length > 0;
   return (
@@ -51,16 +71,15 @@ function Reasons({ view, hasFile }: { readonly view: NotePrivacyView; readonly h
         </li>
       )}
       {view.type !== null && <li>{view.type} notes are sensitive.</li>}
-      {view.gradeFields.length > 0 && (
+      {held.length > 0 && (
         <li>
-          Holds {view.gradeFields.length === 1 ? "grade field" : "grade fields"}{" "}
-          {view.gradeFields.map((field, i) => (
-            <Fragment key={field}>
-              {i > 0 && ", "}
-              <code className="font-mono text-fg">{field}</code>
-            </Fragment>
-          ))}
-          .
+          Holds {held.length === 1 ? "grade field" : "grade fields"} <Fields fields={held} />.
+        </li>
+      )}
+      {cited.length > 0 && (
+        <li>
+          Quotes {cited.length === 1 ? "a grade" : "grades"} (<Fields fields={cited} />
+          ).
         </li>
       )}
       {view.quotes.length > 0 && (
@@ -74,7 +93,7 @@ function Reasons({ view, hasFile }: { readonly view: NotePrivacyView; readonly h
   );
 }
 
-type Loaded = { readonly rev: number; readonly data: NotePrivacyView } | "offline" | "error";
+type Loaded = NotePrivacyView | "offline" | "error";
 
 export function NotePrivacy({
   noteId,
@@ -106,14 +125,14 @@ export function NotePrivacy({
       setLoaded("offline");
       return;
     }
+    // Each revision reloads the reasons (an edit may add a grade field), keeping the last ones on screen meanwhile.
     let current = true;
-    setLoaded(undefined);
     void api(`/api/notes/${noteId}/privacy`)
       .then(
         async (res): Promise<Loaded> =>
           res.ok
             ? await res.json().then(
-                (data: NotePrivacyView) => ({ rev, data }),
+                (data: NotePrivacyView) => data,
                 () => "error" as const,
               )
             : "error",
@@ -149,7 +168,12 @@ export function NotePrivacy({
         setPlan({ baseRev: rev, next, planHash: answer.planHash, items: answer.items });
         return;
       }
-      if (!res?.ok) setMessage(answer?.error ?? "You're offline, so its privacy didn't change.");
+      if (!res?.ok)
+        setMessage(
+          res
+            ? (answer?.error ?? "Its privacy didn't change.")
+            : "You're offline, so its privacy didn't change.",
+        );
     } finally {
       setBusy(false);
     }
@@ -191,7 +215,8 @@ export function NotePrivacy({
         {activePlan && (
           <div className="approval" role="status">
             <p>
-              Making this note sensitive also updates the notes that depend on it, so it needs your passkey.
+              Making this note sensitive makes the questions about it sensitive too, and a change to that many
+              notes needs your passkey.
             </p>
             <Plan items={activePlan.items} />
             <ApproveButton approve={approve} />
@@ -201,7 +226,7 @@ export function NotePrivacy({
     );
   }
 
-  const view = typeof loaded === "object" && loaded.rev === rev ? loaded.data : undefined;
+  const view = typeof loaded === "object" ? loaded : undefined;
   const quotedBy = view?.quotedBy ?? [];
 
   return (

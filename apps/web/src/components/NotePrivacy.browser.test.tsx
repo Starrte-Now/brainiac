@@ -82,7 +82,7 @@ it("shows why a note is sensitive, warns about quoting notes, and loosens it aft
     .not.toBeInTheDocument();
 });
 
-it("drops a waiting approval plan if the note moves to a newer revision", async () => {
+it("drops a waiting approval plan if the note moves to a newer revision, keeping its reasons while they reload", async () => {
   const view: NotePrivacyView = {
     class: "sensitive",
     folder: "facts/tests",
@@ -96,7 +96,8 @@ it("drops a waiting approval plan if the note moves to a newer revision", async 
     .mockResolvedValueOnce(
       Response.json({ needsApproval: true, planHash: "hash-1", items: PLAN }, { status: 409 }),
     )
-    .mockResolvedValueOnce(Response.json(view));
+    // The next revision's reasons are still on their way.
+    .mockReturnValueOnce(new Promise(() => {}));
 
   await using screen = await render(
     <NotePrivacy noteId={NOTE} noteClass="sensitive" rev={2} hasFile={false} online />,
@@ -109,6 +110,9 @@ it("drops a waiting approval plan if the note moves to a newer revision", async 
   await expect
     .element(screen.getByRole("button", { name: "Approve with your passkey" }))
     .not.toBeInTheDocument();
+  await vi.waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledTimes(3));
+  await expect.element(screen.getByText(/facts\/tests\//)).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Make normal" })).toBeEnabled();
 });
 
 it("renders Make sensitive on a normal note without fetching privacy details", async () => {

@@ -16,7 +16,7 @@ const ROLE_ID = ROLE_RAW.match(/^id:\s*(\S+)/m)?.[1] ?? "";
 if (!ROLE_ID) throw new Error(`missing id in ${ROLE_PATH}`);
 
 /** Whether the default connection can read `id` via `get`. */
-async function readNote(agent: Agent, id: string): Promise<Record<string, unknown> | "missing"> {
+async function readNote(agent: Agent, id: string): Promise<object | "missing"> {
   const answer: ToolAnswer = await agent.call("get", { ids: [id] });
   if (!answer.ok || !answer.value || typeof answer.value !== "object")
     throw new Error(`get answered ${JSON.stringify(answer)}`);
@@ -25,7 +25,7 @@ async function readNote(agent: Agent, id: string): Promise<Record<string, unknow
   const notes = "notes" in value && Array.isArray(value.notes) ? value.notes : [];
   const note = notes[0];
   if (!note || typeof note !== "object") throw new Error(`unexpected get result: ${JSON.stringify(answer)}`);
-  return note as Record<string, unknown>;
+  return note;
 }
 
 const privacyRail = (page: Page) => page.getByRole("region", { name: "Privacy" });
