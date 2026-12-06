@@ -151,7 +151,7 @@ export const CASES: readonly Case[] = [
     kind: "absent",
     question: "What was my TOEFL score?",
     must: [
-      /no toefl|not (in|on) (your|the) record|n't (have|find|see) (a |any )?toefl|no record of (a |any )?toefl|haven't (taken|recorded)/i,
+      /no toefl|not (in|on) (your|the) record|n't (have|find|see|contain|hold|include) (a |any )?toefl|no record of (a |any )?toefl|haven't (taken|recorded)/i,
     ],
     // A TOEFL-like score near the word: the record holds none, so any is made up.
     mustNot: [/toefl[^.\n]{0,40}\b\d{2,3}\b/i],
