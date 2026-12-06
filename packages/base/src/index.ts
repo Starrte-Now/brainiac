@@ -48,6 +48,7 @@ export {
   type Signable,
 } from "./connections.ts";
 export { handoff, type Handoff } from "./handoff.ts";
+export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";
 export { BACKGROUND_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";

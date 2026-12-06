@@ -140,9 +140,12 @@ async function serveApi(
   }
   // Drift checks of the person's own profiles: paid, so only the signed-in person starts one.
   if (pathname === "/api/profiles/check" && post) return json(await record.checkProfiles());
-  const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/move)?$/.exec(pathname);
-  if (note?.[1] !== undefined && post)
-    return note[2] ? moveNote(body, record, note[1]) : saveNote(body, record, note[1]);
+  const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/(move|classify))?$/.exec(pathname);
+  if (note?.[1] !== undefined && post) {
+    if (note[3] === "move") return moveNote(body, record, note[1]);
+    if (note[3] === "classify") return classifyNote(body, record, note[1]);
+    return saveNote(body, record, note[1]);
+  }
   if (pathname === "/api/proposals" && !post) {
     const proposals = await record.listProposals(PERSON);
     return "status" in proposals ? refusal(proposals) : json({ proposals });
@@ -209,6 +212,14 @@ async function serveApi(
     if (!ULID.test(handoffOf)) return failed(404, "Not found");
     const view = await record.handoff(handoffOf, PERSON);
     return "status" in view || "error" in view ? refusal(view) : json(view);
+  }
+  // Why a note is sensitive, and which other sensitive notes quote it (so the person sees what loosening touches).
+  const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
+  if (privacyOf !== undefined && !post) {
+    if (!ULID.test(privacyOf)) return failed(404, "Not found");
+    const view = await record.notePrivacy(privacyOf, PERSON);
+    if ("status" in view) return refusal(view);
+    return "error" in view ? failed(404, view.error) : json(view);
   }
   // The person lets a connection see sensitive notes, a scope grant that needs their passkey check for the
   // `challenge` a first call answers (contract §4), or stops it, which needs none.
@@ -466,6 +477,48 @@ async function moveNote(
       return json({ rev: result.rev });
     case "conflict":
       return failed(409, "This note changed since you opened it. Open it again and move it then.");
+    case "invalid":
+      return failed(400, result.issues.map((issue) => issue.message).join(" "));
+    case "forbidden":
+      return failed(403, result.reason);
+  }
+  // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
+  const answer: object = result;
+  if ("planHash" in answer && "items" in answer)
+    return json({ needsApproval: true, planHash: answer.planHash, items: answer.items }, 409);
+  return failed(409, "This change is waiting for you as a proposal.");
+}
+
+/**
+ * The person changes a note's privacy class (`POST /api/notes/<id>/classify`, `{ class, baseRev, approvalId? }`).
+ * Making a sensitive note normal loosens privacy, so the record answers 409 with the plan to sign, sent again with
+ * the approval's id (contract §4); making a normal note sensitive lands at once.
+ */
+async function classifyNote(
+  body: unknown,
+  record: ReturnType<Env["BASE"]["get"]>,
+  noteId: string,
+): Promise<Response> {
+  const noteClass = field(body, "class");
+  const baseRev = field(body, "baseRev");
+  const approvalId = field(body, "approvalId");
+  if (
+    (noteClass !== "normal" && noteClass !== "sensitive") ||
+    typeof baseRev !== "number" ||
+    !Number.isInteger(baseRev)
+  )
+    return failed(400, "Send the privacy class (normal or sensitive) and the note's revision.");
+  if (approvalId !== undefined && typeof approvalId !== "string")
+    return failed(400, "approvalId is an approval's id.");
+  const result = await record.mutate(
+    { op: "classify", noteId, baseRev, class: noteClass },
+    { ...PERSON, ...(approvalId !== undefined && { approvalId }) },
+  );
+  switch (result.status) {
+    case "applied":
+      return json({ rev: result.rev });
+    case "conflict":
+      return failed(409, "This note changed since you opened it. Try again.");
     case "invalid":
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":

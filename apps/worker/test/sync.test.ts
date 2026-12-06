@@ -874,3 +874,73 @@ describe("the manifest", () => {
     expect(tab.received.some((text) => text.includes("trip@2") || text.includes("Trip:"))).toBe(false);
   });
 });
+
+describe("note privacy on the site", () => {
+  it("explains why a note is sensitive, loosens it with a passkey so a default connection can read it, and tightens without one", async () => {
+    const user = "note-privacy";
+    const base = await record(user);
+    const rolePath = "facts/roles/acme-intern-2025.md";
+    const roleRaw = readFileSync(join(FIXTURES, rolePath), "utf8").replace("\n---", "\ngrade: L5\n---");
+    const [roleId = ""] = await base.seed([{ path: rolePath, raw: roleRaw, class: "normal" }]);
+    const { id: agentId } = await base.addConnection({ kind: "cli" });
+
+    // Created with a grade field, it starts sensitive and hidden from a default connection.
+    expect(await base.tool({ connectionId: agentId }, "get", { ids: [roleId] })).toMatchObject({
+      ok: true,
+      value: { missing: [roleId] },
+    });
+
+    // Unauthenticated requests are refused.
+    expect((await mf.dispatchFetch(`${ORIGIN}/api/notes/${roleId}/privacy`)).status).toBe(401);
+
+    const privacy = await siteCall(user, `/api/notes/${roleId}/privacy`);
+    expect(privacy.status).toBe(200);
+    expect(await privacy.json()).toEqual({
+      class: "sensitive",
+      folder: null,
+      type: null,
+      gradeFields: ["grade"],
+      quotes: [],
+      quotedBy: [],
+    });
+
+    // Loosening returns 409 needsApproval until signed with a passkey.
+    const asked = await siteCall(user, `/api/notes/${roleId}/classify`, { class: "normal", baseRev: 1 });
+    expect(asked.status).toBe(409);
+    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: PlanItem[] };
+    expect(plan.needsApproval).toBe(true);
+
+    const tab = await online("privacy-tab", session(user));
+    const pushed = tab.next((m) => m.type === "changes" && m.items.some((item) => item.noteId === roleId));
+
+    const approved = await approve(user, { items: plan.items, challenge: plan.planHash });
+    expect(approved.status).toBe(200);
+    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const loosened = await siteCall(user, `/api/notes/${roleId}/classify`, {
+      class: "normal",
+      baseRev: 1,
+      approvalId,
+    });
+    expect(loosened.status).toBe(200);
+    expect(await loosened.json()).toEqual({ rev: 2 });
+    await pushed;
+
+    // Default connection can now read the loosened Role.
+    expect(await base.tool({ connectionId: agentId }, "get", { ids: [roleId] })).toMatchObject({
+      ok: true,
+      value: { notes: [{ id: roleId, class: "normal" }] },
+    });
+
+    // Making it sensitive again needs no passkey and hides it from the default connection at once.
+    const tightened = await siteCall(user, `/api/notes/${roleId}/classify`, {
+      class: "sensitive",
+      baseRev: 2,
+    });
+    expect(tightened.status).toBe(200);
+    expect(await tightened.json()).toEqual({ rev: 3 });
+    expect(await base.tool({ connectionId: agentId }, "get", { ids: [roleId] })).toMatchObject({
+      ok: true,
+      value: { missing: [roleId] },
+    });
+  });
+});

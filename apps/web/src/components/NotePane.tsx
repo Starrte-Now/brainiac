@@ -11,6 +11,7 @@ import { FieldForm } from "./FieldForm.tsx";
 import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
 import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
+import { NotePrivacy } from "./NotePrivacy.tsx";
 import { titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
 import { Requirements } from "./Requirements.tsx";
@@ -94,6 +95,16 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
           <BodyEditor key={noteId} client={client} noteId={noteId} readOnly={readOnly} />
         </div>
         <div className="note-side">
+          {remote.class === "sensitive" && (
+            <NotePrivacy
+              key={`${noteId}:sensitive`}
+              noteId={noteId}
+              noteClass={remote.class}
+              rev={remote.rev}
+              hasFile={file !== undefined}
+              online={status === "live"}
+            />
+          )}
           <MoveForm
             key={`${noteId} ${remote.path}`}
             noteId={noteId}
@@ -109,6 +120,16 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             details={file && { linkedFile: fileLabel(file) }}
             online={status === "live"}
           />
+          {remote.class === "normal" && (
+            <NotePrivacy
+              key={`${noteId}:normal`}
+              noteId={noteId}
+              noteClass={remote.class}
+              rev={remote.rev}
+              hasFile={file !== undefined}
+              online={status === "live"}
+            />
+          )}
           {file && <KindForm key={file.sha256} file={file} />}
           {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (

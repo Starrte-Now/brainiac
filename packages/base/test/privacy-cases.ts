@@ -18,6 +18,7 @@ import {
   grant,
   migrate,
   mutate,
+  notePrivacy,
   openReview,
   PERSON,
   principalOf,
@@ -1167,5 +1168,413 @@ export const privacyCases: Record<string, Case> = {
       serve(sql, hello("laptop", seq), ctx, AGENT).replies.map((m) => m.type),
       ["welcome", "changes"],
     );
+  },
+
+  // Issue #242: a loosened note stays normal through edits that add no new grade trigger, and re-tightens on
+  // any new grade field or quoted grade; notePrivacy reports every reason and sensitive notes that quote it.
+  "a loosened note keeps its class through edits, re-tightens on a new grade, and notePrivacy explains it": (
+    sql,
+    fixtures,
+  ) => {
+    const { ids } = record(sql, fixtures);
+    const role = ids[ROLE];
+    const bsc = ids[BSC];
+    const ielts = ids[IELTS];
+    ok(role && bsc && ielts);
+    const person = { actor: "human", now: T0 };
+    const loosen = (noteId: string) => {
+      const baseRev = getNote(sql, noteId)?.rev ?? 0;
+      const asked = mutate(sql, { op: "classify", noteId, baseRev, class: "normal" }, person);
+      ok(asked.status === "needsApproval", JSON.stringify(asked));
+      const approved = recordApproval(sql, asked.items, signature(++signatures), T0);
+      ok("approvalId" in approved, JSON.stringify(approved));
+      const done = mutate(
+        sql,
+        { op: "classify", noteId, baseRev, class: "normal" },
+        { ...person, approvalId: approved.approvalId },
+      );
+      equal(done.status, "applied", JSON.stringify(done));
+    };
+
+    // Give the Role a pay grade: turns sensitive, and a Draft and Question quoting it are sensitive too.
+    equal(
+      mutate(
+        sql,
+        { op: "patch", noteId: role, baseRev: 1, ops: [{ op: "set", path: ["grade"], value: "L5" }] },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, role)?.class, "sensitive");
+    const draftId = ulid(T0 + 1);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "applications/tum-msc-informatics-2027/cv-v2.md",
+          raw: `---\nid: ${draftId}\ntype: Draft\ntitle: CV v2\nkind: cv\nclaims:\n  - {note: ${role}, field: grade, value: L5}\n---\nL5\n`,
+          class: "sensitive",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    const questionId = ulid(T0 + 2);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "questions/role-grade.md",
+          raw: `---\nid: ${questionId}\ntype: Question\ntitle: Confirm pay band\nabout: ../${ROLE}\nfield: grade\nwas: L5\nstatus: open\n---\n`,
+          class: "sensitive",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+
+    // notePrivacy reports folder, type, gradeFields, quotes and quotedBy, for the person only.
+    const floor = connect(sql, { kind: "cli" }, T0);
+    equal(notePrivacy(sql, role, { connection: floor }).hasOwnProperty("status"), true);
+    same(notePrivacy(sql, role, {}), {
+      class: "sensitive",
+      folder: null,
+      type: null,
+      gradeFields: ["grade"],
+      quotes: [],
+      quotedBy: [
+        { id: draftId, path: "applications/tum-msc-informatics-2027/cv-v2.md", title: "CV v2" },
+        { id: questionId, path: "questions/role-grade.md", title: "Confirm pay band" },
+      ],
+    });
+    same(notePrivacy(sql, draftId, {}), {
+      class: "sensitive",
+      folder: null,
+      type: null,
+      gradeFields: ["claims:grade"],
+      quotes: [{ id: role, path: ROLE, title: "Software Engineering Intern, Acme Robotics" }],
+      quotedBy: [],
+    });
+    same(notePrivacy(sql, bsc, {}), {
+      class: "sensitive",
+      folder: null,
+      type: "Education",
+      gradeFields: ["cgpa"],
+      quotes: [],
+      quotedBy: [],
+    });
+    same(notePrivacy(sql, ielts, {}), {
+      class: "sensitive",
+      folder: "facts/tests",
+      type: null,
+      gradeFields: [],
+      quotes: [],
+      quotedBy: [],
+    });
+
+    // Loosening the Role leaves the Draft and Question quoting it sensitive, and lets default search find it.
+    loosen(role);
+    equal(getNote(sql, role)?.class, "normal");
+    equal(getNote(sql, draftId)?.class, "sensitive");
+    equal(getNote(sql, questionId)?.class, "sensitive");
+    ok(hitIds(search(sql, AGENT, "Acme")).includes(role));
+
+    // Editing another field, or the loosened grade field itself, keeps it normal.
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: role,
+          baseRev: getNote(sql, role)?.rev ?? 0,
+          ops: [
+            { op: "set", path: ["title"], value: "Senior Intern, Acme" },
+            { op: "set", path: ["grade"], value: "L6" },
+          ],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, role)?.class, "normal");
+
+    // Adding a new grade field (gpa) re-tightens the Role to sensitive.
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: role,
+          baseRev: getNote(sql, role)?.rev ?? 0,
+          ops: [{ op: "set", path: ["gpa"], value: 3.91 }],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, role)?.class, "sensitive");
+    ok(!hitIds(search(sql, AGENT, "Acme")).includes(role));
+
+    // A loosened Draft stays normal through body edits, and re-tightens when it quotes a new note's grade.
+    loosen(draftId);
+    equal(getNote(sql, draftId)?.class, "normal");
+    const draftBefore = getNote(sql, draftId);
+    ok(draftBefore);
+    equal(
+      mutate(
+        sql,
+        { op: "put", noteId: draftId, baseRev: draftBefore.rev, raw: `${draftBefore.raw}Updated line.\n` },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, draftId)?.class, "normal");
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: draftId,
+          baseRev: getNote(sql, draftId)?.rev ?? 0,
+          ops: [
+            {
+              op: "set",
+              path: ["claims"],
+              value: [
+                { note: role, field: "grade", value: "L5" },
+                { note: bsc, field: "grade", value: "A" },
+              ],
+            },
+          ],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, draftId)?.class, "sensitive");
+
+    // Appending a second graded item to an array re-tightens a loosened note; editing the existing one does not.
+    const coursesId = ulid(T0 + 3);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "facts/courses.md",
+          raw: `---\nid: ${coursesId}\ntype: Fact\ntitle: Courses\nitems:\n  - {course: OS, grade: L5}\n---\n`,
+          class: "normal",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, coursesId)?.class, "sensitive");
+    loosen(coursesId);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: coursesId,
+          baseRev: getNote(sql, coursesId)?.rev ?? 0,
+          ops: [{ op: "set", path: ["items"], value: [{ course: "OS", grade: "L6" }] }],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, coursesId)?.class, "normal");
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: coursesId,
+          baseRev: getNote(sql, coursesId)?.rev ?? 0,
+          ops: [
+            {
+              op: "set",
+              path: ["items"],
+              value: [
+                { course: "OS", grade: "L6" },
+                { course: "Compilers", grade: "A" },
+              ],
+            },
+          ],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, coursesId)?.class, "sensitive");
+
+    // Adding an answer to a loosened Question that already has a graded `was` re-tightens it.
+    loosen(questionId);
+    equal(getNote(sql, questionId)?.class, "normal");
+    // Moving the target of a loosened graded Question in a batch keeps the Question normal even though `about` rewrites.
+    const movedInBatch = mutateAll(
+      sql,
+      [
+        {
+          op: "move",
+          noteId: role,
+          baseRev: getNote(sql, role)?.rev ?? 0,
+          path: "facts/roles/acme-moved.md",
+        },
+      ],
+      person,
+    );
+    equal(movedInBatch.status, "applied", JSON.stringify(movedInBatch));
+    equal(getNote(sql, questionId)?.class, "normal");
+
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: questionId,
+          baseRev: getNote(sql, questionId)?.rev ?? 0,
+          ops: [{ op: "set", path: ["answer"], value: "L6" }],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, questionId)?.class, "sensitive");
+
+    // Adding an entry inside a loosened grade container (`grades` array or `marks` mapping) re-tightens it.
+    const containerId = ulid(T0 + 7);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "facts/transcript-summary.md",
+          raw: `---\nid: ${containerId}\ntype: Fact\ntitle: Summary\ngrades:\n  - 3.8\nmarks:\n  math: 90\n---\n`,
+          class: "normal",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, containerId)?.class, "sensitive");
+    loosen(containerId);
+    // Editing an existing entry leaves it normal.
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: containerId,
+          baseRev: getNote(sql, containerId)?.rev ?? 0,
+          ops: [
+            { op: "set", path: ["grades"], value: [3.85] },
+            { op: "set", path: ["marks"], value: { math: 91 } },
+          ],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, containerId)?.class, "normal");
+    // Appending a second entry in `grades` re-tightens it.
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: containerId,
+          baseRev: getNote(sql, containerId)?.rev ?? 0,
+          ops: [{ op: "set", path: ["grades"], value: [3.85, 3.9] }],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, containerId)?.class, "sensitive");
+    // Loosening again, then adding a new subject in `marks`, re-tightens it too.
+    loosen(containerId);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: containerId,
+          baseRev: getNote(sql, containerId)?.rev ?? 0,
+          ops: [{ op: "set", path: ["marks"], value: { math: 91, physics: 95 } }],
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(getNote(sql, containerId)?.class, "sensitive");
+
+    // Draft claims resolve from the record root (matching checkDraft), not the Draft's own folder.
+    const rootNote = ulid(T0 + 4);
+    const localNote = ulid(T0 + 5);
+    const scopedDraft = ulid(T0 + 6);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "shared.md",
+          raw: `---\nid: ${rootNote}\ntype: Fact\ntitle: Root sensitive\n---\n`,
+          class: "sensitive",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "applications/tum-msc-informatics-2027/shared.md",
+          raw: `---\nid: ${localNote}\ntype: Fact\ntitle: Folder normal\n---\n`,
+          class: "normal",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    equal(
+      mutate(
+        sql,
+        {
+          op: "create",
+          path: "applications/tum-msc-informatics-2027/cv-root.md",
+          raw: `---\nid: ${scopedDraft}\ntype: Draft\ntitle: CV root ref\nkind: cv\nclaims:\n  - {note: shared.md, field: title, value: Root sensitive}\n---\nRoot sensitive\n`,
+          class: "sensitive",
+        },
+        person,
+      ).status,
+      "applied",
+    );
+    same(notePrivacy(sql, scopedDraft, {}), {
+      class: "sensitive",
+      folder: null,
+      type: null,
+      gradeFields: [],
+      quotes: [{ id: rootNote, path: "shared.md", title: "Root sensitive" }],
+      quotedBy: [],
+    });
+    same(notePrivacy(sql, rootNote, {}), {
+      class: "sensitive",
+      folder: null,
+      type: null,
+      gradeFields: [],
+      quotes: [],
+      quotedBy: [
+        {
+          id: scopedDraft,
+          path: "applications/tum-msc-informatics-2027/cv-root.md",
+          title: "CV root ref",
+        },
+      ],
+    });
   },
 };
