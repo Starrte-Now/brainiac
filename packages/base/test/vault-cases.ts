@@ -494,7 +494,7 @@ export const vaultCases: Record<string, Case> = {
         listFiles(sql, undefined).map((file) => file.sha256),
         [accepted.sha256],
       );
-      purge(sql, T0 + TOMBSTONE_MS + 1);
+      // Turned down after the tombstone's 30 days, the file goes at once: no tombstone is left to wake the purge.
       equal(getFile(sql, rejected.sha256), undefined);
       ok(getFile(sql, accepted.sha256));
       same(
@@ -503,27 +503,29 @@ export const vaultCases: Record<string, Case> = {
       );
     },
 
-  "a file a live note still names outlives its sidecar's tombstone": (sql, fixtures) => {
-    const key = record(sql, fixtures);
-    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
-    ok("sidecar" in result && result.sidecar);
-    const sidecar = getNote(sql, result.sidecar);
-    ok(sidecar);
-    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
-    // Another note names the hidden file after its sidecar went.
-    const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${parseNote(sidecar.raw).data["file"]}\n---\n`;
-    equal(
-      mutate(
-        sql,
-        { op: "create", path: sidecar.path.replace(/\.md$/, "-copy.md"), raw, class: "sensitive" },
-        human,
-      ).status,
-      "applied",
-    );
-    purge(sql, T0 + TOMBSTONE_MS);
-    ok(getFile(sql, sha256));
-    same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
-  },
+  "a note the person writes naming a hidden file brings it back, and it outlives the old sidecar's tombstone":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+      ok("sidecar" in result && result.sidecar);
+      const sidecar = getNote(sql, result.sidecar);
+      ok(sidecar);
+      equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+      // Another note names the hidden file after its sidecar went.
+      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${parseNote(sidecar.raw).data["file"]}\n---\n`;
+      equal(
+        mutate(
+          sql,
+          { op: "create", path: sidecar.path.replace(/\.md$/, "-copy.md"), raw, class: "sensitive" },
+          human,
+        ).status,
+        "applied",
+      );
+      equal(getFile(sql, sha256)?.deletedBy, null);
+      purge(sql, T0 + TOMBSTONE_MS);
+      ok(getFile(sql, sha256));
+      same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
+    },
 
   "a migrated upload gets a sidecar, and an older deleted sidecar keeps its file hidden": (sql, fixtures) => {
     const key = record(sql, fixtures);

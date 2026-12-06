@@ -2,6 +2,7 @@
 // decides them; a connection may withdraw its own. A held change applies on its own once its hold runs out, if
 // its connection still exists at write level; otherwise it waits for the person. Turning one down takes any secret
 // it brought in (a passport's number) with it.
+import { purgeFiles } from "./jobs.ts";
 import {
   deepEqual,
   holdsGrades,
@@ -201,6 +202,8 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
     return sql.transaction(() => {
       sql.all("UPDATE proposals SET status = 'rejected', autoApplyAt = NULL WHERE id = ?", proposal.id);
       forgetProposed(sql, proposal.id);
+      // A re-upload's sidecar turned down after its file's last tombstone went: nothing else wakes the purge for it.
+      purgeFiles(sql, ctx.now);
       return { status: "rejected" };
     });
   if (proposal.kind === "change") {
@@ -329,6 +332,7 @@ export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
     );
     if (!row) return refused("No open proposal of yours with that id.");
     forgetProposed(sql, row.id);
+    purgeFiles(sql, ctx.now);
     return { status: "withdrawn" };
   });
 }

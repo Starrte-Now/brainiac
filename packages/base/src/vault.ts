@@ -555,6 +555,10 @@ function placed(
     ctx,
   );
   if (!kept(result)) throw new NotWritten(result);
+  // The uploader holds the bytes: its sidecar brings the file back whatever it may read. One that waits for the person
+  // leaves the file hidden until it is accepted.
+  if (result.status === "applied" && file.deletedBy !== null)
+    sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", file.sha256);
   return result.status === "applied" && canSee(ctx.connection, SIDECAR) ? id : undefined;
 }
 
