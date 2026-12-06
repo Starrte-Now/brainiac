@@ -186,8 +186,8 @@ Settings for this repo, which the skills read from here:
 - **Babysitting**: no review bots are installed yet; CI and CodeQL code scanning are the checks.
 
 Repo skills live in `.agents/skills` (Codex reads them there; `.claude/skills` links to the same folder):
-`triage`, `test-brainiac`, `doctor`, and playbooks for the changes most often missed somewhere: `add-mcp-tool`,
-`add-note-type`, `debug-sync`.
+`triage`, `test-brainiac`, `verify-brainiac` (drive the running app and capture proof), `doctor`, and playbooks
+for the changes most often missed somewhere: `add-mcp-tool`, `add-note-type`, `debug-sync`.
 
 ## Issues are briefs
 
