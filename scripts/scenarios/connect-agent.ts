@@ -17,6 +17,8 @@ export default {
       run: async (page) => {
         const origin = new URL(page.url()).origin;
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
+        // The page's script fills the URL once /auth.js, which loads before it, has arrived.
+        await page.waitForFunction(`document.getElementById("mcp-url").value !== ""`);
         const mcp = await url.inputValue();
         if (mcp !== `${origin}/mcp`)
           throw new Error(`wrong MCP origin: ${JSON.stringify(mcp)} on ${page.url()}`);
