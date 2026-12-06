@@ -30,6 +30,11 @@ export default {
           `codex mcp add brainiac --url ${origin}/mcp\ncodex mcp login brainiac`
         )
           throw new Error("wrong Codex commands");
+        await page.getByText("Antigravity", { exact: true }).click();
+        if (
+          (await page.locator("#antigravity-command").textContent()) !== `agy mcp add brainiac ${origin}/mcp`
+        )
+          throw new Error("wrong Antigravity command");
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.getByRole("button", { name: "Copy MCP URL" }).click();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();

@@ -309,13 +309,14 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
-<p>Use your own Claude, Codex or another MCP client with your Brainiac record.</p>
+<p>Use your own Claude, Codex, Antigravity or another MCP client with your Brainiac record.</p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button><p id="copy-status" class="note" role="status"></p>
 <p class="note">Add the server in your agent, sign in to Brainiac when asked, then ask it to describe your record. Copying the URL does not connect it. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call.</p>
 <details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Brainiac. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
 <details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Brainiac in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Run these in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
+<details><summary>Antigravity</summary><p>In the Antigravity CLI, run this in your terminal:</p><pre><code id="antigravity-command"></code></pre><p>Then open <code>/mcp</code> in Antigravity, choose Brainiac, and Authenticate in the browser. In the Antigravity app, add the URL above as a custom MCP server under Customizations → MCP Servers and choose Authenticate; in the IDE (2.6.0 or later), add it as <code>serverUrl</code> under Manage MCP Servers → View raw config. Remote Agents can't sign in to Brainiac; use Antigravity on your own computer.</p><a href="https://antigravity.google/docs/mcp">Antigravity MCP guide</a></details>
 <details><summary>Grok Bot</summary><p>In Grok Bot, add a custom remote MCP server using the URL above and complete OAuth sign-in. Grok Bot documents support for Streamable HTTP and OAuth with a client metadata URL (CIMD), which Brainiac uses. Availability depends on your Grok client; other bots may need an MCP-capable client or bridge.</p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a></details>
 <details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Brainiac requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Brainiac CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>brainiac</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
 <p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Brainiac site.</p>
@@ -353,6 +354,7 @@ const mcpUrl = location.origin + "/mcp";
 document.getElementById("mcp-url").value = mcpUrl;
 document.getElementById("claude-command").textContent = "claude mcp add --transport http brainiac " + mcpUrl;
 document.getElementById("codex-command").textContent = "codex mcp add brainiac --url " + mcpUrl + "\\ncodex mcp login brainiac";
+document.getElementById("antigravity-command").textContent = "agy mcp add brainiac " + mcpUrl;
 document.getElementById("login-command").textContent = "brainiac login --server " + location.origin;
 document.getElementById("copy-mcp").onclick = async () => {
   const status = document.getElementById("copy-status");

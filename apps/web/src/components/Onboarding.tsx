@@ -72,8 +72,8 @@ function Panel({ step }: { readonly step: Step }) {
       return (
         <>
           <p>
-            Connect Claude, Codex, Grok Bot or another MCP client from your account. Mark this step done after
-            your agent can describe your record.
+            Connect Claude, Codex, Antigravity, Grok Bot or another MCP client from your account. Mark this
+            step done after your agent can describe your record.
           </p>
           <div className="task-acts">
             <a href="/account#connect-agent">Connect an agent</a>
