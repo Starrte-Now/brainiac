@@ -1,8 +1,8 @@
 // The real Typst Worker in workerd: the compiler's wasm and the fonts, on drafts for the fictional fixture student.
 import { typstOf } from "@brainiac/core";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
 
 // A caller in workerd, as the main Worker calls it: RPC from Node through Miniflare's proxy doesn't reach a

@@ -3,10 +3,10 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import { cases, type CaseResult } from "./cases.ts";
 import { fixtures } from "./fixtures.ts";
 import { QUESTIONS, type Answers } from "./parity.ts";

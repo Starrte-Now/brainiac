@@ -13,10 +13,10 @@ import {
   type Results,
   type Uploaded,
 } from "@brainiac/base";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");

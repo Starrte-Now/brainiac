@@ -2,10 +2,10 @@
 // route and Base DO in workerd, with a real R2 bucket and Secrets Store whose bindings change between steps the
 // way a deploy changes them.
 import { vaultKeyId } from "@brainiac/base";
-import { Miniflare, type MiniflareOptions } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare, type MiniflareOptions } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";

@@ -11,10 +11,10 @@ import { parseArgs } from "node:util";
 
 import type { Answer } from "@brainiac/base";
 import { ulid } from "@brainiac/core";
-import { Miniflare } from "miniflare";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import { baselineOf, overBudget, parseTable, type Row } from "./verdict.ts";
 import type { BenchBase } from "./worker.ts";
 

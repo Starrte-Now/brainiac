@@ -13,10 +13,10 @@ import type { AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
-import { Miniflare, Response } from "miniflare";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { standalone } from "../../../scripts/doctor.ts";
+import { Miniflare, Response } from "../../../scripts/miniflare.ts";
 import { ocrWorker } from "../../../scripts/ocr-worker.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
 import { servePostgres } from "./postgres.ts";

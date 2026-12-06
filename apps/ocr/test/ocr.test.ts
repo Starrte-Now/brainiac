@@ -3,9 +3,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
+import { Miniflare } from "../../../scripts/miniflare.ts";
 import { ocrWorker } from "../../../scripts/ocr-worker.ts";
 import type { Reading } from "../src/index.ts";
 
