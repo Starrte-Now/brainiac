@@ -232,7 +232,7 @@ export interface FileRow {
    * kind". A confirmation from before that rule (a file uploaded or confirmed then) is no consent, so it stays 0.
    */
   readonly textConsent: 0 | 1;
-  /** The sidecar that hid this upload, even after that note's tombstone expires. */
+  /** The sidecar that hid this upload; the purge removes the file once no tombstone can restore it (`purgeFiles`). */
   readonly deletedBy: string | null;
   /** Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`): 1 yes, 0 no, null unknown. */
   readonly pageImages: 0 | 1 | null;
@@ -555,6 +555,8 @@ function placed(
     ctx,
   );
   if (!kept(result)) throw new NotWritten(result);
+  // The uploader holds the bytes: its sidecar brings the file back whatever it may read. One that waits for the person
+  // leaves the file hidden until it is accepted.
   if (result.status === "applied" && file.deletedBy !== null)
     sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", file.sha256);
   return result.status === "applied" && canSee(ctx.connection, SIDECAR) ? id : undefined;
@@ -655,16 +657,20 @@ function writePassport(
     result = sql.transaction(() => {
       // Base64 text rather than a BLOB: the engines return blobs as different types, and nothing reads it back
       // but the fill path.
-      sql.all(
-        "INSERT INTO secrets (name, ciphertext, policy, domain) VALUES (?, ?, 'ask', NULL)",
-        name,
-        Buffer.from(seal(key, Buffer.from(passport.number), `secret:${name}`)).toString("base64"),
-      );
+      // The same file uploaded again after its purge finds its number still kept for its IdDocument note (jobs.ts
+      // `purgeFiles`): the same bytes hold the same number, and the person's policy for it stays.
+      const added =
+        sql.all(
+          `INSERT INTO secrets (name, ciphertext, policy, domain) VALUES (?, ?, 'ask', NULL)
+           ON CONFLICT (name) DO NOTHING RETURNING name`,
+          name,
+          Buffer.from(seal(key, Buffer.from(passport.number), `secret:${name}`)).toString("base64"),
+        ).length > 0;
       const created = mutate(sql, { op: "create", path, raw, class: "sensitive" }, ctx);
       // A note that wasn't written or kept as a proposal (a path clash with this passport's note from another
       // scan, a manifest without IdDocument) takes the secret with it.
       if (!kept(created)) throw new NotWritten(created);
-      if (created.status === "proposed")
+      if (created.status === "proposed" && added)
         sql.all("UPDATE secrets SET proposalId = ? WHERE name = ?", created.proposalId, name);
       return created;
     });

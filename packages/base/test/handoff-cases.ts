@@ -684,8 +684,8 @@ export const handoffCases: Record<string, Case> = {
         "installed",
       );
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
-      same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
+      same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

@@ -54,6 +54,8 @@ export { BACKGROUND_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";
 export { importInto, type Imported, type ImportNote, type ImportText } from "./imports.ts";
 export {
+  blobGone,
+  blobsDue,
   CHANGES_MS,
   dueJobs,
   enqueue,
@@ -67,6 +69,7 @@ export {
   nextWake,
   purge,
   reindex,
+  retryBlob,
   TOMBSTONE_MS,
   type Job,
   type JobInput,

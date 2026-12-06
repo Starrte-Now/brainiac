@@ -46,7 +46,15 @@ import { PERSON, project, type Principal } from "./project.ts";
 import { diff, side, stateOf, type State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld, type Action, type Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, getNote, putNote, TOMBSTONE_MS, type NoteClass, type NoteRow } from "./notes.ts";
+import {
+  attachmentPath,
+  getNote,
+  otherSidecars,
+  putNote,
+  TOMBSTONE_MS,
+  type NoteClass,
+  type NoteRow,
+} from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { gainsGrades } from "./privacy.ts";
@@ -446,6 +454,22 @@ function write(
   if (file && file.from !== file.to)
     sql.all("UPDATE files SET path = ? WHERE sha256 = ?", file.to, file.sha256);
   let deletedFile: string | undefined;
+  // A new note naming a hidden upload (an accepted re-upload's sidecar, say) brings it back, for a writer that may
+  // see it, as a restore does.
+  if (!prev && next.deletedAt === null) {
+    const named = attachmentPath({ path: next.path, fm: JSON.stringify(parseNote(next.raw).data) });
+    const key = named === undefined ? undefined : pathKey(named);
+    const reader = ctx.reader ?? principalOf(ctx.connection);
+    const hidden =
+      key === undefined
+        ? []
+        : sql.all<{ sha256: string; path: string; class: string }>(
+            "SELECT sha256, path, class FROM files WHERE path IS NOT NULL AND deletedBy IS NOT NULL",
+          );
+    for (const upload of hidden)
+      if (pathKey(upload.path) === key && (reader.sensitive || upload.class === "normal"))
+        sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", upload.sha256);
+  }
   if (prev && (prev.deletedAt === null) !== (next.deletedAt === null)) {
     const attachment = storedAttachment(sql, prev);
     const reader = ctx.reader ?? principalOf(ctx.connection);
@@ -1031,20 +1055,6 @@ function storedAttachment(sql: Sql, note: NoteRow) {
   return sql
     .all<{ sha256: string; path: string; class: string }>(columns)
     .find((file) => pathKey(file.path) === key);
-}
-
-/** An upload may have acquired a second note, for example when the same file was uploaded again. */
-function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
-  const key = pathKey(path);
-  return sql
-    .all<NoteRow>(
-      "SELECT * FROM notes WHERE deletedAt IS NULL AND id != ? AND fm ->> '$.file' IS NOT NULL",
-      noteId,
-    )
-    .filter((note) => {
-      const attached = attachmentPath(note);
-      return attached !== undefined && pathKey(attached) === key;
-    });
 }
 
 /** Front-matter keys a move never rewrites: the id, and `file:`, whose file moves with its note. */

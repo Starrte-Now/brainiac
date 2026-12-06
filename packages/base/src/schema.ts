@@ -1,4 +1,5 @@
 import { classifyGrades } from "./mutate.ts";
+import { purgeFiles } from "./jobs.ts";
 import type { Sql } from "./sql.ts";
 import { placeExistingUploads } from "./vault.ts";
 
@@ -447,6 +448,14 @@ const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
   // Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`), recorded by its `file` job:
   // 1 when it does, 0 when it doesn't, null while unknown (files read before this column, non-PDFs).
   ["ALTER TABLE files ADD COLUMN pageImages INTEGER"],
+  // The blobs of files the purge removed (jobs.ts `purgeFiles`), which the alarm deletes from R2 after the purge
+  // commits, since the record's transactions never await R2; one whose delete failed waits for `at`. Files whose
+  // tombstone was purged before this go now, and the wake after the migration deletes their blobs.
+  [
+    "CREATE TABLE IF NOT EXISTS blobs_gone (r2Key TEXT PRIMARY KEY, sha256 TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID",
+    // Live code: if `purgeFiles` ever reads a column a later migration adds, give this step its own copy.
+    (sql) => purgeFiles(sql, Date.now()),
+  ],
 ];
 
 /** The SQL schema version this code writes. */

@@ -67,6 +67,7 @@ import {
   type FileView,
   type Found,
   type LinkSeen,
+  type Snapshot,
   type LinkWork,
   type Uploaded,
   connect,
@@ -103,6 +104,8 @@ import {
   waitingItems,
   waitingPlans,
   startReview,
+  blobGone,
+  blobsDue,
   currentSeq,
   doSql,
   dueJobs,
@@ -122,6 +125,7 @@ import {
   purge,
   putChunks,
   reindex,
+  retryBlob,
   schemaVersion,
   serve,
   setBilling,
@@ -257,6 +261,11 @@ export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
   /** Dev scenarios waiting for the index consumer, never for a search result. */
   readonly #indexWaiters = new Set<() => void>();
+  /**
+   * R2 work running on a blob, by its key: an upload's or snapshot's put through its recording, or a purged blob's
+   * delete. Blobs are named by their bytes, so a delete must never land between a re-upload's put and its row.
+   */
+  readonly #blobWork = new Map<string, Promise<void>>();
   /** The record's data key, unwrapped once per instance; reading the vault key is the only I/O it costs. */
   #dataKey: Promise<Uint8Array> | undefined;
   /** The proposals and files counters the person's sockets last heard about (`proposalsRev`, `filesRev`). */
@@ -815,45 +824,91 @@ export class Base extends DurableObject<Env> {
     const key = await this.dataKey();
     const { sha256, sealed } = sealFile(key, bytes);
     const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
-    if (!getFile(this.sql, sha256)) {
-      // A file the plan can't hold, or its sidecar note, never reaches R2.
-      const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
-      if (full !== undefined) return { error: full };
-      await this.env.BLOBS.put(r2Key, sealed);
-      this.env.USAGE?.writeDataPoint({
-        indexes: [this.ctx.id.toString()],
-        blobs: ["upload", input.mime],
-        doubles: [bytes.byteLength],
-      });
-    }
-    // The puts awaited: the connection may have changed meanwhile, so it is loaded again.
-    const ctx = this.context(caller);
-    if ("status" in ctx) return ctx;
-    const before = currentSeq(this.sql);
-    const text = readText(bytes, input.mime);
-    const upload = {
-      sha256,
-      r2Key,
-      mime: input.mime,
-      bytes: bytes.byteLength,
-      text,
-      ...(input.kind !== undefined && { kind: input.kind }),
-      ...(input.name !== undefined && { name: input.name }),
-    };
-    // Checked again with no await before recording: another upload may have filled the plan while R2 answered.
-    const fresh = !getFile(this.sql, sha256);
-    if (fresh) {
-      const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
-      if (full !== undefined) {
-        await this.#dropBlob(r2Key, sha256, sealed);
-        return { error: full };
+    // Held through the recording, so a purged blob's delete can't land between this put and its row.
+    return this.#onBlob(r2Key, async (): Promise<Uploaded> => {
+      if (!getFile(this.sql, sha256)) {
+        // A file the plan can't hold, or its sidecar note, never reaches R2.
+        const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
+        if (full !== undefined) return { error: full };
+        await this.env.BLOBS.put(r2Key, sealed);
+        this.env.USAGE?.writeDataPoint({
+          indexes: [this.ctx.id.toString()],
+          blobs: ["upload", input.mime],
+          doubles: [bytes.byteLength],
+        });
       }
+      // The puts awaited: the connection may have changed meanwhile, so it is loaded again.
+      const ctx = this.context(caller);
+      if ("status" in ctx) return ctx;
+      const before = currentSeq(this.sql);
+      const text = readText(bytes, input.mime);
+      const upload = {
+        sha256,
+        r2Key,
+        mime: input.mime,
+        bytes: bytes.byteLength,
+        text,
+        ...(input.kind !== undefined && { kind: input.kind }),
+        ...(input.name !== undefined && { name: input.name }),
+      };
+      // Checked again with no await before recording: another upload may have filled the plan while R2 answered.
+      const fresh = !getFile(this.sql, sha256);
+      if (fresh) {
+        const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
+        if (full !== undefined) {
+          await this.#dropBlob(r2Key, sha256, sealed);
+          return { error: full };
+        }
+      }
+      const result = recordUpload(this.sql, key, upload, ctx);
+      this.changed(before);
+      // A new file the record didn't keep (a passport's second note past the plan's cap, say) leaves no blob behind.
+      if (fresh && "error" in result && !getFile(this.sql, sha256))
+        await this.#dropBlob(r2Key, sha256, sealed);
+      return result;
+    });
+  }
+
+  /**
+   * Runs `work` once no other work on the same blob is running, so a purged blob's delete and a re-upload of the
+   * same bytes never interleave.
+   */
+  async #onBlob<T>(r2Key: string, work: () => Promise<T>): Promise<T> {
+    for (let running = this.#blobWork.get(r2Key); running; running = this.#blobWork.get(r2Key)) await running;
+    const done = work();
+    const settled = done.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#blobWork.set(r2Key, settled);
+    try {
+      return await done;
+    } finally {
+      if (this.#blobWork.get(r2Key) === settled) this.#blobWork.delete(r2Key);
     }
-    const result = recordUpload(this.sql, key, upload, ctx);
-    this.changed(before);
-    // A new file the record didn't keep (a passport's second note past the plan's cap, say) leaves no blob behind.
-    if (fresh && "error" in result && !getFile(this.sql, sha256)) await this.#dropBlob(r2Key, sha256, sealed);
-    return result;
+  }
+
+  /**
+   * Deletes the blobs of files the purge removed, after it committed. One a re-upload of the same bytes owns again
+   * stays; a failed delete is tried again a minute later (`nextWake` follows `blobs_gone`).
+   */
+  async #dropPurgedBlobs(now: number): Promise<void> {
+    await Promise.all(
+      blobsDue(this.sql, now).map(({ r2Key, sha256 }) =>
+        this.#onBlob(r2Key, async () => {
+          if (!getFile(this.sql, sha256)) await this.deleteBlob(r2Key);
+          blobGone(this.sql, r2Key);
+        }).catch((error: unknown) => {
+          console.error("blob delete failed", error);
+          retryBlob(this.sql, r2Key, Date.now() + RETRY_MS);
+        }),
+      ),
+    );
+  }
+
+  /** R2's delete, a seam for tests that make it fail. */
+  protected deleteBlob(r2Key: string): Promise<void> {
+    return this.env.BLOBS.delete(r2Key);
   }
 
   /** Deletes a blob the record didn't keep. Blobs are named by their bytes: a same-file upload that recorded while the
@@ -1219,15 +1274,20 @@ export class Base extends DurableObject<Env> {
    * snapshot is sealed into R2 first, the only await, and recorded with its sidecar in the install's transaction.
    */
   async installLink(jobId: string, seen: LinkSeen, pdf?: Uint8Array): Promise<"installed" | "dropped"> {
-    let snapshot;
     // A plan with no room for the snapshot (or its sidecar note) gets the link check without it.
     if (pdf && overLimit(this.sql, Date.now(), { notes: 1, bytes: pdf.byteLength }) === undefined) {
       const key = await this.dataKey();
       const { sha256, sealed } = sealFile(key, pdf);
       const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
-      if (!getFile(this.sql, sha256)) await this.env.BLOBS.put(r2Key, sealed);
-      snapshot = { sha256, r2Key, bytes: pdf.byteLength, key };
+      return this.#onBlob(r2Key, async () => {
+        if (!getFile(this.sql, sha256)) await this.env.BLOBS.put(r2Key, sealed);
+        return this.#installLink(jobId, seen, { sha256, r2Key, bytes: pdf.byteLength, key });
+      });
     }
+    return this.#installLink(jobId, seen, undefined);
+  }
+
+  #installLink(jobId: string, seen: LinkSeen, snapshot: Snapshot | undefined): "installed" | "dropped" {
     const before = currentSeq(this.sql);
     const result = installLink(this.sql, jobId, seen, snapshot, Date.now());
     this.changed(before);
@@ -1261,7 +1321,8 @@ export class Base extends DurableObject<Env> {
     const seq = currentSeq(this.sql);
     releaseDue(this.sql, now);
     if (currentSeq(this.sql) > seq) this.push((reader) => changesSince(this.sql, seq, reader));
-    this.#tellPerson();
+    // Re-armed with the purge, no await between: a crash before the blobs below are deleted leaves the alarm on them.
+    this.wake();
     const due = dueJobs(this.sql, now);
     if (due.length > 0) {
       try {
@@ -1281,6 +1342,8 @@ export class Base extends DurableObject<Env> {
         now,
       );
     }
+    // After the jobs, so a slow R2 never holds up indexing.
+    await this.#dropPurgedBlobs(now);
     this.wake();
   }
 

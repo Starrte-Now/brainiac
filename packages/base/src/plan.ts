@@ -65,9 +65,8 @@ const countNotes = (sql: Sql) =>
   sql.all<{ n: number }>("SELECT count(*) AS n FROM notes WHERE deletedAt IS NULL")[0]?.n ?? 0;
 
 /**
- * Every file the record keeps, whichever note names it, so no edit or delete moves bytes out of the count.
- * shortcut: nothing deletes a file yet, so a deleted file's room never comes back; when files can be deleted
- * (blob and row, once no note names them), its bytes leave with it.
+ * Every file the record keeps, whichever note names it, so no edit or delete moves bytes out of the count. A deleted
+ * file's room comes back when the purge removes it, 30 days after the last note that could restore it.
  */
 const countBytes = (sql: Sql) =>
   sql.all<{ n: number }>("SELECT coalesce(sum(bytes), 0) AS n FROM files")[0]?.n ?? 0;

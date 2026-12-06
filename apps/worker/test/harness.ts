@@ -51,6 +51,47 @@ export class TestBase extends Base {
     return super.alarm();
   }
 
+  /** R2 deletes left to fail, as if R2 were down. */
+  #blobDeletesFailing = 0;
+
+  /** Set by `holdBlobDeletes`: R2 deletes say they started, then wait for `releaseBlobDelete`. */
+  #hold: { started: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } | undefined;
+
+  protected override async deleteBlob(r2Key: string): Promise<void> {
+    if (this.#hold) {
+      this.#hold.started.resolve();
+      await this.#hold.release.promise;
+    }
+    if (this.#blobDeletesFailing === 0) return super.deleteBlob(r2Key);
+    this.#blobDeletesFailing--;
+    throw new Error("R2 is down");
+  }
+
+  failBlobDeletes(n: number): void {
+    this.#blobDeletesFailing = n;
+  }
+
+  /** R2 deletes wait for `releaseBlobDelete`, as a slow R2 would. */
+  holdBlobDeletes(): void {
+    this.#hold = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+  }
+
+  /** Resolves once a held delete has started, inside its blob's lock. */
+  async blobDeleteHeld(): Promise<void> {
+    await this.#hold?.started.promise;
+  }
+
+  releaseBlobDelete(): void {
+    this.#hold?.release.resolve();
+    this.#hold = undefined;
+  }
+
+  /** Moves every tombstone and pending blob delete back by `ms`, as if that much time had passed. */
+  age(ms: number): void {
+    this.sql.all("UPDATE notes SET deletedAt = deletedAt - ? WHERE deletedAt IS NOT NULL", ms);
+    this.sql.all("UPDATE blobs_gone SET at = at - ?", ms);
+  }
+
   /** Ends this instance mid-flight; the next call gets a fresh one over the same storage. */
   crash(): void {
     this.ctx.abort("test crash");
@@ -132,8 +173,9 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     this.sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
+    this.sql.all("DROP TABLE blobs_gone");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 11));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 12));
     await this.ctx.storage.deleteAlarm();
   }
 

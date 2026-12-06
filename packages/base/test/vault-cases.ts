@@ -7,12 +7,16 @@ import { parseNote, resolveFile, ulid } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
+  blobGone,
+  blobsDue,
   callTool,
   changesSince,
   classifyFile,
   connect,
   dataKey,
   decide,
+  enqueue,
+  fileOwner,
   getFile,
   getNote,
   grant,
@@ -22,7 +26,9 @@ import {
   migrate,
   mintFileToken,
   mutate,
+  putChunks,
   readText,
+  retryBlob,
   recordUpload,
   restrict,
   rewrapDataKey,
@@ -52,6 +58,7 @@ import {
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
+const DAY = 24 * 60 * 60_000;
 const human: Context = { actor: "human", now: T0 };
 const via = (connection: Connection): Context => ({
   actor: `connection:${connection.id}`,
@@ -375,8 +382,156 @@ export const vaultCases: Record<string, Case> = {
     same(listDeleted(sql, PERSON, T0 + TOMBSTONE_MS), []);
     purge(sql, T0 + TOMBSTONE_MS);
     same(listFiles(sql, undefined), []);
-    equal(getFile(sql, sha256)?.r2Key, file.r2Key);
+    // Nothing can restore it now, so it goes too, and its blob waits for the alarm to delete it.
+    equal(getFile(sql, sha256), undefined);
+    same(blobsDue(sql, T0 + TOMBSTONE_MS), [{ r2Key: file.r2Key, sha256 }]);
   },
+
+  "a file goes 30 days after the last note that could bring it back, with its text, and never while one can":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const { sha256, result } = upload(sql, key, TRANSCRIPT, human, "transcript");
+      ok("sidecar" in result && result.sidecar);
+      const owner = fileOwner(sha256);
+      // Its pages as an extraction indexes them, and a job still waiting on it.
+      putChunks(sql, owner, 1, [
+        {
+          family: "sensitive",
+          fileSha: sha256,
+          page: 1,
+          header: "Transcript",
+          text: "CGPA 3.82",
+          vector: new Uint8Array(4),
+        },
+      ]);
+      enqueue(sql, "file", owner, 1);
+      const fileRows = () =>
+        [
+          sql.all("SELECT 1 FROM chunks WHERE noteId = ?", owner).length,
+          sql.all("SELECT 1 FROM vectors").length,
+          sql.all("SELECT 1 FROM jobs WHERE noteId = ?", owner).length,
+        ] as const;
+      same(fileRows(), [1, 1, 1]);
+      const first = getNote(sql, result.sidecar);
+      ok(first);
+      equal(mutate(sql, { op: "delete", noteId: first.id, baseRev: first.rev }, human).status, "applied");
+      // Uploaded again a day later, then deleted again: the newer tombstone can still restore it.
+      const later = { ...human, now: T0 + DAY };
+      const again = upload(sql, key, TRANSCRIPT, later);
+      ok("sidecar" in again.result && again.result.sidecar);
+      const second = getNote(sql, again.result.sidecar);
+      ok(second);
+      equal(mutate(sql, { op: "delete", noteId: second.id, baseRev: second.rev }, later).status, "applied");
+      purge(sql, T0 + TOMBSTONE_MS);
+      equal(getNote(sql, first.id), undefined);
+      ok(getFile(sql, sha256));
+      same(fileRows(), [1, 1, 1]);
+      same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
+      // And it brings it back, text and all.
+      const restored = mutate(
+        sql,
+        { op: "put", noteId: second.id, baseRev: second.rev + 1, raw: second.raw },
+        later,
+      );
+      equal(restored.status, "applied", JSON.stringify(restored));
+      same(
+        listFiles(sql, undefined).map((item) => item.sha256),
+        [sha256],
+      );
+      const back = getNote(sql, second.id);
+      ok(back);
+      equal(mutate(sql, { op: "delete", noteId: second.id, baseRev: back.rev }, later).status, "applied");
+      // Once that one's 30 days are up too, the file and everything read from it go, and its blob is reported.
+      purge(sql, T0 + DAY + TOMBSTONE_MS - 1);
+      ok(getFile(sql, sha256));
+      purge(sql, T0 + DAY + TOMBSTONE_MS);
+      equal(getFile(sql, sha256), undefined);
+      same(fileRows(), [0, 0, 0]);
+      same(blobsDue(sql, T0 + DAY + TOMBSTONE_MS), [{ r2Key: `blobs/test/${sha256}`, sha256 }]);
+      // A failed delete waits a minute; a done one is gone from the outbox.
+      retryBlob(sql, `blobs/test/${sha256}`, T0 + DAY + TOMBSTONE_MS + 60_000);
+      same(blobsDue(sql, T0 + DAY + TOMBSTONE_MS), []);
+      blobGone(sql, `blobs/test/${sha256}`);
+      same(blobsDue(sql, Infinity), []);
+      // The same bytes uploaded after the purge are a new file, with a sidecar of their own.
+      const fresh = upload(sql, key, TRANSCRIPT, { ...human, now: T0 + DAY + TOMBSTONE_MS });
+      ok("sidecar" in fresh.result && fresh.result.sidecar);
+      equal(getFile(sql, sha256)?.deletedBy, null);
+    },
+
+  "an agent's re-upload of a deleted file waits for the person: accepted it brings the file back, rejected it goes":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const agent = connectionFor(sql);
+      const hideAndReupload = (content: string) => {
+        const { sha256, result } = upload(sql, key, content, human);
+        ok("sidecar" in result && result.sidecar);
+        const sidecar = getNote(sql, result.sidecar);
+        ok(sidecar);
+        equal(
+          mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status,
+          "applied",
+        );
+        const open = () => sql.all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open'");
+        const before = new Set(open().map((row) => row.id));
+        upload(sql, key, content, { ...via(agent), now: T0 + DAY });
+        const [proposal] = open().filter((row) => !before.has(row.id));
+        ok(proposal);
+        // Still hidden while the person hasn't said.
+        ok(getFile(sql, sha256)?.deletedBy);
+        return { sha256, proposal: proposal.id };
+      };
+      const rejected = hideAndReupload(TRANSCRIPT);
+      const accepted = hideAndReupload(STATEMENT);
+      const withdrawn = hideAndReupload("Offer letter\nNorthvale University\n");
+      // Past the deleted sidecar's 30 days, the waiting proposals keep them.
+      purge(sql, T0 + TOMBSTONE_MS);
+      ok(getFile(sql, rejected.sha256));
+      ok(getFile(sql, accepted.sha256));
+      equal(decide(sql, accepted.proposal, "accept", human).status, "applied");
+      equal(getFile(sql, accepted.sha256)?.deletedBy, null);
+      equal(decide(sql, rejected.proposal, "reject", human).status, "rejected");
+      same(
+        listFiles(sql, undefined).map((file) => file.sha256),
+        [accepted.sha256],
+      );
+      // Turned down after the tombstone's 30 days, the file goes at once: no tombstone is left to wake the purge.
+      equal(getFile(sql, rejected.sha256), undefined);
+      ok(getFile(sql, accepted.sha256));
+      // Withdrawn by its agent, the same.
+      equal(withdraw(sql, withdrawn.proposal, via(agent)).status, "withdrawn");
+      equal(getFile(sql, withdrawn.sha256), undefined);
+      same(
+        blobsDue(sql, Infinity)
+          .map((blob) => blob.sha256)
+          .toSorted(),
+        [rejected.sha256, withdrawn.sha256].toSorted(),
+      );
+    },
+
+  "a note the person writes naming a hidden file brings it back, and it outlives the old sidecar's tombstone":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+      ok("sidecar" in result && result.sidecar);
+      const sidecar = getNote(sql, result.sidecar);
+      ok(sidecar);
+      equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+      // Another note names the hidden file after its sidecar went.
+      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${parseNote(sidecar.raw).data["file"]}\n---\n`;
+      equal(
+        mutate(
+          sql,
+          { op: "create", path: sidecar.path.replace(/\.md$/, "-copy.md"), raw, class: "sensitive" },
+          human,
+        ).status,
+        "applied",
+      );
+      equal(getFile(sql, sha256)?.deletedBy, null);
+      purge(sql, T0 + TOMBSTONE_MS);
+      ok(getFile(sql, sha256));
+      same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
+    },
 
   "a migrated upload gets a sidecar, and an older deleted sidecar keeps its file hidden": (sql, fixtures) => {
     const key = record(sql, fixtures);
@@ -398,8 +553,8 @@ export const vaultCases: Record<string, Case> = {
     sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
-    same(migrate(sql), { from: SCHEMA_VERSION - 3, to: SCHEMA_VERSION });
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
+    same(migrate(sql), { from: SCHEMA_VERSION - 4, to: SCHEMA_VERSION });
     const deleted = [archived.result.sidecar];
     for (const stored of [old, purged]) {
       const file = getFile(sql, stored.sha256);
@@ -650,6 +805,51 @@ export const vaultCases: Record<string, Case> = {
     equal(getFile(sql, sha256)?.class, "vault");
     equal(getFile(sql, sha256)?.noteId, null);
     equal(sql.all("SELECT name FROM secrets").length, 1);
+  },
+
+  "a passport purged with its scan comes back from the same scan, its number kept for its note": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, PASSPORT, human);
+    ok("sidecar" in result && result.sidecar);
+    const sidecar = getNote(sql, result.sidecar);
+    ok(sidecar);
+    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+    purge(sql, T0 + TOMBSTONE_MS);
+    equal(getFile(sql, sha256), undefined);
+    // The number stays with the IdDocument note, which still names it.
+    same(
+      sql.all<{ name: string }>("SELECT name FROM secrets").map((secret) => secret.name),
+      [`passport.uto.${sha256.slice(0, 12)}`],
+    );
+    const again = upload(sql, key, PASSPORT, { ...human, now: T0 + TOMBSTONE_MS });
+    ok("sidecar" in again.result && again.result.sidecar, JSON.stringify(again.result));
+    equal(getFile(sql, sha256)?.class, "vault");
+    equal(sql.all("SELECT name FROM secrets").length, 1);
+  },
+
+  "a record whose sidecar tombstone was purged before files went with it loses the file when it migrates": (
+    sql,
+    fixtures,
+  ) => {
+    const key = record(sql, fixtures);
+    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
+    ok("sidecar" in result && result.sidecar);
+    const sidecar = getNote(sql, result.sidecar);
+    ok(sidecar);
+    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
+    // As the purge before this left it: the tombstone gone, the hidden file kept.
+    sql.all("DELETE FROM notes WHERE id = ?", sidecar.id);
+    sql.all("DROP TABLE blobs_gone");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    equal(getFile(sql, sha256), undefined);
+    same(
+      blobsDue(sql, Infinity).map((blob) => blob.sha256),
+      [sha256],
+    );
   },
 
   "a passport proposal the person rejects or its agent withdraws takes its secret with it": (

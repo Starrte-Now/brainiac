@@ -2338,7 +2338,7 @@ const cases: Record<string, () => Promise<void>> = {
       const path = join(root, ".brainiac", "index.db");
       const { index } = openIndex(path);
       index.sql.all("ALTER TABLE files DROP COLUMN pageImages");
-      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
       index.close();
       const again = openIndex(path).index;
       same(

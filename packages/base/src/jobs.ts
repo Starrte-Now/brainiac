@@ -1,6 +1,7 @@
-import { ulid } from "@brainiac/core";
+import { parseNote, pathKey, ulid } from "@brainiac/core";
 
-import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
+import type { Action } from "./hold.ts";
+import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
 import { PIPELINE } from "./pages.ts";
 import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
@@ -225,7 +226,8 @@ const HISTORY_GRACE_MS = 24 * 60 * 60_000;
 
 /**
  * When the record next has background work: a job to dispatch or retry, a tombstone to purge, history
- * (revisions, the change feed) past its window, a held change whose hold runs out, or an expiry reminder.
+ * (revisions, the change feed) past its window, a held change whose hold runs out, an expiry reminder, or a purged
+ * file's blob to delete.
  */
 export function nextWake(sql: Sql, now: number): number | null {
   const full = inFlight(sql, now) >= IN_FLIGHT;
@@ -250,13 +252,15 @@ export function nextWake(sql: Sql, now: number): number | null {
     CHANGES_MS + HISTORY_GRACE_MS,
     CHANGES_MS + HISTORY_GRACE_MS,
   );
-  // Its own query: Durable Object SQLite allows no more terms in one compound SELECT.
+  // Their own queries: Durable Object SQLite allows no more terms in one compound SELECT.
   const [held] = sql.all<{ at: number | null }>(
     "SELECT min(autoApplyAt) AS at FROM proposals WHERE status = 'open' AND autoApplyAt IS NOT NULL",
   );
+  const [gone] = sql.all<{ at: number | null }>("SELECT min(at) AS at FROM blobs_gone");
   const times = [
     row?.at,
     held?.at,
+    gone?.at,
     nextLookup(sql, now),
     nextProfileCheck(sql, now),
     nextLinkCheck(sql, now),
@@ -265,7 +269,12 @@ export function nextWake(sql: Sql, now: number): number | null {
   return times.length > 0 ? Math.min(...times) : null;
 }
 
-/** Removes tombstones past 30 days with everything derived from them, and history past its window. */
+/**
+ * Removes tombstones past 30 days with everything derived from them, and history past its window. A file goes with
+ * the last tombstone that could restore it: its row, its text and vectors, its jobs and file tokens; its blob is left
+ * in `blobs_gone` for the alarm to delete once this commits. A passport's number stays: it is the IdDocument note's,
+ * listed with the person's secrets, where they forget it.
+ */
 export function purge(sql: Sql, now: number): void {
   sql.transaction(() => {
     const expired = "SELECT id FROM notes WHERE deletedAt <= ?";
@@ -285,10 +294,81 @@ export function purge(sql: Sql, now: number): void {
     }
     sql.all(`DELETE FROM edges WHERE fromId IN (${expired}) OR toId IN (${expired})`, before, before);
     sql.all("DELETE FROM notes WHERE deletedAt <= ?", before);
+    purgeFiles(sql, now);
     sql.all("DELETE FROM revisions WHERE at <= ?", now - TOMBSTONE_MS);
     sql.all("DELETE FROM changes WHERE at <= ?", now - CHANGES_MS);
     sql.all("DELETE FROM landed WHERE at <= ?", now - CHANGES_MS);
     // A plan nobody signed holds no signature to replay, so one left waiting this long goes.
     sql.all("DELETE FROM approvals WHERE assertion = '' AND at <= ?", before);
   });
+}
+
+/**
+ * Files hidden by a sidecar's delete (`deletedBy`) once nothing can bring them back: the tombstone that hid them is
+ * gone, no other tombstone restores them (`deletedFile`), no live note names them and no open proposal would. An
+ * applied re-upload clears `deletedBy`, so it is never among them. Records purged before this have such files too: the
+ * migration that brought `blobs_gone` purges them.
+ */
+export function purgeFiles(sql: Sql, now: number): void {
+  const files = sql.all<Pick<FileRow, "sha256" | "r2Key" | "path">>(
+    `SELECT sha256, r2Key, path FROM files WHERE deletedBy IS NOT NULL
+       AND deletedBy NOT IN (SELECT id FROM notes)
+       AND sha256 NOT IN (SELECT deletedFile FROM notes WHERE deletedFile IS NOT NULL)`,
+  );
+  const proposed = files.length === 0 ? new Set<string>() : proposedFiles(sql);
+  for (const file of files) {
+    // A live note naming it keeps it ("" leaves no note out), and so does a re-upload's sidecar waiting for the
+    // person: accepted, it brings the file back; turned down, the next purge takes it.
+    if (
+      file.path !== null &&
+      (proposed.has(pathKey(file.path)) || otherSidecars(sql, "", file.path).length > 0)
+    )
+      continue;
+    putChunks(sql, fileOwner(file.sha256), 0, []);
+    sql.all("DELETE FROM jobs WHERE noteId = ?", fileOwner(file.sha256));
+    sql.all("DELETE FROM file_tokens WHERE sha256 = ?", file.sha256);
+    sql.all("DELETE FROM files WHERE sha256 = ?", file.sha256);
+    sql.all(
+      `INSERT INTO blobs_gone (r2Key, sha256, at) VALUES (?, ?, ?)
+       ON CONFLICT (r2Key) DO UPDATE SET sha256 = excluded.sha256, at = excluded.at`,
+      file.r2Key,
+      file.sha256,
+      now,
+    );
+  }
+}
+
+/** The files (by `pathKey`) the notes open proposals would create name. */
+function proposedFiles(sql: Sql): Set<string> {
+  const actions = sql
+    .all<{ action: string }>("SELECT action FROM proposals WHERE status = 'open' AND action IS NOT NULL")
+    .map((row): Action => JSON.parse(row.action));
+  const creates: { readonly path: string; readonly raw: string }[] = [];
+  for (const action of actions)
+    for (const mutation of action.op === "batch" ? action.mutations : [action])
+      if (mutation.op === "create") creates.push(mutation);
+  return new Set(
+    creates.flatMap((create) => {
+      const path = attachmentPath({ path: create.path, fm: JSON.stringify(parseNote(create.raw).data) });
+      return path === undefined ? [] : [pathKey(path)];
+    }),
+  );
+}
+
+/**
+ * Purged files' blobs whose delete is due: `sha256` says whether a re-upload has the same blob again. At most 50 a
+ * wake, inside a Worker's subrequest limit; `nextWake` brings the alarm straight back for the rest.
+ */
+export function blobsDue(sql: Sql, now: number): { readonly r2Key: string; readonly sha256: string }[] {
+  return sql.all("SELECT r2Key, sha256 FROM blobs_gone WHERE at <= ? ORDER BY at LIMIT 50", now);
+}
+
+/** A purged file's blob is deleted, or a re-upload of the same bytes owns it now: nothing is left to do. */
+export function blobGone(sql: Sql, r2Key: string): void {
+  sql.all("DELETE FROM blobs_gone WHERE r2Key = ?", r2Key);
+}
+
+/** A blob delete that failed is tried again at `at`. */
+export function retryBlob(sql: Sql, r2Key: string, at: number): void {
+  sql.all("UPDATE blobs_gone SET at = ? WHERE r2Key = ?", at, r2Key);
 }
