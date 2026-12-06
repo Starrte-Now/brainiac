@@ -25,6 +25,7 @@ import {
   sameValue,
   splitNote,
   ulid,
+  ulidTime,
   type Diff,
   type PatchOp,
   type PlanItem,
@@ -622,6 +623,10 @@ const NEXT = {
     by: "person",
     next: "Tell the person what is missing from stored values; a manual requirement is theirs to tick.",
   },
+  answer: {
+    by: "agent",
+    next: "The person answered after this proposal was made: get the Question for the answer, then send the change again with it (a new proposal) or withdraw this one with update {withdraw}. Deciding or replacing the proposal clears this.",
+  },
 } as const;
 
 /**
@@ -694,30 +699,42 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Row[]; unavailable: strin
         : NEXT.question),
     });
   }
-  // Proposals stay in the record, so a laptop's copy can't list them.
+  // Proposals stay in the record, so a laptop's copy can't list them, nor the answers they wait on.
   const unavailable = ctx.offline ? ["proposals"] : [];
-  if (!ctx.offline)
-    for (const { id, data } of proposalRows(sql, ctx, { open: true })) {
-      const changes = data["changes"] as readonly { readonly path: string }[];
-      const rest = changes.length - 3;
-      add(`proposal:${id}`, {
-        kind: "proposal",
-        state: data["kind"],
-        priority: data["kind"] === "conflict" ? PRIORITY.conflict : PRIORITY.proposal,
-        proposal: id,
-        notes: data["notes"],
-        title: [
-          ...changes.slice(0, 3).map((change) => change.path),
-          ...(rest > 0 ? [`and ${rest} more`] : []),
-        ].join(", "),
-        // A held change applies on its own then, unless the person turns it down first.
-        ...(data["autoApplyAt"] !== null && {
-          autoApplyAt: data["autoApplyAt"],
-          deadline: String(data["autoApplyAt"]).slice(0, 10),
-        }),
-        ...(data["yours"] ? NEXT.yours : NEXT.proposal),
-      });
-    }
+  const open = ctx.offline ? [] : proposalRows(sql, ctx, { open: true });
+  for (const { id, data } of open) {
+    const changes = data["changes"] as readonly { readonly path: string }[];
+    const rest = changes.length - 3;
+    add(`proposal:${id}`, {
+      kind: "proposal",
+      state: data["kind"],
+      priority: data["kind"] === "conflict" ? PRIORITY.conflict : PRIORITY.proposal,
+      proposal: id,
+      notes: data["notes"],
+      title: [
+        ...changes.slice(0, 3).map((change) => change.path),
+        ...(rest > 0 ? [`and ${rest} more`] : []),
+      ].join(", "),
+      // A held change applies on its own then, unless the person turns it down first.
+      ...(data["autoApplyAt"] !== null && {
+        autoApplyAt: data["autoApplyAt"],
+        deadline: String(data["autoApplyAt"]).slice(0, 10),
+      }),
+      ...(data["yours"] ? NEXT.yours : NEXT.proposal),
+    });
+  }
+  for (const answer of answersToReconcile(sql, notes, open))
+    add(`answer:${answer.question}:${answer.proposal}`, {
+      kind: "answer",
+      priority: PRIORITY.question,
+      ...answer,
+      ...(readOnly(ctx)
+        ? {
+            by: "person",
+            next: "The person answered after this proposal was made; this connection can't change it. Tell them it may need their answer.",
+          }
+        : NEXT.answer),
+    });
   for (const note of notes) {
     // What inbox hands out: notes under inbox/. Whether the person is deciding one rests on questions and
     // proposals the caller may not see, so only leases, which say nothing of other notes, change what Work says.
@@ -773,6 +790,60 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Row[]; unavailable: strin
     });
   }
   return { rows: merged(rows), unavailable };
+}
+
+/** Ids written in a question's `why`, which is where an agent names the proposal its question waits on. */
+const IDS = /\b[0-7][0-9A-HJKMNP-TV-Z]{25}\b/g;
+
+/**
+ * Each answer the person gave, on a visible Question, after an open proposal it bears on was made: the question's
+ * `why` names the proposal, or the note it is about is one the proposal changes. Answers are edits, which no agent
+ * is told of, so a proposal made before one would wait on stale values. One made after the answer had it to hand,
+ * and a decided one waits on nothing. A sensitive or filer question is named by id only, as the weekly email does.
+ */
+function answersToReconcile(sql: Sql, notes: readonly NoteRow[], open: readonly Row[]) {
+  if (open.length === 0) return [];
+  return notes.flatMap((question) => {
+    if (question.type !== "Question") return [];
+    const fields = fieldsOf(question);
+    const state = fields["status"];
+    if (state !== "answered" && state !== "not-applicable") return [];
+    const named = new Set(String(fields["why"] ?? "").match(IDS));
+    const about =
+      typeof fields["about"] === "string" ? relatedId(sql, question.path, fields["about"]) : undefined;
+    const bearing = open.filter(
+      ({ id, data }) =>
+        named.has(id) || (about !== undefined && (data["notes"] as readonly string[]).includes(about)),
+    );
+    if (bearing.length === 0) return [];
+    const [last] = sql.all<{ at: number }>(
+      "SELECT at FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 1",
+      question.id,
+    );
+    const quiet = question.class === "sensitive" || fields["from"] === "filer";
+    return bearing
+      .filter(({ id }) => ulidTime(id) <= (last?.at ?? 0))
+      .map(({ id }) => ({
+        state,
+        question: question.id,
+        proposal: id,
+        ...(about !== undefined && { note: about }),
+        ...(!quiet && {
+          title: fields["title"],
+          ...(fields["answer"] !== undefined && { answer: fields["answer"] }),
+        }),
+      }));
+  });
+}
+
+/** The id of the live note a relation from the note at `from` names, if it resolves to one. */
+function relatedId(sql: Sql, from: string, link: string): string | undefined {
+  try {
+    return getNoteByPath(sql, resolveRelation(from, link))?.id;
+  } catch (error) {
+    if (!(error instanceof PathError)) throw error;
+    return undefined;
+  }
 }
 
 const UNVERIFIED = "Nobody verified it yet";
@@ -849,7 +920,7 @@ where: {"<field>": {<operator>: <value>}}, dotted paths for nested fields ("sect
 - Dates compare as dates in UTC; text compares ignoring case. text finds words in a field; the top-level text finds words anywhere in the note.
 sort: fields, "-" for newest or largest first (default ["-date"]). fields: which fields each row returns (default type and title; the types below return every field).
 limit defaults to 20 and caps at 100. Pass next as cursor.
-type "Work": all waiting work you may see, soonest deadline first: unverified or flagged notes (review), questions, proposals, inbox items, unmet application requirements, each with reasons, by (person or agent) and next. complete: false: some is out of sight or unavailable; never call the record done then.
+type "Work": all waiting work you may see, soonest deadline first: unverified or flagged notes (review), questions, proposals and answers they wait on, inbox items, unmet application requirements, each with reasons, by (person or agent) and next. complete: false: some is out of sight or unavailable; never call the record done then.
 type "Proposal": proposals (yours: true for this connection's) with changes: each note's path, baseRev and fields/body before and after (10 notes, bodies cut; fields ["changes"] gives all). Proposed is not applied.
 type "Question": the person's questions, found (an empty field its type asks for) and asked by agents, soonest deadline first. A found question's id is not a note: write a reply to target {note, rev, field}, which closes it; "still there" (ongoing) is set {current: true}, "not applicable" append {not_applicable: "<field>"}. An asked question's close {note, rev} takes set {status: "answered", answer} for a reply that names no field or keeps the value, or set {status: "not-applicable"}.
 type "Check": what Brainiac's checks flag (a value its document or another note contradicts, an impossible value, missing proof, a duplicate, two spellings, an item expiring soon or before an application needs it, a profile that says otherwise with text to paste there, a gone link), each with evidence and any fix. Show it to the person; only they decide it.

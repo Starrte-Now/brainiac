@@ -125,15 +125,22 @@ for (const c of options.cases)
     ...(await sampled(options.samples, c.exact === true, async (sample) => {
       // A fresh record each sample, since cases change it: the person's own Claude, which may write and see it all.
       const { sql } = fixtureRecord();
+      const { token, connection: reader } = connection(sql, c.level ?? "write", c.sensitive ?? true);
+      // Each step at the time it runs, as real calls are: whether an answer came after a proposal depends on it.
+      const as = (step: { readonly as?: "agent" }) =>
+        step.as === "agent"
+          ? { actor: `connection:${reader.id}`, connection: reader, now: Date.now() }
+          : { ...PERSON, now: Date.now() };
       for (const step of c.setup ?? []) {
-        const result = callTool(sql, step.tool, step.args ?? {}, PERSON);
+        const result = callTool(sql, step.tool, step.args ?? {}, as(step));
         if (
           !result.ok ||
           (typeof result.value === "object" &&
             result.value !== null &&
             "status" in result.value &&
             result.value.status !== "applied" &&
-            result.value.status !== "queued")
+            result.value.status !== "queued" &&
+            !(step.as === "agent" && result.value.status === "proposed"))
         )
           throw new Error(`Setup ${c.id}: ${JSON.stringify(result)}`);
         if (step.answer !== undefined) {
@@ -148,7 +155,7 @@ for (const c of options.cases)
             sql,
             "update",
             { id: result.value.question, rev: 1, set: { status: "answered", answer: step.answer } },
-            PERSON,
+            { ...PERSON, now: Date.now() },
           );
           if (
             !replied.ok ||
@@ -162,7 +169,6 @@ for (const c of options.cases)
       }
       if (c.setup?.length)
         for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
-      const { token, connection: reader } = connection(sql, c.level ?? "write", c.sensitive ?? true);
       const uploaded =
         c.upload === "certificate" ? uploadCertificate(sql) : c.upload === "cv" ? uploadCv(sql) : undefined;
       const prompt = uploaded === undefined ? c.prompt : c.prompt.replaceAll("{upload}", uploaded);

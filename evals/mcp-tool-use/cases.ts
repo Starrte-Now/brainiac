@@ -58,10 +58,12 @@ export interface Case {
   readonly exact?: boolean;
   /** The model's own shell and file tools run in a throwaway copy of the fixture vault. */
   readonly native?: boolean;
-  /** Real tool calls made as the person before this task. */
+  /** Real tool calls made as the person before this task, or as the run's own connection with `as: "agent"`. */
   readonly setup?: readonly (Expected & {
     /** The person replies to the question this setup call queued. */
     readonly answer?: string;
+    /** Made by the connection the run uses, as an earlier session of the same agent: a change waits as a proposal. */
+    readonly as?: "agent";
   })[];
   readonly level?: "write" | "propose";
   /** The connection's sensitive scope; a new connection has none. Default true, the person's own Claude. */

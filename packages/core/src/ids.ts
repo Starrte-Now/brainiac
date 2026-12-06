@@ -16,6 +16,13 @@ export function ulid(
   return time + rest;
 }
 
+/** When a ULID was made: its first 10 characters are the milliseconds `ulid` wrote. */
+export function ulidTime(id: string): number {
+  let time = 0;
+  for (const char of id.slice(0, 10)) time = time * 32 + ALPHABET.indexOf(char.toUpperCase());
+  return time;
+}
+
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 export const isUlid = (value: string): boolean => ULID.test(value);

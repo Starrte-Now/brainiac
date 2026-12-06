@@ -24,7 +24,7 @@ function valueOf(
 const shown = (value: YamlValue | undefined) =>
   value === undefined || value === null ? "" : typeof value === "string" ? value : show(value);
 
-function Card({ question }: { readonly question: Question }) {
+function Card({ question, onSaved }: { readonly question: Question; readonly onSaved: () => void }) {
   const { client, manifest } = useRecord();
   const [input, setInput] = useState<string | boolean>(
     question.input.kind === "boolean" ? question.suggested === true : shown(question.suggested),
@@ -36,8 +36,10 @@ function Card({ question }: { readonly question: Question }) {
   async function send(reply: Parameters<typeof answer>[3]) {
     if (!client || busy) return;
     setBusy(true);
-    setIssue(await answer(client, manifest, question, reply, saveOnline));
+    const failed = await answer(client, manifest, question, reply, saveOnline);
+    setIssue(failed);
     setBusy(false);
+    if (failed === undefined) onSaved();
   }
   function save() {
     const typed = valueOf(question, input);
@@ -136,6 +138,8 @@ function WeeklyEmail() {
 export function Questions() {
   const { client, manifest, status, schemaLoaded } = useRecord();
   const [all, setAll] = useState(false);
+  // An answered card leaves the list, so the page says where the answer went: agents read it only when asked.
+  const [saved, setSaved] = useState(false);
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
   const now = Date.now();
   const open = questionsOf(client, manifest, now);
@@ -154,6 +158,11 @@ export function Questions() {
             This device's copy: questions about your sensitive notes come in when you're online.
           </p>
         )}
+        {saved && (
+          <p className="muted small" role="status">
+            Saved. Your Claude sees it the next time you ask it.
+          </p>
+        )}
       </header>
       {open.length === 0 && (
         <div className="empty">
@@ -166,7 +175,7 @@ export function Questions() {
       <ul>
         {/* A letter's question keeps its id while it moves a step on: new words start the card afresh. */}
         {asked.map((question) => (
-          <Card key={`${question.id} ${question.text}`} question={question} />
+          <Card key={`${question.id} ${question.text}`} question={question} onSaved={() => setSaved(true)} />
         ))}
       </ul>
       {asked.length < open.length && (
