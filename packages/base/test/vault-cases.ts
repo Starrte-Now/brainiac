@@ -459,26 +459,49 @@ export const vaultCases: Record<string, Case> = {
       equal(getFile(sql, sha256)?.deletedBy, null);
     },
 
-  "an agent's re-upload of a hidden file keeps it past the purge while its sidecar waits for the person": (
-    sql,
-    fixtures,
-  ) => {
-    const key = record(sql, fixtures);
-    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
-    ok("sidecar" in result && result.sidecar);
-    const sidecar = getNote(sql, result.sidecar);
-    ok(sidecar);
-    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
-    const agent = connectionFor(sql);
-    upload(sql, key, TRANSCRIPT, { ...via(agent), now: T0 + DAY });
-    same(
-      sql.all<{ status: string }>("SELECT status FROM proposals").map((row) => row.status),
-      ["open"],
-    );
-    purge(sql, T0 + TOMBSTONE_MS);
-    ok(getFile(sql, sha256));
-    same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
-  },
+  "an agent's re-upload of a deleted file waits for the person: accepted it brings the file back, rejected it goes":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const agent = connectionFor(sql);
+      const hideAndReupload = (content: string) => {
+        const { sha256, result } = upload(sql, key, content, human);
+        ok("sidecar" in result && result.sidecar);
+        const sidecar = getNote(sql, result.sidecar);
+        ok(sidecar);
+        equal(
+          mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status,
+          "applied",
+        );
+        const open = () => sql.all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open'");
+        const before = new Set(open().map((row) => row.id));
+        upload(sql, key, content, { ...via(agent), now: T0 + DAY });
+        const [proposal] = open().filter((row) => !before.has(row.id));
+        ok(proposal);
+        // Still hidden while the person hasn't said.
+        ok(getFile(sql, sha256)?.deletedBy);
+        return { sha256, proposal: proposal.id };
+      };
+      const rejected = hideAndReupload(TRANSCRIPT);
+      const accepted = hideAndReupload(STATEMENT);
+      // Past the deleted sidecar's 30 days, the waiting proposals keep both.
+      purge(sql, T0 + TOMBSTONE_MS);
+      ok(getFile(sql, rejected.sha256));
+      ok(getFile(sql, accepted.sha256));
+      equal(decide(sql, accepted.proposal, "accept", human).status, "applied");
+      equal(getFile(sql, accepted.sha256)?.deletedBy, null);
+      equal(decide(sql, rejected.proposal, "reject", human).status, "rejected");
+      same(
+        listFiles(sql, undefined).map((file) => file.sha256),
+        [accepted.sha256],
+      );
+      purge(sql, T0 + TOMBSTONE_MS + 1);
+      equal(getFile(sql, rejected.sha256), undefined);
+      ok(getFile(sql, accepted.sha256));
+      same(
+        blobsDue(sql, Infinity).map((blob) => blob.sha256),
+        [rejected.sha256],
+      );
+    },
 
   "a file a live note still names outlives its sidecar's tombstone": (sql, fixtures) => {
     const key = record(sql, fixtures);

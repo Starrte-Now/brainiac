@@ -454,6 +454,20 @@ function write(
   if (file && file.from !== file.to)
     sql.all("UPDATE files SET path = ? WHERE sha256 = ?", file.to, file.sha256);
   let deletedFile: string | undefined;
+  // A new note naming a hidden upload (its sidecar again, from a re-upload or an accepted proposal) brings it back.
+  if (!prev && next.deletedAt === null) {
+    const named = attachmentPath({ path: next.path, fm: JSON.stringify(parseNote(next.raw).data) });
+    const key = named === undefined ? undefined : pathKey(named);
+    const hidden =
+      key === undefined
+        ? []
+        : sql.all<{ sha256: string; path: string }>(
+            "SELECT sha256, path FROM files WHERE path IS NOT NULL AND deletedBy IS NOT NULL",
+          );
+    for (const upload of hidden)
+      if (pathKey(upload.path) === key)
+        sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", upload.sha256);
+  }
   if (prev && (prev.deletedAt === null) !== (next.deletedAt === null)) {
     const attachment = storedAttachment(sql, prev);
     const reader = ctx.reader ?? principalOf(ctx.connection);

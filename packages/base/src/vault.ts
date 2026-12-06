@@ -555,10 +555,6 @@ function placed(
     ctx,
   );
   if (!kept(result)) throw new NotWritten(result);
-  // A sidecar kept as a proposal brings the file back too, as a fresh upload's would: the purge must not take a file
-  // someone just uploaded again while its note waits for the person.
-  if (kept(result) && file.deletedBy !== null)
-    sql.all("UPDATE files SET deletedBy = NULL WHERE sha256 = ?", file.sha256);
   return result.status === "applied" && canSee(ctx.connection, SIDECAR) ? id : undefined;
 }
 

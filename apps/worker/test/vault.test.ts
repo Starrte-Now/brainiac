@@ -250,6 +250,7 @@ describe("vault", () => {
     await base.age(TOMBSTONE_MS);
     await base.holdBlobDeletes();
     const purging = base.dispatch();
+    await base.blobDeleteHeld();
     const again = base.upload(TRANSCRIPT, { mime: "text/plain" }, human);
     // Calls on one stub arrive in order: this one runs once the upload awaits R2 (or the delete it waits for).
     await base.alarmAt();

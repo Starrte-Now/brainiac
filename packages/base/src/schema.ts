@@ -453,6 +453,7 @@ const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
   // tombstone was purged before this go now, and the wake after the migration deletes their blobs.
   [
     "CREATE TABLE IF NOT EXISTS blobs_gone (r2Key TEXT PRIMARY KEY, sha256 TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID",
+    // Live code: if `purgeFiles` ever reads a column a later migration adds, give this step its own copy.
     (sql) => purgeFiles(sql, Date.now()),
   ],
 ];
