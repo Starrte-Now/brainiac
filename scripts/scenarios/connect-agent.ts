@@ -17,7 +17,9 @@ export default {
       run: async (page) => {
         const origin = new URL(page.url()).origin;
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
-        if ((await url.inputValue()) !== `${origin}/mcp`) throw new Error("wrong MCP origin");
+        const mcp = await url.inputValue();
+        if (mcp !== `${origin}/mcp`)
+          throw new Error(`wrong MCP origin: ${JSON.stringify(mcp)} on ${page.url()}`);
         await page.getByText("Claude Code", { exact: true }).click();
         if (
           (await page.locator("#claude-command").textContent()) !==
