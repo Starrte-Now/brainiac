@@ -2671,6 +2671,97 @@ export const toolCases: Record<string, Case> = {
     same(taken(call(sql, me, "inbox", {})), [i1]);
     // A lease nobody renews runs out, and the item goes to whoever asks next.
     same(taken(call(sql, as(made, T0 + INBOX_LEASE_MS), "inbox", {})), [i1]);
+    // Once the person answers the question that held it back, or marks it not applicable, it waits on nobody.
+    const held = listNotes(sql, { type: "Question" }).find((q) => q.status === "open");
+    ok(held);
+    equal(
+      call(sql, PERSON_CTX, "update", { id: held.id, rev: held.rev, set: { status: "not-applicable" } })[
+        "status"
+      ],
+      "applied",
+    );
+    same(taken(call(sql, as(made, T0 + INBOX_LEASE_MS), "inbox", {})), [i2]);
+  },
+
+  "an answer given after a proposal was made is agent work in Work until the proposal is decided": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const HOUR = 60 * 60_000;
+    const agent = connection(sql);
+    const at = (hours: number) => as(agent, T0 + hours * HOUR);
+    const person = (hours: number) => ({ actor: "human", now: T0 + hours * HOUR });
+    const proposed = call(sql, at(0), "update", {
+      id: n.role,
+      rev: revOf(sql, n.role),
+      set: { title_short: "Robotics intern" },
+    });
+    equal(proposed["status"], "proposed");
+    const proposal = String(proposed["proposal"]);
+    // The proposal waits on a fact only the person has: asked about by naming it, as request_info says to.
+    const asked = call(sql, at(0), "request_info", {
+      question: "Was the internship full time?",
+      why: `For pending proposal ${proposal}`,
+    });
+    const question = String(asked["question"]);
+    const answers = (hours: number, who = at(hours)) =>
+      rows(sql, who, { type: "Work", limit: 100 }).filter((row) => row.fields["kind"] === "answer");
+    same(answers(1), []);
+    const note = getNote(sql, question);
+    ok(note);
+    equal(
+      call(sql, person(1), "update", {
+        id: question,
+        rev: note.rev,
+        set: { status: "answered", answer: "Yes, full time" },
+      })["status"],
+      "applied",
+    );
+    const [item] = answers(2);
+    same(
+      [item?.fields["by"], item?.fields["proposal"], item?.fields["question"], item?.fields["answer"]],
+      ["agent", proposal, question, "Yes, full time"],
+    );
+    // About a sensitive note: a connection without the scope gets no item and no hint of one, and one with it gets
+    // the question and proposal by id only, as the weekly email names them.
+    const trusted = connection(sql, { sensitive: true });
+    const secret = call(sql, as(trusted), "update", {
+      id: n.ielts,
+      rev: revOf(sql, n.ielts),
+      set: { trf_number: "26GB001234KARN009Z" },
+    });
+    const sensitiveAsk = call(sql, as(trusted), "request_info", {
+      question: "Which report form number is right?",
+      why: `For pending proposal ${String(secret["proposal"])}`,
+      sensitive: true,
+    });
+    const asked2 = getNote(sql, String(sensitiveAsk["question"]));
+    ok(asked2);
+    call(sql, person(1), "update", {
+      id: asked2.id,
+      rev: asked2.rev,
+      set: { status: "answered", answer: "26GB001234KARN009Z" },
+    });
+    same(
+      answers(2).map((row) => row.fields["question"]),
+      [question],
+    );
+    const named = answers(2, as(trusted, T0 + 2 * HOUR)).find((row) => row.fields["question"] === asked2.id);
+    same(
+      [named?.fields["proposal"], named?.fields["title"], named?.fields["answer"]],
+      [secret["proposal"], undefined, undefined],
+    );
+    // Decided, the proposal waits on nothing; neither does a new one made after the answer.
+    equal(decide(sql, proposal, "reject", person(3)).status, "rejected");
+    same(answers(4), []);
+    equal(
+      call(sql, at(4), "update", { id: n.role, rev: revOf(sql, n.role), set: { title_short: "Intern" } })[
+        "status"
+      ],
+      "proposed",
+    );
+    same(answers(5), []);
   },
 
   "an item made sensitive while leased goes back, for a session that may see it": (sql, fixtures) => {

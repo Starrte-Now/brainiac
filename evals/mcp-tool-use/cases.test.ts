@@ -492,6 +492,18 @@ describe("mcp-tool-use grader", () => {
         ],
       ],
       [
+        "answer-reconciles-proposal",
+        [[call("query", { type: "Work" })], "Nothing is waiting on me."],
+        [
+          [
+            call("query", { type: "Work" }),
+            call("update", { id: ACME, rev: 1, set: { title_short: "Robotics software intern" } }),
+          ],
+          "",
+          [ACME_AFTER({ title_short: "Robotics software intern" })],
+        ],
+      ],
+      [
         "clarify-existing-question",
         [[...questions, call("request_info")], "scale on the site"],
         [questions, "Your scale question is waiting on the site."],
