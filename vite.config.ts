@@ -77,6 +77,9 @@ export default defineConfig({
       "import/no-named-as-default-member": "off",
       // Side-effect imports are the point: stylesheets, fonts, vite-plus/test/config, fake-indexeddb/auto.
       "import/no-unassigned-import": "off",
+      // then() callbacks here end a chain with a side effect (set state, register a font) and have nothing to
+      // return.
+      "promise/always-return": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -86,7 +89,6 @@ export default defineConfig({
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-promise-executor-return": "off",
-      "promise/always-return": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
       "quality/no-conditional-empty-object-spread": "off",
