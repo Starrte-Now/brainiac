@@ -57,6 +57,8 @@ export default defineConfig({
         "error",
         { onlyIfContainsSeparator: true, number: { minimumDigits: 0, groupLength: 3 } },
       ],
+      // Vitest's expect takes a message second: expect(hits, query).not.toEqual([]).
+      "vitest/valid-expect": ["error", { maxArgs: 2 }],
       // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
       "vitest/expect-expect": [
         "error",
@@ -127,7 +129,6 @@ export default defineConfig({
       "unicorn/prefer-top-level-await": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
-      "vitest/valid-expect": "off",
     },
     overrides: [
       {
