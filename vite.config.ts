@@ -70,6 +70,8 @@ export default defineConfig({
       // Its extra dependencies are deliberate re-run triggers (attempt, now, cursor, online), and its missing
       // ones are the two mount-only effects react/exhaustive-deps already covers.
       "react/exhaustive-effect-dependencies": "off",
+      // React 19's automatic JSX runtime needs no React in scope.
+      "react/react-in-jsx-scope": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -91,7 +93,6 @@ export default defineConfig({
       "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "react/no-unescaped-entities": "off",
-      "react/react-in-jsx-scope": "off",
       "typescript/array-type": "off",
       "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",
