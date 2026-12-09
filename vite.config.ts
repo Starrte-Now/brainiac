@@ -60,7 +60,6 @@ export default defineConfig({
       "jsx-a11y/anchor-has-content": "off",
       "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/media-has-caption": "off",
-      "jsx-a11y/no-autofocus": "off",
       "jsx-a11y/no-noninteractive-element-interactions": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",

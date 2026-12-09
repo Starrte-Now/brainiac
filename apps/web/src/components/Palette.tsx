@@ -62,6 +62,7 @@ function Results({ close }: { readonly close: () => void }) {
   );
   return (
     <Command label="Go to" loop value={value} onValueChange={setValue}>
+      {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into. */}
       <Command.Input placeholder="Go to a note or page" autoFocus />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>
