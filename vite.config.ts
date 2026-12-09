@@ -139,13 +139,14 @@ export default defineConfig({
       "quality/no-reflect-get": "off",
       // any reaches these calls from JSON.parse and untyped libraries; typing each source is its own change.
       "typescript/no-unsafe-argument": "off",
+      // Same any sources as no-unsafe-argument (JSON.parse, untyped libraries).
+      "typescript/no-unsafe-assignment": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-call": "off",
       "typescript/no-unsafe-member-access": "off",
       "typescript/no-unsafe-return": "off",
