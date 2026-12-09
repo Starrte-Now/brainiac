@@ -323,6 +323,7 @@ export function Review() {
   }
 
   const latest = useRef(act);
+  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   latest.current = act;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

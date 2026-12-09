@@ -75,7 +75,6 @@ export default defineConfig({
       "react/no-unescaped-entities": "off",
       "react/purity": "off",
       "react/react-in-jsx-scope": "off",
-      "react/refs": "off",
       "react/set-state-in-effect": "off",
       "typescript/array-type": "off",
       "typescript/consistent-return": "off",

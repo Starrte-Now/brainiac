@@ -17,7 +17,9 @@ export function Tree({
   const navigate = useNavigate();
   const byPath = useRef(new Map<string, string>());
   const open = useRef(selected);
+  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   open.current = selected;
+  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   byPath.current = new Map(notes.map((note) => [note.path, note.id]));
   const { model } = useFileTree({
     paths: notes.map((note) => note.path),
