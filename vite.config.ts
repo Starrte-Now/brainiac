@@ -147,13 +147,15 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       // Returns of any from JSON.parse and untyped libraries.
       "typescript/no-unsafe-return": "off",
+      // Assertions narrow parsed JSON and RPC answers the types can't follow; replacing each with a parse is
+      // its own change.
+      "typescript/no-unsafe-type-assertion": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unsafe-type-assertion": "off",
     },
     overrides: [
       {
