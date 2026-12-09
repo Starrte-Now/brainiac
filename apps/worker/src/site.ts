@@ -169,6 +169,7 @@ async function serveApi(
     // One plan by its id (an agent's link), or the newest waiting.
     const id = new URL(request.url).searchParams.get("id");
     // The RPC stub's mapped type drops a plan's `unknown` values, so the answer passes through as JSON.
+    // oxlint-disable-next-line typescript/await-thenable -- an RPC call is a promise; the stub's type loses that here.
     const approvals: unknown = await record.pendingApprovals(id === null ? undefined : id.slice(0, 64));
     return json({ approvals });
   }

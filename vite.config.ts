@@ -79,7 +79,6 @@ export default defineConfig({
       "react/set-state-in-effect": "off",
       "react/static-components": "off",
       "typescript/array-type": "off",
-      "typescript/await-thenable": "off",
       "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",
       "typescript/no-misused-promises": "off",
