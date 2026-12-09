@@ -128,13 +128,15 @@ export default defineConfig({
       // Parameters typed object take JSON bodies and test payloads that are posted as they are; naming each
       // shape is typing work, not a lint fix.
       "quality/no-object-parameters": "off",
+      // Functions returning unknown read untrusted JSON and front-matter for a caller that narrows it;
+      // parsing at each would add schemas.
+      "quality/no-unknown-returns": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-reflect-get": "off",
-      "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
