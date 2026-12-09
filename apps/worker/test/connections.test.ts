@@ -388,6 +388,7 @@ describe("connections", () => {
     const document = {
       querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
     };
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the page's inline script against a stand-in document.
     new Function("document", LABELS)(document);
 
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });

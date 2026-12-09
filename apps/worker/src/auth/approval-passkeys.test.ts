@@ -504,6 +504,7 @@ describe("the pages that run the ceremonies", () => {
     ];
     for (const mode of modes) {
       const script = await authScript(mode).text();
+      // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's script is the check.
       expect(() => new Function(script)).not.toThrow();
     }
     const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
@@ -513,6 +514,7 @@ describe("the pages that run the ceremonies", () => {
       .slice(1)
       .map((part) => part.split("</script>")[0] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
+    // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's scripts is the check.
     for (const script of scripts) expect(() => new Function(script)).not.toThrow();
   });
 });

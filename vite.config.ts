@@ -83,7 +83,6 @@ export default defineConfig({
       "typescript/await-thenable": "off",
       "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",
-      "typescript/no-implied-eval": "off",
       "typescript/no-misused-promises": "off",
       "typescript/no-misused-spread": "off",
       "typescript/no-non-null-assertion": "off",
