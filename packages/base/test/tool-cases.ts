@@ -37,6 +37,7 @@ import {
   type Sql,
   type ToolContext,
   FOLLOW_UP_MS,
+  LONG_BODY,
 } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
@@ -426,6 +427,8 @@ export const toolCases: Record<string, Case> = {
           .toSorted();
       same(asked("List every role I've had, paid or not."), roles.toSorted());
       same(asked("What awards have I won?"), awards.toSorted());
+      // A word people use for a type names it too: "jobs" are Roles.
+      same(asked("Which jobs have I had?"), roles.toSorted());
       same(asked("What is my CGPA?"), []);
       // search ranks one by one, so it says how to list every one.
       same(call(sql, agent, "search", { text: "my roles" })["every"], [
@@ -2038,78 +2041,111 @@ export const toolCases: Record<string, Case> = {
     match(refused(sql, floor, "related", { id: n.trf, depth: 4 }), /depth/);
   },
 
-  "ask context hands over whole notes, each value with its cite and whether the person verified it": (
-    sql,
-    fixtures,
-  ) => {
-    const n = record(sql, fixtures);
-    indexed(sql);
-    const scoped = as(connection(sql, { sensitive: true }));
-    const answer = call(sql, scoped, "ask", {
-      mode: "context",
-      question: "What was my IELTS writing score?",
-    });
-    equal(answer["mode"], "keyword");
-    match(String(answer["message"]), /unverified.*isn't in the person's record.*verify/s);
-    const notes = answer["notes"] as {
-      id: string;
-      rev: number;
-      values: Record<string, unknown>;
-      body: string;
-      bodyVerified: boolean;
-      why: unknown;
-    }[];
-    const latest = notes.find((note) => note.id === n.ielts);
-    ok(latest, JSON.stringify(notes));
-    same(latest.values["sections.writing"], {
-      value: 7,
-      cite: `${n.ielts}#sections.writing@${latest.rev}`,
-      verified: true,
-    });
-    // Only overall and sections were checked by the person.
-    same(latest.values["expires"], {
-      value: "2028-11-02",
-      cite: `${n.ielts}#expires@${latest.rev}`,
-      verified: false,
-    });
-    ok(!("id" in latest.values) && !("verified" in latest.values));
-    match(latest.body, /computer-delivered/);
-    // Its values were checked, its body wasn't.
-    equal(latest.bodyVerified, false);
-    ok(notes.some((note) => note.id === n.oldIelts));
-
-    // A note checked by its body says so.
-    const fact = {
-      op: "create",
-      path: "facts/ielts-prep.md",
-      raw: "---\nid: 01M8000000000000000000PREP\ntype: Fact\ntitle: IELTS writing prep\nverified: {by: human, fields: [], body: true}\n---\nSix weeks of IELTS writing practice.\n",
-      class: "normal",
-    } as const;
-    const asked = mutate(sql, fact, PERSON_CTX);
-    ok(asked.status === "needsApproval");
-    const approved = recordApproval(sql, asked.items, signature(), T0);
-    ok("approvalId" in approved);
-    const made = mutate(sql, fact, { ...PERSON_CTX, approvalId: approved.approvalId });
-    ok(made.status === "applied");
-    indexed(sql);
-    const prep = (
-      call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as {
+  "ask context hands over whole notes, each value by its field and the ones the person never verified named":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      indexed(sql);
+      const scoped = as(connection(sql, { sensitive: true }));
+      const answer = call(sql, scoped, "ask", {
+        mode: "context",
+        question: "What was my IELTS writing score?",
+      });
+      equal(answer["mode"], "keyword");
+      match(
+        String(answer["message"]),
+        /<id>#<field>@<rev>.*unverified.*isn't in the person's record.*verify/s,
+      );
+      const notes = answer["notes"] as {
         id: string;
+        rev: number;
+        values: Record<string, unknown>;
+        unverified: string[];
+        body: string;
         bodyVerified: boolean;
-      }[]
-    ).find((note) => note.id === made.noteId);
-    equal(prep?.bodyVerified, true);
+        why: unknown;
+      }[];
+      const latest = notes.find((note) => note.id === n.ielts);
+      ok(latest, JSON.stringify(notes));
+      equal(latest.values["sections.writing"], 7);
+      equal(latest.values["expires"], "2028-11-02");
+      // Only overall and sections were checked by the person.
+      ok(!latest.unverified.includes("sections.writing") && !latest.unverified.includes("overall"));
+      ok(latest.unverified.includes("expires"));
+      ok(!("id" in latest.values) && !("verified" in latest.values));
+      match(latest.body, /computer-delivered/);
+      // Its values were checked, its body wasn't.
+      equal(latest.bodyVerified, false);
+      ok(notes.some((note) => note.id === n.oldIelts));
 
-    // A note it can't see is no part of the context, by match or by link.
-    const floor = as(connection(sql));
-    const hidden = JSON.stringify(
-      call(sql, floor, "ask", { mode: "context", question: "What was my IELTS writing score?" }),
-    );
-    ok(!hidden.includes(n.ielts) && !hidden.includes(n.oldIelts) && !hidden.includes("computer-delivered"));
-    same(call(sql, floor, "ask", { mode: "context", question: "GRE quantitative", limit: 3 })["notes"], []);
-    match(refused(sql, floor, "ask", { mode: "context" }), /question/);
-    match(refused(sql, floor, "ask", { mode: "context", question: "x", text: "y" }), /verify/);
-  },
+      // A note checked by its body says so.
+      const fact = {
+        op: "create",
+        path: "facts/ielts-prep.md",
+        raw: "---\nid: 01M8000000000000000000PREP\ntype: Fact\ntitle: IELTS writing prep\nverified: {by: human, fields: [], body: true}\n---\nSix weeks of IELTS writing practice.\n",
+        class: "normal",
+      } as const;
+      const asked = mutate(sql, fact, PERSON_CTX);
+      ok(asked.status === "needsApproval");
+      const approved = recordApproval(sql, asked.items, signature(), T0);
+      ok("approvalId" in approved);
+      const made = mutate(sql, fact, { ...PERSON_CTX, approvalId: approved.approvalId });
+      ok(made.status === "applied");
+      indexed(sql);
+      const prep = (
+        call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as {
+          id: string;
+          bodyVerified: boolean;
+        }[]
+      ).find((note) => note.id === made.noteId);
+      equal(prep?.bodyVerified, true);
+
+      // A note it can't see is no part of the context, by match or by link.
+      const floor = as(connection(sql));
+      const hidden = JSON.stringify(
+        call(sql, floor, "ask", { mode: "context", question: "What was my IELTS writing score?" }),
+      );
+      ok(!hidden.includes(n.ielts) && !hidden.includes(n.oldIelts) && !hidden.includes("computer-delivered"));
+      same(call(sql, floor, "ask", { mode: "context", question: "GRE quantitative", limit: 3 })["notes"], []);
+      match(refused(sql, floor, "ask", { mode: "context" }), /question/);
+      match(refused(sql, floor, "ask", { mode: "context", question: "x", text: "y" }), /verify/);
+    },
+
+  "ask context sends a long note as the section that matched, and names the notes linked to it without their text":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      const plan = mutate(
+        sql,
+        {
+          op: "create",
+          path: "facts/exchange-plan.md",
+          raw: `---\nid: 01M9B000000000000000000XNG\ntype: Fact\ntitle: Exchange semester plan\nabout: ${n.okafor}\n---\nPlans for the exchange.\n\n## Housing\n\n${"Dorm details. ".repeat(LONG_BODY / 10)}\n\n## Funding\n\nThe Erasmus grant paid 900 euros a month.\n`,
+          class: "normal",
+        },
+        PERSON_CTX,
+      );
+      ok(plan.status === "applied", JSON.stringify(plan));
+      indexed(sql);
+      const answer = call(sql, as(connection(sql)), "ask", {
+        mode: "context",
+        question: "How much did the Erasmus grant pay?",
+      });
+      const notes = answer["notes"] as { id: string; body: string; otherSections?: string[] }[];
+      const long = notes.find((note) => note.id === plan.noteId);
+      ok(long, JSON.stringify(notes));
+      equal(long.body, "Plans for the exchange.\n\n## Funding\n\nThe Erasmus grant paid 900 euros a month.");
+      same(long.otherSections, ["Housing"]);
+      // The note it names comes by name, never whole: get it for its values.
+      ok(!notes.some((note) => note.id === n.okafor));
+      same(answer["linked"], [
+        {
+          id: n.okafor,
+          path: PATHS.okafor,
+          type: "Person",
+          title: "Dr Amara Okafor",
+          via: { id: plan.noteId, field: "about", direction: "out" },
+        },
+      ]);
+    },
 
   "a saved draft verifies against its claims, quotes a sensitive value only when it is sensitive itself, renders once it passes, and freezes once its application is sent":
     (sql, fixtures) => {

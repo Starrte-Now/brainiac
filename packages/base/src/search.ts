@@ -50,6 +50,8 @@ export interface ChunkInput {
   readonly family: Family;
   readonly header: string;
   readonly text: string;
+  /** The H2 heading of a long note's section; none for a short note, or a long one's fields and lead. */
+  readonly heading?: string;
   readonly fileSha?: string;
   readonly page?: number;
   /** The chunk's embedding as int8 (`quantize`), made with `putChunks`' model (`EMBED_MODEL` unless named). */
@@ -127,6 +129,8 @@ export type Hit = Found & {
    * not read it as a match.
    */
   readonly matched: "words" | "some" | "meaning" | "both";
+  /** The H2 section of a long note the snippet is from, which is the part of its body `ask` sends; none for the lead. */
+  readonly section?: string;
 };
 
 /** A note one hop from a hit: a relation on the hit names it (`out`), or a relation on it names the hit (`in`). */
@@ -297,9 +301,19 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     .flatMap(([key, { candidate, score }]): Hit[] => {
       // What it holds, even when only the meaning's ranking had room for it.
       const holds = keyword.held(candidate);
-      const snippet = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
+      const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
       const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
-      return snippet === undefined ? [] : [{ ...found(candidate), score, snippet, matched }];
+      return cut === undefined
+        ? []
+        : [
+            {
+              ...found(candidate),
+              score,
+              snippet: cut.snippet,
+              matched,
+              ...(cut.section !== undefined && { section: cut.section }),
+            },
+          ];
     });
   const noteHits = hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
   return {
@@ -1020,20 +1034,23 @@ function snippetOf(
   principal: Principal,
   candidate: Candidate,
   words: readonly string[],
-): string | undefined {
+): { readonly snippet: string; readonly section?: string } | undefined {
   const [chunk] = sql.all<{ header: string; text: string }>(
     "SELECT header, text FROM chunks WHERE id = ?",
     candidate.chunkId,
   );
   if (!chunk) return undefined;
-  if (isFilePage(candidate)) return excerpt(chunk.text, words);
+  if (isFilePage(candidate)) return { snippet: excerpt(chunk.text, words) };
   const note = project(getNote(sql, candidate.owner), principal);
   if (!note || note.deletedAt !== null) return undefined;
   const sections = chunkNote(note);
   const same = sections.find((s) => s.header === chunk.header);
   const holds = (s: ChunkInput | undefined) => s !== undefined && locate(`${s.header} ${s.text}`, words) >= 0;
   const section = (words.length > 0 ? [same, ...sections].find(holds) : undefined) ?? same ?? sections[0];
-  return excerpt(section?.text ?? "", words);
+  return {
+    snippet: excerpt(section?.text ?? "", words),
+    ...(section?.heading !== undefined && { section: section.heading }),
+  };
 }
 
 /**
@@ -1342,22 +1359,34 @@ export function chunkNote(note: Pick<NoteRow, "raw" | "class" | "type" | "title"
     family: note.class,
     header: heading === undefined ? header : `${header.slice(0, -1)} › ${heading}]`,
     text,
+    ...(heading !== undefined && { heading }),
   });
   if (body.length <= LONG_BODY) return [chunk([fields, body.trim()].filter(Boolean).join("\n\n"))];
-  // A heading inside a code fence is text, not a section.
-  const sections: { heading?: string; lines: string[] }[] = [{ lines: [] }];
+  const { lead, sections } = sectionsOf(body);
+  return [
+    chunk([fields, lead].filter(Boolean).join("\n\n")),
+    ...sections.map((s) => chunk(s.text, s.heading)),
+  ].filter((c) => c.text.length > 0 || c.header !== header);
+}
+
+/** A body cut at its H2 headings: the text before the first, then each section. A heading in a code fence is text. */
+export function sectionsOf(body: string): {
+  readonly lead: string;
+  readonly sections: readonly { readonly heading: string; readonly text: string }[];
+} {
+  const lead: string[] = [];
+  const sections: { heading: string; lines: string[] }[] = [];
   let fenced = false;
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     const heading = fenced ? undefined : h2(line);
     if (heading) sections.push({ heading, lines: [] });
-    else sections.at(-1)?.lines.push(line);
+    else (sections.at(-1)?.lines ?? lead).push(line);
   }
-  const [lead, ...rest] = sections.map((s) => ({ heading: s.heading, text: s.lines.join("\n").trim() }));
-  return [
-    chunk([fields, lead?.text].filter(Boolean).join("\n\n")),
-    ...rest.map((s) => chunk(s.text, s.heading)),
-  ].filter((c) => c.text.length > 0 || c.header !== header);
+  return {
+    lead: lead.join("\n").trim(),
+    sections: sections.map((s) => ({ heading: s.heading, text: s.lines.join("\n").trim() })),
+  };
 }
 
 /**

@@ -161,13 +161,13 @@ writeFileSync(
     "## As an agent sends it",
     "",
     "The same questions at the tool's default limit, scored on everything the answer shows: the answering notes",
-    "found anywhere in it, and the share of what it shows that answers.",
+    "found anywhere in it, the share of what it shows that answers, and its size (four characters are about a token).",
     "",
-    "| route | cases | notes shown per call | recall | precision |",
-    "| --- | --- | --- | --- | --- |",
+    "| route | cases | notes shown per call | characters per call | recall | precision |",
+    "| --- | --- | --- | --- | --- | --- |",
     ...sent.map(
       (s) =>
-        `| ${s.route} | ${s.cases} | ${s.cases === 0 ? "-" : (s.shown / s.cases).toFixed(1)} | ${rate(s.found, s.of)} | ${rate(s.found, s.shown)} |`,
+        `| ${s.route} | ${s.cases} | ${s.cases === 0 ? "-" : (s.shown / s.cases).toFixed(1)} | ${s.cases === 0 ? "-" : Math.round(s.chars / s.cases)} | ${rate(s.found, s.of)} | ${rate(s.found, s.shown)} |`,
     ),
     "",
     "## Release gates",

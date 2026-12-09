@@ -61,7 +61,15 @@ import { selfTest, type TypeChange } from "./organize.ts";
 import { project, type Principal } from "./project.ts";
 import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
 import { readSecrets, requestFill, secretNames, type FillField } from "./secrets.ts";
-import { completeVectors, fileOwner, neighbors, search, type Results } from "./search.ts";
+import {
+  completeVectors,
+  fileOwner,
+  LONG_BODY,
+  neighbors,
+  search,
+  sectionsOf,
+  type Results,
+} from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
@@ -2463,6 +2471,9 @@ const NOT_VALUES = new Set(["id", "type", "verified", "sources"]);
 /** Where a value is quoted from: the note, the field and the revision it was read at. */
 const citeOf = (note: NoteRow, field: string) => `${note.id}#${field}@${note.rev}`;
 
+/** How `ask` says to cite, once, rather than a cite beside every value, which was two thirds of what it sent. */
+const CITE = "Cite a value as <id>#<field>@<rev>, field being its key in values";
+
 const isMapping = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -2471,26 +2482,39 @@ const isVerified = (checked: readonly string[], field: string) =>
   checked.some((f) => field === f || field.startsWith(`${f}.`));
 
 /**
- * A note as `ask` hands it to the model: each value at its own dotted path with its cite and whether the person
- * verified it, then the body, whether the person checked it, and sources. A list of mappings is cut per item
- * (`awards.0.title`); a plain list stays one value.
+ * A note as `ask` hands it to the model: each value at its own dotted path, the ones the person never verified named
+ * in `unverified`, then the body, whether the person checked it, and sources. A list of mappings is cut per item
+ * (`awards.0.title`); a plain list stays one value. Given `cut`, a body search reads by section (`LONG_BODY`) is sent
+ * as its lead and the section that matched (none for a note search didn't find), and names the sections it left out;
+ * without, whole, as a draft needs it.
  */
-function contextOf(note: NoteRow) {
+function contextOf(note: NoteRow, cut?: { readonly section: string | undefined }) {
   const data = fieldsOf(note);
   const checked = verifiedOf(data);
-  const values: Record<string, { value: unknown; cite: string; verified: boolean }> = {};
+  const values: Record<string, unknown> = {};
+  const unverified: string[] = [];
   const walk = (value: unknown, field: string) => {
     if (isMapping(value)) for (const [key, inner] of Object.entries(value)) walk(inner, `${field}.${key}`);
     else if (Array.isArray(value) && value.some(isMapping))
       value.forEach((item, i) => walk(item, `${field}.${i}`));
-    else values[field] = { value, cite: citeOf(note, field), verified: isVerified(checked, field) };
+    else {
+      values[field] = value;
+      if (!isVerified(checked, field)) unverified.push(field);
+    }
   };
   for (const [key, value] of Object.entries(data)) if (!NOT_VALUES.has(key)) walk(value, key);
+  const { body } = splitNote(note.raw);
+  const parts = cut && body.length > LONG_BODY ? sectionsOf(body) : undefined;
+  const sent = parts?.sections.find((s) => s.heading === cut?.section);
   return {
     ...summary(note),
     rev: note.rev,
     values,
-    body: splitNote(note.raw).body,
+    unverified,
+    body: parts ? [parts.lead, ...(sent ? [`## ${sent.heading}\n\n${sent.text}`] : [])].join("\n\n") : body,
+    ...(parts && {
+      otherSections: parts.sections.flatMap((s) => (s === sent ? [] : [s.heading])),
+    }),
     bodyVerified: bodyVerified(data),
     ...(data["sources"] !== undefined && { sources: data["sources"] }),
   };
@@ -2540,9 +2564,24 @@ const tagsOf = (note: NoteRow) => {
 };
 
 /**
- * The kinds a question names, as the reader sees them: a type ("my roles", "papers") or a tag ("my awards"), in any
- * form of the word. A question about a kind of thing wants all of that kind, and search ranks notes one by one: in a
- * record where a Person's `role:` holds the word, "every role I've had" lost a Role to it.
+ * Words people use for a built-in type that its name doesn't hold: "Which schools am I applying to?" is about
+ * Applications, and without this an agent read 4k tokens of search to get what one query gave. Only words that mean
+ * the type whatever else the question says: "program" is also programming, "school" also an Education.
+ */
+const TYPE_WORDS: Readonly<Record<string, readonly string[]>> = {
+  Application: ["apply", "applying", "applied", "admission", "admissions"],
+  Education: ["degree", "degrees", "university", "college"],
+  Letter: ["referee", "referees", "reference", "references", "recommendation", "recommender"],
+  Paper: ["publication", "publications", "published"],
+  Role: ["job", "jobs", "intern", "internship", "internships", "employer", "employment"],
+  TestScore: ["exam", "exams", "score", "scores"],
+};
+
+/**
+ * The kinds a question names, as the reader sees them: a type ("my roles", "papers", or a word for one,
+ * `TYPE_WORDS`) or a tag ("my awards"), in any form of the word. A question about a kind of thing wants all of that
+ * kind, and search ranks notes one by one: in a record where a Person's `role:` holds the word, "every role I've
+ * had" lost a Role to it.
  */
 function namedKinds(sql: Sql, reader: Principal, question: string): Kind[] {
   const asked = new Set(stems(question));
@@ -2550,7 +2589,9 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Kind[] {
     const words = stems(name);
     return words.length > 0 && words.every((word) => asked.has(word));
   };
-  const types = Object.keys(typesOf(sql)).filter((name) => !VIRTUAL.has(name) && names(name));
+  const types = Object.keys(typesOf(sql)).filter(
+    (name) => !VIRTUAL.has(name) && (names(name) || (TYPE_WORDS[name] ?? []).some(names)),
+  );
   const seen = listNotes(sql).filter((note) => note.deletedAt === null && project(note, reader));
   const tags = [...new Set(seen.flatMap(tagsOf))].filter(names);
   return [
@@ -2583,17 +2624,13 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
   const kinds = namedKinds(sql, reader, question).flatMap(({ name, notes }) =>
     notes.map((note) => ({ id: note.id, why: { kind: name } })),
   );
+  const found = results.hits.flatMap((hit) => ("noteId" in hit ? [hit] : []));
+  const sections = new Map(found.map((hit) => [hit.noteId, hit.section]));
   const picked = [
     ...(me ? [{ id: me.id, why: { me: true } }] : []),
     // Every note of a kind the question names, the ones search found first; then what search found.
     ...kinds.toSorted((a, b) => rankOf(results, a.id) - rankOf(results, b.id)).slice(0, KIND_NOTES),
-    ...results.hits.flatMap((hit) =>
-      "noteId" in hit ? [{ id: hit.noteId, why: { matched: hit.matched } }] : [],
-    ),
-    ...results.neighbors.map(({ noteId, via }) => ({
-      id: noteId,
-      why: { linked: { from: via.noteId, field: via.field, direction: via.direction } },
-    })),
+    ...found.map((hit) => ({ id: hit.noteId, why: { matched: hit.matched } })),
   ];
   const notes: Record<string, unknown>[] = [];
   const taken = new Set<string>();
@@ -2604,7 +2641,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     taken.add(id);
     const note = project(getNote(sql, id), reader);
     if (!note || note.deletedAt !== null) continue;
-    const entry = { ...contextOf(note), why };
+    const entry = { ...contextOf(note, { section: sections.get(id) }), why };
     const size = JSON.stringify(entry).length;
     if (notes.length > 0 && chars + size > CONTEXT_CHARS) {
       left++;
@@ -2619,12 +2656,22 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     ctx.shown.add(pageOf(hit));
     return [{ file: hit.fileSha, page: hit.page, text: hit.snippet, cite: pageOf(hit) }];
   });
+  // Notes linked to what it found, named only: `get` one the answer needs. Whole, they were half of some contexts.
+  const linked = results.neighbors.flatMap(({ noteId, via }) => {
+    if (taken.has(noteId)) return [];
+    taken.add(noteId);
+    const note = visible(sql, ctx, noteId);
+    return note
+      ? [{ ...summary(note), via: { id: via.noteId, field: via.field, direction: via.direction } }]
+      : [];
+  });
   return ok({
     mode: results.mode,
     notes,
     pages,
+    linked,
     ...(left > 0 && { left }),
-    message: `Answer only from these notes, best match first. Quote each value exactly as given and cite it; say "unverified" next to any value whose verified is false. If they don't answer the question, say it isn't in the person's record; never fill it from memory. Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
+    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest, and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say it isn't in the person's record; never fill it from memory. Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
   });
 }
 
@@ -2690,7 +2737,7 @@ function verifyDraft(sql: Sql, ctx: Call, text: string, claims: readonly (typeof
 
 const ask = tool(
   `What an answer about the person's record needs, and a check of it, so every value you give is the record's own.
-mode "context" with question (the person's words): the notes that answer it, best first, whole (each value with its cite, note#field@rev, and whether the person verified it, then body and sources), with notes linked to them. Quote values exactly as given and say "unverified" by any value whose verified is false. If the notes don't answer the question, say it isn't in their record; never answer from memory.
+mode "context" with question (the person's words): the notes that answer it, best first (values, the unchecked ones in unverified, body and sources; a long note as its matching section), and linked notes by name. Quote values exactly, cite each as id#field@rev, and say "unverified" by any value in unverified. If the notes don't answer the question, say it isn't in their record; never answer from memory.
 mode "verify" with text (your draft answer) and claims: one {note, field, value} for each value the draft states (note is an id or path). Each claim is checked against the note's current value: a mismatch gives the record's value to use instead, and uncited lists numbers and dates in text that no matching claim covers. A value read from a file's page (a file:<sha256>#p<n> cite) can't be claimed: say which file and page it comes from instead. A claim covers one mention of its number, wherever the text says it, so a value the draft states twice (two sections both 7.0) takes a claim each, and saying it of the right field is yours to get right. Verify before you give the person numbers or dates.`,
   type({
     "+": "reject",
@@ -2810,7 +2857,7 @@ function supersededAmong(sql: Sql, notes: readonly NoteRow[]) {
 }
 
 const draft = tool(
-  `What you need to write the person a CV (cv), one-page resume (resume), statement of purpose (sop), cover letter or essay from their record: their facts (each value with its cite, as ask gives them), the application it is for when you name one with for (an id or path), an outline for the kind, and how to write it: the record's rules and the person's own house rules (their Settings note of kind agents, settings/agents.md). You write the draft; then check it with ask {mode: "verify"} and fix it until it is ok. Nothing is saved until you create a Draft note; verify (a Draft's id or path) checks a saved one against the record, and once it passes the person can download it as a PDF. A Draft for an application already submitted is frozen: write a new version.`,
+  `What you need to write the person a CV (cv), one-page resume (resume), statement of purpose (sop), cover letter or essay from their record: their facts (as ask gives them; cite as id#field@rev), the application it is for when you name one with for (an id or path), an outline for the kind, and how to write it: the record's rules and the person's own house rules (their Settings note of kind agents, settings/agents.md). You write the draft; then check it with ask {mode: "verify"} and fix it until it is ok. Nothing is saved until you create a Draft note; verify (a Draft's id or path) checks a saved one against the record, and once it passes the person can download it as a PDF. A Draft for an application already submitted is frozen: write a new version.`,
   type({
     "+": "reject",
     "kind?": "'cv' | 'resume' | 'sop' | 'cover-letter' | 'essay' | null",
