@@ -373,25 +373,26 @@ describe("not a nag", () => {
   });
 });
 
+/** A fictional letter from Dr Okafor for TUM, at `status`. */
+function letter(record: Record_, status: string, cls?: "sensitive") {
+  const id = ulid();
+  const raw = patch(
+    "",
+    Object.entries({
+      id,
+      type: "Letter",
+      title: "Dr Okafor's letter for TUM",
+      referee: "../people/dr-okafor.md",
+      for: "../applications/tum-msc-informatics-2027/application.md",
+      status,
+    }).map(([key, value]) => ({ op: "set" as const, path: [key], value })),
+  );
+  record.set("letters/okafor-tum.md", { raw, ...(cls && { class: cls }) });
+  return id;
+}
+
 describe("letters", () => {
   const OKAFOR = "people/dr-okafor.md";
-  /** A fictional letter from Dr Okafor for TUM, at `status`. */
-  function letter(record: Record_, status: string, cls?: "sensitive") {
-    const id = ulid();
-    const raw = patch(
-      "",
-      Object.entries({
-        id,
-        type: "Letter",
-        title: "Dr Okafor's letter for TUM",
-        referee: "../people/dr-okafor.md",
-        for: "../applications/tum-msc-informatics-2027/application.md",
-        status,
-      }).map(([key, value]) => ({ op: "set" as const, path: [key], value })),
-    );
-    record.set("letters/okafor-tum.md", { raw, ...(cls && { class: cls }) });
-    return id;
-  }
 
   it("a letter an open application waits on is asked about at each step, the next one suggested, until received", () => {
     const record = fixture();

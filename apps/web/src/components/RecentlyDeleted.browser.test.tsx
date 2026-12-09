@@ -47,12 +47,14 @@ it("confirms the named note and attachment before queuing a sensitive delete by 
   expect(client.state.pending.map(({ change }) => change)).toEqual([{ kind: "delete", base: 3 }]);
 });
 
+/** A sidecar note at `path` for the one uploaded report. */
+const sidecar = (id: string, path: string) => ({
+  id,
+  path,
+  raw: `---\nid: ${id}\ntype: Document\nfile: files/report.pdf\n---\n`,
+});
+
 it("a shared upload lets the person choose which linked note to delete", async () => {
-  const sidecar = (id: string, path: string) => ({
-    id,
-    path,
-    raw: `---\nid: ${id}\ntype: Document\nfile: files/report.pdf\n---\n`,
-  });
   const first = sidecar(IELTS_2025.id, "documents/a.md");
   const second = sidecar(IELTS_2026.id, "documents/b.md");
   const { client } = tab(first, second);

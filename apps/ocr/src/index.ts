@@ -43,6 +43,12 @@ export interface Reading {
   readonly printed: string;
 }
 
+/** The lines an OCR pass read, each with where it sits on the page. */
+const lines = (ocr: OCREngine) =>
+  ocr
+    .getTextBoxes("line")
+    .map((line) => ({ text: line.text.trim(), top: line.rect.top, bottom: line.rect.bottom }));
+
 export default class Ocr extends WorkerEntrypoint<Env> {
   /** Nothing over HTTP: Cloudflare won't take a Worker without a handler, and RPC methods don't count as one. */
   override fetch(): Response {
@@ -59,10 +65,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
   async #read(image: Uint8Array): Promise<Reading | undefined> {
     const pixels = await this.#pixels(image);
     if (!pixels) return undefined;
-    const lines = (ocr: OCREngine) =>
-      ocr
-        .getTextBoxes("line")
-        .map((line) => ({ text: line.text.trim(), top: line.rect.top, bottom: line.rect.bottom }));
     const page = await this.#pass("eng", pixels, lines);
     // The MRZ model reads only what an MRZ prints: its lines with a filler are added for the checks and the parse.
     const mrz = (await this.#pass("mrz", pixels, lines)).filter((line) => line.text.includes("<"));

@@ -96,8 +96,6 @@ export default defineConfig({
       "typescript/unbound-method": "off",
       "typescript/use-unknown-in-catch-callback-variable": "off",
       "unicorn/catch-error-name": "off",
-      // Was a warning before the preset made it an error.
-      "unicorn/consistent-function-scoping": "warn",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-at": "off",
