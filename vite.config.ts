@@ -125,12 +125,14 @@ export default defineConfig({
       // Explicit annotations such as Record<string, Case> on case tables and Record<string, unknown> on
       // front-matter are the intended contract; dropping them changes inferred types across callers.
       "quality/no-known-value-widening": "off",
+      // Parameters typed object take JSON bodies and test payloads that are posted as they are; naming each
+      // shape is typing work, not a lint fix.
+      "quality/no-object-parameters": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "quality/no-conditional-empty-object-spread": "off",
-      "quality/no-object-parameters": "off",
       "quality/no-reflect-get": "off",
       "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
