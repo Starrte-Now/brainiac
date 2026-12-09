@@ -489,7 +489,7 @@ function impossible(note: ReviewNote, add: Add) {
     values.length === 4 &&
     values.every((v) => typeof v === "number")
   ) {
-    const mean = values.reduce((sum: number, v) => sum + Number(v), 0) / 4;
+    const mean = values.reduce((sum: number, v) => sum + v, 0) / 4;
     const band = Math.round(mean * 2) / 2;
     if (band !== overall)
       add({
@@ -915,7 +915,7 @@ function* requirements(
       const validOn = check["valid_on"];
       const on =
         typeof validOn === "string" && isDate(application.data[validOn])
-          ? String(application.data[validOn])
+          ? application.data[validOn]
           : undefined;
       yield {
         application,

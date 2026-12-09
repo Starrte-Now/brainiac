@@ -113,7 +113,7 @@ export function connection(sql: Sql, level: Level, sensitive: boolean) {
 export function addItem(sql: Sql, text: string, sensitive = false) {
   const added = callTool(sql, "add", { text, sensitive }, PERSON);
   if (!added.ok) throw new Error(added.error);
-  return String((added.value as { id: string }).id);
+  return (added.value as { id: string }).id;
 }
 
 /** What the fixture student's uploaded certificate says: a fact the rest of her record doesn't hold. */

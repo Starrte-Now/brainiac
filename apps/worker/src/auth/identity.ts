@@ -189,8 +189,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       async client(request) {
         const state = await clerk.authenticateRequest(request, { acceptsToken: "oauth_token" });
         if (!state.isAuthenticated) {
-          if (KEY_LOADING.has(String(state.reason)))
-            throw new Error(`Clerk: ${state.reason} ${state.message}`);
+          if (KEY_LOADING.has(state.reason)) throw new Error(`Clerk: ${state.reason} ${state.message}`);
           return undefined;
         }
         // Clerk signs tokens for every OAuth client of its instance. Only one a client asked for by naming this

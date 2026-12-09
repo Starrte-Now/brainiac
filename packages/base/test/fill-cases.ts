@@ -222,17 +222,15 @@ export const fillCases: Record<string, Case> = {
     const fill = waiting(sql, agent);
     // A lookalike tab or another site gets nothing, and the fill keeps waiting.
     match(
-      String(
-        (
-          releaseFill(sql, key, fill, "https://campus.tum.de.login-check.example/", human) as {
-            error: string;
-          }
-        ).error,
-      ),
+      (
+        releaseFill(sql, key, fill, "https://campus.tum.de.login-check.example/", human) as {
+          error: string;
+        }
+      ).error,
       /only imitates campus\.tum\.de/,
     );
     match(
-      String((releaseFill(sql, key, fill, "https://kth.se/", human) as { error: string }).error),
+      (releaseFill(sql, key, fill, "https://kth.se/", human) as { error: string }).error,
       /for campus\.tum\.de, not this page/,
     );
     const first = releaseFill(sql, key, fill, PAGE, human);
@@ -254,14 +252,12 @@ export const fillCases: Record<string, Case> = {
     assertProof(sql, first.challenge, signed);
     // Used once.
     match(
-      String(
-        (
-          releaseFill(sql, key, fill, PAGE, human, {
-            challenge: first.challenge,
-            signature: signature(),
-          }) as { error: string }
-        ).error,
-      ),
+      (
+        releaseFill(sql, key, fill, PAGE, human, {
+          challenge: first.challenge,
+          signature: signature(),
+        }) as { error: string }
+      ).error,
       /ran out or was used/,
     );
     // The use is on record under the connection that asked, by the secret's name.
@@ -380,15 +376,12 @@ export const fillCases: Record<string, Case> = {
     same(saveSecret(sql, key, { name: "portal.tum", domain: "kth.se" }, human), {
       secret: { name: "portal.tum", domain: "kth.se", policy: "ask" },
     });
-    match(
-      String((releaseFill(sql, key, moved, PAGE, human) as { error: string }).error),
-      /saved for kth\.se/,
-    );
+    match((releaseFill(sql, key, moved, PAGE, human) as { error: string }).error, /saved for kth\.se/);
     saveSecret(sql, key, { name: "portal.tum", domain: "campus.tum.de" }, human);
     const removed = waiting(sql, agent);
     sql.all("DELETE FROM secrets");
     match(
-      String((releaseFill(sql, key, removed, PAGE, human) as { error: string }).error),
+      (releaseFill(sql, key, removed, PAGE, human) as { error: string }).error,
       /removed from your vault/,
     );
   },
@@ -397,11 +390,11 @@ export const fillCases: Record<string, Case> = {
     const { key, agent } = setUp(sql);
     const fill = waiting(sql, agent);
     const later: Context = { ...human, now: T0 + FILL_MS };
-    match(String((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error), /ran out/);
+    match((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error, /ran out/);
     same(pendingFills(sql, PAGE, later), []);
     const kept = waiting(sql, agent);
     sql.all("DELETE FROM connections WHERE id = ?", agent.id);
-    match(String((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error), /disconnected/);
+    match((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error, /disconnected/);
   },
 
   "a connection with the sensitive scope reads secrets; an identity number comes masked and never stays in": (
