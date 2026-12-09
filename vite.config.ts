@@ -100,7 +100,6 @@ export default defineConfig({
       "typescript/use-unknown-in-catch-callback-variable": "off",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
-      "unicorn/prefer-at": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-string-replace-all": "off",
       "unicorn/prefer-structured-clone": "off",
@@ -123,6 +122,7 @@ export default defineConfig({
           "jsx-a11y/no-static-element-interactions": "off",
           "jsx-a11y/interactive-supports-focus": "off",
           "typescript/only-throw-error": "off",
+          "unicorn/prefer-at": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },

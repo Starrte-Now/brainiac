@@ -86,8 +86,8 @@ export function servePostgres(db: PGlite): Server {
             const reply = await db.execProtocolRaw(each);
             // A reply that ends in ReadyForQuery ("Z", length 5) carries the transaction status last: I idle,
             // T in a transaction, E in a failed one.
-            if (reply.length >= 6 && reply[reply.length - 6] === READY) {
-              const status = reply[reply.length - 1];
+            if (reply.length >= 6 && reply.at(-6) === READY) {
+              const status = reply.at(-1);
               if (status === IDLE) owner = undefined;
               else owner ??= socket;
             }
