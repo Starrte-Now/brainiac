@@ -431,6 +431,7 @@ describe("connections", () => {
     });
     expect(JSON.stringify(searched)).toContain(role);
     expect(JSON.stringify(searched)).not.toContain(tum);
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base.crash()).rejects.toThrow();
     const again = await record("search-held");
     await again.tool({ connectionId: cli.id }, "get", { ids: [tum] });

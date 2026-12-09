@@ -21,10 +21,8 @@ import {
   questionSlots,
   whyKey,
   whyMissed,
-  type Observed,
-  type Sql,
-  type Why,
 } from "../packages/base/src/index.ts";
+import type { Observed, Sql, Why } from "../packages/base/src/index.ts";
 import { addFiles, RECORD } from "../evals/retrieval/cases.ts";
 import { cloud, embedRecord } from "../evals/shared/embed.ts";
 import { connection, fixtureRecord } from "../evals/shared/world.ts";
@@ -86,7 +84,7 @@ function row(
   sql: Sql,
   why: Why,
   event: SearchEvent,
-  slots: readonly (readonly string[])[],
+  slots: ReadonlyArray<ReadonlyArray<string>>,
 ): Record<(typeof COLUMNS)[number], string | number> {
   const { name, type } = nameOf(sql, why);
   const hit = event.results.hits.find((each) => whyKey(each) === whyKey(why));
@@ -131,7 +129,7 @@ async function main() {
         return (await cloud("query", [question]))[0];
       })()
     : undefined;
-  const seen: Observed[] = [];
+  const seen: Array<Observed> = [];
   const answer = callTool(
     sql,
     values.tool,
@@ -220,7 +218,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

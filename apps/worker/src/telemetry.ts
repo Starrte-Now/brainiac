@@ -3,7 +3,8 @@
 // misses. Points hold counts and labels only: never a question, a note, a title or an id from the record. The record
 // id is the index, as the usage dataset's is, so Analytics Engine samples per record and one busy record can't drown
 // the rest.
-import { whyKey, type Connection, type Observed } from "@brainiac/base";
+import { whyKey } from "@brainiac/base";
+import type { Connection, Observed } from "@brainiac/base";
 
 /** Analytics Engine's write side, which is all telemetry needs; scripts read this file without the Workers types. */
 export interface Dataset {

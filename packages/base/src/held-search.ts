@@ -4,7 +4,8 @@
 // ranks and z-scores only: no snippet, and nothing of the question but which of its slots a note held.
 import { type } from "arktype";
 
-import { whyMissed, type Missed, type Ranking, type Standing } from "./search.ts";
+import { whyMissed } from "./search.ts";
+import type { Missed, Ranking, Standing } from "./search.ts";
 import { StandingJson } from "./sharing.ts";
 import type { Sql } from "./sql.ts";
 import type { Spent } from "./tools.ts";

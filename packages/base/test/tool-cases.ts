@@ -2736,7 +2736,7 @@ export const toolCases: Record<string, Case> = {
       equal(made.status, "applied", JSON.stringify(made));
     }
     indexed(sql);
-    const seen: Observed[] = [];
+    const seen: Array<Observed> = [];
     const reader = { ...as(connection(sql), T0), observe: (event: Observed) => seen.push(event) };
     callTool(sql, "ask", { mode: "context", question: "List every role I've had." }, reader);
     const [asked] = seen;

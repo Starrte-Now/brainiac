@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { chains, join, lines, parseKept, type Kept } from "./search-samples.ts";
+import { chains, join, lines, parseKept } from "./search-samples.ts";
+import type { Kept } from "./search-samples.ts";
 
 const trace = {
   words: 3,
@@ -16,7 +17,7 @@ const trace = {
   reads: 0,
 };
 
-const kept: Kept[] = [
+const kept: Array<Kept> = [
   {
     baseId: "b1aaaaaa",
     createdAt: "2026-12-09T10:00:00Z",

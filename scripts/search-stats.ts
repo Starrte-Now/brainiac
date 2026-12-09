@@ -64,7 +64,7 @@ function share<T extends { readonly weight: number }>(points: ReadonlyArray<T>, 
 }
 
 /** The weighted sum of `value` over `points`. */
-const total = <T extends { readonly weight: number }>(points: readonly T[], value: (p: T) => number) =>
+const total = <T extends { readonly weight: number }>(points: ReadonlyArray<T>, value: (p: T) => number) =>
   points.reduce((sum, p) => sum + value(p) * p.weight, 0);
 
 /** One group of searches (a tool, a script, a client), summarized. */
@@ -115,7 +115,7 @@ const PARTS = ["hits", "meaning", "kinds", "me", "linked", "fixed"] as const;
  * hits holding none of the question's words), and how near the least near of those stood, at the median, over the
  * answers that had one to judge (`NEAR_Z` is the floor: padding sits just above it).
  */
-function spend(points: readonly CostPoint[]) {
+function spend(points: ReadonlyArray<CostPoint>) {
   const chars = total(points, (p) => p.chars);
   const shareOf = (part: (typeof PARTS)[number]) => (chars === 0 ? 0 : total(points, (p) => p[part]) / chars);
   return {
@@ -288,7 +288,7 @@ export function findings(summary: Summary): Array<Finding> {
         look: "packages/base/src/search.ts nearestHeld and the chunk size (chunkNote); add a bench row at this size.",
       });
   }
-  const spends: [string, Summary["spend"]["all"]][] = [
+  const spends: Array<[string, Summary["spend"]["all"]]> = [
     ["all answers", summary.spend.all],
     ...Object.entries(summary.spend.byTool).map(([k, g]): [string, Summary["spend"]["all"]] => [
       `${k} answers`,
@@ -296,7 +296,7 @@ export function findings(summary: Summary): Array<Finding> {
     ]),
   ];
   // Where answers spend their characters, each part against its bar: what an agent reads for nothing.
-  const SPEND: [keyof typeof PARTS_LOOK, number][] = [
+  const SPEND: Array<[keyof typeof PARTS_LOOK, number]> = [
     ["meaning", 0.4],
     ["linked", 0.25],
     ["kinds", 0.5],

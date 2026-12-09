@@ -577,8 +577,11 @@ function slotsOf(sql: Sql, principal: Principal, text: string): Array<Array<stri
  * counts them: for the explainer to name the words that lifted a note. Never in a result, which would echo the
  * question back.
  */
-export const questionSlots = (sql: Sql, principal: Principal, text: string): ReadonlyArray<readonly string[]> =>
-  slotsOf(sql, principal, text);
+export const questionSlots = (
+  sql: Sql,
+  principal: Principal,
+  text: string,
+): ReadonlyArray<ReadonlyArray<string>> => slotsOf(sql, principal, text);
 
 /** What a hit is said to hold of the question: `every` slot asked, `some`, or nothing. */
 const label = (holds: { readonly every: boolean } | undefined) => holds && (holds.every ? "every" : "some");
@@ -947,7 +950,7 @@ interface Near extends Cosine {
 
 /** The meaning's ranking: the best chunk of each note or page (`bestOfEach`), and how many chunks it compared. */
 interface Nearest {
-  readonly near: Near[];
+  readonly near: Array<Near>;
   readonly compared: number;
 }
 
@@ -1109,7 +1112,7 @@ export function nearestHeld(
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
-  const ranked: Cosine[] = [];
+  const ranked: Array<Cosine> = [];
   let compared = 0;
   for (const family of families) {
     // A file has no type, so a type-scoped principal sees none, as in `visible`.

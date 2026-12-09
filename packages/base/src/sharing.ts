@@ -8,10 +8,10 @@ import { createHash } from "node:crypto";
 import { redact } from "@brainiac/core";
 import { type } from "arktype";
 
-import { canonical, recordCheck } from './approvals.ts';
-import type { Signature } from './approvals.ts';
-import { whyKey } from './search.ts';
-import type { Hit, Missed, Standing, Trace } from './search.ts';
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
+import { whyKey } from "./search.ts";
+import type { Hit, Missed, Standing, Trace } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import type { Observed, Parts } from "./tools.ts";
 
@@ -136,7 +136,7 @@ export type Sample =
       /** The call that opened them. */
       readonly tool: string;
       /** Each, with what kept it out of that search's answer when the record kept the search (`Missed`). */
-      readonly notes: readonly (SharedNote & { readonly why?: Missed })[];
+      readonly notes: ReadonlyArray<SharedNote & { readonly why?: Missed }>;
     };
 
 /**

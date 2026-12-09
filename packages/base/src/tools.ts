@@ -32,9 +32,12 @@ import { type } from "arktype";
 import type { Type } from "arktype";
 
 import { datesIn, uncited } from "./answers.ts";
-import { checksOf, type Checks } from "./applications.ts";
-import { relationResolver, type NeedsApproval } from "./approvals.ts";
-import { followUp, recordAudit, type FollowUp } from "./audit.ts";
+import { checksOf } from "./applications.ts";
+import type { Checks } from "./applications.ts";
+import { relationResolver } from "./approvals.ts";
+import type { NeedsApproval } from "./approvals.ts";
+import { followUp, recordAudit } from "./audit.ts";
+import type { FollowUp } from "./audit.ts";
 import { heldSearch, holdSearch, missedBy } from "./held-search.ts";
 import { inBackground, principalOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
@@ -54,22 +57,18 @@ import type {
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
-import { getNote, getNoteByPath, listDeleted, listNotes, type NoteRow } from "./notes.ts";
-import { selfTest, type TypeChange } from "./organize.ts";
-import { project, type Principal } from "./project.ts";
-import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
-import { readSecrets, requestFill, secretNames, type FillField } from "./secrets.ts";
-import {
-  completeVectors,
-  fileOwner,
-  LONG_BODY,
-  neighbors,
-  search,
-  sectionsOf,
-  whyKey,
-  type Missed,
-  type Results,
-} from "./search.ts";
+import { getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { selfTest } from "./organize.ts";
+import type { TypeChange } from "./organize.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
+import { proposalNotes, withdraw } from "./proposals.ts";
+import type { Decided } from "./proposals.ts";
+import { readSecrets, requestFill, secretNames } from "./secrets.ts";
+import type { FillField } from "./secrets.ts";
+import { completeVectors, fileOwner, LONG_BODY, neighbors, search, sectionsOf, whyKey } from "./search.ts";
+import type { Missed, Results } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
@@ -182,7 +181,7 @@ export type Observed =
       readonly kind: "followUp";
       readonly tool: string;
       /** Why the search it follows left out each of `missedIds`, when the record kept that search (held-search.ts). */
-      readonly missedWhy?: readonly Missed[];
+      readonly missedWhy?: ReadonlyArray<Missed>;
     } & FollowUp);
 
 type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
@@ -3137,6 +3136,7 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       }
       if (observe && searched) holdSearch(sql, ctx.actor, ctx.now, searched.results, searched.spent.cut);
     } catch (error) {
+      // oxlint-disable-next-line no-console -- the record's error log: Workers Logs, or the daemon's log on a laptop.
       console.error("search follow-up wasn't observed", error);
     }
     recordAudit(sql, {

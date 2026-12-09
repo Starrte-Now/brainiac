@@ -32,8 +32,11 @@ export interface Kept {
 }
 
 /** Rows from Neon as samples, parsed (`SampleJson`): one written before a field existed is counted and skipped. */
-export function parseKept(rows: readonly unknown[]): { readonly kept: Kept[]; readonly skipped: number } {
-  const kept = rows.flatMap((row): Kept[] => {
+export function parseKept(rows: ReadonlyArray<unknown>): {
+  readonly kept: Array<Kept>;
+  readonly skipped: number;
+} {
+  const kept = rows.flatMap((row): Array<Kept> => {
     if (typeof row !== "object" || row === null) return [];
     const field = (key: string): unknown => Object.entries(row).find(([k]) => k === key)?.[1];
     const baseId = field("baseId");
@@ -49,11 +52,11 @@ export function parseKept(rows: readonly unknown[]): { readonly kept: Kept[]; re
 export interface Joined {
   readonly baseId: string;
   readonly search: Searched;
-  readonly missed: readonly (MissedNote & { readonly via: string })[];
+  readonly missed: ReadonlyArray<MissedNote & { readonly via: string }>;
 }
 
 /** Each search with the misses that name it (same record, `after` its `at`), newest first. */
-export function join(kept: readonly Kept[]): Joined[] {
+export function join(kept: ReadonlyArray<Kept>): Array<Joined> {
   const misses = Map.groupBy(
     kept.flatMap((k) => (k.sample.kind === "missed" ? [{ baseId: k.baseId, sample: k.sample }] : [])),
     (k) => `${k.baseId}:${k.sample.after}`,
@@ -97,7 +100,7 @@ function missedWhy(why: MissedNote["why"]): string {
 }
 
 /** A search as lines an agent reads at a glance: the call, each hit and why, the spend, the work, the misses and why. */
-export function lines({ baseId, search: s, missed }: Joined): string[] {
+export function lines({ baseId, search: s, missed }: Joined): Array<string> {
   const t = s.trace;
   const p = s.parts;
   const again =
@@ -122,10 +125,10 @@ export function lines({ baseId, search: s, missed }: Joined): string[] {
  * an answer it searched past. A search joins a chain only when the one it follows is the chain's last, so a search
  * between them that wasn't kept never joins two others.
  */
-export function chains(joined: readonly Joined[]): Joined[][] {
+export function chains(joined: ReadonlyArray<Joined>): Array<Array<Joined>> {
   const byConn = Map.groupBy(joined, (j) => `${j.baseId}:${j.search.conn}`);
   return [...byConn.values()].flatMap((searches) => {
-    const out: Joined[][] = [];
+    const out: Array<Array<Joined>> = [];
     for (const j of searches.toSorted((a, b) => a.search.at - b.search.at)) {
       const chain = out.at(-1);
       const last = chain?.at(-1);
@@ -141,7 +144,7 @@ export function chains(joined: readonly Joined[]): Joined[][] {
 }
 
 /** The string fields `keys` of each object in `value`, an array from Neon's API, dropping any that lacks one. */
-function records(value: unknown, ...keys: string[]): Record<string, string>[] {
+function records(value: unknown, ...keys: Array<string>): Array<Record<string, string>> {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
     if (typeof item !== "object" || item === null) return [];
@@ -191,7 +194,11 @@ async function branchUri(apiKey: string, projectId: string, stage: string): Prom
 }
 
 /** One query through Neon's SQL-over-HTTP endpoint, which needs no driver: the branch's own host, `/sql`. */
-async function sqlOverHttp(uri: string, query: string, params: readonly unknown[]): Promise<unknown[]> {
+async function sqlOverHttp(
+  uri: string,
+  query: string,
+  params: ReadonlyArray<unknown>,
+): Promise<Array<unknown>> {
   const res = await fetch(`https://${new URL(uri).hostname}/sql`, {
     method: "POST",
     headers: { "neon-connection-string": uri, "content-type": "application/json" },
@@ -260,7 +267,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });
