@@ -59,6 +59,8 @@ export default defineConfig({
       ],
       // Vitest's expect takes a message second: expect(hits, query).not.toEqual([]).
       "vitest/valid-expect": ["error", { maxArgs: 2 }],
+      // Effect's and Alchemy's modules are namespaces by design: `import * as Effect from "effect/Effect"`.
+      "import/no-namespace": ["error", { ignore: ["effect/*", "alchemy", "alchemy/*", "@alchemy.run/*"] }],
       // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
       "vitest/expect-expect": [
         "error",
@@ -105,7 +107,6 @@ export default defineConfig({
       "@nkzw/no-instanceof": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "import/no-namespace": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-promise-executor-return": "off",
