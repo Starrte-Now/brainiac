@@ -64,7 +64,12 @@ class RateLimited extends Error {
   override readonly name = "RateLimited";
 }
 
-async function github(deps: Deps, path: string, token: string, init: RequestInit = {}): Promise<Response> {
+async function github(
+  deps: Deps,
+  path: string,
+  token: string,
+  init: Omit<RequestInit, "headers"> & { readonly headers?: Record<string, string> } = {},
+): Promise<Response> {
   const response = await deps.fetch(path.startsWith("https://") ? path : `${API}${path}`, {
     ...init,
     headers: {

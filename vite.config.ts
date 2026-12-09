@@ -63,6 +63,8 @@ export default defineConfig({
       "import/no-namespace": ["error", { ignore: ["effect/*", "alchemy", "alchemy/*", "@alchemy.run/*"] }],
       // An executor that hands resolve on says it discards the result: (resolve) => void queue.push(resolve).
       "no-promise-executor-return": ["error", { allowVoid: true }],
+      // Spreading a string to its code points is meant: control characters, a 200-character cap, MRZ digits.
+      "typescript/no-misused-spread": ["error", { allow: ["string"] }],
       // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
       "vitest/expect-expect": [
         "error",
@@ -124,7 +126,6 @@ export default defineConfig({
       "typescript/array-type": "off",
       "typescript/no-base-to-string": "off",
       "typescript/no-misused-promises": "off",
-      "typescript/no-misused-spread": "off",
       "typescript/no-non-null-assertion": "off",
       "typescript/no-unsafe-argument": "off",
       "typescript/no-unsafe-assignment": "off",
