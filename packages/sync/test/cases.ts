@@ -125,7 +125,7 @@ export const cases: Record<string, Case> = {
     );
     // Answered on the phone while it's offline: closed there at once, and on the laptop once it syncs.
     world.disconnect(phone);
-    for (const edit of answerEdits(question!, { value: "2025-09-30" })) {
+    for (const edit of answerEdits(question, { value: "2025-09-30" })) {
       const base = phone.client.working(edit.noteId)!;
       phone.client.edit(edit.noteId, patch(base, edit.ops), base);
     }

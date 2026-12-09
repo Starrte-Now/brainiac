@@ -1030,7 +1030,7 @@ export const approvalCases: Record<string, Case> = {
           const path = `${dir}facts/tests/new-${++made}.md`;
           const mutation: Mutation | undefined =
             action.kind === "patch"
-              ? { op: "patch", noteId, baseRev: note.rev, ops: action.ops as PatchOp[] }
+              ? { op: "patch", noteId, baseRev: note.rev, ops: action.ops }
               : action.kind === "delete"
                 ? { op: "delete", noteId, baseRev: note.rev }
                 : action.kind === "restore"

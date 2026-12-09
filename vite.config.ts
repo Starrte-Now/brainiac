@@ -126,7 +126,6 @@ export default defineConfig({
       "typescript/no-misused-promises": "off",
       "typescript/no-misused-spread": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unnecessary-type-assertion": "off",
       "typescript/no-unnecessary-type-conversion": "off",
       "typescript/no-unsafe-argument": "off",
       "typescript/no-unsafe-assignment": "off",
@@ -152,6 +151,7 @@ export default defineConfig({
           "unicorn/prefer-at": "off",
           "unicorn/prefer-string-replace-all": "off",
           "no-promise-executor-return": "off",
+          "typescript/no-unnecessary-type-assertion": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },

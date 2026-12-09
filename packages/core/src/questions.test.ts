@@ -70,7 +70,7 @@ function asked(record: Record_, data: Record<string, unknown>, cls?: "sensitive"
     Object.entries({ id, type: "Question", status: "open", ...data }).map(([key, value]) => ({
       op: "set" as const,
       path: [key],
-      value: value as string,
+      value,
     })),
   );
   record.set(path, { raw, ...(cls && { class: cls }) });

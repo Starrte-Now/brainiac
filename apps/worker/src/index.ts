@@ -375,7 +375,7 @@ async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, ur
         // JSON only, so another site's form can't post here with the person's cookie.
         if (request.method !== "POST" || request.headers.get("content-type") !== "application/json")
           return new Response("Expected JSON", { status: 415 });
-        const { installationId } = (await request.json()) as { installationId?: unknown };
+        const { installationId } = await request.json<{ installationId?: unknown }>();
         if (typeof installationId !== "number") return new Response("installationId", { status: 400 });
         await unlink(pool, baseId, installationId);
         return new Response(null, { status: 204 });

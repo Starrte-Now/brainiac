@@ -106,7 +106,7 @@ async function installationToken(deps: Deps, installationId: number): Promise<st
     await appJwt(deps.app, deps.now()),
     { method: "POST" },
   );
-  const { token } = (await response.json()) as { token: string };
+  const { token } = await response.json<{ token: string }>();
   return token;
 }
 
@@ -162,7 +162,7 @@ async function listRepos(
       if (page >= etags.length) break;
       continue;
     }
-    const body = (await response.json()) as { total_count: number; repositories: unknown[] };
+    const body = await response.json<{ total_count: number; repositories: unknown[] }>();
     for (const raw of body.repositories) {
       const repo = repoOf(raw);
       if (repo) repos.push(repo);
@@ -267,7 +267,7 @@ async function signIn(
     body: JSON.stringify({ client_id: deps.app.clientId, client_secret: deps.app.clientSecret, ...params }),
   });
   if (!response.ok) throw new Error(`GitHub ${response.status} on its token endpoint`);
-  const body = (await response.json()) as { access_token?: string; refresh_token?: string };
+  const body = await response.json<{ access_token?: string; refresh_token?: string }>();
   if (!body.access_token) return undefined;
   return {
     token: body.access_token,
@@ -505,13 +505,13 @@ async function reach(
   const signedIn = await signIn(deps, { code });
   if (!signedIn) return undefined;
   const { token } = signedIn;
-  const user = (await (await github(deps, "/user", token)).json()) as { id: number; login: string };
+  const user = await (await github(deps, "/user", token)).json<{ id: number; login: string }>();
   for (let page = 1; ; page++) {
     const response = await github(deps, `/user/installations?per_page=${PAGE}&page=${page}`, token);
-    const body = (await response.json()) as {
+    const body = await response.json<{
       total_count: number;
       installations: { id: number; account?: { id?: number; login?: string } }[];
-    };
+    }>();
     const found = body.installations.find((installation) => installation.id === installationId);
     if (found) {
       const organization = found.account?.id !== user.id;
