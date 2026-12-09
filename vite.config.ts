@@ -72,12 +72,14 @@ export default defineConfig({
       "react/exhaustive-effect-dependencies": "off",
       // React 19's automatic JSX runtime needs no React in scope.
       "react/react-in-jsx-scope": "off",
+      // fast-check and KaTeX are used through their default export, as their docs do (fc.property). Named
+      // imports would only trade one style for another, and import/no-namespace rules out a namespace import.
+      "import/no-named-as-default-member": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "import/no-named-as-default-member": "off",
       "import/no-namespace": "off",
       "import/no-unassigned-import": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
