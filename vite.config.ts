@@ -104,12 +104,15 @@ export default defineConfig({
       // Module mocks are typed where tests use them, through vi.mocked(api); the factory's vi.fn() has
       // nothing to add.
       "vitest/require-mock-type-parameters": "off",
+      // Most findings are role="status" on a p or div, the usual live region; <output> is a form element with
+      // its own display and no matching CSS, and the row, table and dialog roles sit on virtualised or custom
+      // layouts.
+      "jsx-a11y/prefer-tag-over-role": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "jsx-a11y/prefer-tag-over-role": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
       "quality/no-conditional-empty-object-spread": "off",
