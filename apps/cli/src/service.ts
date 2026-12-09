@@ -21,11 +21,15 @@ const xml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /** One argument as Windows splits a command line (CommandLineToArgvW): quoted, backslashes doubled before a quote. */
-const winArg = (arg: string) => `"${arg.replaceAll(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+const winArg = (arg: string) =>
+  `"${arg.replaceAll(/(\\*)"/g, String.raw`$1$1\"`).replace(/(\\+)$/, "$1$1")}"`;
 
 /** systemd's quoting for one ExecStart argument. */
 const unitArg = (arg: string) =>
-  `"${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
+  `"${arg
+    .replaceAll("\\", String.raw`\\`)
+    .replaceAll('"', String.raw`\"`)
+    .replaceAll("%", "%%")}"`;
 
 /** The service that runs `program` (the brainiac binary and its arguments) for this user. */
 export function service(options: {

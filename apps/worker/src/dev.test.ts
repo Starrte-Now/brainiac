@@ -132,7 +132,7 @@ describe("dev sign-in", () => {
     for (const next of [
       "//evil.example/",
       "https://evil.example/",
-      "/\\evil.example/",
+      String.raw`/\evil.example/`,
       "/.//evil.example/",
       "",
     ]) {

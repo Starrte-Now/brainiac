@@ -63,7 +63,7 @@ export const withoutCites = (text: string) => blank(text, CITE);
 /** `text` as an exact pattern that matches only whole, not inside a longer word or number. */
 const whole = (text: string) =>
   new RegExp(
-    String.raw`(?<![\p{L}\p{N}.])${text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\p{L}\p{N}]|\.\d)`,
+    String.raw`(?<![\p{L}\p{N}.])${text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}]|\.\d)`,
     "gu",
   );
 

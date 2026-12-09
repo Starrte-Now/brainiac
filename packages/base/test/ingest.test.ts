@@ -225,9 +225,9 @@ describe("pdfHidesText", () => {
     expect(pdfHidesText(pdf(PAGE, text(transcript)))).toBe(false);
     // Nor a string or comment outside streams.
     expect(pdfHidesText(pdf(PAGE, TEXT, "<< /Title (My /Image and /AP notes) >> % /AcroForm"))).toBe(false);
-    expect(pdfHidesText(pdf(PAGE, TEXT, "<< /Title (nested (parens) and \\) escaped /Image) >>"))).toBe(
-      false,
-    );
+    expect(
+      pdfHidesText(pdf(PAGE, TEXT, String.raw`<< /Title (nested (parens) and \) escaped /Image) >>`)),
+    ).toBe(false);
   });
 
   it("doesn't take metadata for structure", () => {
@@ -251,14 +251,14 @@ describe("pdfHidesText", () => {
       Buffer.from([0xff, 0xd8]),
     ] as const;
     // A Windows path's last backslash escapes the closing parenthesis, so the string runs on.
-    expect(pdfHidesText(pdf("<< /Author (C:\\Users\\Registrar\\) >>", PAGE, TEXT, image))).toBe(true);
+    expect(pdfHidesText(pdf(String.raw`<< /Author (C:\Users\Registrar\) >>`, PAGE, TEXT, image))).toBe(true);
     expect(
       pdfHidesText(pdf("<< /Title (unclosed >>", PAGE, TEXT, ["<< >>", deflateSync("BT (x) Tj ET")])),
     ).toBe(true);
   });
 
   it("doesn't lose what comes after a string left open at the end", () => {
-    const stray = "<< /Author (C:\\Users\\Registrar\\) >>";
+    const stray = String.raw`<< /Author (C:\Users\Registrar\) >>`;
     expect(pdfHidesText(pdf(PAGE, TEXT, stray, "<< /Type /Annot /Subtype /Widget /V (DE89) >>"))).toBe(true);
     // In an object stream too.
     const packed = deflateSync(`4 0 5 30 << /Author (C:\\x\\) >> << /Subtype /Widget >>`);
@@ -753,7 +753,7 @@ describe("pdfTextUnseen", () => {
       ),
       // Content it can't open, or can't find, may set it.
       pdf(PAGE, ["<< /Filter /ASCII85Decode >>", Buffer.from('87cURD]i,"Ebo80~>')], image),
-      pdf("<< /Author (C:\\Users\\Registrar\\) >>", PAGE, TEXT, image),
+      pdf(String.raw`<< /Author (C:\Users\Registrar\) >>`, PAGE, TEXT, image),
     ];
     for (const [i, bytes] of flagged.entries()) expect(pdfTextUnseen(bytes), `case ${i}`).toBe(true);
   });

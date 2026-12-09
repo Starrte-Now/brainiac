@@ -62,7 +62,7 @@ const GAP = `[\\s:.()*_"'\`,|=/\\-\u2018\u2019\u201c\u201d\u2013${EM_DASH}]*`;
 const FILLER = "(?:(?:no|nos|number|num|nr|id|is)\\b|n\\.?[\u00b0\u00ba]|#)\\.?";
 // One word in parentheses may follow the label: "Passport (UK): 123456789".
 /** Horizontal space, however much: never a line break. */
-const SPACE = "[^\\S\\r\\n]+";
+const SPACE = String.raw`[^\S\r\n]+`;
 // Every label is tried (a lookahead, so matches overlap): in "Passport No./Passeport No. 123456789" the first
 // label reads the second as its number, and only the second pairs with the digits.
 // `fillers` is how many filler words must come between, for a label that is also an ordinary word: `ACCT 2101`
@@ -82,9 +82,9 @@ const ID_LABEL = labelled(
 const ID_NUMBER = [ID_LABEL, labelled("visa", ID_DIGITS, 1)];
 // One space character per repetition: a run of them inside a repeated group backtracks exponentially. Periods
 // count only between two or more groups (Norway's `1234.56.78903`), so a decimal like `3.00` never does.
-const ACCOUNT_DIGITS = "\\d{2,}(?:\\.\\d{2,}){2,}|\\d(?:[^\\S\\r\\n]|[\\d-]){4,}\\d";
+const ACCOUNT_DIGITS = String.raw`\d{2,}(?:\.\d{2,}){2,}|\d(?:[^\S\r\n]|[\d-]){4,}\d`;
 const ACCOUNT_NUMBER = [
-  labelled("account|a\\/c|acct(?=[^\\S\\r\\n]*:)", ACCOUNT_DIGITS),
+  labelled(String.raw`account|a\/c|acct(?=[^\S\r\n]*:)`, ACCOUNT_DIGITS),
   labelled("acct", ACCOUNT_DIGITS, 1),
 ];
 // An academic year (`2019-20`, `2019 - 2021`) after a label is a date, not a number.
@@ -118,8 +118,8 @@ const IBAN =
 // After an explicit `IBAN` label (`IBAN-Nr.:`, `My IBAN is`) any grouping counts (`DE89 370400440532013000`):
 // the rest of the line is joined and tried at its country's length, which the label makes safe.
 const LABELLED_IBAN = labelled(
-  "iban(?:[\\s/-]*(?:bic|code|nummer))?",
-  "[A-Z]{2}\\d{2}[A-Z0-9 \\t.\\u00a0-]{11,50}",
+  String.raw`iban(?:[\s/-]*(?:bic|code|nummer))?`,
+  String.raw`[A-Z]{2}\d{2}[A-Z0-9 \t.\u00a0-]{11,50}`,
 );
 
 /** Whether `text` has an IBAN; `misread` (OCR's text) takes one of the right length without its mod 97. */

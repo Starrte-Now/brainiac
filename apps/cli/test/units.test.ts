@@ -138,17 +138,23 @@ describe("brainiac daemon install", () => {
   it("writes a Task Scheduler task for this user, quoting every argument as Windows splits them", () => {
     const unit = service({
       platform: "win32",
-      home: "C:\\Users\\nadia",
+      home: String.raw`C:\Users\nadia`,
       uid: -1,
       user: "nadia",
-      program: ["C:\\Program Files\\Brainiac\\brainiac.exe", "daemon", "run", 'say "hi"', "C:\\vault\\"],
+      program: [
+        String.raw`C:\Program Files\Brainiac\brainiac.exe`,
+        "daemon",
+        "run",
+        'say "hi"',
+        "C:\\vault\\",
+      ],
     });
-    expect(unit.path).toBe("C:\\Users\\nadia\\AppData\\Roaming\\brainiac\\daemon-task.xml");
+    expect(unit.path).toBe(String.raw`C:\Users\nadia\AppData\Roaming\brainiac\daemon-task.xml`);
     expect(unit.content).toContain(
-      "<Command>&quot;C:\\Program Files\\Brainiac\\brainiac.exe&quot;</Command>",
+      String.raw`<Command>&quot;C:\Program Files\Brainiac\brainiac.exe&quot;</Command>`,
     );
     expect(unit.content).toContain(
-      "<Arguments>&quot;daemon&quot; &quot;run&quot; &quot;say \\&quot;hi\\&quot;&quot; &quot;C:\\vault\\\\&quot;</Arguments>",
+      String.raw`<Arguments>&quot;daemon&quot; &quot;run&quot; &quot;say \&quot;hi\&quot;&quot; &quot;C:\vault\\&quot;</Arguments>`,
     );
     expect(unit.content).toContain("<UserId>nadia</UserId>");
     expect(unit.start.at(-1)).toEqual(["schtasks", "/Run", "/TN", "Brainiac daemon"]);
@@ -166,8 +172,12 @@ describe("the config folder", () => {
     expect(configDir({}, "darwin", "/Users/nadia")).toBe("/Users/nadia/Library/Application Support/brainiac");
     expect(configDir({}, "linux", "/home/nadia")).toBe("/home/nadia/.config/brainiac");
     expect(configDir({ XDG_CONFIG_HOME: "/xdg" }, "linux", homedir())).toBe("/xdg/brainiac");
-    expect(configDir({ APPDATA: "D:\\Roaming" }, "win32", "C:\\Users\\nadia")).toBe("D:\\Roaming\\brainiac");
-    expect(configDir({}, "win32", "C:\\Users\\nadia")).toBe("C:\\Users\\nadia\\AppData\\Roaming\\brainiac");
+    expect(configDir({ APPDATA: String.raw`D:\Roaming` }, "win32", String.raw`C:\Users\nadia`)).toBe(
+      String.raw`D:\Roaming\brainiac`,
+    );
+    expect(configDir({}, "win32", String.raw`C:\Users\nadia`)).toBe(
+      String.raw`C:\Users\nadia\AppData\Roaming\brainiac`,
+    );
   });
 });
 
@@ -212,8 +222,8 @@ describe("brainiac hook", () => {
     for (const command of [
       `cat "${slashed(spaced)}/identity/passport.md"`,
       "printf new > 'My Record/facts/roles/new.md'",
-      "cat My\\ Record/me.md",
-      'ls "$HOME"/My\\ Record',
+      String.raw`cat My\ Record/me.md`,
+      String.raw`ls "$HOME"/My\ Record`,
     ])
       expect(
         refusal({ tool_name: "Bash", tool_input: { command }, cwd: home }, spaced, home),

@@ -123,7 +123,6 @@ export default defineConfig({
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "unicorn/no-hex-escape": "off",
-      "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-top-level-await": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",

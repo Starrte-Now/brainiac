@@ -14,7 +14,7 @@ describe("paths", () => {
   });
 
   it("refuses paths that could leave the record", () => {
-    for (const bad of ["/etc/passwd", "../x.md", "a/../../x.md", "a//b.md", "a\\b.md", "./a.md"]) {
+    for (const bad of ["/etc/passwd", "../x.md", "a/../../x.md", "a//b.md", String.raw`a\b.md`, "./a.md"]) {
       expect(() => normalizePath(bad), bad).toThrow(PathError);
     }
     expect(() => resolveRelation("facts/tests/a.md", "../../../x.md")).toThrow(PathError);
@@ -33,7 +33,7 @@ describe("paths", () => {
     expect(resolveFile("documents/transcript-bsc.md", "files/transcript-bsc.pdf")).toBe(
       "documents/files/transcript-bsc.pdf",
     );
-    for (const bad of ["/etc/passwd", "../../x.pdf", "files\\x.pdf", "https://example.org/x.pdf"]) {
+    for (const bad of ["/etc/passwd", "../../x.pdf", String.raw`files\x.pdf`, "https://example.org/x.pdf"]) {
       expect(() => resolveFile("documents/a.md", bad), bad).toThrow(PathError);
     }
   });

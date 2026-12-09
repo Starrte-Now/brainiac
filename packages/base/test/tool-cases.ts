@@ -2149,7 +2149,7 @@ export const toolCases: Record<string, Case> = {
       ok("source" in rendering, JSON.stringify(rendering));
       equal(rendering.name, "CV_for_TUM.pdf");
       // The draft's own text is escaped: "#set" prints, it doesn't run.
-      ok(rendering.source.includes("= Nadia Karim") && rendering.source.includes("C\\# and \\#set."));
+      ok(rendering.source.includes("= Nadia Karim") && rendering.source.includes(String.raw`C\# and \#set.`));
       match(refused(sql, writer, "draft", { verify: n.tum }), /verify takes a Draft/);
       // A claim names its note however verify reads it: by path in any case, or by id.
       const shouted = call(sql, writer, "create", {

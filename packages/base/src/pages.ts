@@ -152,9 +152,9 @@ function hexValue(byte: number | undefined): number {
 }
 
 // PDF's own whitespace and delimiters: they end a token (NUL is whitespace there, unlike `\s`).
-const TOKEN_EDGE = "[\\x00\\t\\n\\f\\r ()<>[\\]{}/%]";
+const TOKEN_EDGE = String.raw`[\x00\t\n\f\r ()<>[\]{}/%]`;
 // Anything but those, as one plain class: a lookahead per character recurses, and a token of millions overflows.
-const TOKEN_CHAR = "[^\\x00\\t\\n\\f\\r ()<>[\\]{}/%]";
+const TOKEN_CHAR = String.raw`[^\x00\t\n\f\r ()<>[\]{}/%]`;
 // An inline image: the `BI` operator, then `ID` anywhere after it. Readers split `8BI` and `8ID` after the number
 // and take `ID` straight before the image data, so only a letter before either keeps it a word, and only a
 // regular character after `BI`. Matched without backtracking, so no file is slow to check.
@@ -407,10 +407,10 @@ const PAINTED: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 6]);
 // A page's tokens, one pass: each delimiter on its own, each run between them one token.
 // A number is a token of its own, as a reader splits `3Tr` into `3` and `Tr`.
 // What else a page's token is made of: anything but a delimiter, whitespace or a number's characters.
-const CONTENT_CHAR = "[^\\x00\\t\\n\\f\\r ()<>[\\]{}/%+\\-.0-9]";
+const CONTENT_CHAR = String.raw`[^\x00\t\n\f\r ()<>[\]{}/%+\-.0-9]`;
 const CONTENT_TOKEN = new RegExp(`[()<>[\\]{}/%]|[+\\-.0-9]+|${CONTENT_CHAR}+`, "g");
 // PDF whitespace, as a regex class.
-const WS = "[\\x00\\t\\n\\f\\r ]";
+const WS = String.raw`[\x00\t\n\f\r ]`;
 // Each name a `/Filter` array may hold for a stream this opens, to see that nothing else is in it.
 const FLATE_IN_ARRAY = new RegExp(
   `/(?:FlateDecode|Fl|ASCII85Decode|A85|ASCIIHexDecode|AHx)(?=$|${TOKEN_EDGE})`,

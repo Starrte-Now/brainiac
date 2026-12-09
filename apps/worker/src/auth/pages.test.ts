@@ -24,7 +24,7 @@ describe("landing after sign-in", () => {
       "http://example-1.clerk.accounts.dev/oauth/authorize",
       "https://evil.example/oauth/authorize",
       "//evil.example/oauth/authorize",
-      "/\\evil.example",
+      String.raw`/\evil.example`,
       "javascript:alert(1)",
     ])
       expect(landing(elsewhere, ORIGIN, CLERK)).toBe(`${ORIGIN}/account`);

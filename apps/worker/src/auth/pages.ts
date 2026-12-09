@@ -90,7 +90,7 @@ export function signInPage(landsOn: string): Response {
 <p class="center"><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
 <div class="or">Continue with email</div></section>
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
-    `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", "\\u003c")};
+    `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", String.raw`\u003c`)};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
