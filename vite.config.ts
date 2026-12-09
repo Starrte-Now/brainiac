@@ -78,7 +78,6 @@ export default defineConfig({
       "react/exhaustive-deps": "off",
       "react/exhaustive-effect-dependencies": "off",
       "react/no-unescaped-entities": "off",
-      "react/no-unknown-property": "off",
       "react/purity": "off",
       "react/react-in-jsx-scope": "off",
       "react/refs": "off",

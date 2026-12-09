@@ -64,6 +64,7 @@ async function open(sha256: string): Promise<Opened> {
  */
 function FileSample({ mime }: { readonly mime: string }) {
   if (mime.startsWith("image/") || mime.startsWith("video/"))
+    // oxlint-disable-next-line react/no-unknown-property -- Skullet reads this attribute to draw one block.
     return <div className="file-sample" skullet-block="" />;
   return (
     <div className="file-sample page">
