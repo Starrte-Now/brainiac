@@ -124,7 +124,7 @@ function signed(bytes: Uint8Array): boolean {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
   return (
     (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
-    ascii(0, 8) === "\x89PNG\r\n\x1a\n" ||
+    ascii(0, 8) === "\u0089PNG\r\n\u001a\n" ||
     (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") ||
     ascii(4, 8) === "ftyp"
   );

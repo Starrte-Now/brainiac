@@ -76,7 +76,7 @@ function uploadPdf(sql: Sql, key: Uint8Array, content: string, ctx: Context, kin
 
 /** A photo as the DO records it: sealed, unread until a `file` job reads it with OCR. */
 function uploadImage(sql: Sql, key: Uint8Array, content: string, ctx: Context, kind?: string) {
-  const bytes = Buffer.from(`\xff\xd8${content}`, "latin1");
+  const bytes = Buffer.from(`\u00ff\u00d8${content}`, "latin1");
   const { sha256 } = sealFile(key, bytes);
   const upload = { sha256, r2Key: `blobs/test/${sha256}`, mime: "image/jpeg", bytes: bytes.length };
   const result = recordUpload(sql, key, { ...upload, text: undefined, ...(kind && { kind }) }, ctx);
@@ -542,7 +542,7 @@ export const ingestCases: Record<string, Case> = {
   // The PDF check opens streams with node:zlib, which must behave the same in workerd and Bun.
   "a PDF's compressed text passes, and an image compressed twice inside it doesn't": () => {
     equal(pdfHidesText(flatePdf(deflateSync("BT /F1 12 Tf (Semester 1 GPA 3.1) Tj ET"))), false);
-    equal(pdfHidesText(flatePdf(deflateSync(deflateSync("q BI /W 8 /H 8 ID \x00 EI Q")))), true);
+    equal(pdfHidesText(flatePdf(deflateSync(deflateSync("q BI /W 8 /H 8 ID \u0000 EI Q")))), true);
   },
 
   "no more than IN_FLIGHT jobs are out at once, and the newest goes first": (sql, fixtures) => {

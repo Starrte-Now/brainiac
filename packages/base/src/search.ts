@@ -1171,7 +1171,7 @@ const WHOLE = new Set("ǡǣǯǽǿ");
 const loose = (text: string) =>
   fold(text)
     .toLowerCase()
-    .replaceAll(/(?![\0-\x7F])\p{Script=Latin}/gu, (letter) =>
+    .replaceAll(/(?![\0-\u007F])\p{Script=Latin}/gu, (letter) =>
       WHOLE.has(letter) ? letter : letter.normalize("NFD").replaceAll(DROPPED, "").normalize("NFC"),
     )
     .replaceAll(DROPPED, "")

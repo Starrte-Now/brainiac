@@ -320,7 +320,7 @@ function isText(data: Uint8Array): boolean {
 
 /** An XMP metadata packet: XML, not PDF syntax, which draws nothing, so its words (`SAT/AP`) are only words. */
 const isXmp = (text: string) =>
-  /^(?:\uFEFF|\xEF\xBB\xBF)?\s*<(?:\?xpacket|\?xml|x:xmpmeta|rdf:RDF)\b/.test(text);
+  /^(?:\uFEFF|\u00EF\u00BB\u00BF)?\s*<(?:\?xpacket|\?xml|x:xmpmeta|rdf:RDF)\b/.test(text);
 
 /** Whether a stream's text, read as PDF, leaves a string open or names anything that hides text. */
 const opens = (text: string) => lex(text, false).unclosed || names(text);

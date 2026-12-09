@@ -355,7 +355,7 @@ export const handoffCases: Record<string, Case> = {
       };
 
       // A photo reaches an agent only as the picture, once she shares it with her passkey.
-      const photo = upload(sql, key, Buffer.from("\xff\xd8\xffphoto", "latin1"), "image/jpeg");
+      const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
       same(shown(sql, photo.sidecar).reach, { via: "photo", scan: false, shared: false });
       equal(
         message(photo.sidecar),
@@ -375,7 +375,7 @@ export const handoffCases: Record<string, Case> = {
       const docx = upload(
         sql,
         key,
-        Buffer.from("PK\x03\x04word", "latin1"),
+        Buffer.from("PK\u0003\u0004word", "latin1"),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       );
       same(shown(sql, docx.sidecar).reach, { via: "none", why: "unsupported" });
@@ -515,7 +515,7 @@ export const handoffCases: Record<string, Case> = {
       "text/plain",
     );
     const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
-    const photo = upload(sql, key, Buffer.from("\xff\xd8\xffphoto", "latin1"), "image/jpeg");
+    const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
     // Normal notes the floor can see, each naming an upload it may not reach, and one naming a file that isn't there.
     const create = (name: string, sha256: string | undefined) => {
       const path =

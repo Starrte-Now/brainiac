@@ -172,7 +172,7 @@ const classOf = (sql: Sql, sha256: string) => getFile(sql, sha256)?.class;
 
 /** A photo as the DO records it, its text as the checks got it (from OCR, in the record). */
 function uploadPhoto(sql: Sql, key: Uint8Array, content: string, text: string | undefined, ctx: Context) {
-  const bytes = Buffer.from(`\xff\xd8\xff${content}`, "latin1");
+  const bytes = Buffer.from(`\u00ff\u00d8\u00ff${content}`, "latin1");
   const { sha256 } = sealFile(key, bytes);
   const photo = { sha256, r2Key: `blobs/test/${sha256}`, mime: "image/jpeg", bytes: bytes.length, text };
   const result = recordUpload(sql, key, photo, ctx);
@@ -1415,7 +1415,7 @@ export const vaultCases: Record<string, Case> = {
       const key = record(sql, fixtures);
       // A scan: its pages are images, so the checks can't read it all and it stays unclassified.
       const bytes = Buffer.from(
-        "%PDF-1.7\n1 0 obj << /Subtype /Image /Filter /DCTDecode >> stream\n\xff\xd8\xff",
+        "%PDF-1.7\n1 0 obj << /Subtype /Image /Filter /DCTDecode >> stream\n\u00ff\u00d8\u00ff",
         "latin1",
       );
       const { sha256 } = sealFile(key, bytes);
