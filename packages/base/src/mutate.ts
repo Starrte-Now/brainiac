@@ -633,7 +633,7 @@ function heldWithGrades(sql: Sql, items: readonly PlanItem[], classified: Readon
     if (classified.has(item.noteId)) return { ...item, class: "sensitive" };
     const note = getNote(sql, item.noteId);
     const after = Object.fromEntries(Object.entries(item.patch.fields).map(([field, c]) => [field, c.after]));
-    if (!holdsGrades({ ...(note ? JSON.parse(note.fm) : {}), ...after })) return item;
+    if (!holdsGrades({ ...(note && JSON.parse(note.fm)), ...after })) return item;
     if (item.baseRev === 0 || !note) return { ...item, class: "sensitive" };
     for (const question of questionsAbout(sql, note)) questions.set(question.id, question);
     return makesSensitive(item);

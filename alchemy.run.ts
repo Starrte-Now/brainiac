@@ -232,7 +232,7 @@ export default Alchemy.Stack(
           // Links in the weekly questions email (apps/worker/src/digest.ts); a stage without a domain sends none.
           ...(domain && { SITE_ORIGIN: `https://${domain}` }),
           // Dev sign-in as the fixture student (apps/worker/src/dev.ts); prod never gets it.
-          ...(prod ? {} : yield* secretIf("DEV_SIGN_IN_TOKEN")),
+          ...(!prod && (yield* secretIf("DEV_SIGN_IN_TOKEN"))),
           ...(yield* secretIf("CLERK_PUBLISHABLE_KEY")),
           ...(yield* secretIf("CLERK_SECRET_KEY")),
           // Optional: Clerk's public key, so no isolate fetches its key set (auth/identity.ts).

@@ -138,7 +138,6 @@ export default defineConfig({
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "quality/no-conditional-empty-object-spread": "off",
       "quality/no-reflect-get": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
@@ -165,6 +164,7 @@ export default defineConfig({
           "unicorn/prefer-string-replace-all": "off",
           "no-promise-executor-return": "off",
           "typescript/no-unnecessary-type-assertion": "off",
+          "quality/no-conditional-empty-object-spread": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },
