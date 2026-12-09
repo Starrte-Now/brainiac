@@ -33,12 +33,15 @@ import {
   listNotes,
   FOLLOW_UP_MS,
   LONG_BODY,
+  SampleJson,
   samplesOf,
   setSharing,
   sharing,
   sharingHash,
 } from "../src/index.ts";
 import type { Connection, Context, NoteClass, Observed, Sql, ToolContext } from "../src/index.ts";
+import { heldSearch, holdSearch, missedBy } from "../src/held-search.ts";
+import type { Ranking, Standing } from "../src/search.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -2587,10 +2590,26 @@ export const toolCases: Record<string, Case> = {
     ok(found?.kind === "search" && found.tool === "search");
     // Keyword-only here: no vectors, so meaning judged nothing.
     same(
-      [found.results.trace.embedded, found.results.trace.near, found.results.trace.scored > 0],
-      [0, 0, true],
+      [
+        found.results.trace.embedded,
+        found.results.trace.compared,
+        found.results.trace.vectors,
+        found.results.trace.near,
+        found.results.trace.scored > 0,
+      ],
+      [0, 0, "none", 0, true],
     );
     ok(found.results.trace.pairs >= found.results.trace.keyword, JSON.stringify(found.results.trace));
+    // Why each hit is there, and what it cost the answer.
+    const [first] = found.results.whys;
+    ok(
+      first?.fate === "shown" && first.words?.rank === 1 && first.meaning === undefined,
+      JSON.stringify(first),
+    );
+    // Every character of the answer is in one part.
+    const { parts } = found.spent;
+    ok((found.spent.results.get(n.role) ?? 0) > 0 && parts.hits >= (found.spent.results.get(n.role) ?? 0));
+    equal(parts.hits + parts.kinds + parts.me + parts.linked + parts.fixed, found.spent.total);
 
     // The next call opens what search showed, then one it never showed: a miss.
     seen.length = 0;
@@ -2607,6 +2626,7 @@ export const toolCases: Record<string, Case> = {
         missed: 0,
         missedIds: [],
         searchedAt: T0,
+        missedWhy: [],
       },
       {
         kind: "followUp",
@@ -2618,6 +2638,8 @@ export const toolCases: Record<string, Case> = {
         missed: 1,
         missedIds: [n.okafor],
         searchedAt: T0,
+        // Keyword-only and holding none of the words: no ranking reached it.
+        missedWhy: [{ fate: "unranked" }],
       },
     ]);
     // Calls that don't open notes say nothing, and `ask` verify is no search: a get after it still follows the search.
@@ -2636,6 +2658,7 @@ export const toolCases: Record<string, Case> = {
         missed: 0,
         missedIds: [],
         searchedAt: T0,
+        missedWhy: [],
       },
     ]);
     // Past the window nothing follows the search; another connection's calls never do.
@@ -2645,6 +2668,91 @@ export const toolCases: Record<string, Case> = {
       ids: [n.role],
     });
     same(seen, []);
+  },
+
+  "a connection's last search reads back as kept, and past the meaning places kept a note is unranked": (
+    sql,
+  ) => {
+    migrate(sql);
+    const actor = "connection:c1";
+    const meaning = new Map(
+      Array.from({ length: 1001 }, (_, i): [string, Standing] => [`n${i}`, { rank: i + 1, z: 0.5 }]),
+    );
+    const ranking: Ranking = {
+      mode: "hybrid",
+      whys: [
+        { noteId: "n0", rank: 1, meaning: { rank: 1, z: 0.5 }, fate: "shown" },
+        {
+          fileSha: "f1",
+          page: 2,
+          rank: 2,
+          words: { rank: 1, share: 0.5, every: false, holds: [1] },
+          fate: "far",
+        },
+      ],
+      meaning,
+    };
+    holdSearch(sql, actor, T0, ranking, new Map([["n0", "budget"]]));
+    const held = heldSearch(sql, actor, T0);
+    ok(held);
+    same(missedBy(held, "n0"), { fate: "budget", rank: 1, meaning: { rank: 1, z: 0.5 } });
+    same(missedBy(held, "f1#p2"), {
+      fate: "far",
+      rank: 2,
+      words: { rank: 1, share: 0.5, every: false, holds: [1] },
+    });
+    same(missedBy(held, "n999"), { fate: "unranked", meaning: { rank: 1000, z: 0.5 } });
+    // Past the thousand places kept, a note the meaning's ranking saw reads like one it never saw: unranked.
+    same(missedBy(held, "n1000"), { fate: "unranked" });
+    // The next search takes its place; with every place kept, a note the ranking never saw had no vector.
+    holdSearch(sql, actor, T0 + 1, { ...ranking, meaning: new Map([...meaning].slice(0, 10)) }, new Map());
+    equal(heldSearch(sql, actor, T0), undefined);
+    const whole = heldSearch(sql, actor, T0 + 1);
+    ok(whole);
+    same(missedBy(whole, "n1000"), { fate: "novector" });
+    // One kept in a layout this code doesn't read is no search held.
+    sql.all("UPDATE last_searches SET ranking = ?", JSON.stringify({ mode: "hybrid" }));
+    equal(heldSearch(sql, actor, T0 + 1), undefined);
+  },
+
+  "ask names what it cut for the kinds cap, and a note opened after it says that's why it wasn't there": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    // One Role more than ask lists of a kind the question names (KIND_NOTES, 30), besides the fixture's own.
+    for (let i = 0; i < 30; i++) {
+      const id = `01M9D${String(i).padStart(21, "0")}`;
+      const made = mutate(
+        sql,
+        {
+          op: "create",
+          path: `facts/roles/tutor-${i}.md`,
+          raw: `---\nid: ${id}\ntype: Role\ntitle: Tutor ${i}\norg: Learning Centre\nstart: 2020-01-01\n---\n`,
+          class: "normal",
+        },
+        PERSON_CTX,
+      );
+      equal(made.status, "applied", JSON.stringify(made));
+    }
+    indexed(sql);
+    const seen: Array<Observed> = [];
+    const reader = { ...as(connection(sql), T0), observe: (event: Observed) => seen.push(event) };
+    callTool(sql, "ask", { mode: "context", question: "List every role I've had." }, reader);
+    const [asked] = seen;
+    ok(asked?.kind === "search");
+    const cut = [...asked.spent.cut];
+    equal(cut.length, 1, JSON.stringify(cut));
+    const [[left, why] = []] = cut;
+    equal(why, "kinds");
+    ok(left !== undefined && !asked.spent.results.has(left));
+    // Every Role but that one was sent, its characters counted as the kind's.
+    ok(asked.spent.parts.kinds > 0 && asked.spent.results.has(n.role));
+    seen.length = 0;
+    callTool(sql, "get", { ids: [left] }, { ...reader, now: T0 + 1_000 });
+    const [follow] = seen;
+    ok(follow?.kind === "followUp");
+    same(follow.missedWhy, [{ fate: "kinds" }]);
   },
 
   "a search leaves the record as types and redacted words, and turning sharing on again takes a passkey": (
@@ -2677,6 +2785,7 @@ export const toolCases: Record<string, Case> = {
       now: T0,
       question: "IELTS visa for passport A1234567, mail nadia.karim@example.edu",
       client: "claude.ai",
+      conn: "c0nn",
     });
     const [searched, missed] = samples;
     ok(searched?.kind === "search", JSON.stringify(samples));
@@ -2685,6 +2794,11 @@ export const toolCases: Record<string, Case> = {
     ok(searched.hits.some((hit) => hit.note === "normal" && hit.title === "Visa ref [id] for [email]"));
     ok(
       searched.hits.some((hit) => hit.note === "sensitive" && hit.type === "TestScore" && !("title" in hit)),
+    );
+    // What scripts read back from Neon is what the record wrote.
+    ok(
+      samples.every((sample) => SampleJson.allows(sample)),
+      JSON.stringify(samples),
     );
     const text = JSON.stringify(samples);
     for (const canary of [
@@ -2700,7 +2814,7 @@ export const toolCases: Record<string, Case> = {
       kind: "missed",
       after: T0,
       tool: "get",
-      notes: [{ note: "normal", type: "Person", title: "Dr Amara Okafor" }],
+      notes: [{ note: "normal", type: "Person", title: "Dr Amara Okafor", why: { fate: "unranked" } }],
     });
 
     // Off needs nothing; on again needs the passkey over its own revision, once.

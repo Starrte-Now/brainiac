@@ -1,9 +1,18 @@
 // Where "Help improve search" samples are kept (infra/migrations/0013_search_samples.sql): Neon, for 30 days, so the
 // team can read them with SQL across records and a person turning it off deletes theirs at once. The record decides
 // what a sample holds (packages/base sharing.ts); this only keeps it, deletes it, and counts it.
+import { createHash } from "node:crypto";
+
 import type { Sample } from "@brainiac/base";
 
 import type { Db } from "./registry.ts";
+
+/**
+ * A connection as samples name it: a short hash of the record and connection ids, so one agent's searches can be
+ * read in order without naming the connection, and the same connection in two records never reads as one.
+ */
+export const connectionTag = (baseId: string, connectionId: string): string =>
+  createHash("sha256").update(`${baseId}:${connectionId}`).digest("base64url").slice(0, 10);
 
 /** How long a sample is kept. */
 const SAMPLE_DAYS = 30;

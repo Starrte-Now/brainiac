@@ -200,8 +200,9 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
     this.sql.all("DROP TABLE blobs_gone");
     this.sql.all("ALTER TABLE audit DROP COLUMN searched");
+    this.sql.all("DROP TABLE last_searches");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 13));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 14));
     await this.ctx.storage.deleteAlarm();
   }
 

@@ -14,6 +14,7 @@ type Columns<L extends (typeof LAYOUT)[keyof typeof LAYOUT]> = {
 } & { readonly [K in L["doubles"][number]]: number } & { readonly weight: number };
 export type SearchPoint = Columns<typeof LAYOUT.search>;
 export type FollowPoint = Columns<typeof LAYOUT.followUp>;
+export type CostPoint = Columns<typeof LAYOUT.cost>;
 
 /** The most rows one read takes; past it the summary covers the newest only, and says so. */
 const ROWS = 10_000;
@@ -34,6 +35,7 @@ export function parseRows(rows: ReadonlyArray<Row>) {
   return {
     searches: rows.filter((row) => row["blob1"] === "search").map((row) => named(LAYOUT.search, row)),
     follows: rows.filter((row) => row["blob1"] === "followUp").map((row) => named(LAYOUT.followUp, row)),
+    costs: rows.filter((row) => row["blob1"] === "cost").map((row) => named(LAYOUT.cost, row)),
   };
 }
 
@@ -60,6 +62,10 @@ function share<T extends { readonly weight: number }>(points: ReadonlyArray<T>, 
   const total = weightOf(points);
   return total === 0 ? 0 : weightOf(points.filter(test)) / total;
 }
+
+/** The weighted sum of `value` over `points`. */
+const total = <T extends { readonly weight: number }>(points: ReadonlyArray<T>, value: (p: T) => number) =>
+  points.reduce((sum, p) => sum + value(p) * p.weight, 0);
 
 /** One group of searches (a tool, a script, a client), summarized. */
 function group(points: ReadonlyArray<SearchPoint>) {
@@ -92,8 +98,68 @@ function group(points: ReadonlyArray<SearchPoint>) {
       meaning: labelled("hitsMeaning"),
       both: labelled("hitsBoth"),
     },
+    readsP95: percentile(points, (p) => p.reads, 0.95),
+    /** Chunk vectors compared with the question at p95: the meaning's ranking's cost. */
+    comparedP95: percentile(points, (p) => p.compared, 0.95),
+    /** The share of searches that read every vector from SQLite into memory first: after a wake or an edit. */
+    loaded: share(points, (p) => p.vectors === "loaded"),
+    /** The share that read every vector from SQLite and kept none: a record too large to hold them. */
+    streamed: share(points, (p) => p.vectors === "streamed"),
   };
 }
+
+const PARTS = ["hits", "meaning", "kinds", "me", "linked", "fixed"] as const;
+
+/**
+ * Where one group's answer characters went: each part's share of them all (`meaning` is the part of `hits` spent on
+ * hits holding none of the question's words), and how near the least near of those stood, at the median, over the
+ * answers that had one to judge (`NEAR_Z` is the floor: padding sits just above it).
+ */
+function spend(points: ReadonlyArray<CostPoint>) {
+  const chars = total(points, (p) => p.chars);
+  const shareOf = (part: (typeof PARTS)[number]) => (chars === 0 ? 0 : total(points, (p) => p[part]) / chars);
+  return {
+    answers: weightOf(points),
+    chars,
+    hits: shareOf("hits"),
+    meaning: shareOf("meaning"),
+    kinds: shareOf("kinds"),
+    me: shareOf("me"),
+    linked: shareOf("linked"),
+    fixed: shareOf("fixed"),
+    zMeaningMinP50: percentile(
+      points.filter((p) => p.zMeaningMin > 0),
+      (p) => p.zMeaningMin,
+      0.5,
+    ),
+  };
+}
+
+/** What each part of an answer is, and where to start when it costs too much. */
+const PARTS_LOOK = {
+  meaning: ["hits holding none of the question's words", "packages/base/src/search.ts NEAR_Z."],
+  linked: [
+    "linked notes",
+    "packages/base/src/search.ts neighbors() and its limit; tools.ts `related` and `linked`.",
+  ],
+  kinds: ["every note of a kind the question names", "packages/base/src/tools.ts KIND_NOTES and TYPE_WORDS."],
+  fixed: [
+    "field names and the message",
+    "packages/base/src/tools.ts context() and searchTool: what each answer repeats.",
+  ],
+} as const;
+
+const FATES = ["far", "limit", "gone", "budget", "kinds", "unranked", "novector"] as const;
+type Fate = (typeof FATES)[number];
+const FATE_COLUMN = {
+  far: "missedFar",
+  limit: "missedLimit",
+  gone: "missedGone",
+  budget: "missedBudget",
+  kinds: "missedKinds",
+  unranked: "missedUnranked",
+  novector: "missedNovector",
+} as const satisfies Record<Fate, keyof FollowPoint>;
 
 /** Searches grouped by `key`, each group summarized. */
 const byKey = (points: ReadonlyArray<SearchPoint>, key: (p: SearchPoint) => string) =>
@@ -104,7 +170,7 @@ const byKey = (points: ReadonlyArray<SearchPoint>, key: (p: SearchPoint) => stri
   );
 
 /** Every number the findings are judged on. */
-export function summarize({ searches, follows }: ReturnType<typeof parseRows>) {
+export function summarize({ searches, follows, costs }: ReturnType<typeof parseRows>) {
   const opened = follows.filter((f) => f.tool === "get" || f.tool === "query" || f.tool === "related");
   const found = opened.reduce((sum, f) => sum + f.found * f.weight, 0);
   const missed = opened.reduce((sum, f) => sum + f.missed * f.weight, 0);
@@ -113,10 +179,38 @@ export function summarize({ searches, follows }: ReturnType<typeof parseRows>) {
     byTool: byKey(searches, (p) => p.tool),
     byScript: byKey(searches, (p) => p.script),
     byClient: byKey(searches, (p) => p.client),
+    spend: {
+      all: spend(costs),
+      byTool: Object.fromEntries(
+        Map.groupBy(costs, (p) => p.tool)
+          .entries()
+          .map(([tool, g]) => [tool, spend(g)]),
+      ),
+    },
     followUps: {
       /** Notes agents opened within ten minutes of a search, and the share search hadn't shown them. */
       opened: found + missed,
       missed: found + missed === 0 ? 0 : missed / (found + missed),
+      /** Misses whose reason is known (the record kept the search's ranking), and each reason's share of them. */
+      explained: (() => {
+        const explained = opened.filter((f) => f.explained === 1);
+        const all = total(explained, (f) => f.missed);
+        const shareOf = (fate: Fate) => (all === 0 ? 0 : total(explained, (f) => f[FATE_COLUMN[fate]]) / all);
+        return {
+          misses: all,
+          /** Of all the misses, the share with a reason: the rest followed a search whose ranking wasn't kept. */
+          rate: missed === 0 ? 0 : all / missed,
+          why: {
+            far: shareOf("far"),
+            limit: shareOf("limit"),
+            gone: shareOf("gone"),
+            budget: shareOf("budget"),
+            kinds: shareOf("kinds"),
+            unranked: shareOf("unranked"),
+            novector: shareOf("novector"),
+          },
+        };
+      })(),
       /** Of searches followed by anything, the share whose next call was another search: the agent asked again. */
       again: share(
         follows.filter((f) => f.next === "next"),
@@ -173,6 +267,49 @@ export function findings(summary: Summary): Array<Finding> {
         what: `${name}: ${pct(g.cut)} of questions had words left unscored by the keyword budget.`,
         look: "packages/base/src/search.ts MAX_SLOTS and MAX_HITS; compare pairs p95 with vp run bench.",
       });
+    if (g.readsP95 > 20)
+      out.push({
+        what: `${name}: searches read ${g.readsP95} notes' text at p95 to say what they hold.`,
+        look: "packages/base/src/search.ts heldNow: notes waiting for their re-index (jobs.ts) or words the budget left unscored (MAX_HITS).",
+      });
+    if (g.loaded > 0.3)
+      out.push({
+        what: `${name}: ${pct(g.loaded)} of searches read every vector from SQLite before ranking (after a wake, or after an edit was re-indexed).`,
+        look: "packages/base/src/search.ts heldVectors: any `putChunks` drops the whole held set, so a record being edited reloads it for each search.",
+      });
+    if (g.streamed > 0)
+      out.push({
+        what: `${name}: ${pct(g.streamed)} of searches streamed every vector from SQLite, records too large to hold them.`,
+        look: "packages/base/src/search.ts HELD_BYTES and nearestStreamed; `vp run bench` times a 20k-chunk record.",
+      });
+    if (g.comparedP95 > 20_000)
+      out.push({
+        what: `${name}: searches compared ${g.comparedP95} chunk vectors at p95, past the bench's largest record.`,
+        look: "packages/base/src/search.ts nearestHeld and the chunk size (chunkNote); add a bench row at this size.",
+      });
+  }
+  const spends: Array<[string, Summary["spend"]["all"]]> = [
+    ["all answers", summary.spend.all],
+    ...Object.entries(summary.spend.byTool).map(([k, g]): [string, Summary["spend"]["all"]] => [
+      `${k} answers`,
+      g,
+    ]),
+  ];
+  // Where answers spend their characters, each part against its bar: what an agent reads for nothing.
+  const SPEND: Array<[keyof typeof PARTS_LOOK, number]> = [
+    ["meaning", 0.4],
+    ["linked", 0.25],
+    ["kinds", 0.5],
+    ["fixed", 0.3],
+  ];
+  for (const [name, g] of spends) {
+    if (g.answers < ENOUGH) continue;
+    for (const [part, bar] of SPEND)
+      if (g[part] > bar)
+        out.push({
+          what: `${name}: ${pct(g[part])} of characters went to ${PARTS_LOOK[part][0]}${part === "meaning" ? ` (the least near of them at z ${g.zMeaningMinP50.toFixed(2)}, median)` : ""}.`,
+          look: `${PARTS_LOOK[part][1]} \`vp run search-samples --costly\` shows the answers, \`vp run search-explain\` reproduces one.`,
+        });
   }
   const { all } = summary;
   if (all.searches >= ENOUGH) {
@@ -204,6 +341,42 @@ export function findings(summary: Summary): Array<Finding> {
       what: `${pct(followUps.missed)} of the notes agents opened after a search were ones it hadn't shown.`,
       look: "Run `vp run eval:agent-search` and read its misses; the retrieval eval's cases (evals/retrieval) are where a fix gets a failing case.",
     });
+  const { explained } = followUps;
+  const REASONS: Record<Fate, [number, string]> = {
+    far: [0.3, "packages/base/src/search.ts NEAR_Z: the near floor hid notes agents then opened."],
+    limit: [
+      0.3,
+      "The ranking put answers past the limit: tools.ts search's default limit, ask's limit, RRF in search.ts.",
+    ],
+    gone: [
+      0.1,
+      "Notes deleted or out of sight between ranking and snippet: search.ts snippetOf and project.",
+    ],
+    budget: [
+      0.2,
+      "ask ranked answers in but had no room: tools.ts CONTEXT_CHARS and what context() sends per note.",
+    ],
+    kinds: [0.2, "The question named a kind with more notes than ask lists: tools.ts KIND_NOTES."],
+    unranked: [
+      0.3,
+      "Neither ranking reached them: keyword slots (search.ts slotsOf, FILLER, glossary) and the embedding (EMBED_MODEL).",
+    ],
+    novector: [
+      0.2,
+      "Notes searched before their vectors existed: the jobs outbox (jobs.ts) and Workers AI embedding failures.",
+    ],
+  };
+  if (followUps.opened >= ENOUGH && explained.rate < 0.5)
+    out.push({
+      what: `Only ${pct(explained.rate)} of misses have a reason: the record hadn't kept their search's ranking.`,
+      look: "packages/base/src/held-search.ts: kept only for observed calls; a layout change reads older rows as none.",
+    });
+  if (explained.misses >= ENOUGH)
+    for (const fate of FATES) {
+      const [bar, look] = REASONS[fate];
+      if (explained.why[fate] > bar)
+        out.push({ what: `${pct(explained.why[fate])} of explained misses were ${fate}.`, look });
+    }
   if (followUps.again > 0.3)
     out.push({
       what: `${pct(followUps.again)} of searches were followed straight away by another search.`,
@@ -245,6 +418,10 @@ const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "pairsP95",
   "embedMsP95",
   "hidden",
+  "readsP95",
+  "comparedP95",
+  "loaded",
+  "streamed",
 ];
 
 /** The summary as a table a person reads at a terminal: one row per group, shares as percents. */
@@ -252,7 +429,7 @@ export function table(summary: Summary): string {
   const cell = (key: keyof Summary["all"], g: Summary["all"]) => {
     const v = g[key];
     if (typeof v !== "number") return "";
-    return ["empty", "keywordOnly", "embedFailed", "cut", "hidden"].includes(key)
+    return ["empty", "keywordOnly", "embedFailed", "cut", "hidden", "loaded", "streamed"].includes(key)
       ? `${(v * 100).toFixed(0)}%`
       : String(Math.round(v));
   };
@@ -273,6 +450,14 @@ export function table(summary: Summary): string {
     "",
     `after a search: ${Math.round(f.opened)} notes opened, ${(f.missed * 100).toFixed(0)}% not shown by it; ` +
       `${(f.again * 100).toFixed(0)}% searched again next; next calls ${JSON.stringify(f.next)}`,
+    `why missed (${Math.round(f.explained.misses)} of them explained, ${pct(f.explained.rate)}): ` +
+      FATES.map((fate) => `${fate} ${pct(f.explained.why[fate])}`).join(", "),
+    ...[["all", summary.spend.all] as const, ...Object.entries(summary.spend.byTool)].map(
+      ([name, g]) =>
+        `${name} answers spent: ${(["hits", "meaning", "kinds", "me", "linked", "fixed"] as const)
+          .map((part) => `${part} ${pct(g[part])}`)
+          .join(", ")} of ${Math.round(g.chars)} chars`,
+    ),
   ].join("\n");
 }
 

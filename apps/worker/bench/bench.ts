@@ -248,7 +248,7 @@ async function measure() {
     if (point)
       work.set(
         bench,
-        `words ${point.scored}/${point.words} (absent ${point.absent}) pairs ${point.pairs} keyword ${point.keyword} vectors ${point.embedded} near ${point.near} hits ${point.hits} tokens ${point.tokens}`,
+        `words ${point.scored}/${point.words} (absent ${point.absent}) pairs ${point.pairs} keyword ${point.keyword} vectors ${point.compared} of ${point.embedded} notes (${point.vectors}) near ${point.near} hits ${point.hits} tokens ${point.tokens}`,
       );
   }
 

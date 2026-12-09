@@ -686,8 +686,9 @@ export const handoffCases: Record<string, Case> = {
       );
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
       sql.all("ALTER TABLE audit DROP COLUMN searched");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
-      same(migrate(sql), { from: SCHEMA_VERSION - 3, to: SCHEMA_VERSION });
+      sql.all("DROP TABLE last_searches");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
+      same(migrate(sql), { from: SCHEMA_VERSION - 4, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

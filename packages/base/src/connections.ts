@@ -165,6 +165,8 @@ export function disconnect(sql: Sql, id: string): void {
   sql.transaction(() => {
     sql.all("DELETE FROM tokens WHERE connectionId = ?", id);
     sql.all("DELETE FROM connections WHERE id = ?", id);
+    // Its last search's ranking (held-search.ts) has no call left to explain.
+    sql.all("DELETE FROM last_searches WHERE actor = ?", `connection:${id}`);
   });
 }
 

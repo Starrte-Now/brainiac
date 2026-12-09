@@ -549,8 +549,9 @@ export const vaultCases: Record<string, Case> = {
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     sql.all("ALTER TABLE files DROP COLUMN pageImages");
     sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
-    same(migrate(sql), { from: SCHEMA_VERSION - 5, to: SCHEMA_VERSION });
+    sql.all("DROP TABLE last_searches");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
+    same(migrate(sql), { from: SCHEMA_VERSION - 6, to: SCHEMA_VERSION });
     const deleted = [archived.result.sidecar];
     for (const stored of [old, purged]) {
       const file = getFile(sql, stored.sha256);
@@ -840,8 +841,9 @@ export const vaultCases: Record<string, Case> = {
     sql.all("DELETE FROM notes WHERE id = ?", sidecar.id);
     sql.all("DROP TABLE blobs_gone");
     sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
-    same(migrate(sql), { from: SCHEMA_VERSION - 2, to: SCHEMA_VERSION });
+    sql.all("DROP TABLE last_searches");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
+    same(migrate(sql), { from: SCHEMA_VERSION - 3, to: SCHEMA_VERSION });
     equal(getFile(sql, sha256), undefined);
     same(
       blobsDue(sql, Infinity).map((blob) => blob.sha256),

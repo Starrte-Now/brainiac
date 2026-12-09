@@ -459,6 +459,9 @@ const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = 
   // Whether a call ran a search (`search`, or `ask` for context, not `verify`), which the calls after it are
   // judged against for telemetry (audit.ts `followUp`). Rows from before say no.
   ["ALTER TABLE audit ADD COLUMN searched INTEGER NOT NULL DEFAULT 0"],
+  // Each connection's last search's ranking (held-search.ts), so the call after it can say why a note it opened
+  // wasn't shown even after the record slept. One row a connection, replaced by its next search.
+  ["CREATE TABLE last_searches (actor TEXT PRIMARY KEY, at INTEGER NOT NULL, ranking TEXT NOT NULL)"],
 ];
 
 /** The SQL schema version this code writes. */

@@ -159,11 +159,52 @@ export interface Trace {
   readonly keyword: number;
   /** Notes and pages with a vector the meaning's ranking judged; 0 when it took no part. */
   readonly embedded: number;
+  /**
+   * The chunk vectors compared with the question, which bounds the meaning's ranking's cost: every chunk of every
+   * note and page in `embedded`, so a record of long notes compares many more than it has notes.
+   */
+  readonly compared: number;
+  /**
+   * Where those vectors came from: `held` in memory, `loaded` into memory for this question (the first after a
+   * wake or after an edit re-indexed a note, `heldVectors`), `streamed` from SQLite because the record is too large
+   * to hold (`HELD_BYTES`), or `none` when meaning took no part. Every kind but `held` reads every vector.
+   */
+  readonly vectors: "held" | "loaded" | "streamed" | "none";
   /** Of those, the ones near the question (`NEAR_Z`). */
   readonly near: number;
   /** Fused notes and pages the near floor hid: far in meaning and not holding every word. */
   readonly far: number;
+  /**
+   * Notes and pages whose text was read to say what they hold (`heldNow`): the slow path, taken for a note an edit
+   * left waiting for its re-index, or when the budget left a word unscored.
+   */
+  readonly reads: number;
 }
+
+/** Where one ranking put a note or page: its place from 1, and why. */
+export interface Standing {
+  readonly rank: number;
+  /** The keyword ranking: the share of the question its best chunk holds (each word by rarity), and if it holds all. */
+  readonly share?: number;
+  readonly every?: boolean;
+  /** Which of the question's slots that chunk holds, by their place in it (`questionSlots`): which word lifted it. */
+  readonly holds?: ReadonlyArray<number>;
+  /** The meaning's ranking: how many deviations its cosine stood above the mean (`NEAR_Z`); none with too few notes. */
+  readonly z?: number;
+}
+
+/**
+ * Why a note or page stood where it did in one search, as numbers, never its text: its place after fusion, where
+ * each ranking put it, and its fate, `shown`, or kept out by the near floor (`far`), by the limit (`limit`), or because
+ * it was gone or out of sight by the time its snippet was cut (`gone`). So a
+ * wrong hit says which ranking lifted it, and a note the agent had to find another way says what kept it out.
+ */
+export type Why = Found & {
+  readonly rank: number;
+  readonly words?: Standing;
+  readonly meaning?: Standing;
+  readonly fate: "shown" | "far" | "limit" | "gone";
+};
 
 export interface Results {
   /** `keyword` when no vector took part (offline, or nothing embedded yet), so an answer can say it is keyword-only. */
@@ -171,6 +212,10 @@ export interface Results {
   readonly hits: ReadonlyArray<Hit>;
   readonly neighbors: ReadonlyArray<Neighbor>;
   readonly trace: Trace;
+  /** Every note and page the fusion held, best first (`Why`); telemetry and the explainer read it, no answer does. */
+  readonly whys: ReadonlyArray<Why>;
+  /** Where the meaning's ranking put every note and page with a vector, by `keyOf`, fused or not. */
+  readonly meaning: ReadonlyMap<string, Standing>;
 }
 
 export interface Query {
@@ -261,15 +306,30 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       mode: "keyword",
       hits: [],
       neighbors: [],
-      trace: { words: 0, scored: 0, absent: 0, pairs: 0, keyword: 0, embedded: 0, near: 0, far: 0 },
+      trace: {
+        words: 0,
+        scored: 0,
+        absent: 0,
+        pairs: 0,
+        keyword: 0,
+        embedded: 0,
+        compared: 0,
+        vectors: "none",
+        near: 0,
+        far: 0,
+        reads: 0,
+      },
+      whys: [],
+      meaning: new Map(),
     };
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
-  const nearest =
+  const meaningRanking =
     vector && (!query.whole || completeVectors(sql, principal, model))
       ? nearestChunks(sql, principal, families, types, vector, model)
-      : [];
+      : undefined;
+  const nearest = meaningRanking?.near ?? [];
 
   const fused = new Map<string, Fused>();
   const vote = (candidate: Candidate, rank: number, weight: number) => {
@@ -296,28 +356,63 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   // read its text, and a near note is shown whatever it holds.
   const shown = ([key, { candidate }]: [string, Fused]) =>
     near.get(key) !== false || keyword.held(candidate) === "every";
-  const kept = [...fused.entries()].filter(shown);
-  const hits = kept
-    .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
-    .slice(0, limit)
-    .flatMap(([key, { candidate, score }]): Array<Hit> => {
-      // What it holds, even when only the meaning's ranking had room for it.
-      const holds = keyword.held(candidate);
-      const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
-      const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
-      return cut === undefined
-        ? []
-        : [
-            {
-              ...found(candidate),
-              score,
-              snippet: cut.snippet,
-              matched,
-              ...(cut.section !== undefined && { section: cut.section }),
-            },
-          ];
-    });
+  const ordered = [...fused.entries()].toSorted(
+    ([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1),
+  );
+  const kept = ordered.filter(shown);
+  const sent = new Set<string>();
+  const gone = new Set<string>();
+  const hits = kept.slice(0, limit).flatMap(([key, { candidate, score }]): Array<Hit> => {
+    // What it holds, even when only the meaning's ranking had room for it.
+    const holds = keyword.held(candidate);
+    const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
+    const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
+    (cut === undefined ? gone : sent).add(key);
+    return cut === undefined
+      ? []
+      : [
+          {
+            ...found(candidate),
+            score,
+            snippet: cut.snippet,
+            matched,
+            ...(cut.section !== undefined && { section: cut.section }),
+          },
+        ];
+  });
   const noteHits = hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
+  // Built when first read, so a search nobody observes (offline, the bench, a test) never pays for them.
+  let meaning: Map<string, Standing> | undefined;
+  const meaningOf = () =>
+    (meaning ??= new Map(
+      nearest.map((one, i): [string, Standing] => [
+        keyOf(one.candidate),
+        { rank: i + 1, ...(one.z !== undefined && { z: round2(one.z) }) },
+      ]),
+    ));
+  let whys: Array<Why> | undefined;
+  const whysOf = () => {
+    if (whys) return whys;
+    const words = new Map(
+      keyword.pool.map((ranked, i): [string, Standing] => [
+        keyOf(ranked.candidate),
+        { rank: i + 1, share: round2(ranked.share), every: ranked.every, holds: ranked.holds },
+      ]),
+    );
+    const keptKeys = new Set(kept.map(([key]) => key));
+    whys = ordered.map(([key, { candidate }], i): Why => {
+      const byWords = words.get(key);
+      const byMeaning = meaningOf().get(key);
+      return {
+        ...found(candidate),
+        rank: i + 1,
+        ...(byWords && { words: byWords }),
+        ...(byMeaning && { meaning: byMeaning }),
+        fate: sent.has(key) ? "shown" : gone.has(key) ? "gone" : keptKeys.has(key) ? "limit" : "far",
+      };
+    });
+    return whys;
+  };
   return {
     mode: nearest.length > 0 ? "hybrid" : "keyword",
     hits,
@@ -329,11 +424,75 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       pairs: keyword.pairs,
       keyword: keyword.pool.length,
       embedded: nearest.length,
+      compared: meaningRanking?.compared ?? 0,
+      vectors: meaningRanking?.vectors ?? "none",
       near: nearest.filter((n) => n.near).length,
       far: fused.size - kept.length,
+      reads: keyword.reads(),
+    },
+    get whys() {
+      return whysOf();
+    },
+    get meaning() {
+      return meaningOf();
     },
   };
 }
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * What kept a note an agent opened after a search out of that search's answer:
+ * - `far`: the near floor hid it, far in meaning and holding only some of the words;
+ * - `limit`: it ranked past the limit;
+ * - `gone`: deleted, or out of the caller's sight, by the time search cut its snippet;
+ * - `budget`: search ranked it in, or the question named its kind, but `ask` had no room left for it
+ *   (`CONTEXT_CHARS`);
+ * - `kinds`: the question named its kind, and the kind had more notes than `ask` lists (`KIND_NOTES`);
+ * - `unranked`: neither ranking put it in the fusion, though it has a vector (`meaning` says where it stood; past the
+ *   places held-search.ts keeps, it may have had none);
+ * - `novector`: no word found it and the meaning's ranking never saw it: not embedded yet, or out of the search's
+ *   scope; in a keyword-only search, `unranked`.
+ */
+export type Missed =
+  | {
+      readonly fate: "far" | "limit" | "gone";
+      readonly rank: number;
+      readonly words?: Standing;
+      readonly meaning?: Standing;
+    }
+  | {
+      readonly fate: "budget";
+      readonly rank?: number;
+      readonly words?: Standing;
+      readonly meaning?: Standing;
+    }
+  | { readonly fate: "kinds" }
+  | { readonly fate: "unranked"; readonly meaning?: Standing }
+  | { readonly fate: "novector" };
+
+/** What `whyMissed` reads of a search: what is kept after it, so no snippets. */
+export type Ranking = Pick<Results, "mode" | "whys" | "meaning">;
+
+/**
+ * Why `results` didn't show the note or page `key` names (`whyKey`). A search that showed it handed it to `ask`,
+ * which then had no room for it: `budget`.
+ */
+export function whyMissed(results: Ranking, key: string): Missed {
+  const why = results.whys.find((each) => whyKey(each) === key);
+  if (why) {
+    const { fate, rank, words, meaning } = why;
+    const standing = { rank, ...(words && { words }), ...(meaning && { meaning }) };
+    return fate === "shown" ? { fate: "budget", ...standing } : { fate, ...standing };
+  }
+  const meaning = results.meaning.get(key);
+  if (meaning) return { fate: "unranked", meaning };
+  return results.mode === "hybrid" ? { fate: "novector" } : { fate: "unranked" };
+}
+
+/** The key a result goes by in `Results.meaning` and a search's `Spent`: a note's id, or a page as `<sha256>#p<n>`. */
+export const whyKey = (found: Found): string =>
+  "noteId" in found ? found.noteId : `${found.fileSha}#p${found.page}`;
 
 /** A note or page in the fusion: its score so far and its best rank in a ranking. */
 interface Fused {
@@ -413,6 +572,17 @@ function slotsOf(sql: Sql, principal: Principal, text: string): Array<Array<stri
   );
 }
 
+/**
+ * The slots search reads a question as (a word, or a glossary term's spellings), in the order `Standing.holds`
+ * counts them: for the explainer to name the words that lifted a note. Never in a result, which would echo the
+ * question back.
+ */
+export const questionSlots = (
+  sql: Sql,
+  principal: Principal,
+  text: string,
+): ReadonlyArray<ReadonlyArray<string>> => slotsOf(sql, principal, text);
+
 /** What a hit is said to hold of the question: `every` slot asked, `some`, or nothing. */
 const label = (holds: { readonly every: boolean } | undefined) => holds && (holds.every ? "every" : "some");
 
@@ -426,6 +596,8 @@ interface Ranked {
   readonly share: number;
   /** Whether that chunk holds every slot of the question, with none left unread or unscored. */
   readonly every: boolean;
+  /** Which of the question's slots it holds, by their place in the question (`questionSlots`). */
+  readonly holds: ReadonlyArray<number>;
   /** BM25 of the slots it holds. */
   readonly score: number;
 }
@@ -554,6 +726,7 @@ function keywordRanking(
     cost += costOf(phrases);
   }
   const whole = weighed.reduce((sum, slot) => sum + slot.weight, 0);
+  const placeOf = new Map(weighed.map((slot, at) => [slot.slot, at]));
   /**
    * What a chunk is said to hold: its share by the scored slots it holds, and `every` when it holds as many slots
    * as were asked. Summed here in one order, so two chunks holding the same slots have the same share to the last
@@ -562,6 +735,7 @@ function keywordRanking(
   const holding = (scored: ReadonlyArray<(typeof weighed)[number]>, holds = scored.length) => ({
     share: scored.reduce((sum, slot) => sum + slot.weight, 0) / whole,
     every: holds === asked.length,
+    holds: scored.map((slot) => placeOf.get(slot.slot) ?? -1),
   });
   // A chunk holding two spellings of a glossary slot holds the slot once, by its better spelling.
   const bySlot = slots.some((slot) => slot.phrases.length > 1)
@@ -685,6 +859,8 @@ function keywordRanking(
     scored: slots.length,
     absent: weighed.filter((slot) => slot.seen === 0).length,
     pairs: cost,
+    /** How many notes and pages had their text read so far (`judge`): asked after every hit is labelled. */
+    reads: () => judged.size,
   };
 }
 
@@ -723,11 +899,15 @@ function nearestChunks(
   types: string | null,
   vector: ReadonlyArray<number>,
   model: string,
-): Array<Near> {
+): Nearest & { readonly vectors: Trace["vectors"] } {
+  const had = HELD.get(sql);
   const held = heldVectors(sql, model);
   return held
-    ? nearestHeld(sql, principal, families, types, vector, model, held)
-    : nearestStreamed(sql, principal, families, types, vector, model);
+    ? {
+        ...nearestHeld(sql, principal, families, types, vector, model, held),
+        vectors: held === had ? "held" : "loaded",
+      }
+    : { ...nearestStreamed(sql, principal, families, types, vector, model), vectors: "streamed" };
 }
 
 /** Whether every chunk this principal may search has a vector from this model. */
@@ -761,9 +941,17 @@ interface Cosine {
   readonly similarity: number;
 }
 
-/** The nearest chunk of a note or page, and whether it stands out from the rest (`NEAR_Z`). */
+/** The nearest chunk of a note or page, and whether it stands out from the rest (`NEAR_Z`), by how much (`z`). */
 interface Near extends Cosine {
   readonly near: boolean;
+  /** Deviations above the mean; none when there were too few notes to judge by. */
+  readonly z?: number;
+}
+
+/** The meaning's ranking: the best chunk of each note or page (`bestOfEach`), and how many chunks it compared. */
+interface Nearest {
+  readonly near: Array<Near>;
+  readonly compared: number;
 }
 
 /**
@@ -786,7 +974,11 @@ function bestOfEach(ranked: ReadonlyArray<Cosine>): Array<Near> {
     best.reduce((sum, { similarity }) => sum + (similarity - mean) ** 2, 0) / best.length,
   );
   const judged = best.length >= SPREAD_NOTES && spread > 0;
-  return best.map((one) => ({ ...one, near: !judged || (one.similarity - mean) / spread >= NEAR_Z }));
+  return best.map((one) => {
+    if (!judged) return { ...one, near: true };
+    const z = (one.similarity - mean) / spread;
+    return { ...one, near: z >= NEAR_Z, z };
+  });
 }
 
 /**
@@ -800,24 +992,23 @@ export function nearestStreamed(
   types: string | null,
   vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
-): Array<Near> {
-  return bestOfEach(
-    families
-      .flatMap((family) =>
-        sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
-          `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
-          family,
-          types,
-          types,
-          model,
-        ),
-      )
-      .filter((row) => project(row, principal))
-      .flatMap(({ q, ...candidate }) => {
-        const similarity = cosine(vector, dequantize(q));
-        return similarity === undefined ? [] : [{ candidate, similarity }];
-      }),
-  );
+): Nearest {
+  const compared = families
+    .flatMap((family) =>
+      sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
+        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
+        family,
+        types,
+        types,
+        model,
+      ),
+    )
+    .filter((row) => project(row, principal))
+    .flatMap(({ q, ...candidate }) => {
+      const similarity = cosine(vector, dequantize(q));
+      return similarity === undefined ? [] : [{ candidate, similarity }];
+    });
+  return { near: bestOfEach(compared), compared: compared.length };
 }
 
 /** One stored vector in memory: whose chunk it is, and where its numbers are. */
@@ -916,12 +1107,13 @@ export function nearestHeld(
   vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
   held: Held | undefined = heldVectors(sql, model),
-): Array<Near> {
+): Nearest {
   const numbers = held?.numbers;
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
   const ranked: Array<Cosine> = [];
+  let compared = 0;
   for (const family of families) {
     // A file has no type, so a type-scoped principal sees none, as in `visible`.
     const owners = sql.all<{ owner: string; class: Family; type: string | null; rev: number | null }>(
@@ -956,6 +1148,7 @@ export function nearestHeld(
           slot.norm = Math.sqrt(squares);
         }
         if (slot.norm === 0) continue;
+        compared++;
         // Added up in the order `cosine` adds them, so the two ways agree to the last bit; four to a turn of the
         // loop, which is all the speed that order leaves.
         let dot = 0;
@@ -998,7 +1191,7 @@ export function nearestHeld(
         });
     }
   }
-  return bestOfEach(ranked);
+  return { near: bestOfEach(ranked), compared };
 }
 
 /** Cosine similarity, up to the question's own length, which is the same for every vector; undefined if the sizes differ. */

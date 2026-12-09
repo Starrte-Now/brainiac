@@ -417,6 +417,30 @@ describe("connections", () => {
     });
   });
 
+  it("a note an agent opens after a search says why the search left it out, though the record restarted between", async () => {
+    const base = await record("search-held");
+    const role = await created(base, ROLE, "normal");
+    const tum = await created(base, TUM, "normal");
+    const installed = base.nextInstall();
+    await base.dispatch();
+    await installed;
+    const cli = await base.addConnection({ kind: "cli" });
+    const searched = await base.tool({ connectionId: cli.id }, "search", {
+      text: "Acme internship",
+      limit: 1,
+    });
+    expect(JSON.stringify(searched)).toContain(role);
+    expect(JSON.stringify(searched)).not.toContain(tum);
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
+    await expect(base.crash()).rejects.toThrow();
+    const again = await record("search-held");
+    await again.tool({ connectionId: cli.id }, "get", { ids: [tum] });
+    // Second of two, past the limit of one: the new instance read that from the record, not from memory.
+    expect(await again.sharedSamples()).toMatchObject([
+      { kind: "missed", tool: "get", notes: [{ type: "Application", why: { fate: "limit", rank: 2 } }] },
+    ]);
+  });
+
   it("names connections as the file page does, in the person's time zone, two of one app on one day by the minute", async () => {
     const at = Date.UTC(2026, 11, 5, 9, 30);
     const html = await accountPage(
