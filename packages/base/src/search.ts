@@ -1192,7 +1192,7 @@ const RELATIONS = `SELECT notes.id AS id, notes.path AS path, top.key AS field, 
   ORDER BY notes.path, j.fullkey`;
 
 /** A body link to a note, `[text](../people/dr-okafor.md)`, with an optional `#heading`. */
-const LINK = /\]\(<?([^()<>\s]+?\.md)(?:#[^()<>\s]*)?>?\)/g;
+const LINK = /\]\(<?([^()<>\s#]+?\.md)(?:#[^()<>\s]*)?>?\)/g;
 
 /** Every body link in the live notes, as a relation in a field named `body`. */
 function bodyLinks(sql: Sql) {

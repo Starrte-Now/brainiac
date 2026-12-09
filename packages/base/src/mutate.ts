@@ -1063,7 +1063,7 @@ function relationsIn(value: unknown, at: ReadonlyArray<string | number>): Array<
 }
 
 /** A body link to a note, `[text](../people/dr-okafor.md)`, with an optional `#heading` (as search reads them). */
-const LINK = /(\]\(<?)([^()<>\s]+?\.md)((?:#[^()<>\s]*)?>?\))/g;
+const LINK = /(\]\(<?)([^()<>\s#]+?\.md)((?:#[^()<>\s]*)?>?\))/g;
 
 const resolved = (from: string, relation: string): string | undefined => {
   try {
