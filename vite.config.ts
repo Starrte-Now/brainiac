@@ -110,6 +110,9 @@ export default defineConfig({
       // its own display and no matching CSS, and the row, table and dialog roles sit on virtualised or custom
       // layouts.
       "jsx-a11y/prefer-tag-over-role": "off",
+      // String() here turns parsed, untyped values (front-matter fields, request bodies in test fakes, an
+      // agent's JSON) into text on purpose. Narrowing each would change what a number or object becomes.
+      "typescript/no-base-to-string": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -124,7 +127,6 @@ export default defineConfig({
       "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "typescript/array-type": "off",
-      "typescript/no-base-to-string": "off",
       "typescript/no-non-null-assertion": "off",
       "typescript/no-unsafe-argument": "off",
       "typescript/no-unsafe-assignment": "off",
