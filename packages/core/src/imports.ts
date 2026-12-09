@@ -38,7 +38,7 @@ const SECRET = "it prints an ID or account number, so it goes through the site, 
 export const IMPORT_CHARS = 200_000;
 const TOO_LONG = `it's longer than one note can be (${IMPORT_CHARS.toLocaleString("en")} characters): split it, or upload the file on the site`;
 
-const long = <T extends { readonly raw: string } | { readonly text: string }>(item: T) =>
+const long = (item: { readonly raw: string } | { readonly text: string }) =>
   ("raw" in item ? item.raw : item.text).length > IMPORT_CHARS;
 
 /**
