@@ -63,7 +63,6 @@ export default defineConfig({
       "jsx-a11y/media-has-caption": "off",
       "jsx-a11y/no-autofocus": "off",
       "jsx-a11y/no-noninteractive-element-interactions": "off",
-      "jsx-a11y/no-static-element-interactions": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-empty": "off",
@@ -141,6 +140,7 @@ export default defineConfig({
           "unicorn/consistent-function-scoping": "off",
           "unicorn/no-array-sort": "off",
           "object-shorthand": "off",
+          "jsx-a11y/no-static-element-interactions": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },
