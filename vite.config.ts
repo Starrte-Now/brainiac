@@ -132,7 +132,6 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       "typescript/no-unsafe-return": "off",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
     },
     overrides: [
@@ -161,6 +160,13 @@ export default defineConfig({
         files: ["apps/cli/**", "apps/worker/**", "evals/**", "scripts/**", "**/test/bun.ts"],
         rules: {
           "no-console": "off",
+        },
+      },
+      {
+        // Tests sort to compare lists as sets, with the expected side written in the default order.
+        files: ["**/*.test.{ts,tsx}", "**/test/**"],
+        rules: {
+          "typescript/require-array-sort-compare": "off",
         },
       },
       {
