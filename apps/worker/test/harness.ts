@@ -14,11 +14,13 @@ import {
   type Job,
   type NoteClass,
   type Principal,
+  type Sample,
 } from "@brainiac/base";
 
 import { ownershipCode, type PlanItem } from "@brainiac/core";
 
 import { Base, type JobMessage } from "../src/base.ts";
+import type { Samples } from "../src/samples.ts";
 import { cliLogin, cliLogout, openSync, type SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
 import { consume, type Models } from "../src/jobs.ts";
@@ -49,6 +51,28 @@ export class TestBase extends Base {
   /** The real alarm: dispatch due jobs, purge, re-arm. */
   dispatch(): Promise<void> {
     return super.alarm();
+  }
+
+  /** "Help improve search" samples, kept as Neon keeps them (samples.ts): at the revision it holds, none once off. */
+  readonly #shared: { rev: number | null; samples: Sample[] } = { rev: 0, samples: [] };
+
+  protected override samples(): Samples {
+    const shared = this.#shared;
+    return {
+      add: async (_, rev, samples) => {
+        if (shared.rev === rev) shared.samples.push(...samples);
+      },
+      set: async (_, rev) => {
+        shared.rev = rev;
+        if (rev === null) shared.samples = [];
+      },
+      count: async () => shared.samples.length,
+    };
+  }
+
+  /** The samples kept, as the team reads them. */
+  sharedSamples(): Sample[] {
+    return this.#shared.samples;
   }
 
   /** R2 deletes left to fail, as if R2 were down. */

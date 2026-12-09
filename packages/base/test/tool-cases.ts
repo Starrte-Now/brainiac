@@ -38,6 +38,10 @@ import {
   type ToolContext,
   FOLLOW_UP_MS,
   LONG_BODY,
+  samplesOf,
+  setSharing,
+  sharing,
+  sharingHash,
 } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
@@ -2577,8 +2581,28 @@ export const toolCases: Record<string, Case> = {
     call(sql, ctx(T0 + 1_000), "get", { ids: [n.role] });
     call(sql, ctx(T0 + 2_000), "get", { ids: [n.okafor] });
     same(seen, [
-      { kind: "followUp", tool: "get", after: "search", next: true, ms: 1_000, found: 1, missed: 0 },
-      { kind: "followUp", tool: "get", after: "search", next: false, ms: 2_000, found: 0, missed: 1 },
+      {
+        kind: "followUp",
+        tool: "get",
+        after: "search",
+        next: true,
+        ms: 1_000,
+        found: 1,
+        missed: 0,
+        missedIds: [],
+        searchedAt: T0,
+      },
+      {
+        kind: "followUp",
+        tool: "get",
+        after: "search",
+        next: false,
+        ms: 2_000,
+        found: 0,
+        missed: 1,
+        missedIds: [n.okafor],
+        searchedAt: T0,
+      },
     ]);
     // Calls that don't open notes say nothing, and `ask` verify is no search: a get after it still follows the search.
     seen.length = 0;
@@ -2586,7 +2610,17 @@ export const toolCases: Record<string, Case> = {
     call(sql, ctx(T0 + 2_600), "ask", { mode: "verify", text: "Acme", claims: [] });
     call(sql, ctx(T0 + 2_700), "get", { ids: [n.role] });
     same(seen, [
-      { kind: "followUp", tool: "get", after: "search", next: false, ms: 2_700, found: 1, missed: 0 },
+      {
+        kind: "followUp",
+        tool: "get",
+        after: "search",
+        next: false,
+        ms: 2_700,
+        found: 1,
+        missed: 0,
+        missedIds: [],
+        searchedAt: T0,
+      },
     ]);
     // Past the window nothing follows the search; another connection's calls never do.
     seen.length = 0;
@@ -2595,6 +2629,73 @@ export const toolCases: Record<string, Case> = {
       ids: [n.role],
     });
     same(seen, []);
+  },
+
+  "a search leaves the record as types and redacted words, and turning sharing on again takes a passkey": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const visa = mutate(
+      sql,
+      {
+        op: "create",
+        path: "facts/visa.md",
+        raw: "---\nid: 01M9C000000000000000000VSA\ntype: Fact\ntitle: Visa ref AB12CD3 for nadia.karim@example.edu\n---\nThe IELTS went with the visa form.\n",
+        class: "normal",
+      },
+      PERSON_CTX,
+    );
+    ok(visa.status === "applied", JSON.stringify(visa));
+    indexed(sql);
+    same(sharing(sql), { on: true, rev: 0 });
+    const seen: Observed[] = [];
+    const ctx = (now: number): ToolContext => ({
+      ...as(connection(sql, { level: "read", sensitive: true }), now),
+      observe: (event) => seen.push(event),
+    });
+    const reader = ctx(T0);
+    callTool(sql, "search", { text: "IELTS visa" }, reader);
+    callTool(sql, "get", { ids: [n.okafor] }, { ...reader, now: T0 + 1_000 });
+    const samples = samplesOf(sql, seen, {
+      now: T0,
+      question: "IELTS visa for passport A1234567, mail nadia.karim@example.edu",
+      client: "claude.ai",
+    });
+    const [searched, missed] = samples;
+    ok(searched?.kind === "search", JSON.stringify(samples));
+    equal(searched.question, "IELTS visa for passport [number], mail [email]");
+    // A normal note by its type and redacted title; a sensitive one by its type alone; never text or values.
+    ok(searched.hits.some((hit) => hit.note === "normal" && hit.title === "Visa ref [id] for [email]"));
+    ok(
+      searched.hits.some((hit) => hit.note === "sensitive" && hit.type === "TestScore" && !("title" in hit)),
+    );
+    const text = JSON.stringify(samples);
+    for (const canary of [
+      "A1234567",
+      "AB12CD3",
+      "nadia.karim",
+      "26GB001234KARN001A",
+      "visa form",
+      "IELTS Academic",
+    ])
+      ok(!text.includes(canary), `${canary} left the record: ${text}`);
+    same(missed, {
+      kind: "missed",
+      after: T0,
+      tool: "get",
+      notes: [{ note: "normal", type: "Person", title: "Dr Amara Okafor" }],
+    });
+
+    // Off needs nothing; on again needs the passkey over its own revision, once.
+    same(setSharing(sql, false, T0), { on: false, rev: 1 });
+    same(setSharing(sql, true, T0), { status: "needsApproval", challenge: sharingHash(1) });
+    ok("error" in setSharing(sql, true, T0, { challenge: sharingHash(0), signature: signature() }));
+    const signed = { challenge: sharingHash(1), signature: signature() };
+    same(setSharing(sql, true, T0, signed), { on: true, rev: 2 });
+    same(setSharing(sql, false, T0), { on: false, rev: 3 });
+    ok("error" in setSharing(sql, true, T0, signed));
+    same(sharing(sql), { on: false, rev: 3 });
   },
 
   "each tool call writes one audit row in its own transaction, naming what it read and changed": (

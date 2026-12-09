@@ -77,6 +77,9 @@ import {
   digest,
   emails,
   setEmail,
+  samplesOf,
+  setSharing,
+  sharing,
   type Email,
   pending,
   proposalsRev,
@@ -172,11 +175,14 @@ import {
   type ServerMessage,
 } from "@brainiac/core";
 import { DurableObject } from "cloudflare:workers";
+import { Client } from "pg";
 
 import { polarApp } from "./billing.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
+import type { Db } from "./registry.ts";
+import { samplesIn, type Samples } from "./samples.ts";
 import { clientOf, writeEvents, type Dataset, type Embed } from "./telemetry.ts";
 
 const RETRY_MS = 60_000;
@@ -419,6 +425,8 @@ export class Base extends DurableObject<Env> {
       doubles: [1],
     });
     if (observed.length > 0)
+      this.#share(observed, { now, question: question ?? "", client: clientOf(connection) });
+    if (observed.length > 0)
       writeEvents(this.telemetry(), this.ctx.id.toString(), observed, {
         embed: embedded?.embed ?? "skipped",
         embedMs: embedded?.ms ?? 0,
@@ -431,6 +439,22 @@ export class Base extends DurableObject<Env> {
             : 0,
       });
     return answer.ok && answer.attach !== undefined ? this.#withPhoto(answer, via) : answer;
+  }
+
+  /**
+   * Sends a call's searches as "Help improve search" samples (packages/base sharing.ts), while it's on, after the
+   * answer: Neon is never awaited on a tool call, and a sample that fails to go is only logged.
+   */
+  #share(observed: readonly Observed[], call: Parameters<typeof samplesOf>[2]): void {
+    const { on, rev } = sharing(this.sql);
+    const store = on ? this.samples() : undefined;
+    const samples = store ? samplesOf(this.sql, observed, call) : [];
+    if (!store || samples.length === 0) return;
+    this.ctx.waitUntil(
+      store.add(this.ctx.id.toString(), rev, samples).catch((error: unknown) => {
+        console.error("search samples weren't kept", error);
+      }),
+    );
   }
 
   /**
@@ -505,6 +529,42 @@ export class Base extends DurableObject<Env> {
   emails(email?: Email, on?: boolean): Record<Email, boolean> {
     if (email !== undefined && on !== undefined) setEmail(this.sql, email, on);
     return emails(this.sql);
+  }
+
+  /**
+   * "Help improve search": whether the record's searches go to the Brainiac team as redacted samples, and how many
+   * are kept now, after turning it on or off if asked (packages/base sharing.ts). Only the site's session route may
+   * call this. Off holds at once and deletes every sample kept; on again needs the person's passkey over the
+   * `challenge` a first call returns. Neon is told either way, so asking again mends a change it missed.
+   */
+  async searchSharing(
+    caller: Caller,
+    change?: { readonly on: boolean; readonly signed?: Signed },
+  ): Promise<
+    | { readonly on: boolean; readonly samples: number }
+    | { readonly status: "needsApproval"; readonly challenge: string }
+    | { readonly error: string }
+    | Forbidden
+  > {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can change that." };
+    const changed = change ? setSharing(this.sql, change.on, ctx.now, change.signed) : sharing(this.sql);
+    if ("status" in changed || "error" in changed) return changed;
+    const store = this.samples();
+    const id = this.ctx.id.toString();
+    if (!store) return { on: changed.on, samples: 0 };
+    try {
+      if (change) await store.set(id, changed.on ? changed.rev : null);
+      return { on: changed.on, samples: await store.count(id) };
+    } catch (error) {
+      console.error("search sharing", error);
+      return {
+        error: changed.on
+          ? "Couldn't reach where samples are kept. Try again."
+          : "It's off, but the samples already shared weren't deleted yet. Try again.",
+      };
+    }
   }
 
   /**
@@ -611,6 +671,24 @@ export class Base extends DurableObject<Env> {
     if ("status" in ctx) return ctx;
     const vector = embedded.vector;
     return search(this.sql, principalOf(ctx.connection), text, { ...(vector && { vector }), now: ctx.now });
+  }
+
+  /** Where "Help improve search" samples are kept (samples.ts): Neon, through Hyperdrive, a connection a query. */
+  protected samples(): Samples | undefined {
+    const { HYPERDRIVE } = this.env;
+    const db: Db = {
+      async query<Row>(text: string, values: unknown[]) {
+        const client = new Client({ connectionString: HYPERDRIVE.connectionString });
+        await client.connect();
+        try {
+          const { rows } = await client.query<Row & object>(text, values);
+          return { rows };
+        } finally {
+          await client.end();
+        }
+      },
+    };
+    return samplesIn(db);
   }
 
   /** Where search telemetry goes (telemetry.ts); the bench reads it back to show what each search did. */
