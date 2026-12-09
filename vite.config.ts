@@ -119,11 +119,13 @@ export default defineConfig({
       // filter then map reads as the two steps it is, over small arrays; one-pass rewrites trade that for no
       // measured gain.
       "quality/no-array-filter-map": "off",
+      // as unknown as X sits where a value crosses a boundary the types can't see (a canvas context, a DO
+      // stub's mapped type, test fakes); removing it means a parse step at each.
+      "quality/no-chained-type-assertions": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "quality/no-chained-type-assertions": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
       "quality/no-object-parameters": "off",
