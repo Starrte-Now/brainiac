@@ -53,7 +53,7 @@ describe("record", () => {
     const starting = start();
     await asked.promise; // the stored copy is open; the session is slow to answer
     expect(slots).toEqual([{ name: "brainiac:ada", released: false }]);
-    const released = new Promise<void>((resolve) => (releasedOnce = resolve));
+    const released = new Promise<void>((resolve) => void (releasedOnce = resolve));
     // The account page, in another tab. A BroadcastChannel has no target origin; the rule is for window.postMessage.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin
     new BroadcastChannel("brainiac:session").postMessage("signed-out");
@@ -164,7 +164,7 @@ describe("the manifest and the file list", () => {
     // A mounted component reading the manifest as a form does, and the file list as the file pane does: each wait
     // settles when it renders with that type, or a file of that name.
     const waits: [string, () => void][] = [];
-    const shows = (type: string) => new Promise<void>((resolve) => waits.push([type, resolve]));
+    const shows = (type: string) => new Promise<void>((resolve) => void waits.push([type, resolve]));
     function Probe() {
       const { manifest, files } = record.useRecord();
       const has = manifest?.types ?? {};

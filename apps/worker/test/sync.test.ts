@@ -80,7 +80,7 @@ async function device(name: string, auth: Record<string, string> = session(), st
   });
   /** Resolves with the next message matching `matches`. Call it before the action that causes it. */
   const next = (matches: (m: ServerMessage) => boolean) =>
-    new Promise<ServerMessage>((resolve) => waiting.push([matches, resolve]));
+    new Promise<ServerMessage>((resolve) => void waiting.push([matches, resolve]));
   return { client, ws, next, received };
 }
 
@@ -99,9 +99,13 @@ async function cliToken(base: DurableObjectStub<TestBase>, level: "read" | "prop
 }
 
 const socketClosed = ({ ws }: Awaited<ReturnType<typeof device>>) =>
-  new Promise((resolve) => ws.addEventListener("close", resolve));
+  new Promise((resolve) => {
+    ws.addEventListener("close", resolve);
+  });
 const closeCode = ({ ws }: Awaited<ReturnType<typeof device>>) =>
-  new Promise<number>((resolve) => ws.addEventListener("close", (event) => resolve(event.code)));
+  new Promise<number>((resolve) => {
+    ws.addEventListener("close", (event) => resolve(event.code));
+  });
 const set = (text: string, field: string, value: string) =>
   text.replace(/^---\n/, `---\n${field}: ${value}\n`);
 
@@ -238,7 +242,9 @@ describe("sync over the Base DO's sockets", () => {
 
     // Its grants change: its open sockets close, so their clients say hello again under what it may read now.
     const closedBy = (d: Awaited<ReturnType<typeof device>>) =>
-      new Promise<number>((resolve) => d.ws.addEventListener("close", (e) => resolve(e.code)));
+      new Promise<number>((resolve) => {
+        d.ws.addEventListener("close", (e) => resolve(e.code));
+      });
     const resynced = [agent, later].map(closedBy);
     expect(await base.restrict(id, { holdDays: 10 })).toHaveProperty("connection");
     expect(await Promise.all(resynced)).toEqual([4002, 4002]);

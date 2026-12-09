@@ -61,6 +61,8 @@ export default defineConfig({
       "vitest/valid-expect": ["error", { maxArgs: 2 }],
       // Effect's and Alchemy's modules are namespaces by design: `import * as Effect from "effect/Effect"`.
       "import/no-namespace": ["error", { ignore: ["effect/*", "alchemy", "alchemy/*", "@alchemy.run/*"] }],
+      // An executor that hands resolve on says it discards the result: (resolve) => void queue.push(resolve).
+      "no-promise-executor-return": ["error", { allowVoid: true }],
       // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
       "vitest/expect-expect": [
         "error",
@@ -108,7 +110,6 @@ export default defineConfig({
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
-      "no-promise-executor-return": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
       "quality/no-conditional-empty-object-spread": "off",
@@ -147,6 +148,7 @@ export default defineConfig({
           "typescript/only-throw-error": "off",
           "unicorn/prefer-at": "off",
           "unicorn/prefer-string-replace-all": "off",
+          "no-promise-executor-return": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },

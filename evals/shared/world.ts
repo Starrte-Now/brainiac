@@ -223,8 +223,8 @@ export async function serve(
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
   });
-  const port = await new Promise<number>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
+  const port = await new Promise<number>(
+    (resolve) => void server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
   );
   return {
     url: `http://127.0.0.1:${port}/mcp`,

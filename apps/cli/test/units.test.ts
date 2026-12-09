@@ -45,7 +45,7 @@ describe("what the daemon takes from disk", () => {
 });
 
 /** Lets the promise callbacks already queued run. */
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () => new Promise((resolve) => void setImmediate(resolve));
 
 describe("the background filer", () => {
   const item = { rev: 1, raw: "", path: "inbox/a.md" } as const;
@@ -60,7 +60,7 @@ describe("the background filer", () => {
 
   it("runs one run at a time, once more for items that came during it, and not again for items it saw", async () => {
     const ends: (() => void)[] = [];
-    const file = filer(() => new Promise<void>((resolve) => ends.push(resolve)));
+    const file = filer(() => new Promise<void>((resolve) => void ends.push(resolve)));
     file(["a"]);
     file(["b", "c"]);
     file(["a"]);

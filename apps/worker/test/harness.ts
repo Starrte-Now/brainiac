@@ -43,7 +43,7 @@ export class TestBase extends Base {
 
   /** Resolves when the runtime next fires this record's alarm. Call it before the write that should arm it. */
   nextAlarm(): Promise<void> {
-    return new Promise((resolve) => this.#alarms.push(resolve));
+    return new Promise((resolve) => void this.#alarms.push(resolve));
   }
 
   /** The real alarm: dispatch due jobs, purge, re-arm. */
@@ -129,7 +129,8 @@ export class TestBase extends Base {
     return {
       run: async (model, inputs) => {
         if (this.#embedding === "fails") throw new Error("Workers AI is down");
-        if (this.#embedding === "held") await new Promise<void>((resolve) => this.#released.push(resolve));
+        if (this.#embedding === "held")
+          await new Promise<void>((resolve) => void this.#released.push(resolve));
         return models.run(model, inputs);
       },
     };
@@ -314,17 +315,17 @@ export class TestBase extends Base {
 
   /** Resolves when the queue consumer next hands a link check back. Call it before dispatching. */
   nextLink(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#links.push(resolve));
+    return new Promise((resolve) => void this.#links.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a profile read back. Call it before dispatching. */
   nextProfile(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#profiles.push(resolve));
+    return new Promise((resolve) => void this.#profiles.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a DOI lookup back. Call it before dispatching. */
   nextLookup(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#lookups.push(resolve));
+    return new Promise((resolve) => void this.#lookups.push(resolve));
   }
 
   /** The model each stored vector was made with, one per chunk that has one. */
@@ -336,12 +337,12 @@ export class TestBase extends Base {
 
   /** Resolves when the queue consumer next hands a file job's result back, not a note's. Call it before dispatching. */
   nextFileInstall(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#files.push(resolve));
+    return new Promise((resolve) => void this.#files.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a job's result back. Call it before dispatching. */
   nextInstall(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#waiting.push(resolve));
+    return new Promise((resolve) => void this.#waiting.push(resolve));
   }
 }
 

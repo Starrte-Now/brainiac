@@ -173,7 +173,7 @@ export function embedInBackground(options: {
           throw error;
         }
         // A note whose vectors are all there costs no model call; the loop still lets sync in between notes.
-        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => void setImmediate(resolve));
       }
       if (!stopped && retry === undefined) {
         saveFailure();
@@ -215,7 +215,7 @@ export function embedInBackground(options: {
     idle: () =>
       unsupported || (waiting.size === 0 && !running)
         ? Promise.resolve()
-        : new Promise<void>((resolve) => idle.push(resolve)),
+        : new Promise<void>((resolve) => void idle.push(resolve)),
     stop() {
       stopped = true;
       retry?.();

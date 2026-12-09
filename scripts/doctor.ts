@@ -243,7 +243,7 @@ export async function waitForWorker(origin: string): Promise<boolean> {
   for (let attempt = 0; attempt < 30; attempt++) {
     const res = await get(`${origin}/health`).catch(() => undefined);
     if (res?.ok) return true;
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await new Promise((resolve) => void setTimeout(resolve, 2_000));
   }
   return false;
 }

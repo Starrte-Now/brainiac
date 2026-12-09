@@ -85,7 +85,7 @@ export function inWorker(
       clearTimeout(idle);
       worker ??= start();
       const id = next++;
-      const answer = new Promise<number[][]>((resolve, reject) => waiting.set(id, { resolve, reject }));
+      const answer = new Promise<number[][]>((resolve, reject) => void waiting.set(id, { resolve, reject }));
       worker.postMessage({ id, dir, texts }, []);
       return answer;
     },

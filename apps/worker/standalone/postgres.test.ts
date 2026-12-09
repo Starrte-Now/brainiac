@@ -14,12 +14,12 @@ const port = () => (server.address() as AddressInfo).port;
 const closing: (() => unknown)[] = [];
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
   await db.exec(`create table "user" ("id" text primary key, "name" text not null)`);
 });
 afterAll(async () => {
   await Promise.all(closing.map((close) => close()));
-  await new Promise((resolve) => server.close(resolve));
+  await new Promise((resolve) => void server.close(resolve));
   await db.close();
 });
 
@@ -77,7 +77,7 @@ async function raw() {
       }
     }
   });
-  const ready = () => new Promise<string>((resolve) => (waiting = resolve));
+  const ready = () => new Promise<string>((resolve) => void (waiting = resolve));
   const started = ready();
   socket.write(STARTUP);
   await started;

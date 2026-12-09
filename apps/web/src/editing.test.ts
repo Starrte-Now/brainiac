@@ -76,7 +76,7 @@ function record(start: Base) {
     return state.note;
   };
   /** Resolves once the draft has handled a save's answer. */
-  const answered = () => new Promise<void>((resolve) => settled.push(resolve));
+  const answered = () => new Promise<void>((resolve) => void settled.push(resolve));
   const changed = () => settled.splice(0).forEach((resolve) => resolve());
   return { state, save, answered, changed };
 }
