@@ -160,7 +160,7 @@ export function embedInBackground(options: {
         saveFailure("unsupported");
         return;
       }
-      const checkFiles = Boolean(embedder.prepare) && (waiting.size > 0 || check !== undefined);
+      const checkFiles = embedder.prepare !== undefined && (waiting.size > 0 || check !== undefined);
       if (checkFiles && (!(await embedder.prepare?.()) || stopped)) return;
       // A note touched while another is embedded joins the set, and this loop reaches it.
       for (const id of waiting) {

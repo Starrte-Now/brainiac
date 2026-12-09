@@ -55,6 +55,7 @@ async function runScenario(
   // Every run is a new account, which gets the modal first-visit tour; scenarios test other flows, so each starts
   // with it settled, whatever the account's id.
   await context.addInitScript(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- kept to call with the storage as `this`, below.
     const getItem = Storage.prototype.getItem;
     Storage.prototype.getItem = function (this: Storage, key: string) {
       const value = getItem.call(this, key);

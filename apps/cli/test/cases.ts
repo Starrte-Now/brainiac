@@ -1615,7 +1615,7 @@ const cases: Record<string, () => Promise<void>> = {
         token,
         input: Readable.from(requests.map((r) => `${JSON.stringify(r)}\n`)),
         write: (line) => lines.push(line),
-        offline: copy.call,
+        offline: (name, args) => copy.call(name, args),
       });
       copy.close();
       const answers = new Map(lines.map((line) => JSON.parse(line)).map((m) => [m.id, m]));
