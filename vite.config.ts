@@ -61,6 +61,9 @@ export default defineConfig({
       // The JSON round trips are on purpose: they make a value what storage and the wire hold (undefined
       // dropped, dates as strings) before comparing or handing it on. structuredClone would keep both.
       "unicorn/prefer-structured-clone": "off",
+      // Review, Drift, Questions, Requirements and the overview read Date.now() while they render, to judge
+      // deadlines and expiry as of now. Moving the clock into state changes when they update.
+      "react/purity": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -83,7 +86,6 @@ export default defineConfig({
       "quality/no-unsafe-dictionary-type": "off",
       "react/exhaustive-effect-dependencies": "off",
       "react/no-unescaped-entities": "off",
-      "react/purity": "off",
       "react/react-in-jsx-scope": "off",
       "react/set-state-in-effect": "off",
       "typescript/array-type": "off",
