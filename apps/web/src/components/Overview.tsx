@@ -156,6 +156,7 @@ function Row({
     >
       {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
       {item.superseded ? <span className="mark" /> : <MarkIcon mark={item.mark} />}
+      {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
       <TypeIcon size={15} weight="duotone" className="row-type" aria-hidden />
       <Link
         to="/n/$noteId"

@@ -76,7 +76,6 @@ export default defineConfig({
       "react/refs": "off",
       "react/rules-of-hooks": "off",
       "react/set-state-in-effect": "off",
-      "react/static-components": "off",
       "typescript/array-type": "off",
       "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",

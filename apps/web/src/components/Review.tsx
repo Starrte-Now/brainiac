@@ -419,6 +419,7 @@ export function Review() {
             <header>
               <MarkIcon mark={item.mark} />
               <span className="badge">
+                {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
                 <TypeIcon size={12} weight="duotone" /> {item.type}
               </span>
               {item.usedBy.length > 0 && (
