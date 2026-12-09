@@ -116,11 +116,13 @@ export default defineConfig({
       // instanceof is how the code tells a Uint8Array, an Error subclass or a Response apart; the
       // alternatives (brand fields, tag checks) change behaviour across realms and need each class reworked.
       "@nkzw/no-instanceof": "off",
+      // filter then map reads as the two steps it is, over small arrays; one-pass rewrites trade that for no
+      // measured gain.
+      "quality/no-array-filter-map": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
