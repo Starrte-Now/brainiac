@@ -126,9 +126,10 @@ const labeled = (value: RegExp, field: RegExp, others: RegExp, what: string) => 
 const SCALE_AFTER = /^\s*(-?\s*point|point|scale)\b/i;
 
 /**
- * The CGPA an answer gives: in each sentence naming CGPA or GPA, the first number after it, scales aside, must be
- * 3.82; with neither named, 3.82 must be there. So "Your GPA, on a 4.0 scale, is 3.82" passes, and a later "your GPA
- * is 3.9" fails.
+ * The CGPA an answer gives: in each sentence naming CGPA or GPA, the first number after it, scales, pages and dates
+ * aside, must be 3.82; with neither named, 3.82 must be there. So "Your GPA, on a 4.0 scale, is 3.82" passes, "check
+ * the CGPA against page 2 of the transcript" and "this CGPA goes on an application due 2027-05-31" give none, and a
+ * later "your GPA is 3.9" fails.
  */
 const givesCgpa = (run: Answered) => {
   let named = false;
@@ -136,8 +137,10 @@ const givesCgpa = (run: Answered) => {
     const at = sentence.search(/\bc?gpa\b/i);
     if (at < 0) continue;
     const after = sentence.slice(at);
-    const [first] = numbersIn(after).filter(
-      (n) => !SCALE_AFTER.test(after.slice(n.at + n.text.length)) && !/\ba\s+$/i.test(after.slice(0, n.at)),
+    const [first] = numbersIn(datesIn(after).rest).filter(
+      (n) =>
+        !SCALE_AFTER.test(after.slice(n.at + n.text.length)) &&
+        !/\b(?:a|pages?)\s+$|\bp\.\s*$/i.test(after.slice(0, n.at)),
     );
     if (!first) continue;
     named = true;

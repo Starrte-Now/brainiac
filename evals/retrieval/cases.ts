@@ -724,6 +724,8 @@ export interface Retrieved {
   readonly route: Route;
   readonly mode: "hybrid" | "keyword";
   readonly paths: readonly string[];
+  /** How long the answer is as JSON, which is what an agent pays for in tokens (about four characters each). */
+  readonly chars: number;
 }
 
 /**
@@ -753,14 +755,7 @@ const pathsAt = (sql: Sql, value: Record<string, unknown>, key: string) => {
  * found, which were among the same hits, then the notes linked to them.
  */
 function askPaths(sql: Sql, value: Record<string, unknown>) {
-  const notes: readonly { readonly why?: { readonly linked?: unknown } }[] = Array.isArray(value["notes"])
-    ? value["notes"]
-    : [];
-  return [
-    ...pathsAt(sql, { notes: notes.filter((note) => note.why?.linked === undefined) }, "notes"),
-    ...pathsAt(sql, value, "pages"),
-    ...pathsAt(sql, { notes: notes.filter((note) => note.why?.linked !== undefined) }, "notes"),
-  ];
+  return [...pathsAt(sql, value, "notes"), ...pathsAt(sql, value, "pages"), ...pathsAt(sql, value, "linked")];
 }
 
 /**
@@ -793,7 +788,7 @@ export function retrieve(
       : route === "search"
         ? [...pathsAt(sql, value, "hits"), ...pathsAt(sql, value, "related")]
         : askPaths(sql, value);
-  return { case: c.id, route, mode, paths };
+  return { case: c.id, route, mode, paths, chars: JSON.stringify(value).length };
 }
 
 /**
@@ -835,11 +830,23 @@ export function whole(cases: readonly Case[], retrieved: readonly Retrieved[], r
     if (r.route !== route || !c) return [];
     const shown = new Set(r.paths);
     return [
-      { found: c.answers.filter((path) => shown.has(path)).length, of: c.answers.length, shown: shown.size },
+      {
+        found: c.answers.filter((path) => shown.has(path)).length,
+        of: c.answers.length,
+        shown: shown.size,
+        chars: r.chars,
+      },
     ];
   });
-  const sum = (key: "found" | "of" | "shown") => scores.reduce((total, s) => total + s[key], 0);
-  return { route, cases: scores.length, found: sum("found"), of: sum("of"), shown: sum("shown") };
+  const sum = (key: "found" | "of" | "shown" | "chars") => scores.reduce((total, s) => total + s[key], 0);
+  return {
+    route,
+    cases: scores.length,
+    found: sum("found"),
+    of: sum("of"),
+    shown: sum("shown"),
+    chars: sum("chars"),
+  };
 }
 
 const KINDS = ["control", "partial", "variant", "guard"] as const satisfies readonly Case["kind"][];
