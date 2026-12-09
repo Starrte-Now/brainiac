@@ -89,6 +89,8 @@ function run(steps: readonly Record<string, number | string>[], synced: boolean)
         if (devices.length < 5)
           devices.push(world.device(`copy-of-${d.name}`, structuredClone(d.client.state)));
         break;
+      default:
+        break;
     }
   }
   world.settle();

@@ -426,6 +426,9 @@ async function saveNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;
@@ -482,6 +485,9 @@ async function moveNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;
@@ -524,6 +530,9 @@ async function classifyNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;

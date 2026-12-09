@@ -92,7 +92,6 @@ export default defineConfig({
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
-      "typescript/switch-exhaustiveness-check": "off",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-string-raw": "off",

@@ -520,6 +520,11 @@ export class SyncClient {
         return;
       case "error":
         return;
+      // The site's record answers these itself (apps/web/src/record.ts); they change no note.
+      case "files":
+      case "manifest":
+      case "proposals":
+        return;
     }
   }
 
