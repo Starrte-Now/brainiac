@@ -51,6 +51,12 @@ export default defineConfig({
       "no-empty": ["error", { allowEmptyCatch: true }],
       // `cause` is the name where `error` is already taken, such as a component's error state.
       "unicorn/catch-error-name": ["error", { ignore: ["^cause$"] }],
+      // Separators go where they help reading (a 3_000 ms timeout) and codes stay as published (-32603,
+      // 0xedb88320), so only numbers written with a separator are checked.
+      "unicorn/numeric-separators-style": [
+        "error",
+        { onlyIfContainsSeparator: true, number: { minimumDigits: 0, groupLength: 3 } },
+      ],
       // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
       "vitest/expect-expect": [
         "error",
@@ -117,7 +123,6 @@ export default defineConfig({
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "unicorn/no-hex-escape": "off",
-      "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-string-replace-all": "off",
       "unicorn/prefer-top-level-await": "off",
