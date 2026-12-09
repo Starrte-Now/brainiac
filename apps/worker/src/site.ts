@@ -236,6 +236,22 @@ async function serveApi(
     if ("status" in granted || "error" in granted) return refusal(granted);
     return json({ sensitive: granted.connection.sensitive });
   }
+  // "Help improve search" (packages/base sharing.ts): off holds at once and deletes what was shared; on again lets the
+  // record's searches out, a privacy loosening that needs the person's passkey over the `challenge` a first call
+  // answers (contract §4).
+  if (pathname === "/api/search-sharing") {
+    const on = field(body, "on");
+    if (post && typeof on !== "boolean") return failed(400, "Say whether to share.");
+    const signed = on === true ? await signedFor(field(body, "challenge")) : undefined;
+    if (signed === "refused") return refused();
+    const shared = await record.searchSharing(
+      PERSON,
+      typeof on === "boolean" ? { on, ...(signed && { signed }) } : undefined,
+    );
+    if ("status" in shared && shared.status === "needsApproval")
+      return json({ needsApproval: true, challenge: shared.challenge }, 409);
+    return "status" in shared || "error" in shared ? refusal(shared) : json(shared);
+  }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
     return serveSecrets(request, body, record, signedFor);
   if (pathname === "/api/files") {

@@ -49,12 +49,16 @@ export interface FollowUp {
   readonly found: number;
   /** Notes this call showed that the search didn't: the agent reached them another way, so search missed them. */
   readonly missed: number;
+  /** Those notes' ids: telemetry keeps only the count, "Help improve search" their type (`sharing.ts`). */
+  readonly missedIds: readonly string[];
+  /** When the search it follows ran, which names that search's sample. */
+  readonly searchedAt: number;
 }
 
 /**
  * The connection's most recent search (a call that ran one) within `FOLLOW_UP_MS` and its last `FOLLOW_UP_CALLS`
- * calls, judged against the notes this call showed, from the audit rows already written. Read before this call's own row is written. File pages and secret reads are
- * left out: only notes are compared. Counts only, so it can leave the record as telemetry.
+ * calls, judged against the notes this call showed, from the audit rows already written. Read before this call's own
+ * row is written. File pages and secret reads are left out: only notes are compared.
  */
 export function followUp(
   sql: Sql,
@@ -74,13 +78,15 @@ export function followUp(
   const last = recent[0];
   const searched = new Set<string>(JSON.parse(search.noteIds));
   const notes = [...shown].filter((id) => !id.startsWith("file:") && !id.startsWith("secret:"));
-  const found = notes.filter((id) => searched.has(id)).length;
+  const missedIds = notes.filter((id) => !searched.has(id));
   return {
     after: search.tool,
     next: last?.id === search.id,
     ms: now - search.at,
-    found,
-    missed: notes.length - found,
+    found: notes.length - missedIds.length,
+    missed: missedIds.length,
+    missedIds,
+    searchedAt: search.at,
   };
 }
 

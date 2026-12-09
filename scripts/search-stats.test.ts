@@ -45,7 +45,17 @@ describe("search-stats", () => {
             trace,
           },
         },
-        { kind: "followUp", tool: "get", after: "ask", next: true, ms: 900, found: 0, missed: 1 },
+        {
+          kind: "followUp",
+          tool: "get",
+          after: "ask",
+          next: true,
+          ms: 900,
+          found: 0,
+          missed: 1,
+          missedIds: ["n2"],
+          searchedAt: 0,
+        },
       ],
       { embed: "ok", embedMs: 80, question: "আমার IELTS স্কোর", client: "claude.ai", chars: 4_001 },
     );
