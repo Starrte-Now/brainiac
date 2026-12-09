@@ -32,12 +32,10 @@ import { type } from "arktype";
 import type { Type } from "arktype";
 
 import { datesIn, uncited } from "./answers.ts";
-import { checksOf } from "./applications.ts";
-import type { Checks } from "./applications.ts";
-import { relationResolver } from "./approvals.ts";
-import type { NeedsApproval } from "./approvals.ts";
-import { followUp, recordAudit } from "./audit.ts";
-import type { FollowUp } from "./audit.ts";
+import { checksOf, type Checks } from "./applications.ts";
+import { relationResolver, type NeedsApproval } from "./approvals.ts";
+import { followUp, recordAudit, type FollowUp } from "./audit.ts";
+import { heldSearch, holdSearch, missedBy } from "./held-search.ts";
 import { inBackground, principalOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { checkFilter, matches, paginate, Where } from "./filter.ts";
@@ -56,18 +54,22 @@ import type {
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
-import { getNote, getNoteByPath, listDeleted, listNotes } from './notes.ts';
-import type { NoteRow } from './notes.ts';
-import { selfTest } from './organize.ts';
-import type { TypeChange } from './organize.ts';
-import { project } from './project.ts';
-import type { Principal } from './project.ts';
-import { proposalNotes, withdraw } from './proposals.ts';
-import type { Decided } from './proposals.ts';
-import { readSecrets, requestFill, secretNames } from './secrets.ts';
-import type { FillField } from './secrets.ts';
-import { completeVectors, fileOwner, LONG_BODY, neighbors, search, sectionsOf, whyKey, whyMissed } from './search.ts';
-import type { Missed, Ranking, Results } from './search.ts';
+import { getNote, getNoteByPath, listDeleted, listNotes, type NoteRow } from "./notes.ts";
+import { selfTest, type TypeChange } from "./organize.ts";
+import { project, type Principal } from "./project.ts";
+import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
+import { readSecrets, requestFill, secretNames, type FillField } from "./secrets.ts";
+import {
+  completeVectors,
+  fileOwner,
+  LONG_BODY,
+  neighbors,
+  search,
+  sectionsOf,
+  whyKey,
+  type Missed,
+  type Results,
+} from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
@@ -179,55 +181,11 @@ export type Observed =
   | ({
       readonly kind: "followUp";
       readonly tool: string;
-      /** Why the search it follows left out each of `missedIds`, when this isolate still holds that search. */
-      readonly missedWhy?: ReadonlyArray<Missed>;
+      /** Why the search it follows left out each of `missedIds`, when the record kept that search (held-search.ts). */
+      readonly missedWhy?: readonly Missed[];
     } & FollowUp);
 
-/**
- * Each record's connections' last searches, held in memory so the call after one can say why a note it opened wasn't
- * shown: only while something observes calls (telemetry), at most `SEARCHES_HELD` connections a record, the oldest
- * dropped first. Lost with the isolate, which costs a follow-up its reasons, never its counts.
- */
-const lastSearches = new WeakMap<
-  Sql,
-  Map<string, { readonly at: number; readonly ranking: Ranking; readonly cut: Spent["cut"] }>
->();
-const SEARCHES_HELD = 64;
-
-function holdSearch(sql: Sql, actor: string, at: number, { results, spent }: SearchEvent): void {
-  const held = lastSearches.get(sql) ?? new Map();
-  lastSearches.set(sql, held);
-  held.delete(actor);
-  if (held.size >= SEARCHES_HELD) {
-    const [oldest] = held.keys();
-    if (oldest !== undefined) held.delete(oldest);
-  }
-  // The ranking only: snippets and neighbors would hold the answer's text for nothing.
-  held.set(actor, {
-    at,
-    ranking: { mode: results.mode, whys: results.whys, meaning: results.meaning },
-    cut: spent.cut,
-  });
-}
-
 type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
-
-/** Why the held search left out `id`: what `ask` cut it for first, else where search ranked it. */
-function missedBy(held: { readonly ranking: Ranking; readonly cut: Spent["cut"] }, id: string): Missed {
-  const cut = held.cut.get(id);
-  if (cut === "kinds") return { fate: "kinds" };
-  const ranked = whyMissed(held.ranking, id);
-  if (cut !== "budget" || ranked.fate === "budget") return ranked;
-  // Cut for room, wherever search ranked it: keep where that was.
-  return "rank" in ranked
-    ? {
-        fate: "budget",
-        rank: ranked.rank,
-        ...(ranked.words && { words: ranked.words }),
-        ...(ranked.meaning && { meaning: ranked.meaning }),
-      }
-    : { fate: "budget" };
-}
 
 /** One tool call as its connection, collecting the notes its answer shows for the call's audit row. */
 interface Call extends ToolContext {
@@ -3173,14 +3131,11 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
     try {
       if (observe && (call.searched || OPENS.has(name))) {
         const followed = followUp(sql, ctx.actor, call.shown, ctx.now);
-        const held = lastSearches.get(sql)?.get(ctx.actor);
-        const missedWhy =
-          followed && held?.at === followed.searchedAt
-            ? followed.missedIds.map((id) => missedBy(held, id))
-            : undefined;
+        const held = followed && heldSearch(sql, ctx.actor, followed.searchedAt);
+        const missedWhy = held ? followed.missedIds.map((id) => missedBy(held, id)) : undefined;
         if (followed) observe({ kind: "followUp", tool: name, ...followed, ...(missedWhy && { missedWhy }) });
       }
-      if (observe && searched) holdSearch(sql, ctx.actor, ctx.now, searched);
+      if (observe && searched) holdSearch(sql, ctx.actor, ctx.now, searched.results, searched.spent.cut);
     } catch (error) {
       console.error("search follow-up wasn't observed", error);
     }

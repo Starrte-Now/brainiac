@@ -40,6 +40,8 @@ import {
   sharingHash,
 } from "../src/index.ts";
 import type { Connection, Context, NoteClass, Observed, Sql, ToolContext } from "../src/index.ts";
+import { heldSearch, holdSearch, missedBy } from "../src/held-search.ts";
+import type { Ranking, Standing } from "../src/search.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -2588,8 +2590,14 @@ export const toolCases: Record<string, Case> = {
     ok(found?.kind === "search" && found.tool === "search");
     // Keyword-only here: no vectors, so meaning judged nothing.
     same(
-      [found.results.trace.embedded, found.results.trace.near, found.results.trace.scored > 0],
-      [0, 0, true],
+      [
+        found.results.trace.embedded,
+        found.results.trace.compared,
+        found.results.trace.vectors,
+        found.results.trace.near,
+        found.results.trace.scored > 0,
+      ],
+      [0, 0, "none", 0, true],
     );
     ok(found.results.trace.pairs >= found.results.trace.keyword, JSON.stringify(found.results.trace));
     // Why each hit is there, and what it cost the answer.
@@ -2660,6 +2668,51 @@ export const toolCases: Record<string, Case> = {
       ids: [n.role],
     });
     same(seen, []);
+  },
+
+  "a connection's last search reads back as kept, and past the meaning places kept a note is unranked": (
+    sql,
+  ) => {
+    migrate(sql);
+    const actor = "connection:c1";
+    const meaning = new Map(
+      Array.from({ length: 1001 }, (_, i): [string, Standing] => [`n${i}`, { rank: i + 1, z: 0.5 }]),
+    );
+    const ranking: Ranking = {
+      mode: "hybrid",
+      whys: [
+        { noteId: "n0", rank: 1, meaning: { rank: 1, z: 0.5 }, fate: "shown" },
+        {
+          fileSha: "f1",
+          page: 2,
+          rank: 2,
+          words: { rank: 1, share: 0.5, every: false, holds: [1] },
+          fate: "far",
+        },
+      ],
+      meaning,
+    };
+    holdSearch(sql, actor, T0, ranking, new Map([["n0", "budget"]]));
+    const held = heldSearch(sql, actor, T0);
+    ok(held);
+    same(missedBy(held, "n0"), { fate: "budget", rank: 1, meaning: { rank: 1, z: 0.5 } });
+    same(missedBy(held, "f1#p2"), {
+      fate: "far",
+      rank: 2,
+      words: { rank: 1, share: 0.5, every: false, holds: [1] },
+    });
+    same(missedBy(held, "n999"), { fate: "unranked", meaning: { rank: 1000, z: 0.5 } });
+    // Past the thousand places kept, a note the meaning's ranking saw reads like one it never saw: unranked.
+    same(missedBy(held, "n1000"), { fate: "unranked" });
+    // The next search takes its place; with every place kept, a note the ranking never saw had no vector.
+    holdSearch(sql, actor, T0 + 1, { ...ranking, meaning: new Map([...meaning].slice(0, 10)) }, new Map());
+    equal(heldSearch(sql, actor, T0), undefined);
+    const whole = heldSearch(sql, actor, T0 + 1);
+    ok(whole);
+    same(missedBy(whole, "n1000"), { fate: "novector" });
+    // One kept in a layout this code doesn't read is no search held.
+    sql.all("UPDATE last_searches SET ranking = ?", JSON.stringify({ mode: "hybrid" }));
+    equal(heldSearch(sql, actor, T0 + 1), undefined);
   },
 
   "ask names what it cut for the kinds cap, and a note opened after it says that's why it wasn't there": (

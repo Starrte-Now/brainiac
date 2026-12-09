@@ -135,8 +135,8 @@ export type Sample =
       readonly after: number;
       /** The call that opened them. */
       readonly tool: string;
-      /** Each, with what kept it out of that search's answer when this isolate still held the search (`Missed`). */
-      readonly notes: ReadonlyArray<SharedNote & { readonly why?: Missed }>;
+      /** Each, with what kept it out of that search's answer when the record kept the search (`Missed`). */
+      readonly notes: readonly (SharedNote & { readonly why?: Missed })[];
     };
 
 /**
@@ -233,7 +233,8 @@ export function samplesOf(
   });
 }
 
-const StandingJson = type({
+/** A `Standing` as JSON gives it back. */
+export const StandingJson = type({
   rank: "number",
   "share?": "number",
   "every?": "boolean",
@@ -280,6 +281,8 @@ export const SampleJson = type({
     pairs: "number",
     keyword: "number",
     embedded: "number",
+    compared: "number",
+    vectors: "'held' | 'loaded' | 'streamed' | 'none'",
     near: "number",
     far: "number",
     reads: "number",

@@ -195,7 +195,7 @@ async function main() {
   console.log(
     `${values.tool} (${results.mode}): ${results.hits.length} shown of ${results.whys.length} fused; ` +
       `words ${t.scored}/${t.words} scored (${t.absent} absent), ${t.pairs} pairs, ${t.reads} text reads; ` +
-      `${t.embedded} with vectors, ${t.near} near, ${t.far} hidden as far; ` +
+      `${t.embedded} with vectors (${t.compared} chunks compared, ${t.vectors}), ${t.near} near, ${t.far} hidden as far; ` +
       `answer ${spent.total} chars: ` +
       Object.entries(spent.parts)
         .map(([part, chars]) => `${part} ${chars}`)

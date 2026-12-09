@@ -159,6 +159,17 @@ export interface Trace {
   readonly keyword: number;
   /** Notes and pages with a vector the meaning's ranking judged; 0 when it took no part. */
   readonly embedded: number;
+  /**
+   * The chunk vectors compared with the question, which bounds the meaning's ranking's cost: every chunk of every
+   * note and page in `embedded`, so a record of long notes compares many more than it has notes.
+   */
+  readonly compared: number;
+  /**
+   * Where those vectors came from: `held` in memory, `loaded` into memory for this question (the first after a
+   * wake or after an edit re-indexed a note, `heldVectors`), `streamed` from SQLite because the record is too large
+   * to hold (`HELD_BYTES`), or `none` when meaning took no part. Every kind but `held` reads every vector.
+   */
+  readonly vectors: "held" | "loaded" | "streamed" | "none";
   /** Of those, the ones near the question (`NEAR_Z`). */
   readonly near: number;
   /** Fused notes and pages the near floor hid: far in meaning and not holding every word. */
@@ -295,17 +306,30 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       mode: "keyword",
       hits: [],
       neighbors: [],
-      trace: { words: 0, scored: 0, absent: 0, pairs: 0, keyword: 0, embedded: 0, near: 0, far: 0, reads: 0 },
+      trace: {
+        words: 0,
+        scored: 0,
+        absent: 0,
+        pairs: 0,
+        keyword: 0,
+        embedded: 0,
+        compared: 0,
+        vectors: "none",
+        near: 0,
+        far: 0,
+        reads: 0,
+      },
       whys: [],
       meaning: new Map(),
     };
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
-  const nearest =
+  const meaningRanking =
     vector && (!query.whole || completeVectors(sql, principal, model))
       ? nearestChunks(sql, principal, families, types, vector, model)
-      : [];
+      : undefined;
+  const nearest = meaningRanking?.near ?? [];
 
   const fused = new Map<string, Fused>();
   const vote = (candidate: Candidate, rank: number, weight: number) => {
@@ -400,6 +424,8 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       pairs: keyword.pairs,
       keyword: keyword.pool.length,
       embedded: nearest.length,
+      compared: meaningRanking?.compared ?? 0,
+      vectors: meaningRanking?.vectors ?? "none",
       near: nearest.filter((n) => n.near).length,
       far: fused.size - kept.length,
       reads: keyword.reads(),
@@ -423,7 +449,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * - `budget`: search ranked it in, or the question named its kind, but `ask` had no room left for it
  *   (`CONTEXT_CHARS`);
  * - `kinds`: the question named its kind, and the kind had more notes than `ask` lists (`KIND_NOTES`);
- * - `unranked`: neither ranking put it in the fusion, though it has a vector (`meaning` says where it stood);
+ * - `unranked`: neither ranking put it in the fusion, though it has a vector (`meaning` says where it stood; past the
+ *   places held-search.ts keeps, it may have had none);
  * - `novector`: no word found it and the meaning's ranking never saw it: not embedded yet, or out of the search's
  *   scope; in a keyword-only search, `unranked`.
  */
@@ -869,11 +896,15 @@ function nearestChunks(
   types: string | null,
   vector: ReadonlyArray<number>,
   model: string,
-): Array<Near> {
+): Nearest & { readonly vectors: Trace["vectors"] } {
+  const had = HELD.get(sql);
   const held = heldVectors(sql, model);
   return held
-    ? nearestHeld(sql, principal, families, types, vector, model, held)
-    : nearestStreamed(sql, principal, families, types, vector, model);
+    ? {
+        ...nearestHeld(sql, principal, families, types, vector, model, held),
+        vectors: held === had ? "held" : "loaded",
+      }
+    : { ...nearestStreamed(sql, principal, families, types, vector, model), vectors: "streamed" };
 }
 
 /** Whether every chunk this principal may search has a vector from this model. */
@@ -914,6 +945,12 @@ interface Near extends Cosine {
   readonly z?: number;
 }
 
+/** The meaning's ranking: the best chunk of each note or page (`bestOfEach`), and how many chunks it compared. */
+interface Nearest {
+  readonly near: Near[];
+  readonly compared: number;
+}
+
 /**
  * The best chunk of each note or page among `ranked`, best first, each judged near or not against all of them. Every
  * one, not a ranking's pool: what lies past the pool is far too, and a note missing from it has no vector yet.
@@ -952,24 +989,23 @@ export function nearestStreamed(
   types: string | null,
   vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
-): Array<Near> {
-  return bestOfEach(
-    families
-      .flatMap((family) =>
-        sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
-          `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
-          family,
-          types,
-          types,
-          model,
-        ),
-      )
-      .filter((row) => project(row, principal))
-      .flatMap(({ q, ...candidate }) => {
-        const similarity = cosine(vector, dequantize(q));
-        return similarity === undefined ? [] : [{ candidate, similarity }];
-      }),
-  );
+): Nearest {
+  const compared = families
+    .flatMap((family) =>
+      sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
+        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
+        family,
+        types,
+        types,
+        model,
+      ),
+    )
+    .filter((row) => project(row, principal))
+    .flatMap(({ q, ...candidate }) => {
+      const similarity = cosine(vector, dequantize(q));
+      return similarity === undefined ? [] : [{ candidate, similarity }];
+    });
+  return { near: bestOfEach(compared), compared: compared.length };
 }
 
 /** One stored vector in memory: whose chunk it is, and where its numbers are. */
@@ -1068,12 +1104,13 @@ export function nearestHeld(
   vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
   held: Held | undefined = heldVectors(sql, model),
-): Array<Near> {
+): Nearest {
   const numbers = held?.numbers;
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
-  const ranked: Array<Cosine> = [];
+  const ranked: Cosine[] = [];
+  let compared = 0;
   for (const family of families) {
     // A file has no type, so a type-scoped principal sees none, as in `visible`.
     const owners = sql.all<{ owner: string; class: Family; type: string | null; rev: number | null }>(
@@ -1108,6 +1145,7 @@ export function nearestHeld(
           slot.norm = Math.sqrt(squares);
         }
         if (slot.norm === 0) continue;
+        compared++;
         // Added up in the order `cosine` adds them, so the two ways agree to the last bit; four to a turn of the
         // loop, which is all the speed that order leaves.
         let dot = 0;
@@ -1150,7 +1188,7 @@ export function nearestHeld(
         });
     }
   }
-  return bestOfEach(ranked);
+  return { near: bestOfEach(ranked), compared };
 }
 
 /** Cosine similarity, up to the question's own length, which is the same for every vector; undefined if the sizes differ. */

@@ -25,7 +25,7 @@ export type Embed = "ok" | "skipped" | "failed";
  */
 export const LAYOUT = {
   search: {
-    blobs: ["tool", "mode", "embed", "script", "client"],
+    blobs: ["tool", "mode", "embed", "script", "client", "vectors"],
     doubles: [
       "words",
       "scored",
@@ -45,6 +45,7 @@ export const LAYOUT = {
       "embedMs",
       "absent",
       "reads",
+      "compared",
     ],
   },
   // What a search's answer cost, by part (tools.ts `Spent`), beside its search point.
@@ -136,6 +137,7 @@ type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
 /** A search point: what `search()` did (`Trace`), what it showed by label, and the answer's size. */
 function searchPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Point<typeof LAYOUT.search> {
   const count = (matched: string) => results.hits.filter((hit) => hit.matched === matched).length;
+  const { vectors, ...trace } = results.trace;
   return {
     blobs: {
       tool,
@@ -143,9 +145,10 @@ function searchPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Po
       embed: call.embed,
       script: scriptOf(call.question),
       client: call.client,
+      vectors,
     },
     doubles: {
-      ...results.trace,
+      ...trace,
       hits: results.hits.length,
       hitsWords: count("words"),
       hitsSome: count("some"),

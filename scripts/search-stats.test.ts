@@ -38,6 +38,8 @@ describe("search-stats", () => {
       pairs: 40,
       keyword: 3,
       embedded: 9,
+      compared: 40,
+      vectors: "loaded" as const,
       near: 2,
       far: 5,
       reads: 0,
@@ -213,6 +215,26 @@ describe("search-stats", () => {
     );
     expect(what).toContain("ask answers: 35% of characters went to field names and the message.");
     expect(what).toContain("100% of explained misses were far.");
+  });
+
+  it("finds searches that paid to read every vector, and how many they compared", () => {
+    const rows = [
+      ...Array.from({ length: 15 }, () => search({ compared: 30_000 }, { vectors: "loaded" })),
+      ...Array.from({ length: 10 }, () => search({ compared: 30_000 }, { vectors: "held" })),
+      search({ compared: 70_000 }, { vectors: "streamed" }),
+    ];
+    const summary = summarize(parseRows(rows));
+    expect([summary.all.loaded, summary.all.comparedP95]).toEqual([15 / 26, 30_000]);
+    const what = findings(summary).map((f) => f.what);
+    expect(what).toContain(
+      "all searches: 58% of searches read every vector from SQLite before ranking (after a wake, or after an edit was re-indexed).",
+    );
+    expect(what).toContain(
+      "all searches: 4% of searches streamed every vector from SQLite, records too large to hold them.",
+    );
+    expect(what).toContain(
+      "all searches: searches compared 30000 chunk vectors at p95, past the bench's largest record.",
+    );
   });
 
   it("draws nothing from too few searches", () => {

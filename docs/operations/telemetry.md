@@ -16,8 +16,11 @@ nothing and counts as neither.
 A point holds counts and labels only:
 
 - what `search()` did ([`Trace`](../../packages/base/src/search.ts)): the question's words, how many were scored, how
-  many no note holds, the (word, chunk) pairs scored, the keyword pool, the notes judged by meaning, how many were
-  near, how many the near floor hid, and how many notes' text it read to say what they hold (`reads`, the slow path);
+  many no note holds, the (word, chunk) pairs scored, the keyword pool, the notes judged by meaning, the chunk
+  vectors compared with the question (`compared`) and where they came from (`vectors`: `held` in memory, `loaded`
+  from SQLite first because the record just woke or an edit was re-indexed, `streamed` from SQLite because the record
+  is too large to hold them), how many were near, how many the near floor hid, and how many notes' text it read to
+  say what they hold (`reads`, the slow path);
 - what it showed: hits by `matched` label, neighbors, and the answer's length with its estimated tokens (four
   characters each);
 - beside it, a `cost` point: where the answer's characters went by part (`Parts` in tools.ts: search's hits, of them
@@ -61,12 +64,15 @@ A note the agent opened after a search, which that search hadn't shown, gets wha
 | `gone`     | deleted or out of sight between ranking and snippet                     | `snippetOf`, `project`                           |
 | `budget`   | search or the question brought it, `ask` had no room                    | `CONTEXT_CHARS`                                  |
 | `kinds`    | the question named its kind, which had more notes than `ask` lists      | `KIND_NOTES`                                     |
-| `unranked` | neither ranking reached it; `meaning` says where it stood               | `slotsOf`, `FILLER`, the glossary, `EMBED_MODEL` |
+| `unranked` | neither ranking reached it; `meaning` says where it stood, if kept      | `slotsOf`, `FILLER`, the glossary, `EMBED_MODEL` |
 | `novector` | no word found it and it had no vector, or was out of the search's scope | the jobs outbox, embedding failures              |
 
-The search's ranking (not its snippets) is held in memory per connection until its next one (tools.ts
-`lastSearches`), so a reason is lost only when the Durable Object is; the counts never are. Telemetry counts misses
-by fate and search-stats prints how many had a reason; samples carry each one.
+The search's ranking (ids, ranks and z-scores, not its snippets or its question) is kept in the record per
+connection until its next search, in `last_searches` ([held-search.ts](../../packages/base/src/held-search.ts)), so
+a reason survives the Durable Object sleeping or restarting between the search and the call after it. The meaning's
+ranking keeps its first 1,000 places: past them a note is `unranked` without its standing, since one it saw can't be
+told from one it never did. Telemetry counts misses by fate and search-stats prints how many had a reason; samples
+carry each one.
 
 ## Samples ("Help improve search")
 
@@ -90,8 +96,8 @@ so `--again` strings an agent's searches asked within ten minutes of one another
 ```
 2026-12-09T10:00 b1aaaa/c0nn ask/hybrid claude.ai "every job I had" 4.1k chars (asked 12s after the last search, straight after it)
   #1 TestScore meaning f1 w- m1:z1.04 1.9k
-  spent: hits 1.9k (meaning-only 1.9k), kinds 1.4k, me 300, linked 2 300, fixed 200
-  work: words 3/3 scored, 0 absent, 40 pairs, 0 reads; 6 near of 50, 9 hidden as far
+  spent: hits 1.9k (meaning-only 1.9k), kinds 1.4k, me 300, linked 2 notes 300, fixed 200
+  work: words 3/3 scored, 0 absent, 40 pairs, 0 reads; 6 near of 50, 9 hidden as far; 140 chunk vectors compared, held
   missed (opened by get) Role "Research assistant": far f23 w4:0.33[1] m31:z0.60
 ```
 
@@ -107,7 +113,8 @@ vp run search-stats --stage pr-74 --since 2d --json
 
 It prints one row per tool, script and client (searches, the share that showed nothing, keyword-only, failed
 embeddings, questions whose words the keyword budget cut, median hits, tokens p50 and p95, pairs p95, embedding p95,
-the share the near floor hid), what agents call right after a search, and findings: each a number past its bar, with
+the share the near floor hid, chunk vectors compared p95, and the shares that loaded or streamed every vector), what
+agents call right after a search, and findings: each a number past its bar, with
 the code that decides it. The output holds no record content, so it can go in an issue.
 
 | Finding                                     | Bar      | Where it points                                                    |
@@ -125,8 +132,11 @@ the code that decides it. The output holds no record content, so it can go in an
 | Answer characters on linked notes           | > 25%    | `neighbors()`, `related`, `linked`                                 |
 | Answer characters on a kind's notes         | > 50%    | `KIND_NOTES`, `TYPE_WORDS`                                         |
 | Answer characters on field names, message   | > 30%    | what `context()` and `search` repeat per answer                    |
-| Misses with a reason                        | < 50%    | `lastSearches`: evicted Durable Objects                            |
+| Misses with a reason                        | < 50%    | held-search.ts: searches whose ranking wasn't kept                 |
 | Notes' text read per search, p95            | > 20     | `heldNow`: re-index lag (jobs.ts), `MAX_HITS`                      |
+| Searches that loaded every vector first     | > 30%    | `heldVectors`: each re-index drops the whole held set              |
+| Searches that streamed every vector         | > 0%     | `HELD_BYTES`, `nearestStreamed`                                    |
+| Chunk vectors compared, p95                 | > 20,000 | `nearestHeld`, chunk size; past the bench's largest record         |
 | Explained misses of one fate                | see code | the fate table above                                               |
 
 A group needs 20 searches before it says anything.

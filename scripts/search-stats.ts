@@ -99,6 +99,12 @@ function group(points: ReadonlyArray<SearchPoint>) {
       both: labelled("hitsBoth"),
     },
     readsP95: percentile(points, (p) => p.reads, 0.95),
+    /** Chunk vectors compared with the question at p95: the meaning's ranking's cost. */
+    comparedP95: percentile(points, (p) => p.compared, 0.95),
+    /** The share of searches that read every vector from SQLite into memory first: after a wake or an edit. */
+    loaded: share(points, (p) => p.vectors === "loaded"),
+    /** The share that read every vector from SQLite and kept none: a record too large to hold them. */
+    streamed: share(points, (p) => p.vectors === "streamed"),
   };
 }
 
@@ -185,14 +191,14 @@ export function summarize({ searches, follows, costs }: ReturnType<typeof parseR
       /** Notes agents opened within ten minutes of a search, and the share search hadn't shown them. */
       opened: found + missed,
       missed: found + missed === 0 ? 0 : missed / (found + missed),
-      /** Misses whose reason is known (the search was still held), and each reason's share of them. */
+      /** Misses whose reason is known (the record kept the search's ranking), and each reason's share of them. */
       explained: (() => {
         const explained = opened.filter((f) => f.explained === 1);
         const all = total(explained, (f) => f.missed);
         const shareOf = (fate: Fate) => (all === 0 ? 0 : total(explained, (f) => f[FATE_COLUMN[fate]]) / all);
         return {
           misses: all,
-          /** Of all the misses, the share with a reason: the rest came after their search left the isolate. */
+          /** Of all the misses, the share with a reason: the rest followed a search whose ranking wasn't kept. */
           rate: missed === 0 ? 0 : all / missed,
           why: {
             far: shareOf("far"),
@@ -265,6 +271,21 @@ export function findings(summary: Summary): Array<Finding> {
       out.push({
         what: `${name}: searches read ${g.readsP95} notes' text at p95 to say what they hold.`,
         look: "packages/base/src/search.ts heldNow: notes waiting for their re-index (jobs.ts) or words the budget left unscored (MAX_HITS).",
+      });
+    if (g.loaded > 0.3)
+      out.push({
+        what: `${name}: ${pct(g.loaded)} of searches read every vector from SQLite before ranking (after a wake, or after an edit was re-indexed).`,
+        look: "packages/base/src/search.ts heldVectors: any `putChunks` drops the whole held set, so a record being edited reloads it for each search.",
+      });
+    if (g.streamed > 0)
+      out.push({
+        what: `${name}: ${pct(g.streamed)} of searches streamed every vector from SQLite, records too large to hold them.`,
+        look: "packages/base/src/search.ts HELD_BYTES and nearestStreamed; `vp run bench` times a 20k-chunk record.",
+      });
+    if (g.comparedP95 > 20_000)
+      out.push({
+        what: `${name}: searches compared ${g.comparedP95} chunk vectors at p95, past the bench's largest record.`,
+        look: "packages/base/src/search.ts nearestHeld and the chunk size (chunkNote); add a bench row at this size.",
       });
   }
   const spends: [string, Summary["spend"]["all"]][] = [
@@ -347,8 +368,8 @@ export function findings(summary: Summary): Array<Finding> {
   };
   if (followUps.opened >= ENOUGH && explained.rate < 0.5)
     out.push({
-      what: `Only ${pct(explained.rate)} of misses have a reason: their search had left the isolate.`,
-      look: "packages/base/src/tools.ts lastSearches: held in memory, lost when a Durable Object is evicted.",
+      what: `Only ${pct(explained.rate)} of misses have a reason: the record hadn't kept their search's ranking.`,
+      look: "packages/base/src/held-search.ts: kept only for observed calls; a layout change reads older rows as none.",
     });
   if (explained.misses >= ENOUGH)
     for (const fate of FATES) {
@@ -398,6 +419,9 @@ const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "embedMsP95",
   "hidden",
   "readsP95",
+  "comparedP95",
+  "loaded",
+  "streamed",
 ];
 
 /** The summary as a table a person reads at a terminal: one row per group, shares as percents. */
@@ -405,7 +429,7 @@ export function table(summary: Summary): string {
   const cell = (key: keyof Summary["all"], g: Summary["all"]) => {
     const v = g[key];
     if (typeof v !== "number") return "";
-    return ["empty", "keywordOnly", "embedFailed", "cut", "hidden"].includes(key)
+    return ["empty", "keywordOnly", "embedFailed", "cut", "hidden", "loaded", "streamed"].includes(key)
       ? `${(v * 100).toFixed(0)}%`
       : String(Math.round(v));
   };

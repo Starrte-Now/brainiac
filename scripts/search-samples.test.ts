@@ -9,6 +9,8 @@ const trace = {
   pairs: 40,
   keyword: 3,
   embedded: 50,
+  compared: 140,
+  vectors: "held" as const,
   near: 6,
   far: 9,
   reads: 0,
@@ -81,8 +83,8 @@ describe("search-samples", () => {
     expect(joined && lines(joined)).toEqual([
       '1970-01-01T00:00 b1aaaa/c0nn ask/hybrid claude.ai "every job I had" 4.1k chars (asked 12s after the last search, straight after it)',
       "  #1 TestScore meaning f1 w- m1:z1.04 1.9k",
-      "  spent: hits 1.9k (meaning-only 1.9k), kinds 1.4k, me 300, linked 2 300, fixed 200",
-      "  work: words 3/3 scored, 0 absent, 40 pairs, 0 reads; 6 near of 50, 9 hidden as far",
+      "  spent: hits 1.9k (meaning-only 1.9k), kinds 1.4k, me 300, linked 2 notes 300, fixed 200",
+      "  work: words 3/3 scored, 0 absent, 40 pairs, 0 reads; 6 near of 50, 9 hidden as far; 140 chunk vectors compared, held",
       '  missed (opened by get) Role "Research assistant": far f23 w4:0.33[1] m31:z0.60',
     ]);
   });

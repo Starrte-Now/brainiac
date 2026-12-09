@@ -83,6 +83,7 @@ const ALL_TABLES = [
   "inbox_leases",
   "jobs",
   "landed",
+  "last_searches",
   "meta",
   "notes",
   "orcid_works",
@@ -976,6 +977,10 @@ export const cases: Record<string, Case> = {
       put(note, i < 6 ? `document ${i} of the application` : "an identity card", i + 1),
     );
     const asked = () => search(sql, AGENT, "travel document", { vector: [1, 0] });
+    // The first question reads every vector into memory and compares each note's one chunk; the next uses them held.
+    const loaded = asked().trace;
+    same([loaded.vectors, loaded.compared], ["loaded", others.length + 1]);
+    same(asked().trace.vectors, "held");
     const first = asked().hits[0];
     same(first && ["noteId" in first && first.noteId, first.matched], [role.id, "meaning"]);
     // One common word doesn't show a note far in meaning: "document 5" is the sixth nearest of the others.
@@ -996,7 +1001,9 @@ export const cases: Record<string, Case> = {
     const third = others[2];
     ok(third);
     put(third, "the travel document of the application", 3);
-    same(hitIds(asked())[0], third.id);
+    // The re-index dropped the held vectors, so this question reads them all again.
+    const after = asked();
+    same([hitIds(after)[0], after.trace.vectors], [third.id, "loaded"]);
   },
 
   "old matches never fill the keyword ranking's pool ahead of a current one": (sql, fixtures) => {
@@ -1254,7 +1261,8 @@ export const cases: Record<string, Case> = {
     sql.all("DROP TABLE blocked_apps");
     sql.all("INSERT INTO audit (at, actor, tool, noteIds) VALUES (1, 'connection:old', 'get', '[]')");
     sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 21));
+    sql.all("DROP TABLE last_searches");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 22));
     // The bug: a fragment matched inside other words.
     same(hitIds(search(sql, AGENT, "কম")), [id]);
     sql.all("ALTER TABLE files DROP COLUMN textRead");
@@ -1264,7 +1272,7 @@ export const cases: Record<string, Case> = {
     sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    same(migrate(sql), { from: SCHEMA_VERSION - 21, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: SCHEMA_VERSION - 22, to: SCHEMA_VERSION });
     // A row from before the background mark reads as a foreground call.
     same(sql.all("SELECT background FROM audit"), [{ background: 0 }]);
     same(hitIds(search(sql, AGENT, "কম্পিউটার")), [id]);
@@ -1292,7 +1300,8 @@ export const cases: Record<string, Case> = {
       return id;
     });
     sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
+    sql.all("DROP TABLE last_searches");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 9));
     same(hitIds(search(sql, PERSON, "mentoring")), []);
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
     // The migrations after it add a column search reads and the files counter's triggers, so they go only now.
@@ -1303,7 +1312,7 @@ export const cases: Record<string, Case> = {
     sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
     sql.all("ALTER TABLE files DROP COLUMN deletedBy");
     sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    same(migrate(sql), { from: SCHEMA_VERSION - 8, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: SCHEMA_VERSION - 9, to: SCHEMA_VERSION });
     same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
     // What was folded stays folded: nothing stops matching while a record waits for a re-index it no longer needs.
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);

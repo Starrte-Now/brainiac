@@ -2,7 +2,8 @@
 // `vp run search-samples --stage <stage>`: the "Help improve search" samples a stage's records sent (Neon
 // `search_samples`, apps/worker/src/samples.ts), one block per search, each line saying why a hit was there and what
 // it cost, and under it the notes the agent opened next that search had left out, with what kept each out. Where
-// `search-stats` says how often something goes wrong, this shows the searches it went wrong in.
+// `search-stats` says how often something goes wrong, this shows the searches it went wrong in. Your own searches
+// count too: `vp run dev` keeps them on your Neon branch, so `--stage dev_$USER` reads them back.
 //   --since 7d       how far back (default 7d)
 //   --missed         only searches an agent had to look past
 //   --costly         the most expensive answers first
@@ -88,7 +89,7 @@ const named = (note: { readonly note: string; readonly type?: string; readonly t
   note.note === "file" ? "page" : `${note.type ?? ""}${note.title ? ` "${note.title}"` : ""}`;
 
 function missedWhy(why: MissedNote["why"]): string {
-  if (why === undefined) return "why unknown (its search had left the isolate)";
+  if (why === undefined) return "why unknown (the record hadn't kept its search's ranking)";
   const rank = why.rank === undefined ? "" : ` f${why.rank}`;
   const words = why.words ? ` ${standing("w", why.words)}` : "";
   const meaning = why.meaning ? ` ${standing("m", why.meaning)}` : "";
@@ -109,8 +110,8 @@ export function lines({ baseId, search: s, missed }: Joined): string[] {
       (hit, i) =>
         `  #${i + 1} ${named(hit)} ${hit.matched} f${hit.rank ?? "?"} ${standing("w", hit.words)} ${standing("m", hit.meaning)} ${k(hit.chars)}`,
     ),
-    `  spent: hits ${k(p.hits)} (meaning-only ${k(p.meaning)}), kinds ${k(p.kinds)}, me ${k(p.me)}, linked ${s.linked} ${k(p.linked)}, fixed ${k(p.fixed)}`,
-    `  work: words ${t.scored}/${t.words} scored, ${t.absent} absent, ${t.pairs} pairs, ${t.reads} reads; ${t.near} near of ${t.embedded}, ${t.far} hidden as far`,
+    `  spent: hits ${k(p.hits)} (meaning-only ${k(p.meaning)}), kinds ${k(p.kinds)}, me ${k(p.me)}, linked ${s.linked} notes ${k(p.linked)}, fixed ${k(p.fixed)}`,
+    `  work: words ${t.scored}/${t.words} scored, ${t.absent} absent, ${t.pairs} pairs, ${t.reads} reads; ${t.near} near of ${t.embedded}, ${t.far} hidden as far; ${t.compared} chunk vectors compared, ${t.vectors}`,
     ...missed.map((note) => `  missed (opened by ${note.via}) ${named(note)}: ${missedWhy(note.why)}`),
   ];
 }
@@ -175,7 +176,10 @@ async function branchUri(apiKey: string, projectId: string, stage: string): Prom
     "name",
   );
   const branch = branches.find((b) => b["name"] === stage);
-  if (!branch) throw new Error(`No Neon branch named ${stage}; is the stage deployed?`);
+  if (!branch)
+    throw new Error(
+      `No Neon branch named ${stage}. Deploy the stage, or run \`vp run dev\` (stage dev_$USER) and search through it.`,
+    );
   const [db] = records(await api(`/branches/${branch["id"]}/databases`, "databases"), "name", "owner_name");
   if (!db) throw new Error(`Neon branch ${stage} has no database.`);
   const uri = await api(
@@ -193,7 +197,15 @@ async function sqlOverHttp(uri: string, query: string, params: readonly unknown[
     headers: { "neon-connection-string": uri, "content-type": "application/json" },
     body: JSON.stringify({ query, params }),
   });
-  if (!res.ok) throw new Error(`Neon SQL: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) {
+    const text = await res.text();
+    // 42P01: no such table, on a branch that hasn't had infra/migrations 0013 yet.
+    if (text.includes('"42P01"'))
+      throw new Error(
+        "This stage's Neon branch has no search_samples table yet: `vp run dev` or a deploy from this checkout applies infra/migrations.",
+      );
+    throw new Error(`Neon SQL: ${res.status} ${text.slice(0, 300)}`);
+  }
   const body: unknown = await res.json();
   if (typeof body !== "object" || body === null || !("rows" in body) || !Array.isArray(body.rows))
     throw new Error("Neon SQL answered without rows.");
