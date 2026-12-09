@@ -2484,11 +2484,11 @@ const isVerified = (checked: readonly string[], field: string) =>
 /**
  * A note as `ask` hands it to the model: each value at its own dotted path, the ones the person never verified named
  * in `unverified`, then the body, whether the person checked it, and sources. A list of mappings is cut per item
- * (`awards.0.title`); a plain list stays one value. Given `cut`, a body search reads by section (`LONG_BODY`) is sent
+ * (`awards.0.title`); a plain list stays one value. Given `matched`, a body search reads by section (`LONG_BODY`) is sent
  * as its lead and the section that matched (none for a note search didn't find), and names the sections it left out;
  * without, whole, as a draft needs it.
  */
-function contextOf(note: NoteRow, cut?: { readonly section: string | undefined }) {
+function contextOf(note: NoteRow, matched?: { readonly section: string | undefined }) {
   const data = fieldsOf(note);
   const checked = verifiedOf(data);
   const values: Record<string, unknown> = {};
@@ -2504,8 +2504,8 @@ function contextOf(note: NoteRow, cut?: { readonly section: string | undefined }
   };
   for (const [key, value] of Object.entries(data)) if (!NOT_VALUES.has(key)) walk(value, key);
   const { body } = splitNote(note.raw);
-  const parts = cut && body.length > LONG_BODY ? sectionsOf(body) : undefined;
-  const sent = parts?.sections.find((s) => s.heading === cut?.section);
+  const parts = matched && body.length > LONG_BODY ? sectionsOf(body) : undefined;
+  const sent = parts?.sections.find((s) => s.heading === matched?.section);
   return {
     ...summary(note),
     rev: note.rev,
