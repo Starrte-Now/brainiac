@@ -25,7 +25,7 @@ A point holds counts and labels only:
   metadata URL, `local`, or the connection's kind, `cli`).
 
 Never the question, a note, a title, a path or an id from the record. Those are the person's
-([The contract](../internals/contract.md)). The record's own id is the point's index, as in the usage dataset, so
+([The contract](../internals/contract.md)); what of them leaves is the samples below. The record's own id is the point's index, as in the usage dataset, so
 Analytics Engine samples per record and one busy record can't drown the rest.
 
 Counts, not times, describe the search itself: workerd's clock stands still during CPU work, so a time measured
@@ -36,6 +36,27 @@ Surfaces: agents reach search through `/mcp`, and `brainiac mcp serve` online fo
 (the CLI's as `cli`). A laptop's local copy answering offline writes nothing: it has nowhere to send it, and
 `vp run bench:offline` covers its speed. The site's palette filters the notes it already synced and calls no search,
 and the extension only fills forms, so neither has search to measure.
+
+## Samples ("Help improve search")
+
+Counts say a search went wrong, not what it was asked. For that, each record sends samples, on unless the person
+turned it off on their account page ([sharing.ts](../../packages/base/src/sharing.ts), contract §5): per `search` or
+`ask` context, the question redacted inside the record ([redact.ts](../../packages/core/src/redact.ts)), each hit's
+type and `matched` with a normal note's redacted title, the `Trace`, and the client; and per follow-up that opened
+notes search hadn't shown, those notes the same way (`kind: "missed"`, `after` naming the search's `at`). They go to
+Neon's `search_samples` ([samples.ts](../../apps/worker/src/samples.ts)) after the answer, never awaited on a tool
+call, kept 30 days and deleted the moment the person turns sharing off. A sample made before they turned it off is
+refused: `bases."searchSharing"` holds the record's sharing revision only while it's on.
+
+Read them with SQL on the stage's Neon branch, never prod's from a laptop:
+
+```sql
+select "createdAt", sample->>'question', sample->'hits'
+from search_samples where sample->>'kind' = 'search' order by "createdAt" desc limit 50;
+```
+
+Agents can't read or change the setting: only the person's session on the site does, and turning it on again takes
+their passkey.
 
 ## Reading it
 

@@ -146,6 +146,15 @@ export {
 } from "./proposals.ts";
 export { digest, type Digest } from "./questions.ts";
 export { emailOn, emails, isEmail, setEmail, type Email } from "./emails.ts";
+export {
+  samplesOf,
+  setSharing,
+  sharing,
+  sharingHash,
+  type Sample,
+  type Sharing,
+  type SharingChange,
+} from "./sharing.ts";
 export { PERSON, project, type Principal } from "./project.ts";
 export { migrate, SCHEMA_VERSION, schemaVersion } from "./schema.ts";
 export {

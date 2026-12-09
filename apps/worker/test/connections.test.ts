@@ -49,6 +49,18 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
+/** The person turns "Help improve search" on or off on the account page, with a passkey check (`proved`) or none. */
+const shareSearches = (on: boolean, challenge?: string, proved = false) =>
+  mf.dispatchFetch(`${SITE}/api/search-sharing`, {
+    method: "POST",
+    headers: {
+      cookie: `user=search-sharing${proved ? "; proof=1" : ""}`,
+      origin: SITE,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }),
+  });
+
 async function record(name: string) {
   const namespace = await mf.getDurableObjectNamespace("BASE");
   // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
@@ -370,6 +382,46 @@ describe("connections", () => {
     expect((await send(after.on)).status).toBe(200);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
     expect((await control()).on).toBe(true);
+  });
+
+  it("Help improve search sends redacted samples until the person turns it off, and their passkey turns it on again", async () => {
+    const base = await record("search-sharing");
+    const cli = await base.addConnection({ kind: "cli" });
+    const search = () => base.tool({ connectionId: cli.id }, "search", { text: "Acme internship A1234567" });
+    const shown = async () => {
+      const sharing = await base.searchSharing(human);
+      if (!("on" in sharing)) throw new Error(JSON.stringify(sharing));
+      return accountPage("nadia@example.com", [], [], [], undefined, undefined, undefined, sharing).text();
+    };
+
+    // On from the start: each search is a sample, its question redacted.
+    expect(await shown()).toContain('data-sharing="false">Turn off');
+    await search();
+    expect(await base.sharedSamples()).toMatchObject([
+      { kind: "search", tool: "search", question: "Acme internship [number]", client: "cli" },
+    ]);
+    expect(await shown()).toContain("1 sample shared");
+
+    // Off deletes what was shared, needs no passkey, and holds from the next call.
+    const off = await shareSearches(false);
+    expect([off.status, await off.json()]).toEqual([200, { on: false, samples: 0 }]);
+    await search();
+    expect(await base.sharedSamples()).toEqual([]);
+    expect(await shown()).toContain('data-sharing="true">Turn on');
+
+    // On again is the person's passkey over the exact change.
+    const asked = await shareSearches(true);
+    expect(asked.status).toBe(409);
+    const { challenge } = (await asked.json()) as { challenge: string };
+    expect((await shareSearches(true, challenge)).status).toBe(403);
+    const on = await shareSearches(true, challenge, true);
+    expect([on.status, await on.json()]).toEqual([200, { on: true, samples: 0 }]);
+    await search();
+    expect(await base.sharedSamples()).toHaveLength(1);
+    // An agent's token is not the person's session.
+    expect(await base.searchSharing({ actor: `connection:${cli.id}`, connectionId: cli.id })).toMatchObject({
+      status: "forbidden",
+    });
   });
 
   it("names connections as the file page does, in the person's time zone, two of one app on one day by the minute", async () => {

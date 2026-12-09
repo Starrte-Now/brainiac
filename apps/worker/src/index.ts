@@ -34,6 +34,7 @@ import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./
 import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
 import { baseOf, findBase } from "./registry.ts";
+import { sweepSamples } from "./samples.ts";
 import { routeSite, type Session } from "./site.ts";
 import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotation.ts";
 
@@ -554,7 +555,7 @@ export default {
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
         const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-        const [email, passkeys, connections, blocked, installations, iD, view] = await Promise.all([
+        const [email, passkeys, connections, blocked, installations, iD, view, sharing] = await Promise.all([
           person.identity.emailOf(person.who.userId),
           approvalPasskeys(pool, person.who.userId),
           record ? record.activity() : [],
@@ -562,6 +563,7 @@ export default {
           app ? linked(pool, person.baseId) : undefined,
           orcid && record ? record.orcid() : undefined,
           record?.plan(),
+          record?.searchSharing({ actor: "human" }),
         ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
         const activity: Activity[] = connections;
@@ -577,6 +579,7 @@ export default {
             outcome: url.searchParams.get("orcid"),
           },
           view && { view, paid: url.searchParams.get("billing") === "paid" },
+          sharing && "on" in sharing ? sharing : undefined,
         );
       });
     }
@@ -645,6 +648,7 @@ export default {
     if (controller.cron === SWEEP_CRON) {
       const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
       try {
+        console.log("search samples swept", await sweepSamples(pool));
         const deps = githubDeps(env, pool);
         if (deps) console.log("github sweep", await sweep(deps));
       } finally {
