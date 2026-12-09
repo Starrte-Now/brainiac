@@ -31,7 +31,17 @@ describe("search-stats", () => {
   it("reads back what the record writes, column for column", () => {
     const points: Array<Parameters<Dataset["writeDataPoint"]>[0]> = [];
     const dataset: Dataset = { writeDataPoint: (point) => void points.push(point) };
-    const trace = { words: 2, scored: 1, absent: 1, pairs: 40, keyword: 3, embedded: 9, near: 2, far: 5 };
+    const trace = {
+      words: 2,
+      scored: 1,
+      absent: 1,
+      pairs: 40,
+      keyword: 3,
+      embedded: 9,
+      near: 2,
+      far: 5,
+      reads: 0,
+    };
     writeEvents(
       dataset,
       "record-1",
@@ -44,6 +54,14 @@ describe("search-stats", () => {
             hits: [{ noteId: "n1", score: 1, snippet: "", matched: "meaning" }],
             neighbors: [],
             trace,
+            whys: [],
+            meaning: new Map([["n1", { rank: 1, z: 1.2 }]]),
+          },
+          spent: {
+            results: new Map([["n1", 3_000]]),
+            parts: { hits: 3_000, meaning: 3_000, kinds: 0, me: 0, linked: 500, fixed: 501 },
+            total: 4_001,
+            cut: new Map(),
           },
         },
         {
@@ -53,18 +71,19 @@ describe("search-stats", () => {
           next: true,
           ms: 900,
           found: 0,
-          missed: 1,
-          missedIds: ["n2"],
+          missed: 2,
+          missedIds: ["n2", "n3"],
           searchedAt: 0,
+          missedWhy: [{ fate: "far", rank: 7, meaning: { rank: 9, z: 0.4 } }, { fate: "kinds" }],
         },
       ],
-      { embed: "ok", embedMs: 80, question: "আমার IELTS স্কোর", client: "claude.ai", chars: 4_001 },
+      { embed: "ok", embedMs: 80, question: "আমার IELTS স্কোর", client: "claude.ai" },
     );
     const rows = points.map((point) => ({
       ...Object.fromEntries(point.blobs.map((blob, i) => [`blob${i + 1}`, blob])),
       ...Object.fromEntries(point.doubles.map((double, i) => [`double${i + 1}`, double])),
     }));
-    const { searches, follows } = parseRows(rows);
+    const { searches, follows, costs } = parseRows(rows);
     expect(searches).toEqual([
       {
         tool: "ask",
@@ -85,6 +104,21 @@ describe("search-stats", () => {
         weight: 1,
       },
     ]);
+    expect(costs).toEqual([
+      {
+        tool: "ask",
+        client: "claude.ai",
+        chars: 4_001,
+        hits: 3_000,
+        meaning: 3_000,
+        kinds: 0,
+        me: 0,
+        linked: 500,
+        fixed: 501,
+        zMeaningMin: 1.2,
+        weight: 1,
+      },
+    ]);
     expect(follows).toEqual([
       {
         tool: "get",
@@ -92,8 +126,16 @@ describe("search-stats", () => {
         next: "next",
         client: "claude.ai",
         found: 0,
-        missed: 1,
+        missed: 2,
         ms: 900,
+        explained: 1,
+        missedFar: 1,
+        missedLimit: 0,
+        missedBudget: 0,
+        missedUnranked: 0,
+        missedNovector: 0,
+        missedKinds: 1,
+        missedGone: 0,
         weight: 1,
       },
     ]);
@@ -129,6 +171,48 @@ describe("search-stats", () => {
     expect(what.some((w) => w.startsWith("script bengali: 100%"))).toBe(true);
     expect(what.some((w) => w.startsWith("script latin"))).toBe(false);
     expect(what.some((w) => w.includes("67% of the notes agents opened"))).toBe(true);
+  });
+
+  it("never lays out more columns than Analytics Engine takes, which it would refuse", () => {
+    for (const layout of Object.values(LAYOUT)) {
+      // blob1 is the kind.
+      expect(layout.blobs.length + 1).toBeLessThanOrEqual(20);
+      expect(layout.doubles.length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("finds where answers spend their characters, and why agents' misses were left out", () => {
+    const rows = [
+      ...Array.from({ length: 25 }, () =>
+        row(
+          "cost",
+          { tool: "ask", client: "claude.ai" },
+          { chars: 1_000, hits: 650, meaning: 600, fixed: 350, zMeaningMin: 1.05 },
+        ),
+      ),
+      // Too few vectors to judge by: no z, so it never drags the median down.
+      row("cost", { tool: "ask", client: "claude.ai" }, { chars: 0, zMeaningMin: 0 }),
+      ...Array.from({ length: 12 }, () =>
+        row(
+          "followUp",
+          { tool: "get", after: "search", next: "next" },
+          { found: 1, missed: 2, explained: 1, missedFar: 2 },
+        ),
+      ),
+    ];
+    const summary = summarize(parseRows(rows));
+    expect([summary.spend.all.meaning, summary.spend.all.zMeaningMinP50]).toEqual([0.6, 1.05]);
+    expect(summary.followUps.explained).toEqual({
+      misses: 24,
+      rate: 1,
+      why: { far: 1, limit: 0, gone: 0, budget: 0, kinds: 0, unranked: 0, novector: 0 },
+    });
+    const what = findings(summary).map((f) => f.what);
+    expect(what).toContain(
+      "all answers: 60% of characters went to hits holding none of the question's words (the least near of them at z 1.05, median).",
+    );
+    expect(what).toContain("ask answers: 35% of characters went to field names and the message.");
+    expect(what).toContain("100% of explained misses were far.");
   });
 
   it("draws nothing from too few searches", () => {

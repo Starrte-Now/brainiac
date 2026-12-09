@@ -56,18 +56,18 @@ import type {
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
-import { getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
-import type { NoteRow } from "./notes.ts";
-import { selfTest } from "./organize.ts";
-import type { TypeChange } from "./organize.ts";
-import { project } from "./project.ts";
-import type { Principal } from "./project.ts";
-import { proposalNotes, withdraw } from "./proposals.ts";
-import type { Decided } from "./proposals.ts";
-import { readSecrets, requestFill, secretNames } from "./secrets.ts";
-import type { FillField } from "./secrets.ts";
-import { completeVectors, fileOwner, LONG_BODY, neighbors, search, sectionsOf } from "./search.ts";
-import type { Results } from "./search.ts";
+import { getNote, getNoteByPath, listDeleted, listNotes } from './notes.ts';
+import type { NoteRow } from './notes.ts';
+import { selfTest } from './organize.ts';
+import type { TypeChange } from './organize.ts';
+import { project } from './project.ts';
+import type { Principal } from './project.ts';
+import { proposalNotes, withdraw } from './proposals.ts';
+import type { Decided } from './proposals.ts';
+import { readSecrets, requestFill, secretNames } from './secrets.ts';
+import type { FillField } from './secrets.ts';
+import { completeVectors, fileOwner, LONG_BODY, neighbors, search, sectionsOf, whyKey, whyMissed } from './search.ts';
+import type { Missed, Ranking, Results } from './search.ts';
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
@@ -134,10 +134,100 @@ export interface ToolContext extends Context {
   readonly observe?: (event: Observed) => void;
 }
 
+/**
+ * An answer's characters by part: search's hits (notes and file pages), the notes of the kinds the question names and
+ * `me.md` (`ask` only), the notes linked to the hits, and the rest: field names, `every`, the message. `meaning` is
+ * the part of `hits` spent on hits holding none of the question's words, and no part of the others: a kind's note
+ * search also found by meaning is charged to `kinds`, where the question put it.
+ */
+export interface Parts {
+  readonly hits: number;
+  readonly meaning: number;
+  readonly kinds: number;
+  readonly me: number;
+  readonly linked: number;
+  readonly fixed: number;
+}
+
+/**
+ * Where a search's answer spent its characters, which is what an agent pays for in tokens: each note or page's entry
+ * by the key `whyKey` gives it, the answer by part, and the whole. `cut` names what `ask` left out though search or
+ * the question brought it: a kind's notes past `KIND_NOTES`, or any note past `CONTEXT_CHARS`.
+ */
+export interface Spent {
+  readonly results: ReadonlyMap<string, number>;
+  readonly parts: Parts;
+  readonly total: number;
+  readonly cut: ReadonlyMap<string, "kinds" | "budget">;
+}
+
+/** The parts of an answer of `total` characters, the rest being what no part holds. */
+const partsOf = (total: number, part: Omit<Parts, "fixed">): Parts => ({
+  // `meaning` is inside `hits`, so it isn't taken off again.
+  ...part,
+  fixed: total - part.hits - part.kinds - part.me - part.linked,
+});
+
 /** What a tool call tells `ToolContext.observe`: counts and labels, never what the record holds. */
 export type Observed =
-  | { readonly kind: "search"; readonly tool: "search" | "ask"; readonly results: Results }
-  | ({ readonly kind: "followUp"; readonly tool: string } & FollowUp);
+  | {
+      readonly kind: "search";
+      readonly tool: "search" | "ask";
+      readonly results: Results;
+      readonly spent: Spent;
+    }
+  | ({
+      readonly kind: "followUp";
+      readonly tool: string;
+      /** Why the search it follows left out each of `missedIds`, when this isolate still holds that search. */
+      readonly missedWhy?: ReadonlyArray<Missed>;
+    } & FollowUp);
+
+/**
+ * Each record's connections' last searches, held in memory so the call after one can say why a note it opened wasn't
+ * shown: only while something observes calls (telemetry), at most `SEARCHES_HELD` connections a record, the oldest
+ * dropped first. Lost with the isolate, which costs a follow-up its reasons, never its counts.
+ */
+const lastSearches = new WeakMap<
+  Sql,
+  Map<string, { readonly at: number; readonly ranking: Ranking; readonly cut: Spent["cut"] }>
+>();
+const SEARCHES_HELD = 64;
+
+function holdSearch(sql: Sql, actor: string, at: number, { results, spent }: SearchEvent): void {
+  const held = lastSearches.get(sql) ?? new Map();
+  lastSearches.set(sql, held);
+  held.delete(actor);
+  if (held.size >= SEARCHES_HELD) {
+    const [oldest] = held.keys();
+    if (oldest !== undefined) held.delete(oldest);
+  }
+  // The ranking only: snippets and neighbors would hold the answer's text for nothing.
+  held.set(actor, {
+    at,
+    ranking: { mode: results.mode, whys: results.whys, meaning: results.meaning },
+    cut: spent.cut,
+  });
+}
+
+type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
+
+/** Why the held search left out `id`: what `ask` cut it for first, else where search ranked it. */
+function missedBy(held: { readonly ranking: Ranking; readonly cut: Spent["cut"] }, id: string): Missed {
+  const cut = held.cut.get(id);
+  if (cut === "kinds") return { fate: "kinds" };
+  const ranked = whyMissed(held.ranking, id);
+  if (cut !== "budget" || ranked.fate === "budget") return ranked;
+  // Cut for room, wherever search ranked it: keep where that was.
+  return "rank" in ranked
+    ? {
+        fate: "budget",
+        rank: ranked.rank,
+        ...(ranked.words && { words: ranked.words }),
+        ...(ranked.meaning && { meaning: ranked.meaning }),
+      }
+    : { fate: "budget" };
+}
 
 /** One tool call as its connection, collecting the notes its answer shows for the call's audit row. */
 interface Call extends ToolContext {
@@ -2385,15 +2475,21 @@ const searchTool = tool(
       ...(ctx.whole && { whole: true }),
     });
     ctx.searched = true;
-    ctx.observe?.({ kind: "search", tool: "search", results });
+    const spent = new Map<string, number>();
+    let meaningChars = 0;
     const hits = results.hits.flatMap((hit): Array<Record<string, unknown>> => {
       const found = { snippet: hit.snippet, matched: hit.matched };
-      if (!("noteId" in hit)) {
-        ctx.shown.add(pageOf(hit));
-        return [{ file: hit.fileSha, page: hit.page, ...found }];
-      }
-      const note = visible(sql, ctx, hit.noteId);
-      return note ? [{ ...summary(note), ...found }] : [];
+      const note = "noteId" in hit ? visible(sql, ctx, hit.noteId) : undefined;
+      if ("fileSha" in hit) ctx.shown.add(pageOf(hit));
+      const entry =
+        "fileSha" in hit
+          ? { file: hit.fileSha, page: hit.page, ...found }
+          : note && { ...summary(note), ...found };
+      if (!entry) return [];
+      const size = JSON.stringify(entry).length;
+      spent.set(whyKey(hit), size);
+      if (hit.matched === "meaning") meaningChars += size;
+      return [entry];
     });
     const related = results.neighbors.flatMap(({ noteId, via }) => {
       const note = visible(sql, ctx, noteId);
@@ -2402,13 +2498,35 @@ const searchTool = tool(
         : [];
     });
     const every = everyOf(namedKinds(sql, scoped(ctx, args.type), args.text));
-    return ok({
+    const value = {
       mode: results.mode,
       hits,
       related,
       ...(every.length > 0 && { every }),
       ...(results.mode === "keyword" && { message: KEYWORD_ONLY }),
-    });
+    };
+    if (ctx.observe) {
+      const total = JSON.stringify(value).length;
+      const hitChars = [...spent.values()].reduce((sum, chars) => sum + chars, 0);
+      ctx.observe({
+        kind: "search",
+        tool: "search",
+        results,
+        spent: {
+          results: spent,
+          parts: partsOf(total, {
+            hits: hitChars,
+            meaning: meaningChars,
+            kinds: 0,
+            me: 0,
+            linked: JSON.stringify(related).length,
+          }),
+          total,
+          cut: new Map(),
+        },
+      });
+    }
+    return ok(value);
   },
 );
 
@@ -2622,7 +2740,9 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     ...(ctx.whole && { whole: true }),
   });
   ctx.searched = true;
-  ctx.observe?.({ kind: "search", tool: "ask", results });
+  const spent = new Map<string, number>();
+  const leftOut = new Map<string, "kinds" | "budget">();
+  const part = { hits: 0, meaning: 0, kinds: 0, me: 0 };
   const me = project(getNoteByPath(sql, "me.md"), reader);
   const kinds = namedKinds(sql, reader, question).flatMap(({ name, notes }) =>
     notes.map((note) => ({ id: note.id, why: { kind: name } })),
@@ -2632,14 +2752,21 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
   const picked = [
     ...(me ? [{ id: me.id, why: { me: true } }] : []),
     // Every note of a kind the question names, the ones search found first; then what search found.
-    ...kinds.toSorted((a, b) => rankOf(results, a.id) - rankOf(results, b.id)).slice(0, KIND_NOTES),
+    ...kinds.toSorted((a, b) => rankOf(results, a.id) - rankOf(results, b.id)),
     ...found.map((hit) => ({ id: hit.noteId, why: { matched: hit.matched } })),
   ];
   const notes: Array<Record<string, unknown>> = [];
   const taken = new Set<string>();
   let chars = 0;
   let left = 0;
+  let kindsSent = 0;
   for (const { id, why } of picked) {
+    // At most `KIND_NOTES` of the kinds named, the ones search found first, counted as named (a note of two named
+    // kinds counts twice); one past it may still come as a hit.
+    if ("kind" in why && kindsSent++ >= KIND_NOTES) {
+      if (!taken.has(id)) leftOut.set(id, "kinds");
+      continue;
+    }
     if (taken.has(id)) continue;
     taken.add(id);
     const note = project(getNote(sql, id), reader);
@@ -2648,16 +2775,25 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     const size = JSON.stringify(entry).length;
     if (notes.length > 0 && chars + size > CONTEXT_CHARS) {
       left++;
+      leftOut.set(id, "budget");
       continue;
     }
     ctx.shown.add(note.id);
     chars += size;
+    spent.set(note.id, size);
+    part["me" in why ? "me" : "kind" in why ? "kinds" : "hits"] += size;
+    if ("matched" in why && why.matched === "meaning") part.meaning += size;
     notes.push(entry);
   }
+  for (const id of taken) if (leftOut.get(id) === "kinds") leftOut.delete(id);
   const pages = results.hits.flatMap((hit) => {
     if (!("fileSha" in hit)) return [];
     ctx.shown.add(pageOf(hit));
-    return [{ file: hit.fileSha, page: hit.page, text: hit.snippet, cite: pageOf(hit) }];
+    const page = { file: hit.fileSha, page: hit.page, text: hit.snippet, cite: pageOf(hit) };
+    const size = JSON.stringify(page).length;
+    spent.set(whyKey(hit), size);
+    part.hits += size;
+    return [page];
   });
   // Notes linked to what it found, named only: `get` one the answer needs. Whole, they were half of some contexts.
   const linked = results.neighbors.flatMap(({ noteId, via }) => {
@@ -2668,14 +2804,29 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
       ? [{ ...summary(note), via: { id: via.noteId, field: via.field, direction: via.direction } }]
       : [];
   });
-  return ok({
+  const value = {
     mode: results.mode,
     notes,
     pages,
     linked,
     ...(left > 0 && { left }),
     message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest, and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say it isn't in the person's record; never fill it from memory. Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
-  });
+  };
+  if (ctx.observe) {
+    const total = JSON.stringify(value).length;
+    ctx.observe({
+      kind: "search",
+      tool: "ask",
+      results,
+      spent: {
+        results: spent,
+        parts: partsOf(total, { ...part, linked: JSON.stringify(linked).length }),
+        total,
+        cut: leftOut,
+      },
+    });
+  }
+  return ok(value);
 }
 
 /** A number, or text that is only a number ("7.0"), as a number. */
@@ -2989,9 +3140,17 @@ function citedApproval(sql: Sql, args: unknown): string | undefined {
 export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext): Answer {
   return sql.transaction(() => {
     const before = currentSeq(sql);
+    let searched: SearchEvent | undefined;
+    const { observe } = ctx;
     const call: Call = {
       ...ctx,
       ...(ctx.background && ctx.connection && { connection: inBackground(ctx.connection) }),
+      ...(observe && {
+        observe: (event: Observed) => {
+          if (event.kind === "search") searched = event;
+          observe(event);
+        },
+      }),
       shown: new Set(),
     };
     const answer = !isTool(name)
@@ -3010,9 +3169,20 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       call.shown.add(noteId);
     const approvalId = citedApproval(sql, args);
     // Calls that open notes the agent chose, and searches: a search right after a search is the agent asking again.
-    if (ctx.observe && (call.searched || OPENS.has(name))) {
-      const followed = followUp(sql, ctx.actor, call.shown, ctx.now);
-      if (followed) ctx.observe({ kind: "followUp", tool: name, ...followed });
+    // Telemetry never fails the call it watches: whatever goes wrong here is logged and dropped.
+    try {
+      if (observe && (call.searched || OPENS.has(name))) {
+        const followed = followUp(sql, ctx.actor, call.shown, ctx.now);
+        const held = lastSearches.get(sql)?.get(ctx.actor);
+        const missedWhy =
+          followed && held?.at === followed.searchedAt
+            ? followed.missedIds.map((id) => missedBy(held, id))
+            : undefined;
+        if (followed) observe({ kind: "followUp", tool: name, ...followed, ...(missedWhy && { missedWhy }) });
+      }
+      if (observe && searched) holdSearch(sql, ctx.actor, ctx.now, searched);
+    } catch (error) {
+      console.error("search follow-up wasn't observed", error);
     }
     recordAudit(sql, {
       actor: ctx.actor,

@@ -1,121 +1,5 @@
-import {
-  activity,
-  allowApp,
-  authenticate,
-  blockApp,
-  blockedApps,
-  isBlocked,
-  callTool,
-  questionOf,
-  readsSecrets,
-  canSee,
-  changesSince,
-  classifyFile,
-  dataKey,
-  getFile,
-  inBackground,
-  installFile,
-  installLookup,
-  installLink,
-  linkedOrcid,
-  linkOrcid,
-  unlinkOrcid,
-  installProfile,
-  linkWork,
-  profileWork,
-  requestChecks,
-  repoDeleted,
-  syncRepos,
-  listDeleted,
-  listFiles,
-  manifestOf,
-  mintFileToken,
-  mayClear,
-  photoFor,
-  photoImages,
-  readText,
-  recordUpload,
-  refuseUpload,
-  rewrapDataKey,
-  sealFile,
-  shareFile,
-  takeFileToken,
-  unseal,
-  viewFile,
-  dismissFill,
-  forgetSecret,
-  listSecrets,
-  pendingFills,
-  releaseFill,
-  saveSecret,
-  draftRendering,
-  packetOf,
-  connect,
-  connectionOf,
-  decide,
-  digest,
-  emails,
-  setEmail,
-  samplesOf,
-  setSharing,
-  sharing,
-  pending,
-  proposalsRev,
-  filesRev,
-  disconnect,
-  getConnection,
-  allowSensitive,
-  grant,
-  grantHash,
-  handoff,
-  notePrivacy,
-  listNotes,
-  retryFile,
-  mintToken,
-  oauthConnection,
-  PERSON,
-  principalOf,
-  releaseDue,
-  restrict,
-  search,
-  withdraw,
-  openReview,
-  planHash,
-  recordApproval,
-  decline,
-  waitingItems,
-  waitingPlans,
-  startReview,
-  blobGone,
-  blobsDue,
-  currentSeq,
-  doSql,
-  dueJobs,
-  EMBED_MODEL,
-  embedText,
-  finishJob,
-  getNote,
-  jobInput,
-  manifestVersion,
-  markDispatched,
-  migrate,
-  mutate,
-  mutateAll,
-  nextWake,
-  overLimit,
-  planOf,
-  purge,
-  putChunks,
-  reindex,
-  retryBlob,
-  schemaVersion,
-  serve,
-  setBilling,
-  setPlan,
-  undoRun,
-  installReminders,
-  reminderWork,
-} from "@brainiac/base";
+import { activity, allowApp, authenticate, blockApp, blockedApps, isBlocked, callTool, questionOf, readsSecrets, canSee, changesSince, classifyFile, dataKey, getFile, inBackground, installFile, installLookup, installLink, linkedOrcid, linkOrcid, unlinkOrcid, installProfile, linkWork, profileWork, requestChecks, repoDeleted, syncRepos, listDeleted, listFiles, manifestOf, mintFileToken, mayClear, photoFor, photoImages, readText, recordUpload, refuseUpload, rewrapDataKey, sealFile, shareFile, takeFileToken, unseal, viewFile, dismissFill, forgetSecret, listSecrets, pendingFills, releaseFill, saveSecret, draftRendering, packetOf, connect, connectionOf, decide, digest, emails, setEmail, samplesOf, setSharing, sharing, pending, proposalsRev, filesRev, disconnect, getConnection, allowSensitive, grant, grantHash, handoff, notePrivacy, listNotes, retryFile, mintToken, oauthConnection, PERSON, principalOf, releaseDue, restrict, search, withdraw, openReview, planHash, recordApproval, decline, waitingItems, waitingPlans, startReview, blobGone, blobsDue, currentSeq, doSql, dueJobs, EMBED_MODEL, embedText, finishJob, getNote, jobInput, manifestVersion, markDispatched, migrate, mutate, mutateAll, nextWake, overLimit, planOf, purge, putChunks, reindex, retryBlob, schemaVersion, serve, setBilling, setPlan, undoRun, installReminders, reminderWork } from '@brainiac/base';
+import type { Sample } from '@brainiac/base';
 import type {
   BlockedApp,
   Work,
@@ -179,7 +63,7 @@ import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
 import type { Db } from "./registry.ts";
-import { samplesIn } from "./samples.ts";
+import { connectionTag, samplesIn } from "./samples.ts";
 import type { Samples } from "./samples.ts";
 import { clientOf, writeEvents } from "./telemetry.ts";
 import type { Dataset, Embed } from "./telemetry.ts";
@@ -424,18 +308,18 @@ export class Base extends DurableObject<Env> {
       doubles: [1],
     });
     if (observed.length > 0)
-      this.#share(observed, { now, question: question ?? "", client: clientOf(connection) });
+      this.#share(observed, {
+        now,
+        question: question ?? "",
+        client: clientOf(connection),
+        conn: connectionTag(this.ctx.id.toString(), connection.id),
+      });
     if (observed.length > 0)
       writeEvents(this.telemetry(), this.ctx.id.toString(), observed, {
         embed: embedded?.embed ?? "skipped",
         embedMs: embedded?.ms ?? 0,
         question: question ?? "",
         client: clientOf(connection),
-        // Only a search's point keeps the answer's size, so only a search pays for measuring it.
-        chars:
-          answer.ok && observed.some((event) => event.kind === "search")
-            ? JSON.stringify(answer.value).length
-            : 0,
       });
     return answer.ok && answer.attach !== undefined ? this.#withPhoto(answer, via) : answer;
   }
@@ -447,7 +331,13 @@ export class Base extends DurableObject<Env> {
   #share(observed: ReadonlyArray<Observed>, call: Parameters<typeof samplesOf>[2]): void {
     const { on, rev } = sharing(this.sql);
     const store = on ? this.samples() : undefined;
-    const samples = store ? samplesOf(this.sql, observed, call) : [];
+    let samples: Array<Sample> = [];
+    try {
+      samples = store ? samplesOf(this.sql, observed, call) : [];
+    } catch (error) {
+      // A sample is never worth failing the call it describes.
+      console.error("search samples weren't made", error);
+    }
     if (!store || samples.length === 0) return;
     this.ctx.waitUntil(
       store.add(this.ctx.id.toString(), rev, samples).catch((error: unknown) => {

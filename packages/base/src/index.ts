@@ -147,6 +147,7 @@ export {
 export { digest, type Digest } from "./questions.ts";
 export { emailOn, emails, isEmail, setEmail, type Email } from "./emails.ts";
 export {
+  SampleJson,
   samplesOf,
   setSharing,
   sharing,
@@ -188,6 +189,13 @@ export {
   type ChunkInput,
   type Family,
   type Hit,
+  questionSlots,
+  type Missed,
+  type Ranking,
+  type Standing,
+  type Why,
+  whyKey,
+  whyMissed,
 } from "./search.ts";
 export {
   dismissFill,
@@ -258,6 +266,8 @@ export {
   TOOLS,
   type Answer,
   type Observed,
+  type Parts,
+  type Spent,
   type ToolContext,
   type ToolName,
 } from "./tools.ts";

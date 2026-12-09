@@ -6,12 +6,14 @@
 import { createHash } from "node:crypto";
 
 import { redact } from "@brainiac/core";
+import { type } from "arktype";
 
-import { canonical, recordCheck } from "./approvals.ts";
-import type { Signature } from "./approvals.ts";
-import type { Hit, Trace } from "./search.ts";
+import { canonical, recordCheck } from './approvals.ts';
+import type { Signature } from './approvals.ts';
+import { whyKey } from './search.ts';
+import type { Hit, Missed, Standing, Trace } from './search.ts';
 import type { Sql } from "./sql.ts";
-import type { Observed } from "./tools.ts";
+import type { Observed, Parts } from "./tools.ts";
 
 /** The meta key that says it's off, and the one counting each time it was turned on or off. */
 const OFF = "searchSharing";
@@ -89,8 +91,17 @@ export type SharedNote =
   | { readonly note: "normal"; readonly type: string; readonly title: string }
   | { readonly note: "sensitive"; readonly type: string };
 
-/** What search found, as a sample has it: a file's page by its being one, nothing more. */
-export type SharedHit = (SharedNote | { readonly note: "file" }) & { readonly matched: Hit["matched"] };
+/**
+ * What search found, as a sample has it (a file's page by its being one, nothing more), and why it was there: its
+ * place after fusion, where each ranking put it (`Standing`), and the characters its entry cost the answer.
+ */
+export type SharedHit = (SharedNote | { readonly note: "file" }) & {
+  readonly matched: Hit["matched"];
+  readonly rank?: number;
+  readonly words?: Standing;
+  readonly meaning?: Standing;
+  readonly chars: number;
+};
 
 /** One search or ask (`kind: "search"`), or the notes an agent opened after one that it hadn't shown (`"missed"`). */
 export type Sample =
@@ -102,9 +113,20 @@ export type Sample =
       readonly mode: "hybrid" | "keyword";
       /** Which app asked (apps/worker `clientOf`): a host, `cli`, or `local`. */
       readonly client: string;
+      /** The connection, as a short hash (apps/worker `connectionTag`): one agent's searches, in order. */
+      readonly conn: string;
+      /**
+       * How long after that connection's last search this one came (within `FOLLOW_UP_MS`), and whether it came
+       * straight after it or after other calls, as reading a hit before asking again.
+       */
+      readonly prevSearchMs?: number;
+      readonly prevNext?: boolean;
       readonly question: string;
       readonly hits: ReadonlyArray<SharedHit>;
       readonly linked: number;
+      /** The answer's characters: all of them, and by part (tools.ts `Parts`). */
+      readonly chars: number;
+      readonly parts: Parts;
       readonly trace: Trace;
     }
   | {
@@ -113,7 +135,8 @@ export type Sample =
       readonly after: number;
       /** The call that opened them. */
       readonly tool: string;
-      readonly notes: ReadonlyArray<SharedNote>;
+      /** Each, with what kept it out of that search's answer when this isolate still held the search (`Missed`). */
+      readonly notes: ReadonlyArray<SharedNote & { readonly why?: Missed }>;
     };
 
 /**
@@ -139,11 +162,11 @@ function sharedNotes(sql: Sql, ids: ReadonlyArray<string>): Map<string, SharedNo
     JSON.stringify(ids),
   );
   return new Map(
-    rows.map(({ id, type, title, class: cls }): [string, SharedNote] => [
+    rows.map(({ id, type: kind, title, class: cls }): [string, SharedNote] => [
       id,
       cls === "normal"
-        ? { note: "normal", type: type ?? "Note", title: redactedTitle(title ?? "") }
-        : { note: "sensitive", type: type ?? "Note" },
+        ? { note: "normal", type: kind ?? "Note", title: redactedTitle(title ?? "") }
+        : { note: "sensitive", type: kind ?? "Note" },
     ]),
   );
 }
@@ -155,18 +178,32 @@ function sharedNotes(sql: Sql, ids: ReadonlyArray<string>): Map<string, SharedNo
 export function samplesOf(
   sql: Sql,
   observed: ReadonlyArray<Observed>,
-  call: { readonly now: number; readonly question: string; readonly client: string },
+  call: { readonly now: number; readonly question: string; readonly client: string; readonly conn: string },
 ): Array<Sample> {
+  // A search's own follow-up is the search before it: how long it took the agent to ask again.
+  const again = observed.find(
+    (event): event is Extract<Observed, { readonly kind: "followUp" }> => event.kind === "followUp",
+  );
   return observed.flatMap((event): Array<Sample> => {
     if (event.kind === "search") {
       const notes = sharedNotes(
         sql,
         event.results.hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : [])),
       );
+      const whys = new Map(event.results.whys.map((why) => [whyKey(why), why]));
       const hits = event.results.hits.flatMap((hit): Array<SharedHit> => {
-        if (!("noteId" in hit)) return [{ note: "file", matched: hit.matched }];
+        const key = whyKey(hit);
+        const why = whys.get(key);
+        const standing = {
+          matched: hit.matched,
+          ...(why && { rank: why.rank }),
+          ...(why?.words && { words: why.words }),
+          ...(why?.meaning && { meaning: why.meaning }),
+          chars: event.spent.results.get(key) ?? 0,
+        };
+        if (!("noteId" in hit)) return [{ note: "file", ...standing }];
         const note = notes.get(hit.noteId);
-        return note ? [{ ...note, matched: hit.matched }] : [];
+        return note ? [{ ...note, ...standing }] : [];
       });
       return [
         {
@@ -175,15 +212,88 @@ export function samplesOf(
           tool: event.tool,
           mode: event.results.mode,
           client: call.client,
+          conn: call.conn,
+          ...(again && { prevSearchMs: again.ms, prevNext: again.next }),
           question: redact(call.question),
           hits,
           linked: event.results.neighbors.length,
+          chars: event.spent.total,
+          parts: event.spent.parts,
           trace: event.results.trace,
         },
       ];
     }
     const found = sharedNotes(sql, event.missedIds);
-    const notes = event.missedIds.flatMap((id) => found.get(id) ?? []);
+    const notes = event.missedIds.flatMap((id, i) => {
+      const note = found.get(id);
+      const why = event.missedWhy?.[i];
+      return note ? [{ ...note, ...(why && { why }) }] : [];
+    });
     return notes.length > 0 ? [{ kind: "missed", after: event.searchedAt, tool: event.tool, notes }] : [];
   });
 }
+
+const StandingJson = type({
+  rank: "number",
+  "share?": "number",
+  "every?": "boolean",
+  "holds?": "number[]",
+  "z?": "number",
+});
+const NoteJson = type({ note: "'normal' | 'sensitive' | 'file'", "type?": "string", "title?": "string" });
+
+/**
+ * A sample as Neon gives it back (apps/worker samples.ts), parsed rather than trusted, for scripts that read them
+ * (`vp run search-samples`): one written before a field was added fails, and is skipped there.
+ */
+export const SampleJson = type({
+  kind: "'search'",
+  at: "number",
+  tool: "'search' | 'ask'",
+  mode: "'hybrid' | 'keyword'",
+  client: "string",
+  conn: "string",
+  "prevSearchMs?": "number",
+  "prevNext?": "boolean",
+  question: "string",
+  hits: NoteJson.and({
+    matched: "'words' | 'some' | 'meaning' | 'both'",
+    "rank?": "number",
+    "words?": StandingJson,
+    "meaning?": StandingJson,
+    chars: "number",
+  }).array(),
+  linked: "number",
+  chars: "number",
+  parts: {
+    hits: "number",
+    meaning: "number",
+    kinds: "number",
+    me: "number",
+    linked: "number",
+    fixed: "number",
+  },
+  trace: {
+    words: "number",
+    scored: "number",
+    absent: "number",
+    pairs: "number",
+    keyword: "number",
+    embedded: "number",
+    near: "number",
+    far: "number",
+    reads: "number",
+  },
+}).or({
+  kind: "'missed'",
+  after: "number",
+  tool: "string",
+  notes: NoteJson.and({
+    "why?": {
+      fate: "'far' | 'limit' | 'gone' | 'budget' | 'kinds' | 'unranked' | 'novector'",
+      "rank?": "number",
+      "words?": StandingJson,
+      "meaning?": StandingJson,
+    },
+  }).array(),
+});

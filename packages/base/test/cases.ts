@@ -18,6 +18,7 @@ import {
   schemaVersion,
   PERSON,
   search,
+  whyMissed,
 } from "../src/index.ts";
 import type { Results, NoteInput, Principal, Sql } from "../src/index.ts";
 import { stem } from "../src/stem.ts";
@@ -981,6 +982,16 @@ export const cases: Record<string, Case> = {
     const far = others[5];
     ok(far);
     ok(!hitIds(asked()).includes(far.id), JSON.stringify(asked().hits));
+    // And it says so: the near floor hid it, holding some of the words and standing under NEAR_Z.
+    const hidden = asked().whys.find((why) => "noteId" in why && why.noteId === far.id);
+    ok(
+      hidden?.fate === "far" && hidden.words?.every === false && (hidden.meaning?.z ?? 1) < 1,
+      JSON.stringify(hidden),
+    );
+    same(whyMissed(asked(), far.id).fate, "far");
+    // The passport holds none of the words: only the meaning's ranking put it there, first and well above the rest.
+    const [shown] = asked().whys;
+    ok(shown?.fate === "shown" && !shown.words && shown.meaning?.rank === 1 && (shown.meaning.z ?? 0) > 1);
     // Holding every word is as strong as the meaning: first by words and fourth by meaning beats first by meaning.
     const third = others[2];
     ok(third);
