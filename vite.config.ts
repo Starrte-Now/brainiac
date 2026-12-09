@@ -68,7 +68,6 @@ export default defineConfig({
       "no-console": "off",
       "no-empty": "off",
       "no-promise-executor-return": "off",
-      "no-prototype-builtins": "off",
       "promise/always-return": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",

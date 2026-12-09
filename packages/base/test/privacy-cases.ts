@@ -1237,7 +1237,7 @@ export const privacyCases: Record<string, Case> = {
 
     // notePrivacy reports folder, type, gradeFields, quotes and quotedBy, for the person only.
     const floor = connect(sql, { kind: "cli" }, T0);
-    equal(notePrivacy(sql, role, { connection: floor }).hasOwnProperty("status"), true);
+    equal(Object.hasOwn(notePrivacy(sql, role, { connection: floor }), "status"), true);
     same(notePrivacy(sql, role, {}), {
       class: "sensitive",
       folder: null,
