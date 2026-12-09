@@ -94,7 +94,6 @@ export default defineConfig({
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "typescript/switch-exhaustiveness-check": "off",
-      "typescript/use-unknown-in-catch-callback-variable": "off",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-string-raw": "off",

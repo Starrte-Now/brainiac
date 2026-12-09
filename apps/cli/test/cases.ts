@@ -2043,12 +2043,13 @@ const cases: Record<string, () => Promise<void>> = {
     equal(wrong.length, right.length, "the same size, so only the hash tells");
     await download(dir, { files: [file], fetch: served(wrong) }).then(
       () => ok(false, "other bytes were taken"),
-      (error: Error) => ok(/not the pinned/.test(error.message), error.message),
+      (error: unknown) => ok(error instanceof Error && /not the pinned/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of other bytes");
     await download(dir, { files: [file], fetch: served(new Uint8Array(right.length + 1)) }).then(
       () => ok(false, "more bytes than pinned were taken"),
-      (error: Error) => ok(/exceeds the pinned size/.test(error.message), error.message),
+      (error: unknown) =>
+        ok(error instanceof Error && /exceeds the pinned size/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of a download larger than the pin");
     const cut = new ReadableStream<Uint8Array>({
@@ -2059,7 +2060,7 @@ const cases: Record<string, () => Promise<void>> = {
     });
     await download(dir, { files: [file], fetch: served(cut) }).then(
       () => ok(false, "a cut download was taken"),
-      (error: Error) => ok(/connection reset/.test(error.message), error.message),
+      (error: unknown) => ok(error instanceof Error && /connection reset/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of a download cut short");
     await download(dir, { files: [file], fetch: served(right) });
