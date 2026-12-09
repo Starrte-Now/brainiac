@@ -94,6 +94,9 @@ export default defineConfig({
       // Copy writes plain apostrophes and quotes in JSX text (29 of 31 findings are an apostrophe). Escaping
       // each as &apos; makes copy hard to read, and Oxlint's version takes no option to allow them.
       "react/no-unescaped-entities": "off",
+      // Property and table tests assert per generated case, and what they assert depends on the case (a set
+      // checks the value, a delete checks it is gone).
+      "vitest/no-conditional-expect": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -127,7 +130,6 @@ export default defineConfig({
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "unicorn/prefer-top-level-await": "off",
-      "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
     },
     overrides: [
