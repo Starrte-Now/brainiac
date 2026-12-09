@@ -89,6 +89,9 @@ export default defineConfig({
       // Effects return a cleanup only when they set something up, and `return void x()` ends a handler early;
       // both are React's and the DOM's shape, not a missed value.
       "typescript/consistent-return": "off",
+      // Copy writes plain apostrophes and quotes in JSX text (29 of 31 findings are an apostrophe). Escaping
+      // each as &apos; makes copy hard to read, and Oxlint's version takes no option to allow them.
+      "react/no-unescaped-entities": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -106,7 +109,6 @@ export default defineConfig({
       "quality/no-reflect-get": "off",
       "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
-      "react/no-unescaped-entities": "off",
       "typescript/array-type": "off",
       "typescript/no-base-to-string": "off",
       "typescript/no-misused-promises": "off",
