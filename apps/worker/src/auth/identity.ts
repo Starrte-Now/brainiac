@@ -138,7 +138,7 @@ async function ticketsOpen(api: string): Promise<boolean> {
       await res.body?.cancel();
       return res.status;
     })
-    .catch((error: unknown) => String(error));
+    .catch(String);
   // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
   if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
   const off = seen === 404;

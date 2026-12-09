@@ -328,7 +328,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   );
 }
 
-const format = (path: Path) => path.map((segment) => String(segment)).join(".") || "front-matter";
+const format = (path: Path) => path.map(String).join(".") || "front-matter";
 
 /** Replaces one section's text; bytes outside it stay as written. Headings inside code fences don't count. */
 function setSection(body: string, heading: string, content: string, level: number): string {
