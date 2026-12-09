@@ -5,6 +5,7 @@
 // JavaScript only runs through pdf.js' viewer scripting manager, which this never loads, XFA forms stay off, and
 // pdf.js 6 dropped its `eval` font path (the `isEvalSupported` option is gone).
 import { getDocument, GlobalWorkerOptions, PDFWorker, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
+// oxlint-disable-next-line import/default -- Vite's ?url import has a default export the resolver can't see.
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import fallbackUrl from "pdfjs-dist/wasm/openjpeg_nowasm_fallback.js?url";
 import { useEffect, useRef, useState } from "react";

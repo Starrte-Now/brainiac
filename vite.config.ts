@@ -53,7 +53,6 @@ export default defineConfig({
       "@nkzw/require-use-effect-arguments": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "import/default": "off",
       "import/no-named-as-default-member": "off",
       "import/no-namespace": "off",
       "import/no-unassigned-import": "off",
