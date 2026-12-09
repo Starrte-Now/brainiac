@@ -49,6 +49,8 @@ export default defineConfig({
       "brainiac/no-unreasoned-skip": "error",
       // A catch that has nothing to do says why beside it: `} catch {} // a reader holds it`.
       "no-empty": ["error", { allowEmptyCatch: true }],
+      // `cause` is the name where `error` is already taken, such as a component's error state.
+      "unicorn/catch-error-name": ["error", { ignore: ["^cause$"] }],
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -96,7 +98,6 @@ export default defineConfig({
       "typescript/switch-exhaustiveness-check": "off",
       "typescript/unbound-method": "off",
       "typescript/use-unknown-in-catch-callback-variable": "off",
-      "unicorn/catch-error-name": "off",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-at": "off",
