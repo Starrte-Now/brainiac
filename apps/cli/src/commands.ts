@@ -19,7 +19,8 @@ import { dirname, join, resolve } from "node:path";
 
 import { bunSql } from "@brainiac/base/bun";
 import { migrate } from "@brainiac/base";
-import { SyncClient, type Remote } from "@brainiac/sync";
+import { SyncClient } from "@brainiac/sync";
+import type { Remote } from "@brainiac/sync";
 import { parseNote } from "@brainiac/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";

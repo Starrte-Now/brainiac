@@ -11,20 +11,13 @@ import {
   rmSync,
   statSync,
   watch,
-  type FSWatcher,
 } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 import { SCHEMA_VERSION } from "@brainiac/base";
-import {
-  isUlid,
-  normalizePath,
-  parseNote,
-  patch,
-  ulid,
-  type ClientMessage,
-  type ServerMessage,
-} from "@brainiac/core";
+import { isUlid, normalizePath, parseNote, patch, ulid } from "@brainiac/core";
+import type { ClientMessage, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 
 import {
@@ -37,14 +30,16 @@ import {
   remove,
   tempTarget,
   walkVault,
-  type Disk,
-  type Placed,
 } from "./disk.ts";
-import { embedInBackground, type BackgroundEmbedder, type Embedding } from "./embeddings.ts";
+import type { Disk, Placed } from "./disk.ts";
+import { embedInBackground } from "./embeddings.ts";
+import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
-import { openIndex, type Index } from "./index-db.ts";
+import { openIndex } from "./index-db.ts";
+import type { Index } from "./index-db.ts";
 import { LOCAL_MODEL } from "./model.ts";
-import { openState, type Known, type State } from "./state.ts";
+import { openState } from "./state.ts";
+import type { Known, State } from "./state.ts";
 
 /** One socket to the record. */
 export interface Link {

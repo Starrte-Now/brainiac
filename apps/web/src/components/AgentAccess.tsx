@@ -6,17 +6,10 @@ import { CheckCircle, Circle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
 import { sign } from "../approve.ts";
-import {
-  ready,
-  SENSITIVE_EXAMPLES,
-  showsConnections,
-  stepsFor,
-  unreachable,
-  type Access,
-  type HandoffView,
-  type Step,
-} from "../handoff.ts";
-import { api, useRecord, type FileItem } from "../record.ts";
+import { ready, SENSITIVE_EXAMPLES, showsConnections, stepsFor, unreachable } from "../handoff.ts";
+import type { Access, HandoffView, Step } from "../handoff.ts";
+import { api, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });

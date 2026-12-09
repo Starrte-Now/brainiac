@@ -1,7 +1,8 @@
 // The audit log (docs/internals/security.md): one row per tool call, written in the call's own transaction, naming
 // the notes it showed or changed and the approval it cited. The person reads it per connection on their account
 // page; no tool reads it, so an agent can't learn what another connection did.
-import { listConnections, type Connection } from "./connections.ts";
+import { listConnections } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import type { Sql } from "./sql.ts";
 
 export interface AuditEntry {

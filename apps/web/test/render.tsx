@@ -1,14 +1,11 @@
 // Mounts a component for one browser test (`*.browser.test.tsx`), the way T3 Code's apps/web/test/render.tsx does.
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-  RouterProvider,
-  type AnyRouter,
-} from "@tanstack/react-router";
-import { act as reactAct, createContext, use, type ReactNode } from "react";
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import type { AnyRouter } from "@tanstack/react-router";
+import { act as reactAct, createContext, use } from "react";
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { page, utils, type Locator, type LocatorSelectors } from "vite-plus/test/browser";
+import { page, utils } from "vite-plus/test/browser";
+import type { Locator, LocatorSelectors } from "vite-plus/test/browser";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;

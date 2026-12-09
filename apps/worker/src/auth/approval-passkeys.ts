@@ -12,7 +12,8 @@ import type { Signature } from "@brainiac/base";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 import type { Db } from "../registry.ts";
-import { APPROVE_MS, checkedOf, isDevUser, type Checked } from "./identity.ts";
+import { APPROVE_MS, checkedOf, isDevUser } from "./identity.ts";
+import type { Checked } from "./identity.ts";
 
 /** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;

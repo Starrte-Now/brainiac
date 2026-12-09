@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { sign } from "../approve.ts";
-import {
-  forgetSecret,
-  listSecrets,
-  POLICIES,
-  saveSecret,
-  type Policy,
-  type Secret,
-  type SecretInput,
-} from "../secrets.ts";
+import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
+import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 

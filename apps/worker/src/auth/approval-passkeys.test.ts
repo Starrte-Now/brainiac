@@ -22,9 +22,8 @@ import {
   registrationOf,
   removePasskey,
   standInApproval,
-  type Asker,
-  type Bound,
 } from "./approval-passkeys.ts";
+import type { Asker, Bound } from "./approval-passkeys.ts";
 import { devUserId } from "./identity.ts";
 import { accountPage, authScript } from "./pages.ts";
 import { createAuthenticator } from "./test-authenticator.ts";

@@ -11,8 +11,8 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import {
   initSync,
   TypstCompilerBuilder,
-  type TypstCompiler,
 } from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler.mjs";
+import type { TypstCompiler } from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler.mjs";
 import wasm from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm";
 
 export interface Env {

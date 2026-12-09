@@ -1,6 +1,7 @@
 import { CloudArrowUp } from "@phosphor-icons/react";
 import { motion } from "motion/react";
-import { useState, type DragEvent } from "react";
+import { useState } from "react";
+import type { DragEvent } from "react";
 
 import { cn } from "../lib/cn.ts";
 import { SPRING } from "../motion.ts";

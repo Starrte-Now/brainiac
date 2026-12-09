@@ -22,40 +22,24 @@ import {
   splitNote,
   ulid,
   validate,
-  type Diff,
-  type Issue,
-  type Path,
-  type PatchOp,
-  type PlanItem,
-  type YamlValue,
 } from "@brainiac/core";
+import type { Diff, Issue, Path, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
 
-import {
-  pend,
-  planOf,
-  relationResolver,
-  relationTarget,
-  settle,
-  type Effect,
-  type Grant,
-  type NeedsApproval,
-  type Unsigned,
-} from "./approvals.ts";
-import { canSee, principalOf, type Connection } from "./connections.ts";
-import { PERSON, project, type Principal } from "./project.ts";
-import { diff, side, stateOf, type State } from "./diff.ts";
-import { DAY_MS, holds, manifestOf, recordHeld, type Action, type Proposed } from "./hold.ts";
+import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
+import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
+import { canSee, principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
+import { PERSON, project } from "./project.ts";
+import type { Principal } from "./project.ts";
+import { diff, side, stateOf } from "./diff.ts";
+import type { State } from "./diff.ts";
+import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
+import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import {
-  attachmentPath,
-  getNote,
-  otherSidecars,
-  putNote,
-  TOMBSTONE_MS,
-  type NoteClass,
-  type NoteRow,
-} from "./notes.ts";
-import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
+import { attachmentPath, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteClass, NoteRow } from "./notes.ts";
+import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
+import type { TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { gainsGrades } from "./privacy.ts";
 import { chunkNote, putChunks } from "./search.ts";

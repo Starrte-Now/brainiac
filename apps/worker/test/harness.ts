@@ -9,20 +9,21 @@ import {
   SCHEMA_VERSION,
   search,
   unseal,
-  type ChunkInput,
-  type Connection,
-  type Job,
-  type NoteClass,
-  type Principal,
 } from "@brainiac/base";
+import type { ChunkInput, Connection, Job, NoteClass, Principal } from "@brainiac/base";
 
-import { ownershipCode, type PlanItem } from "@brainiac/core";
+import { ownershipCode } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { Base, type JobMessage } from "../src/base.ts";
-import { cliLogin, cliLogout, openSync, type SignedIn } from "../src/devices.ts";
+import { Base } from "../src/base.ts";
+import type { JobMessage } from "../src/base.ts";
+import { cliLogin, cliLogout, openSync } from "../src/devices.ts";
+import type { SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
-import { consume, type Models } from "../src/jobs.ts";
-import { routeSite, type Session } from "../src/site.ts";
+import { consume } from "../src/jobs.ts";
+import type { Models } from "../src/jobs.ts";
+import { routeSite } from "../src/site.ts";
+import type { Session } from "../src/site.ts";
 import { registries } from "./registries.ts";
 import { linkedinOutput, treg } from "./treg.ts";
 

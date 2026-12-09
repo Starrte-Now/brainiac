@@ -8,8 +8,8 @@ import {
   mergeType,
   newTypeIssues,
   sensitiveArea,
-  type TypeDraft,
 } from "./growth.ts";
+import type { TypeDraft } from "./growth.ts";
 import { parseManifest, setType } from "./schema.ts";
 
 const base: TypeDraft = { folder: "history/travel", fields: { country: { kind: "text" } } };

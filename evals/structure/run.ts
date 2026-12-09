@@ -4,13 +4,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { listNotes, type Sql } from "../../packages/base/src/index.ts";
+import { listNotes } from "../../packages/base/src/index.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
 import type { PlanItem } from "../../packages/core/src/index.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
-import { CASES, check, type Filed } from "./cases.ts";
+import { CASES, check } from "./cases.ts";
+import type { Filed } from "./cases.ts";
 
 const options = flags(CASES);
 const ask = (prompt: string, url: string, token: string) => ({

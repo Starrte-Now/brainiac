@@ -13,12 +13,10 @@ import {
   jobInput,
   recordUpload,
   sealFile,
-  type Connection,
-  type Extracted,
-  type Sql,
-  type ToolContext,
 } from "../../packages/base/src/index.ts";
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import type { Connection, Extracted, Sql, ToolContext } from "../../packages/base/src/index.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 /**
  * More of the fixture student's notes, for `fixtureRecord`: with them the record holds some 50 notes, several near

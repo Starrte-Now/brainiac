@@ -4,8 +4,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseManifest, parseNote, patch, type ClientMessage } from "@brainiac/core";
-import { emptyState, SyncClient, type Store, type Write } from "@brainiac/sync";
+import { parseManifest, parseNote, patch } from "@brainiac/core";
+import type { ClientMessage } from "@brainiac/core";
+import { emptyState, SyncClient } from "@brainiac/sync";
+import type { Store, Write } from "@brainiac/sync";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { SaveOnline } from "./fields.ts";

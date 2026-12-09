@@ -4,7 +4,8 @@ import type { Work } from "@brainiac/base";
 import { SignJWT } from "jose";
 import { expect, it } from "vite-plus/test";
 
-import { callback, linkUrl, type Deps, type OrcidApp } from "./orcid.ts";
+import { callback, linkUrl } from "./orcid.ts";
+import type { Deps, OrcidApp } from "./orcid.ts";
 
 const T0 = Date.UTC(2026, 10, 15, 3);
 const SECRET = "auth-secret-for-tests";

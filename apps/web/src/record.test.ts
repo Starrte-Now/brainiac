@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A tab's start-up racing a sign-out: everything else here is the browser, faked as little as it can be.
-import { emptyState, SyncClient, type Store } from "@brainiac/sync";
+import { emptyState, SyncClient } from "@brainiac/sync";
+import type { Store } from "@brainiac/sync";
 import { createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";

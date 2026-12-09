@@ -30,10 +30,8 @@ import {
   recordApproval,
   recordUpload,
   sealFile,
-  type Answer,
-  type Level,
-  type Sql,
 } from "../../packages/base/src/index.ts";
+import type { Answer, Level, Sql } from "../../packages/base/src/index.ts";
 import { serveTools } from "../../packages/base/src/mcp.ts";
 import { nodeSql } from "../../packages/base/src/node.ts";
 

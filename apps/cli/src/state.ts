@@ -7,8 +7,10 @@ import { lstatSync } from "node:fs";
 
 import { bunSql } from "@brainiac/base/bun";
 import type { Sql } from "@brainiac/base";
-import { isUlid, type Grants } from "@brainiac/core";
-import { sqlStore, type Store } from "@brainiac/sync";
+import { isUlid } from "@brainiac/core";
+import type { Grants } from "@brainiac/core";
+import { sqlStore } from "@brainiac/sync";
+import type { Store } from "@brainiac/sync";
 
 /** Versions a sync write displaced are kept this long. */
 export const DISPLACED_MS = 7 * 24 * 60 * 60_000;

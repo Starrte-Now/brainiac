@@ -1,7 +1,9 @@
 // A Worker for engines.test.ts: one Durable Object per conformance case, so each starts from an empty
 // SQLite database, the same storage the Base DO uses in production.
-import { doSql, type DurableObjectSql } from "../src/index.ts";
-import { runCase, type Fixture } from "./cases.ts";
+import { doSql } from "../src/index.ts";
+import type { DurableObjectSql } from "../src/index.ts";
+import { runCase } from "./cases.ts";
+import type { Fixture } from "./cases.ts";
 import { answers } from "./parity.ts";
 
 export class CaseRunner {

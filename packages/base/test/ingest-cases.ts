@@ -37,12 +37,12 @@ import {
   reindex,
   search,
   sealFile,
-  type Context,
-  type Sql,
   viewFile,
 } from "../src/index.ts";
+import type { Context, Sql } from "../src/index.ts";
 import { nearestHeld, nearestStreamed } from "../src/search.ts";
-import { AGENT, hitIds, type Case, type Fixture } from "./cases.ts";
+import { AGENT, hitIds } from "./cases.ts";
+import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
 const human: Context = { actor: "human", now: T0 };

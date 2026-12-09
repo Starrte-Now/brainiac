@@ -2,7 +2,8 @@
 // fixture student's sensitive notes must never reach a principal without access, on any read surface.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ulid, type ClientMessage, type PlanItem, type ServerMessage } from "@brainiac/core";
+import { ulid } from "@brainiac/core";
+import type { ClientMessage, PlanItem, ServerMessage } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
@@ -32,12 +33,10 @@ import {
   startReview,
   TOMBSTONE_MS,
   undoRun,
-  type NoteRow,
-  type Principal,
-  type Signature,
-  type Sql,
 } from "../src/index.ts";
-import { AGENT, hitIds, type Case, type Fixture } from "./cases.ts";
+import type { NoteRow, Principal, Signature, Sql } from "../src/index.ts";
+import { AGENT, hitIds } from "./cases.ts";
+import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 14);
 const ctx = { actor: "connection:agent", now: T0 };

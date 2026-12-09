@@ -1,4 +1,5 @@
-import { type, type Type } from "arktype";
+import { type } from "arktype";
+import type { Type } from "arktype";
 import { parse, parseDocument } from "yaml";
 
 import { CATALOG } from "./growth.ts";

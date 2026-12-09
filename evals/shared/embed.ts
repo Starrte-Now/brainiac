@@ -8,9 +8,8 @@ import {
   listNotes,
   putChunks,
   quantize,
-  type ChunkInput,
-  type Sql,
 } from "../../packages/base/src/index.ts";
+import type { ChunkInput, Sql } from "../../packages/base/src/index.ts";
 
 /** Embeds texts as chunks or as questions, one vector each, in order. */
 export type Embed = (as: "document" | "query", texts: ReadonlyArray<string>) => Promise<Array<Array<number>>>;

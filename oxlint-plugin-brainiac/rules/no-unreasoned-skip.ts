@@ -1,4 +1,5 @@
-import { defineRule, type ESTree } from "@oxlint/plugins";
+import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
 
 // Modifiers that can stop a test from running. `skipIf`/`runIf` are conditional skips.
 const SKIPPING = new Set(["skip", "todo", "fails", "skipIf", "runIf"]);

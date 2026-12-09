@@ -5,10 +5,12 @@
 import { splitNote, typstOf } from "@brainiac/core";
 
 import { relationTarget } from "./approvals.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 import { checkDraft } from "./tools.ts";
-import { fileOf, type FileRow } from "./vault.ts";
+import { fileOf } from "./vault.ts";
+import type { FileRow } from "./vault.ts";
 
 const PERSON_CTX = (now: number) => ({ actor: "human", now });
 

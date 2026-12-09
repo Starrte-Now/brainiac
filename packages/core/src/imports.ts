@@ -8,7 +8,8 @@ import { scan } from "./checks.ts";
 import { areaClass, holdsGrades } from "./growth.ts";
 import { NoteParseError, parseNote } from "./note.ts";
 import { PathError } from "./paths.ts";
-import { patch, type PatchOp, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { PatchOp, YamlValue } from "./patch.ts";
 
 /** A note to propose: its whole markdown, and where it goes. The record gives it an id when it has none. */
 export interface Draft {

@@ -6,7 +6,8 @@ import { PGlite } from "@electric-sql/pglite";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { baseOf, type Db } from "./registry.ts";
+import { baseOf } from "./registry.ts";
+import type { Db } from "./registry.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 

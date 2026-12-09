@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detect, parseManifest, parseNote, type ReviewNote } from "@brainiac/core";
+import { detect, parseManifest, parseNote } from "@brainiac/core";
+import type { ReviewNote } from "@brainiac/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";

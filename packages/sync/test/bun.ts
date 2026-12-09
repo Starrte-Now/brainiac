@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { bunSql } from "@brainiac/base/bun";
 
 import { sqlStore } from "../src/index.ts";
-import { cases, runCase, type CaseResult } from "./cases.ts";
+import { cases, runCase } from "./cases.ts";
+import type { CaseResult } from "./cases.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "brainiac-sync-"));
 const results: Record<string, CaseResult> = {};

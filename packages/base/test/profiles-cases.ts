@@ -19,9 +19,8 @@ import {
   PROFILES_ACTOR,
   recordApproval,
   requestChecks,
-  type Context,
-  type Sql,
 } from "../src/index.ts";
+import type { Context, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

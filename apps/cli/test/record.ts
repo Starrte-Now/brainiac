@@ -20,11 +20,8 @@ import {
   restrict,
   SCHEMA_VERSION,
   serve,
-  type Connection,
-  type NoteClass,
-  type NoteRow,
-  type Principal,
 } from "@brainiac/base";
+import type { Connection, NoteClass, NoteRow, Principal } from "@brainiac/base";
 import type { PlanItem } from "@brainiac/core";
 import { emptyState, SyncClient } from "@brainiac/sync";
 

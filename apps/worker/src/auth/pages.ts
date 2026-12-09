@@ -1,7 +1,8 @@
 // The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
 // inline script. `/auth.js` (below) wraps sign-in and passkeys as `brainiacAuth`, for these pages and the web app
 // alike: Brainiac's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
-import { connectionName, type AuditCall, type Connection, type PlanView } from "@brainiac/base";
+import { connectionName } from "@brainiac/base";
+import type { AuditCall, Connection, PlanView } from "@brainiac/base";
 
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 

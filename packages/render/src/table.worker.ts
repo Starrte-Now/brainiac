@@ -1,7 +1,8 @@
 // Parses a CSV or TSV file off the page and hands its rows back a page at a time, so a 25 MB file neither blocks
 // the page while it parses nor copies every row across at once.
 import { parseDelimitedPreview } from "./delimited.ts";
-import { TABLE_LIMITS, TABLE_PAGE_ROWS, type TableRequest, type TableResult } from "./table-protocol.ts";
+import { TABLE_LIMITS, TABLE_PAGE_ROWS } from "./table-protocol.ts";
+import type { TableRequest, TableResult } from "./table-protocol.ts";
 
 let rows: Array<Array<string>> = [];
 

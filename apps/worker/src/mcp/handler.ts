@@ -2,7 +2,8 @@
 // tools in packages/base/src/tools.ts, each call answered by the caller's own record as the caller's connection. It
 // takes an MCP client's OAuth access token from Clerk, a CLI token (`brainiac mcp serve` forwards here with one), or
 // on a stage with dev sign-in a static dev token (dev.ts).
-import { BACKGROUND_HEADER, tokenBase, type Answer, type Connection } from "@brainiac/base";
+import { BACKGROUND_HEADER, tokenBase } from "@brainiac/base";
+import type { Answer, Connection } from "@brainiac/base";
 import { serveTools } from "@brainiac/base/mcp";
 
 import { DEV_CLIENT, RESOURCE_METADATA } from "./resource.ts";

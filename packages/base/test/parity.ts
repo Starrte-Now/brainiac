@@ -10,9 +10,10 @@ import {
   putChunks,
   quantize,
   search,
-  type Sql,
 } from "../src/index.ts";
-import { AGENT, type Fixture } from "./cases.ts";
+import type { Sql } from "../src/index.ts";
+import { AGENT } from "./cases.ts";
+import type { Fixture } from "./cases.ts";
 import { record } from "./privacy-cases.ts";
 
 /** What people ask of their record; the canary is planted only in a sensitive note. */

@@ -3,27 +3,12 @@
 // both engines.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import {
-  BUILT_IN_TYPES,
-  CATALOG,
-  parseManifest,
-  parseNote,
-  STARTER_TYPES,
-  type PlanItem,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, CATALOG, parseManifest, parseNote, STARTER_TYPES } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 import fc from "fast-check";
 
-import {
-  getNote,
-  migrate,
-  mutate,
-  recordApproval,
-  search,
-  PERSON,
-  waitingPlans,
-  type Sql,
-  type ToolContext,
-} from "../src/index.ts";
+import { getNote, migrate, mutate, recordApproval, search, PERSON, waitingPlans } from "../src/index.ts";
+import type { Sql, ToolContext } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 import { as, call, connection, indexed, record, signature } from "./tool-cases.ts";
 

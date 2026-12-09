@@ -17,9 +17,8 @@ import {
   requirementsOf,
   reviewQueue,
   verifyOps,
-  type Detector,
-  type ReviewNote,
 } from "./review.ts";
+import type { Detector, ReviewNote } from "./review.ts";
 import { parseManifest, validate } from "./schema.ts";
 
 const ROOT = join(import.meta.dirname, "../../../fixtures/nadia");

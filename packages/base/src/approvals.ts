@@ -15,12 +15,13 @@ import {
   pathKey,
   resolveRelation,
   splitNote,
-  type PlanItem,
 } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
 import { connectionName, connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { MANIFEST, manifestVersion } from "./organize.ts";
 import type { Sql } from "./sql.ts";
 

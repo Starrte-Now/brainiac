@@ -1,5 +1,7 @@
-import { headline, resolver, type ReviewNote } from "./review.ts";
-import { BUILT_IN_TYPES, type Manifest } from "./schema.ts";
+import { headline, resolver } from "./review.ts";
+import type { ReviewNote } from "./review.ts";
+import { BUILT_IN_TYPES } from "./schema.ts";
+import type { Manifest } from "./schema.ts";
 
 /** The most items `aboutYou` lists for one type, newest first. */
 const PER_TYPE = 10;

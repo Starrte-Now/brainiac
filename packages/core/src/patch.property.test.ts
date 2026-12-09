@@ -3,7 +3,8 @@ import { isMap, isNode, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parseNote, splitNote } from "./note.ts";
-import { patch, type Path, type PatchOp, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { Path, PatchOp, YamlValue } from "./patch.ts";
 
 // Front-matter written the many ways people and tools write it: comments, both quote styles, flow and block
 // collections, zero-indent lists, empty values.

@@ -1,14 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  allEvents,
-  failed,
-  requestFromTail,
-  requestsFromEvents,
-  sinceMs,
-  stored,
-  type StoredEvent,
-} from "./logs.ts";
+import { allEvents, failed, requestFromTail, requestsFromEvents, sinceMs, stored } from "./logs.ts";
+import type { StoredEvent } from "./logs.ts";
 
 const invocation = (requestId: string, status: number, timestamp: number) => ({
   timestamp,

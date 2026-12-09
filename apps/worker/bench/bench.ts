@@ -15,7 +15,8 @@ import { ulid } from "@brainiac/core";
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import { baselineOf, overBudget, parseTable, type Row } from "./verdict.ts";
+import { baselineOf, overBudget, parseTable } from "./verdict.ts";
+import type { Row } from "./verdict.ts";
 import type { BenchBase } from "./worker.ts";
 
 /** The fixture's TUM application (fixtures/nadia/applications/), the heaviest note to read: it carries checks. */

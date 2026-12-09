@@ -1,6 +1,7 @@
 // The toolbar popup on a portal's tab: the fills an agent asked for on this page, each with Fill and Dismiss.
 // Everything here is built with textContent: field names and values come from an agent.
-import { linesOf, said, siteOrigin, type Answer, type Ask, type Fill, type Line } from "./site.ts";
+import { linesOf, said, siteOrigin } from "./site.ts";
+import type { Answer, Ask, Fill, Line } from "./site.ts";
 
 const main = document.querySelector<HTMLElement>("#main");
 const hostLine = document.querySelector<HTMLElement>("#host");

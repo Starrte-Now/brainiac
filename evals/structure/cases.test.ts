@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Call } from "../shared/runners.ts";
-import { CASES, check, type Filed } from "./cases.ts";
+import { CASES, check } from "./cases.ts";
+import type { Filed } from "./cases.ts";
 
 const call = (tool: string, input: unknown = {}): Call => ({ tool: `mcp__brainiac__${tool}`, input });
 const note = (type: string, path: string, fields: Record<string, unknown>): Filed => ({

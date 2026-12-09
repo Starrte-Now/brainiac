@@ -4,20 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { getFile, PERSON, search } from "../../packages/base/src/index.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import {
-  addFiles,
-  CASES,
-  FILES,
-  gates,
-  K,
-  measure,
-  RECORD,
-  retrieve,
-  ROUTES,
-  score,
-  type Case,
-  type Retrieved,
-} from "./cases.ts";
+import { addFiles, CASES, FILES, gates, K, measure, RECORD, retrieve, ROUTES, score } from "./cases.ts";
+import type { Case, Retrieved } from "./cases.ts";
 
 const keyword = () => {
   const { sql, ids } = fixtureRecord(RECORD);

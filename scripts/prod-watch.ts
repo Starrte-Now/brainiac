@@ -8,7 +8,8 @@ import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
 import { runChecks, stageCheckList } from "./doctor.ts";
-import { dopplerConfig, failed, type RequestLog, secret, stored, workerName } from "./logs.ts";
+import { dopplerConfig, failed, secret, stored, workerName } from "./logs.ts";
+import type { RequestLog } from "./logs.ts";
 
 export interface Problem {
   title: string;

@@ -11,7 +11,8 @@ import { expect, it } from "vite-plus/test";
 
 import type { JobMessage, JobWork } from "./base.ts";
 import type { Env } from "./env.ts";
-import { consume, type Models, type Ocr } from "./jobs.ts";
+import { consume } from "./jobs.ts";
+import type { Models, Ocr } from "./jobs.ts";
 import { remind, reminderEmail } from "./reminders.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");

@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { TOOLS } from "../../packages/base/src/index.ts";
-import { gateTable, type Gate } from "./gates.ts";
-import { command, type Ask, type Usage } from "./runners.ts";
+import { gateTable } from "./gates.ts";
+import type { Gate } from "./gates.ts";
+import { command } from "./runners.ts";
+import type { Ask, Usage } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
 /** The flags every eval takes, and the cases they select from `all`. */

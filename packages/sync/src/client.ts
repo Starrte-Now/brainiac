@@ -1,14 +1,8 @@
-import {
-  merge,
-  type Change,
-  type ClientMessage,
-  type NoteState,
-  type PlanItem,
-  type Result,
-  type ServerMessage,
-} from "@brainiac/core";
+import { merge } from "@brainiac/core";
+import type { Change, ClientMessage, NoteState, PlanItem, Result, ServerMessage } from "@brainiac/core";
 
-import { toSaved, type Store, type Write } from "./store.ts";
+import { toSaved } from "./store.ts";
+import type { Store, Write } from "./store.ts";
 
 /** The last server-acknowledged version of a note. */
 export interface Remote {

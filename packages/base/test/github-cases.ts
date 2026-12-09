@@ -15,9 +15,8 @@ import {
   mutate,
   repoDeleted,
   syncRepos,
-  type Repo,
-  type Sql,
 } from "../src/index.ts";
+import type { Repo, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

@@ -2,7 +2,8 @@
 // passport (ICAO's Utopia), nobody real.
 import { describe, expect, it } from "vite-plus/test";
 
-import { printedZone, type Line } from "../src/zone.ts";
+import { printedZone } from "../src/zone.ts";
+import type { Line } from "../src/zone.ts";
 
 const TOP = "P<UTOKARIM<<NADIA<<<<<<<<<<<<<<<<<<<<<<<<<<<";
 const BOTTOM = "XK12345679UTO0103141F3105043<<<<<<<<<<<<<<04";

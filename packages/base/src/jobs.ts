@@ -1,7 +1,8 @@
 import { parseNote, pathKey, ulid } from "@brainiac/core";
 
 import type { Action } from "./hold.ts";
-import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
+import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { PIPELINE } from "./pages.ts";
 import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
@@ -9,7 +10,8 @@ import { nextProfileCheck, profilesDue } from "./profiles.ts";
 import { nextReminder, REMINDERS, remindersDue } from "./reminders.ts";
 import { CHUNKS, EMBED_MODEL, fileOwner, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
-import { getFile, needsJob, type FileRow } from "./vault.ts";
+import { getFile, needsJob } from "./vault.ts";
+import type { FileRow } from "./vault.ts";
 
 /** A dispatched job not acknowledged within this long is dispatched again. */
 export const LEASE_MS = 5 * 60_000;

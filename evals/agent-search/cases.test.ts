@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { CASES, gates, grade, type Case } from "./cases.ts";
+import { CASES, gates, grade } from "./cases.ts";
+import type { Case } from "./cases.ts";
 
 const at = (id: string): Case => {
   const found = CASES.find((c) => c.id === id);

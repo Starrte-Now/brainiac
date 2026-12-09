@@ -18,11 +18,8 @@ import {
   schemaVersion,
   PERSON,
   search,
-  type Results,
-  type NoteInput,
-  type Principal,
-  type Sql,
 } from "../src/index.ts";
+import type { Results, NoteInput, Principal, Sql } from "../src/index.ts";
 import { stem } from "../src/stem.ts";
 import { approvalCases } from "./approval-cases.ts";
 import { fillCases } from "./fill-cases.ts";

@@ -1,6 +1,7 @@
 // The standalone dev server's Postgres (postgres.ts): connections sharing one PGlite the way the Worker's pools do.
 import { once } from "node:events";
-import { connect as dial, type AddressInfo, type Socket } from "node:net";
+import { connect as dial } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "pg";

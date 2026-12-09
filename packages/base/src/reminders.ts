@@ -5,7 +5,8 @@
 // sensitive one (a passport, a test score) is only counted, since the contract keeps its values out of email. The
 // person can turn them off (emails.ts): a reminder reached while they're off counts as had, so turning them on
 // again brings the next one, not a backlog.
-import { expiresIn, nextStageAt, remindable, stageOf, type Stage } from "@brainiac/core";
+import { expiresIn, nextStageAt, remindable, stageOf } from "@brainiac/core";
+import type { Stage } from "@brainiac/core";
 
 import { emailOn } from "./emails.ts";
 import { DAY_MS } from "./hold.ts";

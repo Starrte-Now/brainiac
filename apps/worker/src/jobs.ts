@@ -13,15 +13,14 @@ import {
   mediaType,
   readText,
   splitPages,
-  type ChunkInput,
-  type Extracted,
-  type OcrReading,
 } from "@brainiac/base";
+import type { ChunkInput, Extracted, OcrReading } from "@brainiac/base";
 
 import { scan } from "@brainiac/core";
 
 import type { JobMessage, JobWork } from "./base.ts";
-import { lookupDoi, type Web } from "./connectors/doi.ts";
+import { lookupDoi } from "./connectors/doi.ts";
+import type { Web } from "./connectors/doi.ts";
 import { readLink } from "./connectors/links.ts";
 import { readProfile } from "./connectors/profiles.ts";
 import type { Env } from "./env.ts";

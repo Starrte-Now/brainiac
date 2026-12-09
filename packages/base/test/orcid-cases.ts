@@ -15,9 +15,8 @@ import {
   mutate,
   ORCID_ACTOR,
   unlinkOrcid,
-  type Sql,
-  type Work,
 } from "../src/index.ts";
+import type { Sql, Work } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

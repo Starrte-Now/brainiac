@@ -8,7 +8,8 @@ import { parseArgs } from "node:util";
 
 import type { Answer } from "@brainiac/base";
 
-import { configDir, loadConfig, saveConfig, type Config } from "./config.ts";
+import { configDir, loadConfig, saveConfig } from "./config.ts";
+import type { Config } from "./config.ts";
 import type { Bridge } from "./filing.ts";
 import type { Source } from "./imports.ts";
 import { socketLink } from "./link.ts";

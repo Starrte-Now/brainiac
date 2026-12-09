@@ -8,7 +8,8 @@ import { SignJWT } from "jose";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { serveDev } from "../dev.ts";
-import { accountPortal, checkedOf, frontendApi, identityOf, vouched, type Who } from "./identity.ts";
+import { accountPortal, checkedOf, frontendApi, identityOf, vouched } from "./identity.ts";
+import type { Who } from "./identity.ts";
 
 const ORIGIN = "https://brainiac.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";

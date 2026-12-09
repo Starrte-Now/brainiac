@@ -14,13 +14,15 @@ import {
   sealFile,
   shareFile,
   shareHash,
-  type Sql,
 } from "../../packages/base/src/index.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { another } from "../shared/sampling.ts";
 import { connection, fixtureRecord, PERSON, ROOT, serve, signature, SKILL } from "../shared/world.ts";
-import { CASES, type Outcome } from "./cases.ts";
+import { CASES } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const SCANS = join(ROOT, "fixtures/scans");
 const ASK = "File my unorganized photos.";

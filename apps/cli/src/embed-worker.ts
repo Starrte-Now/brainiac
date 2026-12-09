@@ -1,6 +1,7 @@
 // The laptop's model in a worker of its own (offline-model.ts `inWorker`): embedding a chunk takes a second or so of
 // WebAssembly, and on the daemon's thread that would hold up sync.
-import { ModelMissing, type Embedder } from "./model.ts";
+import { ModelMissing } from "./model.ts";
+import type { Embedder } from "./model.ts";
 import { open } from "./wasm.ts";
 
 declare const self: Worker;

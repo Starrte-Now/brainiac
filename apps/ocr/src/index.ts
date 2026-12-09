@@ -13,7 +13,8 @@
 //   zones, which the English model misreads (`<` as `c` or `e`).
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { decode } from "fast-png";
-import { createOCREngine, type OCREngine } from "tesseract-wasm";
+import { createOCREngine } from "tesseract-wasm";
+import type { OCREngine } from "tesseract-wasm";
 import wasmModule from "tesseract-wasm/tesseract-core.wasm";
 
 import { refused } from "./refused.ts";

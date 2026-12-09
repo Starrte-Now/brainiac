@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CASES as ANSWERS, type Answered } from "../answers/cases.ts";
+import { CASES as ANSWERS } from "../answers/cases.ts";
+import type { Answered } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
 /** A tool call a check looks for: a Brainiac tool by its bare name (`update`), or a native one (`Edit`). */

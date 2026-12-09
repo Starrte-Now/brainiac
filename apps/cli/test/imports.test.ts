@@ -11,7 +11,8 @@ import { nodeSql } from "@brainiac/base/node";
 import JSZip from "jszip";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { importSources, readSource, scanReport, type Source } from "../src/imports.ts";
+import { importSources, readSource, scanReport } from "../src/imports.ts";
+import type { Source } from "../src/imports.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures");
 const EXPORT = join(FIXTURES, "imports/linkedin-export");

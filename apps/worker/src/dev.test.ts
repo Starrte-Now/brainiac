@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { devUserId, vouched } from "./auth/identity.ts";
-import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev, type DevRecord } from "./dev.ts";
+import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev } from "./dev.ts";
+import type { DevRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
 const ORIGIN = "https://brainiac.test";

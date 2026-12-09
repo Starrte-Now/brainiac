@@ -11,31 +11,22 @@ import {
   patch,
   PatchError,
   splitNote,
-  type Diff,
-  type PatchOp,
-  type PlanItem,
-  type YamlValue,
 } from "@brainiac/core";
+import type { Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
 
 import type { NeedsApproval } from "./approvals.ts";
 import { connectionName, connectionOf } from "./connections.ts";
-import { diff, side, stateOf, type State } from "./diff.ts";
+import { diff, side, stateOf } from "./diff.ts";
+import type { State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
 import type { Action, Proposed } from "./hold.ts";
-import {
-  mutate,
-  release,
-  releaseBatch,
-  releaseUndo,
-  type BatchApplied,
-  type Context,
-  type Forbidden,
-  type MutationResult,
-  type UndoResult,
-} from "./mutate.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { mutate, release, releaseBatch, releaseUndo } from "./mutate.ts";
+import type { BatchApplied, Context, Forbidden, MutationResult, UndoResult } from "./mutate.ts";
+import { getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { ORCID_ACTOR } from "./orcid.ts";
-import { PERSON, project, type Principal } from "./project.ts";
+import { PERSON, project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 import { forgetProposed } from "./vault.ts";
 

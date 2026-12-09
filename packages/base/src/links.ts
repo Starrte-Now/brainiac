@@ -4,12 +4,14 @@
 // page's text (treg `web.extract`) and a PDF snapshot (Browser Rendering), the evidence of what it said when it was
 // saved; after that the page is only checked for being there, weekly, which costs nothing. The detector in
 // packages/core/src/review.ts raises a check when an open application relies on a link that is gone.
-import { relationTo, type PatchOp, type YamlValue } from "@brainiac/core";
+import { relationTo } from "@brainiac/core";
+import type { PatchOp, YamlValue } from "@brainiac/core";
 
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";
 import { mutate } from "./mutate.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 import { recordUpload } from "./vault.ts";
 

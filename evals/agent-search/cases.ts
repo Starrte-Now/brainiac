@@ -1,7 +1,8 @@
 // The agent-search eval's cases (README.md): questions a person asks their own Claude about their record, each with
 // what a right and complete answer names. The record is the retrieval eval's (the fixture student after a year of
 // use), so a question has near misses beside its answer.
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 export interface Case {
   readonly id: string;

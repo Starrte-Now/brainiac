@@ -3,7 +3,8 @@
 // are tested in apps/worker (auth.test.ts).
 import { deepStrictEqual as same, equal, match, ok, throws } from "node:assert/strict";
 
-import { parseNote, type PlanItem } from "@brainiac/core";
+import { parseNote } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
@@ -30,12 +31,8 @@ import {
   getConnection,
   INBOX_LEASE_MS,
   listNotes,
-  type Connection,
-  type Context,
-  type NoteClass,
-  type Sql,
-  type ToolContext,
 } from "../src/index.ts";
+import type { Connection, Context, NoteClass, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

@@ -5,7 +5,8 @@ import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
-import { api, loadProposals, useRecord, type ProposalItem } from "../record.ts";
+import { api, loadProposals, useRecord } from "../record.ts";
+import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 

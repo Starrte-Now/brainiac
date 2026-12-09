@@ -2,7 +2,8 @@
 // (OpenID Connect, https://orcid.org/.well-known/openid-configuration), which proves their iD, and their public
 // works are read in as proposed papers. This file only talks to ORCID; what the iD and the works do is the
 // record's call (packages/base/src/orcid.ts). The iD comes from ORCID's token answer, never from anything typed.
-import { bareDoi, bareOrcid, type Work } from "@brainiac/base";
+import { bareDoi, bareOrcid } from "@brainiac/base";
+import type { Work } from "@brainiac/base";
 import { type } from "arktype";
 import { decodeJwt } from "jose";
 

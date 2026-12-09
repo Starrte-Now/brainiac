@@ -4,7 +4,8 @@ import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parseNote, splitNote } from "./note.ts";
-import { patch, type Path, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { Path, YamlValue } from "./patch.ts";
 import { resolveRelation } from "./paths.ts";
 import { parseManifest, validate } from "./schema.ts";
 

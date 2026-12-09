@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tokenBase, type Answer } from "@brainiac/base";
+import { tokenBase } from "@brainiac/base";
+import type { Answer } from "@brainiac/base";
 import type { PlanItem, ServerMessage } from "@brainiac/core";
 import { emptyState, SyncClient } from "@brainiac/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";

@@ -6,9 +6,11 @@
 // scope reads secrets itself with `get` (`readSecrets`): identity numbers masked, `never` ones withheld.
 import { createHash, createHmac } from "node:crypto";
 
-import { pageHost, placement, savedDomain, ulid, type Placement } from "@brainiac/core";
+import { pageHost, placement, savedDomain, ulid } from "@brainiac/core";
+import type { Placement } from "@brainiac/core";
 
-import { canonical, recordCheck, type Signature } from "./approvals.ts";
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
 import { recordAudit } from "./audit.ts";
 import { getConnection } from "./connections.ts";
 import type { Context, Forbidden } from "./mutate.ts";

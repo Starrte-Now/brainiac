@@ -6,11 +6,13 @@ import { join } from "node:path";
 
 import { getNoteByPath, listNotes, mutate, project } from "../../packages/base/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, PERSON, serve, SKILL } from "../shared/world.ts";
-import { CASES, draftsGates, HOUSE_RULES, type Case, type Drafted } from "./cases.ts";
+import { CASES, draftsGates, HOUSE_RULES } from "./cases.ts";
+import type { Case, Drafted } from "./cases.ts";
 
 const options = flags(CASES);
 

@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { type ReferenceRepo, referenceRepos } from "./reference-repos.ts";
+import { referenceRepos } from "./reference-repos.ts";
+import type { ReferenceRepo } from "./reference-repos.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 

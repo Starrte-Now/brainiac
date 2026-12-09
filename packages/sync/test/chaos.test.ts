@@ -3,7 +3,8 @@ import { DAY_MS, mutate } from "@brainiac/base";
 import { parseNote, patch } from "@brainiac/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { addLine, setField, World, type Device } from "./sim.ts";
+import { addLine, setField, World } from "./sim.ts";
+import type { Device } from "./sim.ts";
 
 const A = "01M6AAAAAAAAAAAAAAAAAAAAA1";
 

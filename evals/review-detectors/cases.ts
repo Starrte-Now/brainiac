@@ -4,15 +4,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  detect,
-  ownershipCode,
-  parseManifest,
-  parseNote,
-  type Check,
-  type ReviewNote,
-} from "../../packages/core/src/index.ts";
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import { detect, ownershipCode, parseManifest, parseNote } from "../../packages/core/src/index.ts";
+import type { Check, ReviewNote } from "../../packages/core/src/index.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../fixtures/nadia");
 const MANIFEST = parseManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));

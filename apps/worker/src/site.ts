@@ -3,10 +3,13 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, type FileToken, type Signature } from "@brainiac/base";
-import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
+import { isEmail } from "@brainiac/base";
+import type { FileToken, Signature } from "@brainiac/base";
+import { EXTENSION_ORIGIN } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { ACTION_LENGTH, type Checked } from "./auth/identity.ts";
+import { ACTION_LENGTH } from "./auth/identity.ts";
+import type { Checked } from "./auth/identity.ts";
 import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";

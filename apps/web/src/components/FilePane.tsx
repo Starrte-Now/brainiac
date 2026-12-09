@@ -4,7 +4,8 @@ import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { api, refresh, sidecarsOf, useRecord, type FileItem } from "../record.ts";
+import { api, refresh, sidecarsOf, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";

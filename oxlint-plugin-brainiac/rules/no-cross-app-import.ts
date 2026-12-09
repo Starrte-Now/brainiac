@@ -1,7 +1,8 @@
 import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { defineRule, type ESTree } from "@oxlint/plugins";
+import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
 
 // Each app (`@brainiac/<dir>`) is worked on alone, so it shares code only through packages/*.
 const APPS = new Set(readdirSync(join(import.meta.dirname, "..", "..", "apps")));

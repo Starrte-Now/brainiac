@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { TABLE_PAGE_ROWS, type TableResult } from "./table-protocol.ts";
+import { TABLE_PAGE_ROWS } from "./table-protocol.ts";
+import type { TableResult } from "./table-protocol.ts";
 
 const ROW = 28;
 const COLUMN = 160;

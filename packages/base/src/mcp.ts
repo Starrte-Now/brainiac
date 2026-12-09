@@ -2,10 +2,12 @@
 // `call`. The Worker's `/mcp` serves it in front of the record, `brainiac mcp serve` in front of the local copy
 // when the record can't be reached, and the filing eval in front of its fixture record, so all three advertise
 // exactly the same tools.
-import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
 import { PROMPTS } from "./prompts.ts";
-import { TOOLS, type Answer } from "./tools.ts";
+import { TOOLS } from "./tools.ts";
+import type { Answer } from "./tools.ts";
 
 const UNAVAILABLE = "Brainiac couldn't finish that call. Get the note again before you retry a change.";
 

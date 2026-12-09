@@ -1,16 +1,9 @@
-import {
-  BUILT_IN_TYPES,
-  findClash,
-  parseNote,
-  PathError,
-  pathKey,
-  resolveFile,
-  type DeletedNote,
-  type PlanItem,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, findClash, parseNote, PathError, pathKey, resolveFile } from "@brainiac/core";
+import type { DeletedNote, PlanItem } from "@brainiac/core";
 
 import { manifestOf } from "./hold.ts";
-import { project, type Principal } from "./project.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export type NoteClass = "normal" | "sensitive";

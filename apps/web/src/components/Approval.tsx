@@ -1,4 +1,5 @@
-import { show, type PlanItem } from "@brainiac/core";
+import { show } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";

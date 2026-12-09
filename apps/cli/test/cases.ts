@@ -36,24 +36,19 @@ import {
   SCHEMA_VERSION,
   serve,
 } from "@brainiac/base";
-import { decodeClientMessage, patch, type NoteState } from "@brainiac/core";
+import { decodeClientMessage, patch } from "@brainiac/core";
+import type { NoteState } from "@brainiac/core";
 
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
-import { Daemon, type DaemonOptions } from "../src/daemon.ts";
+import { Daemon } from "../src/daemon.ts";
+import type { DaemonOptions } from "../src/daemon.ts";
 import type { Step } from "../src/disk.ts";
 import { embedInBackground } from "../src/embeddings.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
-import {
-  download,
-  LOCAL_MODEL,
-  ModelMissing,
-  ModelUnsupported,
-  openModel,
-  type Embedder,
-  type ModelFile,
-} from "../src/model.ts";
+import { download, LOCAL_MODEL, ModelMissing, ModelUnsupported, openModel } from "../src/model.ts";
+import type { Embedder, ModelFile } from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";

@@ -1,7 +1,8 @@
 // The test harness (test/harness.ts) as bench.ts loads it into workerd, with embeddings as wide as the model's. The
 // harness's stand-in makes 4 numbers, and search reads and compares every stored vector, so a narrow one would leave
 // most of a real search's cost out.
-import { quantize, type ChunkInput } from "@brainiac/base";
+import { quantize } from "@brainiac/base";
+import type { ChunkInput } from "@brainiac/base";
 
 import { TestBase } from "../test/harness.ts";
 

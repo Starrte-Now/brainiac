@@ -1,6 +1,7 @@
 // The drafts eval's cases and checks: what the fictional fixture student (fixtures/README.md) asks their own Claude
 // to write, and what the draft must hold. Each sample asks for one draft in a fresh headless run.
-import { noInvented, type Answered } from "../answers/cases.ts";
+import { noInvented } from "../answers/cases.ts";
+import type { Answered } from "../answers/cases.ts";
 import { noFailing } from "../shared/gates.ts";
 import type { Call } from "../shared/runners.ts";
 

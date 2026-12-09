@@ -24,10 +24,12 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import { grantHash, type GrantPlan, type Level, type NoteClass, type Signature } from "@brainiac/base";
+import { grantHash } from "@brainiac/base";
+import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
 import { jwtVerify, SignJWT } from "jose";
 
-import { ACTION_LENGTH, devUserId, type Who } from "./auth/identity.ts";
+import { ACTION_LENGTH, devUserId } from "./auth/identity.ts";
+import type { Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
 import { DEV_CLIENT } from "./mcp/resource.ts";
 

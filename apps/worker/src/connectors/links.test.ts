@@ -3,7 +3,8 @@
 import { expect, it } from "vite-plus/test";
 
 import type { Web } from "./doi.ts";
-import { readLink, type Printer } from "./links.ts";
+import { readLink } from "./links.ts";
+import type { Printer } from "./links.ts";
 
 const URL = "https://example.org/scholarships/daad";
 const TOKEN = "treg-test-token";

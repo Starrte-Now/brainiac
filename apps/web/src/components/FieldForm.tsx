@@ -1,8 +1,10 @@
-import { parseNote, type Manifest } from "@brainiac/core";
+import { parseNote } from "@brainiac/core";
+import type { Manifest } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 import { useEffect, useRef, useState } from "react";
 
-import { commitField, editField, inputOf, type Approval, type Field, type SaveOnline } from "../fields.ts";
+import { commitField, editField, inputOf } from "../fields.ts";
+import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";

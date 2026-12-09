@@ -4,7 +4,8 @@
 // is offered only when the record itself says what the value should be.
 import type { PatchOp, YamlValue } from "./patch.ts";
 import { PathError, pathKey, resolveRelation } from "./paths.ts";
-import { BOUNDS as BOUND_KEYS, parseRequirement, type Manifest } from "./schema.ts";
+import { BOUNDS as BOUND_KEYS, parseRequirement } from "./schema.ts";
+import type { Manifest } from "./schema.ts";
 import { isUlid } from "./ids.ts";
 import { driftChecks } from "./profiles.ts";
 

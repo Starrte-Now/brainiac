@@ -18,11 +18,9 @@ import {
   mutate,
   nextWake,
   recordApproval,
-  type Context,
-  type Found,
-  type Sql,
   unlinkOrcid,
 } from "../src/index.ts";
+import type { Context, Found, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

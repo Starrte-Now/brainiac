@@ -20,14 +20,8 @@ import {
   releaseFill,
   saveSecret,
   unused,
-  type Connection,
-  type Context,
-  type Level,
-  type Released,
-  type Signature,
-  type ToolContext,
-  type Sql,
 } from "../src/index.ts";
+import type { Connection, Context, Level, Released, Signature, ToolContext, Sql } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

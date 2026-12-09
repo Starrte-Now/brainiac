@@ -1,24 +1,16 @@
 import { createHash } from "node:crypto";
 
-import {
-  pathKey,
-  merge,
-  NoteParseError,
-  parseNote,
-  type ClientMessage,
-  type Diff,
-  type Hello,
-  type Mutate,
-  type NoteState,
-  type Result,
-  type ServerMessage,
-} from "@brainiac/core";
+import { pathKey, merge, NoteParseError, parseNote } from "@brainiac/core";
+import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@brainiac/core";
 
 import { unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
-import { mutate, propose, type Context, type MutationResult } from "./mutate.ts";
-import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
-import { project, type Principal } from "./project.ts";
+import { mutate, propose } from "./mutate.ts";
+import type { Context, MutationResult } from "./mutate.ts";
+import { getNote, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 // The record's side of the sync protocol (docs/internals/sync-engine.md). The DO decodes each message and

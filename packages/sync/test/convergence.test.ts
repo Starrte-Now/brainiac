@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { addLine, setField, World, type Device } from "./sim.ts";
+import { addLine, setField, World } from "./sim.ts";
+import type { Device } from "./sim.ts";
 
 const NOTES = ["01M6AAAAAAAAAAAAAAAAAAAAA1", "01M6AAAAAAAAAAAAAAAAAAAAA2", "01M6AAAAAAAAAAAAAAAAAAAAA3"];
 const FIELDS = ["status", "title", "overall"];

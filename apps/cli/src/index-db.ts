@@ -6,16 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 
 import { bunSql } from "@brainiac/base/bun";
-import {
-  chunkNote,
-  CHUNKS,
-  getNote,
-  migrate,
-  putChunks,
-  putNote,
-  type NoteClass,
-  type Sql,
-} from "@brainiac/base";
+import { chunkNote, CHUNKS, getNote, migrate, putChunks, putNote } from "@brainiac/base";
+import type { NoteClass, Sql } from "@brainiac/base";
 import { NoteParseError } from "@brainiac/core";
 
 import { refuseSymlinks } from "./state.ts";

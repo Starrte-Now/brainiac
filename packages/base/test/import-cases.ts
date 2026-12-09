@@ -16,11 +16,8 @@ import {
   listNotes,
   migrate,
   mutate,
-  type Connection,
-  type NoteClass,
-  type Sql,
-  type ToolContext,
 } from "../src/index.ts";
+import type { Connection, NoteClass, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 11, 1);

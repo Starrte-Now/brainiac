@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { approveWaiting, declineWaiting, waitingPlans, type Waiting } from "../approve.ts";
+import { approveWaiting, declineWaiting, waitingPlans } from "../approve.ts";
+import type { Waiting } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 

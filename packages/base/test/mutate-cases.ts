@@ -25,12 +25,10 @@ import {
   setPlan,
   TOMBSTONE_MS,
   undoRun,
-  type Context,
-  type Job,
-  type MutationResult,
-  type Sql,
 } from "../src/index.ts";
-import { hitIds, type Case, type Fixture } from "./cases.ts";
+import type { Context, Job, MutationResult, Sql } from "../src/index.ts";
+import { hitIds } from "./cases.ts";
+import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 14);
 const by = (now = T0, runId?: string): Context => ({ actor: "human", now, ...(runId && { runId }) });

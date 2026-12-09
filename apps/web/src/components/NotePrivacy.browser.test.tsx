@@ -8,7 +8,8 @@ import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../test/render.tsx";
 import { approvePlan } from "../approve.ts";
 import { api } from "../record.ts";
-import { NotePrivacy, type NotePrivacyView } from "./NotePrivacy.tsx";
+import { NotePrivacy } from "./NotePrivacy.tsx";
+import type { NotePrivacyView } from "./NotePrivacy.tsx";
 import "../styles.css";
 
 vi.mock(import("../record.ts"), async (original) => ({

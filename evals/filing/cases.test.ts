@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Diff, PlanItem } from "../../packages/core/src/index.ts";
-import { CASES, type Outcome } from "./cases.ts";
+import { CASES } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const TOOLS = ["mcp__brainiac__query", "mcp__brainiac__propose"];
 const ITEMS = { cv: "item-cv", ta: "item-ta", education: "item-education" };

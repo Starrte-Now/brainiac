@@ -3,15 +3,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  parseManifest,
-  parseNote,
-  requirementsOf,
-  type ClientMessage,
-  type Manifest,
-  type ReviewNote,
-} from "@brainiac/core";
-import { emptyState, SyncClient, type Store, type Write } from "@brainiac/sync";
+import { parseManifest, parseNote, requirementsOf } from "@brainiac/core";
+import type { ClientMessage, Manifest, ReviewNote } from "@brainiac/core";
+import { emptyState, SyncClient } from "@brainiac/sync";
+import type { Store, Write } from "@brainiac/sync";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -23,9 +18,8 @@ import {
   tickRequirement,
   typeSpec,
   withBody,
-  type Field,
-  type SaveOnline,
 } from "./fields.ts";
+import type { Field, SaveOnline } from "./fields.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");

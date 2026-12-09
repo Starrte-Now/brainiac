@@ -3,15 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  type Answer,
-  type Connection,
-  type Forbidden,
-  grantHash,
-  type GrantPlan,
-  type MutationResult,
-  type Results,
-} from "@brainiac/base";
+import { grantHash } from "@brainiac/base";
+import type { Answer, Connection, Forbidden, GrantPlan, MutationResult, Results } from "@brainiac/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 

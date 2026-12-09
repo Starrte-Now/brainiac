@@ -26,46 +26,51 @@ import {
   splitNote,
   ulid,
   ulidTime,
-  type Diff,
-  type PatchOp,
-  type PlanItem,
-  type YamlValue,
 } from "@brainiac/core";
-import { type, type Type } from "arktype";
+import type { Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
+import { type } from "arktype";
+import type { Type } from "arktype";
 
 import { datesIn, uncited } from "./answers.ts";
-import { checksOf, type Checks } from "./applications.ts";
-import { relationResolver, type NeedsApproval } from "./approvals.ts";
+import { checksOf } from "./applications.ts";
+import type { Checks } from "./applications.ts";
+import { relationResolver } from "./approvals.ts";
+import type { NeedsApproval } from "./approvals.ts";
 import { recordAudit } from "./audit.ts";
 import { inBackground, principalOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
-import { checkFilter, matches, paginate, Where, type Row } from "./filter.ts";
-import { manifestOf, type Proposed } from "./hold.ts";
-import {
-  mutate,
-  mutateAll,
-  organizeRun,
-  undoRun,
-  type Organized,
-  type Placement,
-  type BatchResult,
-  type Context,
-  type Mutation,
-  type MutationResult,
-  type UndoResult,
+import { checkFilter, matches, paginate, Where } from "./filter.ts";
+import type { Row } from "./filter.ts";
+import { manifestOf } from "./hold.ts";
+import type { Proposed } from "./hold.ts";
+import { mutate, mutateAll, organizeRun, undoRun } from "./mutate.ts";
+import type {
+  Organized,
+  Placement,
+  BatchResult,
+  Context,
+  Mutation,
+  MutationResult,
+  UndoResult,
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
-import { getNote, getNoteByPath, listDeleted, listNotes, type NoteRow } from "./notes.ts";
-import { selfTest, type TypeChange } from "./organize.ts";
-import { project, type Principal } from "./project.ts";
-import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
-import { readSecrets, requestFill, secretNames, type FillField } from "./secrets.ts";
+import { getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { selfTest } from "./organize.ts";
+import type { TypeChange } from "./organize.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
+import { proposalNotes, withdraw } from "./proposals.ts";
+import type { Decided } from "./proposals.ts";
+import { readSecrets, requestFill, secretNames } from "./secrets.ts";
+import type { FillField } from "./secrets.ts";
 import { completeVectors, fileOwner, neighbors, search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
-import { FILE_TEXT_CHARS, photoFor, unorganizedPhotos, type PhotoImage } from "./vault.ts";
+import { FILE_TEXT_CHARS, photoFor, unorganizedPhotos } from "./vault.ts";
+import type { PhotoImage } from "./vault.ts";
 
 /**
  * What a tool call answers: a JSON value for the agent, or why the call itself was wrong. `attach` names a stored

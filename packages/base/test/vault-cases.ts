@@ -48,13 +48,8 @@ import {
   unused,
   vaultKeyId,
   withdraw,
-  type Classified,
-  type Connection,
-  type Context,
-  type Signature,
-  type Sql,
-  type Uploaded,
 } from "../src/index.ts";
+import type { Classified, Connection, Context, Signature, Sql, Uploaded } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

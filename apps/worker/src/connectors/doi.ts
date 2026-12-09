@@ -1,7 +1,8 @@
 // The DOI connector's lookup (docs/product/features/projects-profiles-links.md): what a paper's registry says
 // about it, from Crossref, and how often it is cited, from OpenAlex. Both are free and need no key. The DOI is the
 // only thing either one is sent.
-import { bareDoi, type Found } from "@brainiac/base";
+import { bareDoi } from "@brainiac/base";
+import type { Found } from "@brainiac/base";
 import { type } from "arktype";
 
 /** Who is asking, as both services ask clients to say. Generic on purpose: never the person's details. */

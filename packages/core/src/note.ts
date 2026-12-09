@@ -1,4 +1,5 @@
-import { isAlias, isMap, isScalar, isSeq, parseDocument, visit, type Document } from "yaml";
+import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
+import type { Document } from "yaml";
 
 /** A note's raw text cut into its front-matter YAML and markdown body, with offsets into the raw text. */
 export interface NoteParts {

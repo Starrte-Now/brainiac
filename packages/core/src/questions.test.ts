@@ -5,14 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { ulid } from "./ids.ts";
 import { parseNote } from "./note.ts";
 import { patch } from "./patch.ts";
-import {
-  answerEdits,
-  askNow,
-  findQuestions,
-  type Question,
-  type QuestionNote,
-  type Reply,
-} from "./questions.ts";
+import { answerEdits, askNow, findQuestions } from "./questions.ts";
+import type { Question, QuestionNote, Reply } from "./questions.ts";
 import { parseManifest } from "./schema.ts";
 
 const ROOT = join(import.meta.dirname, "../../../fixtures/nadia");

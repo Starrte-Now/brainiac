@@ -1,17 +1,8 @@
 // The note form: which fields a note shows, and how one edit becomes the note's next raw text. An edit patches
 // only the YAML node of its field (`patch` in @brainiac/core), so every other byte of the note stays as written,
 // comments and quoting included. Input is checked against the type's schema before anything is sent.
-import {
-  BUILT_IN_TYPES,
-  NO_MANIFEST,
-  parseNote,
-  patch,
-  splitNote,
-  validate,
-  type Manifest,
-  type PlanItem,
-  type YamlValue,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, NO_MANIFEST, parseNote, patch, splitNote, validate } from "@brainiac/core";
+import type { Manifest, PlanItem, YamlValue } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 
 type Types = Manifest["types"];

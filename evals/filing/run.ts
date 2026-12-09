@@ -16,13 +16,15 @@ import {
   listNotes,
   PROMPTS,
   TOOLS,
-  type Sql,
 } from "../../packages/base/src/index.ts";
-import { context, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
+import { context, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { checkModel, fromClaude, isCodex } from "../shared/runners.ts";
 import { another } from "../shared/sampling.ts";
 import { addItem, connection, fixtureRecord, ROOT, serve } from "../shared/world.ts";
-import { CASES, ITEMS, type Outcome } from "./cases.ts";
+import { CASES, ITEMS } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const options = flags(CASES);
 // The daemon's filer is Claude Code only (apps/cli/src/filing.ts).

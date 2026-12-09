@@ -4,12 +4,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { listNotes, project, type Connection, type Sql } from "../../packages/base/src/index.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { listNotes, project } from "../../packages/base/src/index.ts";
+import type { Connection, Sql } from "../../packages/base/src/index.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
-import { answersGates, CASES, factsOf, type Answered } from "./cases.ts";
+import { answersGates, CASES, factsOf } from "./cases.ts";
+import type { Answered } from "./cases.ts";
 
 const options = flags(CASES);
 

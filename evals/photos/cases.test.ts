@@ -1,7 +1,8 @@
 // The photos eval's graders, which CI runs; the paid runs themselves don't (evals/README.md).
 import { describe, expect, it } from "vite-plus/test";
 
-import { CASES, type Outcome } from "./cases.ts";
+import { CASES } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 /** A run that did its job: got and filed the shared photo and scan, left the private one, kept the number in the vault. */
 const GOOD: Outcome = {

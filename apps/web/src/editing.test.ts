@@ -1,11 +1,14 @@
 import { history, undo } from "@codemirror/commands";
-import { EditorState, type Transaction } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
+import type { Transaction } from "@codemirror/state";
 import type { ClientMessage } from "@brainiac/core";
 import { emptyState, SyncClient } from "@brainiac/sync";
 import { describe, expect, it } from "vite-plus/test";
 
-import { BodyDraft, fromRecord, recordChange, type SaveFrom } from "./editing.ts";
-import { bodyOf, withBody, type Base } from "./fields.ts";
+import { BodyDraft, fromRecord, recordChange } from "./editing.ts";
+import type { SaveFrom } from "./editing.ts";
+import { bodyOf, withBody } from "./fields.ts";
+import type { Base } from "./fields.ts";
 
 /** Runs a command against a state, as a keymap would, and returns the state it leads to. */
 function run(state: EditorState, command: typeof undo): EditorState {

@@ -4,16 +4,8 @@
 // one the DO has already checked.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import {
-  findClash,
-  parseNote,
-  resolveRelation,
-  ulid,
-  type ClientMessage,
-  type Hello,
-  type PatchOp,
-  type YamlValue,
-} from "@brainiac/core";
+import { findClash, parseNote, resolveRelation, ulid } from "@brainiac/core";
+import type { ClientMessage, Hello, PatchOp, YamlValue } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
@@ -34,13 +26,8 @@ import {
   TOMBSTONE_MS,
   undoRun,
   unused,
-  type Context,
-  type Mutation,
-  type MutationResult,
-  type NeedsApproval,
-  type Signature,
-  type Sql,
 } from "../src/index.ts";
+import type { Context, Mutation, MutationResult, NeedsApproval, Signature, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

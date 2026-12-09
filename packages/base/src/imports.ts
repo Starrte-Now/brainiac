@@ -16,13 +16,16 @@ import {
   sameValue,
   splitNote,
   ulid,
-  type PlanItem,
 } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { principalOf, type Connection } from "./connections.ts";
+import { principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { manifestOf } from "./hold.ts";
-import { mutate, type Context, type MutationResult } from "./mutate.ts";
-import { freeAt, freePath, getNote, listNotes, type NoteRow } from "./notes.ts";
+import { mutate } from "./mutate.ts";
+import type { Context, MutationResult } from "./mutate.ts";
+import { freeAt, freePath, getNote, listNotes } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Sql } from "./sql.ts";
 

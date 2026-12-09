@@ -7,10 +7,8 @@ import {
   show,
   splitNote,
   verifyOps,
-  type Check,
-  type Item,
-  type PatchOp,
 } from "@brainiac/core";
+import type { Check, Item, PatchOp } from "@brainiac/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
 import {
@@ -22,12 +20,13 @@ import {
   Question,
   SkipForward,
   Wrench,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
 import { typeIcon } from "../icons.ts";

@@ -9,17 +9,8 @@ import type { Repo } from "@brainiac/base";
 import { importSPKI, jwtVerify } from "jose";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import {
-  installState,
-  linked,
-  setup,
-  sweep,
-  unlink,
-  webhook,
-  type Deps,
-  type GithubApp,
-  type GithubRecord,
-} from "./github.ts";
+import { installState, linked, setup, sweep, unlink, webhook } from "./github.ts";
+import type { Deps, GithubApp, GithubRecord } from "./github.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../../infra/migrations");
 const T0 = Date.UTC(2026, 10, 15, 3);

@@ -6,13 +6,18 @@
 // single-use file token for the usercontent origin (`mintFileToken`).
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import { parsePassport, pathKey, relationTo, scan, ulid, type Finding, type Passport } from "@brainiac/core";
+import { parsePassport, pathKey, relationTo, scan, ulid } from "@brainiac/core";
+import type { Finding, Passport } from "@brainiac/core";
 
-import { canonical, recordCheck, type Signature } from "./approvals.ts";
-import { canSee, connectionOf, type Connection } from "./connections.ts";
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
+import { canSee, connectionOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
-import { attachmentPath, freeAt, getNote, type NoteRow } from "./notes.ts";
-import { mutate, type Context, type Forbidden, type MutationResult } from "./mutate.ts";
+import { attachmentPath, freeAt, getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { mutate } from "./mutate.ts";
+import type { Context, Forbidden, MutationResult } from "./mutate.ts";
 import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
 import { chunkFile, fileOwner, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";

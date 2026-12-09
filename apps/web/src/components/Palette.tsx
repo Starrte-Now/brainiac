@@ -1,10 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
-import { Compass, House, ListChecks, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
+import { Compass, House, ListChecks, Key, Question, SealCheck } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";

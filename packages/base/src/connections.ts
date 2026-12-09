@@ -5,10 +5,12 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { ulid } from "@brainiac/core";
 
-import { canonical, recordCheck, type Signature } from "./approvals.ts";
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
 import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
-import { PERSON, project, type Principal } from "./project.ts";
+import { PERSON, project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";

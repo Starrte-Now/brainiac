@@ -2,8 +2,10 @@ import { fieldsText, splitNote } from "@brainiac/core";
 
 import { meetsRelations } from "./applications.ts";
 import { relationResolver } from "./approvals.ts";
-import { getNote, listNotes, type NoteRow } from "./notes.ts";
-import { project, type Principal } from "./project.ts";
+import { getNote, listNotes } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 

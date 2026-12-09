@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { stageOrigin, waitForWorker } from "./doctor.ts";
-import { isScenario, runScenarios, type Outcome } from "./e2e.ts";
+import { isScenario, runScenarios } from "./e2e.ts";
+import type { Outcome } from "./e2e.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");

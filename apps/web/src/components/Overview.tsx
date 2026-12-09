@@ -1,4 +1,5 @@
-import { reviewQueue, type Item, type Mark, type Question } from "@brainiac/core";
+import { reviewQueue } from "@brainiac/core";
+import type { Item, Mark, Question } from "@brainiac/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";
@@ -11,8 +12,8 @@ import {
   Stack,
   Tray,
   WarningCircle,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useState } from "react";

@@ -3,16 +3,8 @@
 // through the client's mutate path; nothing here names a record, the session does. The store is keyed by the
 // signed-in account, so two people sharing a browser never share a copy.
 import { fresh } from "./auth.ts";
-import {
-  parseNote,
-  pathKey,
-  PathError,
-  resolveFile,
-  type DeletedNote,
-  type Manifest,
-  type PlanItem,
-  type ServerMessage,
-} from "@brainiac/core";
+import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
+import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 import { openTabStore } from "@brainiac/sync/browser";
 import { useSyncExternalStore } from "react";

@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import { fileIcon } from "../icons.ts";
 import { LIST } from "../motion.ts";
-import { api, refresh, type FileItem } from "../record.ts";
+import { api, refresh } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { DropZone } from "./DropZone.tsx";
 import { FileBox } from "./FileBox.tsx";
 

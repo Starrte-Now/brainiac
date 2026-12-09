@@ -4,8 +4,10 @@
 // waits for the signature it hands back, and presses Fill again with it.
 //
 // Released values go from the record's answer straight into the page's fields: never logged, stored or sent on.
-import { fillPage, type Filled, type Released } from "./fill.ts";
-import { said, siteOrigin, type Answer, type Ask } from "./site.ts";
+import { fillPage } from "./fill.ts";
+import type { Filled, Released } from "./fill.ts";
+import { said, siteOrigin } from "./site.ts";
+import type { Answer, Ask } from "./site.ts";
 
 /**
  * A fill waiting for the person's passkey on the site's page: kept in session storage, since Chrome can stop this

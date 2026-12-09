@@ -2,11 +2,14 @@
 // `serve` the Base DO runs, on node:sqlite; each client is the real SyncClient.
 import { DatabaseSync } from "node:sqlite";
 
-import { patch, type ClientMessage, type ServerMessage } from "@brainiac/core";
-import { getNote, migrate, mutate, PERSON, purge, serve, type NoteRow, type Sql } from "@brainiac/base";
+import { patch } from "@brainiac/core";
+import type { ClientMessage, ServerMessage } from "@brainiac/core";
+import { getNote, migrate, mutate, PERSON, purge, serve } from "@brainiac/base";
+import type { NoteRow, Sql } from "@brainiac/base";
 import { nodeSql } from "@brainiac/base/node";
 
-import { emptyState, SyncClient, type State, type Store } from "../src/index.ts";
+import { emptyState, SyncClient } from "../src/index.ts";
+import type { State, Store } from "../src/index.ts";
 
 /** One client's link to the record: messages in flight each way, lost when the link drops. */
 interface Link {

@@ -1,6 +1,7 @@
 // Drift checks on the site (docs/product/features/projects-profiles-links.md): the record's text to paste into a
 // profile, and the button that asks the record to read the person's profiles again.
-import { detect, type Check, type Manifest } from "@brainiac/core";
+import { detect } from "@brainiac/core";
+import type { Check, Manifest } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 import { useState } from "react";
 

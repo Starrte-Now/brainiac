@@ -3,7 +3,8 @@
 // (apps/worker/test/connections.test.ts checks real ones).
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { parseNote, splitNote, ulid, type ClientMessage, type PatchOp, type YamlValue } from "@brainiac/core";
+import { parseNote, splitNote, ulid } from "@brainiac/core";
+import type { ClientMessage, PatchOp, YamlValue } from "@brainiac/core";
 
 import {
   authenticate,
@@ -34,13 +35,15 @@ import {
   undoRun,
   unused,
   withdraw,
-  type Connection,
-  type Context,
-  type Mutation,
-  type MutationResult,
-  type NoteClass,
-  type Signature,
-  type Sql,
+} from "../src/index.ts";
+import type {
+  Connection,
+  Context,
+  Mutation,
+  MutationResult,
+  NoteClass,
+  Signature,
+  Sql,
 } from "../src/index.ts";
 import { holds, manifestOf } from "../src/hold.ts";
 import type { Case, Fixture } from "./cases.ts";

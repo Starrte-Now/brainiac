@@ -4,20 +4,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  callTool,
-  chunkNote,
-  listNotes,
-  putChunks,
-  project,
-  type Connection,
-  type Sql,
-} from "../../packages/base/src/index.ts";
+import { callTool, chunkNote, listNotes, putChunks, project } from "../../packages/base/src/index.ts";
+import type { Connection, Sql } from "../../packages/base/src/index.ts";
 import type { PlanItem } from "../../packages/core/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
-import { installed, isCodex, run, type Event } from "../shared/runners.ts";
+import { installed, isCodex, run } from "../shared/runners.ts";
+import type { Event } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import {
   connection,
@@ -29,7 +24,8 @@ import {
   uploadCertificate,
   uploadCv,
 } from "../shared/world.ts";
-import { CASES, grade, type State } from "./cases.ts";
+import { CASES, grade } from "./cases.ts";
+import type { State } from "./cases.ts";
 
 const options = flags(CASES);
 

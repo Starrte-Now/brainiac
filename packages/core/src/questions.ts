@@ -3,9 +3,12 @@
 // site, the record's tools and a laptop copy find the same ones. An answer is an ordinary edit to the note it's
 // about, so it spreads like any edit, and the question is gone everywhere once the gap is: nothing stores
 // whether a found question is open.
-import { deepEqual, type PatchOp, type YamlValue } from "./patch.ts";
-import { fieldOf, resolver, show, usedBy, type ReviewNote } from "./review.ts";
-import { BUILT_IN_TYPES, type Manifest } from "./schema.ts";
+import { deepEqual } from "./patch.ts";
+import type { PatchOp, YamlValue } from "./patch.ts";
+import { fieldOf, resolver, show, usedBy } from "./review.ts";
+import type { ReviewNote } from "./review.ts";
+import { BUILT_IN_TYPES } from "./schema.ts";
+import type { Manifest } from "./schema.ts";
 
 /** A note as questions read it: its front-matter, and whether it's sensitive. */
 export interface QuestionNote extends ReviewNote {

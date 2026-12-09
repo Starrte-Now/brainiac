@@ -7,7 +7,8 @@ import { join } from "node:path";
 
 import { EMBED_MODEL } from "../../packages/base/src/index.ts";
 import { addFiles, RECORD } from "../retrieval/cases.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { cloud, embedRecord } from "../shared/embed.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";

@@ -1,5 +1,7 @@
-import { parseNote, splitNote, type Note } from "./note.ts";
-import { deepEqual, patch, type PatchOp, type YamlValue } from "./patch.ts";
+import { parseNote, splitNote } from "./note.ts";
+import type { Note } from "./note.ts";
+import { deepEqual, patch } from "./patch.ts";
+import type { PatchOp, YamlValue } from "./patch.ts";
 
 export interface Merged {
   /** The merged text: `theirs` with the fields and body text only `mine` changed. */

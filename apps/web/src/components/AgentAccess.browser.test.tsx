@@ -4,7 +4,8 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
 import type { HandoffView } from "../handoff.ts";
-import { api, useRecord, type FileItem } from "../record.ts";
+import { api, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import "../styles.css";
 

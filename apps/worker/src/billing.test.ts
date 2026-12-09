@@ -3,7 +3,8 @@
 import type { PlanState } from "@brainiac/base";
 import { expect, it } from "vite-plus/test";
 
-import { planFrom, verified, webhook, type PolarApp } from "./billing.ts";
+import { planFrom, verified, webhook } from "./billing.ts";
+import type { PolarApp } from "./billing.ts";
 
 // Standard Webhooks' published test vector (github.com/standard-webhooks/standard-webhooks, the spec's example). Its
 // secret is public, but a literal `whsec_...` reads as a live key to secret scanners, so the prefix is joined here.

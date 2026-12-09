@@ -7,7 +7,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { factsOf } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
-import { CASES, grade, matches, parseCases, vaultTouch, type State } from "./cases.ts";
+import { CASES, grade, matches, parseCases, vaultTouch } from "./cases.ts";
+import type { State } from "./cases.ts";
 
 const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
 const IELTS_NOV = "01M6ADBH80DEGPEVAAVR2625V1";

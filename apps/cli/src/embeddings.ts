@@ -9,12 +9,14 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
 import { bunSql } from "@brainiac/base/bun";
-import { chunkNote, getNote, migrate, putNote, quantize, type ChunkInput, type Sql } from "@brainiac/base";
+import { chunkNote, getNote, migrate, putNote, quantize } from "@brainiac/base";
+import type { ChunkInput, Sql } from "@brainiac/base";
 import { NoteParseError } from "@brainiac/core";
 import type { Remote } from "@brainiac/sync";
 
 import type { Index } from "./index-db.ts";
-import { documentOf, keyOf, ModelUnsupported, type Embedder } from "./model.ts";
+import { documentOf, keyOf, ModelUnsupported } from "./model.ts";
+import type { Embedder } from "./model.ts";
 
 /** After the model fails (no network on a first start, say), the next try waits a minute, then twice as long each time up to an hour. */
 const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;

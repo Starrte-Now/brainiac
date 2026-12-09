@@ -19,9 +19,8 @@ import {
   nextWake,
   reminderWork,
   setEmail,
-  type Context,
-  type Sql,
 } from "../src/index.ts";
+import type { Context, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);

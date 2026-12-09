@@ -15,7 +15,8 @@ import {
 import { relationResolver } from "./approvals.ts";
 import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
-import { getNote, type NoteClass, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteClass, NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 /** Another live note linked to this one's privacy: quoted by it, or quoting it. */

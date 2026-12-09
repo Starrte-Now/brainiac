@@ -1,6 +1,7 @@
 // Postgres's wire protocol over one PGlite, for `vp run dev:standalone`: the Worker's pg pools reach it through
 // Miniflare's Hyperdrive as they would a Neon branch.
-import { createServer, type Server, type Socket } from "node:net";
+import { createServer } from "node:net";
+import type { Server, Socket } from "node:net";
 
 import type { PGlite } from "@electric-sql/pglite";
 

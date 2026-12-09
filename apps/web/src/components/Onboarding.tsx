@@ -7,8 +7,8 @@ import {
   Minus,
   PlugsConnected,
   SealCheck,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -16,17 +16,8 @@ import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
-import {
-  save,
-  setLive,
-  startTour,
-  tourOpen,
-  stepsOf,
-  tick,
-  useOnboarding,
-  type Step,
-  type StepId,
-} from "../onboarding.ts";
+import { save, setLive, startTour, tourOpen, stepsOf, tick, useOnboarding } from "../onboarding.ts";
+import type { Step, StepId } from "../onboarding.ts";
 import { useRecord } from "../record.ts";
 
 const ICONS: Record<StepId, Icon> = {

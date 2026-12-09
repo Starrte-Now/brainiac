@@ -3,18 +3,11 @@
 // connection's hold days. It's keyed on the note's type as the change found it, so changing the type or moving
 // the note can't escape it, and moving any note out of a held type's folder is held too. A new note is never
 // held, since it starts unverified, unless it supersedes a held-type note.
-import {
-  BUILT_IN_TYPES,
-  deepEqual,
-  parseManifest,
-  pathKey,
-  PathError,
-  splitNote,
-  type Manifest,
-  type PlanItem,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, deepEqual, parseManifest, pathKey, PathError, splitNote } from "@brainiac/core";
+import type { Manifest, PlanItem } from "@brainiac/core";
 
-import { relationTarget, type Effect } from "./approvals.ts";
+import { relationTarget } from "./approvals.ts";
+import type { Effect } from "./approvals.ts";
 import type { Mutation } from "./mutate.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";

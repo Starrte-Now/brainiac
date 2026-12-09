@@ -35,12 +35,8 @@ import {
   shareFile,
   shareHash,
   viewFile,
-  type Connection,
-  type Context,
-  type Signature,
-  type Sql,
-  type ToolContext,
 } from "../src/index.ts";
+import type { Connection, Context, Signature, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);

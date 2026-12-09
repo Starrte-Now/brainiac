@@ -4,7 +4,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
-import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote, type Plan } from "@brainiac/core";
+import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote } from "@brainiac/core";
+import type { Plan } from "@brainiac/core";
 import { type } from "arktype";
 import JSZip from "jszip";
 

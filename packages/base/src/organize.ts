@@ -13,15 +13,14 @@ import {
   setType,
   STARTER_TYPES,
   validate,
-  type Issue,
-  type PlanItem,
-  type TypeDraft,
-  type TypeSpec,
 } from "@brainiac/core";
+import type { Issue, PlanItem, TypeDraft, TypeSpec } from "@brainiac/core";
 
-import { principalOf, type Connection } from "./connections.ts";
+import { principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { getNote, listNotes } from "./notes.ts";
-import { project, type Principal } from "./project.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import { search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
