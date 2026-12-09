@@ -168,6 +168,7 @@ describe("the manifest and the file list", () => {
     function Probe() {
       const { manifest, files } = record.useRecord();
       const has = manifest?.types ?? {};
+      // oxlint-disable-next-line @nkzw/require-use-effect-arguments -- the probe checks after every render.
       useEffect(() => {
         for (const [type, resolve] of waits)
           if (type in has || files.some((file) => file.name === type)) resolve();

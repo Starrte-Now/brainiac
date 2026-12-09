@@ -50,7 +50,6 @@ export default defineConfig({
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
-      "@nkzw/require-use-effect-arguments": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "import/no-named-as-default-member": "off",
