@@ -107,7 +107,6 @@ export default defineConfig({
       "vitest/expect-expect": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
-      "vitest/require-to-throw-message": "off",
       "vitest/valid-expect": "off",
     },
     overrides: [

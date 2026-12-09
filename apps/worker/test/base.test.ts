@@ -93,6 +93,7 @@ describe("Base DO", () => {
     expect(created.status).toBe("applied");
     await base().beforeReminders();
     expect(await base().alarmAt()).toBeNull();
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
     // Any wake migrates it (the weekly questions email wakes every record), and the alarm waits for its first
     // reminder, at the start of the day 60 days before it expires.
@@ -106,6 +107,7 @@ describe("Base DO", () => {
     const { noteId } = await create(base());
     await armed;
     // The process dies after the commit, before any dispatch.
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
 
     const fresh = base();

@@ -431,7 +431,9 @@ describe("approving one change", () => {
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeDefined();
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeUndefined();
     // A real person's account never takes a stand-in.
-    await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow();
+    await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow(
+      "Only a dev session's check is stood in for.",
+    );
   });
 });
 
