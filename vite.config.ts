@@ -47,6 +47,8 @@ export default defineConfig({
       "brainiac/no-real-time-in-tests": "error",
       "brainiac/no-test-timeout-or-retry": "error",
       "brainiac/no-unreasoned-skip": "error",
+      // A catch that has nothing to do says why beside it: `} catch {} // a reader holds it`.
+      "no-empty": ["error", { allowEmptyCatch: true }],
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -58,7 +60,6 @@ export default defineConfig({
       "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
-      "no-empty": "off",
       "no-promise-executor-return": "off",
       "promise/always-return": "off",
       "quality/no-array-filter-map": "off",
