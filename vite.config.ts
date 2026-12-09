@@ -141,13 +141,14 @@ export default defineConfig({
       "typescript/no-unsafe-argument": "off",
       // Same any sources as no-unsafe-argument (JSON.parse, untyped libraries).
       "typescript/no-unsafe-assignment": "off",
+      // Calls on any from untyped libraries and test doubles.
+      "typescript/no-unsafe-call": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unsafe-call": "off",
       "typescript/no-unsafe-member-access": "off",
       "typescript/no-unsafe-return": "off",
       "typescript/no-unsafe-type-assertion": "off",
