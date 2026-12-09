@@ -59,7 +59,6 @@ export default defineConfig({
       "import/no-unassigned-import": "off",
       "jsx-a11y/anchor-has-content": "off",
       "jsx-a11y/control-has-associated-label": "off",
-      "jsx-a11y/interactive-supports-focus": "off",
       "jsx-a11y/media-has-caption": "off",
       "jsx-a11y/no-autofocus": "off",
       "jsx-a11y/no-noninteractive-element-interactions": "off",
@@ -141,6 +140,7 @@ export default defineConfig({
           "unicorn/no-array-sort": "off",
           "object-shorthand": "off",
           "jsx-a11y/no-static-element-interactions": "off",
+          "jsx-a11y/interactive-supports-focus": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },
