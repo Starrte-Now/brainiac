@@ -37,6 +37,7 @@ export function fillPage(fields: readonly Released[], url: string): Filled {
       !(el instanceof HTMLInputElement && SKIP.has(el.type)) &&
       !el.disabled &&
       !(el instanceof HTMLSelectElement ? false : el.readOnly) &&
+      // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- older Chrome lacks checkVisibility, and undefined counts as visible.
       el.checkVisibility?.() !== false,
   );
   const namesOf = (el: Control) =>

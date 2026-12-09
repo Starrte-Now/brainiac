@@ -86,7 +86,6 @@ export default defineConfig({
       "typescript/no-misused-promises": "off",
       "typescript/no-misused-spread": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unnecessary-boolean-literal-compare": "off",
       "typescript/no-unnecessary-type-assertion": "off",
       "typescript/no-unnecessary-type-conversion": "off",
       "typescript/no-unnecessary-type-parameters": "off",
