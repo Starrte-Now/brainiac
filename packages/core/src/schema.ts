@@ -123,7 +123,7 @@ const KINDS = {
   list: type("unknown[]").describe("a list"),
   mapping: type("Record<string, unknown>").describe("a mapping of fields"),
   requirements: Requirement.array(),
-} satisfies Record<NonNullable<FieldSpec["kind"]>, Type<unknown>>;
+} satisfies Record<NonNullable<FieldSpec["kind"]>, Type>;
 
 const EXAMPLES = {
   text: "Some text",
@@ -405,6 +405,6 @@ function check(field: string, spec: FieldSpec, value: unknown, kind = kindOf(spe
     : undefined;
 }
 
-function kindOf(spec: FieldSpec): Type<unknown> {
+function kindOf(spec: FieldSpec): Type {
   return spec.values ? type.enumerated(...spec.values) : KINDS[spec.kind ?? "text"];
 }
