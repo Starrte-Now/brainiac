@@ -26,6 +26,7 @@ export function DropZone({
     if (file && !busy) onFile(file);
   };
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dropping a file is a shortcut; the label's file input is the keyboard path.
     <label
       className={cn(
         "dropzone relative grid h-12 cursor-pointer place-items-center overflow-hidden rounded-[14px] bg-raised text-faint transition-colors",

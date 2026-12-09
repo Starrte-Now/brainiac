@@ -59,7 +59,6 @@ export default defineConfig({
       "import/no-unassigned-import": "off",
       "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/media-has-caption": "off",
-      "jsx-a11y/no-noninteractive-element-interactions": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-empty": "off",
