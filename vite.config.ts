@@ -57,6 +57,11 @@ export default defineConfig({
         { assertFunctionNames: ["expect", "expectTypeOf", "assert", "assertType", "expect*", "scanned"] },
       ],
 
+      // Off for this repo, each with why.
+      // The JSON round trips are on purpose: they make a value what storage and the wire hold (undefined
+      // dropped, dates as strings) before comparing or handing it on. structuredClone would keep both.
+      "unicorn/prefer-structured-clone": "off",
+
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
       curly: "off",
@@ -101,7 +106,6 @@ export default defineConfig({
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-string-replace-all": "off",
-      "unicorn/prefer-structured-clone": "off",
       "unicorn/prefer-top-level-await": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
