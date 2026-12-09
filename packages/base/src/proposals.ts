@@ -355,6 +355,7 @@ export function releaseDue(sql: Sql, now: number): void {
         result = apply(sql, proposal, { actor: proposal.actor, now, connection });
     } catch (error) {
       // A bug, not a refusal: it rolled back. The person gets it rather than every alarm failing on it.
+      // oxlint-disable-next-line no-console -- the record's error log: Workers Logs, or the daemon's log on a laptop.
       console.error("held proposal failed to apply", proposal.id, error);
     }
     if (result?.status !== "applied" && result?.status !== "conflict")

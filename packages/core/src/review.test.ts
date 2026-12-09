@@ -997,6 +997,7 @@ describe("seeded errors", () => {
     }
     const precision = truePositives / (truePositives + falsePositives);
     const recall = truePositives / (truePositives + falseNegatives);
+    // oxlint-disable-next-line no-console -- prints the detectors' precision and recall with the misses.
     console.info(
       `detectors on ${SEEDS.length} seeds: precision ${precision.toFixed(2)}, recall ${recall.toFixed(2)}`,
       misses,

@@ -108,7 +108,6 @@ export default defineConfig({
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
-      "no-console": "off",
       "no-promise-executor-return": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
@@ -151,6 +150,14 @@ export default defineConfig({
           "unicorn/prefer-string-replace-all": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
+        },
+      },
+      {
+        // Programs whose console is their output or their log: the CLI, the Worker (Workers Logs), scripts, evals,
+        // and the Bun runners tests spawn.
+        files: ["apps/cli/**", "apps/worker/**", "evals/**", "scripts/**", "**/test/bun.ts"],
+        rules: {
+          "no-console": "off",
         },
       },
       {

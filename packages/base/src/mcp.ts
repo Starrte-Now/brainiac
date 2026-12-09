@@ -26,6 +26,7 @@ function toolServer(call: (name: string, args: unknown) => Promise<Answer>): Mcp
         answer = await call(name, args);
       } catch (error) {
         // The record or the network failed: its words are for the logs, not the agent.
+        // oxlint-disable-next-line no-console -- the record's error log: Workers Logs, or the daemon's log on a laptop.
         console.error("mcp tool call failed", name, error);
         return { content: [{ type: "text", text: UNAVAILABLE }], isError: true };
       }
