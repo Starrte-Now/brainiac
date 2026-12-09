@@ -59,7 +59,6 @@ export default defineConfig({
       "import/no-named-as-default-member": "off",
       "import/no-namespace": "off",
       "import/no-unassigned-import": "off",
-      "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-promise-executor-return": "off",

@@ -204,6 +204,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
         <input list="file-kinds" value={kind} onChange={(event) => setKind(event.currentTarget.value)} />
         <datalist id="file-kinds">
           {KINDS.map((k) => (
+            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a datalist option's value is its label.
             <option key={k} value={k} />
           ))}
         </datalist>

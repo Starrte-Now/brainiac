@@ -75,6 +75,7 @@ export function MoveForm({
         <input list={`folders-${noteId}`} value={folder} onChange={(e) => setFolder(e.currentTarget.value)} />
         <datalist id={`folders-${noteId}`}>
           {folders.map((f) => (
+            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a datalist option's value is its label.
             <option key={f} value={f} />
           ))}
         </datalist>

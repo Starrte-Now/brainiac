@@ -486,6 +486,7 @@ export function Review() {
             <Tooltip.Root key={key}>
               <Tooltip.Trigger
                 render={
+                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
                   <button
                     type="button"
                     className={key === "y" ? "primary" : undefined}
