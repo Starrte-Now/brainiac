@@ -414,6 +414,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       const buttons = [...(card.current?.querySelectorAll("button") ?? [])];
       if (buttons.length === 0) return;
       event.preventDefault();
+      // oxlint-disable-next-line unicorn/prefer-array-index-of -- indexOf won't take activeElement's wider Element | null.
       const index = buttons.findIndex((button) => button === document.activeElement);
       const next = index < 0 ? 0 : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
       buttons[next]?.focus();

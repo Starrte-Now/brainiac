@@ -112,7 +112,6 @@ export default defineConfig({
       "unicorn/consistent-function-scoping": "warn",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
-      "unicorn/prefer-array-index-of": "off",
       "unicorn/prefer-at": "off",
       "unicorn/prefer-set-has": "off",
       "unicorn/prefer-string-raw": "off",
