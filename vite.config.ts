@@ -69,7 +69,6 @@ export default defineConfig({
       "no-empty": "off",
       "no-promise-executor-return": "off",
       "no-prototype-builtins": "off",
-      "object-shorthand": "off",
       "promise/always-return": "off",
       "quality/no-array-filter-map": "off",
       "quality/no-chained-type-assertions": "off",
@@ -145,6 +144,7 @@ export default defineConfig({
           "eslint/no-shadow": "off",
           "unicorn/consistent-function-scoping": "off",
           "unicorn/no-array-sort": "off",
+          "object-shorthand": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },

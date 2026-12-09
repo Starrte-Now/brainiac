@@ -33,7 +33,7 @@ const TYPES: Readonly<Record<string, Icon>> = {
   Paper: Article,
   Project: RocketLaunch,
   Award: Trophy,
-  Certificate: Certificate,
+  Certificate,
   Trip: AirplaneTilt,
   IdDocument: IdentificationCard,
   Person: UserCircle,
