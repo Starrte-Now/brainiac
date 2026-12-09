@@ -76,7 +76,6 @@ export default defineConfig({
       "react/purity": "off",
       "react/react-in-jsx-scope": "off",
       "react/refs": "off",
-      "react/rules-of-hooks": "off",
       "react/set-state-in-effect": "off",
       "typescript/array-type": "off",
       "typescript/consistent-return": "off",
@@ -123,6 +122,13 @@ export default defineConfig({
           "unicorn/prefer-at": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
+        },
+      },
+      {
+        // No React here: `use` is a Playwright fixture's or a resource's callback, not React's hook.
+        files: ["apps/worker/**", "scripts/**"],
+        rules: {
+          "react/rules-of-hooks": "off",
         },
       },
     ],
