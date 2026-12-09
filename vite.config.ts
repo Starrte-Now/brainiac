@@ -75,13 +75,14 @@ export default defineConfig({
       // fast-check and KaTeX are used through their default export, as their docs do (fc.property). Named
       // imports would only trade one style for another, and import/no-namespace rules out a namespace import.
       "import/no-named-as-default-member": "off",
+      // Side-effect imports are the point: stylesheets, fonts, vite-plus/test/config, fake-indexeddb/auto.
+      "import/no-unassigned-import": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "import/no-namespace": "off",
-      "import/no-unassigned-import": "off",
       "jsx-a11y/prefer-tag-over-role": "off",
       "no-console": "off",
       "no-promise-executor-return": "off",
