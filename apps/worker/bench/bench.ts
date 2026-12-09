@@ -15,6 +15,7 @@ import { ulid } from "@brainiac/core";
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
+import { parseRows } from "../../../scripts/search-stats.ts";
 import { baselineOf, overBudget, parseTable, type Row } from "./verdict.ts";
 import type { BenchBase } from "./worker.ts";
 
@@ -235,6 +236,21 @@ async function measure() {
   const vectors = (await record(BIG).vectorModels()).length;
   if (vectors !== CHUNKS) throw new Error(`the big record has ${vectors} vectors, not ${CHUNKS}`);
 
+  // What each search case does, from the telemetry its call writes: printed beside its times, so a slower row says
+  // which stage grew (more pairs scored, more vectors compared, a heavier answer).
+  const work = new Map<(typeof CASES)[number], string>();
+  for (const bench of CASES) {
+    const base = record(bench.record);
+    await base.takePoints();
+    await call(base, bench);
+    const [point] = parseRows(await base.takePoints()).searches;
+    if (point)
+      work.set(
+        bench,
+        `words ${point.scored}/${point.words} (absent ${point.absent}) pairs ${point.pairs} keyword ${point.keyword} vectors ${point.embedded} near ${point.near} hits ${point.hits} tokens ${point.tokens}`,
+      );
+  }
+
   // Round robin over the cases, so a burst of other load on the machine costs every case one sample rather than one
   // case many: a run's p95 then moves with the code, not with what else the machine was doing.
   const results = CASES.map((bench) => ({ bench, warm: [] as number[], cold: [] as number[] }));
@@ -254,7 +270,7 @@ async function measure() {
         .catch(() => {});
       result.cold.push(await time(record(result.bench.record), result.bench));
     }
-  return results;
+  return { results, work };
 }
 
 /**
@@ -297,7 +313,7 @@ function isHybridWithWords(found: unknown) {
 }
 
 // Disposed however the run ends, so a failure exits rather than leaving workerd running.
-const results = await measure().finally(() => mf.dispose());
+const { results, work } = await measure().finally(() => mf.dispose());
 
 const rows = results.flatMap(({ bench, warm, cold }) =>
   (
@@ -332,4 +348,6 @@ for (const row of rows) {
     `${row.record.padEnd(11)} ${row.path.padEnd(12)} ${row.mode.padEnd(5)} ${ms(row.p50)} ${ms(row.p95)} ${ms(row.target)}${baseline ? ` ${was ? ms(was.p50) : "     none"}` : ""}  ${failed.includes(row) ? "FAIL" : "PASS"}`,
   );
 }
+console.log("\nWhat each search did (telemetry.ts):");
+for (const [bench, line] of work) console.log(`${bench.record.padEnd(11)} ${bench.path.padEnd(14)} ${line}`);
 if (failed.length > 0) process.exitCode = 1;

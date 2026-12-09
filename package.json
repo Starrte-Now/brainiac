@@ -32,6 +32,7 @@
     "eval:structure": "node evals/structure/run.ts",
     "logs": "node scripts/logs.ts",
     "prod-watch": "node scripts/prod-watch.ts",
+    "search-stats": "node scripts/search-stats.ts",
     "repos:sync": "node scripts/sync-reference-repos.ts",
     "setup": "node scripts/setup-worktree.ts"
   },

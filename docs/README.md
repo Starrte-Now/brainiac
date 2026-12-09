@@ -30,6 +30,7 @@ How we build, check and run it.
 - [Development](operations/development.md): setup, commands, worktrees, the dev container, reference repos
 - [Quality bar](operations/quality-bar.md): tests, evals, release gates, cost and latency targets
 - [Services](operations/services.md): what we buy, what goes through treg, what waits
+- [Search telemetry](operations/telemetry.md): how agents search, what it costs them, where it misses
 
 ## Writing docs
 

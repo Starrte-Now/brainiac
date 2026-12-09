@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { CASES, gates, grade, type Case } from "./cases.ts";
+import { blame, CASES, gates, grade, type Case } from "./cases.ts";
 
 const at = (id: string): Case => {
   const found = CASES.find((c) => c.id === id);
@@ -14,6 +14,15 @@ it("passes a list only when it names every item", () => {
     "1. Software Engineering Intern, Acme Robotics\n2. Teaching Assistant, Northvale\n3. Research Assistant, NLP Lab\n4. Freelance Android Developer\n5. Volunteer Mentor, Dhaka Girls Code Club";
   expect(grade(jobs, all)).toBeUndefined();
   expect(grade(jobs, all.replace(/4\..*\n/, ""))).toMatch(/missing/);
+});
+
+it("tells an item search never showed from one the agent read and left out", () => {
+  const papers = at("every-paper");
+  const read = JSON.stringify({ hits: [{ title: "Swahili NER" }, { title: "Bangla gazetteer" }] });
+  expect(blame(papers, "You wrote the Swahili NER paper.", read)).toEqual({
+    unseen: ["/thesis|cross-lingual/i"],
+    dropped: ["/bangla|gazetteer/i"],
+  });
 });
 
 it("fails the latest English score when it gives the older attempt as the latest", () => {

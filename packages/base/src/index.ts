@@ -17,7 +17,7 @@ export {
   type Signature,
   type WaitingPlan,
 } from "./approvals.ts";
-export { activity, auditOf, type AuditCall } from "./audit.ts";
+export { activity, auditOf, FOLLOW_UP_MS, type AuditCall, type FollowUp } from "./audit.ts";
 export {
   allowSensitive,
   authenticate,
@@ -175,6 +175,7 @@ export {
   type Neighbor,
   type Query,
   type Results,
+  type Trace,
   type ChunkInput,
   type Family,
   type Hit,
@@ -247,6 +248,7 @@ export {
   SCAN_LIMIT,
   TOOLS,
   type Answer,
+  type Observed,
   type ToolContext,
   type ToolName,
 } from "./tools.ts";

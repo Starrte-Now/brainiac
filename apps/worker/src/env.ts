@@ -53,6 +53,8 @@ export interface Env {
   POLAR_PRODUCT_ID?: string;
   /** Analytics Engine: one point per tool call and upload, by record, to measure what each costs to run. */
   USAGE?: AnalyticsEngineDataset;
+  /** Analytics Engine: one point per search and per call after one, counts only (telemetry.ts). */
+  SEARCH?: AnalyticsEngineDataset;
   /** Browser Rendering, for a saved link's PDF snapshot (connectors/links.ts); a stage without it takes none. */
   BROWSER?: BrowserRun;
   /** Cloudflare Email Service, bound only once a sending address is set up (infra/README.md). */

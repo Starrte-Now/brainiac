@@ -33,8 +33,10 @@ import {
   type Connection,
   type Context,
   type NoteClass,
+  type Observed,
   type Sql,
   type ToolContext,
+  FOLLOW_UP_MS,
 } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
@@ -2514,6 +2516,49 @@ export const toolCases: Record<string, Case> = {
       ok(!text.includes(canary), `${canary} leaked: ${text}`);
     // The portal login is a reference to the vault, never the secret.
     ok(text.includes("secret:portal.tum"));
+  },
+
+  "a call tells its observer what search did and what came of it, in counts": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    indexed(sql);
+    const reader = connection(sql, { level: "read", sensitive: true });
+    const seen: Observed[] = [];
+    const ctx = (now = T0): ToolContext => ({ ...as(reader, now), observe: (event) => seen.push(event) });
+    const searched = call(sql, ctx(), "search", { text: "Acme internship" });
+    const shown = (searched["hits"] as { id: string }[]).map((hit) => hit.id);
+    ok(shown.includes(n.role), JSON.stringify(searched));
+    const [found] = seen;
+    ok(found?.kind === "search" && found.tool === "search");
+    // Keyword-only here: no vectors, so meaning judged nothing.
+    same(
+      [found.results.trace.embedded, found.results.trace.near, found.results.trace.scored > 0],
+      [0, 0, true],
+    );
+    ok(found.results.trace.pairs >= found.results.trace.keyword, JSON.stringify(found.results.trace));
+
+    // The next call opens what search showed, then one it never showed: a miss.
+    seen.length = 0;
+    call(sql, ctx(T0 + 1_000), "get", { ids: [n.role] });
+    call(sql, ctx(T0 + 2_000), "get", { ids: [n.okafor] });
+    same(seen, [
+      { kind: "followUp", tool: "get", after: "search", next: true, ms: 1_000, found: 1, missed: 0 },
+      { kind: "followUp", tool: "get", after: "search", next: false, ms: 2_000, found: 0, missed: 1 },
+    ]);
+    // Calls that don't open notes say nothing, and `ask` verify is no search: a get after it still follows the search.
+    seen.length = 0;
+    call(sql, ctx(T0 + 2_500), "describe");
+    call(sql, ctx(T0 + 2_600), "ask", { mode: "verify", text: "Acme", claims: [] });
+    call(sql, ctx(T0 + 2_700), "get", { ids: [n.role] });
+    same(seen, [
+      { kind: "followUp", tool: "get", after: "search", next: false, ms: 2_700, found: 1, missed: 0 },
+    ]);
+    // Past the window nothing follows the search; another connection's calls never do.
+    seen.length = 0;
+    call(sql, ctx(T0 + FOLLOW_UP_MS + 1), "get", { ids: [n.role] });
+    call(sql, { ...as(connection(sql), T0 + 3_000), observe: (event) => seen.push(event) }, "get", {
+      ids: [n.role],
+    });
+    same(seen, []);
   },
 
   "each tool call writes one audit row in its own transaction, naming what it read and changed": (

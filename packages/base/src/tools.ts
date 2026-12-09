@@ -36,7 +36,7 @@ import { type, type Type } from "arktype";
 import { datesIn, uncited } from "./answers.ts";
 import { checksOf, type Checks } from "./applications.ts";
 import { relationResolver, type NeedsApproval } from "./approvals.ts";
-import { recordAudit } from "./audit.ts";
+import { followUp, recordAudit, type FollowUp } from "./audit.ts";
 import { inBackground, principalOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { checkFilter, matches, paginate, Where, type Row } from "./filter.ts";
@@ -61,7 +61,7 @@ import { selfTest, type TypeChange } from "./organize.ts";
 import { project, type Principal } from "./project.ts";
 import { proposalNotes, withdraw, type Decided } from "./proposals.ts";
 import { readSecrets, requestFill, secretNames, type FillField } from "./secrets.ts";
-import { completeVectors, fileOwner, neighbors, search } from "./search.ts";
+import { completeVectors, fileOwner, neighbors, search, type Results } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
@@ -120,12 +120,27 @@ export interface ToolContext extends Context {
   readonly origin?: string;
   /** The record's data key, which the record loads only for a call that reads secrets (`readsSecrets`). */
   readonly key?: Uint8Array;
+  /**
+   * Told what the call's searches found and what it did with an earlier search (`Observed`), for telemetry. Called
+   * inside the call's transaction, so it must not await or throw.
+   */
+  readonly observe?: (event: Observed) => void;
 }
+
+/** What a tool call tells `ToolContext.observe`: counts and labels, never what the record holds. */
+export type Observed =
+  | { readonly kind: "search"; readonly tool: "search" | "ask"; readonly results: Results }
+  | ({ readonly kind: "followUp"; readonly tool: string } & FollowUp);
 
 /** One tool call as its connection, collecting the notes its answer shows for the call's audit row. */
 interface Call extends ToolContext {
   readonly shown: Set<string>;
+  /** Set when the call ran a search, so the calls after it are judged against what it showed (audit.ts `followUp`). */
+  searched?: boolean;
 }
+
+/** Tools that open notes an agent picked, which telemetry compares with what its last search showed. */
+const OPENS: ReadonlySet<string> = new Set(["get", "query", "related"]);
 
 /** A tool: its description, its input schema, and its logic over the record as `ctx`'s connection. */
 function tool<const T extends object>(
@@ -2361,6 +2376,8 @@ const searchTool = tool(
       ...(ctx.model && { model: ctx.model }),
       ...(ctx.whole && { whole: true }),
     });
+    ctx.searched = true;
+    ctx.observe?.({ kind: "search", tool: "search", results });
     const hits = results.hits.flatMap((hit): Record<string, unknown>[] => {
       const found = { snippet: hit.snippet, matched: hit.matched };
       if (!("noteId" in hit)) {
@@ -2560,6 +2577,8 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     ...(ctx.model && { model: ctx.model }),
     ...(ctx.whole && { whole: true }),
   });
+  ctx.searched = true;
+  ctx.observe?.({ kind: "search", tool: "ask", results });
   const me = project(getNoteByPath(sql, "me.md"), reader);
   const kinds = namedKinds(sql, reader, question).flatMap(({ name, notes }) =>
     notes.map((note) => ({ id: note.id, why: { kind: name } })),
@@ -2940,12 +2959,18 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
     ))
       call.shown.add(noteId);
     const approvalId = citedApproval(sql, args);
+    // Calls that open notes the agent chose, and searches: a search right after a search is the agent asking again.
+    if (ctx.observe && (call.searched || OPENS.has(name))) {
+      const followed = followUp(sql, ctx.actor, call.shown, ctx.now);
+      if (followed) ctx.observe({ kind: "followUp", tool: name, ...followed });
+    }
     recordAudit(sql, {
       actor: ctx.actor,
       tool: name,
       noteIds: [...call.shown],
       ...(approvalId !== undefined && { approvalId }),
       ...(ctx.background && { background: true }),
+      ...(call.searched && { searched: true }),
       at: ctx.now,
     });
     return ctx.offline ? offlineAnswer(answer, call, ctx.offline) : answer;

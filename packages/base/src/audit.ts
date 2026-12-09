@@ -12,13 +12,15 @@ export interface AuditEntry {
   readonly secretName?: string;
   /** The call came from a background run (the daemon's headless filer), not a session the person is in. */
   readonly background?: boolean;
+  /** The call ran a search, which later calls are judged against (`followUp`). */
+  readonly searched?: boolean;
   readonly at: number;
 }
 
 /** Writes one row; the caller's transaction holds it, so a call that rolls back leaves none. */
 export function recordAudit(sql: Sql, entry: AuditEntry): void {
   sql.all(
-    "INSERT INTO audit (at, actor, tool, noteIds, secretName, approvalId, background) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO audit (at, actor, tool, noteIds, secretName, approvalId, background, searched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     entry.at,
     entry.actor,
     entry.tool,
@@ -26,7 +28,60 @@ export function recordAudit(sql: Sql, entry: AuditEntry): void {
     entry.secretName ?? null,
     entry.approvalId ?? null,
     entry.background ? 1 : 0,
+    entry.searched ? 1 : 0,
   );
+}
+
+/** How long after a search a call still counts as following it up (`followUp`). */
+export const FOLLOW_UP_MS = 10 * 60_000;
+/** How many of a connection's latest calls are read for its last search: bounded, so a long history costs nothing. */
+const FOLLOW_UP_CALLS = 20;
+
+/** What a call did with the search its connection ran last: the notes it showed that the search had shown, and not. */
+export interface FollowUp {
+  /** The search or ask it follows. */
+  readonly after: "search" | "ask";
+  /** Whether that search was the connection's call just before this one. */
+  readonly next: boolean;
+  /** How long after the search. */
+  readonly ms: number;
+  /** Notes this call showed that the search showed too. */
+  readonly found: number;
+  /** Notes this call showed that the search didn't: the agent reached them another way, so search missed them. */
+  readonly missed: number;
+}
+
+/**
+ * The connection's most recent search (a call that ran one) within `FOLLOW_UP_MS` and its last `FOLLOW_UP_CALLS`
+ * calls, judged against the notes this call showed, from the audit rows already written. Read before this call's own row is written. File pages and secret reads are
+ * left out: only notes are compared. Counts only, so it can leave the record as telemetry.
+ */
+export function followUp(
+  sql: Sql,
+  actor: string,
+  shown: Iterable<string>,
+  now: number,
+): FollowUp | undefined {
+  // The (actor, id) index reads the latest calls; the search among them is found here.
+  const recent = sql.all<{ id: number; at: number; tool: string; noteIds: string; searched: number }>(
+    "SELECT id, at, tool, noteIds, searched FROM audit WHERE actor = ? ORDER BY id DESC LIMIT ?",
+    actor,
+    FOLLOW_UP_CALLS,
+  );
+  const search = recent.find((row) => row.searched === 1);
+  if (!search || search.at < now - FOLLOW_UP_MS || (search.tool !== "search" && search.tool !== "ask"))
+    return undefined;
+  const last = recent[0];
+  const searched = new Set<string>(JSON.parse(search.noteIds));
+  const notes = [...shown].filter((id) => !id.startsWith("file:") && !id.startsWith("secret:"));
+  const found = notes.filter((id) => searched.has(id)).length;
+  return {
+    after: search.tool,
+    next: last?.id === search.id,
+    ms: now - search.at,
+    found,
+    missed: notes.length - found,
+  };
 }
 
 /** One call as the person sees it: each note by its path now, or null once it's gone, and each file page it read. */
