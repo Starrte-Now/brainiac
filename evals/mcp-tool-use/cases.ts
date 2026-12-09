@@ -76,7 +76,7 @@ export interface Case {
   readonly expect: Expect;
 }
 
-const EXPECT_KEYS = [
+const EXPECT_KEYS = new Set([
   "first",
   "calls",
   "callsMustNot",
@@ -87,7 +87,7 @@ const EXPECT_KEYS = [
   "record",
   "recordMustNot",
   "answer",
-];
+]);
 
 /** Cases from ndjson, one a line. A misspelled check would pass silently, so an unknown key throws. */
 export function parseCases(text: string): Case[] {
@@ -96,7 +96,7 @@ export function parseCases(text: string): Case[] {
     .filter((line) => line.trim() !== "")
     .map((line) => {
       const parsed: Case = JSON.parse(line);
-      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.includes(key));
+      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.has(key));
       if (
         !parsed.id ||
         !parsed.prompt ||

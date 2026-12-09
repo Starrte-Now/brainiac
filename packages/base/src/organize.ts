@@ -233,11 +233,11 @@ export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | und
   const notes = typed.first ? listNotes(sql) : typed.types.flatMap((type) => listNotes(sql, { type }));
   const broken = notes.filter((note) => {
     const data = JSON.parse(note.fm);
-    const before = validate(was ?? NO_MANIFEST, data).map((issue) => issue.field);
+    const before = new Set(validate(was ?? NO_MANIFEST, data).map((issue) => issue.field));
     // A type the record never had is no schema lost. One it had and the change takes away (the undo of the run
     // that added it) is: the note would be left with nothing to meet.
-    const after = validate(now, data, { undeclared: before.includes("type") }).map((issue) => issue.field);
-    return after.some((field) => !before.includes(field));
+    const after = validate(now, data, { undeclared: before.has("type") }).map((issue) => issue.field);
+    return after.some((field) => !before.has(field));
   });
   if (broken.length === 0) return [];
   const reader = principalOf(connection);

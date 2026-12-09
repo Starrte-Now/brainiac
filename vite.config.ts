@@ -101,7 +101,6 @@ export default defineConfig({
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-at": "off",
-      "unicorn/prefer-set-has": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-string-replace-all": "off",
       "unicorn/prefer-structured-clone": "off",

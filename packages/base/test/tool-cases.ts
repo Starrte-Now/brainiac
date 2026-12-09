@@ -1006,8 +1006,8 @@ export const toolCases: Record<string, Case> = {
       path: "inbox/new-referee.md",
       fields: { title: "Dr New Referee", role: "referee" },
     });
-    const both = (work(floor)["rows"] as QueryRow[]).map((row) => row.id);
-    ok(both.includes(`inbox:${typed["id"]}`) && both.includes(`review:${typed["id"]}`));
+    const both = new Set((work(floor)["rows"] as QueryRow[]).map((row) => row.id));
+    ok(both.has(`inbox:${typed["id"]}`) && both.has(`review:${typed["id"]}`));
     // Only what inbox hands out is inbox work: an item filed away elsewhere is not.
     const moved = String(call(sql, PERSON_CTX, "add", { text: "Filed elsewhere" })["id"]);
     call(sql, PERSON_CTX, "update", { id: moved, rev: 1, move: "facts/filed-elsewhere.md" });
