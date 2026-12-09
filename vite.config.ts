@@ -150,12 +150,14 @@ export default defineConfig({
       // Assertions narrow parsed JSON and RPC answers the types can't follow; replacing each with a parse is
       // its own change.
       "typescript/no-unsafe-type-assertion": "off",
+      // x! marks a value the code knows is there (an index just checked, a map entry just set); each
+      // replacement must choose between throwing and skipping.
+      "typescript/no-non-null-assertion": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "typescript/array-type": "off",
-      "typescript/no-non-null-assertion": "off",
     },
     overrides: [
       {
