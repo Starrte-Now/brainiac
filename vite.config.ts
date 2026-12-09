@@ -104,7 +104,6 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       "typescript/no-unsafe-return": "off",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/only-throw-error": "off",
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "typescript/switch-exhaustiveness-check": "off",
@@ -141,15 +140,9 @@ export default defineConfig({
           "object-shorthand": "off",
           "jsx-a11y/no-static-element-interactions": "off",
           "jsx-a11y/interactive-supports-focus": "off",
+          "typescript/only-throw-error": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
-        },
-      },
-      {
-        // The preset re-enables this for TypeScript files; temporarily off with the rules above.
-        files: ["**/*.{ts,tsx,mts,cts}"],
-        rules: {
-          "typescript/only-throw-error": "off",
         },
       },
     ],
