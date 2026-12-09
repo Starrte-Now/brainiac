@@ -80,6 +80,9 @@ export default defineConfig({
       // then() callbacks here end a chain with a side effect (set state, register a font) and have nothing to
       // return.
       "promise/always-return": "off",
+      // Effects return a cleanup only when they set something up, and `return void x()` ends a handler early;
+      // both are React's and the DOM's shape, not a missed value.
+      "typescript/consistent-return": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -99,7 +102,6 @@ export default defineConfig({
       "quality/no-unsafe-dictionary-type": "off",
       "react/no-unescaped-entities": "off",
       "typescript/array-type": "off",
-      "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",
       "typescript/no-misused-promises": "off",
       "typescript/no-misused-spread": "off",
