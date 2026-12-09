@@ -91,7 +91,7 @@ export async function cliLogin(
   const port = portOf(params.get("port"));
   const state = params.get("state");
   const device =
-    (params.get("device") ?? "").replace(/[^\p{L}\p{N} ._'-]/gu, "").slice(0, 64) || "this computer";
+    (params.get("device") ?? "").replaceAll(/[^\p{L}\p{N} ._'-]/gu, "").slice(0, 64) || "this computer";
   if (port === undefined || !state || !/^[\w-]{16,128}$/.test(state)) return cliLoginInvalid();
   const person = await signedIn();
   if (!person) {

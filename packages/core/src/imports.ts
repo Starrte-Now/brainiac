@@ -116,7 +116,7 @@ export function linkedInDate(text: string, end: boolean): string | undefined {
 const slug = (text: string) =>
   text
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)

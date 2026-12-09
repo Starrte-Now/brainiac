@@ -1334,10 +1334,10 @@ const add = tool(
 const slug = (text: string) =>
   text
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "")
     .slice(0, 60)
     .replace(/-+$/, "");
 
@@ -2504,7 +2504,7 @@ const KIND_NOTES = 30;
 const stems = (text: string) =>
   (
     text
-      .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+      .replaceAll(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
       .toLowerCase()
       .match(/\p{L}+/gu) ?? []
   ).map(stem);

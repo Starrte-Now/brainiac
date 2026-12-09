@@ -535,7 +535,7 @@ function ascii85(text: string, max: number): Uint8Array | undefined {
 /** ASCIIHex data decoded, as a reader decodes it. */
 function asciiHex(text: string): Uint8Array {
   const end = text.indexOf(">");
-  const digits = (end === -1 ? text : text.slice(0, end)).replace(/[^0-9a-fA-F]/g, "");
+  const digits = (end === -1 ? text : text.slice(0, end)).replaceAll(/[^0-9a-fA-F]/g, "");
   return Uint8Array.from(Buffer.from(digits.length % 2 ? `${digits}0` : digits, "hex"));
 }
 
@@ -943,7 +943,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       filter.length <= 1 &&
       filter.every((value) =>
         value.startsWith("[")
-          ? value.slice(1, -1).replace(FLATE_IN_ARRAY, "").trim() === ""
+          ? value.slice(1, -1).replaceAll(FLATE_IN_ARRAY, "").trim() === ""
           : OPENED.has(value.slice(1)),
       );
     const data = bytes.subarray(start, end);

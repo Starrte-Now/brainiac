@@ -28,7 +28,7 @@ export function fillPage(fields: readonly Released[], url: string): Filled {
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- Chrome sends only this function's source.
   const norm = (text: string) =>
     text
-      .replace(/\s+/g, " ")
+      .replaceAll(/\s+/g, " ")
       .replace(/[\s*:]+$/, "")
       .trim()
       .toLowerCase();

@@ -203,7 +203,7 @@ function Group({
     <section className="group">
       <h2>
         {/* TestScore reads as TEST SCORE once upper-cased */}
-        {type.replace(/(?<=[a-z])(?=[A-Z])/g, " ")}
+        {type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ")}
         <span className="count">{items.length}</span>
         {type === "Profile" && (
           <span className="group-action">

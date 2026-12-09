@@ -1114,7 +1114,7 @@ const plain = (text: string) => Array.from(text.matchAll(WORD), ([word]) => loos
 const SNIPPET = 240;
 
 function excerpt(text: string, words: readonly string[]): string {
-  const flat = text.replace(/\s+/g, " ").trim().normalize("NFC");
+  const flat = text.replaceAll(/\s+/g, " ").trim().normalize("NFC");
   const place = locate(flat, words);
   const at = place < 0 ? flat.length : place;
   let start = at === flat.length ? 0 : Math.max(0, at - SNIPPET / 3);
@@ -1122,7 +1122,7 @@ function excerpt(text: string, words: readonly string[]): string {
   let end = Math.min(flat.length, start + SNIPPET);
   if (end < flat.length && flat.lastIndexOf(" ", end) > at) end = flat.lastIndexOf(" ", end);
   // Never half of a character outside the Basic Multilingual Plane.
-  const cut = flat.slice(start, end).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+  const cut = flat.slice(start, end).replaceAll(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
   return `${start > 0 ? "…" : ""}${cut}${end < flat.length ? "…" : ""}`;
 }
 
@@ -1171,12 +1171,12 @@ const WHOLE = new Set("ǡǣǯǽǿ");
 const loose = (text: string) =>
   fold(text)
     .toLowerCase()
-    .replace(/(?![\0-\x7F])\p{Script=Latin}/gu, (letter) =>
-      WHOLE.has(letter) ? letter : letter.normalize("NFD").replace(DROPPED, "").normalize("NFC"),
+    .replaceAll(/(?![\0-\x7F])\p{Script=Latin}/gu, (letter) =>
+      WHOLE.has(letter) ? letter : letter.normalize("NFD").replaceAll(DROPPED, "").normalize("NFC"),
     )
-    .replace(DROPPED, "")
+    .replaceAll(DROPPED, "")
     // unicode61 folds a word-final sigma to the plain one, and these letter forms to their letters; JS keeps them.
-    .replace(/[ςµſẛϐϑϕϖϰϱϵ]/g, (form) => FORMS[form] ?? form);
+    .replaceAll(/[ςµſẛϐϑϕϖϰϱϵ]/g, (form) => FORMS[form] ?? form);
 
 // Every text value in a live note's front-matter that could be a relation: a relative `.md` path or a note id,
 // with the top-level field it sits in (`supersedes`, `proves`, a source's `resource`). Body links come after.
@@ -1278,7 +1278,7 @@ export function neighbors(
  * tokenizer (schema.ts) keeps other combining marks inside words, so Bangla and Hindi words stay whole.
  */
 const fold = (text: string) =>
-  text.normalize("NFC").replace(/\u0640|\u200C|\u200D|[\p{Script_Extensions=Arabic}&&\p{Mn}]/gv, "");
+  text.normalize("NFC").replaceAll(/\u0640|\u200C|\u200D|[\p{Script_Extensions=Arabic}&&\p{Mn}]/gv, "");
 
 /** A body up to this long is one chunk with the fields; a longer one is cut at its H2 headings. */
 export const LONG_BODY = 2_000;

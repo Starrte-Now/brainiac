@@ -54,7 +54,7 @@ function instant(value: string): number | undefined {
 
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();
 /** For `text`: case and accents both fold, as search does. */
-const loose = (text: string) => fold(text.normalize("NFKD").replace(/\p{M}/gu, ""));
+const loose = (text: string) => fold(text.normalize("NFKD").replaceAll(/\p{M}/gu, ""));
 
 /**
  * Every value at a dotted path, lists flattened: `sources.page` reads each source's page, `sources.0.page` the

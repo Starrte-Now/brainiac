@@ -124,7 +124,6 @@ export default defineConfig({
       "typescript/restrict-template-expressions": "off",
       "unicorn/no-hex-escape": "off",
       "unicorn/prefer-string-raw": "off",
-      "unicorn/prefer-string-replace-all": "off",
       "unicorn/prefer-top-level-await": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
@@ -143,6 +142,7 @@ export default defineConfig({
           "jsx-a11y/interactive-supports-focus": "off",
           "typescript/only-throw-error": "off",
           "unicorn/prefer-at": "off",
+          "unicorn/prefer-string-replace-all": "off",
           // Upstream lints with this rule; its file-wide disables in WordDocument.tsx and OfficePages.tsx name it.
           "react/no-array-index-key": "error",
         },

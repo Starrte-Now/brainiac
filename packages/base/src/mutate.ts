@@ -1105,7 +1105,7 @@ function rewritten(raw: string, from: string, retarget: (target: string) => stri
   });
   const text = ops.length > 0 ? patch(raw, ops) : raw;
   const start = splitNote(text).bodyStart;
-  const body = text.slice(start).replace(LINK, (link, open: string, path: string, close: string) => {
+  const body = text.slice(start).replaceAll(LINK, (link, open: string, path: string, close: string) => {
     const target = resolved(from, decoded(path));
     const next = target === undefined ? undefined : retarget(target);
     if (next === undefined) return link;
