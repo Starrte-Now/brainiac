@@ -1,12 +1,12 @@
 {
-  "total": 30674,
+  "total": 30667,
   "parts": {
     "SKILL.md": 6049,
     "tool add": 612,
-    "tool ask": 1842,
+    "tool ask": 1839,
     "tool create": 1326,
     "tool describe": 522,
-    "tool draft": 1115,
+    "tool draft": 1111,
     "tool fill_form": 935,
     "tool get": 985,
     "tool import": 1333,

@@ -59,6 +59,10 @@ export interface Row {
   readonly calls?: number;
   readonly rounds?: number;
   readonly bytes?: number;
+  /** Items a failed answer left out that no tool answer held: search never reached them (agent-search). */
+  readonly unseen?: ReadonlyArray<string>;
+  /** Items a failed answer left out that a tool answer held: the agent read them and dropped them (agent-search). */
+  readonly dropped?: ReadonlyArray<string>;
 }
 
 /** Each case's pass rate in an earlier run's `results.ndjson`. */

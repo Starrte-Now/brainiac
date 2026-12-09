@@ -17,7 +17,7 @@ export {
   type Signature,
   type WaitingPlan,
 } from "./approvals.ts";
-export { activity, auditOf, type AuditCall } from "./audit.ts";
+export { activity, auditOf, FOLLOW_UP_MS, type AuditCall, type FollowUp } from "./audit.ts";
 export {
   allowSensitive,
   authenticate,
@@ -146,6 +146,15 @@ export {
 } from "./proposals.ts";
 export { digest, type Digest } from "./questions.ts";
 export { emailOn, emails, isEmail, setEmail, type Email } from "./emails.ts";
+export {
+  samplesOf,
+  setSharing,
+  sharing,
+  sharingHash,
+  type Sample,
+  type Sharing,
+  type SharingChange,
+} from "./sharing.ts";
 export { PERSON, project, type Principal } from "./project.ts";
 export { migrate, SCHEMA_VERSION, schemaVersion } from "./schema.ts";
 export {
@@ -175,6 +184,7 @@ export {
   type Neighbor,
   type Query,
   type Results,
+  type Trace,
   type ChunkInput,
   type Family,
   type Hit,
@@ -247,6 +257,7 @@ export {
   SCAN_LIMIT,
   TOOLS,
   type Answer,
+  type Observed,
   type ToolContext,
   type ToolName,
 } from "./tools.ts";

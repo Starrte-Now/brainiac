@@ -14,27 +14,28 @@ links the main checkout's `.env`.
 
 ## Commands
 
-| Command                             | Does                                                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `vp check`                          | Format check, lint and type-aware checks                                                                         |
-| `vp test run [files]`               | Tests (Vitest through Vite+)                                                                                     |
-| `vp run typecheck`                  | `effect-tsgo` type check in every workspace                                                                      |
-| `vp run knip`                       | Unused files, exports and dependencies                                                                           |
-| `vp run check:changed`              | CI's checks for what this branch changed; run before a push (`--base <ref>`, default `origin/main`)              |
-| `vp run test:browser`               | The site's `*.browser.test.tsx` in headless Chromium                                                             |
-| `vp run bench`                      | p95 of the MCP paths in workerd against the quality bar's targets; fails over a target                           |
-| `vp run dev`                        | Local Worker and site on `localhost:1337` (`BRAINIAC_PORT` moves it for a second checkout), your own Neon branch |
-| `vp run dev:standalone`             | The same on `localhost:1341` with no accounts or secrets, all in memory ([below](#standalone-dev))               |
-| `vp run plan --stage <name>`        | What a deploy would change, without applying it                                                                  |
-| `vp run deploy --stage <name>`      | Deploy a stage (defaults to `live_$USER`; never `prod` from a laptop)                                            |
-| `vp run destroy --stage <name>`     | Tear down a stage, Neon branch included                                                                          |
-| `vp run doctor`                     | Environment check; `--stage <name>` probes a deployed stage (CI runs it after each deploy)                       |
-| `vp run logs --stage <name>`        | A deployed stage's failed requests (`--ray <ref>`, `--since 2h`, `--tail`)                                       |
-| `vp run prod-watch`                 | Prod's doctor and last day of failed requests, each new problem filed as an issue (`--dry-run`)                  |
-| `vp run dev:sign-in --stage <name>` | A link that signs a browser in as the fixture student, her record seeded (`local`, `standalone`)                 |
-| `vp run dev:token --stage <name>`   | The fixture student's static token for that stage's `/mcp`                                                       |
-| `vp run e2e --stage <name>`         | The scenarios in `scripts/scenarios` in a real browser (`--scenario`, `--headed`, `--evidence`)                  |
-| `vp run scenarios:prove <scenario>` | Shows a scenario failing on `main` at `--at <step>` and passing on `--stage <name>`: a fix's proof               |
+| Command                              | Does                                                                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `vp check`                           | Format check, lint and type-aware checks                                                                         |
+| `vp test run [files]`                | Tests (Vitest through Vite+)                                                                                     |
+| `vp run typecheck`                   | `effect-tsgo` type check in every workspace                                                                      |
+| `vp run knip`                        | Unused files, exports and dependencies                                                                           |
+| `vp run check:changed`               | CI's checks for what this branch changed; run before a push (`--base <ref>`, default `origin/main`)              |
+| `vp run test:browser`                | The site's `*.browser.test.tsx` in headless Chromium                                                             |
+| `vp run bench`                       | p95 of the MCP paths in workerd against the quality bar's targets; fails over a target                           |
+| `vp run dev`                         | Local Worker and site on `localhost:1337` (`BRAINIAC_PORT` moves it for a second checkout), your own Neon branch |
+| `vp run dev:standalone`              | The same on `localhost:1341` with no accounts or secrets, all in memory ([below](#standalone-dev))               |
+| `vp run plan --stage <name>`         | What a deploy would change, without applying it                                                                  |
+| `vp run deploy --stage <name>`       | Deploy a stage (defaults to `live_$USER`; never `prod` from a laptop)                                            |
+| `vp run destroy --stage <name>`      | Tear down a stage, Neon branch included                                                                          |
+| `vp run doctor`                      | Environment check; `--stage <name>` probes a deployed stage (CI runs it after each deploy)                       |
+| `vp run logs --stage <name>`         | A deployed stage's failed requests (`--ray <ref>`, `--since 2h`, `--tail`)                                       |
+| `vp run search-stats --stage <name>` | How agents searched that stage, and findings with where to look ([telemetry](telemetry.md))                      |
+| `vp run prod-watch`                  | Prod's doctor and last day of failed requests, each new problem filed as an issue (`--dry-run`)                  |
+| `vp run dev:sign-in --stage <name>`  | A link that signs a browser in as the fixture student, her record seeded (`local`, `standalone`)                 |
+| `vp run dev:token --stage <name>`    | The fixture student's static token for that stage's `/mcp`                                                       |
+| `vp run e2e --stage <name>`          | The scenarios in `scripts/scenarios` in a real browser (`--scenario`, `--headed`, `--evidence`)                  |
+| `vp run scenarios:prove <scenario>`  | Shows a scenario failing on `main` at `--at <step>` and passing on `--stage <name>`: a fix's proof               |
 
 The pre-commit hook (`.vite-hooks/pre-commit`) runs `vp staged`: format, then lint, on staged files.
 

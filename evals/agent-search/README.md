@@ -35,7 +35,10 @@ a 3rd sample on disagreement.
 | Answered right and complete | >= 0.90 |
 | Lists complete              | >= 0.90 |
 
-The summary also gives Brainiac calls and characters of tool answers per sample: what the agent had to read.
+The summary also gives Brainiac calls and characters of tool answers per sample: what the agent had to read. Each failed item is
+labelled in `results.ndjson`: `unseen` when no tool answer held it (search never reached it) or `dropped` when one did
+and the agent left it out. Each sample's `<case>-<n>-searches.ndjson` lists every call with what each search did and
+showed, as the record's telemetry counts it ([telemetry](../../docs/operations/telemetry.md)).
 
 ## Running it
 

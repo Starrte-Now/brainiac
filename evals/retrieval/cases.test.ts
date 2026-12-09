@@ -18,7 +18,13 @@ const failing = (mode: Retrieved["mode"], found: (c: Case, i: number) => boolean
   gates(
     CASES,
     CASES.flatMap((c, i) =>
-      ROUTES.map((route) => ({ case: c.id, route, mode, paths: found(c, i) ? [...c.answers] : [] })),
+      ROUTES.map((route) => ({
+        case: c.id,
+        route,
+        mode,
+        paths: found(c, i) ? [...c.answers] : [],
+        chars: 0,
+      })),
     ),
     mode,
   ).flatMap((gate) => (gate.ok ? [] : [gate.name.replace("Recall@8, ", "")]));
@@ -39,9 +45,9 @@ describe("retrieval scorers", () => {
     const [first, second] = CASES;
     if (!first || !second) throw new Error("no cases");
     const retrieved: Array<Retrieved> = [
-      { case: first.id, route: "search", mode: "keyword", paths: [...first.answers] },
-      { case: second.id, route: "search", mode: "keyword", paths: ["elsewhere"] },
-      { case: second.id, route: "ask", mode: "keyword", paths: [...second.answers] },
+      { case: first.id, route: "search", mode: "keyword", paths: [...first.answers], chars: 0 },
+      { case: second.id, route: "search", mode: "keyword", paths: ["elsewhere"], chars: 0 },
+      { case: second.id, route: "ask", mode: "keyword", paths: [...second.answers], chars: 0 },
     ];
     expect(measure(CASES, retrieved, "search")).toEqual({
       route: "search",

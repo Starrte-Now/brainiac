@@ -168,6 +168,23 @@ export function grade(c: Case, said: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Where each item a failed answer left out was lost: `unseen` when no Brainiac answer the agent read held it, so
+ * search (or the agent's choice of calls) never reached it; `dropped` when one did and the agent left it out. Patterns
+ * are matched against the tool answers' JSON, so a value split across fields may read as unseen.
+ */
+export function blame(
+  c: Case,
+  said: string,
+  read: string,
+): { unseen: Array<string>; dropped: Array<string> } {
+  const missing = c.must.filter((pattern) => !pattern.test(said));
+  return {
+    unseen: missing.filter((pattern) => !pattern.test(read)).map(String),
+    dropped: missing.filter((pattern) => pattern.test(read)).map(String),
+  };
+}
+
 /** The share of samples answered right and complete, held at the tool-use floor, and the lists alone. */
 export function gates(
   cases: ReadonlyArray<Case>,

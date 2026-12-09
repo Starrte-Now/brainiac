@@ -56,6 +56,9 @@ import {
   digest,
   emails,
   setEmail,
+  samplesOf,
+  setSharing,
+  sharing,
   pending,
   proposalsRev,
   filesRev,
@@ -137,6 +140,7 @@ import type {
   Uploaded,
   Email,
   Answer,
+  Observed,
   Approved,
   WaitingPlan,
   ChunkInput,
@@ -168,11 +172,17 @@ import type {
 import { decodeClientMessage } from "@brainiac/core";
 import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { DurableObject } from "cloudflare:workers";
+import { Client } from "pg";
 
 import { polarApp } from "./billing.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
+import type { Db } from "./registry.ts";
+import { samplesIn } from "./samples.ts";
+import type { Samples } from "./samples.ts";
+import { clientOf, writeEvents } from "./telemetry.ts";
+import type { Dataset, Embed } from "./telemetry.ts";
 
 const RETRY_MS = 60_000;
 
@@ -386,7 +396,8 @@ export class Base extends DurableObject<Env> {
         : getConnection(this.sql, via.connectionId);
     if (!found) return { ok: false, error: "This connection was disconnected." };
     const question = questionOf(name, args);
-    const vector = question === undefined ? undefined : await this.#embed(question);
+    const embedded = question === undefined ? undefined : await this.#embed(question);
+    const vector = embedded?.vector;
     // Only a call that reads secrets has the record's data key, so no other call can unseal one.
     const key = readsSecrets(name, args) ? await this.dataKey() : undefined;
     // Read again after the model call, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
@@ -395,10 +406,12 @@ export class Base extends DurableObject<Env> {
     const connection = question === undefined ? found : getConnection(this.sql, found.id);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
+    const observed: Array<Observed> = [];
     const answer = callTool(this.sql, name, args, {
       actor: `connection:${connection.id}`,
       connection,
       now,
+      observe: (event) => observed.push(event),
       ...(via.background && { background: true }),
       ...(vector && { vector }),
       ...(key && { key }),
@@ -410,7 +423,37 @@ export class Base extends DurableObject<Env> {
       blobs: ["tool", name],
       doubles: [1],
     });
+    if (observed.length > 0)
+      this.#share(observed, { now, question: question ?? "", client: clientOf(connection) });
+    if (observed.length > 0)
+      writeEvents(this.telemetry(), this.ctx.id.toString(), observed, {
+        embed: embedded?.embed ?? "skipped",
+        embedMs: embedded?.ms ?? 0,
+        question: question ?? "",
+        client: clientOf(connection),
+        // Only a search's point keeps the answer's size, so only a search pays for measuring it.
+        chars:
+          answer.ok && observed.some((event) => event.kind === "search")
+            ? JSON.stringify(answer.value).length
+            : 0,
+      });
     return answer.ok && answer.attach !== undefined ? this.#withPhoto(answer, via) : answer;
+  }
+
+  /**
+   * Sends a call's searches as "Help improve search" samples (packages/base sharing.ts), while it's on, after the
+   * answer: Neon is never awaited on a tool call, and a sample that fails to go is only logged.
+   */
+  #share(observed: ReadonlyArray<Observed>, call: Parameters<typeof samplesOf>[2]): void {
+    const { on, rev } = sharing(this.sql);
+    const store = on ? this.samples() : undefined;
+    const samples = store ? samplesOf(this.sql, observed, call) : [];
+    if (!store || samples.length === 0) return;
+    this.ctx.waitUntil(
+      store.add(this.ctx.id.toString(), rev, samples).catch((error: unknown) => {
+        console.error("search samples weren't kept", error);
+      }),
+    );
   }
 
   /**
@@ -485,6 +528,42 @@ export class Base extends DurableObject<Env> {
   emails(email?: Email, on?: boolean): Record<Email, boolean> {
     if (email !== undefined && on !== undefined) setEmail(this.sql, email, on);
     return emails(this.sql);
+  }
+
+  /**
+   * "Help improve search": whether the record's searches go to the Brainiac team as redacted samples, and how many
+   * are kept now, after turning it on or off if asked (packages/base sharing.ts). Only the site's session route may
+   * call this. Off holds at once and deletes every sample kept; on again needs the person's passkey over the
+   * `challenge` a first call returns. Neon is told either way, so asking again mends a change it missed.
+   */
+  async searchSharing(
+    caller: Caller,
+    change?: { readonly on: boolean; readonly signed?: Signed },
+  ): Promise<
+    | { readonly on: boolean; readonly samples: number }
+    | { readonly status: "needsApproval"; readonly challenge: string }
+    | { readonly error: string }
+    | Forbidden
+  > {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can change that." };
+    const changed = change ? setSharing(this.sql, change.on, ctx.now, change.signed) : sharing(this.sql);
+    if ("status" in changed || "error" in changed) return changed;
+    const store = this.samples();
+    const id = this.ctx.id.toString();
+    if (!store) return { on: changed.on, samples: 0 };
+    try {
+      if (change) await store.set(id, changed.on ? changed.rev : null);
+      return { on: changed.on, samples: await store.count(id) };
+    } catch (error) {
+      console.error("search sharing", error);
+      return {
+        error: changed.on
+          ? "Couldn't reach where samples are kept. Try again."
+          : "It's off, but the samples already shared weren't deleted yet. Try again.",
+      };
+    }
   }
 
   /**
@@ -585,11 +664,35 @@ export class Base extends DurableObject<Env> {
   async search(text: string, caller: Caller): Promise<Results | Forbidden> {
     const asked = this.context(caller);
     if ("status" in asked) return asked;
-    const vector = await this.#embed(text);
+    const embedded = await this.#embed(text);
     // Read again after the model call: a grant narrowed meanwhile applies to this answer.
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
+    const vector = embedded.vector;
     return search(this.sql, principalOf(ctx.connection), text, { ...(vector && { vector }), now: ctx.now });
+  }
+
+  /** Where "Help improve search" samples are kept (samples.ts): Neon, through Hyperdrive, a connection a query. */
+  protected samples(): Samples | undefined {
+    const { HYPERDRIVE } = this.env;
+    const db: Db = {
+      async query<Row>(text: string, values: Array<unknown>) {
+        const client = new Client({ connectionString: HYPERDRIVE.connectionString });
+        await client.connect();
+        try {
+          const { rows } = await client.query<Row & object>(text, values);
+          return { rows };
+        } finally {
+          await client.end();
+        }
+      },
+    };
+    return samplesIn(db);
+  }
+
+  /** Where search telemetry goes (telemetry.ts); the bench reads it back to show what each search did. */
+  protected telemetry(): Dataset | undefined {
+    return this.env.SEARCH;
   }
 
   /** Workers AI, for questions' embeddings (the jobs consumer embeds chunks with its own). */
@@ -598,19 +701,23 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * The question's embedding with `EMBED_MODEL`, or `undefined` when there is no question, nothing to compare it
-   * with (a record not embedded yet doesn't wait on the model for a keyword-only answer), or Workers AI fails.
+   * The question's embedding with `EMBED_MODEL`, and how getting it went for telemetry: `skipped`, with no vector,
+   * when there is no question or nothing to compare it with (a record not embedded yet doesn't wait on the model for
+   * a keyword-only answer), `failed` when Workers AI is missing or fails.
    */
-  async #embed(text: string): Promise<Array<number> | undefined> {
-    if (text.trim() === "") return undefined;
+  async #embed(text: string): Promise<{ vector?: Array<number>; embed: Embed; ms: number }> {
+    if (text.trim() === "") return { embed: "skipped", ms: 0 };
     const embedded = this.sql.all("SELECT 1 FROM vectors WHERE model = ? LIMIT 1", EMBED_MODEL);
-    if (embedded.length === 0) return undefined;
+    if (embedded.length === 0) return { embed: "skipped", ms: 0 };
+    const start = Date.now();
     try {
       const answer = await this.models()?.run(EMBED_MODEL, { input: [embedText("query", text)] });
-      return answer?.data?.[0]?.embedding;
+      const vector = answer?.data?.[0]?.embedding;
+      const ms = Date.now() - start;
+      return vector ? { vector, embed: "ok", ms } : { embed: "failed", ms };
     } catch (error) {
       console.error("question embedding failed", error);
-      return undefined;
+      return { embed: "failed", ms: Date.now() - start };
     }
   }
 

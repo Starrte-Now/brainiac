@@ -223,6 +223,7 @@ export function accountPage(
   github?: GithubSection,
   orcid?: OrcidSection,
   plan?: PlanSection,
+  sharing?: SharingSection,
 ): Response {
   const appRows = connections
     .map(appOf)
@@ -306,6 +307,17 @@ ${
     : '<button type="button" id="billing-checkout">Upgrade to Pro, $6 a month</button><p class="note">Pro has no note limit and holds 10 GB of files. Polar takes the payment and handles tax. Every file you have uploaded counts, deleted ones too.</p>'
 }</section>`
       : "";
+  const samples = `${sharing?.samples ?? 0} ${sharing?.samples === 1 ? "sample" : "samples"}`;
+  const sharingSection = sharing
+    ? `<section id="search-sharing"><h2>Help improve search</h2><ul class="scope"><li>${
+        sharing.on
+          ? `<span>On<br><span class="note">${samples} shared, each kept 30 days. Turning it off deletes them now, with no passkey.</span></span>
+<button type="button" class="quiet" data-sharing="false">Turn off</button>`
+          : `<span>Off<br><span class="note">Your agents' searches stay in your record. Turning it on needs your passkey.</span></span>
+<button type="button" class="quiet" data-sharing="true">Turn on</button>`
+      }</li></ul>
+<details><summary>What gets shared</summary><p>After each search or ask your agent makes, the Brainiac team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p class="note">Never files, note text, field values or secrets. Each sample is kept 30 days, and deleting your account deletes them too.</p></details></section>`
+    : "";
   return page(
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
@@ -339,6 +351,7 @@ ${
 ${githubSection}
 ${orcidSection}
 ${planSection}
+${sharingSection}
 ${
   activityRows
     ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul class="scope">${scopeRows}</ul><p class="note">Sensitive notes are ones such as your grades, test scores and IDs. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
@@ -408,6 +421,23 @@ for (const button of document.querySelectorAll("[data-sensitive]")) {
     const send = (challenge) => fetch("/api/connections/" + encodeURIComponent(button.dataset.sensitive) + "/sensitive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
     let res = await send();
     // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
+    if (res.status === 409) {
+      const { challenge } = await res.json();
+      await brainiacAuth.ready;
+      if (!(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
+      res = await send(challenge);
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
+    location.reload();
+  });
+}
+for (const button of document.querySelectorAll("[data-sharing]")) {
+  button.onclick = run(async () => {
+    const on = button.dataset.sharing === "true";
+    if (!on && !confirm("Turn off Help improve search? Every sample already shared is deleted now.")) return;
+    const send = (challenge) => fetch("/api/search-sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
+    let res = await send();
+    // Turning it on lets the record's searches out: the record names that change, and the person's passkey signs it.
     if (res.status === 409) {
       const { challenge } = await res.json();
       await brainiacAuth.ready;
@@ -494,6 +524,12 @@ const megabytes = (bytes: number) =>
     : `${Number((bytes / 1024 ** 2).toFixed(1))} MB`;
 
 /** The account page's ORCID section: shown only on a stage with an ORCID client. */
+/** "Help improve search" (packages/base sharing.ts): whether it's on, and how many samples are kept now. */
+export interface SharingSection {
+  readonly on: boolean;
+  readonly samples: number;
+}
+
 export interface OrcidSection {
   /** The iD the person proved, if they did. */
   readonly linked: string | null;

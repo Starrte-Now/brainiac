@@ -52,6 +52,8 @@ export interface ChunkInput {
   readonly family: Family;
   readonly header: string;
   readonly text: string;
+  /** The H2 heading of a long note's section; none for a short note, or a long one's fields and lead. */
+  readonly heading?: string;
   readonly fileSha?: string;
   readonly page?: number;
   /** The chunk's embedding as int8 (`quantize`), made with `putChunks`' model (`EMBED_MODEL` unless named). */
@@ -129,6 +131,8 @@ export type Hit = Found & {
    * not read it as a match.
    */
   readonly matched: "words" | "some" | "meaning" | "both";
+  /** The H2 section of a long note the snippet is from, which is the part of its body `ask` sends; none for the lead. */
+  readonly section?: string;
 };
 
 /** A note one hop from a hit: a relation on the hit names it (`out`), or a relation on it names the hit (`in`). */
@@ -137,11 +141,36 @@ export interface Neighbor {
   readonly via: { readonly noteId: string; readonly field: string; readonly direction: "out" | "in" };
 }
 
+/**
+ * What one search did, as counts rather than times: workerd's clock stands still during CPU work, so a count is what
+ * says which stage a slow, long or empty search spent itself in, in the cloud and on a laptop alike. Telemetry and
+ * the bench report it; no answer carries it.
+ */
+export interface Trace {
+  /** The question's slots (`slotsOf`): its words and glossary terms, filler dropped. */
+  readonly words: number;
+  /** The slots the keyword ranking scored. */
+  readonly scored: number;
+  /** Slots no chunk the reader sees holds: not scored, and not a cut. The rest of `words` were past the budget. */
+  readonly absent: number;
+  /** The (word, chunk) pairs scored, which bounds the keyword ranking's cost (`MAX_HITS`). */
+  readonly pairs: number;
+  /** Notes and pages the keyword ranking put in the fusion. */
+  readonly keyword: number;
+  /** Notes and pages with a vector the meaning's ranking judged; 0 when it took no part. */
+  readonly embedded: number;
+  /** Of those, the ones near the question (`NEAR_Z`). */
+  readonly near: number;
+  /** Fused notes and pages the near floor hid: far in meaning and not holding every word. */
+  readonly far: number;
+}
+
 export interface Results {
   /** `keyword` when no vector took part (offline, or nothing embedded yet), so an answer can say it is keyword-only. */
   readonly mode: "hybrid" | "keyword";
   readonly hits: ReadonlyArray<Hit>;
   readonly neighbors: ReadonlyArray<Neighbor>;
+  readonly trace: Trace;
 }
 
 export interface Query {
@@ -227,7 +256,13 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   // A whole number from 0 to POOL, whatever a caller passes.
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 0, 0), POOL);
   const slots = slotsOf(sql, principal, text);
-  if (slots.length === 0) return { mode: "keyword", hits: [], neighbors: [] };
+  if (slots.length === 0)
+    return {
+      mode: "keyword",
+      hits: [],
+      neighbors: [],
+      trace: { words: 0, scored: 0, absent: 0, pairs: 0, keyword: 0, embedded: 0, near: 0, far: 0 },
+    };
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
@@ -257,25 +292,46 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     if (near.size <= POOL) vote(candidate, near.size, 1);
   }
   // What the meaning's ranking judged far is shown only when it holds every word. A note it never saw has no vector
-  // yet (just written, waiting for its job), so its words alone decide.
+  // yet (just written, waiting for its job), so its words alone decide. Nearness first: asking what a note holds can
+  // read its text, and a near note is shown whatever it holds.
   const shown = ([key, { candidate }]: [string, Fused]) =>
-    keyword.held(candidate) === "every" || near.get(key) !== false;
-  const hits = [...fused.entries()]
-    .filter(shown)
+    near.get(key) !== false || keyword.held(candidate) === "every";
+  const kept = [...fused.entries()].filter(shown);
+  const hits = kept
     .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
     .slice(0, limit)
     .flatMap(([key, { candidate, score }]): Array<Hit> => {
       // What it holds, even when only the meaning's ranking had room for it.
       const holds = keyword.held(candidate);
-      const snippet = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
+      const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
       const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
-      return snippet === undefined ? [] : [{ ...found(candidate), score, snippet, matched }];
+      return cut === undefined
+        ? []
+        : [
+            {
+              ...found(candidate),
+              score,
+              snippet: cut.snippet,
+              matched,
+              ...(cut.section !== undefined && { section: cut.section }),
+            },
+          ];
     });
   const noteHits = hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
   return {
     mode: nearest.length > 0 ? "hybrid" : "keyword",
     hits,
     neighbors: neighbors(sql, principal, noteHits, limit, query.now),
+    trace: {
+      words: slots.length,
+      scored: keyword.scored,
+      absent: keyword.absent,
+      pairs: keyword.pairs,
+      keyword: keyword.pool.length,
+      embedded: nearest.length,
+      near: nearest.filter((n) => n.near).length,
+      far: fused.size - kept.length,
+    },
   };
 }
 
@@ -626,6 +682,9 @@ function keywordRanking(
       return label(judge(candidate, 0)) ?? label(indexed && { every: false });
     },
     words: slots.flatMap((slot) => slot.slot),
+    scored: slots.length,
+    absent: weighed.filter((slot) => slot.seen === 0).length,
+    pairs: cost,
   };
 }
 
@@ -977,20 +1036,23 @@ function snippetOf(
   principal: Principal,
   candidate: Candidate,
   words: ReadonlyArray<string>,
-): string | undefined {
+): { readonly snippet: string; readonly section?: string } | undefined {
   const [chunk] = sql.all<{ header: string; text: string }>(
     "SELECT header, text FROM chunks WHERE id = ?",
     candidate.chunkId,
   );
   if (!chunk) return undefined;
-  if (isFilePage(candidate)) return excerpt(chunk.text, words);
+  if (isFilePage(candidate)) return { snippet: excerpt(chunk.text, words) };
   const note = project(getNote(sql, candidate.owner), principal);
   if (!note || note.deletedAt !== null) return undefined;
   const sections = chunkNote(note);
   const same = sections.find((s) => s.header === chunk.header);
   const holds = (s: ChunkInput | undefined) => s !== undefined && locate(`${s.header} ${s.text}`, words) >= 0;
   const section = (words.length > 0 ? [same, ...sections].find(holds) : undefined) ?? same ?? sections[0];
-  return excerpt(section?.text ?? "", words);
+  return {
+    snippet: excerpt(section?.text ?? "", words),
+    ...(section?.heading !== undefined && { section: section.heading }),
+  };
 }
 
 /**
@@ -1304,22 +1366,34 @@ export function chunkNote(
     family: note.class,
     header: heading === undefined ? header : `${header.slice(0, -1)} › ${heading}]`,
     text,
+    ...(heading !== undefined && { heading }),
   });
   if (body.length <= LONG_BODY) return [chunk([fields, body.trim()].filter(Boolean).join("\n\n"))];
-  // A heading inside a code fence is text, not a section.
-  const sections: Array<{ heading?: string; lines: Array<string> }> = [{ lines: [] }];
+  const { lead, sections } = sectionsOf(body);
+  return [
+    chunk([fields, lead].filter(Boolean).join("\n\n")),
+    ...sections.map((s) => chunk(s.text, s.heading)),
+  ].filter((c) => c.text.length > 0 || c.header !== header);
+}
+
+/** A body cut at its H2 headings: the text before the first, then each section. A heading in a code fence is text. */
+export function sectionsOf(body: string): {
+  readonly lead: string;
+  readonly sections: ReadonlyArray<{ readonly heading: string; readonly text: string }>;
+} {
+  const lead: Array<string> = [];
+  const sections: Array<{ heading: string; lines: Array<string> }> = [];
   let fenced = false;
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     const heading = fenced ? undefined : h2(line);
     if (heading) sections.push({ heading, lines: [] });
-    else sections.at(-1)?.lines.push(line);
+    else (sections.at(-1)?.lines ?? lead).push(line);
   }
-  const [lead, ...rest] = sections.map((s) => ({ heading: s.heading, text: s.lines.join("\n").trim() }));
-  return [
-    chunk([fields, lead?.text].filter(Boolean).join("\n\n")),
-    ...rest.map((s) => chunk(s.text, s.heading)),
-  ].filter((c) => c.text.length > 0 || c.header !== header);
+  return {
+    lead: lead.join("\n").trim(),
+    sections: sections.map((s) => ({ heading: s.heading, text: s.lines.join("\n").trim() })),
+  };
 }
 
 /**

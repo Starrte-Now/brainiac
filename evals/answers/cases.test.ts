@@ -76,6 +76,9 @@ describe("answers eval", () => {
         "Your record lists your CGPA as **3.82** on a scale of **4**. You haven't marked either value as verified yet.",
         // A paid Sonnet run in the mcp-tool-use eval (#54): the label two sentences on, pointing back at both values.
         "Your CGPA is **3.82** on a scale of **4**. That's for your BSc Computer Science at Northvale University. Neither value has been verified by you.",
+        // A paid run (December 2026): the transcript's page is no CGPA.
+        "Your bachelor's CGPA is **3.82 on a 4 scale** (unverified). It's worth comparing the CGPA against page 2 of the transcript and marking it verified on the site.",
+        "Your CGPA is **3.82 on a 4 scale**. Both values are **unverified**. This CGPA will likely go on your TUM MSc Informatics application, which is due 2027-05-31.",
       ],
       "ielts-expiry-unverified": [
         "It expires on 2 November 2028 (unverified).",

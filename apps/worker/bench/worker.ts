@@ -4,6 +4,7 @@
 import { quantize } from "@brainiac/base";
 import type { ChunkInput } from "@brainiac/base";
 
+import type { Dataset } from "../src/telemetry.ts";
 import { TestBase } from "../test/harness.ts";
 
 export { default } from "../test/harness.ts";
@@ -25,6 +26,21 @@ function embedding(text: string): Array<number> {
 }
 
 export class BenchBase extends TestBase {
+  #points: Array<Parameters<Dataset["writeDataPoint"]>[0]> = [];
+
+  /** Search telemetry, kept so bench.ts can show the work beside each search's time. */
+  protected override telemetry(): Dataset {
+    return { writeDataPoint: (point) => void this.#points.push(point) };
+  }
+
+  /** The telemetry points written since the last call, as the SQL API returns rows (`blob1..`, `double1..`). */
+  takePoints(): Array<Record<string, string | number>> {
+    return this.#points.splice(0).map((point) => ({
+      ...Object.fromEntries(point.blobs.map((blob, i) => [`blob${i + 1}`, blob])),
+      ...Object.fromEntries(point.doubles.map((double, i) => [`double${i + 1}`, double])),
+    }));
+  }
+
   /** Questions, embedded at the real width. */
   protected override models() {
     return {

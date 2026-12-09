@@ -13,7 +13,7 @@ import { cloud, embedRecord } from "../shared/embed.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
-import { CASES, gates, grade } from "./cases.ts";
+import { blame, CASES, gates, grade } from "./cases.ts";
 
 const options = flags(CASES);
 
@@ -44,17 +44,46 @@ mkdirSync(options.out, { recursive: true });
 const { sql } = fixtureRecord(RECORD);
 addFiles(sql, Date.now());
 await embedRecord(sql, cloud, EMBED_MODEL);
-// The person's own Claude: it may read everything, sensitive notes included.
-const reader = connection(sql, "read", true);
-const mcp = await serve(sql, new Map(), {
-  embed: async (question) => (await cloud("query", [question]))[0] ?? [],
-  model: EMBED_MODEL,
-});
+// Each sample's calls, as the record's telemetry sees them, with what each search showed: the fixture's notes, never
+// a person's, so the log names them.
+const traced: Array<Record<string, unknown>> = [];
+const titleOf = (id: string) =>
+  sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ?", id)[0]?.path ?? id;
+const mcp = await serve(
+  sql,
+  new Map(),
+  {
+    embed: async (question) => (await cloud("query", [question]))[0] ?? [],
+    model: EMBED_MODEL,
+  },
+  ({ name, args, observed }) =>
+    traced.push({
+      tool: name,
+      args,
+      observed: observed.map((event) =>
+        event.kind === "search"
+          ? {
+              ...event.results.trace,
+              mode: event.results.mode,
+              hits: event.results.hits.map((hit) =>
+                "noteId" in hit
+                  ? `${titleOf(hit.noteId)} (${hit.matched})`
+                  : `file p${hit.page} (${hit.matched})`,
+              ),
+            }
+          : event,
+      ),
+    }),
+);
 const rows: Array<Row> = [];
 try {
   for (const c of options.cases)
     rows.push(
       ...(await sampled(options.samples, false, async (sample) => {
+        traced.length = 0;
+        // The person's own Claude: it may read everything, sensitive notes included. A connection per sample, so one
+        // sample's calls never read as following up another's search.
+        const reader = connection(sql, "read", true);
         const done = await run({
           prompt: c.question,
           model: options.model,
@@ -63,11 +92,19 @@ try {
         });
         const failed = grade(c, done.text);
         const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
+        const lost = blame(
+          c,
+          done.text,
+          brainiac.map((call) => JSON.stringify(call.result ?? "")).join("\n"),
+        );
         console.log(
-          `${failed === undefined ? "pass" : "FAIL"} ${c.id} (sample ${sample})${failed ? `: ${failed}` : ""}`,
+          `${failed === undefined ? "pass" : "FAIL"} ${c.id} (sample ${sample})${failed ? `: ${failed}` : ""}` +
+            (lost.unseen.length > 0 ? `; never in a tool answer: ${lost.unseen.join(", ")}` : "") +
+            (lost.dropped.length > 0 ? `; read but left out: ${lost.dropped.join(", ")}` : ""),
         );
         const base = join(options.out, `${c.id}-${sample}`);
         writeFileSync(`${base}.ndjson`, done.events.map((e) => JSON.stringify(e)).join("\n"));
+        writeFileSync(`${base}-searches.ndjson`, traced.map((t) => JSON.stringify(t)).join("\n"));
         writeFileSync(
           `${base}-said.txt`,
           `${done.text}\n\n---\n${brainiac.map((call) => `${call.tool} ${JSON.stringify(call.input)}`).join("\n")}\n`,
@@ -81,6 +118,8 @@ try {
           usage: done.usage,
           ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
           calls: brainiac.length,
+          ...(lost.unseen.length > 0 && { unseen: lost.unseen }),
+          ...(lost.dropped.length > 0 && { dropped: lost.dropped }),
           bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
         };
       })),

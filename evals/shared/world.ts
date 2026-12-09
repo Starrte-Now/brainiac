@@ -31,7 +31,7 @@ import {
   recordUpload,
   sealFile,
 } from "../../packages/base/src/index.ts";
-import type { Answer, Level, Sql } from "../../packages/base/src/index.ts";
+import type { Answer, Observed, Level, Sql } from "../../packages/base/src/index.ts";
 import { serveTools } from "../../packages/base/src/mcp.ts";
 import { nodeSql } from "../../packages/base/src/node.ts";
 
@@ -111,7 +111,7 @@ export function connection(sql: Sql, level: Level, sensitive: boolean) {
 export function addItem(sql: Sql, text: string, sensitive = false) {
   const added = callTool(sql, "add", { text, sensitive }, PERSON);
   if (!added.ok) throw new Error(added.error);
-  return (added.value as { id: string }).id;
+  return String((added.value as { id: string }).id);
 }
 
 /** What the fixture student's uploaded certificate says: a fact the rest of her record doesn't hold. */
@@ -179,6 +179,12 @@ export async function serve(
   sql: Sql,
   photos: Photos = new Map(),
   meaning?: { readonly embed: (question: string) => Promise<ReadonlyArray<number>>; readonly model: string },
+  /** Told each call and what it observed (`ToolContext.observe`): what search did, as the record's telemetry sees it. */
+  onCall?: (call: {
+    readonly name: string;
+    readonly args: unknown;
+    readonly observed: ReadonlyArray<Observed>;
+  }) => void,
 ) {
   let background = true;
   const handed: Array<string> = [];
@@ -201,7 +207,9 @@ export async function serve(
     const response = await serveTools(request, async (name, args): Promise<Answer> => {
       const question = meaning && questionOf(name, args);
       const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
+      const observed: Array<Observed> = [];
       const answer = callTool(sql, name, args, {
+        ...(onCall && { observe: (event: Observed) => observed.push(event) }),
         ...(meaning && vector && { vector, model: meaning.model }),
         actor: `connection:${caller.id}`,
         connection: caller,
@@ -210,6 +218,7 @@ export async function serve(
         // The site this record's `/mcp` is on, as the Worker gives it, for an approval's link.
         origin: `http://${req.headers.host ?? "127.0.0.1"}`,
       });
+      onCall?.({ name, args, observed });
       if (!answer.ok || answer.attach === undefined) return answer;
       const { attach, ...rest } = answer;
       const photo = photos.get(attach.sha256);

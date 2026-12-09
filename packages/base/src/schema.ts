@@ -456,6 +456,9 @@ const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = 
     // Live code: if `purgeFiles` ever reads a column a later migration adds, give this step its own copy.
     (sql) => purgeFiles(sql, Date.now()),
   ],
+  // Whether a call ran a search (`search`, or `ask` for context, not `verify`), which the calls after it are
+  // judged against for telemetry (audit.ts `followUp`). Rows from before say no.
+  ["ALTER TABLE audit ADD COLUMN searched INTEGER NOT NULL DEFAULT 0"],
 ];
 
 /** The SQL schema version this code writes. */
