@@ -181,7 +181,7 @@ export async function mcpToken(
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

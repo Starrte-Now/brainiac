@@ -82,4 +82,4 @@ async function start() {
   main.replaceChildren(...earlier, ...answer.fills.map((fill) => card(tab.id ?? 0, fill)));
 }
 
-void start();
+await start();

@@ -14,6 +14,7 @@ function connected(site: string) {
   status.replaceChildren(`Connected to ${site}. Save portal logins with their domain on `, link, ".");
 }
 
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- awaiting here would hold the form's listeners below until the site answers.
 void siteOrigin().then((site) => {
   if (!site) return;
   if (address) address.value = site;

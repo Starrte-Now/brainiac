@@ -279,7 +279,7 @@ async function main() {
 
 if (import.meta.main) {
   // Errors here are for a person at a terminal: the message says what to do, a stack trace doesn't.
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

@@ -132,7 +132,6 @@ export default defineConfig({
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
-      "unicorn/prefer-top-level-await": "off",
     },
     overrides: [
       {
