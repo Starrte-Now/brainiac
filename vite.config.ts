@@ -69,7 +69,6 @@ export default defineConfig({
       "quality/no-reflect-get": "off",
       "quality/no-unknown-returns": "off",
       "quality/no-unsafe-dictionary-type": "off",
-      "react/exhaustive-deps": "off",
       "react/exhaustive-effect-dependencies": "off",
       "react/no-unescaped-entities": "off",
       "react/purity": "off",

@@ -345,10 +345,12 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
   // Focus goes back where it was when the tour ends, or to the tour's row if that place is gone or inert.
   const [before] = useState(() => document.activeElement);
+  // oxlint-disable-next-line react/exhaustive-deps -- measures the card after every render, as its content changes.
   useLayoutEffect(() => setHeight(card.current?.offsetHeight ?? 180));
   useLayoutEffect(() => {
     if (!intro) setStops(measure());
     // Only on mount: a tour started without the intro measures straight away.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
   useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
   useEffect(
