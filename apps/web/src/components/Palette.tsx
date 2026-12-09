@@ -1,10 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
-import { Compass, House, ListChecks, Key, Question, SealCheck, type Icon } from "@phosphor-icons/react";
+import { Compass, House, ListChecks, Key, Question, SealCheck } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
@@ -16,7 +18,7 @@ const PAGES = [
   { to: "/review", label: "Review", icon: SealCheck },
   { to: "/questions", label: "Questions", icon: Question },
   { to: "/secrets", label: "Secrets", icon: Key },
-] as const satisfies readonly { to: string; label: string; icon: Icon }[];
+] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
 const summaryOf = (raw: string, path: string) => {
@@ -62,6 +64,7 @@ function Results({ close }: { readonly close: () => void }) {
   );
   return (
     <Command label="Go to" loop value={value} onValueChange={setValue}>
+      {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into. */}
       <Command.Input placeholder="Go to a note or page" autoFocus />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>

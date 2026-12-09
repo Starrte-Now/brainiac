@@ -107,7 +107,7 @@ function proposePaper(sql: Sql, work: Work, doi: string | undefined, now: number
 export function linkOrcid(
   sql: Sql,
   orcid: string,
-  works: readonly Work[],
+  works: ReadonlyArray<Work>,
   now: number,
 ): { readonly proposed: number } {
   setOrcid(sql, orcid, now);

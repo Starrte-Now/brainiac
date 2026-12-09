@@ -1,11 +1,12 @@
 // The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
 // inline script. `/auth.js` (below) wraps sign-in and passkeys as `brainiacAuth`, for these pages and the web app
 // alike: Brainiac's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
-import { connectionName, type AuditCall, type Connection, type PlanView } from "@brainiac/base";
+import { connectionName } from "@brainiac/base";
+import type { AuditCall, Connection, PlanView } from "@brainiac/base";
 
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (text: string) => text.replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Clerk's authorize steps, which send a signed-out MCP client's browser to `/sign-in` to come back to them. */
 const AUTHORIZE = new Set(["/oauth/authorize", "/oauth/authorize-with-immediate-redirect"]);
@@ -90,7 +91,7 @@ export function signInPage(landsOn: string): Response {
 <p class="center"><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
 <div class="or">Continue with email</div></section>
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
-    `const landsOn = ${JSON.stringify(landsOn).replace(/</g, "\\u003c")};
+    `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", String.raw`\u003c`)};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
@@ -216,9 +217,9 @@ export const LABELS = `{
 
 export function accountPage(
   email: string | undefined,
-  passkeys: readonly ApprovalPasskey[],
-  connections: readonly Activity[] = [],
-  blocked: readonly string[] = [],
+  passkeys: ReadonlyArray<ApprovalPasskey>,
+  connections: ReadonlyArray<Activity> = [],
+  blocked: ReadonlyArray<string> = [],
   github?: GithubSection,
   orcid?: OrcidSection,
   plan?: PlanSection,
@@ -544,13 +545,13 @@ export interface GithubSection {
   readonly slug: string;
   /** How connecting just went, from the setup route's redirect (`?github=`). */
   readonly outcome?: string | null;
-  readonly installations: readonly {
+  readonly installations: ReadonlyArray<{
     readonly id: number;
     readonly account: string;
     readonly checkedAt: Date | null;
     readonly suspended: boolean;
-    readonly member?: { readonly repos: readonly string[]; readonly lapsed: boolean };
-  }[];
+    readonly member?: { readonly repos: ReadonlyArray<string>; readonly lapsed: boolean };
+  }>;
 }
 
 /** A connection and its most recent calls, from the record's audit log. */
@@ -559,7 +560,7 @@ export interface Activity {
     Connection,
     "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "createdAt"
   >;
-  readonly calls: readonly AuditCall[];
+  readonly calls: ReadonlyArray<AuditCall>;
 }
 
 /** The notes one call touched, by path, as a short phrase after the tool's name. */

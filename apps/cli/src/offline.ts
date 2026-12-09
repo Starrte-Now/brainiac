@@ -13,22 +13,15 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { bunSql } from "@brainiac/base/bun";
-import {
-  callTool,
-  embedText,
-  migrate,
-  putChunks,
-  offlineSearchQuestion,
-  type Answer,
-  type ChunkInput,
-  type Sql,
-  type ToolContext,
-} from "@brainiac/base";
+import { callTool, embedText, migrate, putChunks, offlineSearchQuestion } from "@brainiac/base";
+import type { Answer, ChunkInput, Sql, ToolContext } from "@brainiac/base";
 import { holdsGrades, isUlid, NoteParseError, parseNote, pathKey, resolveRelation } from "@brainiac/core";
 
 import { chunksOf } from "./embeddings.ts";
-import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported, type Embedder } from "./model.ts";
-import { META, refuseSymlinks, type Access } from "./state.ts";
+import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported } from "./model.ts";
+import type { Embedder } from "./model.ts";
+import { META, refuseSymlinks } from "./state.ts";
+import type { Access } from "./state.ts";
 
 /** What state.db keeps to say which token the copy was synced with, without keeping the token. */
 export const tokenKey = (token: string) =>
@@ -54,7 +47,7 @@ export interface LocalCopyOptions {
 /** A note of the copy: its chunks, each with the key its vector is kept under, and how many have one so far. */
 interface Held {
   readonly rev: number;
-  readonly chunks: readonly (ChunkInput & { readonly key: string })[];
+  readonly chunks: ReadonlyArray<ChunkInput & { readonly key: string }>;
   attached: number;
 }
 
@@ -124,7 +117,7 @@ function dataOf(raw: string): Record<string, unknown> | undefined {
  * holding grades, and the questions about them (contract §5).
  */
 function gradedAhead(
-  remote: readonly { noteId: string; path: string; raw: string; class: string }[],
+  remote: ReadonlyArray<{ noteId: string; path: string; raw: string; class: string }>,
 ): Set<string> {
   const normal = remote.filter((note) => note.class === "normal");
   const graded = normal.filter((note) => {
@@ -262,7 +255,7 @@ export function localCopy(options: LocalCopyOptions) {
   };
 
   /** The question's embedding with the laptop's model, or undefined: off, not there, or it failed. */
-  const embedQuestion = async (words: string): Promise<number[] | undefined> => {
+  const embedQuestion = async (words: string): Promise<Array<number> | undefined> => {
     if (!options.model || Date.now() - failedAt < MODEL_RETRY_MS) return undefined;
     try {
       model ??= options.model();

@@ -8,7 +8,8 @@ import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../test/render.tsx";
 import { approvePlan } from "../approve.ts";
 import { api } from "../record.ts";
-import { NotePrivacy, type NotePrivacyView } from "./NotePrivacy.tsx";
+import { NotePrivacy } from "./NotePrivacy.tsx";
+import type { NotePrivacyView } from "./NotePrivacy.tsx";
 import "../styles.css";
 
 vi.mock(import("../record.ts"), async (original) => ({
@@ -23,7 +24,7 @@ vi.mock(import("../approve.ts"), async (original) => ({
 const NOTE = "01M6AGSCW0VCVQ4638KZVD05RK";
 const DRAFT = "01M6AM78G0STS7TB29G7A10CV2";
 
-const PLAN: PlanItem[] = [
+const PLAN: Array<PlanItem> = [
   {
     noteId: NOTE,
     baseRev: 2,
@@ -160,7 +161,7 @@ it("disables Make normal until privacy details load, and lets the person retry a
 });
 
 it("shows the approval plan when Make sensitive needs passkey approval", async () => {
-  const tightenPlan: PlanItem[] = [
+  const tightenPlan: Array<PlanItem> = [
     {
       noteId: NOTE,
       baseRev: 3,

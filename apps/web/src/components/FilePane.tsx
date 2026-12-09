@@ -4,7 +4,8 @@ import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { api, refresh, sidecarsOf, useRecord, type FileItem } from "../record.ts";
+import { api, refresh, sidecarsOf, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
@@ -64,6 +65,7 @@ async function open(sha256: string): Promise<Opened> {
  */
 function FileSample({ mime }: { readonly mime: string }) {
   if (mime.startsWith("image/") || mime.startsWith("video/"))
+    // oxlint-disable-next-line react/no-unknown-property -- Skullet reads this attribute to draw one block.
     return <div className="file-sample" skullet-block="" />;
   return (
     <div className="file-sample page">
@@ -203,6 +205,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
         <input list="file-kinds" value={kind} onChange={(event) => setKind(event.currentTarget.value)} />
         <datalist id="file-kinds">
           {KINDS.map((k) => (
+            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a datalist option's value is its label.
             <option key={k} value={k} />
           ))}
         </datalist>

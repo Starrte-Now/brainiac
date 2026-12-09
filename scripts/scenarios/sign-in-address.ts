@@ -18,7 +18,7 @@ export default {
         const own = new URL("/account", page.url()).toString();
         const ownParam = encodeURIComponent(own);
         await page.goto(
-          `${new URL("/sign-in", page.url())}?redirect_url=${ownParam}&__clerk_ticket=t2&sign_in_force_redirect_url=${PLANTED}` +
+          `${String(new URL("/sign-in", page.url()))}?redirect_url=${ownParam}&__clerk_ticket=t2&sign_in_force_redirect_url=${PLANTED}` +
             `#/?sign_in_force_redirect_url=${ownParam}&sign_in_force_redirect_url=${PLANTED}&sign_up_force_redirect_url=${PLANTED}` +
             `&redirect_url=${PLANTED}&sign_in_fallback_redirect_url=${ownParam}&keep=1`,
         );

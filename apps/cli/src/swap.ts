@@ -1,7 +1,8 @@
 // The rename the daemon needs and POSIX rename(2) doesn't give: swap two paths in one step, so a save racing a
 // sync write is displaced instead of overwritten. Called through bun:ffi: renamex_np on macOS, renameat2 on
 // Linux, ReplaceFileW with a backup name on Windows. A new file needs no swap: link(2) refuses to replace.
-import { dlopen, FFIType, read, type Pointer } from "bun:ffi";
+import { dlopen, FFIType, read } from "bun:ffi";
+import type { Pointer } from "bun:ffi";
 
 /** done; one of the paths is gone; the filesystem can't do it (or, on Windows, a program has the file locked). */
 export type Outcome = "done" | "missing" | "unsupported";
@@ -24,7 +25,7 @@ function load(): Swap | undefined {
 }
 
 function posix(): Swap | undefined {
-  let call: { rename(from: Buffer, to: Buffer): number; errno(): number; unsupported: readonly number[] };
+  let call: { rename(from: Buffer, to: Buffer): number; errno(): number; unsupported: ReadonlyArray<number> };
   if (process.platform === "darwin") {
     const { symbols } = dlopen("libSystem.B.dylib", {
       renamex_np: { args: [FFIType.ptr, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },

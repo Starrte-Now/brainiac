@@ -2,7 +2,8 @@ import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
 import { Link } from "@tanstack/react-router";
 
 import { fieldsOf, typeSpec } from "../fields.ts";
-import { notesOf, OFFLINE_SENSITIVE, useRecord, type FileItem } from "../record.ts";
+import { notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
@@ -18,7 +19,7 @@ import { Requirements } from "./Requirements.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 /** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
-function fileOf(files: readonly FileItem[], path: string, file: unknown): FileItem | undefined {
+function fileOf(files: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
   if (typeof file !== "string") return undefined;
   let key: string;
   try {

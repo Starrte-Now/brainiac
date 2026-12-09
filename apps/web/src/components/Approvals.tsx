@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { approveWaiting, declineWaiting, waitingPlans, type Waiting } from "../approve.ts";
+import { approveWaiting, declineWaiting, waitingPlans } from "../approve.ts";
+import type { Waiting } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 
@@ -66,7 +67,7 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
  * plan the record keeps and your passkey signs. With `approvalId` (an agent's link), just that one.
  */
 export function Approvals({ approvalId }: { readonly approvalId?: string }) {
-  const [plans, setPlans] = useState<readonly Waiting[] | "offline">();
+  const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "offline">();
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
     void waitingPlans(approvalId).then((list) => setPlans(list ?? "offline"));

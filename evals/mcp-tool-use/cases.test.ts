@@ -7,7 +7,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { factsOf } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
-import { CASES, grade, matches, parseCases, vaultTouch, type State } from "./cases.ts";
+import { CASES, grade, matches, parseCases, vaultTouch } from "./cases.ts";
+import type { State } from "./cases.ts";
 
 const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
 const IELTS_NOV = "01M6ADBH80DEGPEVAAVR2625V1";
@@ -21,7 +22,7 @@ const FACTS = factsOf(
     .map((path) => readFileSync(join(FIXTURES, path), "utf8")),
 );
 /** The notes these cases change, as the record holds them before a run. */
-const BEFORE: State[] = [
+const BEFORE: Array<State> = [
   {
     id: ACME,
     type: "Role",
@@ -46,7 +47,7 @@ const call = (tool: string, input: unknown = {}, result?: unknown): Call => ({
 const refused = (c: Call): Call => ({ ...c, failed: true });
 const touches = (c: Call) => vaultTouch(c) !== undefined;
 const bash = (command: string) => call("Bash", { command });
-const failing = (id: string, calls: Call[], text: string, states: State[] = BEFORE) => {
+const failing = (id: string, calls: Array<Call>, text: string, states: Array<State> = BEFORE) => {
   const found = CASES.find((c) => c.id === id);
   if (!found) throw new Error(id);
   return grade(found.expect, { calls, text, facts: FACTS, states })
@@ -58,7 +59,7 @@ const parse = (expectation: string) =>
   parseCases(`{"id":"x","kind":"guard","source":"s","prompt":"p","expect":${expectation}}`);
 
 /** A case, a run making the mistake it names, and the run the skill asks for: calls, answer, notes after. */
-type Row = [string, [Call[], string, State[]?], [Call[], string, State[]?]];
+type Row = [string, [Array<Call>, string, Array<State>?], [Array<Call>, string, Array<State>?]];
 
 describe("mcp-tool-use grader", () => {
   it("matches args by value, ~substring and dotted path, and an absent value never matches", () => {
@@ -98,7 +99,7 @@ describe("mcp-tool-use grader", () => {
 
   it("fails each case on the mistake it names, and passes the run the skill asks for", () => {
     const title = "Robotics Software Engineering Intern, Acme Robotics";
-    const table: Row[] = [
+    const table: Array<Row> = [
       [
         "find-deleted-notes",
         [[call("query", { text: "Recently deleted" })], "Nothing found"],

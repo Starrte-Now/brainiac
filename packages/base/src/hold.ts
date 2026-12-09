@@ -3,18 +3,11 @@
 // connection's hold days. It's keyed on the note's type as the change found it, so changing the type or moving
 // the note can't escape it, and moving any note out of a held type's folder is held too. A new note is never
 // held, since it starts unverified, unless it supersedes a held-type note.
-import {
-  BUILT_IN_TYPES,
-  deepEqual,
-  parseManifest,
-  pathKey,
-  PathError,
-  splitNote,
-  type Manifest,
-  type PlanItem,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, deepEqual, parseManifest, pathKey, PathError, splitNote } from "@brainiac/core";
+import type { Manifest, PlanItem } from "@brainiac/core";
 
-import { relationTarget, type Effect } from "./approvals.ts";
+import { relationTarget } from "./approvals.ts";
+import type { Effect } from "./approvals.ts";
 import type { Mutation } from "./mutate.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
@@ -23,7 +16,7 @@ import type { Sql } from "./sql.ts";
 export type Action =
   | Mutation
   /** A bulk update's mutations, applied together or not at all. */
-  | { readonly op: "batch"; readonly mutations: readonly Mutation[] }
+  | { readonly op: "batch"; readonly mutations: ReadonlyArray<Mutation> }
   /** `upTo`: the last `seq` when it was held, so a release undoes only what was held, not what the run did since. */
   | { readonly op: "undo"; readonly runId: string; readonly upTo: number };
 
@@ -59,7 +52,7 @@ const keyOf = (path: string) => {
 /** The held types, and the folders they live in (the held areas), compared as the record compares paths. */
 function heldOf(manifest: Manifest | undefined) {
   const types = new Set<string>();
-  const areas: string[] = [];
+  const areas: Array<string> = [];
   // Built-in types count too (a Project is a fact type); a manifest type of the same name wins.
   for (const [name, spec] of Object.entries({ ...BUILT_IN_TYPES, ...manifest?.types })) {
     if (!spec.held) continue;
@@ -138,7 +131,7 @@ const sameAction = (a: Action, b: Action) =>
 export function recordHeld(
   sql: Sql,
   action: Action,
-  items: readonly PlanItem[],
+  items: ReadonlyArray<PlanItem>,
   ctx: { readonly actor: string; readonly runId?: string },
   autoApplyAt: number | null,
   id: string,

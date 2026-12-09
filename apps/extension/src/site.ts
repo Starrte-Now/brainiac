@@ -41,13 +41,13 @@ export interface Fill {
   readonly id: string;
   readonly url: string;
   readonly expiresAt: number;
-  readonly fields: readonly ({ readonly field: string } & ({ value: string } | { secret: string }))[];
+  readonly fields: ReadonlyArray<{ readonly field: string } & ({ value: string } | { secret: string })>;
 }
 
 /** What the service worker answers. */
 export type Answer =
-  | { readonly fills: readonly Fill[] }
-  | { readonly filled: readonly string[]; readonly missing: readonly string[] }
+  | { readonly fills: ReadonlyArray<Fill> }
+  | { readonly filled: ReadonlyArray<string>; readonly missing: ReadonlyArray<string> }
   /** An `ask` secret: the person signs on the site's page, which the service worker opened. */
   | { readonly signing: true }
   | { readonly dismissed: boolean }
@@ -60,7 +60,7 @@ export interface Line {
 }
 
 /** What a press of Fill did, as the popup says it. */
-export function said(answer: Answer): readonly Line[] {
+export function said(answer: Answer): ReadonlyArray<Line> {
   if ("error" in answer) return [{ text: answer.error, tone: "error" }];
   if (!("filled" in answer)) return [];
   return [
@@ -79,7 +79,7 @@ export function said(answer: Answer): readonly Line[] {
 }
 
 /** Lines kept in session storage, read back. */
-export const linesOf = (kept: unknown): readonly Line[] =>
+export const linesOf = (kept: unknown): ReadonlyArray<Line> =>
   Array.isArray(kept)
     ? kept.flatMap((line: unknown) =>
         typeof line === "object" &&

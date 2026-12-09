@@ -20,7 +20,7 @@ export interface RequestLog {
   url: string;
   status: number | undefined;
   outcome: string;
-  lines: string[];
+  lines: Array<string>;
   /** Any error line or exception, even when the response was a 200. */
   errored: boolean;
 }
@@ -51,7 +51,7 @@ export interface StoredEvent {
 }
 
 /** Groups stored events (each a log line or an invocation summary) into requests, oldest first. */
-export function requestsFromEvents(events: readonly StoredEvent[]): RequestLog[] {
+export function requestsFromEvents(events: ReadonlyArray<StoredEvent>): Array<RequestLog> {
   const byRequest = new Map<string, RequestLog>();
   for (const e of events) {
     const meta = e.$metadata ?? {};
@@ -92,8 +92,8 @@ export interface TailEvent {
     request?: { method: string; url: string; headers?: Record<string, string> };
     response?: { status: number };
   } | null;
-  logs: { level: string; message: unknown[] }[];
-  exceptions: { name: string; message: string; stack?: string }[];
+  logs: Array<{ level: string; message: Array<unknown> }>;
+  exceptions: Array<{ name: string; message: string; stack?: string }>;
 }
 
 export const requestFromTail = (t: TailEvent): RequestLog => ({
@@ -147,7 +147,11 @@ export async function cloudflare(path: string, token: string, init: RequestInit 
     ...init,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
   });
-  const body = (await res.json()) as { success: boolean; errors?: { message: string }[]; result?: unknown };
+  const body = (await res.json()) as {
+    success: boolean;
+    errors?: Array<{ message: string }>;
+    result?: unknown;
+  };
   if (!body.success) {
     const message = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
     throw new Error(
@@ -175,10 +179,10 @@ const MAX_PAGES = 50;
  * `MAX_PAGES`, or at an event with no id to continue from.
  */
 export async function allEvents(
-  query: (offset: string | undefined) => Promise<readonly StoredEvent[]>,
+  query: (offset: string | undefined) => Promise<ReadonlyArray<StoredEvent>>,
   limit = LIMIT,
-): Promise<{ events: StoredEvent[]; complete: boolean }> {
-  const events: StoredEvent[] = [];
+): Promise<{ events: Array<StoredEvent>; complete: boolean }> {
+  const events: Array<StoredEvent> = [];
   let offset: string | undefined;
   for (let pages = 0; pages < MAX_PAGES; pages++) {
     const page = await query(offset);
@@ -215,7 +219,7 @@ export async function stored(
         ...(offset && { offset }),
         parameters: { filters },
       }),
-    })) as { events?: { events?: StoredEvent[] } };
+    })) as { events?: { events?: Array<StoredEvent> } };
     return result.events?.events ?? [];
   };
   const { events, complete } = await allEvents(query, limit);
@@ -233,9 +237,10 @@ async function tail(accountId: string, token: string, script: string, show: (r: 
     url: string;
   };
   const close = () => cloudflare(`${base}/${id}`, token, { method: "DELETE" }).finally(() => process.exit(0));
-  process.on("SIGINT", close);
+  process.on("SIGINT", () => void close());
   const socket = new WebSocket(url, ["trace-v1"]);
   socket.addEventListener("open", () => console.error(`Tailing ${script}. Ctrl-C to stop.`));
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   socket.addEventListener("message", async (message) => {
     // Frames arrive as Blobs in Node; Response reads a Blob or an ArrayBuffer alike.
     const text = typeof message.data === "string" ? message.data : await new Response(message.data).text();
@@ -279,7 +284,7 @@ async function main() {
 
 if (import.meta.main) {
   // Errors here are for a person at a terminal: the message says what to do, a stack trace doesn't.
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

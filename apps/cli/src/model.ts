@@ -35,7 +35,7 @@ export interface ModelFile {
 }
 
 /** The graph, its weights and the tokenizer, as published at `COMMIT`. */
-export const MODEL_FILES: readonly ModelFile[] = [
+export const MODEL_FILES: ReadonlyArray<ModelFile> = [
   {
     name: "model_q4.onnx",
     url: `${HF}/onnx/model_q4.onnx`,
@@ -60,7 +60,7 @@ export const MODEL_FILES: readonly ModelFile[] = [
 export const modelDir = (config: string) => join(config, "models", "embeddinggemma-300m-q4");
 
 /** Every file is there at its pinned size; its hash is checked when it is opened. */
-export const downloaded = (dir: string, files: readonly ModelFile[] = MODEL_FILES) =>
+export const downloaded = (dir: string, files: ReadonlyArray<ModelFile> = MODEL_FILES) =>
   files.every((file) => statSync(join(dir, file.name), { throwIfNoEntry: false })?.size === file.size);
 
 /** A download that brings no bytes for this long is given up, so the next try can start over. */
@@ -81,7 +81,7 @@ export async function download(
     files = MODEL_FILES,
     fetch = (url, init) => globalThis.fetch(url, init),
   }: {
-    files?: readonly ModelFile[];
+    files?: ReadonlyArray<ModelFile>;
     fetch?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
   } = {},
 ): Promise<void> {
@@ -130,7 +130,7 @@ export async function download(
 
 /** Embeds texts as `embedText` made them, one vector each, in order. */
 export interface Embedder {
-  embed(texts: readonly string[]): Promise<number[][]>;
+  embed(texts: ReadonlyArray<string>): Promise<Array<Array<number>>>;
 }
 
 /** A model file is missing, or was deleted because it didn't match its pin: search stays keyword-only. */
@@ -150,7 +150,7 @@ const MAX_TOKENS = 2_048;
 export async function openModel(
   dir: string,
   wasm: Uint8Array,
-  files: readonly ModelFile[] = MODEL_FILES,
+  files: ReadonlyArray<ModelFile> = MODEL_FILES,
 ): Promise<Embedder> {
   const bytes = new Map<string, Uint8Array>();
   for (const file of files) {
@@ -176,7 +176,7 @@ export async function openModel(
   bytes.clear();
   return {
     async embed(texts) {
-      const vectors: number[][] = [];
+      const vectors: Array<Array<number>> = [];
       for (const text of texts) {
         const ids = tokenizer.encode(text).ids;
         const cut = ids.length <= MAX_TOKENS ? ids : [...ids.slice(0, MAX_TOKENS - 1), ids.at(-1)!];

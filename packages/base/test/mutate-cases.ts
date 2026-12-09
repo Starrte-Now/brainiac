@@ -25,17 +25,15 @@ import {
   setPlan,
   TOMBSTONE_MS,
   undoRun,
-  type Context,
-  type Job,
-  type MutationResult,
-  type Sql,
 } from "../src/index.ts";
-import { hitIds, type Case, type Fixture } from "./cases.ts";
+import type { Context, Job, MutationResult, Sql } from "../src/index.ts";
+import { hitIds } from "./cases.ts";
+import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 14);
 const by = (now = T0, runId?: string): Context => ({ actor: "human", now, ...(runId && { runId }) });
 
-const fixture = (fixtures: readonly Fixture[], path: string) => {
+const fixture = (fixtures: ReadonlyArray<Fixture>, path: string) => {
   const found = fixtures.find((f) => f.path === path);
   ok(found, path);
   return found;
@@ -50,7 +48,7 @@ const applied = (result: MutationResult) => {
 const IELTS = "facts/tests/ielts-2026-11.md";
 
 /** The IELTS note unverified: these cases are about writes and undo, which approvals.ts's cases gate. */
-const ieltsRaw = (fixtures: readonly Fixture[]) =>
+const ieltsRaw = (fixtures: ReadonlyArray<Fixture>) =>
   fixture(fixtures, IELTS).raw.replace(/^verified:.*\n/m, "");
 
 const undo = (...args: Parameters<typeof undoRun>) => {
@@ -61,7 +59,7 @@ const undo = (...args: Parameters<typeof undoRun>) => {
 const TUM = "applications/tum-msc-informatics-2027/application.md";
 
 /** A migrated record holding the IELTS note at rev 1, created through the mutation path. */
-function withIelts(sql: Sql, fixtures: readonly Fixture[]) {
+function withIelts(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const raw = ieltsRaw(fixtures);
   return applied(mutate(sql, { op: "create", path: IELTS, raw, class: "sensitive" }, by()));

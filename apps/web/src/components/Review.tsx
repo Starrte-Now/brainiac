@@ -7,10 +7,8 @@ import {
   show,
   splitNote,
   verifyOps,
-  type Check,
-  type Item,
-  type PatchOp,
 } from "@brainiac/core";
+import type { Check, Item, PatchOp } from "@brainiac/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
 import {
@@ -22,12 +20,13 @@ import {
   Question,
   SkipForward,
   Wrench,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
 import { typeIcon } from "../icons.ts";
@@ -58,7 +57,7 @@ const KEYS = [
   ["?", "Not sure", Question, "Come back to it later"],
   ["s", "Skip", SkipForward, "Next item, nothing saved"],
   ["u", "Undo", ArrowUUpLeft, "Put the last step back"],
-] as const satisfies readonly (readonly [string, string, Icon, string])[];
+] as const satisfies ReadonlyArray<readonly [string, string, Icon, string]>;
 type Key = (typeof KEYS)[number][0];
 
 /**
@@ -200,7 +199,7 @@ const fixOf = (item: Item | undefined): Check | undefined => item?.checks.find((
 const BARE = "Nothing here to check but its title. Add what it says with e.";
 
 /** A note with no value fields and an empty body: Correct would check nothing the person saw (#221). */
-const bare = (fields: readonly string[], body: string | undefined) =>
+const bare = (fields: ReadonlyArray<string>, body: string | undefined) =>
   fields.length === 0 && body?.trim() === "";
 
 /** Review mode: one item at a time, worst first; each key press is a change the person signed for. */
@@ -211,10 +210,10 @@ export function Review() {
   const health = overviewOf(client, manifest, now);
   const items = new Map(health.items.map((item) => [item.noteId, item]));
   // The order is fixed when review starts, so an item that changes doesn't jump around under the person.
-  const [order, setOrder] = useState<readonly string[] | undefined>(undefined);
+  const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(undefined);
   const [at, setAt] = useState(0);
-  const [steps, setSteps] = useState<readonly Step[]>([]);
-  const [unsure, setUnsure] = useState<readonly string[]>([]);
+  const [steps, setSteps] = useState<ReadonlyArray<Step>>([]);
+  const [unsure, setUnsure] = useState<ReadonlyArray<string>>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
@@ -251,7 +250,7 @@ export function Review() {
   }
 
   /** Back to the step undone, with what's left of the history. */
-  function undone(last: Step, rest: readonly Step[]) {
+  function undone(last: Step, rest: ReadonlyArray<Step>) {
     setSteps(rest);
     setUnsure(unsure.filter((id) => id !== order?.[last.at]));
     setFly({ dx: last.dx, back: true });
@@ -302,7 +301,7 @@ export function Review() {
       return setMessage("An edit to this note is still on its way. Check it again once it's saved.");
     if (key === "y" && bare(reviewFields(parseNote(shown.raw).data, manifest), splitNote(shown.raw).body))
       return setMessage(BARE);
-    const ops: PatchOp[] =
+    const ops: Array<PatchOp> =
       key === "f" && fix
         ? [{ op: "set", path: [fix.field], value: fix.value }]
         : verifyOps(parseNote(shown.raw).data, manifest, shown.rev, Date.now());
@@ -323,6 +322,7 @@ export function Review() {
   }
 
   const latest = useRef(act);
+  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   latest.current = act;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -419,6 +419,7 @@ export function Review() {
             <header>
               <MarkIcon mark={item.mark} />
               <span className="badge">
+                {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
                 <TypeIcon size={12} weight="duotone" /> {item.type}
               </span>
               {item.usedBy.length > 0 && (
@@ -485,6 +486,7 @@ export function Review() {
             <Tooltip.Root key={key}>
               <Tooltip.Trigger
                 render={
+                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
                   <button
                     type="button"
                     className={key === "y" ? "primary" : undefined}

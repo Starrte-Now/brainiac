@@ -6,17 +6,10 @@ import { CheckCircle, Circle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
 import { sign } from "../approve.ts";
-import {
-  ready,
-  SENSITIVE_EXAMPLES,
-  showsConnections,
-  stepsFor,
-  unreachable,
-  type Access,
-  type HandoffView,
-  type Step,
-} from "../handoff.ts";
-import { api, useRecord, type FileItem } from "../record.ts";
+import { ready, SENSITIVE_EXAMPLES, showsConnections, stepsFor, unreachable } from "../handoff.ts";
+import type { Access, HandoffView, Step } from "../handoff.ts";
+import { api, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -29,7 +22,7 @@ const day = (c: Access) => `${c.name}, connected ${DAY.format(c.connectedAt)}`;
  * Each connection as the person tells it from another of the same app: its name and the day it connected, or the
  * minute when two of one app connected the same day.
  */
-function labelsOf(connections: readonly Access[]): ReadonlyMap<string, string> {
+function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, string> {
   const counts = new Map<string, number>();
   for (const c of connections) counts.set(day(c), (counts.get(day(c)) ?? 0) + 1);
   return new Map(
@@ -75,7 +68,7 @@ function Steps({
   grant,
   retry,
 }: {
-  readonly steps: readonly Step[];
+  readonly steps: ReadonlyArray<Step>;
   readonly grant: () => void;
   readonly retry: () => void;
 }) {

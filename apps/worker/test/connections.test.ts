@@ -3,15 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  type Answer,
-  type Connection,
-  type Forbidden,
-  grantHash,
-  type GrantPlan,
-  type MutationResult,
-  type Results,
-} from "@brainiac/base";
+import { grantHash } from "@brainiac/base";
+import type { Answer, Connection, Forbidden, GrantPlan, MutationResult, Results } from "@brainiac/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -182,7 +175,7 @@ describe("connections", () => {
     const tool = async (name: string, args: unknown) => {
       const answer = (await base.tool({ connectionId: connection.id }, name, args)) as Answer;
       if (!answer.ok) throw new Error(answer.error);
-      return answer.value as { mode: string; hits?: { id: string }[]; notes?: { id: string }[] };
+      return answer.value as { mode: string; hits?: Array<{ id: string }>; notes?: Array<{ id: string }> };
     };
     const searched = await tool("search", { text: "held the score back" });
     expect([searched.mode, searched.hits?.map((hit) => hit.id)]).toEqual(["hybrid", [ielts, tum]]);
@@ -440,6 +433,7 @@ describe("connections", () => {
     const document = {
       querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
     };
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the page's inline script against a stand-in document.
     new Function("document", LABELS)(document);
 
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });

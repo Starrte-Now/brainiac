@@ -3,7 +3,8 @@ import { isMap, isNode, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parseNote, splitNote } from "./note.ts";
-import { patch, type Path, type PatchOp, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { Path, PatchOp, YamlValue } from "./patch.ts";
 
 // Front-matter written the many ways people and tools write it: comments, both quote styles, flow and block
 // collections, zero-indent lists, empty values.
@@ -92,8 +93,8 @@ interface Leaf {
 }
 
 /** Every scalar in the YAML with its exact source text. */
-function leaves(yaml: string): Leaf[] {
-  const out: Leaf[] = [];
+function leaves(yaml: string): Array<Leaf> {
+  const out: Array<Leaf> = [];
   const walk = (node: unknown, path: Path) => {
     if (isMap(node)) {
       for (const pair of node.items) {
@@ -132,7 +133,7 @@ const read = (data: unknown, path: Path): unknown =>
     data,
   );
 
-const noteFrom = (entries: readonly Entry[]) =>
+const noteFrom = (entries: ReadonlyArray<Entry>) =>
   `---\n${entries.map((e) => e.decoration + e.text).join("")}---\n# Body\n`;
 
 /** The patched text, or the name of the refusal. */

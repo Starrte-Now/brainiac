@@ -1,11 +1,14 @@
 import { history, undo } from "@codemirror/commands";
-import { EditorState, type Transaction } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
+import type { Transaction } from "@codemirror/state";
 import type { ClientMessage } from "@brainiac/core";
 import { emptyState, SyncClient } from "@brainiac/sync";
 import { describe, expect, it } from "vite-plus/test";
 
-import { BodyDraft, fromRecord, recordChange, type SaveFrom } from "./editing.ts";
-import { bodyOf, withBody, type Base } from "./fields.ts";
+import { BodyDraft, fromRecord, recordChange } from "./editing.ts";
+import type { SaveFrom } from "./editing.ts";
+import { bodyOf, withBody } from "./fields.ts";
+import type { Base } from "./fields.ts";
 
 /** Runs a command against a state, as a keymap would, and returns the state it leads to. */
 function run(state: EditorState, command: typeof undo): EditorState {
@@ -45,7 +48,7 @@ const THEIRS = withBody(R3, "Theirs on top.\nLine one.\n");
 
 /** A tab holding the note at rev 3, and a way to deliver another tab's change to it as the record's push. */
 function tab(cls: "normal" | "sensitive") {
-  const sent: ClientMessage[] = [];
+  const sent: Array<ClientMessage> = [];
   const state = emptyState("tab");
   state.remote.set(ID, { rev: 3, path: PATH, raw: R3, class: cls });
   state.cursor = 10;
@@ -69,14 +72,14 @@ function tab(cls: "normal" | "sensitive") {
 /** The record's side of `POST /api/notes/<id>`: a put on a revision the note has moved past is a conflict. */
 function record(start: Base) {
   const state = { note: start };
-  const settled: (() => void)[] = [];
+  const settled: Array<() => void> = [];
   const save: SaveFrom = async (_id, base, raw) => {
     if (base.rev !== state.note.rev) return { error: "This note changed since you started editing it." };
     state.note = { rev: state.note.rev + 1, raw };
     return state.note;
   };
   /** Resolves once the draft has handled a save's answer. */
-  const answered = () => new Promise<void>((resolve) => settled.push(resolve));
+  const answered = () => new Promise<void>((resolve) => void settled.push(resolve));
   const changed = () => settled.splice(0).forEach((resolve) => resolve());
   return { state, save, answered, changed };
 }
@@ -118,7 +121,7 @@ describe("body draft", () => {
   it("catches up with a push that came while a sensitive save was on its way, whichever arrived first", async () => {
     const { client, push } = tab("sensitive");
     const answer = Promise.withResolvers<Base>();
-    const shown: (string | undefined)[] = [];
+    const shown: Array<string | undefined> = [];
     const settled = Promise.withResolvers<void>();
     const draft = new BodyDraft(
       client,
@@ -145,8 +148,8 @@ describe("body draft", () => {
   it("holds a sensitive save the record wants a passkey for, and sends the same text on the same base once approved", async () => {
     const { client } = tab("sensitive");
     const server = record({ rev: 3, raw: R3 });
-    const resent: { approvalId: string; base: Base; raw: string }[] = [];
-    const sends: Base[] = [];
+    const resent: Array<{ approvalId: string; base: Base; raw: string }> = [];
+    const sends: Array<Base> = [];
     // The record holds every send for approval; a resend cites the approval and lands.
     const save: SaveFrom = async (id, base, raw) => (
       sends.push(base),

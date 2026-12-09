@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { Miniflare as BaseMiniflare, type MiniflareOptions } from "miniflare";
+import { Miniflare as BaseMiniflare } from "miniflare";
+import type { MiniflareOptions } from "miniflare";
 
 export { Response, type MiniflareOptions } from "miniflare";
 
@@ -53,7 +54,7 @@ export class Miniflare extends BaseMiniflare {
     const owned = options.defaultPersistRoot === undefined;
     const persistRoot = options.defaultPersistRoot ?? mkdtempSync(join(tmpdir(), "brainiac-mf-"));
     const ownedRoot = owned ? persistRoot : undefined;
-    const cleanupDirs: string[] = ownedRoot ? [ownedRoot] : [];
+    const cleanupDirs: Array<string> = ownedRoot ? [ownedRoot] : [];
     const onExit = () => {
       for (const dir of cleanupDirs) {
         try {

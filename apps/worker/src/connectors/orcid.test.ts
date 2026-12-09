@@ -4,7 +4,8 @@ import type { Work } from "@brainiac/base";
 import { SignJWT } from "jose";
 import { expect, it } from "vite-plus/test";
 
-import { callback, linkUrl, type Deps, type OrcidApp } from "./orcid.ts";
+import { callback, linkUrl } from "./orcid.ts";
+import type { Deps, OrcidApp } from "./orcid.ts";
 
 const T0 = Date.UTC(2026, 10, 15, 3);
 const SECRET = "auth-secret-for-tests";
@@ -71,7 +72,7 @@ const WORKS = {
 
 /** A stand-in for ORCID's token endpoint and public API; every request it got is in `asked`. */
 function orcid(answers: { token?: object | number; works?: object | number } = {}) {
-  const asked: { url: string; body?: string; authorization?: string | null }[] = [];
+  const asked: Array<{ url: string; body?: string; authorization?: string | null }> = [];
   const fetch: Deps["fetch"] = async (input, init) => {
     const url = String(input);
     const headers = new Headers(init?.headers);
@@ -98,11 +99,11 @@ function orcid(answers: { token?: object | number; works?: object | number } = {
 
 /** A record that keeps what it was asked to link. */
 function record() {
-  const links: { orcid: string; works: readonly Work[] }[] = [];
+  const links: Array<{ orcid: string; works: ReadonlyArray<Work> }> = [];
   return {
     links,
     record: {
-      linkOrcid: async (id: string, works: readonly Work[]) => {
+      linkOrcid: async (id: string, works: ReadonlyArray<Work>) => {
         links.push({ orcid: id, works });
         return { proposed: works.length };
       },

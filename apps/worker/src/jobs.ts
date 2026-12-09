@@ -13,15 +13,14 @@ import {
   mediaType,
   readText,
   splitPages,
-  type ChunkInput,
-  type Extracted,
-  type OcrReading,
 } from "@brainiac/base";
+import type { ChunkInput, Extracted, OcrReading } from "@brainiac/base";
 
 import { scan } from "@brainiac/core";
 
 import type { JobMessage, JobWork } from "./base.ts";
-import { lookupDoi, type Web } from "./connectors/doi.ts";
+import { lookupDoi } from "./connectors/doi.ts";
+import type { Web } from "./connectors/doi.ts";
 import { readLink } from "./connectors/links.ts";
 import { readProfile } from "./connectors/profiles.ts";
 import type { Env } from "./env.ts";
@@ -37,8 +36,8 @@ export interface Models {
   toMarkdown(file: MarkdownDocument, options?: ConversionRequestOptions): Promise<ConversionResponse>;
   run(
     model: typeof EMBED_MODEL,
-    inputs: { input: string[] },
-  ): Promise<{ readonly data?: readonly { readonly embedding: number[] }[] }>;
+    inputs: { input: Array<string> },
+  ): Promise<{ readonly data?: ReadonlyArray<{ readonly embedding: Array<number> }> }>;
 }
 
 /**
@@ -154,7 +153,7 @@ async function extract(
   // A PDF it can't convert (encrypted, corrupt) stays unread for good, which the person sees; a failed call throws.
   if (result.format === "error") return { text: undefined, pages: undefined, pageImages: jpegs.length > 0 };
   // Its JPEGs (a scan's pages, a photo of a passport) are read one at a time: each holds the OCR Worker's memory.
-  const readings: OcrReading[] = [];
+  const readings: Array<OcrReading> = [];
   for (const jpeg of jpegs) {
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
@@ -192,9 +191,9 @@ const BATCH = 100;
  */
 async function embed(
   ai: Models | undefined,
-  chunks: readonly Pick<ChunkInput, "header" | "text">[],
-): Promise<Uint8Array[]> {
-  const vectors: Uint8Array[] = [];
+  chunks: ReadonlyArray<Pick<ChunkInput, "header" | "text">>,
+): Promise<Array<Uint8Array>> {
+  const vectors: Array<Uint8Array> = [];
   if (!ai) return vectors;
   for (let i = 0; i < chunks.length; i += BATCH) {
     const input = chunks

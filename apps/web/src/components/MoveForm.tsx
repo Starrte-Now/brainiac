@@ -22,12 +22,12 @@ export function MoveForm({
   readonly path: string;
   readonly rev: number;
   /** Every note's path the tab knows, for the folders to pick from. */
-  readonly paths: readonly string[];
+  readonly paths: ReadonlyArray<string>;
   readonly online: boolean;
 }) {
   const [folder, setFolder] = useState(folderOf(path));
   const [message, setMessage] = useState<string>();
-  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: readonly PlanItem[] }>();
+  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: ReadonlyArray<PlanItem> }>();
   const name = path.split("/").at(-1) ?? path;
   const target = [...folder.split("/").filter(Boolean), name].join("/");
   const folders = [...new Set(paths.map(folderOf).filter(Boolean))].toSorted();
@@ -75,6 +75,7 @@ export function MoveForm({
         <input list={`folders-${noteId}`} value={folder} onChange={(e) => setFolder(e.currentTarget.value)} />
         <datalist id={`folders-${noteId}`}>
           {folders.map((f) => (
+            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a datalist option's value is its label.
             <option key={f} value={f} />
           ))}
         </datalist>

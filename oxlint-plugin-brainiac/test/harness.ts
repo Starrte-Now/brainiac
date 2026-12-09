@@ -10,7 +10,7 @@ const FIXTURES = join(import.meta.dirname, "..", ".fixtures");
  * Runs the real `vp lint` (root config, this plugin) on one source file and returns its output. `path` places the
  * file under the fixtures folder, for rules that read where a file lives.
  */
-function lint(source: string, name: string, path = `${name.replace(/\W+/g, "-")}.ts`): string {
+function lint(source: string, name: string, path = `${name.replaceAll(/\W+/g, "-")}.ts`): string {
   const file = join(FIXTURES, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, source);

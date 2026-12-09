@@ -9,32 +9,32 @@ import {
   SCHEMA_VERSION,
   search,
   unseal,
-  type ChunkInput,
-  type Connection,
-  type Job,
-  type NoteClass,
-  type Principal,
-  type Sample,
 } from "@brainiac/base";
+import type { ChunkInput, Connection, Job, NoteClass, Principal, Sample } from "@brainiac/base";
 
-import { ownershipCode, type PlanItem } from "@brainiac/core";
+import { ownershipCode } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { Base, type JobMessage } from "../src/base.ts";
+import { Base } from "../src/base.ts";
+import type { JobMessage } from "../src/base.ts";
 import type { Samples } from "../src/samples.ts";
-import { cliLogin, cliLogout, openSync, type SignedIn } from "../src/devices.ts";
+import { cliLogin, cliLogout, openSync } from "../src/devices.ts";
+import type { SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
-import { consume, type Models } from "../src/jobs.ts";
-import { routeSite, type Session } from "../src/site.ts";
+import { consume } from "../src/jobs.ts";
+import type { Models } from "../src/jobs.ts";
+import { routeSite } from "../src/site.ts";
+import type { Session } from "../src/site.ts";
 import { registries } from "./registries.ts";
 import { linkedinOutput, treg } from "./treg.ts";
 
 export class TestBase extends Base {
-  readonly #waiting: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #files: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #lookups: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #profiles: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #links: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #alarms: (() => void)[] = [];
+  readonly #waiting: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #files: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #lookups: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #profiles: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #links: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #alarms: Array<() => void> = [];
   /** Sync messages left before the one this instance dies handling; 0 is none. */
   #dieAt = 0;
 
@@ -45,7 +45,7 @@ export class TestBase extends Base {
 
   /** Resolves when the runtime next fires this record's alarm. Call it before the write that should arm it. */
   nextAlarm(): Promise<void> {
-    return new Promise((resolve) => this.#alarms.push(resolve));
+    return new Promise((resolve) => void this.#alarms.push(resolve));
   }
 
   /** The real alarm: dispatch due jobs, purge, re-arm. */
@@ -54,7 +54,7 @@ export class TestBase extends Base {
   }
 
   /** "Help improve search" samples, kept as Neon keeps them (samples.ts): at the revision it holds, none once off. */
-  readonly #shared: { rev: number | null; samples: Sample[] } = { rev: 0, samples: [] };
+  readonly #shared: { rev: number | null; samples: Array<Sample> } = { rev: 0, samples: [] };
 
   protected override samples(): Samples {
     const shared = this.#shared;
@@ -71,7 +71,7 @@ export class TestBase extends Base {
   }
 
   /** The samples kept, as the team reads them. */
-  sharedSamples(): Sample[] {
+  sharedSamples(): Array<Sample> {
     return this.#shared.samples;
   }
 
@@ -139,7 +139,7 @@ export class TestBase extends Base {
   }
 
   /** Open proposals' ids, oldest first. */
-  proposals(): string[] {
+  proposals(): Array<string> {
     return this.sql
       .all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open' ORDER BY id")
       .map((row) => row.id);
@@ -147,13 +147,14 @@ export class TestBase extends Base {
 
   /** How the next questions get embedded: as the stand-in does, held until `releaseEmbedding`, or failing. */
   #embedding: "ok" | "held" | "fails" = "ok";
-  readonly #released: (() => void)[] = [];
+  readonly #released: Array<() => void> = [];
 
   protected override models(): Pick<Models, "run"> {
     return {
       run: async (model, inputs) => {
         if (this.#embedding === "fails") throw new Error("Workers AI is down");
-        if (this.#embedding === "held") await new Promise<void>((resolve) => this.#released.push(resolve));
+        if (this.#embedding === "held")
+          await new Promise<void>((resolve) => void this.#released.push(resolve));
         return models.run(model, inputs);
       },
     };
@@ -172,7 +173,7 @@ export class TestBase extends Base {
     this.#embedding = "fails";
   }
 
-  jobs(): Job[] {
+  jobs(): Array<Job> {
     return this.sql.all<Job>("SELECT * FROM jobs ORDER BY id");
   }
 
@@ -208,7 +209,7 @@ export class TestBase extends Base {
     return this.ctx.storage.getAlarm();
   }
 
-  find(principal: Principal, text: string): string[] {
+  find(principal: Principal, text: string): Array<string> {
     return search(this.sql, principal, text).hits.map((hit) => ("noteId" in hit ? hit.noteId : hit.fileSha));
   }
 
@@ -226,8 +227,8 @@ export class TestBase extends Base {
    * signatures are tested in approvals.test.ts.
    */
   seed(
-    notes: readonly { readonly path: string; readonly raw: string; readonly class: NoteClass }[],
-  ): string[] {
+    notes: ReadonlyArray<{ readonly path: string; readonly raw: string; readonly class: NoteClass }>,
+  ): Array<string> {
     const ctx = { actor: "human", now: Date.now() };
     return notes.map((note) => {
       const mutation = { op: "create", ...note } as const;
@@ -240,7 +241,7 @@ export class TestBase extends Base {
   }
 
   /** Records the person's signature over `items` as if their passkey checked out, and returns the approval's id. */
-  sign(items: readonly PlanItem[]): string {
+  sign(items: ReadonlyArray<PlanItem>): string {
     const signed = { credentialId: "test-passkey", counter: 0, assertion: "{}" };
     const approved = recordApproval(this.sql, items, signed, Date.now());
     if ("error" in approved) throw new Error(approved.error);
@@ -307,7 +308,7 @@ export class TestBase extends Base {
     return row?.actor ?? null;
   }
 
-  override installIndex(jobId: string, chunks: readonly ChunkInput[]): "installed" | "dropped" {
+  override installIndex(jobId: string, chunks: ReadonlyArray<ChunkInput>): "installed" | "dropped" {
     const result = super.installIndex(jobId, chunks);
     for (const resolve of this.#waiting.splice(0)) resolve(result);
     return result;
@@ -339,21 +340,21 @@ export class TestBase extends Base {
 
   /** Resolves when the queue consumer next hands a link check back. Call it before dispatching. */
   nextLink(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#links.push(resolve));
+    return new Promise((resolve) => void this.#links.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a profile read back. Call it before dispatching. */
   nextProfile(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#profiles.push(resolve));
+    return new Promise((resolve) => void this.#profiles.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a DOI lookup back. Call it before dispatching. */
   nextLookup(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#lookups.push(resolve));
+    return new Promise((resolve) => void this.#lookups.push(resolve));
   }
 
   /** The model each stored vector was made with, one per chunk that has one. */
-  vectorModels(): string[] {
+  vectorModels(): Array<string> {
     return this.sql
       .all<{ model: string }>("SELECT model FROM vectors ORDER BY chunkId")
       .map((row) => row.model);
@@ -361,12 +362,12 @@ export class TestBase extends Base {
 
   /** Resolves when the queue consumer next hands a file job's result back, not a note's. Call it before dispatching. */
   nextFileInstall(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#files.push(resolve));
+    return new Promise((resolve) => void this.#files.push(resolve));
   }
 
   /** Resolves when the queue consumer next hands a job's result back. Call it before dispatching. */
   nextInstall(): Promise<"installed" | "dropped"> {
-    return new Promise((resolve) => this.#waiting.push(resolve));
+    return new Promise((resolve) => void this.#waiting.push(resolve));
   }
 }
 
@@ -433,7 +434,7 @@ const models = {
     const data = `# ${file.name}\n## Contents\n${pages.map((p, i) => `### Page ${i + 1}\n${p}\n\n`).join("")}`;
     return { id: "1", name: file.name, mimeType: "application/pdf", format: "markdown", tokens: 1, data };
   },
-  async run(_model: string, inputs: { input: string[] }) {
+  async run(_model: string, inputs: { input: Array<string> }) {
     return {
       data: inputs.input.map(plain).map((t) => ({
         embedding: [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1],

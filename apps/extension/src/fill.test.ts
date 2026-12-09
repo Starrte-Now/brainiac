@@ -26,7 +26,7 @@ describe("fillPage", () => {
         <select id="term"><option value="ws">Winter semester</option><option value="ss">Summer semester</option></select>
         <button type="submit">Sign in</button>
       </form>`);
-    const events: string[] = [];
+    const events: Array<string> = [];
     let submitted = false;
     document.querySelector("#u")?.addEventListener("input", () => events.push("input"));
     document.querySelector("#u")?.addEventListener("change", () => events.push("change"));

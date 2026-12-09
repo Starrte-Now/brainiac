@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { addLine, setField, World, type Device } from "./sim.ts";
+import { addLine, setField, World } from "./sim.ts";
+import type { Device } from "./sim.ts";
 
 const NOTES = ["01M6AAAAAAAAAAAAAAAAAAAAA1", "01M6AAAAAAAAAAAAAAAAAAAAA2", "01M6AAAAAAAAAAAAAAAAAAAAA3"];
 const FIELDS = ["status", "title", "overall"];
@@ -29,14 +30,14 @@ const step = fc.oneof(
 /** Every value a device wrote: it must end in the record (a revision or a proposal) or a device's blocked list. */
 type Written = { device: Device; noteId: string; token: string };
 
-function run(steps: readonly Record<string, number | string>[], synced: boolean) {
+function run(steps: ReadonlyArray<Record<string, number | string>>, synced: boolean) {
   const world = new World();
   for (const [i, id] of NOTES.entries()) world.seed(id, `notes/n${i}.md`);
   const devices = [world.device("laptop"), world.device("phone"), world.device("tab")];
   // Some runs start in sync; others start mid-handshake, so first snapshots can arrive out of order too.
   if (synced) world.settle();
   else for (const d of devices) world.connect(d);
-  const written: Written[] = [];
+  const written: Array<Written> = [];
   let tokens = 0;
   const token = () => `t${++tokens}z`;
 
@@ -89,6 +90,8 @@ function run(steps: readonly Record<string, number | string>[], synced: boolean)
         if (devices.length < 5)
           devices.push(world.device(`copy-of-${d.name}`, structuredClone(d.client.state)));
         break;
+      default:
+        break;
     }
   }
   world.settle();
@@ -124,7 +127,7 @@ describe("three devices, random edits, disconnects and offline periods", () => {
         }
         // Nothing is silently overwritten by an old value: a field never goes back to one it moved on from.
         for (const [noteId, field, value] of world.reverts()) {
-          expect.fail(`${noteId} ${field} went back to ${value}`);
+          expect.fail(`${noteId} ${field} went back to ${String(value)}`);
         }
       }),
       { numRuns: 100 },

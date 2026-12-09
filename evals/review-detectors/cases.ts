@@ -4,20 +4,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  detect,
-  ownershipCode,
-  parseManifest,
-  parseNote,
-  type Check,
-  type ReviewNote,
-} from "../../packages/core/src/index.ts";
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import { detect, ownershipCode, parseManifest, parseNote } from "../../packages/core/src/index.ts";
+import type { Check, ReviewNote } from "../../packages/core/src/index.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../fixtures/nadia");
 const MANIFEST = parseManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
 /** The fixture's notes by bundle-relative path, parsed as the record parses them. */
-const FIXTURE: readonly ReviewNote[] = readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
+const FIXTURE: ReadonlyArray<ReviewNote> = readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".md"))
   .toSorted()
   .map((path) => {
@@ -46,21 +41,21 @@ export interface Case {
   /** `bad`: a seeded error the detectors must flag. `control`: a clean copy they must leave alone. */
   readonly kind: "bad" | "control";
   /** The copy of the fixture record, made from its notes. */
-  readonly record: (notes: readonly ReviewNote[]) => readonly ReviewNote[];
+  readonly record: (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<ReviewNote>;
   /**
    * The flags the mistake should raise, beyond the fixture's own. A bad case is caught when it raises all of them;
    * any other new flag is a false alarm. A control lists none.
    */
-  readonly flags: readonly Flag[];
+  readonly flags: ReadonlyArray<Flag>;
 }
 
-const at = (notes: readonly ReviewNote[], path: string) => {
+const at = (notes: ReadonlyArray<ReviewNote>, path: string) => {
   const note = notes.find((n) => n.path === path);
   if (!note) throw new Error(`No fixture note at ${path}`);
   return note;
 };
 /** The notes with the one at `path` changed (an undefined field is removed). */
-const edit = (path: string, changes: Record<string, unknown>) => (notes: readonly ReviewNote[]) =>
+const edit = (path: string, changes: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) =>
   notes.map((note) =>
     note.path === path
       ? {
@@ -72,20 +67,20 @@ const edit = (path: string, changes: Record<string, unknown>) => (notes: readonl
       : note,
   );
 /** A fictional note added at `path`, with an id made from its path so a run is the same every time. */
-const add = (path: string, data: Record<string, unknown>) => (notes: readonly ReviewNote[]) => {
+const add = (path: string, data: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) => {
   const id = `eval-${path}`;
   return [...notes, { id, path, data: { ...data, id } }];
 };
 const without =
-  (...paths: string[]) =>
-  (notes: readonly ReviewNote[]) =>
+  (...paths: Array<string>) =>
+  (notes: ReadonlyArray<ReviewNote>) =>
     notes.filter((note) => !paths.includes(note.path));
 const all =
-  (...steps: ((notes: readonly ReviewNote[]) => readonly ReviewNote[])[]) =>
-  (notes: readonly ReviewNote[]) =>
+  (...steps: Array<(notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<ReviewNote>>) =>
+  (notes: ReadonlyArray<ReviewNote>) =>
     steps.reduce((acc, step) => step(acc), notes);
 /** What LinkedIn showed when it was read, for the drift cases. */
-const linkedinShows = (says: Record<string, string>) => (notes: readonly ReviewNote[]) => {
+const linkedinShows = (says: Record<string, string>) => (notes: ReadonlyArray<ReviewNote>) => {
   const note = at(notes, LINKEDIN);
   const code = ownershipCode(note.id);
   return edit(LINKEDIN, {
@@ -99,7 +94,7 @@ const linkedinShows = (says: Record<string, string>) => (notes: readonly ReviewN
   })(notes);
 };
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   // Values that can't be.
   {
     id: "cgpa-over-scale",
@@ -582,24 +577,24 @@ export const CASES: readonly Case[] = [
 ];
 
 /** A flag as cases name it. */
-const flagOf = (notes: readonly ReviewNote[], check: Check): Flag => {
+const flagOf = (notes: ReadonlyArray<ReviewNote>, check: Check): Flag => {
   const path = notes.find((n) => n.id === check.noteId)?.path ?? check.noteId;
   return check.field === undefined ? `${path} ${check.detector}` : `${path} ${check.detector} ${check.field}`;
 };
 
 /** What the detectors are measured as: the record's notes in, its flags out. */
-export type Detect = (notes: readonly ReviewNote[]) => readonly Check[];
+export type Detect = (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<Check>;
 export const DETECT: Detect = (notes) => detect(notes, MANIFEST, NOW);
 
 export interface Result {
   readonly id: string;
   readonly kind: Case["kind"];
   /** The case's flags the detectors raised. */
-  readonly raised: readonly Flag[];
+  readonly raised: ReadonlyArray<Flag>;
   /** The case's flags they didn't. */
-  readonly missed: readonly Flag[];
+  readonly missed: ReadonlyArray<Flag>;
   /** New flags the case didn't name. */
-  readonly falseAlarms: readonly Flag[];
+  readonly falseAlarms: ReadonlyArray<Flag>;
   readonly ok: boolean;
 }
 
@@ -616,8 +611,8 @@ const FIXTURE_FLAGS: ReadonlySet<Flag> = new Set<Flag>([
  * Each case against the fixture's own flags (`FIXTURE_FLAGS`): only what the copy adds counts. Recall is the bad cases caught (every
  * flag they name raised); precision is the new flags that a case named, out of every new flag, controls included.
  */
-export function measure(cases: readonly Case[], run: Detect = DETECT) {
-  const results: Result[] = cases.map((c) => {
+export function measure(cases: ReadonlyArray<Case>, run: Detect = DETECT) {
+  const results: Array<Result> = cases.map((c) => {
     const notes = c.record(FIXTURE);
     const added = new Set(
       run(notes)
@@ -640,7 +635,7 @@ export function measure(cases: readonly Case[], run: Detect = DETECT) {
   const caught = bad.filter((r) => r.missed.length === 0).length;
   const right = results.reduce((sum, r) => sum + r.raised.length, 0);
   const raised = results.reduce((sum, r) => sum + r.raised.length + r.falseAlarms.length, 0);
-  const gates: Gate[] = [
+  const gates: Array<Gate> = [
     atLeast("Recall: seeded errors flagged", FLOORS.detectorRecall, caught, bad.length),
     atLeast("Precision: new flags that name a seeded error", FLOORS.detectorPrecision, right, raised),
   ];

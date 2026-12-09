@@ -11,20 +11,13 @@ import {
   rmSync,
   statSync,
   watch,
-  type FSWatcher,
 } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 import { SCHEMA_VERSION } from "@brainiac/base";
-import {
-  isUlid,
-  normalizePath,
-  parseNote,
-  patch,
-  ulid,
-  type ClientMessage,
-  type ServerMessage,
-} from "@brainiac/core";
+import { isUlid, normalizePath, parseNote, patch, ulid } from "@brainiac/core";
+import type { ClientMessage, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 
 import {
@@ -37,14 +30,16 @@ import {
   remove,
   tempTarget,
   walkVault,
-  type Disk,
-  type Placed,
 } from "./disk.ts";
-import { embedInBackground, type BackgroundEmbedder, type Embedding } from "./embeddings.ts";
+import type { Disk, Placed } from "./disk.ts";
+import { embedInBackground } from "./embeddings.ts";
+import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
-import { openIndex, type Index } from "./index-db.ts";
+import { openIndex } from "./index-db.ts";
+import type { Index } from "./index-db.ts";
 import { LOCAL_MODEL } from "./model.ts";
-import { openState, type Known, type State } from "./state.ts";
+import { openState } from "./state.ts";
+import type { Known, State } from "./state.ts";
 
 /** One socket to the record. */
 export interface Link {
@@ -411,7 +406,7 @@ export class Daemon {
   }
 
   /** Every note path under the changed names: a removed folder reports only itself. */
-  #expand(names: readonly string[]): string[] {
+  #expand(names: ReadonlyArray<string>): Array<string> {
     const paths = new Set<string>();
     for (const name of names) {
       if (isNote(name, this.#inICloud)) paths.add(name);
@@ -425,17 +420,17 @@ export class Daemon {
   }
 
   /** The files under `dir` (relative to the vault): never through a symlinked folder, never in a hidden one. */
-  #files(dir = ""): string[] {
+  #files(dir = ""): Array<string> {
     return walkVault(this.root, dir);
   }
 
   /** The note files under `dir` (relative to the vault). */
-  #walk(dir = ""): string[] {
+  #walk(dir = ""): Array<string> {
     return this.#files(dir).filter((path) => isNote(path, this.#inICloud));
   }
 
   /** Every note file on disk, and every file the daemon knew (so deletions are seen). */
-  #scan(): string[] {
+  #scan(): Array<string> {
     return [...new Set([...this.#walk(), ...this.#state.allKnown().map((known) => known.path)])];
   }
 
@@ -444,7 +439,7 @@ export class Daemon {
   }
 
   /** Takes saves from disk: each changed file becomes a pending change, merged from the text it was made on. */
-  #local(paths: readonly string[], guard: boolean): void {
+  #local(paths: ReadonlyArray<string>, guard: boolean): void {
     if (this.#isGone()) return;
     if (this.#state.pause() || this.#repairing) return;
     const changes = paths.flatMap((path) => {

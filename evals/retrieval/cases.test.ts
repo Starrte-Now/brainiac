@@ -4,20 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { getFile, PERSON, search } from "../../packages/base/src/index.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import {
-  addFiles,
-  CASES,
-  FILES,
-  gates,
-  K,
-  measure,
-  RECORD,
-  retrieve,
-  ROUTES,
-  score,
-  type Case,
-  type Retrieved,
-} from "./cases.ts";
+import { addFiles, CASES, FILES, gates, K, measure, RECORD, retrieve, ROUTES, score } from "./cases.ts";
+import type { Case, Retrieved } from "./cases.ts";
 
 const keyword = () => {
   const { sql, ids } = fixtureRecord(RECORD);
@@ -56,7 +44,7 @@ describe("retrieval scorers", () => {
   it("sums a route's cases and leaves out the other routes", () => {
     const [first, second] = CASES;
     if (!first || !second) throw new Error("no cases");
-    const retrieved: Retrieved[] = [
+    const retrieved: Array<Retrieved> = [
       { case: first.id, route: "search", mode: "keyword", paths: [...first.answers], chars: 0 },
       { case: second.id, route: "search", mode: "keyword", paths: ["elsewhere"], chars: 0 },
       { case: second.id, route: "ask", mode: "keyword", paths: [...second.answers], chars: 0 },

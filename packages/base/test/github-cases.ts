@@ -15,9 +15,8 @@ import {
   mutate,
   repoDeleted,
   syncRepos,
-  type Repo,
-  type Sql,
 } from "../src/index.ts";
+import type { Repo, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -46,7 +45,7 @@ const THESIS: Repo = {
 };
 
 /** The record with the fixture manifest, which declares no Project type: the built-in one applies. */
-function withManifest(sql: Sql, fixtures: readonly Fixture[]) {
+function withManifest(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   if (!manifest) throw new Error("no okf-base.yaml in fixtures");

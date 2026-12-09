@@ -2,7 +2,8 @@
 // with the pinned Bun). Pass names to run only those.
 import { rmSync } from "node:fs";
 
-import { cases, folders, NOT_ON_WINDOWS, runCase, type CaseResult } from "./cases.ts";
+import { cases, folders, NOT_ON_WINDOWS, runCase } from "./cases.ts";
+import type { CaseResult } from "./cases.ts";
 
 const only = Bun.argv.slice(2);
 const results: Record<string, CaseResult> = {};

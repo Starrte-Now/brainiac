@@ -5,7 +5,8 @@
 // allowlist: raw HTML never enters the tree (remark-rehype drops it), and rehype-sanitize then keeps only the
 // elements, attributes and URL schemes below. Nothing here runs a script or loads a frame.
 import type { Element, ElementContent, Root } from "hast";
-import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { toJsxRuntime } from "hast-util-to-jsx-runtime";
+import type { Components } from "hast-util-to-jsx-runtime";
 import type { ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
@@ -57,6 +58,7 @@ const COMPONENTS: Partial<Components> = {
     return <code {...props}>{children}</code>;
   },
   // Links leave the site in a new tab and say nothing about the page they came from.
+  // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the link's text arrives in props.children.
   a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer nofollow" />,
 };
 

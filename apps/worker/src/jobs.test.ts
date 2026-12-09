@@ -38,15 +38,15 @@ const file = (bytes: Uint8Array, consent = true): JobWork => ({ ...PDF, bytes, c
 const WORK: Record<string, JobWork> = { note: { kind: "index", note: NOTE }, pdf: PDF };
 
 it("without Workers AI, installs a note's chunks without vectors and leaves a PDF unread", async () => {
-  const installed: unknown[] = [];
+  const installed: Array<unknown> = [];
   const record = {
     jobInput: async (jobId: string) => WORK[jobId],
-    installIndex: async (jobId: string, chunks: readonly ChunkInput[]) =>
+    installIndex: async (jobId: string, chunks: ReadonlyArray<ChunkInput>) =>
       void installed.push([jobId, chunks.length > 0, chunks.some((chunk) => chunk.vector)]),
-    installFile: async (jobId: string, extracted: Extracted, vectors: readonly Uint8Array[]) =>
+    installFile: async (jobId: string, extracted: Extracted, vectors: ReadonlyArray<Uint8Array>) =>
       void installed.push([jobId, extracted, vectors]),
   };
-  const acked: string[] = [];
+  const acked: Array<string> = [];
   const batch = {
     messages: Object.keys(WORK).map((jobId) => ({
       body: { base: "ada", jobId },
@@ -104,7 +104,7 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
     corrupt: file(new TextEncoder().encode("%PDF-1.7\ncorrupt\n")),
   };
   const installed = new Map<string, Extracted>();
-  const embedded: string[] = [];
+  const embedded: Array<string> = [];
   const record = {
     jobInput: async (jobId: string) => files[jobId],
     installFile: async (jobId: string, extracted: Extracted) => void installed.set(jobId, extracted),
@@ -128,7 +128,7 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
           : "# f.pdf\n## Contents\n### Page 1\n\n",
       };
     },
-    run: async (_model: string, inputs: { input: string[] }) => {
+    run: async (_model: string, inputs: { input: Array<string> }) => {
       embedded.push(...inputs.input);
       return { data: inputs.input.map(() => ({ embedding: [1, 0, 0] })) };
     },

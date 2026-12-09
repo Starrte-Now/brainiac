@@ -3,7 +3,8 @@
 // (apps/worker/test/connections.test.ts checks real ones).
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { parseNote, splitNote, ulid, type ClientMessage, type PatchOp, type YamlValue } from "@brainiac/core";
+import { parseNote, splitNote, ulid } from "@brainiac/core";
+import type { ClientMessage, PatchOp, YamlValue } from "@brainiac/core";
 
 import {
   authenticate,
@@ -34,13 +35,15 @@ import {
   undoRun,
   unused,
   withdraw,
-  type Connection,
-  type Context,
-  type Mutation,
-  type MutationResult,
-  type NoteClass,
-  type Signature,
-  type Sql,
+} from "../src/index.ts";
+import type {
+  Connection,
+  Context,
+  Mutation,
+  MutationResult,
+  NoteClass,
+  Signature,
+  Sql,
 } from "../src/index.ts";
 import { holds, manifestOf } from "../src/hold.ts";
 import type { Case, Fixture } from "./cases.ts";
@@ -52,7 +55,7 @@ const IELTS_OLD = "facts/tests/ielts-2025-03.md";
 const IELTS_NEW = "facts/tests/ielts-2026-11.md";
 const TUM = "applications/tum-msc-informatics-2027/application.md";
 
-const raw = (fixtures: readonly Fixture[], path: string) => {
+const raw = (fixtures: ReadonlyArray<Fixture>, path: string) => {
   const found = fixtures.find((f) => f.path === path);
   ok(found, path);
   return found.raw;
@@ -77,7 +80,7 @@ const applied = (result: { readonly status: string }) => {
 };
 
 /** The fixture record with its manifest: the Role and the March IELTS unverified, test scores sensitive. */
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", raw(fixtures, "okf-base.yaml"));
   const put = (path: string, cls: NoteClass) => {
@@ -98,7 +101,7 @@ function granted(sql: Sql, change: Partial<Pick<Connection, "level" | "sensitive
 
 const set = (field: string, value: YamlValue): PatchOp => ({ op: "set", path: [field], value });
 const section = (heading: string, content: string): PatchOp => ({ op: "section", heading, content });
-const patchOf = (sql: Sql, noteId: string, ops: readonly PatchOp[]): Mutation => ({
+const patchOf = (sql: Sql, noteId: string, ops: ReadonlyArray<PatchOp>): Mutation => ({
   op: "patch",
   noteId,
   baseRev: getNote(sql, noteId)?.rev ?? 0,
@@ -214,7 +217,7 @@ export const connectionCases: Record<string, Case> = {
     // Its values and text: none may reach the connection, in any answer.
     const canaries = ["Writing held", "listening", "2025-03-15"];
     const writer = granted(sql, { level: "write" });
-    const results: unknown[] = [
+    const results: Array<unknown> = [
       mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), via(writer)),
       mutate(sql, { op: "put", noteId: ielts, baseRev: 1, raw: "---\nid: x\n---\n" }, via(writer)),
       mutate(sql, { op: "delete", noteId: ielts, baseRev: 1 }, via(writer)),

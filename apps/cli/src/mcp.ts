@@ -22,7 +22,7 @@ const failure = (id: string | number | null, message: string) =>
   JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message } });
 
 /** Every JSON-RPC message in a response body, which is JSON or a stream of server-sent events. */
-export function messagesIn(body: string, contentType: string): string[] {
+export function messagesIn(body: string, contentType: string): Array<string> {
   if (!contentType.includes("text/event-stream")) return body.trim() === "" ? [] : [body.trim()];
   return body
     .split(/\r?\n\r?\n/)

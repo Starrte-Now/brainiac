@@ -7,8 +7,10 @@ import { lstatSync } from "node:fs";
 
 import { bunSql } from "@brainiac/base/bun";
 import type { Sql } from "@brainiac/base";
-import { isUlid, type Grants } from "@brainiac/core";
-import { sqlStore, type Store } from "@brainiac/sync";
+import { isUlid } from "@brainiac/core";
+import type { Grants } from "@brainiac/core";
+import { sqlStore } from "@brainiac/sync";
+import type { Store } from "@brainiac/sync";
 
 /** Versions a sync write displaced are kept this long. */
 export const DISPLACED_MS = 7 * 24 * 60 * 60_000;
@@ -55,22 +57,22 @@ export interface State {
   known(path: string): Known | undefined;
   /** Where the note's file is on this disk, if it has one. */
   pathOf(noteId: string): string | undefined;
-  allKnown(): Known[];
+  allKnown(): Array<Known>;
   /** How many files the daemon knows, cheaply (for the mass-change rule). */
   knownCount(): number;
   setKnown(known: Known): void;
   forget(path: string): void;
   displace(path: string, text: string, now: number, noteId?: string, file?: string): void;
   /** The file's versions, and the note's from before a move or from a crash (`noteId`), newest first. */
-  displaced(path: string, now: number, noteId?: string): Displaced[];
+  displaced(path: string, now: number, noteId?: string): Array<Displaced>;
   /** Displaced versions whose file is still kept aside, oldest first. */
-  asides(): Displaced[];
+  asides(): Array<Displaced>;
   /** The kept-aside file has been checked and removed. */
   checked(id: number): void;
   /** Forgets one displaced version outright (a sensitive note's, once its short watch is over). */
   drop(id: number): void;
   /** Forgets every displaced version of the note or the file (it became sensitive); returns their kept files. */
-  purgeDisplaced(path: string, noteId: string, except?: readonly number[]): string[];
+  purgeDisplaced(path: string, noteId: string, except?: ReadonlyArray<number>): Array<string>;
   /** The device whose pending queue this is; another device's copy of the vault must not replay it. */
   owner(): string | undefined;
   setOwner(deviceId: string): void;

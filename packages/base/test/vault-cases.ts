@@ -48,13 +48,8 @@ import {
   unused,
   vaultKeyId,
   withdraw,
-  type Classified,
-  type Connection,
-  type Context,
-  type Signature,
-  type Sql,
-  type Uploaded,
 } from "../src/index.ts";
+import type { Classified, Connection, Context, Signature, Sql, Uploaded } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -105,7 +100,7 @@ const wrappedBy = (sql: Sql) =>
 let signatures = 0;
 const signed = (): Signature => ({ credentialId: "passkey-1", counter: ++signatures, assertion: "{}" });
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);
@@ -172,7 +167,7 @@ const classOf = (sql: Sql, sha256: string) => getFile(sql, sha256)?.class;
 
 /** A photo as the DO records it, its text as the checks got it (from OCR, in the record). */
 function uploadPhoto(sql: Sql, key: Uint8Array, content: string, text: string | undefined, ctx: Context) {
-  const bytes = Buffer.from(`\xff\xd8\xff${content}`, "latin1");
+  const bytes = Buffer.from(`\u00ff\u00d8\u00ff${content}`, "latin1");
   const { sha256 } = sealFile(key, bytes);
   const photo = { sha256, r2Key: `blobs/test/${sha256}`, mime: "image/jpeg", bytes: bytes.length, text };
   const result = recordUpload(sql, key, photo, ctx);
@@ -518,7 +513,7 @@ export const vaultCases: Record<string, Case> = {
       ok(sidecar);
       equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
       // Another note names the hidden file after its sidecar went.
-      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${parseNote(sidecar.raw).data["file"]}\n---\n`;
+      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${String(parseNote(sidecar.raw).data["file"])}\n---\n`;
       equal(
         mutate(
           sql,
@@ -710,7 +705,7 @@ export const vaultCases: Record<string, Case> = {
     equal(readText(Uint8Array.of(0x50, 0x00, 0x41), "text/plain"), undefined);
     equal(readText(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0), "text/plain"), undefined);
     equal(plain(`Scan: ${"89 50 4E 47 0D 0A 1A 0A ".repeat(20)}`), undefined);
-    equal(plain(`${"89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52\n".repeat(16)}`), undefined);
+    equal(plain("89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52\n".repeat(16)), undefined);
     // Marks with letter grades or `AB` for absent aren't a hex dump.
     const marks = Array.from({ length: 70 }, (_, i) => (i % 9 === 0 ? "AB" : String(40 + (i % 50)))).join(
       " ",
@@ -1387,10 +1382,10 @@ export const vaultCases: Record<string, Case> = {
     );
     const floorConnection = connectionFor(sql);
     const floor = via(floorConnection);
-    same((photosOf(sql, floor).value as { photos: unknown[] }).photos, []);
+    same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, floor).ok);
     const background = { ...ctx, background: true };
-    same((photosOf(sql, background).value as { photos: unknown[] }).photos, []);
+    same((photosOf(sql, background).value as { photos: Array<unknown> }).photos, []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, background).ok);
     // A normal note naming the photo's file doesn't reach it without the sensitive scope either.
     const stand = mutate(
@@ -1417,7 +1412,7 @@ export const vaultCases: Record<string, Case> = {
       const key = record(sql, fixtures);
       // A scan: its pages are images, so the checks can't read it all and it stays unclassified.
       const bytes = Buffer.from(
-        "%PDF-1.7\n1 0 obj << /Subtype /Image /Filter /DCTDecode >> stream\n\xff\xd8\xff",
+        "%PDF-1.7\n1 0 obj << /Subtype /Image /Filter /DCTDecode >> stream\n\u00ff\u00d8\u00ff",
         "latin1",
       );
       const { sha256 } = sealFile(key, bytes);
@@ -1453,7 +1448,7 @@ export const vaultCases: Record<string, Case> = {
       ok(got.ok && got.attach?.sha256 === sha256, JSON.stringify(got));
       // Without the sensitive scope, or in a background run, it is neither listed nor handed over.
       const floor = via(connectionFor(sql));
-      same((photosOf(sql, floor).value as { photos: unknown[] }).photos, []);
+      same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
       ok(!callTool(sql, "photos", { id: sidecar }, floor).ok);
       ok(!callTool(sql, "photos", { id: sidecar }, { ...ctx, background: true }).ok);
 

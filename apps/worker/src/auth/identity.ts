@@ -61,7 +61,7 @@ export interface Identity {
   /** The person's verified primary address, for the pages and emails that name it. */
   emailOf(userId: string): Promise<string | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
-  emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
+  emailsOf(userIds: ReadonlyArray<string>): Promise<Map<string, string>>;
   /**
    * Clerk sign-in tickets for a Brainiac passkey the Worker verified. Absent on a stage without Clerk. `open()` says
    * whether they may be handed out now, and `mint()` makes one only then (`undefined` otherwise): see `ticketsOpen`.
@@ -138,7 +138,7 @@ async function ticketsOpen(api: string): Promise<boolean> {
       await res.body?.cancel();
       return res.status;
     })
-    .catch((error: unknown) => String(error));
+    .catch(String);
   // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
   if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
   const off = seen === 404;
@@ -189,8 +189,7 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       async client(request) {
         const state = await clerk.authenticateRequest(request, { acceptsToken: "oauth_token" });
         if (!state.isAuthenticated) {
-          if (KEY_LOADING.has(String(state.reason)))
-            throw new Error(`Clerk: ${state.reason} ${state.message}`);
+          if (KEY_LOADING.has(state.reason)) throw new Error(`Clerk: ${state.reason} ${state.message}`);
           return undefined;
         }
         // Clerk signs tokens for every OAuth client of its instance. Only one a client asked for by naming this

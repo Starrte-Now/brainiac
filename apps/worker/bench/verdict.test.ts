@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { expect, it } from "vite-plus/test";
 
-import { overBudget, parseTable, SLOWER, type BaselineRow, type Row } from "./verdict.ts";
+import { overBudget, parseTable, SLOWER } from "./verdict.ts";
+import type { BaselineRow, Row } from "./verdict.ts";
 
 const row = (p50: number, p95 = p50): Row => ({
   record: "20k chunks",
@@ -11,7 +12,7 @@ const row = (p50: number, p95 = p50): Row => ({
   p95,
   target: 150,
 });
-const main = (p50: number, p95 = p50): BaselineRow[] => [
+const main = (p50: number, p95 = p50): Array<BaselineRow> => [
   { name: "20k chunks search", mode: "warm", p50, p95 },
 ];
 

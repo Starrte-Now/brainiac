@@ -36,24 +36,19 @@ import {
   SCHEMA_VERSION,
   serve,
 } from "@brainiac/base";
-import { decodeClientMessage, patch, type NoteState } from "@brainiac/core";
+import { decodeClientMessage, patch } from "@brainiac/core";
+import type { NoteState } from "@brainiac/core";
 
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
-import { Daemon, type DaemonOptions } from "../src/daemon.ts";
+import { Daemon } from "../src/daemon.ts";
+import type { DaemonOptions } from "../src/daemon.ts";
 import type { Step } from "../src/disk.ts";
 import { embedInBackground } from "../src/embeddings.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
-import {
-  download,
-  LOCAL_MODEL,
-  ModelMissing,
-  ModelUnsupported,
-  openModel,
-  type Embedder,
-  type ModelFile,
-} from "../src/model.ts";
+import { download, LOCAL_MODEL, ModelMissing, ModelUnsupported, openModel } from "../src/model.ts";
+import type { Embedder, ModelFile } from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";
@@ -76,7 +71,7 @@ interface Vault {
 }
 
 /** Every folder a case made, removed after the run. */
-export const folders: string[] = [];
+export const folders: Array<string> = [];
 
 /** A new empty folder under the OS temp folder, with symlinks resolved (macOS's /var is one). */
 function folder(prefix: string): string {
@@ -150,7 +145,7 @@ const SAVES: Record<string, (full: string, text: string) => void> = {
   },
 };
 
-const STEPS: readonly Step[] = ["temp", "swapped", "read"];
+const STEPS: ReadonlyArray<Step> = ["temp", "swapped", "read"];
 
 /** A note in the change feed, at `path`, as the record would send it. */
 const fed = (noteId: string, path: string): NoteState => ({
@@ -164,7 +159,7 @@ const fed = (noteId: string, path: string): NoteState => ({
 });
 
 /** A change feed message as a buggy or hostile server might send it, straight to the daemon's client. */
-function feed(v: Vault, ...items: NoteState[]): void {
+function feed(v: Vault, ...items: Array<NoteState>): void {
   const cursor = v.daemon.client.state.cursor ?? 0;
   v.daemon.client.receive({ type: "changes", from: cursor, to: cursor + 1, items });
 }
@@ -174,9 +169,9 @@ function feed(v: Vault, ...items: NoteState[]): void {
  * and everything else is elsewhere. `hold` keeps it from answering (texts matching `only`, or any) until the test
  * lets it, and `seen` is every text it was given.
  */
-function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: string[] } {
+function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: Array<string> } {
   let held: { readonly gate: PromiseWithResolvers<void>; readonly only: RegExp | undefined } | undefined;
-  const seen: string[] = [];
+  const seen: Array<string> = [];
   return {
     seen,
     async embed(texts) {
@@ -190,7 +185,7 @@ function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonl
 }
 
 /** The notes index.db holds any vector of. */
-function vectorNotes(root: string): string[] {
+function vectorNotes(root: string): Array<string> {
   const { index } = openIndex(join(root, ".brainiac", "index.db"));
   try {
     return index.vectorNotes().toSorted();
@@ -209,7 +204,7 @@ async function searched(copy: ReturnType<typeof localCopy>, text: string) {
   const value = answer.value as {
     mode: string;
     message?: string;
-    hits: { path: string; matched: string }[];
+    hits: Array<{ path: string; matched: string }>;
   };
   return { mode: value.mode, message: value.message, hits: value.hits.map((h) => [h.path, h.matched]) };
 }
@@ -1607,7 +1602,7 @@ const cases: Record<string, () => Promise<void>> = {
           params: { name, arguments: args },
         })),
       ];
-      const lines: string[] = [];
+      const lines: Array<string> = [];
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive, now: () => now });
       // Nothing listens on port 1: every message finds the record unreachable.
       await serveStdio({
@@ -1615,7 +1610,7 @@ const cases: Record<string, () => Promise<void>> = {
         token,
         input: Readable.from(requests.map((r) => `${JSON.stringify(r)}\n`)),
         write: (line) => lines.push(line),
-        offline: copy.call,
+        offline: (name, args) => copy.call(name, args),
       });
       copy.close();
       const answers = new Map(lines.map((line) => JSON.parse(line)).map((m) => [m.id, m]));
@@ -1723,7 +1718,10 @@ const cases: Record<string, () => Promise<void>> = {
       const answer = await copy.call(name, args);
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
-      return answer.value as Record<string, unknown> & { you: { sensitive: boolean }; missing: string[] };
+      return answer.value as Record<string, unknown> & {
+        you: { sensitive: boolean };
+        missing: Array<string>;
+      };
     };
     same((await ask("get", { ids: [C] })).missing, [], "held, with the scope");
     record.restrict(id, { sensitive: false });
@@ -2043,12 +2041,13 @@ const cases: Record<string, () => Promise<void>> = {
     equal(wrong.length, right.length, "the same size, so only the hash tells");
     await download(dir, { files: [file], fetch: served(wrong) }).then(
       () => ok(false, "other bytes were taken"),
-      (error: Error) => ok(/not the pinned/.test(error.message), error.message),
+      (error: unknown) => ok(error instanceof Error && /not the pinned/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of other bytes");
     await download(dir, { files: [file], fetch: served(new Uint8Array(right.length + 1)) }).then(
       () => ok(false, "more bytes than pinned were taken"),
-      (error: Error) => ok(/exceeds the pinned size/.test(error.message), error.message),
+      (error: unknown) =>
+        ok(error instanceof Error && /exceeds the pinned size/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of a download larger than the pin");
     const cut = new ReadableStream<Uint8Array>({
@@ -2059,7 +2058,7 @@ const cases: Record<string, () => Promise<void>> = {
     });
     await download(dir, { files: [file], fetch: served(cut) }).then(
       () => ok(false, "a cut download was taken"),
-      (error: Error) => ok(/connection reset/.test(error.message), error.message),
+      (error: unknown) => ok(error instanceof Error && /connection reset/.test(error.message), String(error)),
     );
     same(left(), [], "nothing kept of a download cut short");
     await download(dir, { files: [file], fetch: served(right) });
@@ -2150,7 +2149,7 @@ const cases: Record<string, () => Promise<void>> = {
     throws(() => lockVault(config, root), /Another brainiac daemon/);
     rmSync(root, { recursive: true, force: true });
     // This process stands in for the daemon.
-    const taken: string[] = [];
+    const taken: Array<string> = [];
     const reached = Promise.withResolvers<void>();
     const stop = watchRequests(config, root, (what) => {
       taken.push(what);
@@ -2165,7 +2164,7 @@ const cases: Record<string, () => Promise<void>> = {
     unlock();
     equal(request(config, root, "resume"), false, "no daemon once it stops");
     const next = lockVault(config, root);
-    const stale: string[] = [];
+    const stale: Array<string> = [];
     watchRequests(config, root, (what) => stale.push(what))();
     same(stale, []);
     next();
@@ -2354,7 +2353,7 @@ const cases: Record<string, () => Promise<void>> = {
       ok(answer.ok, JSON.stringify(answer));
       // Only a connection with the scope, on a laptop that keeps sensitive notes, gets them.
       same(
-        (answer.value as { missing: string[] }).missing,
+        (answer.value as { missing: Array<string> }).missing,
         scoped && keepSensitive ? [] : [C, question],
         `scoped: ${scoped}, keepSensitive: ${keepSensitive}`,
       );

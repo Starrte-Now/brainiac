@@ -16,13 +16,15 @@ import {
   listNotes,
   PROMPTS,
   TOOLS,
-  type Sql,
 } from "../../packages/base/src/index.ts";
-import { context, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
+import { context, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { checkModel, fromClaude, isCodex } from "../shared/runners.ts";
 import { another } from "../shared/sampling.ts";
 import { addItem, connection, fixtureRecord, ROOT, serve } from "../shared/world.ts";
-import { CASES, ITEMS, type Outcome } from "./cases.ts";
+import { CASES, ITEMS } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const options = flags(CASES);
 // The daemon's filer is Claude Code only (apps/cli/src/filing.ts).
@@ -50,7 +52,7 @@ function askedAbout(sql: Sql) {
     { actor: "human", now: Date.now() },
   );
   if (!answer.ok) throw new Error(answer.error);
-  const { rows } = answer.value as { rows: { id: string; fields: Record<string, unknown> }[] };
+  const { rows } = answer.value as { rows: Array<{ id: string; fields: Record<string, unknown> }> };
   return rows
     .filter((row) => row.fields["status"] === "open")
     .map(({ id, fields }) => {
@@ -110,7 +112,7 @@ const claude = spawnSync("which", ["claude"], { encoding: "utf8" }).stdout.trim(
 if (!claude) throw new Error("The filing eval runs Claude Code: claude must be on PATH and signed in.");
 
 mkdirSync(options.out, { recursive: true });
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 // Guards fail on any failing sample (they are exactness checks); a control fails when half or more do.
 const graded = options.cases.map((c) => ({ ...c, strict: c.kind !== "control" }));
 // Every case checks the same run, so a sample is one inbox filed, and a 3rd when a control disagrees.

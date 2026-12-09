@@ -7,7 +7,8 @@ import { join } from "node:path";
 
 import { EMBED_MODEL } from "../../packages/base/src/index.ts";
 import { addFiles, RECORD } from "../retrieval/cases.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { cloud, embedRecord } from "../shared/embed.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
@@ -45,7 +46,7 @@ addFiles(sql, Date.now());
 await embedRecord(sql, cloud, EMBED_MODEL);
 // Each sample's calls, as the record's telemetry sees them, with what each search showed: the fixture's notes, never
 // a person's, so the log names them.
-const traced: Record<string, unknown>[] = [];
+const traced: Array<Record<string, unknown>> = [];
 const titleOf = (id: string) =>
   sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ?", id)[0]?.path ?? id;
 const mcp = await serve(
@@ -74,7 +75,7 @@ const mcp = await serve(
       ),
     }),
 );
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 try {
   for (const c of options.cases)
     rows.push(

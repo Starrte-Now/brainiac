@@ -30,7 +30,7 @@ function named<L extends (typeof LAYOUT)[keyof typeof LAYOUT]>(layout: L, row: R
   ]) as Columns<L>;
 }
 
-export function parseRows(rows: readonly Row[]) {
+export function parseRows(rows: ReadonlyArray<Row>) {
   return {
     searches: rows.filter((row) => row["blob1"] === "search").map((row) => named(LAYOUT.search, row)),
     follows: rows.filter((row) => row["blob1"] === "followUp").map((row) => named(LAYOUT.followUp, row)),
@@ -39,7 +39,7 @@ export function parseRows(rows: readonly Row[]) {
 
 /** The weighted nearest-rank percentile `p` (0..1) of `value` over `points`. */
 function percentile<T extends { readonly weight: number }>(
-  points: readonly T[],
+  points: ReadonlyArray<T>,
   value: (p: T) => number,
   p: number,
 ) {
@@ -53,16 +53,16 @@ function percentile<T extends { readonly weight: number }>(
   return 0;
 }
 
-const weightOf = (points: readonly { readonly weight: number }[]) =>
+const weightOf = (points: ReadonlyArray<{ readonly weight: number }>) =>
   points.reduce((sum, p) => sum + p.weight, 0);
 /** The weighted share of `points` that `test` holds for, 0 when there are none. */
-function share<T extends { readonly weight: number }>(points: readonly T[], test: (p: T) => boolean) {
+function share<T extends { readonly weight: number }>(points: ReadonlyArray<T>, test: (p: T) => boolean) {
   const total = weightOf(points);
   return total === 0 ? 0 : weightOf(points.filter(test)) / total;
 }
 
 /** One group of searches (a tool, a script, a client), summarized. */
-function group(points: readonly SearchPoint[]) {
+function group(points: ReadonlyArray<SearchPoint>) {
   const hits = points.reduce((sum, p) => sum + p.hits * p.weight, 0);
   const labelled = (label: "hitsWords" | "hitsSome" | "hitsMeaning" | "hitsBoth") =>
     hits === 0 ? 0 : points.reduce((sum, p) => sum + p[label] * p.weight, 0) / hits;
@@ -96,7 +96,7 @@ function group(points: readonly SearchPoint[]) {
 }
 
 /** Searches grouped by `key`, each group summarized. */
-const byKey = (points: readonly SearchPoint[], key: (p: SearchPoint) => string) =>
+const byKey = (points: ReadonlyArray<SearchPoint>, key: (p: SearchPoint) => string) =>
   Object.fromEntries(
     Map.groupBy(points, key)
       .entries()
@@ -149,9 +149,9 @@ const ENOUGH = 20;
 const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
 
 /** What looks wrong, each against a bar from docs/operations/telemetry.md, with where to start. */
-export function findings(summary: Summary): Finding[] {
-  const out: Finding[] = [];
-  const groups: [string, Summary["all"]][] = [
+export function findings(summary: Summary): Array<Finding> {
+  const out: Array<Finding> = [];
+  const groups: Array<[string, Summary["all"]]> = [
     ["all searches", summary.all],
     ...Object.entries(summary.byTool).map(([k, g]): [string, Summary["all"]] => [`tool ${k}`, g]),
     ...Object.entries(summary.byScript).map(([k, g]): [string, Summary["all"]] => [`script ${k}`, g]),
@@ -213,7 +213,7 @@ export function findings(summary: Summary): Finding[] {
 }
 
 /** Rows from Analytics Engine's SQL API, which answers in its own shape, not the v4 envelope. */
-async function query(accountId: string, token: string, sql: string): Promise<Row[]> {
+async function query(accountId: string, token: string, sql: string): Promise<Array<Row>> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
@@ -226,14 +226,14 @@ async function query(accountId: string, token: string, sql: string): Promise<Row
         ? `Cloudflare refused (${res.status}). The token needs Account Analytics Read; see CLOUDFLARE_LOGS_TOKEN in infra/README.md.`
         : `Analytics Engine SQL: ${res.status} ${text.slice(0, 300)}`,
     );
-  const body: { data?: Row[] } = JSON.parse(text);
+  const body: { data?: Array<Row> } = JSON.parse(text);
   return body.data ?? [];
 }
 
 /** The `search` dataset's name on a stage, as alchemy.run.ts names it. */
 export const datasetName = (stage: string) => `brainiac-search-${stage.replaceAll("_", "-")}`;
 
-const PRINTED: readonly (keyof Summary["all"])[] = [
+const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "searches",
   "empty",
   "keywordOnly",
@@ -256,7 +256,7 @@ export function table(summary: Summary): string {
       ? `${(v * 100).toFixed(0)}%`
       : String(Math.round(v));
   };
-  const rows: [string, Summary["all"]][] = [
+  const rows: Array<[string, Summary["all"]]> = [
     ["all", summary.all],
     ...Object.entries(summary.byTool).map(([k, g]): [string, Summary["all"]] => [`tool:${k}`, g]),
     ...Object.entries(summary.byScript).map(([k, g]): [string, Summary["all"]] => [`script:${k}`, g]),
@@ -312,7 +312,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

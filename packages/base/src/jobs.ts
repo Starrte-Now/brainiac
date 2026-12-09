@@ -1,7 +1,8 @@
 import { parseNote, pathKey, ulid } from "@brainiac/core";
 
 import type { Action } from "./hold.ts";
-import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
+import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { PIPELINE } from "./pages.ts";
 import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
@@ -9,7 +10,8 @@ import { nextProfileCheck, profilesDue } from "./profiles.ts";
 import { nextReminder, REMINDERS, remindersDue } from "./reminders.ts";
 import { CHUNKS, EMBED_MODEL, fileOwner, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
-import { getFile, needsJob, type FileRow } from "./vault.ts";
+import { getFile, needsJob } from "./vault.ts";
+import type { FileRow } from "./vault.ts";
 
 /** A dispatched job not acknowledged within this long is dispatched again. */
 export const LEASE_MS = 5 * 60_000;
@@ -73,7 +75,7 @@ export function enqueue(sql: Sql, kind: JobKind, noteId: string, rev: number): v
  * moved to another revision or been deleted, and fails jobs that used up their attempts. Leaves due jobs as
  * they are, so a crash before `markDispatched` dispatches them again.
  */
-export function dueJobs(sql: Sql, now: number): Job[] {
+export function dueJobs(sql: Sql, now: number): Array<Job> {
   return sql.transaction(() => {
     sql.all(`DELETE FROM jobs WHERE NOT (${CURRENT})`);
     for (const paper of papersDue(sql, now)) enqueue(sql, "doi", paper.id, paper.rev);
@@ -113,7 +115,7 @@ const inFlight = (sql: Sql, now: number) =>
   )[0]?.n ?? 0;
 
 /** Records that jobs were handed to the queue; each one is due again when its lease runs out. */
-export function markDispatched(sql: Sql, ids: readonly string[], now: number): void {
+export function markDispatched(sql: Sql, ids: ReadonlyArray<string>, now: number): void {
   sql.transaction(() => {
     for (const id of ids) {
       sql.all(
@@ -343,7 +345,7 @@ function proposedFiles(sql: Sql): Set<string> {
   const actions = sql
     .all<{ action: string }>("SELECT action FROM proposals WHERE status = 'open' AND action IS NOT NULL")
     .map((row): Action => JSON.parse(row.action));
-  const creates: { readonly path: string; readonly raw: string }[] = [];
+  const creates: Array<{ readonly path: string; readonly raw: string }> = [];
   for (const action of actions)
     for (const mutation of action.op === "batch" ? action.mutations : [action])
       if (mutation.op === "create") creates.push(mutation);
@@ -359,7 +361,7 @@ function proposedFiles(sql: Sql): Set<string> {
  * Purged files' blobs whose delete is due: `sha256` says whether a re-upload has the same blob again. At most 50 a
  * wake, inside a Worker's subrequest limit; `nextWake` brings the alarm straight back for the rest.
  */
-export function blobsDue(sql: Sql, now: number): { readonly r2Key: string; readonly sha256: string }[] {
+export function blobsDue(sql: Sql, now: number): Array<{ readonly r2Key: string; readonly sha256: string }> {
   return sql.all("SELECT r2Key, sha256 FROM blobs_gone WHERE at <= ? ORDER BY at LIMIT 50", now);
 }
 

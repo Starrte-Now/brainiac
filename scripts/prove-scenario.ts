@@ -11,12 +11,13 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { stageOrigin, waitForWorker } from "./doctor.ts";
-import { isScenario, runScenarios, type Outcome } from "./e2e.ts";
+import { isScenario, runScenarios } from "./e2e.ts";
+import type { Outcome } from "./e2e.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
-function run(cmd: string, args: string[], cwd: string) {
+function run(cmd: string, args: Array<string>, cwd: string) {
   console.log(`\n▸ ${cmd} ${args.join(" ")}`);
   if (spawnSync(cmd, args, { cwd, stdio: "inherit" }).status !== 0)
     throw new Error(`${cmd} ${args.join(" ")} failed in ${cwd}`);
@@ -129,7 +130,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

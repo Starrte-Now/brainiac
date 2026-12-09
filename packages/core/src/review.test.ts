@@ -17,14 +17,13 @@ import {
   requirementsOf,
   reviewQueue,
   verifyOps,
-  type Detector,
-  type ReviewNote,
 } from "./review.ts";
+import type { Detector, ReviewNote } from "./review.ts";
 import { parseManifest, validate } from "./schema.ts";
 
 const ROOT = join(import.meta.dirname, "../../../fixtures/nadia");
 const manifest = parseManifest(readFileSync(join(ROOT, "okf-base.yaml"), "utf8"));
-const fixture: ReviewNote[] = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
+const fixture: Array<ReviewNote> = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".md"))
   .toSorted()
   .map((path) => {
@@ -72,9 +71,9 @@ const edited = (base: ReviewNote, changes: Record<string, unknown>): ReviewNote 
   ...base,
   data: Object.fromEntries(Object.entries({ ...base.data, ...changes }).filter(([, v]) => v !== undefined)),
 });
-const replace = (notes: readonly ReviewNote[], next: ReviewNote) =>
+const replace = (notes: ReadonlyArray<ReviewNote>, next: ReviewNote) =>
   notes.map((n) => (n.id === next.id ? next : n));
-const found = (notes: readonly ReviewNote[]) =>
+const found = (notes: ReadonlyArray<ReviewNote>) =>
   detect(notes, manifest, NOW).map((c) => `${c.noteId}:${c.detector}:${c.field ?? ""}`);
 
 describe("headlines", () => {
@@ -351,17 +350,17 @@ describe("detectors", () => {
 /** The seeded errors: each one changes the fixture, and names the one flag it should raise. */
 interface Seed {
   readonly why: string;
-  readonly notes: (base: readonly ReviewNote[]) => ReviewNote[];
+  readonly notes: (base: ReadonlyArray<ReviewNote>) => Array<ReviewNote>;
   /** The flags it should raise: note, detector. Empty for a control, which should raise none. */
-  readonly expect: (notes: readonly ReviewNote[]) => readonly string[];
+  readonly expect: (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<string>;
 }
 
-const by = (notes: readonly ReviewNote[], path: string) => notes.find((n) => n.path === path)?.id ?? "";
+const by = (notes: ReadonlyArray<ReviewNote>, path: string) => notes.find((n) => n.path === path)?.id ?? "";
 const add =
-  (...extra: ReviewNote[]) =>
-  (base: readonly ReviewNote[]) => [...base, ...extra];
-const swap = (next: ReviewNote) => (base: readonly ReviewNote[]) => replace(base, next);
-const flag = (path: string, detector: Detector) => (notes: readonly ReviewNote[]) => [
+  (...extra: Array<ReviewNote>) =>
+  (base: ReadonlyArray<ReviewNote>) => [...base, ...extra];
+const swap = (next: ReviewNote) => (base: ReadonlyArray<ReviewNote>) => replace(base, next);
+const flag = (path: string, detector: Detector) => (notes: ReadonlyArray<ReviewNote>) => [
   `${by(notes, path)}:${detector}`,
 ];
 const none = () => [];
@@ -372,7 +371,7 @@ const role = (path: string, data: Record<string, unknown>) =>
 const score = (path: string, data: Record<string, unknown>) =>
   note(path, { type: "TestScore", sources: [{ resource: "../../documents/ielts-trf-2026.md" }], ...data });
 
-const SEEDS: Seed[] = [
+const SEEDS: Array<Seed> = [
   // Note vs its document.
   { why: "CGPA mistyped", notes: swap(edited(BSC, { cgpa: 3.71 })), expect: flag(BSC.path, "document") },
   { why: "scale mistyped", notes: swap(edited(BSC, { scale: 5 })), expect: flag(BSC.path, "document") },
@@ -590,7 +589,7 @@ const SEEDS: Seed[] = [
   },
 ];
 
-const drift = (notes: readonly ReviewNote[]) =>
+const drift = (notes: ReadonlyArray<ReviewNote>) =>
   detect(notes, manifest, NOW)
     .filter((c) => c.detector === "drift" || c.detector === "unchecked")
     .map(({ noteId, detector, field, evidence, paste }) => ({ noteId, detector, field, evidence, paste }));
@@ -775,7 +774,7 @@ describe("drift", () => {
   });
 });
 
-const linkChecks = (notes: readonly ReviewNote[]) =>
+const linkChecks = (notes: ReadonlyArray<ReviewNote>) =>
   detect(notes, manifest, NOW)
     .filter((c) => c.detector === "dead" || (c.detector === "unchecked" && c.field === "url"))
     .map(({ noteId, detector, evidence, related }) => ({ noteId, detector, evidence, related }));
@@ -807,7 +806,7 @@ describe("links", () => {
     // A requirement that names links is relied on the same way, and one application is named once.
     const needs = edited(TUM, {
       requirements: [
-        ...(TUM.data["requirements"] as unknown[]),
+        ...(TUM.data["requirements"] as Array<unknown>),
         { need: "Funding page", check: { type: "Link" } },
       ],
     });
@@ -850,9 +849,9 @@ describe("links", () => {
 });
 
 const TRANSCRIPT = at("documents/transcript-bsc.md");
-const judged = (notes: readonly ReviewNote[], application = TUM) =>
+const judged = (notes: ReadonlyArray<ReviewNote>, application = TUM) =>
   requirementsOf(application, notes, NOW).map(({ need, status, why }) => ({ need, status, why }));
-const withRequirements = (requirements: unknown[]) => edited(TUM, { requirements });
+const withRequirements = (requirements: Array<unknown>) => edited(TUM, { requirements });
 /** A fictional letter, received for TUM unless `data` says otherwise. */
 const letter = (path: string, data: Record<string, unknown>) =>
   note(path, {
@@ -974,7 +973,7 @@ describe("seeded errors", () => {
     let truePositives = 0;
     let falsePositives = 0;
     let falseNegatives = 0;
-    const misses: string[] = [];
+    const misses: Array<string> = [];
     for (const seed of SEEDS) {
       const notes = seed.notes(fixture);
       const raised = new Set(
@@ -997,6 +996,7 @@ describe("seeded errors", () => {
     }
     const precision = truePositives / (truePositives + falsePositives);
     const recall = truePositives / (truePositives + falseNegatives);
+    // oxlint-disable-next-line no-console -- prints the detectors' precision and recall with the misses.
     console.info(
       `detectors on ${SEEDS.length} seeds: precision ${precision.toFixed(2)}, recall ${recall.toFixed(2)}`,
       misses,

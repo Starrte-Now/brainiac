@@ -20,11 +20,8 @@ import {
   restrict,
   SCHEMA_VERSION,
   serve,
-  type Connection,
-  type NoteClass,
-  type NoteRow,
-  type Principal,
 } from "@brainiac/base";
+import type { Connection, NoteClass, NoteRow, Principal } from "@brainiac/base";
 import type { PlanItem } from "@brainiac/core";
 import { emptyState, SyncClient } from "@brainiac/sync";
 
@@ -160,7 +157,7 @@ export class TestRecord {
   }
 
   /** A passkey signature the DO has checked, recorded over `items`. */
-  #sign(items: readonly PlanItem[]): string {
+  #sign(items: ReadonlyArray<PlanItem>): string {
     const signature = { credentialId: "passkey", counter: ++this.#signatures, assertion: "{}" };
     const approved = recordApproval(this.sql, items, signature, this.#now);
     if (!("approvalId" in approved)) throw new Error(approved.error);

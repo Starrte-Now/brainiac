@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detect, parseManifest, parseNote, type ReviewNote } from "@brainiac/core";
+import { detect, parseManifest, parseNote } from "@brainiac/core";
+import type { ReviewNote } from "@brainiac/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -93,6 +94,7 @@ describe("Base DO", () => {
     expect(created.status).toBe("applied");
     await base().beforeReminders();
     expect(await base().alarmAt()).toBeNull();
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
     // Any wake migrates it (the weekly questions email wakes every record), and the alarm waits for its first
     // reminder, at the start of the day 60 days before it expires.
@@ -106,6 +108,7 @@ describe("Base DO", () => {
     const { noteId } = await create(base());
     await armed;
     // The process dies after the commit, before any dispatch.
+    // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
 
     const fresh = base();
@@ -252,7 +255,11 @@ describe("Base DO", () => {
 
     const notes = await base.notes(human);
     if (!Array.isArray(notes)) throw new Error(JSON.stringify(notes));
-    const parsed: ReviewNote[] = notes.map((n) => ({ id: n.id, path: n.path, data: parseNote(n.raw).data }));
+    const parsed: Array<ReviewNote> = notes.map((n) => ({
+      id: n.id,
+      path: n.path,
+      data: parseNote(n.raw).data,
+    }));
     expect(parsed.find((n) => n.id === id)?.data["synced"]).toMatchObject({ status: "dead", code: 404 });
     expect(detect(parsed, parseManifest(manifest), Date.now()).filter((c) => c.noteId === id)).toEqual([
       {
@@ -282,7 +289,11 @@ describe("Base DO", () => {
 
     const notes = await base.notes(human);
     if (!Array.isArray(notes)) throw new Error(JSON.stringify(notes));
-    const parsed: ReviewNote[] = notes.map((n) => ({ id: n.id, path: n.path, data: parseNote(n.raw).data }));
+    const parsed: Array<ReviewNote> = notes.map((n) => ({
+      id: n.id,
+      path: n.path,
+      data: parseNote(n.raw).data,
+    }));
     // The record says what the profile should; LinkedIn still shows the old headline.
     expect(detect(parsed, parseManifest(manifest), Date.now()).filter((c) => c.noteId === id)).toEqual([
       {

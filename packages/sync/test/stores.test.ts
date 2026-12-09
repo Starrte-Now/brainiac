@@ -10,7 +10,8 @@ import { locks } from "node:worker_threads";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { indexedDbStore, openTabStore } from "../src/browser.ts";
-import { cases, runCase, type CaseResult } from "./cases.ts";
+import { cases, runCase } from "./cases.ts";
+import type { CaseResult } from "./cases.ts";
 import { addLine, World } from "./sim.ts";
 
 const names = Object.keys(cases);

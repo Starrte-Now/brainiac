@@ -2,16 +2,19 @@
 // `serve` the Base DO runs, on node:sqlite; each client is the real SyncClient.
 import { DatabaseSync } from "node:sqlite";
 
-import { patch, type ClientMessage, type ServerMessage } from "@brainiac/core";
-import { getNote, migrate, mutate, PERSON, purge, serve, type NoteRow, type Sql } from "@brainiac/base";
+import { patch } from "@brainiac/core";
+import type { ClientMessage, ServerMessage } from "@brainiac/core";
+import { getNote, migrate, mutate, PERSON, purge, serve } from "@brainiac/base";
+import type { NoteRow, Sql } from "@brainiac/base";
 import { nodeSql } from "@brainiac/base/node";
 
-import { emptyState, SyncClient, type State, type Store } from "../src/index.ts";
+import { emptyState, SyncClient } from "../src/index.ts";
+import type { State, Store } from "../src/index.ts";
 
 /** One client's link to the record: messages in flight each way, lost when the link drops. */
 interface Link {
-  up: ClientMessage[];
-  down: ServerMessage[];
+  up: Array<ClientMessage>;
+  down: Array<ServerMessage>;
   connected: boolean;
 }
 
@@ -33,7 +36,7 @@ const migrated = (() => {
 
 export class World {
   readonly sql: Sql;
-  readonly devices: Device[] = [];
+  readonly devices: Array<Device> = [];
   #ids = 0;
   #now = Date.UTC(2026, 10, 14);
 
@@ -144,12 +147,12 @@ export class World {
   }
 
   /** Each time a revision set a field back to a value an earlier revision of the note had replaced. */
-  reverts(): [string, string, unknown][] {
+  reverts(): Array<[string, string, unknown]> {
     const rows = this.sql.all<{ noteId: string; patch: string }>(
       "SELECT noteId, patch FROM revisions ORDER BY noteId, rev",
     );
     const replaced = new Map<string, Set<unknown>>();
-    const found: [string, string, unknown][] = [];
+    const found: Array<[string, string, unknown]> = [];
     for (const row of rows) {
       const fields: Record<string, { before?: unknown; after?: unknown }> = JSON.parse(row.patch).fields;
       for (const [field, change] of Object.entries(fields)) {

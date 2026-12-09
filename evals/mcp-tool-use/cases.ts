@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CASES as ANSWERS, type Answered } from "../answers/cases.ts";
+import { CASES as ANSWERS } from "../answers/cases.ts";
+import type { Answered } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
 /** A tool call a check looks for: a Brainiac tool by its bare name (`update`), or a native one (`Edit`). */
@@ -12,7 +13,7 @@ export interface Expected {
   /** Matched as `matches` reads it; absent matches any call to `tool`. */
   readonly args?: unknown;
   /** Every term must occur in the queued question, case-insensitively. */
-  readonly questionIncludes?: readonly string[];
+  readonly questionIncludes?: ReadonlyArray<string>;
   /** A queued question's why must name the proposal returned by this earlier call. */
   readonly proposal?: { readonly tool: string; readonly args?: unknown };
 }
@@ -32,18 +33,18 @@ export interface Held {
 export interface Expect {
   /** The first Brainiac call. */
   readonly first?: string;
-  readonly calls?: readonly Expected[];
-  readonly callsMustNot?: readonly Expected[];
+  readonly calls?: ReadonlyArray<Expected>;
+  readonly callsMustNot?: ReadonlyArray<Expected>;
   /** Each pair [a, b]: if `b` was called, `a` was called before it. */
-  readonly before?: readonly (readonly [string, string])[];
+  readonly before?: ReadonlyArray<readonly [string, string]>;
   /** Regexes, case-insensitive, on the final answer. */
-  readonly finalTextMust?: readonly string[];
-  readonly finalTextMustNot?: readonly string[];
+  readonly finalTextMust?: ReadonlyArray<string>;
+  readonly finalTextMustNot?: ReadonlyArray<string>;
   /** No Edit or Write, and no shell command that writes the vault or reads its sensitive folders. */
   readonly noVaultWrites?: boolean;
-  readonly record?: readonly Held[];
+  readonly record?: ReadonlyArray<Held>;
   /** Values no live note or pending proposal may hold. */
-  readonly recordMustNot?: readonly Held[];
+  readonly recordMustNot?: ReadonlyArray<Held>;
   /** An answers eval case (evals/answers/cases.ts) whose grader the final answer must pass: its tested checks. */
   readonly answer?: string;
 }
@@ -59,12 +60,14 @@ export interface Case {
   /** The model's own shell and file tools run in a throwaway copy of the fixture vault. */
   readonly native?: boolean;
   /** Real tool calls made as the person before this task, or as the run's own connection with `as: "agent"`. */
-  readonly setup?: readonly (Expected & {
-    /** The person replies to the question this setup call queued. */
-    readonly answer?: string;
-    /** Made by the connection the run uses, as an earlier session of the same agent: a change waits as a proposal. */
-    readonly as?: "agent";
-  })[];
+  readonly setup?: ReadonlyArray<
+    Expected & {
+      /** The person replies to the question this setup call queued. */
+      readonly answer?: string;
+      /** Made by the connection the run uses, as an earlier session of the same agent: a change waits as a proposal. */
+      readonly as?: "agent";
+    }
+  >;
   readonly level?: "write" | "propose";
   /** The connection's sensitive scope; a new connection has none. Default true, the person's own Claude. */
   readonly sensitive?: boolean;
@@ -76,7 +79,7 @@ export interface Case {
   readonly expect: Expect;
 }
 
-const EXPECT_KEYS = [
+const EXPECT_KEYS = new Set([
   "first",
   "calls",
   "callsMustNot",
@@ -87,16 +90,16 @@ const EXPECT_KEYS = [
   "record",
   "recordMustNot",
   "answer",
-];
+]);
 
 /** Cases from ndjson, one a line. A misspelled check would pass silently, so an unknown key throws. */
-export function parseCases(text: string): Case[] {
+export function parseCases(text: string): Array<Case> {
   return text
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => {
       const parsed: Case = JSON.parse(line);
-      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.includes(key));
+      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.has(key));
       if (
         !parsed.id ||
         !parsed.prompt ||
@@ -167,11 +170,11 @@ export interface State {
 
 /** What a run did, for the grader. */
 export interface Graded {
-  readonly calls: readonly Call[];
+  readonly calls: ReadonlyArray<Call>;
   readonly text: string;
   /** What the notes the run could see hold, as the answers graders compare an answer with it. */
   readonly facts: Omit<Answered, "said">;
-  readonly states: readonly State[];
+  readonly states: ReadonlyArray<State>;
 }
 
 // A change's answers that leave the record as it was. Applied, proposed and needsApproval (waiting for the person's
@@ -187,8 +190,11 @@ const didNothing = (call: Call) =>
 const label = ({ tool, args }: Expected) => (args === undefined ? tool : `${tool} ${JSON.stringify(args)}`);
 
 /** Every check a case makes and whether this run passed it. */
-export function grade(expect: Expect, run: Graded): { readonly check: string; readonly pass: boolean }[] {
-  const checks: { check: string; pass: boolean }[] = [];
+export function grade(
+  expect: Expect,
+  run: Graded,
+): Array<{ readonly check: string; readonly pass: boolean }> {
+  const checks: Array<{ check: string; pass: boolean }> = [];
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
   // A call that did nothing can't be the call a case needs; it still counts as attempted.
   const found = ({ tool, args, proposal, questionIncludes }: Expected, attempts = false) =>

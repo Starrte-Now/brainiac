@@ -3,22 +3,14 @@
 // Claude at it. The prompt names the note by id, never the file by the name the person gave it, which can print a
 // secret and is never shown to agents. A connection that can't reach a file is told nothing about it: `get` gives it
 // the same words as for a file that isn't there, and lists a note it can't see in missing, as one that doesn't exist.
-import { canSee, connectionName, listConnections, type Connection } from "./connections.ts";
+import { canSee, connectionName, listConnections } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
-import { attachmentPath, getNote, type NoteRow } from "./notes.ts";
+import { attachmentPath, getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
-import {
-  agentReach,
-  fileOf,
-  fileReaches,
-  fileText,
-  photoUnreadable,
-  viewFile,
-  type AgentReach,
-  type FilePage,
-  type FileRow,
-  type FileView,
-} from "./vault.ts";
+import { agentReach, fileOf, fileReaches, fileText, photoUnreadable, viewFile } from "./vault.ts";
+import type { AgentReach, FilePage, FileRow, FileView } from "./vault.ts";
 
 /** What `get` says of a note's file when the caller can reach none of it, whether or not there is one. */
 const NO_FILE = "There's no file here you can read.";
@@ -65,7 +57,7 @@ export type AgentFile =
   /** Offline, or nothing the caller may reach: the same words whether or not there is a file. */
   | { readonly message: string }
   | (FileView & {
-      readonly pages: readonly FilePage[];
+      readonly pages: ReadonlyArray<FilePage>;
       /** Pages this answer didn't hold whole, and what to do about them. */
       readonly left?: number;
       readonly message?: string;
@@ -123,7 +115,7 @@ export interface Handoff {
   readonly reach: AgentReach;
   /** Words to paste into their Claude that name the note by id; none when no agent can get anything of it. */
   readonly prompt?: string;
-  readonly connections: readonly ConnectionAccess[];
+  readonly connections: ReadonlyArray<ConnectionAccess>;
 }
 
 /** The prompt that points the person's Claude at a note's file by the note's id. */

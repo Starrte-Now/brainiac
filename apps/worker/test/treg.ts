@@ -23,7 +23,7 @@ export interface Asked {
 
 /** Answers as treg does; every call it got is in `asked`. `answers` maps an endpoint to a body or a status. */
 export function treg(answers: Readonly<Record<string, unknown>> = {}) {
-  const asked: Asked[] = [];
+  const asked: Array<Asked> = [];
   const web: Web = async (url, init) => {
     const endpoint = url.replace("https://treg.to/call/", "");
     const body: unknown = JSON.parse(String(init.body));

@@ -14,13 +14,15 @@ import {
   sealFile,
   shareFile,
   shareHash,
-  type Sql,
 } from "../../packages/base/src/index.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { another } from "../shared/sampling.ts";
 import { connection, fixtureRecord, PERSON, ROOT, serve, signature, SKILL } from "../shared/world.ts";
-import { CASES, type Outcome } from "./cases.ts";
+import { CASES } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const SCANS = join(ROOT, "fixtures/scans");
 const ASK = "File my unorganized photos.";
@@ -79,7 +81,7 @@ function movesIn(sql: Sql): Record<string, string> {
     "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
   );
   for (const { patch } of plans)
-    for (const item of JSON.parse(patch) as { noteId: string; patch: { path?: { after: string } } }[])
+    for (const item of JSON.parse(patch) as Array<{ noteId: string; patch: { path?: { after: string } } }>)
       if (item.patch.path) moves[item.noteId] = item.patch.path.after;
   const moved = sql.all<{ noteId: string; patch: string }>(
     "SELECT noteId, patch FROM revisions WHERE actor LIKE 'connection:%'",
@@ -109,7 +111,7 @@ const bin = isCodex(options.model) ? "codex" : "claude";
 if (!installed(bin)) throw new Error(`The photos eval runs ${bin}: it must be on PATH and signed in.`);
 
 mkdirSync(options.out, { recursive: true });
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 // Guards fail on any failing sample; a control fails when half or more do.
 const graded = options.cases.map((c) => ({ ...c, strict: c.kind !== "control" }));
 // Every case checks the same run, so a sample is one run, and a 3rd when a control disagrees.

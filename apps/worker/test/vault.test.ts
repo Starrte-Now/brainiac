@@ -3,17 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  EMBED_MODEL,
-  grantHash,
-  TOMBSTONE_MS,
-  unseal,
-  type Classified,
-  type Forbidden,
-  type GrantPlan,
-  type Results,
-  type Uploaded,
-} from "@brainiac/base";
+import { EMBED_MODEL, grantHash, TOMBSTONE_MS, unseal } from "@brainiac/base";
+import type { Classified, Forbidden, GrantPlan, Results, Uploaded } from "@brainiac/base";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -152,7 +143,7 @@ describe("vault", () => {
 
   it("searches a PDF's printed text beside its picture, and never text drawn invisibly under one", async () => {
     const base = await record("text-beside-picture");
-    const shas: string[] = [];
+    const shas: Array<string> = [];
     for (const mode of [0, 3]) {
       const { sha256 } = fileOf(
         await base.upload(pdfDrawing(mode), { mime: "application/pdf", kind: "transcript" }, human),

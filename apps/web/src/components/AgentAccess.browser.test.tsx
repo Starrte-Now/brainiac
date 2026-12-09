@@ -4,7 +4,8 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
 import type { HandoffView } from "../handoff.ts";
-import { api, useRecord, type FileItem } from "../record.ts";
+import { api, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import "../styles.css";
 
@@ -43,7 +44,7 @@ const view = (reading: "pending" | "done"): HandoffView => ({
 });
 
 /** The record's file list as the tab holds it: a new array each time a notice made the tab read it again. */
-const holding = (files: readonly FileItem[]) =>
+const holding = (files: ReadonlyArray<FileItem>) =>
   vi.mocked(useRecord).mockReturnValue({
     client: undefined,
     status: "live",

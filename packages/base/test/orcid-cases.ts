@@ -15,9 +15,8 @@ import {
   mutate,
   ORCID_ACTOR,
   unlinkOrcid,
-  type Sql,
-  type Work,
 } from "../src/index.ts";
+import type { Sql, Work } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -38,7 +37,7 @@ const SEATS: Work = {
 };
 const POSTER: Work = { putCode: "103", title: "Tokenizing Swahili Morphology" };
 
-function withPaper(sql: Sql, fixtures: readonly Fixture[]) {
+function withPaper(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const paper = fixtures.find((f) => f.path === "facts/papers/swahili-ner-2026.md");
   ok(paper);
@@ -63,7 +62,7 @@ export const orcidCases: Record<string, Case> = {
       // The paper she has (its DOI in another case) isn't proposed; the other two are, as the connector, unapplied.
       const proposals = openProposals(sql);
       same(
-        proposals.map((p) => [p.actor, (JSON.parse(p.patch) as { path: string }[])[0]?.path]),
+        proposals.map((p) => [p.actor, (JSON.parse(p.patch) as Array<{ path: string }>)[0]?.path]),
         [
           [ORCID_ACTOR, "facts/papers/finding-library-seats-with-occupancy-sensors.md"],
           [ORCID_ACTOR, "facts/papers/tokenizing-swahili-morphology.md"],

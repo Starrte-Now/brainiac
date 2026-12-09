@@ -3,15 +3,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  parseManifest,
-  parseNote,
-  requirementsOf,
-  type ClientMessage,
-  type Manifest,
-  type ReviewNote,
-} from "@brainiac/core";
-import { emptyState, SyncClient, type Store, type Write } from "@brainiac/sync";
+import { parseManifest, parseNote, requirementsOf } from "@brainiac/core";
+import type { ClientMessage, Manifest, ReviewNote } from "@brainiac/core";
+import { emptyState, SyncClient } from "@brainiac/sync";
+import type { Store, Write } from "@brainiac/sync";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -23,9 +18,8 @@ import {
   tickRequirement,
   typeSpec,
   withBody,
-  type Field,
-  type SaveOnline,
 } from "./fields.ts";
+import type { Field, SaveOnline } from "./fields.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");
@@ -38,9 +32,9 @@ const ID = "01M6ADBH80DEGPEVAAVR2625V1";
  * store (IndexedDB in a browser) after it started, and the online saves it makes.
  */
 function tab(raw: string, cls: "normal" | "sensitive" = "normal") {
-  const sent: ClientMessage[] = [];
-  const writes: Write[] = [];
-  const online: { noteId: string; raw: string }[] = [];
+  const sent: Array<ClientMessage> = [];
+  const writes: Array<Write> = [];
+  const online: Array<{ noteId: string; raw: string }> = [];
   const store: Store = { load: async () => undefined, write: async (write) => void writes.push(write) };
   const state = emptyState("tab");
   state.remote.set(ID, { rev: 3, path: "facts/tests/ielts-2026-11.md", raw, class: cls });
@@ -181,7 +175,7 @@ const TUM_PATH = "applications/tum-msc-informatics-2027/application.md";
 const TUM = fixture(TUM_PATH);
 const MOTIVATION = "Motivation for the specialization (portal question 4)";
 /** Every fixture note as the site's copy parses it, with the application's text as `tum`. */
-const notesWith = (tum: string): ReviewNote[] =>
+const notesWith = (tum: string): Array<ReviewNote> =>
   readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".md"))
     .map((path) => {

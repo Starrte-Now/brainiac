@@ -3,16 +3,8 @@
 // through the client's mutate path; nothing here names a record, the session does. The store is keyed by the
 // signed-in account, so two people sharing a browser never share a copy.
 import { fresh } from "./auth.ts";
-import {
-  parseNote,
-  pathKey,
-  PathError,
-  resolveFile,
-  type DeletedNote,
-  type Manifest,
-  type PlanItem,
-  type ServerMessage,
-} from "@brainiac/core";
+import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
+import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 import { openTabStore } from "@brainiac/sync/browser";
 import { useSyncExternalStore } from "react";
@@ -36,7 +28,7 @@ export interface FileItem {
   readonly mime: string;
   readonly bytes: number;
   readonly checks: "clean" | "found" | "unreadable";
-  readonly findings: readonly string[];
+  readonly findings: ReadonlyArray<string>;
   readonly confirmed: boolean;
   /** Where it sits in the record, which its sidecar note's `file:` resolves to; null for an upload from before. */
   readonly path: string | null;
@@ -59,7 +51,7 @@ export interface ProposalItem {
   /** Who proposed it: GitHub, an agent's host, the person's laptop. */
   readonly by: string;
   /** What accepting it does to each note. */
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   /** When a held change applies on its own; null when it waits for the person. */
   readonly autoApplyAt: number | null;
 }
@@ -78,13 +70,13 @@ let version = 0;
 let status: Status = "loading";
 let client: SyncClient | undefined;
 let manifest: Manifest | null = null;
-let files: readonly FileItem[] = [];
+let files: ReadonlyArray<FileItem> = [];
 let filesLoaded = false;
 /**
  * The record's open proposals, from `/api/proposals`; `undefined` until it answers. Kept in memory only, like
  * sensitive notes: a proposal can carry one's values, and this device may not be the person's own.
  */
-let proposals: readonly ProposalItem[] | undefined;
+let proposals: ReadonlyArray<ProposalItem> | undefined;
 /** Counts asks for the list, so an answer overtaken by a later ask is dropped. */
 let proposalsAsked = 0;
 /** The same for the manifest and the file list. */
@@ -415,10 +407,10 @@ export function useRecord() {
 export function sidecarsOf(
   sync: SyncClient | undefined,
   path: string | null,
-): { id: string; path: string }[] {
+): Array<{ id: string; path: string }> {
   if (!sync || path === null) return [];
   const key = pathKey(path);
-  const sidecars: { id: string; path: string }[] = [];
+  const sidecars: Array<{ id: string; path: string }> = [];
   for (const [id, note] of sync.state.remote) {
     // Remote text identifies the stored attachment even while the sidecar has a pending delete.
     const file = parseNote(note.raw).data["file"];
@@ -437,7 +429,7 @@ export const deleteNote = (sync: SyncClient, id: string, rev: number) => sync.de
 export const restoreNote = (sync: SyncClient, { id, rev }: DeletedNote, rename?: number) =>
   sync.restore(id, rev, rename);
 
-export async function loadDeleted(signal: AbortSignal): Promise<readonly DeletedNote[]> {
+export async function loadDeleted(signal: AbortSignal): Promise<ReadonlyArray<DeletedNote>> {
   const response = await api("/api/deleted", { signal });
   if (!response.ok) throw new Error("Recently deleted notes couldn't be loaded.");
   return (await response.json()).deleted;
@@ -469,14 +461,14 @@ function typeOf(
 }
 
 /** Every record note this tab browses (remote + pending), leaving out internal `Question` notes. */
-export function notesOf(sync: SyncClient | undefined): NoteView[] {
+export function notesOf(sync: SyncClient | undefined): Array<NoteView> {
   if (!sync) return [];
   let cache = noteTypes.get(sync);
   if (!cache) {
     cache = new Map();
     noteTypes.set(sync, cache);
   }
-  const notes: NoteView[] = [];
+  const notes: Array<NoteView> = [];
   const seen = new Set<string>();
   for (const [id, remote] of sync.state.remote) {
     const raw = sync.working(id);

@@ -199,7 +199,7 @@ describe("files", () => {
     const classOf = async () => {
       const { files } = (await (
         await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("relabel") })
-      ).json()) as { files: { class: string }[] };
+      ).json()) as { files: Array<{ class: string }> };
       return files[0]?.class;
     };
     expect((await kind({ kind: "passport" })).status).toBe(200);
@@ -274,7 +274,7 @@ describe("files", () => {
     expect(await ask()).toMatchObject({ ok: false });
 
     // The person moves it out of unorganized/, and the file goes along.
-    const [note] = (await base.notes({ actor: "human" })) as { id: string; rev: number }[];
+    const [note] = (await base.notes({ actor: "human" })) as Array<{ id: string; rev: number }>;
     const moved = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/move`, {
       method: "POST",
       headers: { ...tab("photos"), "content-type": "application/json" },
@@ -284,7 +284,7 @@ describe("files", () => {
     const { files } = (await (
       await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("photos") })
     ).json()) as {
-      files: { path: string }[];
+      files: Array<{ path: string }>;
     };
     expect(files[0]?.path).toMatch(/^documents\/files\/upload-/);
   });
@@ -317,7 +317,7 @@ describe("files", () => {
         headers: tab("handoff"),
       });
       expect(answer.status).toBe(200);
-      return (await answer.json()) as { connections: { id: string; sees: boolean }[]; prompt: string };
+      return (await answer.json()) as { connections: Array<{ id: string; sees: boolean }>; prompt: string };
     };
     const before = await handoff();
     expect(before.connections).toMatchObject([
@@ -441,7 +441,7 @@ describe("sensitive note edits", () => {
     const plan = (await asked.json()) as {
       needsApproval: boolean;
       planHash: string;
-      items: { patch: { fields: Record<string, unknown> } }[];
+      items: Array<{ patch: { fields: Record<string, unknown> } }>;
     };
     expect(plan.needsApproval).toBe(true);
     expect(plan.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);

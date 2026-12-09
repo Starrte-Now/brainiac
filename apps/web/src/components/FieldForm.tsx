@@ -1,8 +1,10 @@
-import { parseNote, type Manifest } from "@brainiac/core";
+import { parseNote } from "@brainiac/core";
+import type { Manifest } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 import { useEffect, useRef, useState } from "react";
 
-import { commitField, editField, inputOf, type Approval, type Field, type SaveOnline } from "../fields.ts";
+import { commitField, editField, inputOf } from "../fields.ts";
+import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
@@ -43,7 +45,7 @@ function FieldInput({
    * their own change, and it retires that save and every earlier one (they were overtaken). Anything else is from
    * elsewhere. A save that fails, or turns out to change nothing, is taken out.
    */
-  const queue = useRef<{ readonly value: string }[]>([]);
+  const queue = useRef<Array<{ readonly value: string }>>([]);
   const drop = (save: { readonly value: string }) => {
     queue.current = queue.current.filter((queued) => queued !== save);
   };
@@ -202,7 +204,7 @@ export function FieldForm({
   readonly disabled: boolean;
   /** The note's type has a schema, in the record's manifest or built in. */
   readonly schema: boolean;
-  readonly fields: readonly Field[];
+  readonly fields: ReadonlyArray<Field>;
   readonly client: SyncClient;
   readonly noteId: string;
   readonly manifest: Manifest | null;

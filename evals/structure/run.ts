@@ -4,13 +4,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { listNotes, type Sql } from "../../packages/base/src/index.ts";
+import { listNotes } from "../../packages/base/src/index.ts";
+import type { Sql } from "../../packages/base/src/index.ts";
 import type { PlanItem } from "../../packages/core/src/index.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
-import { CASES, check, type Filed } from "./cases.ts";
+import { CASES, check } from "./cases.ts";
+import type { Filed } from "./cases.ts";
 
 const options = flags(CASES);
 const ask = (prompt: string, url: string, token: string) => ({
@@ -21,14 +24,14 @@ const ask = (prompt: string, url: string, token: string) => ({
 });
 
 /** The notes the run added, live or waiting in an open proposal: a note only the person can now decide counts. */
-function filedSince(sql: Sql, before: ReadonlySet<string>): Filed[] {
-  const filed: Filed[] = listNotes(sql)
+function filedSince(sql: Sql, before: ReadonlySet<string>): Array<Filed> {
+  const filed: Array<Filed> = listNotes(sql)
     .filter((note) => note.deletedAt === null && !before.has(note.id))
     .map((note) => ({ id: note.id, type: note.type ?? "", path: note.path, fields: JSON.parse(note.fm) }));
   const plans = sql.all<{ patch: string }>(
     "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
   );
-  for (const item of plans.flatMap(({ patch }): PlanItem[] => JSON.parse(patch))) {
+  for (const item of plans.flatMap(({ patch }): Array<PlanItem> => JSON.parse(patch))) {
     if (before.has(item.noteId) || filed.some((note) => note.id === item.noteId)) continue;
     const fields = Object.fromEntries(
       Object.entries(item.patch.fields).map(([key, change]) => [key, change.after]),
@@ -56,7 +59,7 @@ const bin = isCodex(options.model) ? "codex" : "claude";
 if (!installed(bin)) throw new Error(`The structure eval runs ${bin}: it must be on PATH and signed in.`);
 
 mkdirSync(options.out, { recursive: true });
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, false, async (sample) => {

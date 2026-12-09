@@ -24,7 +24,7 @@ export interface Agent {
  * `data:` field, other messages such as notifications possible) or comes back as plain JSON.
  */
 function responseTo(id: number, contentType: string | null, text: string): unknown {
-  const messages: unknown[] = contentType?.includes("text/event-stream")
+  const messages: Array<unknown> = contentType?.includes("text/event-stream")
     ? text
         .split("\n")
         .filter((line) => line.startsWith("data:"))
@@ -65,7 +65,7 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
   let id = 0;
   return {
     async waitForIndex(noteId, rev) {
-      const res = await fetch(`${origin}/dev/wait-for-index?${new URLSearchParams({ as })}`, {
+      const res = await fetch(`${origin}/dev/wait-for-index?${String(new URLSearchParams({ as }))}`, {
         method: "POST",
         headers: { authorization: `Bearer ${devToken}`, "content-type": "application/json" },
         body: JSON.stringify({ id: noteId, rev }),

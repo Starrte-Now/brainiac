@@ -16,7 +16,7 @@ async function factOf(agent: Agent, id: string) {
     got.ok && got.value && typeof got.value === "object" && "notes" in got.value
       ? got.value.notes
       : undefined;
-  const [note]: unknown[] = Array.isArray(notes) ? notes : [];
+  const [note]: Array<unknown> = Array.isArray(notes) ? notes : [];
   if (!note || typeof note !== "object" || !("rev" in note) || typeof note.rev !== "number")
     throw new Error(`get answered ${JSON.stringify(got)}`);
   return { rev: note.rev, bodyVerified: "bodyVerified" in note && note.bodyVerified === true };

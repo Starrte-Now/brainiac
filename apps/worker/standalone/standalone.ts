@@ -33,7 +33,7 @@ const migrations = join(ROOT, "infra/migrations");
 for (const file of readdirSync(migrations).toSorted())
   await db.exec(readFileSync(join(migrations, file), "utf8"));
 const postgres = servePostgres(db);
-await new Promise<void>((resolve) => postgres.listen(0, "127.0.0.1", resolve));
+await new Promise<void>((resolve) => void postgres.listen(0, "127.0.0.1", resolve));
 const { port: postgresPort } = postgres.address() as AddressInfo;
 
 /**
@@ -117,8 +117,8 @@ Brainiac (standalone) on ${origin}
 const stop = async () => {
   await mf.dispose();
   // Miniflare's connections are gone with it; close() then waits on none.
-  await new Promise((resolve) => postgres.close(resolve));
+  await new Promise((resolve) => void postgres.close(resolve));
   await db.close();
 };
-process.once("SIGINT", stop);
-process.once("SIGTERM", stop);
+process.once("SIGINT", () => void stop());
+process.once("SIGTERM", () => void stop());

@@ -22,9 +22,8 @@ import {
   registrationOf,
   removePasskey,
   standInApproval,
-  type Asker,
-  type Bound,
 } from "./approval-passkeys.ts";
+import type { Asker, Bound } from "./approval-passkeys.ts";
 import { devUserId } from "./identity.ts";
 import { accountPage, authScript } from "./pages.ts";
 import { createAuthenticator } from "./test-authenticator.ts";
@@ -173,7 +172,7 @@ describe("a Brainiac passkey", () => {
     expect(await sign(NADIA, key)).toEqual({ checked: true });
     // She takes out the key just as a request on its check goes to remove the phone.
     const racing: typeof db = Object.create(db);
-    racing.query = async (text: string, values?: unknown[]) => {
+    racing.query = async (text: string, values?: Array<unknown>) => {
       if (text.includes(`delete from "approval_passkeys"`))
         await db.query(`delete from "approval_passkeys" where "credentialId" = $1`, [key.id]);
       return db.query(text, values);
@@ -431,7 +430,9 @@ describe("approving one change", () => {
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeDefined();
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeUndefined();
     // A real person's account never takes a stand-in.
-    await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow();
+    await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow(
+      "Only a dev session's check is stood in for.",
+    );
   });
 });
 
@@ -504,6 +505,7 @@ describe("the pages that run the ceremonies", () => {
     ];
     for (const mode of modes) {
       const script = await authScript(mode).text();
+      // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's script is the check.
       expect(() => new Function(script)).not.toThrow();
     }
     const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
@@ -513,6 +515,7 @@ describe("the pages that run the ceremonies", () => {
       .slice(1)
       .map((part) => part.split("</script>")[0] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
+    // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's scripts is the check.
     for (const script of scripts) expect(() => new Function(script)).not.toThrow();
   });
 });

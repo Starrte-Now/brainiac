@@ -18,11 +18,9 @@ import {
   mutate,
   nextWake,
   recordApproval,
-  type Context,
-  type Found,
-  type Sql,
   unlinkOrcid,
 } from "../src/index.ts";
+import type { Context, Found, Sql } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -50,7 +48,7 @@ const BLOCK =
   "venue: Journal of Fictional Linguistics, published: 2026-03-14, authors: [Nadia Karim, Amara Okafor], " +
   "citations: 3, checked: 2026-11-15T00:00:01Z}\n";
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   const paper = fixtures.find((f) => f.path === PAPER);
@@ -154,7 +152,7 @@ export const papersCases: Record<string, Case> = {
       // Linked again. A week on, her name is still first but the registry no longer names her iD: a name never
       // stands in for it.
       linkOrcid(sql, NADIA, [], linked + 3_000);
-      const install = (at: number, orcids: readonly (string | null)[]) =>
+      const install = (at: number, orcids: ReadonlyArray<string | null>) =>
         equal(installLookup(sql, lookup(sql, paper.id, at), { ...FOUND, orcids }, at), "installed");
       install(linked + 3_000, IDS);
       equal(position(), 1);

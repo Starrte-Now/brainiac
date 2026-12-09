@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { chromium, type Browser } from "playwright";
+import { chromium } from "playwright";
+import type { Browser } from "playwright";
 
 import { seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
@@ -55,6 +56,7 @@ async function runScenario(
   // Every run is a new account, which gets the modal first-visit tour; scenarios test other flows, so each starts
   // with it settled, whatever the account's id.
   await context.addInitScript(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- kept to call with the storage as `this`, below.
     const getItem = Storage.prototype.getItem;
     Storage.prototype.getItem = function (this: Storage, key: string) {
       const value = getItem.call(this, key);
@@ -116,15 +118,15 @@ async function runScenario(
  */
 export async function runScenarios(
   stage: string,
-  names: readonly ScenarioName[],
+  names: ReadonlyArray<ScenarioName>,
   opts: { readonly headed?: boolean | undefined; readonly evidence?: string | undefined } = {},
-): Promise<Outcome[]> {
+): Promise<Array<Outcome>> {
   const browser = await chromium.launch({ headless: !opts.headed });
   try {
     const all = names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario);
     if (stage === "standalone" || stage === "local")
       return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
-    const outcomes: Outcome[] = [];
+    const outcomes: Array<Outcome> = [];
     for (const name of all) outcomes.push(await runScenario(browser, stage, name, opts.evidence));
     return outcomes;
   } finally {
@@ -153,7 +155,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

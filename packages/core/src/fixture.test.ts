@@ -4,7 +4,8 @@ import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parseNote, splitNote } from "./note.ts";
-import { patch, type Path, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { Path, YamlValue } from "./patch.ts";
 import { resolveRelation } from "./paths.ts";
 import { parseManifest, validate } from "./schema.ts";
 
@@ -15,8 +16,8 @@ const notes = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
 const manifest = parseManifest(readFileSync(join(ROOT, "okf-base.yaml"), "utf8"));
 
 /** Every scalar's path and value, from the source. */
-function leaves(yaml: string): [Path, YamlValue][] {
-  const out: [Path, YamlValue][] = [];
+function leaves(yaml: string): Array<[Path, YamlValue]> {
+  const out: Array<[Path, YamlValue]> = [];
   const doc = parseDocument(yaml);
   const walk = (node: unknown, path: Path) => {
     if (isMap(node)) {

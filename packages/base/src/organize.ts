@@ -13,15 +13,14 @@ import {
   setType,
   STARTER_TYPES,
   validate,
-  type Issue,
-  type PlanItem,
-  type TypeDraft,
-  type TypeSpec,
 } from "@brainiac/core";
+import type { Issue, PlanItem, TypeDraft, TypeSpec } from "@brainiac/core";
 
-import { principalOf, type Connection } from "./connections.ts";
+import { principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { getNote, listNotes } from "./notes.ts";
-import { project, type Principal } from "./project.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import { search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
@@ -65,7 +64,7 @@ function typeAt(sql: Sql, name: string, version: number): TypeSpec | undefined {
 /** What a schema step did: the plan item for the manifest (none when nothing changed) and the types it changed. */
 export interface Typed {
   readonly item?: PlanItem;
-  readonly types: readonly string[];
+  readonly types: ReadonlyArray<string>;
   /** The record had no manifest before, so every note now meets one. */
   readonly first: boolean;
 }
@@ -116,12 +115,12 @@ function writeManifest(
  */
 export function changeTypes(
   sql: Sql,
-  changes: readonly TypeChange[],
+  changes: ReadonlyArray<TypeChange>,
   ctx: { readonly actor: string; readonly now: number },
   runId: string,
-): Typed | { readonly issues: readonly Issue[] } {
+): Typed | { readonly issues: ReadonlyArray<Issue> } {
   const now = typesOf(latest(sql));
-  const issues: Issue[] = [];
+  const issues: Array<Issue> = [];
   const changed = new Map<string, TypeSpec>();
   for (const change of changes) {
     const { name, base } = change;
@@ -183,10 +182,10 @@ export function revertTypes(
   runId: string,
   ctx: { readonly actor: string; readonly now: number },
   undoRunId: string,
-): Typed | { readonly issues: readonly Issue[] } {
+): Typed | { readonly issues: ReadonlyArray<Issue> } {
   const now = typesOf(latest(sql));
   const changed = new Map<string, TypeSpec | undefined>();
-  const issues: Issue[] = [];
+  const issues: Array<Issue> = [];
   const rows = sql.all<SchemaRow>(
     "SELECT version, manifest FROM schema WHERE runId = ? ORDER BY version DESC",
     runId,
@@ -224,7 +223,7 @@ export function revertTypes(
  * schema before or after (a vault's own Decision or Signal), and a field that failed already is not this change's
  * doing; neither may stand in the way of a type that has nothing to do with it.
  */
-export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Issue[] {
+export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Array<Issue> {
   if (typed.types.length === 0) return [];
   const [now, was] = sql
     .all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 2")
@@ -233,11 +232,11 @@ export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | und
   const notes = typed.first ? listNotes(sql) : typed.types.flatMap((type) => listNotes(sql, { type }));
   const broken = notes.filter((note) => {
     const data = JSON.parse(note.fm);
-    const before = validate(was ?? NO_MANIFEST, data).map((issue) => issue.field);
+    const before = new Set(validate(was ?? NO_MANIFEST, data).map((issue) => issue.field));
     // A type the record never had is no schema lost. One it had and the change takes away (the undo of the run
     // that added it) is: the note would be left with nothing to meet.
-    const after = validate(now, data, { undeclared: before.includes("type") }).map((issue) => issue.field);
-    return after.some((field) => !before.includes(field));
+    const after = validate(now, data, { undeclared: before.has("type") }).map((issue) => issue.field);
+    return after.some((field) => !before.has(field));
   });
   if (broken.length === 0) return [];
   const reader = principalOf(connection);
@@ -257,7 +256,7 @@ const SELF_TEST = 20;
 export interface SelfTest {
   readonly asked: number;
   /** Each question whose note a search no longer finds in its first 8 hits. */
-  readonly missed: readonly { readonly question: string; readonly note: string }[];
+  readonly missed: ReadonlyArray<{ readonly question: string; readonly note: string }>;
 }
 
 /**
@@ -265,7 +264,7 @@ export interface SelfTest {
  * record itself (its type and title), asked the way `ask` asks it, must find that note among its first 8 hits.
  * As `reader`, over what it may see, so its questions never quote a note it can't.
  */
-export function selfTest(sql: Sql, reader: Principal, noteIds: readonly string[], now: number): SelfTest {
+export function selfTest(sql: Sql, reader: Principal, noteIds: ReadonlyArray<string>, now: number): SelfTest {
   const questions = [...new Set(noteIds)].flatMap((id) => {
     const note = project(getNote(sql, id), reader);
     if (!note || note.deletedAt !== null) return [];

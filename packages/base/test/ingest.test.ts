@@ -97,7 +97,7 @@ function toAscii85(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 4) {
     const chunk = [...bytes.subarray(i, i + 4)];
     let group = chunk.reduce((n, byte, k) => n + byte * 256 ** (3 - k), 0);
-    const digits: string[] = [];
+    const digits: Array<string> = [];
     for (let k = 0; k < 5; k++, group = Math.floor(group / 85))
       digits.unshift(String.fromCharCode(33 + (group % 85)));
     out += digits.slice(0, chunk.length + 1).join("");
@@ -120,7 +120,7 @@ const jpx = (filter: string) =>
  * A PDF of these objects (dictionaries, and streams as `[dictionary, bytes]`); no xref, which nothing here reads. A
  * stream gets its `/Length`, as every writer gives it, unless its dictionary names one.
  */
-function pdf(...objects: (string | readonly [string, Uint8Array])[]): Uint8Array {
+function pdf(...objects: Array<string | readonly [string, Uint8Array]>): Uint8Array {
   const parts = objects.flatMap((object, i) =>
     typeof object === "string"
       ? [Buffer.from(`${i + 1} 0 obj\n${object}\nendobj\n`)]
@@ -161,19 +161,19 @@ describe("pdfHidesText", () => {
       // A name spelled with escapes is the same name.
       pdf(PAGE, "<< /Type /XObject /Subtype /Im#61ge >>"),
       // An image inline in a content stream, compressed once or twice.
-      pdf(PAGE, text("q BI /W 8 /H 8 /CS /G /BPC 8 ID \x00\x01 EI Q")),
+      pdf(PAGE, text("q BI /W 8 /H 8 /CS /G /BPC 8 ID \u0000\u0001 EI Q")),
       pdf(PAGE, [
         "<< /Filter [/FlateDecode /FlateDecode] >>",
-        deflateSync(text("q BI /W 8 ID \x00 EI Q")[1]),
+        deflateSync(text("q BI /W 8 ID \u0000 EI Q")[1]),
       ]),
       // However it is spelled: no space before the first key, a comment after the operator, no keys at all.
-      pdf(PAGE, text("q\nBI/W 8/H 8/BPC 8 ID \x00 EI Q")),
-      pdf(PAGE, text("q BI % inline\n/W 8 ID \x00 EI Q")),
-      pdf(PAGE, text("q BI\nID \x00 EI Q")),
-      pdf(PAGE, text("q BI\x00/W 8 ID \x00 EI Q")),
-      pdf(PAGE, text("q 8BI/W 8/H 8 8ID\xff\xd8 EI Q")),
-      pdf(PAGE, "<< /Type /XObject /Subtype /Image\x00/Width 8 >>"),
-      pdf(PAGE, "<< /Type /XObject /Subtype\x00/Image >>"),
+      pdf(PAGE, text("q\nBI/W 8/H 8/BPC 8 ID \u0000 EI Q")),
+      pdf(PAGE, text("q BI % inline\n/W 8 ID \u0000 EI Q")),
+      pdf(PAGE, text("q BI\nID \u0000 EI Q")),
+      pdf(PAGE, text("q BI\u0000/W 8 ID \u0000 EI Q")),
+      pdf(PAGE, text("q 8BI/W 8/H 8 8ID\u00ff\u00d8 EI Q")),
+      pdf(PAGE, "<< /Type /XObject /Subtype /Image\u0000/Width 8 >>"),
+      pdf(PAGE, "<< /Type /XObject /Subtype\u0000/Image >>"),
       // Dictionaries packed into a compressed object stream.
       pdf(PAGE, ["<< /Type /ObjStm /N 1 /Filter /FlateDecode >>", deflateSync("4 0 << /AcroForm 5 0 R >>")]),
       pdf(PAGE, TEXT, "<< /Type /EmbeddedFile >>"),
@@ -197,7 +197,7 @@ describe("pdfHidesText", () => {
   });
 
   it("doesn't let the dictionary say what a compressed stream holds", () => {
-    const inline = deflateSync("q BI /W 8 /H 8 /CS /G /BPC 8 ID \x00\x01 EI Q");
+    const inline = deflateSync("q BI /W 8 /H 8 /CS /G /BPC 8 ID \u0000\u0001 EI Q");
     for (const dictionary of [
       "<< /Filt#65r /FlateDecode >>",
       "<< /Filter % comment\n/FlateDecode >>",
@@ -225,9 +225,9 @@ describe("pdfHidesText", () => {
     expect(pdfHidesText(pdf(PAGE, text(transcript)))).toBe(false);
     // Nor a string or comment outside streams.
     expect(pdfHidesText(pdf(PAGE, TEXT, "<< /Title (My /Image and /AP notes) >> % /AcroForm"))).toBe(false);
-    expect(pdfHidesText(pdf(PAGE, TEXT, "<< /Title (nested (parens) and \\) escaped /Image) >>"))).toBe(
-      false,
-    );
+    expect(
+      pdfHidesText(pdf(PAGE, TEXT, String.raw`<< /Title (nested (parens) and \) escaped /Image) >>`)),
+    ).toBe(false);
   });
 
   it("doesn't take metadata for structure", () => {
@@ -251,14 +251,14 @@ describe("pdfHidesText", () => {
       Buffer.from([0xff, 0xd8]),
     ] as const;
     // A Windows path's last backslash escapes the closing parenthesis, so the string runs on.
-    expect(pdfHidesText(pdf("<< /Author (C:\\Users\\Registrar\\) >>", PAGE, TEXT, image))).toBe(true);
+    expect(pdfHidesText(pdf(String.raw`<< /Author (C:\Users\Registrar\) >>`, PAGE, TEXT, image))).toBe(true);
     expect(
       pdfHidesText(pdf("<< /Title (unclosed >>", PAGE, TEXT, ["<< >>", deflateSync("BT (x) Tj ET")])),
     ).toBe(true);
   });
 
   it("doesn't lose what comes after a string left open at the end", () => {
-    const stray = "<< /Author (C:\\Users\\Registrar\\) >>";
+    const stray = String.raw`<< /Author (C:\Users\Registrar\) >>`;
     expect(pdfHidesText(pdf(PAGE, TEXT, stray, "<< /Type /Annot /Subtype /Widget /V (DE89) >>"))).toBe(true);
     // In an object stream too.
     const packed = deflateSync(`4 0 5 30 << /Author (C:\\x\\) >> << /Subtype /Widget >>`);
@@ -406,7 +406,7 @@ describe("pdfTextUnseen", () => {
     );
     // A photo drawn inline, as ReportLab's drawInlineImage writes it: its data is skipped, the text around it read.
     const inline = (after: string) =>
-      text(`q BI /W 1 /H 1 /BPC 8 /CS /G ID \x28\xff EI Q BT /F1 12 Tf ${after} (CV) Tj ET`);
+      text(`q BI /W 1 /H 1 /BPC 8 /CS /G ID \u0028\u00ff EI Q BT /F1 12 Tf ${after} (CV) Tj ET`);
     expect(pdfTextUnseen(pdf(DRAWN, inline(""), image))).toBe(false);
     expect(pdfTextUnseen(pdf(DRAWN, inline("3 Tr"), image))).toBe(true);
     // The same after a line that prints "Power BI", the photo in ASCII85 broken into lines as ReportLab writes it: a
@@ -719,7 +719,7 @@ describe("pdfTextUnseen", () => {
       // the operators a reader draws; and a filter given twice, which leaves its end unknown.
       pdf(PAGE, [
         "<< >>",
-        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X (/F /A85) ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X (/F /A85) ID \u0000 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
       ]),
       pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /F /AHx /F /AHx ID 00> EI Q BT (x) Tj ET")]),
       // A string value before the filter, which a reader pairs as one value; and an array whose first element isn't
@@ -727,17 +727,17 @@ describe("pdfTextUnseen", () => {
       pdf(PAGE, [
         "<< >>",
         Buffer.from(
-          "q BI /W 1 /H 1 /BPC 8 /CS /G /X (s) /Y /F /A85 /Z ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI",
+          "q BI /W 1 /H 1 /BPC 8 /CS /G /X (s) /Y /F /A85 /Z ID \u0000 EI Q BT 3 Tr (x) Tj ET %~>\n EI",
         ),
       ]),
       pdf(PAGE, [
         "<< >>",
-        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /F [1 /A85] ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /F [1 /A85] ID \u0000 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
       ]),
       // `/F` as another key's value, so the name after it is a key a reader never takes for a filter.
       pdf(PAGE, [
         "<< >>",
-        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X /F /A85 1 ID \x00 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
+        Buffer.from("q BI /W 1 /H 1 /BPC 8 /CS /G /X /F /A85 1 ID \u0000 EI Q BT 3 Tr (x) Tj ET %~>\n EI"),
       ]),
       // Inline image bytes that open a string a reader never sees, hiding the operators after them.
       pdf(PAGE, ["<< >>", Buffer.from("q BI /W 1 /H 1 /BPC 8 ID ( EI Q BT 3 Tr (x) Tj ET")]),
@@ -753,7 +753,7 @@ describe("pdfTextUnseen", () => {
       ),
       // Content it can't open, or can't find, may set it.
       pdf(PAGE, ["<< /Filter /ASCII85Decode >>", Buffer.from('87cURD]i,"Ebo80~>')], image),
-      pdf("<< /Author (C:\\Users\\Registrar\\) >>", PAGE, TEXT, image),
+      pdf(String.raw`<< /Author (C:\Users\Registrar\) >>`, PAGE, TEXT, image),
     ];
     for (const [i, bytes] of flagged.entries()) expect(pdfTextUnseen(bytes), `case ${i}`).toBe(true);
   });

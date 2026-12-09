@@ -12,7 +12,8 @@ import type { Signature } from "@brainiac/base";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 import type { Db } from "../registry.ts";
-import { APPROVE_MS, checkedOf, isDevUser, type Checked } from "./identity.ts";
+import { APPROVE_MS, checkedOf, isDevUser } from "./identity.ts";
+import type { Checked } from "./identity.ts";
 
 /** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;
@@ -109,7 +110,7 @@ const rows = (db: Db, userId: string) =>
 const transportsOf = (row: Row) => (row.transports ? row.transports.split(",") : []);
 
 /** The person's Brainiac passkeys, oldest first. */
-export const approvalPasskeys = async (db: Db, userId: string): Promise<ApprovalPasskey[]> =>
+export const approvalPasskeys = async (db: Db, userId: string): Promise<Array<ApprovalPasskey>> =>
   (await rows(db, userId)).map((row) => ({
     credentialId: row.credentialId,
     addedAt: new Date(row.createdAt).getTime(),

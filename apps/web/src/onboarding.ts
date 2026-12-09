@@ -17,7 +17,7 @@ export interface Saved {
   readonly hidden?: boolean;
   readonly dismissed?: boolean;
   /** Steps the person ticked themselves: the site can't see their connections. */
-  readonly ticked: readonly StepId[];
+  readonly ticked: ReadonlyArray<StepId>;
 }
 
 /** Steps the site can't see happen, so only the person's own tick marks them done. */
@@ -74,7 +74,7 @@ const parse = (raw: string | undefined): Saved => {
     if (typeof data !== "object" || data === null) return EMPTY;
     const { tour, hidden, dismissed, ticked } = data as Record<string, unknown>;
     return {
-      ...(tour === "done" || tour === "skipped" ? { tour } : {}),
+      ...((tour === "done" || tour === "skipped") && { tour }),
       hidden: hidden === true,
       dismissed: dismissed === true,
       ticked: Array.isArray(ticked) ? [...TICKABLE].filter((id) => ticked.includes(id)) : [],

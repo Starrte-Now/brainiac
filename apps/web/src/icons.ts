@@ -22,8 +22,8 @@ import {
   RocketLaunch,
   Trophy,
   UserCircle,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 
 // One Phosphor icon per note type and file kind (DESIGN.md, Icons). Types not listed get a plain note.
 const TYPES: Readonly<Record<string, Icon>> = {
@@ -33,7 +33,7 @@ const TYPES: Readonly<Record<string, Icon>> = {
   Paper: Article,
   Project: RocketLaunch,
   Award: Trophy,
-  Certificate: Certificate,
+  Certificate,
   Trip: AirplaneTilt,
   IdDocument: IdentificationCard,
   Person: UserCircle,

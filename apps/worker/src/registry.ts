@@ -3,7 +3,8 @@
 
 /** What the registry needs of pg's pool (and of PGlite, in tests). */
 export interface Db {
-  query<Row>(text: string, values: unknown[]): Promise<{ rows: Row[] }>;
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- pg's own query<R> has this shape, so its pool fits.
+  query<Row>(text: string, values: Array<unknown>): Promise<{ rows: Array<Row> }>;
 }
 
 /**

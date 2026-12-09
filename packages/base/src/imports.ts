@@ -16,13 +16,16 @@ import {
   sameValue,
   splitNote,
   ulid,
-  type PlanItem,
 } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { principalOf, type Connection } from "./connections.ts";
+import { principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { manifestOf } from "./hold.ts";
-import { mutate, type Context, type MutationResult } from "./mutate.ts";
-import { freeAt, freePath, getNote, listNotes, type NoteRow } from "./notes.ts";
+import { mutate } from "./mutate.ts";
+import type { Context, MutationResult } from "./mutate.ts";
+import { freeAt, freePath, getNote, listNotes } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
@@ -49,7 +52,7 @@ export type Imported =
       readonly status: "duplicate";
       readonly path?: string;
       readonly of: string;
-      readonly differs?: readonly string[];
+      readonly differs?: ReadonlyArray<string>;
       readonly message?: string;
     }
   | { readonly path?: string; readonly result: MutationResult };
@@ -62,7 +65,7 @@ const fold = (value: unknown) =>
  * else where it is (a template nobody named yet), so importing it again doesn't propose it again.
  */
 function identity(
-  keys: Readonly<Record<string, readonly string[]>>,
+  keys: Readonly<Record<string, ReadonlyArray<string>>>,
   data: Readonly<Record<string, unknown>>,
   path: string | undefined,
 ) {
@@ -111,9 +114,9 @@ const after = (item: PlanItem): Record<string, unknown> =>
  */
 export function importInto(
   sql: Sql,
-  { notes, inbox }: { readonly notes: readonly ImportNote[]; readonly inbox: readonly ImportText[] },
+  { notes, inbox }: { readonly notes: ReadonlyArray<ImportNote>; readonly inbox: ReadonlyArray<ImportText> },
   ctx: Context & { readonly connection: Connection },
-): Imported[] {
+): Array<Imported> {
   const reader = principalOf(ctx.connection);
   const connection: Connection = {
     ...ctx.connection,
@@ -139,7 +142,7 @@ export function importInto(
   for (const row of sql.all<{ patch: string }>(
     "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
   ))
-    for (const item of JSON.parse(row.patch) as PlanItem[]) {
+    for (const item of JSON.parse(row.patch) as Array<PlanItem>) {
       if (item.baseRev !== 0 || item.patch.live?.after !== true) continue;
       proposedIds.add(item.noteId);
       const data = after(item);
@@ -149,7 +152,7 @@ export function importInto(
         learn(sameText(data, item.patch.body?.after ?? ""), item.path, data);
     }
 
-  const results: Imported[] = [];
+  const results: Array<Imported> = [];
   for (const note of notes) {
     let data: Readonly<Record<string, unknown>>;
     try {

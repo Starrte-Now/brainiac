@@ -38,8 +38,8 @@ export interface Usage {
 }
 
 export interface Run {
-  readonly events: readonly Event[];
-  readonly calls: readonly Call[];
+  readonly events: ReadonlyArray<Event>;
+  readonly calls: ReadonlyArray<Call>;
   /** The final answer, as the person reads it. */
   readonly text: string;
   /** The model that answered, as the harness reports it. */
@@ -243,7 +243,7 @@ const record = (value: unknown): Event => (typeof value === "object" && value !=
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
 /** Claude Code's stream-json events as a run. Throws unless it ended in a successful result: no answer to grade. */
-export function fromClaude(events: readonly Event[]): Omit<Run, "events"> {
+export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
   const init = events.find((e) => e["type"] === "system" && e["subtype"] === "init");
   const result = events.find((e) => e["type"] === "result");
   if (result?.["subtype"] !== "success" || result["is_error"] === true)
@@ -286,7 +286,7 @@ export function fromClaude(events: readonly Event[]): Omit<Run, "events"> {
  * a command `Bash`, and a file change (`apply_patch`) `Edit`. Its events don't name the model, so `model` comes from
  * the session Codex wrote (`codexModel`). Throws unless every turn completed.
  */
-export function fromCodex(events: readonly Event[], model: string): Omit<Run, "events"> {
+export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run, "events"> {
   const failed = events.find((e) => e["type"] === "turn.failed");
   if (failed || !events.some((e) => e["type"] === "turn.completed"))
     throw new Error(`The run didn't finish: ${JSON.stringify(failed ?? "no completed turn")}`);
@@ -294,7 +294,7 @@ export function fromCodex(events: readonly Event[], model: string): Omit<Run, "e
   const turns = events.filter((e) => e["type"] === "turn.completed").map((e) => record(e["usage"]));
   const sum = (key: string) => turns.reduce((total, usage) => total + count(usage[key]), 0);
   return {
-    calls: items.flatMap((item): Call[] => {
+    calls: items.flatMap((item): Array<Call> => {
       switch (item["type"]) {
         case "mcp_tool_call": {
           const result = record(item["result"]);
@@ -350,7 +350,7 @@ export async function run(ask: Ask): Promise<Run> {
       child.on("close", resolve);
     });
     ended.catch(() => {});
-    const events: Event[] = [];
+    const events: Array<Event> = [];
     for await (const line of createInterface({ input: child.stdout })) {
       try {
         events.push(JSON.parse(line));

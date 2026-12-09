@@ -14,7 +14,7 @@ import type { Remote } from "@brainiac/sync";
 /** How Claude Code starts the Brainiac MCP server: `brainiac mcp serve --background`. */
 export interface Bridge {
   readonly command: string;
-  readonly args: readonly string[];
+  readonly args: ReadonlyArray<string>;
   readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -24,7 +24,7 @@ export interface Bridge {
  * Brainiac: none of their other MCP servers. `--allowedTools "mcp__brainiac__*"`: Brainiac's tools run without
  * asking, since nobody is there to ask. The prompt comes before them, so no list-taking flag reads it as a value.
  */
-export function filingArgs(bridge: Bridge, model?: string): string[] {
+export function filingArgs(bridge: Bridge, model?: string): Array<string> {
   const config = { mcpServers: { brainiac: { type: "stdio", ...bridge } } };
   return [
     ...(model === undefined ? [] : ["--model", model]),
@@ -50,7 +50,7 @@ const RUN_MS = 30 * 60_000;
 /** What a run printed (Claude Code's stream-json events), and how it ended. */
 export interface Filed {
   readonly code: number | null;
-  readonly events: readonly Record<string, unknown>[];
+  readonly events: ReadonlyArray<Record<string, unknown>>;
 }
 
 /**
@@ -83,7 +83,7 @@ export async function fileInbox(
     });
     // Handled here too: a spawn error rejects while stdout is still being read, before `ended` is awaited.
     ended.catch(() => {});
-    const events: Record<string, unknown>[] = [];
+    const events: Array<Record<string, unknown>> = [];
     for await (const line of createInterface({ input: child.stdout })) {
       try {
         events.push(JSON.parse(line));

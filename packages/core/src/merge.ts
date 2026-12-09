@@ -1,11 +1,13 @@
-import { parseNote, splitNote, type Note } from "./note.ts";
-import { deepEqual, patch, type PatchOp, type YamlValue } from "./patch.ts";
+import { parseNote, splitNote } from "./note.ts";
+import type { Note } from "./note.ts";
+import { deepEqual, patch } from "./patch.ts";
+import type { PatchOp, YamlValue } from "./patch.ts";
 
 export interface Merged {
   /** The merged text: `theirs` with the fields and body text only `mine` changed. */
   readonly raw: string;
   /** Top-level fields both sides changed to different values; `raw` keeps theirs. */
-  readonly fields: readonly string[];
+  readonly fields: ReadonlyArray<string>;
   /** Both sides changed the body in the same place; `raw` keeps their body. */
   readonly body: boolean;
 }
@@ -24,8 +26,8 @@ export function merge(base: string, mine: string, theirs: string): Merged {
   const b = parseNote(base);
   const m = parseNote(mine);
   const t = parseNote(theirs);
-  const ops: PatchOp[] = [];
-  const fields: string[] = [];
+  const ops: Array<PatchOp> = [];
+  const fields: Array<string> = [];
   for (const key of new Set([...Object.keys(b.data), ...Object.keys(m.data), ...Object.keys(t.data)])) {
     const at = (side: Note) => [Object.hasOwn(side.data, key), side.data[key]] as const;
     const [vb, vm, vt] = [at(b), at(m), at(t)];
@@ -49,7 +51,7 @@ const same = (x: readonly [boolean, unknown], y: readonly [boolean, unknown]) =>
 const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
 /** Pairs of indexes of a longest common subsequence of lines, in order. */
-function matches(a: readonly string[], b: readonly string[]): Map<number, number> {
+function matches(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Map<number, number> {
   // shortcut: O(n·m) table; fine for notes, swap in Myers' diff if bodies grow past a few thousand lines.
   const table = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {

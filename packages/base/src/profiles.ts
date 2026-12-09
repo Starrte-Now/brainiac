@@ -4,22 +4,14 @@
 // detectors in packages/core/src/profiles.ts compare the block with the record. A check costs money, so it runs
 // only when the person starts it: once when a profile is added or its link changes, and again when they ask, at
 // most once a day for a profile already read.
-import {
-  isSite,
-  ownershipCode,
-  paperTitle,
-  titleHash,
-  type PatchOp,
-  type ProfileField,
-  type ScholarSays,
-  type Site,
-  type YamlValue,
-} from "@brainiac/core";
+import { isSite, ownershipCode, paperTitle, titleHash } from "@brainiac/core";
+import type { PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@brainiac/core";
 
 import { DAY_MS } from "./hold.ts";
 import { enqueue, finishJob } from "./jobs.ts";
 import { mutate } from "./mutate.ts";
-import { getNote, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 /** Who the record says wrote a Profile's `synced:` block. */
@@ -40,7 +32,7 @@ export type ProfileWork =
   | {
       readonly site: "scholar";
       readonly url: string;
-      readonly papers: readonly { readonly id: string; readonly title: string }[];
+      readonly papers: ReadonlyArray<{ readonly id: string; readonly title: string }>;
     };
 
 /**
@@ -75,7 +67,7 @@ const PROFILES = `SELECT id, rev, fm, EXISTS (SELECT 1 FROM jobs WHERE jobs.kind
  * ask again, so nothing is fetched in a loop. An edit drops a job for the old revision (jobs.ts), so a new link is
  * read at once.
  */
-export function profilesDue(sql: Sql): { readonly id: string; readonly rev: number }[] {
+export function profilesDue(sql: Sql): Array<{ readonly id: string; readonly rev: number }> {
   return sql.all<{ id: string; rev: number }>(
     `SELECT id, rev FROM (${PROFILES}) AS p WHERE (fm ->> '$.synced.url') IS NOT (fm ->> '$.url')
        AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.kind = 'drift' AND jobs.noteId = p.id)`,
@@ -87,7 +79,7 @@ export const nextProfileCheck = (sql: Sql, now: number): number | null =>
   profilesDue(sql).length > 0 ? now : null;
 
 /** The papers a Google Scholar check searches for: live, not sensitive, with a title. */
-function scholarPapers(sql: Sql): { id: string; title: string }[] {
+function scholarPapers(sql: Sql): Array<{ id: string; title: string }> {
   return sql
     .all<{ id: string; fm: string }>(
       "SELECT id, fm FROM notes WHERE type = 'Paper' AND deletedAt IS NULL AND class = 'normal' ORDER BY path",
@@ -205,7 +197,7 @@ export function installProfile(
     const data: Readonly<Record<string, unknown>> = JSON.parse(note.fm);
     const block = blockOf(sql, data, note.id, seen, now);
     const old = isRecord(data["synced"]) ? Object.keys(data["synced"]) : [];
-    const ops: PatchOp[] = [
+    const ops: Array<PatchOp> = [
       ...Object.entries(block).map(([key, value]): PatchOp => ({ op: "set", path: ["synced", key], value })),
       ...old.filter((key) => !(key in block)).map((key): PatchOp => ({ op: "unset", path: ["synced", key] })),
     ];

@@ -5,13 +5,14 @@ import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
-import { api, loadProposals, useRecord, type ProposalItem } from "../record.ts";
+import { api, loadProposals, useRecord } from "../record.ts";
+import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 
 type Answer =
   | { readonly done: true }
-  | { readonly plan: { readonly planHash: string; readonly items: readonly PlanItem[] } }
+  | { readonly plan: { readonly planHash: string; readonly items: ReadonlyArray<PlanItem> } }
   | { readonly error: string };
 
 /**
@@ -50,7 +51,7 @@ const when = (ms: number) =>
 function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly online: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: readonly PlanItem[] }>();
+  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: ReadonlyArray<PlanItem> }>();
   const sensitive = proposal.items.some((item) => item.class === "sensitive");
   const conflict = proposal.kind === "conflict";
 

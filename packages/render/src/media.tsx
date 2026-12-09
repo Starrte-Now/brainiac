@@ -21,6 +21,7 @@ export function MediaPlayer(props: {
   if (failed) return <p role="alert">This browser can't play this file. Download it to play it elsewhere.</p>;
   if (!src) return null;
   return props.mime.startsWith("video/") ? (
+    // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own recording has no caption track to load.
     <video
       className="media"
       src={src}
@@ -30,6 +31,7 @@ export function MediaPlayer(props: {
       onError={() => setFailed(true)}
     />
   ) : (
+    // oxlint-disable-next-line jsx-a11y/media-has-caption -- a person's own recording has no caption track to load.
     <audio
       className="media"
       src={src}

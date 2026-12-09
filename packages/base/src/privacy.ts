@@ -15,7 +15,8 @@ import {
 import { relationResolver } from "./approvals.ts";
 import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
-import { getNote, type NoteClass, type NoteRow } from "./notes.ts";
+import { getNote } from "./notes.ts";
+import type { NoteClass, NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 /** Another live note linked to this one's privacy: quoted by it, or quoting it. */
@@ -36,11 +37,11 @@ export interface NotePrivacy {
   /** The note's type when that type is always sensitive (`Education`), else null. */
   readonly type: string | null;
   /** Grade fields the note's front-matter holds (`gradeFields`). */
-  readonly gradeFields: readonly string[];
+  readonly gradeFields: ReadonlyArray<string>;
   /** Live sensitive notes this note quotes (Draft `claims`, Question `about`). */
-  readonly quotes: readonly PrivacyNoteRef[];
+  readonly quotes: ReadonlyArray<PrivacyNoteRef>;
   /** Live sensitive notes that quote this note: loosening this one leaves them sensitive. */
-  readonly quotedBy: readonly PrivacyNoteRef[];
+  readonly quotedBy: ReadonlyArray<PrivacyNoteRef>;
 }
 
 interface LiveRef {
@@ -118,7 +119,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Draft `claims` entries that name a note. */
-function claimsOf(data: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>[] {
+function claimsOf(data: Readonly<Record<string, unknown>>): Array<Readonly<Record<string, unknown>>> {
   const claims = data["claims"];
   if (!Array.isArray(claims)) return [];
   return claims.filter(
@@ -214,7 +215,7 @@ export function notePrivacy(
       quoted.set(target.id, toRef(target));
   }
 
-  const quoting: PrivacyNoteRef[] = [];
+  const quoting: Array<PrivacyNoteRef> = [];
   for (const other of sql.all<Pick<NoteRow, "id" | "path" | "title" | "fm" | "type">>(
     `SELECT id, path, title, fm, type FROM notes
      WHERE deletedAt IS NULL AND class = 'sensitive' AND id != ? AND type IN ('Draft', 'Question')

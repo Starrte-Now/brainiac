@@ -200,7 +200,7 @@ function fieldOf(value: unknown, key: string): unknown {
 function fieldArray(
   answer: { readonly ok: boolean; readonly value?: unknown },
   key: string,
-): readonly unknown[] {
+): ReadonlyArray<unknown> {
   const list = answer.ok ? fieldOf(answer.value, key) : undefined;
   if (!Array.isArray(list)) throw new Error(`tool answered without ${key}: ${JSON.stringify(answer)}`);
   return list;

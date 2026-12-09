@@ -6,13 +6,18 @@
 // single-use file token for the usercontent origin (`mintFileToken`).
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import { parsePassport, pathKey, relationTo, scan, ulid, type Finding, type Passport } from "@brainiac/core";
+import { parsePassport, pathKey, relationTo, scan, ulid } from "@brainiac/core";
+import type { Finding, Passport } from "@brainiac/core";
 
-import { canonical, recordCheck, type Signature } from "./approvals.ts";
-import { canSee, connectionOf, type Connection } from "./connections.ts";
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
+import { canSee, connectionOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
-import { attachmentPath, freeAt, getNote, type NoteRow } from "./notes.ts";
-import { mutate, type Context, type Forbidden, type MutationResult } from "./mutate.ts";
+import { attachmentPath, freeAt, getNote } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { mutate } from "./mutate.ts";
+import type { Context, Forbidden, MutationResult } from "./mutate.ts";
 import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
 import { chunkFile, fileOwner, putChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
@@ -245,7 +250,7 @@ export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
 
 /** Every file in the record, as `connection` may know it (`viewFile`); the person sees them all. */
-export const listFiles = (sql: Sql, connection: Connection | undefined): FileView[] =>
+export const listFiles = (sql: Sql, connection: Connection | undefined): Array<FileView> =>
   sql
     .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL ORDER BY rowid`)
     .map((file) => viewFile(connection, file))
@@ -277,7 +282,7 @@ export type FileView =
       readonly mime: string;
       readonly bytes: number;
       readonly checks: Checks;
-      readonly findings: readonly Finding[];
+      readonly findings: ReadonlyArray<Finding>;
       readonly confirmed: boolean;
       readonly noteId: string | null;
       readonly path: string | null;
@@ -889,7 +894,7 @@ export type PhotoView =
       readonly kind: string | null;
       readonly class: FileClass;
       /** What the checks found in it (OCR's text included): kinds of secret, never their values. */
-      readonly found: readonly Finding[];
+      readonly found: ReadonlyArray<Finding>;
       /** The note written from what its MRZ said, if any. */
       readonly note: string | null;
     });
@@ -986,7 +991,7 @@ function photoView(sql: Sql, connection: Connection, note: NoteRow, file: FileRo
  * them: a sidecar is sensitive, so a connection without the sensitive scope sees none. Only a photo the person
  * shared says more than that it exists.
  */
-export function unorganizedPhotos(sql: Sql, connection: Connection): PhotoView[] {
+export function unorganizedPhotos(sql: Sql, connection: Connection): Array<PhotoView> {
   return sql
     .all<{ id: string }>(
       "SELECT id FROM notes WHERE deletedAt IS NULL AND type = 'Document' AND path LIKE ? ORDER BY path",
@@ -1043,7 +1048,7 @@ const SCAN_MAX_BYTES = 20 * 1024 * 1024;
 export function photoImages(
   mime: string,
   bytes: Uint8Array,
-): { readonly images: readonly PhotoImage[]; readonly left?: string } | { readonly error: string } {
+): { readonly images: ReadonlyArray<PhotoImage>; readonly left?: string } | { readonly error: string } {
   if (mediaType(mime) !== "application/pdf")
     return { images: [{ data: Buffer.from(bytes).toString("base64"), mimeType: mediaType(mime) }] };
   const found = pdfJpegs(bytes, SCAN_PAGES + 1);
@@ -1172,7 +1177,7 @@ export const mayClear = (file: FileRow): boolean =>
 /** A file's text as a `file` job extracted it: all of it, and by page; `undefined` when it couldn't be read. */
 export interface Extracted {
   readonly text: string | undefined;
-  readonly pages: readonly string[] | undefined;
+  readonly pages: ReadonlyArray<string> | undefined;
   /**
    * The file may show more than `pages` hold (a picture, a form: `pdfHidesText`), so it is never all read, and never
    * cleared. Its pages are still all of its text.
@@ -1183,7 +1188,7 @@ export interface Extracted {
    * never for search or an agent, so no page holds it. It never makes a file read: OCR can't vouch it saw all an
    * image says.
    */
-  readonly ocr?: readonly OcrReading[];
+  readonly ocr?: ReadonlyArray<OcrReading>;
   /**
    * Whether a PDF holds JPEG page images `photos` can hand over (`pdfJpegs`): `true` when it does, `false` when it
    * doesn't, omitted when unknown (non-PDF, or a reading that couldn't check).
@@ -1236,7 +1241,7 @@ export function installFile(
   key: Uint8Array,
   jobId: string,
   extracted: Extracted,
-  vectors: readonly Uint8Array[],
+  vectors: ReadonlyArray<Uint8Array>,
   now: number,
 ): "installed" | "dropped" {
   return finishJob(sql, jobId, (job) => {
@@ -1249,7 +1254,7 @@ export function installFile(
       ocr?.reduce<Passport | undefined>((found, image) => found ?? corroborated(image, now), undefined);
     const findings = [
       ...new Set<Finding>([
-        ...(JSON.parse(file.findings) as Finding[]),
+        ...(JSON.parse(file.findings) as Array<Finding>),
         ...(passport ? (["mrz"] as const) : []),
         ...(text === undefined ? [] : scan(text)),
         ...(ocr ?? []).flatMap((image) => scan(image.text, "ocr")),
@@ -1463,7 +1468,7 @@ export function fileText(
   connection: Connection | undefined,
   file: FileRow,
   room: number = FILE_TEXT_CHARS,
-): { readonly pages: readonly FilePage[]; readonly left: number } | undefined {
+): { readonly pages: ReadonlyArray<FilePage>; readonly left: number } | undefined {
   if (!cleared(file) || !fileReaches(connection, file)) return undefined;
   const owner = fileOwner(file.sha256);
   // Page numbers first, and each page's text only while there is room: a long file's later pages are never read.
@@ -1472,7 +1477,7 @@ export function fileText(
     owner,
     file.class,
   );
-  const pages: FilePage[] = [];
+  const pages: Array<FilePage> = [];
   let left = room;
   for (const { id, page } of numbers) {
     if (left <= 0) break;

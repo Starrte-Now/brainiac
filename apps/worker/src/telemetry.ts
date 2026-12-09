@@ -8,9 +8,9 @@ import type { Connection, Observed, Results } from "@brainiac/base";
 /** Analytics Engine's write side, which is all telemetry needs; scripts read this file without the Workers types. */
 export interface Dataset {
   writeDataPoint(point: {
-    readonly indexes: string[];
-    readonly blobs: string[];
-    readonly doubles: number[];
+    readonly indexes: Array<string>;
+    readonly blobs: Array<string>;
+    readonly doubles: Array<number>;
   }): void;
 }
 
@@ -140,7 +140,7 @@ function searchPoint(tool: "search" | "ask", results: Results, call: CallFacts):
 export function writeEvents(
   dataset: Dataset | undefined,
   record: string,
-  events: readonly Observed[],
+  events: ReadonlyArray<Observed>,
   call: CallFacts,
 ): void {
   if (!dataset) return;

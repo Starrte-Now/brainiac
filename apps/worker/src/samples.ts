@@ -10,7 +10,7 @@ const SAMPLE_DAYS = 30;
 
 export interface Samples {
   /** Keeps a record's samples made at sharing revision `rev`, only while Neon holds that revision for it. */
-  add(baseId: string, rev: number, samples: readonly Sample[]): Promise<void>;
+  add(baseId: string, rev: number, samples: ReadonlyArray<Sample>): Promise<void>;
   /** Turns it on at `rev`, or off (`null`), deleting every sample of the record. */
   set(baseId: string, rev: number | null): Promise<void>;
   /** How many of the record's samples are kept now. */

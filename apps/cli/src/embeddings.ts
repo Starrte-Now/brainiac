@@ -9,12 +9,14 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
 import { bunSql } from "@brainiac/base/bun";
-import { chunkNote, getNote, migrate, putNote, quantize, type ChunkInput, type Sql } from "@brainiac/base";
+import { chunkNote, getNote, migrate, putNote, quantize } from "@brainiac/base";
+import type { ChunkInput, Sql } from "@brainiac/base";
 import { NoteParseError } from "@brainiac/core";
 import type { Remote } from "@brainiac/sync";
 
 import type { Index } from "./index-db.ts";
-import { documentOf, keyOf, ModelUnsupported, type Embedder } from "./model.ts";
+import { documentOf, keyOf, ModelUnsupported } from "./model.ts";
+import type { Embedder } from "./model.ts";
 
 /** After the model fails (no network on a first start, say), the next try waits a minute, then twice as long each time up to an hour. */
 const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;
@@ -35,7 +37,7 @@ export interface BackgroundEmbedder extends Embedder {
  * The note's chunks as the record cuts them, read through `sql` in the record's schema (its type and title come
  * from there); undefined when its front-matter doesn't parse, as the record would have none either.
  */
-export function chunksOf(sql: Sql, id: string, note: Remote): ChunkInput[] | undefined {
+export function chunksOf(sql: Sql, id: string, note: Remote): Array<ChunkInput> | undefined {
   const hash = createHash("sha256").update(note.raw).digest("hex");
   try {
     putNote(sql, { id, path: note.path, raw: note.raw, rev: note.rev, seq: 0, hash, class: note.class });
@@ -78,7 +80,7 @@ export function embedInBackground(options: {
   let check: (() => void) | undefined;
   let unsupported = false;
   let failures = 0;
-  let idle: (() => void)[] = [];
+  let idle: Array<() => void> = [];
 
   /** Embeds one note's chunks that have no vector yet, and forgets the ones it no longer has. */
   async function one(id: string): Promise<void> {
@@ -160,7 +162,7 @@ export function embedInBackground(options: {
         saveFailure("unsupported");
         return;
       }
-      const checkFiles = Boolean(embedder.prepare) && (waiting.size > 0 || check !== undefined);
+      const checkFiles = embedder.prepare !== undefined && (waiting.size > 0 || check !== undefined);
       if (checkFiles && (!(await embedder.prepare?.()) || stopped)) return;
       // A note touched while another is embedded joins the set, and this loop reaches it.
       for (const id of waiting) {
@@ -173,7 +175,7 @@ export function embedInBackground(options: {
           throw error;
         }
         // A note whose vectors are all there costs no model call; the loop still lets sync in between notes.
-        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => void setImmediate(resolve));
       }
       if (!stopped && retry === undefined) {
         saveFailure();
@@ -215,7 +217,7 @@ export function embedInBackground(options: {
     idle: () =>
       unsupported || (waiting.size === 0 && !running)
         ? Promise.resolve()
-        : new Promise<void>((resolve) => idle.push(resolve)),
+        : new Promise<void>((resolve) => void idle.push(resolve)),
     stop() {
       stopped = true;
       retry?.();

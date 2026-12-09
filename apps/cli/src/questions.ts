@@ -10,7 +10,7 @@ const Row = type({
 const Page = type({ rows: Row.array() });
 
 /** The lines `brainiac questions` prints: the ones asked now (or all), each with why, then where to answer. */
-export function questionsReport(answer: unknown, server: string, now: number, all: boolean): string[] {
+export function questionsReport(answer: unknown, server: string, now: number, all: boolean): Array<string> {
   const page = Page.assert(answer);
   const open = page.rows.map((row) => ({ ...row.fields, id: row.id }));
   if (open.length === 0) return ["No questions: nothing missing that Brainiac can find."];

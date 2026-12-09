@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { sign } from "../approve.ts";
-import {
-  forgetSecret,
-  listSecrets,
-  POLICIES,
-  saveSecret,
-  type Policy,
-  type Secret,
-  type SecretInput,
-} from "../secrets.ts";
+import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
+import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 
@@ -228,7 +221,7 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
  * once and leave the record only into a form on that domain, when the person presses Fill in the extension.
  */
 export function Secrets() {
-  const [secrets, setSecrets] = useState<readonly Secret[] | null>();
+  const [secrets, setSecrets] = useState<ReadonlyArray<Secret> | null>();
   const reload = useCallback(() => {
     void listSecrets().then((listed) => setSecrets(listed ?? null));
   }, []);

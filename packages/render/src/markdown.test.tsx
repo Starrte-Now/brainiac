@@ -49,7 +49,7 @@ describe("markdown", () => {
     expect(out).toContain("<table>");
     expect(out).toContain('type="checkbox"');
     expect(out).toContain('<blockquote data-alert="note">');
-    expect(out).toContain("\\(3.82\\)"); // KaTeX loads lazily; until then the TeX shows
+    expect(out).toContain(String.raw`\(3.82\)`); // KaTeX loads lazily; until then the TeX shows
     expect(out).toContain('href="https://example.org" target="_blank" rel="noopener noreferrer nofollow"');
   });
 });

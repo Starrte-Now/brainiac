@@ -2,7 +2,8 @@
 // (OpenID Connect, https://orcid.org/.well-known/openid-configuration), which proves their iD, and their public
 // works are read in as proposed papers. This file only talks to ORCID; what the iD and the works do is the
 // record's call (packages/base/src/orcid.ts). The iD comes from ORCID's token answer, never from anything typed.
-import { bareDoi, bareOrcid, type Work } from "@brainiac/base";
+import { bareDoi, bareOrcid } from "@brainiac/base";
+import type { Work } from "@brainiac/base";
 import { type } from "arktype";
 import { decodeJwt } from "jose";
 
@@ -33,7 +34,7 @@ export function orcidApp(env: Env): OrcidApp | undefined {
 
 /** What the connector asks of a record (the Base DO's methods). */
 export interface OrcidRecord {
-  linkOrcid(orcid: string, works: readonly Work[]): Promise<{ readonly proposed: number }>;
+  linkOrcid(orcid: string, works: ReadonlyArray<Work>): Promise<{ readonly proposed: number }>;
 }
 
 export interface Deps {
@@ -69,7 +70,7 @@ async function stateIsTheirs(secret: string, userId: string, state: string | nul
   const started = Number(match?.[1]);
   if (!match?.[2] || !Number.isSafeInteger(started) || started > now || now - started > STATE_MS)
     return false;
-  const given = new Uint8Array(match[2].match(/../g)?.map((pair) => parseInt(pair, 16)) ?? []);
+  const given = new Uint8Array(match[2].match(/../g)?.map((pair) => Number.parseInt(pair, 16)) ?? []);
   // `verify` compares in constant time.
   return crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), given, stateText(userId, started));
 }
@@ -158,12 +159,12 @@ const Works = type({
 });
 
 /** The person's public works that are papers, each once, with its own DOI if it has one. */
-async function readWorks(deps: Deps, orcid: string, token: string): Promise<Work[]> {
+async function readWorks(deps: Deps, orcid: string, token: string): Promise<Array<Work>> {
   const response = await deps.fetch(`${deps.app.api}/${orcid}/works`, {
     headers: { accept: "application/json", authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new Error(`ORCID answered ${response.status} for the works`);
-  return (Works.assert(await response.json()).group ?? []).flatMap((group): Work[] => {
+  return (Works.assert(await response.json()).group ?? []).flatMap((group): Array<Work> => {
     const [summary] = group["work-summary"];
     const title = summary?.title?.title?.value.trim();
     if (!summary || !title || !PAPER_KINDS.has(summary.type ?? "")) return [];
@@ -193,7 +194,7 @@ export async function callback(
     return done("failed");
   const proved = await proveOrcid(deps, code, url);
   if (!proved) return done("failed");
-  let works: Work[] = [];
+  let works: Array<Work> = [];
   try {
     works = await readWorks(deps, proved.orcid, proved.token);
   } catch (error) {

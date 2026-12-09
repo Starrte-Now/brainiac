@@ -9,7 +9,7 @@ export type Finding = "mrz" | "iban" | "id-number" | "account-number";
  * the text was all of the file is the caller's to know. Text OCR read (`ocr`) may have a digit wrong, so an IBAN
  * there counts by its shape, without its check digits.
  */
-export function scan(text: string, read: "text" | "ocr" = "text"): Finding[] {
+export function scan(text: string, read: "text" | "ocr" = "text"): Array<Finding> {
   const found = new Set<Finding>();
   if (mrzRuns(text).some(isMrz)) found.add("mrz");
   if (hasIban(text, read === "ocr")) found.add("iban");
@@ -18,7 +18,7 @@ export function scan(text: string, read: "text" | "ocr" = "text"): Finding[] {
   return FINDINGS.filter((finding) => found.has(finding));
 }
 
-const FINDINGS: readonly Finding[] = ["mrz", "iban", "id-number", "account-number"];
+const FINDINGS: ReadonlyArray<Finding> = ["mrz", "iban", "id-number", "account-number"];
 
 const runsIn = (part: string) => part.match(/[A-Za-z0-9<]+/g) ?? [];
 
@@ -37,7 +37,7 @@ const mostlyCapitals = (run: string) =>
  * bullets and table bars end a run. An OCR may read a filler pair as a guillemet (`«`), or one as `‹`; a line
  * that also has a closing one (`»`, `›`) is quoting, as French and German documents do, and is left alone.
  */
-function mrzRuns(raw: string): string[] {
+function mrzRuns(raw: string): Array<string> {
   const lines = raw
     .split(/\r?\n|\r/)
     .map((line) =>
@@ -62,7 +62,7 @@ const GAP = `[\\s:.()*_"'\`,|=/\\-\u2018\u2019\u201c\u201d\u2013${EM_DASH}]*`;
 const FILLER = "(?:(?:no|nos|number|num|nr|id|is)\\b|n\\.?[\u00b0\u00ba]|#)\\.?";
 // One word in parentheses may follow the label: "Passport (UK): 123456789".
 /** Horizontal space, however much: never a line break. */
-const SPACE = "[^\\S\\r\\n]+";
+const SPACE = String.raw`[^\S\r\n]+`;
 // Every label is tried (a lookahead, so matches overlap): in "Passport No./Passeport No. 123456789" the first
 // label reads the second as its number, and only the second pairs with the digits.
 // `fillers` is how many filler words must come between, for a label that is also an ordinary word: `ACCT 2101`
@@ -82,14 +82,14 @@ const ID_LABEL = labelled(
 const ID_NUMBER = [ID_LABEL, labelled("visa", ID_DIGITS, 1)];
 // One space character per repetition: a run of them inside a repeated group backtracks exponentially. Periods
 // count only between two or more groups (Norway's `1234.56.78903`), so a decimal like `3.00` never does.
-const ACCOUNT_DIGITS = "\\d{2,}(?:\\.\\d{2,}){2,}|\\d(?:[^\\S\\r\\n]|[\\d-]){4,}\\d";
+const ACCOUNT_DIGITS = String.raw`\d{2,}(?:\.\d{2,}){2,}|\d(?:[^\S\r\n]|[\d-]){4,}\d`;
 const ACCOUNT_NUMBER = [
-  labelled("account|a\\/c|acct(?=[^\\S\\r\\n]*:)", ACCOUNT_DIGITS),
+  labelled(String.raw`account|a\/c|acct(?=[^\S\r\n]*:)`, ACCOUNT_DIGITS),
   labelled("acct", ACCOUNT_DIGITS, 1),
 ];
 // An academic year (`2019-20`, `2019 - 2021`) after a label is a date, not a number.
 const YEARS = /^(?:19|20)\d\d\s*[-\u2013]\s*(?:\d\d|(?:19|20)\d\d)$/;
-const hasLabelled = (patterns: RegExp | readonly RegExp[], text: string) =>
+const hasLabelled = (patterns: RegExp | ReadonlyArray<RegExp>, text: string) =>
   [patterns]
     .flat()
     .flatMap((pattern) => [...text.matchAll(pattern)])
@@ -118,8 +118,8 @@ const IBAN =
 // After an explicit `IBAN` label (`IBAN-Nr.:`, `My IBAN is`) any grouping counts (`DE89 370400440532013000`):
 // the rest of the line is joined and tried at its country's length, which the label makes safe.
 const LABELLED_IBAN = labelled(
-  "iban(?:[\\s/-]*(?:bic|code|nummer))?",
-  "[A-Z]{2}\\d{2}[A-Z0-9 \\t.\\u00a0-]{11,50}",
+  String.raw`iban(?:[\s/-]*(?:bic|code|nummer))?`,
+  String.raw`[A-Z]{2}\d{2}[A-Z0-9 \t.\u00a0-]{11,50}`,
 );
 
 /** Whether `text` has an IBAN; `misread` (OCR's text) takes one of the right length without its mod 97. */
@@ -178,7 +178,7 @@ export function parsePassport(text: string, now: number): Passport | undefined {
   // one cut out of a longer run, or one far from its bottom line, could pair the wrong name with a number.
   const runs = mrzRuns(text).map((run) => run.toUpperCase());
   // The next long run (or the readings' separator) after each run, found in one pass from the end.
-  const nextLong: (string | undefined)[] = [];
+  const nextLong: Array<string | undefined> = [];
   for (let i = runs.length - 1, found: string | undefined; i >= 0; i--) {
     nextLong[i] = found;
     const run = runs[i] ?? "";

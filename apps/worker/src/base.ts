@@ -5,7 +5,6 @@ import {
   blockApp,
   blockedApps,
   isBlocked,
-  type BlockedApp,
   callTool,
   questionOf,
   readsSecrets,
@@ -21,15 +20,12 @@ import {
   linkedOrcid,
   linkOrcid,
   unlinkOrcid,
-  type Work,
   installProfile,
   linkWork,
   profileWork,
   requestChecks,
   repoDeleted,
   syncRepos,
-  type Repo,
-  type Synced,
   listDeleted,
   listFiles,
   manifestOf,
@@ -46,31 +42,14 @@ import {
   takeFileToken,
   unseal,
   viewFile,
-  type VaultKeys,
-  type Classified,
   dismissFill,
   forgetSecret,
   listSecrets,
   pendingFills,
   releaseFill,
   saveSecret,
-  type FillView,
-  type Released,
-  type SavedSecret,
-  type SecretInput,
-  type SecretView,
-  type Digest,
   draftRendering,
   packetOf,
-  type Rendering,
-  type FileToken,
-  type Extracted,
-  type FileView,
-  type Found,
-  type LinkSeen,
-  type Snapshot,
-  type LinkWork,
-  type Uploaded,
   connect,
   connectionOf,
   decide,
@@ -80,7 +59,6 @@ import {
   samplesOf,
   setSharing,
   sharing,
-  type Email,
   pending,
   proposalsRev,
   filesRev,
@@ -135,45 +113,64 @@ import {
   setBilling,
   setPlan,
   undoRun,
-  type Answer,
-  type Observed,
-  type Approved,
-  type WaitingPlan,
-  type ChunkInput,
-  type Connection,
-  type Context,
-  type Decided,
-  type Pending,
-  type Forbidden,
-  type GrantPlan,
-  type Granted,
-  type Handoff,
-  type NotePrivacy,
-  type Signable,
-  type Mutation,
-  type MutationResult,
-  type NoteRow,
-  type Opened,
-  type PlanState,
-  type PlanView,
-  type Principal,
-  type Results,
-  type Sql,
-  type ProfileSeen,
-  type ProfileWork,
   installReminders,
   reminderWork,
-  type Reminder,
-  type Waiting,
-  type Signature,
 } from "@brainiac/base";
-import {
-  decodeClientMessage,
-  type DeletedNote,
-  type Manifest,
-  type PlanItem,
-  type ServerMessage,
-} from "@brainiac/core";
+import type {
+  BlockedApp,
+  Work,
+  Repo,
+  Synced,
+  VaultKeys,
+  Classified,
+  FillView,
+  Released,
+  SavedSecret,
+  SecretInput,
+  SecretView,
+  Digest,
+  Rendering,
+  FileToken,
+  Extracted,
+  FileView,
+  Found,
+  LinkSeen,
+  Snapshot,
+  LinkWork,
+  Uploaded,
+  Email,
+  Answer,
+  Observed,
+  Approved,
+  WaitingPlan,
+  ChunkInput,
+  Connection,
+  Context,
+  Decided,
+  Pending,
+  Forbidden,
+  GrantPlan,
+  Granted,
+  Handoff,
+  NotePrivacy,
+  Signable,
+  Mutation,
+  MutationResult,
+  NoteRow,
+  Opened,
+  PlanState,
+  PlanView,
+  Principal,
+  Results,
+  Sql,
+  ProfileSeen,
+  ProfileWork,
+  Reminder,
+  Waiting,
+  Signature,
+} from "@brainiac/base";
+import { decodeClientMessage } from "@brainiac/core";
+import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
@@ -182,8 +179,10 @@ import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
 import type { Db } from "./registry.ts";
-import { samplesIn, type Samples } from "./samples.ts";
-import { clientOf, writeEvents, type Dataset, type Embed } from "./telemetry.ts";
+import { samplesIn } from "./samples.ts";
+import type { Samples } from "./samples.ts";
+import { clientOf, writeEvents } from "./telemetry.ts";
+import type { Dataset, Embed } from "./telemetry.ts";
 
 const RETRY_MS = 60_000;
 
@@ -340,7 +339,7 @@ export class Base extends DurableObject<Env> {
    * it never adds to a record someone uses. One synchronous call, so two seeds at once can't interleave.
    */
   seedIfEmpty(
-    mutations: readonly Mutation[],
+    mutations: ReadonlyArray<Mutation>,
     caller: Caller,
   ): ReturnType<typeof mutateAll> | { readonly status: "notEmpty"; readonly notes: number } {
     const ctx = this.context(caller);
@@ -363,7 +362,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** Live notes the caller may see: a connection sees sensitive ones only with the scope granted. */
-  notes(caller: Caller): NoteRow[] | Forbidden {
+  notes(caller: Caller): Array<NoteRow> | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     return listNotes(this.sql).filter((note) => canSee(ctx.connection, note));
@@ -407,7 +406,7 @@ export class Base extends DurableObject<Env> {
     const connection = question === undefined ? found : getConnection(this.sql, found.id);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
-    const observed: Observed[] = [];
+    const observed: Array<Observed> = [];
     const answer = callTool(this.sql, name, args, {
       actor: `connection:${connection.id}`,
       connection,
@@ -445,7 +444,7 @@ export class Base extends DurableObject<Env> {
    * Sends a call's searches as "Help improve search" samples (packages/base sharing.ts), while it's on, after the
    * answer: Neon is never awaited on a tool call, and a sample that fails to go is only logged.
    */
-  #share(observed: readonly Observed[], call: Parameters<typeof samplesOf>[2]): void {
+  #share(observed: ReadonlyArray<Observed>, call: Parameters<typeof samplesOf>[2]): void {
     const { on, rev } = sharing(this.sql);
     const store = on ? this.samples() : undefined;
     const samples = store ? samplesOf(this.sql, observed, call) : [];
@@ -505,7 +504,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** The apps the person disconnected and hasn't let back in, for the account page. */
-  blockedApps(): BlockedApp[] {
+  blockedApps(): Array<BlockedApp> {
     return blockedApps(this.sql);
   }
 
@@ -621,7 +620,7 @@ export class Base extends DurableObject<Env> {
   // these for an installation the record's owner linked, never from a request that names the record.
 
   /** What GitHub says about some repos: projects' `synced:` blocks refresh, new repos become proposals. */
-  githubRepos(repos: readonly Repo[]): Synced {
+  githubRepos(repos: ReadonlyArray<Repo>): Synced {
     const before = currentSeq(this.sql);
     const result = syncRepos(this.sql, repos, Date.now());
     this.changed(before);
@@ -639,7 +638,7 @@ export class Base extends DurableObject<Env> {
   // ORCID routes call these, for the signed-in owner, with an iD from ORCID's own answer.
 
   /** Links the iD ORCID proved: its works become proposals, and every paper is looked up again for its position. */
-  linkOrcid(orcid: string, works: readonly Work[]): { readonly proposed: number } {
+  linkOrcid(orcid: string, works: ReadonlyArray<Work>): { readonly proposed: number } {
     const before = currentSeq(this.sql);
     const result = linkOrcid(this.sql, orcid, works, Date.now());
     this.changed(before);
@@ -677,7 +676,7 @@ export class Base extends DurableObject<Env> {
   protected samples(): Samples | undefined {
     const { HYPERDRIVE } = this.env;
     const db: Db = {
-      async query<Row>(text: string, values: unknown[]) {
+      async query<Row>(text: string, values: Array<unknown>) {
         const client = new Client({ connectionString: HYPERDRIVE.connectionString });
         await client.connect();
         try {
@@ -706,7 +705,7 @@ export class Base extends DurableObject<Env> {
    * when there is no question or nothing to compare it with (a record not embedded yet doesn't wait on the model for
    * a keyword-only answer), `failed` when Workers AI is missing or fails.
    */
-  async #embed(text: string): Promise<{ vector?: number[]; embed: Embed; ms: number }> {
+  async #embed(text: string): Promise<{ vector?: Array<number>; embed: Embed; ms: number }> {
     if (text.trim() === "") return { embed: "skipped", ms: 0 };
     const embedded = this.sql.all("SELECT 1 FROM vectors WHERE model = ? LIMIT 1", EMBED_MODEL);
     if (embedded.length === 0) return { embed: "skipped", ms: 0 };
@@ -733,7 +732,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** The open proposals the caller may see, with what each would change: the site's list to decide from. */
-  listProposals(caller: Caller): Pending[] | Forbidden {
+  listProposals(caller: Caller): Array<Pending> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : pending(this.sql, principalOf(ctx.connection));
   }
@@ -865,7 +864,7 @@ export class Base extends DurableObject<Env> {
    * Records the person's passkey check against `planHash(items)`, for the change with that exact effect to cite once
    * as `approvalId`. The items are the ones a `needsApproval` result returned, and the check must be for their hash.
    */
-  approve(items: readonly PlanItem[], signed: Signed): Approved {
+  approve(items: ReadonlyArray<PlanItem>, signed: Signed): Approved {
     if (signed.challenge !== planHash(items))
       return { error: "This isn't the change you approved. Look at it again and approve it." };
     const approved = recordApproval(this.sql, items, signed.signature, Date.now());
@@ -889,7 +888,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** The plans waiting for the person's passkey (or the one `approvalId` names), for the site's Approvals page. */
-  pendingApprovals(approvalId?: string): WaitingPlan[] {
+  pendingApprovals(approvalId?: string): Array<WaitingPlan> {
     return waitingPlans(this.sql, approvalId);
   }
 
@@ -899,7 +898,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** A nonce for the person to sign, opening a review session over the notes shown, for them alone. */
-  startReview(noteIds: readonly string[], caller: Caller): string {
+  startReview(noteIds: ReadonlyArray<string>, caller: Caller): string {
     return startReview(this.sql, noteIds, caller.actor, Date.now());
   }
 
@@ -1072,13 +1071,13 @@ export class Base extends DurableObject<Env> {
   }
 
   /** The notes still available to restore, as the caller may see them. */
-  deleted(caller: Caller): DeletedNote[] | Forbidden {
+  deleted(caller: Caller): Array<DeletedNote> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listDeleted(this.sql, principalOf(ctx.connection), ctx.now);
   }
 
   /** Every file, as the caller may know it. */
-  files(caller: Caller): FileView[] | Forbidden {
+  files(caller: Caller): Array<FileView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listFiles(this.sql, ctx.connection);
   }
@@ -1116,7 +1115,7 @@ export class Base extends DurableObject<Env> {
   // Secrets and the fill path (secrets.ts). Only the site's session routes call these, for the person; an agent asks
   // for a fill with the `fill_form` tool and never gets a value back.
 
-  secrets(caller: Caller): SecretView[] | Forbidden {
+  secrets(caller: Caller): Array<SecretView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listSecrets(this.sql, ctx);
   }
@@ -1138,7 +1137,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** The fills waiting for the page the person's extension is on. */
-  fills(url: string, caller: Caller): FillView[] | Forbidden {
+  fills(url: string, caller: Caller): Array<FillView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : pendingFills(this.sql, url, ctx);
   }
@@ -1312,14 +1311,14 @@ export class Base extends DurableObject<Env> {
   }
 
   /** Marks the expiry reminders an email answered as sent (packages/base/src/reminders.ts). */
-  installReminders(jobId: string, covered: readonly Waiting[]): "installed" | "dropped" {
+  installReminders(jobId: string, covered: ReadonlyArray<Waiting>): "installed" | "dropped" {
     const result = installReminders(this.sql, jobId, covered);
     this.wake();
     return result;
   }
 
   /** Installs an index job's chunks, only while the note is still at the job's revision. */
-  installIndex(jobId: string, chunks: readonly ChunkInput[]): "installed" | "dropped" {
+  installIndex(jobId: string, chunks: ReadonlyArray<ChunkInput>): "installed" | "dropped" {
     const result = finishJob(this.sql, jobId, (job) => putChunks(this.sql, job.noteId, job.rev, chunks));
     for (const check of this.#indexWaiters) check();
     // The job made room on the queue for the next one.
@@ -1410,7 +1409,7 @@ export class Base extends DurableObject<Env> {
   async installFile(
     jobId: string,
     extracted: Extracted,
-    vectors: readonly Uint8Array[],
+    vectors: ReadonlyArray<Uint8Array>,
   ): Promise<"installed" | "dropped"> {
     const key = await this.dataKey();
     const before = currentSeq(this.sql);

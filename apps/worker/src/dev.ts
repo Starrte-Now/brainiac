@@ -24,10 +24,12 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import { grantHash, type GrantPlan, type Level, type NoteClass, type Signature } from "@brainiac/base";
+import { grantHash } from "@brainiac/base";
+import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
 import { jwtVerify, SignJWT } from "jose";
 
-import { ACTION_LENGTH, devUserId, type Who } from "./auth/identity.ts";
+import { ACTION_LENGTH, devUserId } from "./auth/identity.ts";
+import type { Who } from "./auth/identity.ts";
 import { landing } from "./auth/pages.ts";
 import { DEV_CLIENT } from "./mcp/resource.ts";
 
@@ -45,15 +47,15 @@ export interface SeedNote {
 export interface DevRecord {
   waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout">;
   seedIfEmpty(
-    mutations: readonly ({ readonly op: "create" } & SeedNote)[],
+    mutations: ReadonlyArray<{ readonly op: "create" } & SeedNote>,
     caller: { readonly actor: string },
   ): Promise<{ readonly status: string; readonly notes?: unknown }>;
   tool(via: { readonly oauthClientId: string }, name: string, args: unknown): Promise<unknown>;
   activity(): Promise<
-    readonly {
+    ReadonlyArray<{
       readonly connection: Grants &
         Pick<GrantPlan, "rev"> & { readonly id: string; readonly oauthClientId: string | null };
-    }[]
+    }>
   >;
   grant(
     plan: GrantPlan,
@@ -64,7 +66,7 @@ export interface DevRecord {
 /** What a connection may do. */
 type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays">;
 
-const LEVELS: readonly string[] = ["read", "propose", "write"] satisfies Level[];
+const LEVELS: ReadonlyArray<string> = ["read", "propose", "write"] satisfies Array<Level>;
 const isLevel = (level: string): level is Level => LEVELS.includes(level);
 
 /**
@@ -108,10 +110,10 @@ const PERSON = { actor: "human" } as const;
 const MAX_SEED_NOTES = 200;
 
 /** The body of a /dev/seed request, or undefined when it isn't one. */
-function seedNotes(body: unknown): SeedNote[] | undefined {
+function seedNotes(body: unknown): Array<SeedNote> | undefined {
   if (!body || typeof body !== "object" || !("notes" in body) || !Array.isArray(body.notes)) return undefined;
   if (body.notes.length > MAX_SEED_NOTES) return undefined;
-  const notes: SeedNote[] = [];
+  const notes: Array<SeedNote> = [];
   for (const note of body.notes) {
     if (!note || typeof note !== "object") return undefined;
     const { path, raw, class: cls } = note;
@@ -133,7 +135,7 @@ export interface Seeded {
  * new account, never one someone has been using. A seed the record refuses (a note that doesn't parse, or one that
  * would take the person's passkey) answers 422 with the record's reason, and nothing is made.
  */
-async function seed(record: DevRecord, notes: readonly SeedNote[]): Promise<Response> {
+async function seed(record: DevRecord, notes: ReadonlyArray<SeedNote>): Promise<Response> {
   const result = await record.seedIfEmpty(
     notes.map((note) => ({ op: "create", ...note })),
     PERSON,

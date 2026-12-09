@@ -35,12 +35,8 @@ import {
   shareFile,
   shareHash,
   viewFile,
-  type Connection,
-  type Context,
-  type Signature,
-  type Sql,
-  type ToolContext,
 } from "../src/index.ts";
+import type { Connection, Context, Signature, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -71,7 +67,7 @@ const reading = (state: "pending" | "failed") => ({
 let signatures = 0;
 const signed = (): Signature => ({ credentialId: "passkey-1", counter: ++signatures, assertion: "{}" });
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);
@@ -111,7 +107,7 @@ function fileJob(sql: Sql, sha256: string) {
 function getFileOf(sql: Sql, ctx: ToolContext, id: string, args: object = {}) {
   const answer = callTool(sql, "get", { ids: [id], ...args }, ctx);
   ok(answer.ok, JSON.stringify(answer));
-  const value = answer.value as { notes: { file?: Record<string, unknown> }[]; missing: string[] };
+  const value = answer.value as { notes: Array<{ file?: Record<string, unknown> }>; missing: Array<string> };
   return value.missing.includes(id) ? "missing" : value.notes[0]?.file;
 }
 
@@ -249,12 +245,14 @@ export const handoffCases: Record<string, Case> = {
     ok("challenge" in asked);
     const granted = allowSensitive(sql, agent.id, true, { challenge: asked.challenge, signature: signed() });
     ok("connection" in granted);
-    const read = (ids: string[]) => {
+    const read = (ids: Array<string>) => {
       const answer = callTool(sql, "get", { ids }, via(granted.connection));
       ok(answer.ok, JSON.stringify(answer));
-      return (answer.value as { notes: { file: Record<string, unknown> }[] }).notes.map((note) => note.file);
+      return (answer.value as { notes: Array<{ file: Record<string, unknown> }> }).notes.map(
+        (note) => note.file,
+      );
     };
-    const cleared = (text: string, pages: string[], mime = "text/plain") => {
+    const cleared = (text: string, pages: Array<string>, mime = "text/plain") => {
       const made = upload(
         sql,
         key,
@@ -313,7 +311,7 @@ export const handoffCases: Record<string, Case> = {
     // Counted as the answer counts them: a page of emoji never goes over the room, nor splits one.
     const emoji = `a${"📄".repeat(30_000)}`;
     const [wide] = read([cleared(emoji, [emoji])]);
-    const widePage = (wide?.["pages"] as { text: string }[] | undefined)?.[0]?.text ?? "";
+    const widePage = (wide?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text ?? "";
     // One letter, then pairs: the room ends inside a pair, which is dropped whole.
     equal(widePage.length, FILE_TEXT_CHARS - 1);
     equal(
@@ -324,11 +322,14 @@ export const handoffCases: Record<string, Case> = {
     // Letters the upload checks never take for an encoded run.
     const edge = `${"ä".repeat(FILE_TEXT_CHARS - 200)} ${"ö".repeat(1_000)}`;
     const [atEdge] = read([cleared(edge, [edge])]);
-    equal((atEdge?.["pages"] as { text: string }[] | undefined)?.[0]?.text.length, FILE_TEXT_CHARS - 200);
+    equal(
+      (atEdge?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length,
+      FILE_TEXT_CHARS - 200,
+    );
     // Text with a space only far from the room's end is cut at the room, not back at that space.
     const dense = `abc ${"漢".repeat(50_000)}`;
     const [han] = read([cleared(dense, [dense])]);
-    equal((han?.["pages"] as { text: string }[] | undefined)?.[0]?.text.length, FILE_TEXT_CHARS);
+    equal((han?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length, FILE_TEXT_CHARS);
     // Two files in one answer share its room: the second gets what the first left, here none.
     const [first, second] = read([long, long]);
     ok(Array.isArray(first?.["pages"]) && first["pages"].length === 1, JSON.stringify(first));
@@ -355,7 +356,7 @@ export const handoffCases: Record<string, Case> = {
       };
 
       // A photo reaches an agent only as the picture, once she shares it with her passkey.
-      const photo = upload(sql, key, Buffer.from("\xff\xd8\xffphoto", "latin1"), "image/jpeg");
+      const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
       same(shown(sql, photo.sidecar).reach, { via: "photo", scan: false, shared: false });
       equal(
         message(photo.sidecar),
@@ -375,7 +376,7 @@ export const handoffCases: Record<string, Case> = {
       const docx = upload(
         sql,
         key,
-        Buffer.from("PK\x03\x04word", "latin1"),
+        Buffer.from("PK\u0003\u0004word", "latin1"),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       );
       same(shown(sql, docx.sidecar).reach, { via: "none", why: "unsupported" });
@@ -515,7 +516,7 @@ export const handoffCases: Record<string, Case> = {
       "text/plain",
     );
     const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
-    const photo = upload(sql, key, Buffer.from("\xff\xd8\xffphoto", "latin1"), "image/jpeg");
+    const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
     // Normal notes the floor can see, each naming an upload it may not reach, and one naming a file that isn't there.
     const create = (name: string, sha256: string | undefined) => {
       const path =

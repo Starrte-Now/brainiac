@@ -11,8 +11,7 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const LINK = /\b(?:[a-z][\w+.-]*:\/\/\S+|www\.\S+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[/?#]\S*)/giu;
 const SECRET = /\bsecret:\S+/giu;
 /** A word that labels a login or a code. */
-const LABEL =
-  "passwords?|passcodes?|passphrases?|pwd|pins?|otp|api[\\s_-]?keys?|access\\s+tokens?|(?:access|verification|security|one[\\s-]?time|login)\\s+codes?";
+const LABEL = String.raw`passwords?|passcodes?|passphrases?|pwd|pins?|otp|api[\s_-]?keys?|access\s+tokens?|(?:access|verification|security|one[\s-]?time|login)\s+codes?`;
 /**
  * A label and the rest of its clause, which may hold the secret wherever it says it: "password hunter2", "PIN: 1234",
  * "my password for the portal is hunter2". A clause ends at punctuation before a space, never at a dot inside a word

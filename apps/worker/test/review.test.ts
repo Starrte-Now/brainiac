@@ -49,12 +49,12 @@ function person(user: string) {
       body: JSON.stringify(body),
     });
   /** Starts a session over `noteIds`, as the review page does; the nonce still waits to be opened. */
-  const start = async (noteIds: readonly string[]) => {
+  const start = async (noteIds: ReadonlyArray<string>) => {
     const { nonce } = (await (await post("/api/review", { noteIds })).json()) as { nonce: string };
     return nonce;
   };
   /** Starts a session and opens it with the person's passkey check. */
-  const open = async (noteIds: readonly string[]) => {
+  const open = async (noteIds: ReadonlyArray<string>) => {
     const nonce = await start(noteIds);
     expect(await (await post("/api/review/open", { nonce }, true)).json()).toEqual({ review: nonce });
     return nonce;

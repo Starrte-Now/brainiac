@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 
 import { redact } from "@brainiac/core";
 
-import { canonical, recordCheck, type Signature } from "./approvals.ts";
+import { canonical, recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
 import type { Hit, Trace } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import type { Observed } from "./tools.ts";
@@ -102,7 +103,7 @@ export type Sample =
       /** Which app asked (apps/worker `clientOf`): a host, `cli`, or `local`. */
       readonly client: string;
       readonly question: string;
-      readonly hits: readonly SharedHit[];
+      readonly hits: ReadonlyArray<SharedHit>;
       readonly linked: number;
       readonly trace: Trace;
     }
@@ -112,7 +113,7 @@ export type Sample =
       readonly after: number;
       /** The call that opened them. */
       readonly tool: string;
-      readonly notes: readonly SharedNote[];
+      readonly notes: ReadonlyArray<SharedNote>;
     };
 
 /**
@@ -132,7 +133,7 @@ function redactedTitle(title: string): string {
 }
 
 /** The notes `ids` names, as a sample names them, read in one query of the columns it needs. */
-function sharedNotes(sql: Sql, ids: readonly string[]): Map<string, SharedNote> {
+function sharedNotes(sql: Sql, ids: ReadonlyArray<string>): Map<string, SharedNote> {
   const rows = sql.all<{ id: string; type: string | null; title: string | null; class: string }>(
     "SELECT id, type, title, class FROM notes WHERE id IN (SELECT value FROM json_each(?))",
     JSON.stringify(ids),
@@ -153,16 +154,16 @@ function sharedNotes(sql: Sql, ids: readonly string[]): Map<string, SharedNote> 
  */
 export function samplesOf(
   sql: Sql,
-  observed: readonly Observed[],
+  observed: ReadonlyArray<Observed>,
   call: { readonly now: number; readonly question: string; readonly client: string },
-): Sample[] {
-  return observed.flatMap((event): Sample[] => {
+): Array<Sample> {
+  return observed.flatMap((event): Array<Sample> => {
     if (event.kind === "search") {
       const notes = sharedNotes(
         sql,
         event.results.hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : [])),
       );
-      const hits = event.results.hits.flatMap((hit): SharedHit[] => {
+      const hits = event.results.hits.flatMap((hit): Array<SharedHit> => {
         if (!("noteId" in hit)) return [{ note: "file", matched: hit.matched }];
         const note = notes.get(hit.noteId);
         return note ? [{ ...note, matched: hit.matched }] : [];

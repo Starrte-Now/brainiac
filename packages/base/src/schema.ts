@@ -15,7 +15,7 @@ import { placeExistingUploads } from "./vault.ts";
  *
  * Column names are camelCase, so rows read as TypeScript objects without a mapping layer.
  */
-const MIGRATIONS: readonly (readonly (string | ((sql: Sql) => void))[])[] = [
+const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = [
   [
     // Notes are stored as raw text; `fm` is the front-matter parsed from it, as JSON. `type` and the hot
     // fields queries filter and sort on are generated from `fm`, so they can never disagree with the text.

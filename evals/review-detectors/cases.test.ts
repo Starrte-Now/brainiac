@@ -2,7 +2,8 @@
 // gates (docs/operations/quality-bar.md#release-gates) here, not in a paid run.
 import { describe, expect, it } from "vite-plus/test";
 
-import { CASES, DETECT, measure, type Detect } from "./cases.ts";
+import { CASES, DETECT, measure } from "./cases.ts";
+import type { Detect } from "./cases.ts";
 
 /** Detectors gone quiet: nothing flags a value that can't be. */
 const blind: Detect = (notes) => DETECT(notes).filter((c) => c.detector !== "impossible");

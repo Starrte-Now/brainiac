@@ -1,14 +1,15 @@
 // Where the laptop's model runs (model.ts): in a worker of its own, which ends when nothing has needed it for a
 // while and gives its memory back (some 750 MB while it is open). The daemon's background embedding downloads the
 // model first if it isn't there; `brainiac mcp serve`, embedding a question offline, never downloads it.
-import { download, downloaded, MODEL_FILES, ModelMissing, ModelUnsupported, type Embedder } from "./model.ts";
+import { download, downloaded, MODEL_FILES, ModelMissing, ModelUnsupported } from "./model.ts";
+import type { Embedder } from "./model.ts";
 
 const MB = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
 
 /** What the worker answers: vectors, or why it couldn't (`missing`: a file isn't there, or failed its hash). */
 type Reply = {
   readonly id: number;
-  readonly vectors?: number[][];
+  readonly vectors?: Array<Array<number>>;
   readonly error?: string;
   readonly missing?: boolean;
 };
@@ -28,7 +29,7 @@ export function inWorker(
   let fetching: Promise<void> | undefined;
   const waiting = new Map<
     number,
-    { resolve: (vectors: number[][]) => void; reject: (error: Error) => void }
+    { resolve: (vectors: Array<Array<number>>) => void; reject: (error: Error) => void }
   >();
   /** Every request waiting on `started` fails: it stopped, and the next request starts another. */
   const fail = (started: Worker, why: string) => {
@@ -85,7 +86,9 @@ export function inWorker(
       clearTimeout(idle);
       worker ??= start();
       const id = next++;
-      const answer = new Promise<number[][]>((resolve, reject) => waiting.set(id, { resolve, reject }));
+      const answer = new Promise<Array<Array<number>>>(
+        (resolve, reject) => void waiting.set(id, { resolve, reject }),
+      );
       worker.postMessage({ id, dir, texts }, []);
       return answer;
     },

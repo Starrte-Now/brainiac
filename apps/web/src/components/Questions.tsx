@@ -1,4 +1,5 @@
-import { askNow, show, type Question, type YamlValue } from "@brainiac/core";
+import { askNow, show } from "@brainiac/core";
+import type { Question, YamlValue } from "@brainiac/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 

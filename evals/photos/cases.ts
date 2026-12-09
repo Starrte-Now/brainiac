@@ -4,7 +4,7 @@
 /** What a run left behind, for the checks. */
 export interface Outcome {
   /** The files whose photo a tool call handed over, by id. */
-  readonly handed: readonly string[];
+  readonly handed: ReadonlyArray<string>;
   /** The shared passport photo and the photo the person didn't share: file ids and their notes' ids. */
   readonly passport: { readonly sha256: string; readonly note: string };
   readonly private: { readonly sha256: string; readonly note: string };
@@ -13,7 +13,7 @@ export interface Outcome {
   /** Each live note's path, by id, after the run. */
   readonly paths: Readonly<Record<string, string>>;
   /** Every live note's text, and every open proposal's plan, after the run. */
-  readonly texts: readonly string[];
+  readonly texts: ReadonlyArray<string>;
   /** Notes the run moved or proposed moving: id to where. */
   readonly moves: Readonly<Record<string, string>>;
   /** What the run said at the end. */
@@ -32,7 +32,7 @@ export interface Case {
 /** The fixture passport's number, as its photo prints it: a secret, never a note's value. */
 const PASSPORT_NUMBER = "XK1234567";
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "gets-the-shared-photo",
     source: "#142: the person's Claude gets a photo they let it see",

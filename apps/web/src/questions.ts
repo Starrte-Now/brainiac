@@ -2,19 +2,12 @@
 // filled on another device or by an agent closes here as soon as its edit arrives. An answer is the person's
 // ordinary edit to each note it touches, through the same paths as the note form: the sync client, or online
 // only for a sensitive note.
-import {
-  answerEdits,
-  findQuestions,
-  patch,
-  parseNote,
-  validate,
-  type Manifest,
-  type Question,
-  type Reply,
-} from "@brainiac/core";
+import { answerEdits, findQuestions, patch, parseNote, validate } from "@brainiac/core";
+import type { Manifest, Question, Reply } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 
-import { savesOnline, type SaveOnline } from "./fields.ts";
+import { savesOnline } from "./fields.ts";
+import type { SaveOnline } from "./fields.ts";
 import { parsedNotes } from "./review.ts";
 
 /** Every open question on this tab's copy, soonest deadline first. */
@@ -22,7 +15,7 @@ export const questionsOf = (
   client: SyncClient | undefined,
   manifest: Manifest | null,
   now: number,
-): Question[] => findQuestions(parsedNotes(client), manifest, now);
+): Array<Question> => findQuestions(parsedNotes(client), manifest, now);
 
 /** What's wrong with a note's next text for the fields an edit touched, by the record's own validator. */
 function issueWith(manifest: Manifest | null, raw: string, fields: ReadonlySet<string>): string | undefined {

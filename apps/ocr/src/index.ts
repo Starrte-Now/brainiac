@@ -13,7 +13,8 @@
 //   zones, which the English model misreads (`<` as `c` or `e`).
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { decode } from "fast-png";
-import { createOCREngine, type OCREngine } from "tesseract-wasm";
+import { createOCREngine } from "tesseract-wasm";
+import type { OCREngine } from "tesseract-wasm";
 import wasmModule from "tesseract-wasm/tesseract-core.wasm";
 
 import { refused } from "./refused.ts";
@@ -43,6 +44,12 @@ export interface Reading {
   readonly printed: string;
 }
 
+/** The lines an OCR pass read, each with where it sits on the page. */
+const lines = (ocr: OCREngine) =>
+  ocr
+    .getTextBoxes("line")
+    .map((line) => ({ text: line.text.trim(), top: line.rect.top, bottom: line.rect.bottom }));
+
 export default class Ocr extends WorkerEntrypoint<Env> {
   /** Nothing over HTTP: Cloudflare won't take a Worker without a handler, and RPC methods don't count as one. */
   override fetch(): Response {
@@ -59,10 +66,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
   async #read(image: Uint8Array): Promise<Reading | undefined> {
     const pixels = await this.#pixels(image);
     if (!pixels) return undefined;
-    const lines = (ocr: OCREngine) =>
-      ocr
-        .getTextBoxes("line")
-        .map((line) => ({ text: line.text.trim(), top: line.rect.top, bottom: line.rect.bottom }));
     const page = await this.#pass("eng", pixels, lines);
     // The MRZ model reads only what an MRZ prints: its lines with a filler are added for the checks and the parse.
     const mrz = (await this.#pass("mrz", pixels, lines)).filter((line) => line.text.includes("<"));
@@ -122,7 +125,7 @@ function signed(bytes: Uint8Array): boolean {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
   return (
     (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
-    ascii(0, 8) === "\x89PNG\r\n\x1a\n" ||
+    ascii(0, 8) === "\u0089PNG\r\n\u001a\n" ||
     (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") ||
     ascii(4, 8) === "ftyp"
   );

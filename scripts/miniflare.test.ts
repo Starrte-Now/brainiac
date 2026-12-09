@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { Miniflare, type MiniflareOptions } from "./miniflare.ts";
+import { Miniflare } from "./miniflare.ts";
+import type { MiniflareOptions } from "./miniflare.ts";
 
 const COUNTER_SCRIPT = `
 import { DurableObject } from "cloudflare:workers";

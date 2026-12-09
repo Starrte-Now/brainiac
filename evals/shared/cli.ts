@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { TOOLS } from "../../packages/base/src/index.ts";
-import { gateTable, type Gate } from "./gates.ts";
-import { command, type Ask, type Usage } from "./runners.ts";
+import { gateTable } from "./gates.ts";
+import type { Gate } from "./gates.ts";
+import { command } from "./runners.ts";
+import type { Ask, Usage } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
 /** The flags every eval takes, and the cases they select from `all`. */
-export function flags<C extends { readonly id: string }>(all: readonly C[]) {
+export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>) {
   const { values } = parseArgs({
     options: {
       out: { type: "string" },
@@ -58,14 +60,14 @@ export interface Row {
   readonly rounds?: number;
   readonly bytes?: number;
   /** Items a failed answer left out that no tool answer held: search never reached them (agent-search). */
-  readonly unseen?: readonly string[];
+  readonly unseen?: ReadonlyArray<string>;
   /** Items a failed answer left out that a tool answer held: the agent read them and dropped them (agent-search). */
-  readonly dropped?: readonly string[];
+  readonly dropped?: ReadonlyArray<string>;
 }
 
 /** Each case's pass rate in an earlier run's `results.ndjson`. */
 export function readBaseline(file: string): Map<string, number> {
-  const rows: { case: string; ok: boolean }[] = readFileSync(file, "utf8")
+  const rows: Array<{ case: string; ok: boolean }> = readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line));
@@ -117,9 +119,9 @@ export function report(
     readonly name: string;
     readonly model: string | undefined;
     readonly samples: number;
-    readonly cases: readonly { readonly id: string; readonly kind: string; readonly strict: boolean }[];
-    readonly rows: readonly Row[];
-    readonly gates?: readonly Gate[];
+    readonly cases: ReadonlyArray<{ readonly id: string; readonly kind: string; readonly strict: boolean }>;
+    readonly rows: ReadonlyArray<Row>;
+    readonly gates?: ReadonlyArray<Gate>;
     readonly baseline?: ReadonlyMap<string, number>;
   },
 ) {
@@ -142,7 +144,7 @@ export function report(
   const costs = run.rows.flatMap((row) => (row.costUsd === undefined ? [] : [row.costUsd]));
   const answered = [...new Set(run.rows.map((row) => row.model))].join(", ") || "none";
   const effort = run.rows.some((row) => row.calls !== undefined);
-  const mean = (rows: readonly Row[], key: "calls" | "rounds" | "bytes") =>
+  const mean = (rows: ReadonlyArray<Row>, key: "calls" | "rounds" | "bytes") =>
     rows.length === 0
       ? 0
       : Math.round((rows.reduce((sum, row) => sum + (row[key] ?? 0), 0) / rows.length) * 10) / 10;

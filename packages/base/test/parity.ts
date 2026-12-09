@@ -10,9 +10,10 @@ import {
   putChunks,
   quantize,
   search,
-  type Sql,
 } from "../src/index.ts";
-import { AGENT, type Fixture } from "./cases.ts";
+import type { Sql } from "../src/index.ts";
+import { AGENT } from "./cases.ts";
+import type { Fixture } from "./cases.ts";
 import { record } from "./privacy-cases.ts";
 
 /** What people ask of their record; the canary is planted only in a sensitive note. */
@@ -30,7 +31,7 @@ export const QUESTIONS = [
 const embed = (text: string) =>
   Array.from("abcdefghijklmnopqrstuvwxyz", (letter) => text.toLowerCase().split(letter).length - 1);
 
-export function answers(sql: Sql, fixtures: readonly Fixture[]) {
+export function answers(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   const { ids } = record(sql, fixtures);
   // Ids are made by the record, paths by the fixture: answers name notes by path.
   const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));

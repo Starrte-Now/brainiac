@@ -8,7 +8,8 @@ import { scan } from "./checks.ts";
 import { areaClass, holdsGrades } from "./growth.ts";
 import { NoteParseError, parseNote } from "./note.ts";
 import { PathError } from "./paths.ts";
-import { patch, type PatchOp, type YamlValue } from "./patch.ts";
+import { patch } from "./patch.ts";
+import type { PatchOp, YamlValue } from "./patch.ts";
 
 /** A note to propose: its whole markdown, and where it goes. The record gives it an id when it has none. */
 export interface Draft {
@@ -27,9 +28,9 @@ export interface InboxText {
 
 /** What one source becomes, and what it leaves out and why. */
 export interface Plan {
-  readonly notes: readonly Draft[];
-  readonly inbox: readonly InboxText[];
-  readonly left: readonly { readonly what: string; readonly why: string }[];
+  readonly notes: ReadonlyArray<Draft>;
+  readonly inbox: ReadonlyArray<InboxText>;
+  readonly left: ReadonlyArray<{ readonly what: string; readonly why: string }>;
 }
 
 const SECRET = "it prints an ID or account number, so it goes through the site, where it's kept in the vault";
@@ -38,7 +39,7 @@ const SECRET = "it prints an ID or account number, so it goes through the site, 
 export const IMPORT_CHARS = 200_000;
 const TOO_LONG = `it's longer than one note can be (${IMPORT_CHARS.toLocaleString("en")} characters): split it, or upload the file on the site`;
 
-const long = <T extends { readonly raw: string } | { readonly text: string }>(item: T) =>
+const long = (item: { readonly raw: string } | { readonly text: string }) =>
   ("raw" in item ? item.raw : item.text).length > IMPORT_CHARS;
 
 /**
@@ -69,8 +70,8 @@ function graded(note: Draft): Draft {
 }
 
 /** Rows of a CSV with a header row, as `{header: cell}`, cells trimmed. Quoted cells may hold commas and newlines. */
-export function csvRows(text: string): Record<string, string>[] {
-  const rows: string[][] = [[]];
+export function csvRows(text: string): Array<Record<string, string>> {
+  const rows: Array<Array<string>> = [[]];
   let cell = "";
   let quoted = false;
   const end = () => {
@@ -116,7 +117,7 @@ export function linkedInDate(text: string, end: boolean): string | undefined {
 const slug = (text: string) =>
   text
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
@@ -126,7 +127,7 @@ const slug = (text: string) =>
 
 /** A new note's markdown: `type`, then each field that has a value, in order, then the body. */
 function draft(type: string, fields: Readonly<Record<string, YamlValue | undefined>>, body: string) {
-  const ops: PatchOp[] = [{ op: "set", path: ["type"], value: type }];
+  const ops: Array<PatchOp> = [{ op: "set", path: ["type"], value: type }];
   for (const [key, value] of Object.entries(fields))
     if (value !== undefined && value !== "") ops.push({ op: "set", path: [key], value });
   return patch("", ops) + body;
@@ -157,7 +158,7 @@ const FILED_BY_CLAUDE: Readonly<Record<string, { readonly sensitive?: boolean }>
 };
 
 /** CSV rows as a list for a model to file: one line a row, each cell that has a value under its header. */
-const listed = (rows: readonly Record<string, string>[]) =>
+const listed = (rows: ReadonlyArray<Record<string, string>>) =>
   rows
     .map(
       (row) =>
@@ -180,10 +181,10 @@ const baseName = (path: string) => path.split("/").at(-1) ?? path;
  * type of their own here (skills, certifications...) go to the inbox as text for the person's Claude.
  */
 export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
-  const notes: Draft[] = [];
-  const inbox: InboxText[] = [];
-  const left: { what: string; why: string }[] = [];
-  const undated: Record<string, string>[] = [];
+  const notes: Array<Draft> = [];
+  const inbox: Array<InboxText> = [];
+  const left: Array<{ what: string; why: string }> = [];
+  const undated: Array<Record<string, string>> = [];
   let other = 0;
   for (const [path, text] of files) {
     const name = baseName(path).toLowerCase();
@@ -257,7 +258,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
       why: "about other people or LinkedIn itself, not your record",
     });
   // A description can print a number too: those notes go nowhere, like the inbox text above.
-  const clean: Draft[] = [];
+  const clean: Array<Draft> = [];
   for (const note of notes) {
     if (scan(note.raw).length === 0) clean.push(note);
     else left.push({ what: note.path, why: SECRET });
@@ -280,7 +281,7 @@ function sensitiveArea(path: string): boolean {
   }
 }
 
-const inArea = (path: string, areas: readonly string[]) =>
+const inArea = (path: string, areas: ReadonlyArray<string>) =>
   areas.some((area) => path.toLowerCase().startsWith(area));
 
 /**
@@ -289,8 +290,8 @@ const inArea = (path: string, areas: readonly string[]) =>
  * type. Nothing on disk changes. Files that aren't notes stay on disk: uploads go through the site.
  */
 export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan {
-  const notes: Draft[] = [];
-  const left: { what: string; why: string }[] = [];
+  const notes: Array<Draft> = [];
+  const left: Array<{ what: string; why: string }> = [];
   let attachments = 0;
   for (const [path, raw] of files) {
     if (path === "okf-base.yaml") continue; // the record keeps its own types; each note is checked against them

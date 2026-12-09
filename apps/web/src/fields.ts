@@ -1,17 +1,8 @@
 // The note form: which fields a note shows, and how one edit becomes the note's next raw text. An edit patches
 // only the YAML node of its field (`patch` in @brainiac/core), so every other byte of the note stays as written,
 // comments and quoting included. Input is checked against the type's schema before anything is sent.
-import {
-  BUILT_IN_TYPES,
-  NO_MANIFEST,
-  parseNote,
-  patch,
-  splitNote,
-  validate,
-  type Manifest,
-  type PlanItem,
-  type YamlValue,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, NO_MANIFEST, parseNote, patch, splitNote, validate } from "@brainiac/core";
+import type { Manifest, PlanItem, YamlValue } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 
 type Types = Manifest["types"];
@@ -52,7 +43,7 @@ export function typeSpec(manifest: Manifest | null, type: unknown): Types[string
  * The fields a note's form shows: its type's schema fields in the manifest's order, then any other key the note
  * has. A type without a schema shows the note's own keys, each with the kind its value has.
  */
-export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): Field[] {
+export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): Array<Field> {
   const declared = typeSpec(manifest, data["type"])?.fields ?? {};
   const names = [
     ...(Object.hasOwn(declared, "title") ? [] : ["title"]),
@@ -104,7 +95,7 @@ export function editField(
 ): Edited {
   const value = valueOf(field.spec, input);
   if (typeof value === "object" && value !== null && "issue" in value)
-    return { issue: `${field.name} ${value.issue}.` };
+    return { issue: `${field.name} ${String(value.issue)}.` };
   const { data } = parseNote(raw);
   const next: Record<string, unknown> = { ...data };
   if (value === undefined) delete next[field.name];
@@ -140,7 +131,7 @@ export interface Base {
  */
 export interface Approval {
   readonly planHash: string;
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   readonly resend: (approvalId: string) => Promise<Saved>;
 }
 

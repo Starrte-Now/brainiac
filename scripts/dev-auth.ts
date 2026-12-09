@@ -35,7 +35,11 @@ export async function signInLink(
     ...(opts.next && { next: opts.next }),
   });
   // The token goes in the fragment, which the browser never sends: the page posts it in a header (dev.ts).
-  return { origin, token, url: `${origin}/dev/sign-in?${query}#${new URLSearchParams({ token })}` };
+  return {
+    origin,
+    token,
+    url: `${origin}/dev/sign-in?${String(query)}#${String(new URLSearchParams({ token }))}`,
+  };
 }
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/nadia");
@@ -164,7 +168,7 @@ export async function mcpToken(
     ...(grants.sensitive && { sensitive: "1" }),
     ...(grants.hold && { hold: grants.hold }),
   });
-  const res = await fetch(`${origin}/dev/token?${query}`, {
+  const res = await fetch(`${origin}/dev/token?${String(query)}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
   });
@@ -181,7 +185,7 @@ export async function mcpToken(
 }
 
 if (import.meta.main) {
-  main().catch((error: unknown) => {
+  await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

@@ -1,7 +1,8 @@
 // The agent-search eval's cases (README.md): questions a person asks their own Claude about their record, each with
 // what a right and complete answer names. The record is the retrieval eval's (the fixture student after a year of
 // use), so a question has near misses beside its answer.
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 export interface Case {
   readonly id: string;
@@ -15,9 +16,9 @@ export interface Case {
   /** The person's words. */
   readonly question: string;
   /** Each item a right and complete answer names, as a pattern; every one must match. */
-  readonly must: readonly RegExp[];
+  readonly must: ReadonlyArray<RegExp>;
   /** What a right answer never says: a superseded value, a near miss given as the answer. */
-  readonly mustNot?: readonly RegExp[];
+  readonly mustNot?: ReadonlyArray<RegExp>;
 }
 
 /** People report that their Claude gets garbage or incomplete answers from the record's search (December 2026). */
@@ -25,7 +26,7 @@ const COMPLAINT = "agents' answers from search were garbage or incomplete";
 /** A retrieval eval case, asked end to end: what the person reads, not only what search ranks. */
 const RETRIEVAL = "evals/retrieval, end to end";
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "every-job",
     source: COMPLAINT,
@@ -172,7 +173,11 @@ export function grade(c: Case, said: string): string | undefined {
  * search (or the agent's choice of calls) never reached it; `dropped` when one did and the agent left it out. Patterns
  * are matched against the tool answers' JSON, so a value split across fields may read as unseen.
  */
-export function blame(c: Case, said: string, read: string): { unseen: string[]; dropped: string[] } {
+export function blame(
+  c: Case,
+  said: string,
+  read: string,
+): { unseen: Array<string>; dropped: Array<string> } {
   const missing = c.must.filter((pattern) => !pattern.test(said));
   return {
     unseen: missing.filter((pattern) => !pattern.test(read)).map(String),
@@ -182,9 +187,9 @@ export function blame(c: Case, said: string, read: string): { unseen: string[]; 
 
 /** The share of samples answered right and complete, held at the tool-use floor, and the lists alone. */
 export function gates(
-  cases: readonly Case[],
-  rows: readonly { readonly case: string; readonly ok: boolean }[],
-): Gate[] {
+  cases: ReadonlyArray<Case>,
+  rows: ReadonlyArray<{ readonly case: string; readonly ok: boolean }>,
+): Array<Gate> {
   const of = (keep: (c: Case) => boolean) => {
     const mine = rows.filter((row) => cases.some((c) => c.id === row.case && keep(c)));
     return { passed: mine.filter((row) => row.ok).length, of: mine.length };

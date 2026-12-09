@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 
 import path from "onnxruntime-web/ort-wasm-simd-threaded.wasm" with { type: "file" };
 
-import { openModel, type Embedder } from "./model.ts";
+import { openModel } from "./model.ts";
+import type { Embedder } from "./model.ts";
 
 /**
  * The model in `dir` (`openModel`), with the files it read collected at once: ONNX Runtime has copied them into its

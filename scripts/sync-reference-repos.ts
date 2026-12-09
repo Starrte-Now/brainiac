@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { type ReferenceRepo, referenceRepos } from "./reference-repos.ts";
+import { referenceRepos } from "./reference-repos.ts";
+import type { ReferenceRepo } from "./reference-repos.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -31,7 +32,7 @@ if (import.meta.main) {
   const versions: Record<string, string> = JSON.parse(
     readFileSync(join(ROOT, "package.json"), "utf8"),
   ).devDependencies;
-  const git = (a: string[]) => spawnSync("git", a, { cwd: root, stdio: "inherit" }).status === 0;
+  const git = (a: Array<string>) => spawnSync("git", a, { cwd: root, stdio: "inherit" }).status === 0;
   for (const repo of repos) {
     const dir = join(root, ".repos", repo.id);
     if (missingOnly && isCheckedOut(dir)) continue;

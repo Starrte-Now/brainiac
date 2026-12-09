@@ -2,21 +2,16 @@ import { vaultKeyId } from "@brainiac/base";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
-import {
-  ACTION_LENGTH,
-  checkedOf,
-  frontendApi,
-  identityOf,
-  isDevUser,
-  type Identity,
-  type Who,
-} from "./auth/identity.ts";
-import { accountPage, authScript, consentPage, landing, signInPage, type Activity } from "./auth/pages.ts";
+import { ACTION_LENGTH, checkedOf, frontendApi, identityOf, isDevUser } from "./auth/identity.ts";
+import type { Identity, Who } from "./auth/identity.ts";
+import { accountPage, authScript, consentPage, landing, signInPage } from "./auth/pages.ts";
+import type { Activity } from "./auth/pages.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
 import type { Env } from "./env.ts";
 import { DIGEST_CRON, sendDigests } from "./digest.ts";
-import { cliLogin, cliLogout, openSync, type SignedIn } from "./devices.ts";
+import { cliLogin, cliLogout, openSync } from "./devices.ts";
+import type { SignedIn } from "./devices.ts";
 import { remind } from "./reminders.ts";
 import { consume } from "./jobs.ts";
 import {
@@ -28,14 +23,15 @@ import {
   unlink,
   installUrl,
   webhook,
-  type Deps,
 } from "./connectors/github.ts";
+import type { Deps } from "./connectors/github.ts";
 import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./connectors/orcid.ts";
 import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
 import { baseOf, findBase } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
-import { routeSite, type Session } from "./site.ts";
+import { routeSite } from "./site.ts";
+import type { Session } from "./site.ts";
 import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotation.ts";
 
 export { Base } from "./base.ts";
@@ -376,7 +372,7 @@ async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, ur
         // JSON only, so another site's form can't post here with the person's cookie.
         if (request.method !== "POST" || request.headers.get("content-type") !== "application/json")
           return new Response("Expected JSON", { status: 415 });
-        const { installationId } = (await request.json()) as { installationId?: unknown };
+        const { installationId } = await request.json<{ installationId?: unknown }>();
         if (typeof installationId !== "number") return new Response("installationId", { status: 400 });
         await unlink(pool, baseId, installationId);
         return new Response(null, { status: 204 });
@@ -566,7 +562,7 @@ export default {
           record?.searchSharing({ actor: "human" }),
         ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
-        const activity: Activity[] = connections;
+        const activity: Array<Activity> = connections;
         return accountPage(
           email,
           passkeys,

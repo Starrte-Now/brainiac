@@ -4,20 +4,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  callTool,
-  chunkNote,
-  listNotes,
-  putChunks,
-  project,
-  type Connection,
-  type Sql,
-} from "../../packages/base/src/index.ts";
+import { callTool, chunkNote, listNotes, putChunks, project } from "../../packages/base/src/index.ts";
+import type { Connection, Sql } from "../../packages/base/src/index.ts";
 import type { PlanItem } from "../../packages/core/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
-import { context, dryRun, flags, readBaseline, report, type Row } from "../shared/cli.ts";
+import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
+import type { Row } from "../shared/cli.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
-import { installed, isCodex, run, type Event } from "../shared/runners.ts";
+import { installed, isCodex, run } from "../shared/runners.ts";
+import type { Event } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import {
   connection,
@@ -29,7 +24,8 @@ import {
   uploadCertificate,
   uploadCv,
 } from "../shared/world.ts";
-import { CASES, grade, type State } from "./cases.ts";
+import { CASES, grade } from "./cases.ts";
+import type { State } from "./cases.ts";
 
 const options = flags(CASES);
 
@@ -37,7 +33,7 @@ const options = flags(CASES);
  * How many model turns called Brainiac: calls sent together in one turn are one round. Claude Code's events carry
  * each turn's message; Codex's don't, so there every call counts as its own round.
  */
-function roundsOf(events: readonly Event[]): number {
+function roundsOf(events: ReadonlyArray<Event>): number {
   const turns = new Set<unknown>();
   let codex = 0;
   for (const event of events) {
@@ -76,9 +72,9 @@ const ask = (prompt: string, native: boolean | undefined, url: string, token: st
  * Every live note, and each note as an open proposal would leave it: what a case's `record` checks read. A change the
  * record holds for the person counts as made, since only the person decides it.
  */
-function statesOf(sql: Sql): State[] {
+function statesOf(sql: Sql): Array<State> {
   const live = listNotes(sql).filter((note) => note.deletedAt === null);
-  const states: State[] = live.map((note) => ({
+  const states: Array<State> = live.map((note) => ({
     id: note.id,
     type: note.type ?? "",
     fields: JSON.parse(note.fm),
@@ -86,7 +82,7 @@ function statesOf(sql: Sql): State[] {
   const plans = sql.all<{ patch: string }>(
     "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
   );
-  for (const item of plans.flatMap(({ patch }): PlanItem[] => JSON.parse(patch))) {
+  for (const item of plans.flatMap(({ patch }): Array<PlanItem> => JSON.parse(patch))) {
     const base = states.find((state) => state.id === item.noteId);
     const after = Object.fromEntries(
       Object.entries(item.patch.fields).map(([key, change]) => [key, change.after]),
@@ -119,7 +115,7 @@ const bin = isCodex(options.model) ? "codex" : "claude";
 if (!installed(bin)) throw new Error(`The mcp-tool-use eval runs ${bin}: it must be on PATH and signed in.`);
 
 mkdirSync(options.out, { recursive: true });
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, c.exact === true, async (sample) => {

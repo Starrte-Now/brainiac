@@ -40,7 +40,7 @@ const OPENALEX = {
 
 /** Answers as the two services do; every URL it was asked for is in `asked`. */
 export function registries(answers: Readonly<Record<string, unknown>> = {}) {
-  const asked: string[] = [];
+  const asked: Array<string> = [];
   const known: Record<string, unknown> = {
     [`https://api.crossref.org/works/${FIXTURE_DOI}`]: CROSSREF,
     [`https://api.openalex.org/works/doi:${FIXTURE_DOI}`]: OPENALEX,

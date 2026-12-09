@@ -18,7 +18,7 @@ export interface Scenario {
    */
   readonly agent?: Grants;
   /** In order. Each waits for what it shows; with `--evidence` the runner screenshots the page after it. */
-  readonly steps: readonly Step[];
+  readonly steps: ReadonlyArray<Step>;
 }
 
 /** A connection's grants, as `vp run dev:token` takes them. */

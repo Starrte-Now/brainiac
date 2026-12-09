@@ -8,7 +8,7 @@ export interface ReferenceRepo {
   tag?: (version: string) => string;
 }
 
-export const referenceRepos: ReferenceRepo[] = [
+export const referenceRepos: Array<ReferenceRepo> = [
   {
     id: "effect",
     url: "https://github.com/Effect-TS/effect.git",

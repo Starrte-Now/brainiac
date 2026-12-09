@@ -315,7 +315,7 @@ describe("reading a folder (property)", () => {
 });
 
 /** One cell of a generated CSV row. */
-const cell = (values: readonly string[]) => fc.constantFrom(...values);
+const cell = (values: ReadonlyArray<string>) => fc.constantFrom(...values);
 
 describe("reading a LinkedIn export (property)", () => {
   it("accounts for every position once: a Role, a question for the inbox, or left out with its reason", () => {

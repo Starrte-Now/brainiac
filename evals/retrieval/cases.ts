@@ -13,12 +13,10 @@ import {
   jobInput,
   recordUpload,
   sealFile,
-  type Connection,
-  type Extracted,
-  type Sql,
-  type ToolContext,
 } from "../../packages/base/src/index.ts";
-import { atLeast, FLOORS, type Gate } from "../shared/gates.ts";
+import type { Connection, Extracted, Sql, ToolContext } from "../../packages/base/src/index.ts";
+import { atLeast, FLOORS } from "../shared/gates.ts";
+import type { Gate } from "../shared/gates.ts";
 
 /**
  * More of the fixture student's notes, for `fixtureRecord`: with them the record holds some 50 notes, several near
@@ -92,7 +90,7 @@ export interface Case {
   /** The person's words, as `ask` context takes them. */
   readonly question: string;
   /** The paths of the notes that answer it. */
-  readonly answers: readonly string[];
+  readonly answers: ReadonlyArray<string>;
   /** The words an agent would `search` for. */
   readonly search: string;
   /** The `query` an agent would send, where fields can ask it. */
@@ -120,7 +118,11 @@ const UPLOADS = "the record's uploads";
  * A hit on one of their pages counts as `file:<name>`. The CV shows a headshot beside its text (`more`); the scan
  * is a picture of a certificate whose scanning software laid its own reading under it, so it comes without pages.
  */
-export const FILES: readonly { readonly name: string; readonly kind: string; readonly read: Extracted }[] = [
+export const FILES: ReadonlyArray<{
+  readonly name: string;
+  readonly kind: string;
+  readonly read: Extracted;
+}> = [
   {
     name: "cv-2024.pdf",
     kind: "cv",
@@ -162,7 +164,7 @@ export function addFiles(sql: Sql, now: number) {
   }
 }
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "ielts-writing",
     source: FIRST,
@@ -723,7 +725,7 @@ export interface Retrieved {
   readonly case: string;
   readonly route: Route;
   readonly mode: "hybrid" | "keyword";
-  readonly paths: readonly string[];
+  readonly paths: ReadonlyArray<string>;
   /** How long the answer is as JSON, which is what an agent pays for in tokens (about four characters each). */
   readonly chars: number;
 }
@@ -795,14 +797,14 @@ export function retrieve(
  * How many answering notes are in the first `K` of `paths` (`found`, of `of`), and how many notes those first `K`
  * hold (`cited`): an answer may cite any of them, so `found / cited` is its citation precision.
  */
-export function score(answers: readonly string[], paths: readonly string[]) {
+export function score(answers: ReadonlyArray<string>, paths: ReadonlyArray<string>) {
   const top = [...new Set(paths)].slice(0, K);
   const wanted = new Set(answers);
   return { found: top.filter((id) => wanted.has(id)).length, of: wanted.size, cited: top.length };
 }
 
 /** Recall@8 and citation precision for one route over the cases it ran. */
-export function measure(cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) {
+export function measure(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) {
   const scores = retrieved.flatMap((r) => {
     const c = cases.find((each) => each.id === r.case);
     return r.route === route && c ? [score(c.answers, r.paths)] : [];
@@ -824,7 +826,7 @@ export type Measured = ReturnType<typeof measure>;
  * `of` answering notes anywhere in it, and `shown` notes in all. `found / shown` is its precision, the share of
  * what the agent reads that answers; the rest is noise it has to read past.
  */
-export function whole(cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) {
+export function whole(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) {
   const scores = retrieved.flatMap((r) => {
     const c = cases.find((each) => each.id === r.case);
     if (r.route !== route || !c) return [];
@@ -849,10 +851,10 @@ export function whole(cases: readonly Case[], retrieved: readonly Retrieved[], r
   };
 }
 
-const KINDS = ["control", "partial", "variant", "guard"] as const satisfies readonly Case["kind"][];
+const KINDS = ["control", "partial", "variant", "guard"] as const satisfies ReadonlyArray<Case["kind"]>;
 
 /** Recall@8 for one route, over all its cases and over each kind of them. */
-export const byKind = (cases: readonly Case[], retrieved: readonly Retrieved[], route: Route) => ({
+export const byKind = (cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) => ({
   all: measure(cases, retrieved, route),
   kinds: KINDS.map((kind) => ({
     kind,
@@ -888,11 +890,11 @@ const HELD = { partial: 0.66, searchGuards: 0.7, searchPrecision: 0.09 } as cons
  * The local keyword gates count reachable notes. The paraphrase gate keeps the shared set: 20 of 28 answers.
  */
 export function gates(
-  cases: readonly Case[],
-  retrieved: readonly Retrieved[],
+  cases: ReadonlyArray<Case>,
+  retrieved: ReadonlyArray<Retrieved>,
   run: Run,
-  asSent: readonly Retrieved[] = [],
-): Gate[] {
+  asSent: ReadonlyArray<Retrieved> = [],
+): Array<Gate> {
   const held = (route: Route, label: string, keep: (c: Case) => boolean, floor: number = FLOORS.recall) => {
     const m = measure(cases.filter(keep), retrieved, route);
     return atLeast(`Recall@8, ${route}${label} (${run})`, floor, m.found, m.of);
@@ -926,7 +928,7 @@ export function gates(
  * is mostly not padding. Precision is held where the floor on meaning (`NEAR_Z` in search.ts) first measured it,
  * 0.11, less a margin; `main` before it showed 0.05, the nearest of every note in the record.
  */
-function sentGates(cases: readonly Case[], asSent: readonly Retrieved[]): Gate[] {
+function sentGates(cases: ReadonlyArray<Case>, asSent: ReadonlyArray<Retrieved>): Array<Gate> {
   const s = whole(cases, asSent, "search");
   return [
     atLeast("As sent, search: answers shown (hybrid)", FLOORS.recall, s.found, s.of),

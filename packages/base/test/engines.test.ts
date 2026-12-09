@@ -7,9 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import { cases, type CaseResult } from "./cases.ts";
+import { cases } from "./cases.ts";
+import type { CaseResult } from "./cases.ts";
 import { fixtures } from "./fixtures.ts";
-import { QUESTIONS, type Answers } from "./parity.ts";
+import { QUESTIONS } from "./parity.ts";
+import type { Answers } from "./parity.ts";
 
 const names = Object.keys(cases);
 

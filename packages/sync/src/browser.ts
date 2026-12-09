@@ -1,6 +1,7 @@
 // Its own entry point (`@brainiac/sync/browser`), so the Worker and the CLI never type-check against the DOM.
 import type { Remote } from "./client.ts";
-import { fromSaved, type Saved, type Store } from "./store.ts";
+import { fromSaved } from "./store.ts";
+import type { Saved, Store } from "./store.ts";
 
 const opened = (request: IDBOpenDBRequest) =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -34,7 +35,7 @@ export function indexedDbStore(name: string): Store & { readonly close: () => Pr
       await committed(tx);
       const value: Saved | undefined = saved.result;
       if (!value) return undefined;
-      const remote: Remote[] = notes.result;
+      const remote: Array<Remote> = notes.result;
       return fromSaved(
         value,
         remote.map((note, i) => [String(ids.result[i]), note]),

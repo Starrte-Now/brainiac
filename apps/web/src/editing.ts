@@ -1,10 +1,12 @@
 // The body editor's logic, apart from CodeMirror's view. How a change from the record reaches the editor: one minimal edit, so the cursor and anything typed but not
 // yet sent map through it, kept out of undo history, so Ctrl+Z undoes only the person's own typing and never sends
 // another tab's edit back as a revert.
-import { Annotation, Transaction, type EditorState, type TransactionSpec } from "@codemirror/state";
+import { Annotation, Transaction } from "@codemirror/state";
+import type { EditorState, TransactionSpec } from "@codemirror/state";
 import type { SyncClient } from "@brainiac/sync";
 
-import { bodyOf, savesOnline, withBody, type Approval, type Base, type Saved } from "./fields.ts";
+import { bodyOf, savesOnline, withBody } from "./fields.ts";
+import type { Approval, Base, Saved } from "./fields.ts";
 
 /** Marks a change that came from the record, so it isn't sent back as the person's edit. */
 export const fromRecord = Annotation.define<boolean>();

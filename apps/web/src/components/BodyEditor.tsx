@@ -7,7 +7,8 @@ import type { SyncClient } from "@brainiac/sync";
 import { useEffect, useRef, useState } from "react";
 
 import { BodyDraft, fromRecord, recordChange } from "../editing.ts";
-import { bodyOf, type Approval } from "../fields.ts";
+import { bodyOf } from "../fields.ts";
+import type { Approval } from "../fields.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
 

@@ -6,6 +6,7 @@ import styles from "../styles.css?url";
 export const Route = createRootRoute({
   head: () => ({
     meta: [
+      // oxlint-disable-next-line unicorn/text-encoding-identifier-case -- HTML's charset value is spelled "utf-8".
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "color-scheme", content: "light" },

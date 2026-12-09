@@ -5,14 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { ulid } from "./ids.ts";
 import { parseNote } from "./note.ts";
 import { patch } from "./patch.ts";
-import {
-  answerEdits,
-  askNow,
-  findQuestions,
-  type Question,
-  type QuestionNote,
-  type Reply,
-} from "./questions.ts";
+import { answerEdits, askNow, findQuestions } from "./questions.ts";
+import type { Question, QuestionNote, Reply } from "./questions.ts";
 import { parseManifest } from "./schema.ts";
 
 const ROOT = join(import.meta.dirname, "../../../fixtures/nadia");
@@ -28,7 +22,7 @@ const NOW = Date.UTC(2026, 10, 15);
 /** A record as raw notes by path, so answers apply as the record applies them: by patching the text. */
 type Record_ = Map<string, { readonly raw: string; readonly class?: "normal" | "sensitive" }>;
 const fixture = (): Record_ => new Map([...raws].map(([path, raw]) => [path, { raw }]));
-const notesOf = (record: Record_): QuestionNote[] =>
+const notesOf = (record: Record_): Array<QuestionNote> =>
   [...record].map(([path, { raw, class: cls }]) => {
     const { data } = parseNote(raw);
     return { id: String(data["id"]), path, data, ...(cls && { class: cls }) };
@@ -70,7 +64,7 @@ function asked(record: Record_, data: Record<string, unknown>, cls?: "sensitive"
     Object.entries({ id, type: "Question", status: "open", ...data }).map(([key, value]) => ({
       op: "set" as const,
       path: [key],
-      value: value as string,
+      value,
     })),
   );
   record.set(path, { raw, ...(cls && { class: cls }) });
@@ -373,25 +367,26 @@ describe("not a nag", () => {
   });
 });
 
+/** A fictional letter from Dr Okafor for TUM, at `status`. */
+function letter(record: Record_, status: string, cls?: "sensitive") {
+  const id = ulid();
+  const raw = patch(
+    "",
+    Object.entries({
+      id,
+      type: "Letter",
+      title: "Dr Okafor's letter for TUM",
+      referee: "../people/dr-okafor.md",
+      for: "../applications/tum-msc-informatics-2027/application.md",
+      status,
+    }).map(([key, value]) => ({ op: "set" as const, path: [key], value })),
+  );
+  record.set("letters/okafor-tum.md", { raw, ...(cls && { class: cls }) });
+  return id;
+}
+
 describe("letters", () => {
   const OKAFOR = "people/dr-okafor.md";
-  /** A fictional letter from Dr Okafor for TUM, at `status`. */
-  function letter(record: Record_, status: string, cls?: "sensitive") {
-    const id = ulid();
-    const raw = patch(
-      "",
-      Object.entries({
-        id,
-        type: "Letter",
-        title: "Dr Okafor's letter for TUM",
-        referee: "../people/dr-okafor.md",
-        for: "../applications/tum-msc-informatics-2027/application.md",
-        status,
-      }).map(([key, value]) => ({ op: "set" as const, path: [key], value })),
-    );
-    record.set("letters/okafor-tum.md", { raw, ...(cls && { class: cls }) });
-    return id;
-  }
 
   it("a letter an open application waits on is asked about at each step, the next one suggested, until received", () => {
     const record = fixture();

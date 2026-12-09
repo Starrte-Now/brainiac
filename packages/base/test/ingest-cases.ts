@@ -37,12 +37,12 @@ import {
   reindex,
   search,
   sealFile,
-  type Context,
-  type Sql,
   viewFile,
 } from "../src/index.ts";
+import type { Context, Sql } from "../src/index.ts";
 import { nearestHeld, nearestStreamed } from "../src/search.ts";
-import { AGENT, hitIds, type Case, type Fixture } from "./cases.ts";
+import { AGENT, hitIds } from "./cases.ts";
+import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
 const human: Context = { actor: "human", now: T0 };
@@ -56,7 +56,7 @@ const PAGES = [
   "Semester 2 GPA 3.4\nThesis on transit apps",
 ];
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);
@@ -76,7 +76,7 @@ function uploadPdf(sql: Sql, key: Uint8Array, content: string, ctx: Context, kin
 
 /** A photo as the DO records it: sealed, unread until a `file` job reads it with OCR. */
 function uploadImage(sql: Sql, key: Uint8Array, content: string, ctx: Context, kind?: string) {
-  const bytes = Buffer.from(`\xff\xd8${content}`, "latin1");
+  const bytes = Buffer.from(`\u00ff\u00d8${content}`, "latin1");
   const { sha256 } = sealFile(key, bytes);
   const upload = { sha256, r2Key: `blobs/test/${sha256}`, mime: "image/jpeg", bytes: bytes.length };
   const result = recordUpload(sql, key, { ...upload, text: undefined, ...(kind && { kind }) }, ctx);
@@ -93,7 +93,7 @@ function fileJob(sql: Sql, sha256: string) {
   return { id: job.id, file: input.file };
 }
 
-const text = (pages: readonly string[]) => ({ text: pages.join("\n"), pages });
+const text = (pages: ReadonlyArray<string>) => ({ text: pages.join("\n"), pages });
 // One vector per page, as the consumer embeds `chunkFile`'s chunks.
 const vectors = (n: number) => Array.from({ length: n }, (_, i) => quantize([i + 1, -0.5, 0.25]));
 
@@ -351,7 +351,7 @@ export const ingestCases: Record<string, Case> = {
       equal(mayClear(job.file), true);
       equal(installFile(sql, key, job.id, cv, vectors(2), T0), "installed");
       same(unclassified(), ["unclassified", "unreadable", 2]);
-      const pagesOf = (who: Parameters<typeof search>[1], vector?: readonly number[]) =>
+      const pagesOf = (who: Parameters<typeof search>[1], vector?: ReadonlyArray<number>) =>
         search(sql, who, "transit", vector ? { vector } : {}).hits.flatMap((hit) =>
           "page" in hit ? [[hit.fileSha, hit.page]] : [],
         );
@@ -542,7 +542,7 @@ export const ingestCases: Record<string, Case> = {
   // The PDF check opens streams with node:zlib, which must behave the same in workerd and Bun.
   "a PDF's compressed text passes, and an image compressed twice inside it doesn't": () => {
     equal(pdfHidesText(flatePdf(deflateSync("BT /F1 12 Tf (Semester 1 GPA 3.1) Tj ET"))), false);
-    equal(pdfHidesText(flatePdf(deflateSync(deflateSync("q BI /W 8 /H 8 ID \x00 EI Q")))), true);
+    equal(pdfHidesText(flatePdf(deflateSync(deflateSync("q BI /W 8 /H 8 ID \u0000 EI Q")))), true);
   },
 
   "no more than IN_FLIGHT jobs are out at once, and the newest goes first": (sql, fixtures) => {
@@ -623,7 +623,7 @@ export const ingestCases: Record<string, Case> = {
       migrate(sql);
       const person = { actor: "human", now: T0 };
       let made = 0;
-      const live: { id: string; rev: number; sensitive: boolean }[] = [];
+      const live: Array<{ id: string; rev: number; sensitive: boolean }> = [];
       const component = fc.integer({ min: -4, max: 4 });
       /** A chunk's vector: usually as wide as the question, sometimes not, sometimes all zeros. */
       const stored = fc.oneof(

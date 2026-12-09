@@ -1,7 +1,8 @@
 // An application's requirements on the site (docs/internals/record-format.md, "A requirement is met only when..."):
 // judged in the browser by the same `requirementsOf` the record's `query` and `get` use, over this tab's copy, so
 // the site and the person's Claude never disagree. A manual one is ticked through the note's normal edit path.
-import { headline, parseRequirement, requirementsOf, type Manifest, type ReviewNote } from "@brainiac/core";
+import { headline, parseRequirement, requirementsOf } from "@brainiac/core";
+import type { Manifest, ReviewNote } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";

@@ -6,16 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 
 import { bunSql } from "@brainiac/base/bun";
-import {
-  chunkNote,
-  CHUNKS,
-  getNote,
-  migrate,
-  putChunks,
-  putNote,
-  type NoteClass,
-  type Sql,
-} from "@brainiac/base";
+import { chunkNote, CHUNKS, getNote, migrate, putChunks, putNote } from "@brainiac/base";
+import type { NoteClass, Sql } from "@brainiac/base";
 import { NoteParseError } from "@brainiac/core";
 
 import { refuseSymlinks } from "./state.ts";
@@ -37,9 +29,14 @@ export interface Index {
   /** The keys (`keyOf`) of the note's chunks with a vector of `model`. */
   embedded(noteId: string, model: string): Set<string>;
   /** Adds the note's new vectors and forgets the ones of `model` whose key isn't in `keep`, in one transaction. */
-  embed(noteId: string, model: string, keep: readonly string[], add: ReadonlyMap<string, Uint8Array>): void;
+  embed(
+    noteId: string,
+    model: string,
+    keep: ReadonlyArray<string>,
+    add: ReadonlyMap<string, Uint8Array>,
+  ): void;
   /** The notes that have any vector. */
-  vectorNotes(): string[];
+  vectorNotes(): Array<string>;
   /** Forgets every vector of any model but `keep` (a new model), or all of them (the model turned off). */
   forgetVectors(keep?: string): void;
   /** Records that every file is indexed with this release's chunking, after a fresh index is filled. */

@@ -14,7 +14,7 @@ const dd = (day: string) => day.padStart(2, "0");
  * Dates as people write them, each read as an ISO date, a year and month (`2028-11`), or a day and month without a
  * year (`--11-02`), in the order they're tried.
  */
-const DATES: readonly [RegExp, (m: RegExpMatchArray) => string][] = [
+const DATES: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/\b(\d{4})-(\d{2})-(\d{2})\b/g, ([, y, m, d]) => `${y}-${m}-${d}`],
   // Day first, as German and much of the world write it: 30.09.2025.
   [/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, ([, d = "", m = "", y]) => `${y}-${dd(m)}-${dd(d)}`],
@@ -63,7 +63,7 @@ export const withoutCites = (text: string) => blank(text, CITE);
 /** `text` as an exact pattern that matches only whole, not inside a longer word or number. */
 const whole = (text: string) =>
   new RegExp(
-    String.raw`(?<![\p{L}\p{N}.])${text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\p{L}\p{N}]|\.\d)`,
+    String.raw`(?<![\p{L}\p{N}.])${text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}]|\.\d)`,
     "gu",
   );
 
@@ -72,7 +72,7 @@ const whole = (text: string) =>
  * with them blanked, so their parts aren't read again as a shorter date or as numbers.
  */
 export function datesIn(text: string) {
-  const dates: { readonly text: string; readonly iso: string; readonly at: number }[] = [];
+  const dates: Array<{ readonly text: string; readonly iso: string; readonly at: number }> = [];
   let rest = text;
   for (const [pattern, iso] of DATES) {
     for (const match of rest.matchAll(pattern))
@@ -95,7 +95,7 @@ const covers = (claimed: string, iso: string) =>
     : claimed.startsWith(iso);
 
 /** The numbers a claimed value is, in any of its spellings: 7, "7.0". */
-const numbersOf = (spellings: readonly unknown[]) =>
+const numbersOf = (spellings: ReadonlyArray<unknown>) =>
   new Set(
     spellings.flatMap((v) =>
       typeof v === "number" ? [v] : typeof v === "string" && NUMERIC.test(v) ? [Number(v)] : [],
@@ -112,8 +112,8 @@ const numbersOf = (spellings: readonly unknown[]) =>
  */
 export function uncited(
   text: string,
-  claims: readonly (readonly unknown[])[],
-): { readonly text: string; readonly kind: "date" | "number" }[] {
+  claims: ReadonlyArray<ReadonlyArray<unknown>>,
+): Array<{ readonly text: string; readonly kind: "date" | "number" }> {
   const strings = claims.flat().flatMap((v) => (typeof v === "string" && v.trim() !== "" ? [v] : []));
   const left = new Map<number, number>();
   for (const claim of claims) for (const n of numbersOf(claim)) left.set(n, (left.get(n) ?? 0) + 1);

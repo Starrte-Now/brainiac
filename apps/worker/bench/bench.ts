@@ -16,7 +16,8 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import { parseRows } from "../../../scripts/search-stats.ts";
-import { baselineOf, overBudget, parseTable, type Row } from "./verdict.ts";
+import { baselineOf, overBudget, parseTable } from "./verdict.ts";
+import type { Row } from "./verdict.ts";
 import type { BenchBase } from "./worker.ts";
 
 /** The fixture's TUM application (fixtures/nadia/applications/), the heaviest note to read: it carries checks. */
@@ -158,7 +159,7 @@ const INDEX_MS = 120_000;
 async function indexAll(base: DurableObjectStub<BenchBase>) {
   // What drain saw last, for the deadline's message: the timer itself asks the DO nothing, so a DO that stopped
   // answering can't hold the deadline up too.
-  let waiting: readonly unknown[] = [];
+  let waiting: ReadonlyArray<unknown> = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -207,7 +208,7 @@ async function time(base: DurableObjectStub<BenchBase>, bench: (typeof CASES)[nu
 }
 
 /** The nearest-rank percentile `p` (0..1) of `samples`. */
-const percentile = (samples: readonly number[], p: number) =>
+const percentile = (samples: ReadonlyArray<number>, p: number) =>
   samples.toSorted((a, b) => a - b)[Math.ceil(p * samples.length) - 1] ?? Number.NaN;
 
 /** Fills both records, then times every case warm and cold. */
@@ -253,7 +254,7 @@ async function measure() {
 
   // Round robin over the cases, so a burst of other load on the machine costs every case one sample rather than one
   // case many: a run's p95 then moves with the code, not with what else the machine was doing.
-  const results = CASES.map((bench) => ({ bench, warm: [] as number[], cold: [] as number[] }));
+  const results = CASES.map((bench) => ({ bench, warm: [] as Array<number>, cold: [] as Array<number> }));
   const warmed = { [FIXTURE]: record(FIXTURE), [BIG]: record(BIG), [BUSY]: record(BUSY) };
   for (let round = 0; round < WARMUP + SAMPLES.warm; round++)
     for (const result of results) {
@@ -313,6 +314,7 @@ function isHybridWithWords(found: unknown) {
 }
 
 // Disposed however the run ends, so a failure exits rather than leaving workerd running.
+// oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the promise its callback returns, which is the point.
 const { results, work } = await measure().finally(() => mf.dispose());
 
 const rows = results.flatMap(({ bench, warm, cold }) =>

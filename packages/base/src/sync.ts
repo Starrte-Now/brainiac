@@ -1,24 +1,16 @@
 import { createHash } from "node:crypto";
 
-import {
-  pathKey,
-  merge,
-  NoteParseError,
-  parseNote,
-  type ClientMessage,
-  type Diff,
-  type Hello,
-  type Mutate,
-  type NoteState,
-  type Result,
-  type ServerMessage,
-} from "@brainiac/core";
+import { pathKey, merge, NoteParseError, parseNote } from "@brainiac/core";
+import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@brainiac/core";
 
 import { unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
-import { mutate, propose, type Context, type MutationResult } from "./mutate.ts";
-import { getNote, TOMBSTONE_MS, type NoteRow } from "./notes.ts";
-import { project, type Principal } from "./project.ts";
+import { mutate, propose } from "./mutate.ts";
+import type { Context, MutationResult } from "./mutate.ts";
+import { getNote, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteRow } from "./notes.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 // The record's side of the sync protocol (docs/internals/sync-engine.md). The DO decodes each message and
@@ -168,7 +160,7 @@ export function hello(
   message: Hello,
   ctx: Pick<Context, "actor" | "now">,
   reader: Principal,
-): ServerMessage[] {
+): Array<ServerMessage> {
   // Canonical, so the same scopes written another way are still the same principal.
   const key = JSON.stringify([reader.sensitive, reader.types?.toSorted() ?? null]);
   return sql.transaction(() => {
@@ -308,7 +300,7 @@ const side = (data: Readonly<Record<string, unknown>>, key: string, name: "befor
   Object.hasOwn(data, key) ? { [name]: data[key] } : {};
 
 /** Field values and body of one side of a conflict, as a proposal from `theirs` (kept) to `mine`. */
-function conflictDiff(theirs: string, mine: string, fields: readonly string[], body: boolean): Diff {
+function conflictDiff(theirs: string, mine: string, fields: ReadonlyArray<string>, body: boolean): Diff {
   const t = parseNote(theirs);
   const m = parseNote(mine);
   return {
@@ -471,7 +463,7 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
 
 export interface Served {
   /** For the client that sent the message. */
-  readonly replies: readonly ServerMessage[];
+  readonly replies: ReadonlyArray<ServerMessage>;
   /** For every connected client, as each one's principal may see it, when the message changed the record. */
   readonly push?: (reader: Principal) => ServerMessage;
 }

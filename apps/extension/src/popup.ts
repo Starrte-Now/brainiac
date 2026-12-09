@@ -1,6 +1,7 @@
 // The toolbar popup on a portal's tab: the fills an agent asked for on this page, each with Fill and Dismiss.
 // Everything here is built with textContent: field names and values come from an agent.
-import { linesOf, said, siteOrigin, type Answer, type Ask, type Fill, type Line } from "./site.ts";
+import { linesOf, said, siteOrigin } from "./site.ts";
+import type { Answer, Ask, Fill, Line } from "./site.ts";
 
 const main = document.querySelector<HTMLElement>("#main");
 const hostLine = document.querySelector<HTMLElement>("#host");
@@ -16,7 +17,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, classN
 
 const say = (text: string, className = "muted") => main?.replaceChildren(el("p", text, className));
 
-const render = (lines: readonly Line[]) => lines.map(({ text, tone }) => el("p", text, tone));
+const render = (lines: ReadonlyArray<Line>) => lines.map(({ text, tone }) => el("p", text, tone));
 
 /** What a press of Fill did, in the person's words. */
 function outcome(answer: Answer): HTMLElement {
@@ -42,6 +43,7 @@ function card(tabId: number, fill: Fill): HTMLElement {
   buttons.append(fillButton, dismiss);
   box.append(list, buttons);
   const settle = (node: HTMLElement) => box.replaceChildren(node);
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   fillButton.addEventListener("click", async () => {
     fillButton.disabled = dismiss.disabled = true;
     const answer = await ask({ kind: "fill", tabId, fillId: fill.id });
@@ -49,6 +51,7 @@ function card(tabId: number, fill: Fill): HTMLElement {
     if ("signing" in answer) return settle(el("p", "Approve with your passkey in the window that opened."));
     settle(outcome(answer));
   });
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   dismiss.addEventListener("click", async () => {
     fillButton.disabled = dismiss.disabled = true;
     const answer = await ask({ kind: "dismiss", fillId: fill.id });
@@ -82,4 +85,4 @@ async function start() {
   main.replaceChildren(...earlier, ...answer.fills.map((fill) => card(tab.id ?? 0, fill)));
 }
 
-void start();
+await start();

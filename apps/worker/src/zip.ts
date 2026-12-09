@@ -14,9 +14,9 @@ const crc32 = (bytes: Uint8Array) => {
 };
 
 /** `files` as one zip, each under its name (UTF-8), in order. */
-export function zip(files: readonly { readonly name: string; readonly bytes: Uint8Array }[]): Uint8Array {
-  const local: Uint8Array[] = [];
-  const central: Uint8Array[] = [];
+export function zip(files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>): Uint8Array {
+  const local: Array<Uint8Array> = [];
+  const central: Array<Uint8Array> = [];
   let offset = 0;
   for (const { name, bytes } of files) {
     const path = new TextEncoder().encode(name);

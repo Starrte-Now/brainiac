@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { LAYOUT, writeEvents, type Dataset } from "../apps/worker/src/telemetry.ts";
+import { LAYOUT, writeEvents } from "../apps/worker/src/telemetry.ts";
+import type { Dataset } from "../apps/worker/src/telemetry.ts";
 import { findings, parseRows, summarize } from "./search-stats.ts";
 
 /** A dataset row as the SQL API returns it, from named columns, as writeEvents lays them out. */
@@ -28,7 +29,7 @@ const search = (doubles: Readonly<Record<string, number>>, blobs: Readonly<Recor
 
 describe("search-stats", () => {
   it("reads back what the record writes, column for column", () => {
-    const points: Parameters<Dataset["writeDataPoint"]>[0][] = [];
+    const points: Array<Parameters<Dataset["writeDataPoint"]>[0]> = [];
     const dataset: Dataset = { writeDataPoint: (point) => void points.push(point) };
     const trace = { words: 2, scored: 1, absent: 1, pairs: 40, keyword: 3, embedded: 9, near: 2, far: 5 };
     writeEvents(

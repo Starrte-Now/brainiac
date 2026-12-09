@@ -39,17 +39,18 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@alchemy.run/neon": "2.0.0-beta.87",
+    "@cloudflare/oxlint-config": "0.2.0",
     "@effect/language-service": "0.87.5",
     "@effect/platform-node": "4.1.4",
     "@effect/tsgo": "0.69.0",
-    "@oxlint/plugins": "1.93.0",
+    "@oxlint/plugins": "1.94.0",
     "@types/node": "24.19.2",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.1.4",
     "knip": "6.45.1",
     "miniflare": "4.20260730.0",
     "playwright": "1.64.1",
-    "vite-plus": "1.6.0"
+    "vite-plus": "1.7.0"
   },
   "engines": {
     "node": ">=26"

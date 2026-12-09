@@ -1,14 +1,8 @@
-import {
-  merge,
-  type Change,
-  type ClientMessage,
-  type NoteState,
-  type PlanItem,
-  type Result,
-  type ServerMessage,
-} from "@brainiac/core";
+import { merge } from "@brainiac/core";
+import type { Change, ClientMessage, NoteState, PlanItem, Result, ServerMessage } from "@brainiac/core";
 
-import { toSaved, type Store, type Write } from "./store.ts";
+import { toSaved } from "./store.ts";
+import type { Store, Write } from "./store.ts";
 
 /** The last server-acknowledged version of a note. */
 export interface Remote {
@@ -41,7 +35,7 @@ export interface Blocked {
   /** The note's revision when the record kept this edit out as a conflict. */
   readonly rev?: number;
   /** The plan the person signs to let this edit through (a verified value changed), and its hash. */
-  readonly needsApproval?: { readonly planHash: string; readonly items: readonly PlanItem[] };
+  readonly needsApproval?: { readonly planHash: string; readonly items: ReadonlyArray<PlanItem> };
   readonly restoreFailure?: Result["restoreFailure"];
 }
 
@@ -52,9 +46,9 @@ export interface State {
   ackedUpTo: number;
   cursor: number | null;
   readonly remote: Map<string, Remote>;
-  pending: Pending[];
+  pending: Array<Pending>;
   /** Per note, oldest first: a second refused edit never replaces the first. */
-  readonly blocked: Map<string, Blocked[]>;
+  readonly blocked: Map<string, Array<Blocked>>;
   /** Results received beyond `ackedUpTo` (they can arrive after a gap is refilled). */
   readonly answered: Set<number>;
 }
@@ -117,7 +111,7 @@ export class SyncClient {
    * before its push, and without these the view would fall back to the older text (or none, for a create) in
    * between. Each goes once the remote layer has its revision. Not stored: a restart catches up first.
    */
-  #landed: (Pending & { readonly rev: number })[] = [];
+  #landed: Array<Pending & { readonly rev: number }> = [];
   /**
    * Notes the record withholds from this client's principal. Not stored: while there are any, the stored cursor
    * is null, so a restart takes a snapshot, which names them again.
@@ -368,7 +362,7 @@ export class SyncClient {
     for (const pending of this.state.pending) if (pending.clientSeq > highWater) this.#send(pending);
   }
 
-  #take(items: readonly NoteState[]): void {
+  #take(items: ReadonlyArray<NoteState>): void {
     for (const item of items) {
       this.#touch(item.noteId);
       this.#remoteChanged.add(item.noteId);
@@ -519,6 +513,11 @@ export class SyncClient {
         }
         return;
       case "error":
+        return;
+      // The site's record answers these itself (apps/web/src/record.ts); they change no note.
+      case "files":
+      case "manifest":
+      case "proposals":
         return;
     }
   }

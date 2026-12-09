@@ -12,19 +12,24 @@ export interface Service {
   /** How `content` is written; UTF-8 unless set. */
   readonly encoding?: "utf16le";
   /** Unloads an older copy first, so installing again picks up a changed file; fails harmlessly when none runs. */
-  readonly unload?: readonly string[];
-  readonly start: readonly (readonly string[])[];
-  readonly stop: readonly (readonly string[])[];
+  readonly unload?: ReadonlyArray<string>;
+  readonly start: ReadonlyArray<ReadonlyArray<string>>;
+  readonly stop: ReadonlyArray<ReadonlyArray<string>>;
 }
 
 const xml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /** One argument as Windows splits a command line (CommandLineToArgvW): quoted, backslashes doubled before a quote. */
-const winArg = (arg: string) => `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+const winArg = (arg: string) =>
+  `"${arg.replaceAll(/(\\*)"/g, String.raw`$1$1\"`).replace(/(\\+)$/, "$1$1")}"`;
 
 /** systemd's quoting for one ExecStart argument. */
-const unitArg = (arg: string) => `"${arg.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
+const unitArg = (arg: string) =>
+  `"${arg
+    .replaceAll("\\", String.raw`\\`)
+    .replaceAll('"', String.raw`\"`)
+    .replaceAll("%", "%%")}"`;
 
 /** The service that runs `program` (the brainiac binary and its arguments) for this user. */
 export function service(options: {
@@ -33,7 +38,7 @@ export function service(options: {
   readonly uid: number;
   /** The user's name, for Windows' logon trigger. */
   readonly user: string;
-  readonly program: readonly string[];
+  readonly program: ReadonlyArray<string>;
 }): Service {
   const { platform, home, uid, user, program } = options;
   if (platform === "darwin") {

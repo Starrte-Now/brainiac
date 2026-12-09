@@ -9,8 +9,8 @@ import {
   Tray,
   UserCircle,
   X,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import {
@@ -21,13 +21,15 @@ import {
   useReducedMotion,
   useSpring,
 } from "motion/react";
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { PipDetectiveSticker } from "stick-it-up";
 import { Drawer } from "vaul";
 
 import { BASE, calm, SPRING } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
-import { notesOf, start, useRecord, type Status } from "../record.ts";
+import { notesOf, start, useRecord } from "../record.ts";
+import type { Status } from "../record.ts";
 import { Files } from "./Files.tsx";
 import { ChecklistChip, Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
@@ -42,11 +44,11 @@ const STATUS: Record<Status, string> = {
   "signed-out": "Signed out",
 };
 
-const NAV: readonly {
+const NAV: ReadonlyArray<{
   readonly to: "/" | "/review" | "/questions" | "/proposals" | "/approvals" | "/secrets";
   readonly label: string;
   readonly icon: Icon;
-}[] = [
+}> = [
   { to: "/", label: "Overview", icon: House },
   { to: "/review", label: "Review", icon: SealCheck },
   { to: "/questions", label: "Questions", icon: Question },

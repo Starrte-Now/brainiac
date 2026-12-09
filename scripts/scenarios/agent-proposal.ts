@@ -39,7 +39,7 @@ export default {
           .waitFor();
         const after = await roleOf(agent);
         if (after.titleShort !== "Robotics intern")
-          throw new Error(`the agent still reads ${after.titleShort}`);
+          throw new Error(`the agent still reads ${String(after.titleShort)}`);
       },
     },
   ],

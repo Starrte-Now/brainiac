@@ -1,4 +1,5 @@
-import { reviewQueue, type Item, type Mark, type Question } from "@brainiac/core";
+import { reviewQueue } from "@brainiac/core";
+import type { Item, Mark, Question } from "@brainiac/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";
@@ -11,8 +12,8 @@ import {
   Stack,
   Tray,
   WarningCircle,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -138,7 +139,7 @@ function Row({
   onHover,
 }: {
   readonly item: Item;
-  readonly asks: readonly Question[];
+  readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   readonly hovered: boolean;
   readonly onHover: (noteId: string | undefined) => void;
@@ -156,6 +157,7 @@ function Row({
     >
       {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
       {item.superseded ? <span className="mark" /> : <MarkIcon mark={item.mark} />}
+      {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
       <TypeIcon size={15} weight="duotone" className="row-type" aria-hidden />
       <Link
         to="/n/$noteId"
@@ -192,8 +194,8 @@ function Group({
   asks,
 }: {
   readonly type: string;
-  readonly items: readonly Item[];
-  readonly asks: ReadonlyMap<string, readonly Question[]>;
+  readonly items: ReadonlyArray<Item>;
+  readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   // Hover lives here, not in Overview, so pointing at a row re-renders one group, not the whole record's checks.
@@ -202,7 +204,7 @@ function Group({
     <section className="group">
       <h2>
         {/* TestScore reads as TEST SCORE once upper-cased */}
-        {type.replace(/(?<=[a-z])(?=[A-Z])/g, " ")}
+        {type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ")}
         <span className="count">{items.length}</span>
         {type === "Profile" && (
           <span className="group-action">

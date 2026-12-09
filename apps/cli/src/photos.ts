@@ -7,7 +7,7 @@ const Photo = type({ id: "string", path: "string", "uploaded?": "string | null",
 const Listed = type({ photos: Photo.array(), "message?": "string" });
 
 /** The lines `brainiac photos` prints: each waiting photo's note, and what to do next. */
-export function photosReport(answer: unknown, server: string): string[] {
+export function photosReport(answer: unknown, server: string): Array<string> {
   const { photos, message } = Listed.assert(answer);
   if (message !== undefined) return [message];
   if (photos.length === 0) return ["No photos wait in unorganized/."];

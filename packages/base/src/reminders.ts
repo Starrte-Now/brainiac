@@ -5,7 +5,8 @@
 // sensitive one (a passport, a test score) is only counted, since the contract keeps its values out of email. The
 // person can turn them off (emails.ts): a reminder reached while they're off counts as had, so turning them on
 // again brings the next one, not a backlog.
-import { expiresIn, nextStageAt, remindable, stageOf, type Stage } from "@brainiac/core";
+import { expiresIn, nextStageAt, remindable, stageOf } from "@brainiac/core";
+import type { Stage } from "@brainiac/core";
 
 import { emailOn } from "./emails.ts";
 import { DAY_MS } from "./hold.ts";
@@ -101,9 +102,9 @@ export interface Waiting {
  * past that reminder already, is never named), for `installReminders` to mark done.
  */
 export interface Reminder {
-  readonly lines: readonly string[];
+  readonly lines: ReadonlyArray<string>;
   readonly private: number;
-  readonly covered: readonly Waiting[];
+  readonly covered: ReadonlyArray<Waiting>;
 }
 
 export function reminderWork(sql: Sql, now: number): Reminder {
@@ -137,7 +138,7 @@ export function reminderWork(sql: Sql, now: number): Reminder {
 export function installReminders(
   sql: Sql,
   jobId: string,
-  covered: readonly Waiting[],
+  covered: ReadonlyArray<Waiting>,
 ): "installed" | "dropped" {
   return finishJob(sql, jobId, () => {
     for (const row of covered)

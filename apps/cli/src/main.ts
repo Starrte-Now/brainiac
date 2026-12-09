@@ -8,7 +8,8 @@ import { parseArgs } from "node:util";
 
 import type { Answer } from "@brainiac/base";
 
-import { configDir, loadConfig, saveConfig, type Config } from "./config.ts";
+import { configDir, loadConfig, saveConfig } from "./config.ts";
+import type { Config } from "./config.ts";
 import type { Bridge } from "./filing.ts";
 import type { Source } from "./imports.ts";
 import { socketLink } from "./link.ts";
@@ -73,7 +74,7 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-async function main(argv: readonly string[]): Promise<void> {
+async function main(argv: ReadonlyArray<string>): Promise<void> {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -283,7 +284,7 @@ async function main(argv: readonly string[]): Promise<void> {
       if (!existsSync(last)) fail("Nothing to import: brainiac scan <file or folder> first, or name them.");
       paths = JSON.parse(readFileSync(last, "utf8")).paths;
     }
-    const sources: Source[] = [];
+    const sources: Array<Source> = [];
     for (const path of paths) {
       try {
         sources.push(await readSource(path, vault));

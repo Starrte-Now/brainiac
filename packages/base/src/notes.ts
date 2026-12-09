@@ -1,16 +1,9 @@
-import {
-  BUILT_IN_TYPES,
-  findClash,
-  parseNote,
-  PathError,
-  pathKey,
-  resolveFile,
-  type DeletedNote,
-  type PlanItem,
-} from "@brainiac/core";
+import { BUILT_IN_TYPES, findClash, parseNote, PathError, pathKey, resolveFile } from "@brainiac/core";
+import type { DeletedNote, PlanItem } from "@brainiac/core";
 
 import { manifestOf } from "./hold.ts";
-import { project, type Principal } from "./project.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export type NoteClass = "normal" | "sensitive";
@@ -91,7 +84,7 @@ export function attachmentPath(note: Pick<NoteRow, "path" | "fm">): string | und
 }
 
 /** Live notes, optionally of one type, newest `date` first, then by path. */
-export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): NoteRow[] {
+export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): Array<NoteRow> {
   return filter.type === undefined
     ? sql.all<NoteRow>(
         `SELECT ${COLUMNS} FROM notes WHERE deletedAt IS NULL ORDER BY date DESC NULLS LAST, path`,
@@ -103,7 +96,7 @@ export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): No
 }
 
 /** Only the summary is needed to pick a tombstone. Its markdown stays in the record until restored. */
-export function listDeleted(sql: Sql, reader: Principal, now: number): DeletedNote[] {
+export function listDeleted(sql: Sql, reader: Principal, now: number): Array<DeletedNote> {
   return sql
     .all<Omit<DeletedNote, "expiresAt">>(
       `SELECT id, rev, path, title, type, class, deletedAt,
@@ -126,11 +119,11 @@ const slug = (text: string) =>
     .replace(/-$/, "");
 
 /** Paths taken by live notes and by notes open proposals would create, so two new notes never collide. */
-function takenPaths(sql: Sql): string[] {
+function takenPaths(sql: Sql): Array<string> {
   const live = sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((r) => r.path);
   const proposed = sql
     .all<{ patch: string }>("SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'")
-    .flatMap((row) => (JSON.parse(row.patch) as PlanItem[]).map((item) => item.path));
+    .flatMap((row) => (JSON.parse(row.patch) as Array<PlanItem>).map((item) => item.path));
   return [...live, ...proposed];
 }
 
@@ -151,7 +144,7 @@ export function freeAt(sql: Sql, path: string, id: string): string {
 }
 
 /** An upload may have acquired a second note, for example when the same file was uploaded again. */
-export function otherSidecars(sql: Sql, noteId: string, path: string): NoteRow[] {
+export function otherSidecars(sql: Sql, noteId: string, path: string): Array<NoteRow> {
   const key = pathKey(path);
   return sql
     .all<NoteRow>(

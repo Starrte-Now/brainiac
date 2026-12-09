@@ -3,10 +3,13 @@
 // Cases throw on failure, with node:assert, which both runtimes provide.
 import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
 
-import { answerEdits, findQuestions, parseNote, patch, type Manifest } from "@brainiac/core";
+import { answerEdits, findQuestions, parseNote, patch } from "@brainiac/core";
+import type { Manifest } from "@brainiac/core";
 
-import { SyncClient, type Store } from "../src/index.ts";
-import { addLine, setField, World, type Device } from "./sim.ts";
+import { SyncClient } from "../src/index.ts";
+import type { Store } from "../src/index.ts";
+import { addLine, setField, World } from "./sim.ts";
+import type { Device } from "./sim.ts";
 
 /** Opens the storage called `name`; the same name opens the same storage again, as after a restart. */
 export type Open = (name: string) => Store;
@@ -125,7 +128,7 @@ export const cases: Record<string, Case> = {
     );
     // Answered on the phone while it's offline: closed there at once, and on the laptop once it syncs.
     world.disconnect(phone);
-    for (const edit of answerEdits(question!, { value: "2025-09-30" })) {
+    for (const edit of answerEdits(question, { value: "2025-09-30" })) {
       const base = phone.client.working(edit.noteId)!;
       phone.client.edit(edit.noteId, patch(base, edit.ops), base);
     }
@@ -162,7 +165,7 @@ export const cases: Record<string, Case> = {
   async "a flapping network and restarts lose no edit and apply none twice"(open) {
     const { world, laptop, phone } = start(open);
     let device = laptop;
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     for (let i = 0; i < 24; i++) {
       const line = `flap ${i}`;
       ok(addLine(device, i % 3 ? A : B, line));
@@ -190,7 +193,7 @@ export const cases: Record<string, Case> = {
     while (world.up(phone) || world.down(phone)); // the laptop stays offline
     // A cursor ahead of the record (restored from a backup) gets a snapshot instead of the changes.
     laptop.client.state.cursor = 99;
-    const seen: string[] = [];
+    const seen: Array<string> = [];
     laptop.client.subscribe((ids) => seen.push(...ids));
     world.connect(laptop);
     ok(world.up(laptop)); // hello; the mutate it sends after welcome stays in flight

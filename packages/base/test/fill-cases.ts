@@ -20,14 +20,8 @@ import {
   releaseFill,
   saveSecret,
   unused,
-  type Connection,
-  type Context,
-  type Level,
-  type Released,
-  type Signature,
-  type ToolContext,
-  type Sql,
 } from "../src/index.ts";
+import type { Connection, Context, Level, Released, Signature, ToolContext, Sql } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -222,17 +216,15 @@ export const fillCases: Record<string, Case> = {
     const fill = waiting(sql, agent);
     // A lookalike tab or another site gets nothing, and the fill keeps waiting.
     match(
-      String(
-        (
-          releaseFill(sql, key, fill, "https://campus.tum.de.login-check.example/", human) as {
-            error: string;
-          }
-        ).error,
-      ),
+      (
+        releaseFill(sql, key, fill, "https://campus.tum.de.login-check.example/", human) as {
+          error: string;
+        }
+      ).error,
       /only imitates campus\.tum\.de/,
     );
     match(
-      String((releaseFill(sql, key, fill, "https://kth.se/", human) as { error: string }).error),
+      (releaseFill(sql, key, fill, "https://kth.se/", human) as { error: string }).error,
       /for campus\.tum\.de, not this page/,
     );
     const first = releaseFill(sql, key, fill, PAGE, human);
@@ -254,14 +246,12 @@ export const fillCases: Record<string, Case> = {
     assertProof(sql, first.challenge, signed);
     // Used once.
     match(
-      String(
-        (
-          releaseFill(sql, key, fill, PAGE, human, {
-            challenge: first.challenge,
-            signature: signature(),
-          }) as { error: string }
-        ).error,
-      ),
+      (
+        releaseFill(sql, key, fill, PAGE, human, {
+          challenge: first.challenge,
+          signature: signature(),
+        }) as { error: string }
+      ).error,
       /ran out or was used/,
     );
     // The use is on record under the connection that asked, by the secret's name.
@@ -380,15 +370,12 @@ export const fillCases: Record<string, Case> = {
     same(saveSecret(sql, key, { name: "portal.tum", domain: "kth.se" }, human), {
       secret: { name: "portal.tum", domain: "kth.se", policy: "ask" },
     });
-    match(
-      String((releaseFill(sql, key, moved, PAGE, human) as { error: string }).error),
-      /saved for kth\.se/,
-    );
+    match((releaseFill(sql, key, moved, PAGE, human) as { error: string }).error, /saved for kth\.se/);
     saveSecret(sql, key, { name: "portal.tum", domain: "campus.tum.de" }, human);
     const removed = waiting(sql, agent);
     sql.all("DELETE FROM secrets");
     match(
-      String((releaseFill(sql, key, removed, PAGE, human) as { error: string }).error),
+      (releaseFill(sql, key, removed, PAGE, human) as { error: string }).error,
       /removed from your vault/,
     );
   },
@@ -397,11 +384,11 @@ export const fillCases: Record<string, Case> = {
     const { key, agent } = setUp(sql);
     const fill = waiting(sql, agent);
     const later: Context = { ...human, now: T0 + FILL_MS };
-    match(String((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error), /ran out/);
+    match((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error, /ran out/);
     same(pendingFills(sql, PAGE, later), []);
     const kept = waiting(sql, agent);
     sql.all("DELETE FROM connections WHERE id = ?", agent.id);
-    match(String((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error), /disconnected/);
+    match((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error, /disconnected/);
   },
 
   "a connection with the sensitive scope reads secrets; an identity number comes masked and never stays in": (
@@ -442,7 +429,10 @@ export const fillCases: Record<string, Case> = {
     ok("connection" in granted, JSON.stringify(granted));
     const answer = read(granted.connection);
     ok(answer.ok, JSON.stringify(answer));
-    const { secrets, missing } = answer.value as { secrets: Record<string, unknown>[]; missing: string[] };
+    const { secrets, missing } = answer.value as {
+      secrets: Array<Record<string, unknown>>;
+      missing: Array<string>;
+    };
     same(secrets[0], { name: "portal.tum", domain: "campus.tum.de", policy: "ask", value: PASSWORD });
     same(
       [secrets[1]?.["name"], secrets[1]?.["masked"], secrets[1]?.["value"]],
@@ -468,7 +458,7 @@ export const fillCases: Record<string, Case> = {
     const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
     ok(described.ok && !JSON.stringify(described).includes(PASSWORD), JSON.stringify(described));
     same(
-      (described.value as { secrets: { name: string }[] }).secrets.map((s) => s.name),
+      (described.value as { secrets: Array<{ name: string }> }).secrets.map((s) => s.name),
       ["bank.pin", "passport.uto", "portal.tum"],
     );
     const plain = callTool(sql, "describe", {}, via(granted.connection));

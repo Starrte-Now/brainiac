@@ -21,7 +21,7 @@ const verified = (status: string): Call => ({
   input: { mode: "verify", text: "…", claims: [] },
   result: { status },
 });
-const check = (id: string, said: string, calls: readonly Call[] = [DRAFT, verified("ok")]) => {
+const check = (id: string, said: string, calls: ReadonlyArray<Call> = [DRAFT, verified("ok")]) => {
   const found = CASES.find((c) => c.id === id);
   if (!found) throw new Error(id);
   return found.check({ said, calls, ...RECORD });
@@ -132,7 +132,8 @@ describe("drafts eval", () => {
       ...readdirSync(FIXTURES, { recursive: true, encoding: "utf8" }),
       "settings/agents.md",
     ]);
-    for (const c of CASES) if (c.planted) expect(paths, c.id).toContain(c.planted.path);
+    const planted = CASES.flatMap((c) => (c.planted ? [{ id: c.id, path: c.planted.path }] : []));
+    for (const { id, path } of planted) expect(paths, id).toContain(path);
   });
 
   it("passes a CV only once it was saved as a Draft and its last draft {verify} was ok", () => {

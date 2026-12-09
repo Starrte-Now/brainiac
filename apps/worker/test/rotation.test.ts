@@ -5,7 +5,8 @@ import { vaultKeyId } from "@brainiac/base";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
-import { Miniflare, type MiniflareOptions } from "../../../scripts/miniflare.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
+import type { MiniflareOptions } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://brainiac.test";

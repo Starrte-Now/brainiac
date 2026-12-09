@@ -13,7 +13,7 @@ import { digestEmail, sendDigests } from "./digest.ts";
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://brainiac.example";
 /** Who has a verified address, as the identity layer answers: everyone asked about but one. */
-const emailsOf = async (userIds: readonly string[]) =>
+const emailsOf = async (userIds: ReadonlyArray<string>) =>
   new Map(userIds.filter((id) => id !== "ada+unverified").map((id) => [id, `${id}@example.edu`]));
 
 it("emails each live record's owner who has a verified address and questions waiting, and nobody else", async () => {
@@ -37,7 +37,7 @@ it("emails each live record's owner who has a verified address and questions wai
     filer: 0,
     more: 3,
   };
-  const mail: { to: string; subject: string; text: string }[] = [];
+  const mail: Array<{ to: string; subject: string; text: string }> = [];
   const result = await sendDigests(
     db,
     emailsOf,

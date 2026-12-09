@@ -10,8 +10,10 @@ import { parseArgs } from "node:util";
 
 import { EMBED_MODEL, embedText, listNotes } from "../../packages/base/src/index.ts";
 import { configDir } from "../../apps/cli/src/config.ts";
-import { download, LOCAL_MODEL, modelDir, openModel, type Embedder } from "../../apps/cli/src/model.ts";
-import { cloud, embedRecord, type Embed } from "../shared/embed.ts";
+import { download, LOCAL_MODEL, modelDir, openModel } from "../../apps/cli/src/model.ts";
+import type { Embedder } from "../../apps/cli/src/model.ts";
+import { cloud, embedRecord } from "../shared/embed.ts";
+import type { Embed } from "../shared/embed.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
 import {
@@ -26,8 +28,8 @@ import {
   RECORD,
   retrieve,
   ROUTES,
-  type Run,
 } from "./cases.ts";
+import type { Run } from "./cases.ts";
 
 const { values } = parseArgs({
   options: {
@@ -73,7 +75,7 @@ if (run !== "local") addFiles(sql, Date.now());
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
 const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : [])))];
-const vectorOf = new Map<string, number[]>();
+const vectorOf = new Map<string, Array<number>>();
 if (run !== "keyword") {
   await embedRecord(sql, embed, model);
   const embedded = [

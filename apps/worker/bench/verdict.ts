@@ -29,19 +29,19 @@ export const SLOWER = { p50: 1.2, p95: 1.5 } as const;
 const nameOf = (row: Row) => `${row.record} ${row.path}`;
 
 /** Main's row for the same case as `row`, if main had it. */
-export const baselineOf = (row: Row, baseline: readonly BaselineRow[] | undefined) =>
+export const baselineOf = (row: Row, baseline: ReadonlyArray<BaselineRow> | undefined) =>
   baseline?.find((was) => was.name === nameOf(row) && was.mode === row.mode);
 
 /** Whether `row` fails: its p95 over its target, and (given main's rows) clearly slower than main's. */
-export function overBudget(row: Row, baseline: readonly BaselineRow[] | undefined): boolean {
+export function overBudget(row: Row, baseline: ReadonlyArray<BaselineRow> | undefined): boolean {
   if (row.p95 < row.target) return false;
   const was = baselineOf(row, baseline);
   return !was || row.p50 > was.p50 * SLOWER.p50 || row.p95 > was.p95 * SLOWER.p95;
 }
 
 /** The rows of a bench table as bench.ts prints it: the record and path, the mode, then p50, p95 and target. */
-export function parseTable(text: string): BaselineRow[] {
-  return text.split("\n").flatMap((line): BaselineRow[] => {
+export function parseTable(text: string): Array<BaselineRow> {
+  return text.split("\n").flatMap((line): Array<BaselineRow> => {
     const found = /^(\S.*?)\s+(warm|cold)\s+([\d.]+) ms\s+([\d.]+) ms\s+[\d.]+ ms/.exec(line);
     if (!found) return [];
     const [, name, mode, p50, p95] = found;

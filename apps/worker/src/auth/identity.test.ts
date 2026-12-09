@@ -8,7 +8,8 @@ import { SignJWT } from "jose";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { serveDev } from "../dev.ts";
-import { accountPortal, checkedOf, frontendApi, identityOf, vouched, type Who } from "./identity.ts";
+import { accountPortal, checkedOf, frontendApi, identityOf, vouched } from "./identity.ts";
+import type { Who } from "./identity.ts";
 
 const ORIGIN = "https://brainiac.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";
@@ -239,8 +240,8 @@ describe("an MCP client's token from Clerk", () => {
  * Backend API mints a ticket. Each test takes its own host, since an isolate remembers what a portal answered.
  */
 async function ticketsFor(host: string, portal: () => Promise<Response>) {
-  const requests: string[] = [];
-  const minted: unknown[] = [];
+  const requests: Array<string> = [];
+  const minted: Array<unknown> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     requests.push(`${request.method} ${request.url}`);

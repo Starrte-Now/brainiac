@@ -14,7 +14,7 @@ export const PROFILE_FIELDS = ["name", "headline", "about", "location"] as const
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
 /** What each site's read brings back: X has no headline or location to compare. */
-const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, readonly ProfileField[]>> = {
+const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, ReadonlyArray<ProfileField>>> = {
   linkedin: PROFILE_FIELDS,
   x: ["name", "about"],
 };
@@ -62,7 +62,7 @@ export function paperTitle(data: Readonly<Record<string, unknown>>): string | un
 /** Where the record keeps a paper's year, and the year: the registry's date first, then the person's. */
 function yearOf(data: Readonly<Record<string, unknown>>): { field: string; year: number } | undefined {
   const synced = data["synced"];
-  const candidates: [string, unknown][] = [
+  const candidates: Array<[string, unknown]> = [
     ["synced.published", isRecord(synced) ? synced["published"] : undefined],
     ["published", data["published"]],
     ["year", data["year"]],
@@ -90,9 +90,9 @@ function citation(data: Readonly<Record<string, unknown>>, title: string): strin
 }
 
 /** Every drift check: Profile notes against what their site showed, and papers against Google Scholar. */
-export function driftChecks(notes: readonly ReviewNote[]): Check[] {
+export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
   const byId = new Map(notes.map((note) => [note.id, note]));
-  const checks: Check[] = [];
+  const checks: Array<Check> = [];
   for (const note of notes) {
     const { data } = note;
     const site = data["site"];
@@ -151,9 +151,9 @@ function scholar(
   profile: ReviewNote,
   synced: Readonly<Record<string, unknown>>,
   byId: ReadonlyMap<string, ReviewNote>,
-): Check[] {
+): Array<Check> {
   const papers = isRecord(synced["papers"]) ? synced["papers"] : {};
-  return Object.entries(papers).flatMap(([id, found]): Check[] => {
+  return Object.entries(papers).flatMap(([id, found]): Array<Check> => {
     const paper = byId.get(id);
     const title = paper && paperTitle(paper.data);
     // A paper retitled since the search was a different search: its answer isn't this paper's.

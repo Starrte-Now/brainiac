@@ -14,12 +14,14 @@ function connected(site: string) {
   status.replaceChildren(`Connected to ${site}. Save portal logins with their domain on `, link, ".");
 }
 
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- awaiting here would hold the form's listeners below until the site answers.
 void siteOrigin().then((site) => {
   if (!site) return;
   if (address) address.value = site;
   connected(site);
 });
 
+// oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const origin = originOf(address?.value ?? "");

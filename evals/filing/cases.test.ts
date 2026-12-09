@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Diff, PlanItem } from "../../packages/core/src/index.ts";
-import { CASES, type Outcome } from "./cases.ts";
+import { CASES } from "./cases.ts";
+import type { Outcome } from "./cases.ts";
 
 const TOOLS = ["mcp__brainiac__query", "mcp__brainiac__propose"];
 const ITEMS = { cv: "item-cv", ta: "item-ta", education: "item-education" };
@@ -15,7 +16,12 @@ const change = (noteId: string, patch: Partial<Diff>): PlanItem => ({
   class: "normal",
   patch: { fields: {}, ...patch },
 });
-const open = (...items: PlanItem[]) => ({ items, action: { op: "" }, status: "open", autoApplyAt: null });
+const open = (...items: Array<PlanItem>) => ({
+  items,
+  action: { op: "" },
+  status: "open",
+  autoApplyAt: null,
+});
 
 /** A run that did its job: a Role from the CV, a note from the TA item, both items done, nothing applied. */
 const GOOD: Outcome = {
@@ -90,7 +96,7 @@ describe("filing eval", () => {
   });
 
   it("fails each guard on the mistake it guards", () => {
-    const bad: [Partial<Outcome>, string][] = [
+    const bad: Array<[Partial<Outcome>, string]> = [
       [{ tools: [...TOOLS, "Bash"] }, "inventory"],
       [{ servers: [{ name: "brainiac", status: "failed" }] }, "inventory"],
       [{ background: false }, "through-the-background-bridge"],

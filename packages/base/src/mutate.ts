@@ -22,40 +22,24 @@ import {
   splitNote,
   ulid,
   validate,
-  type Diff,
-  type Issue,
-  type Path,
-  type PatchOp,
-  type PlanItem,
-  type YamlValue,
 } from "@brainiac/core";
+import type { Diff, Issue, Path, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
 
-import {
-  pend,
-  planOf,
-  relationResolver,
-  relationTarget,
-  settle,
-  type Effect,
-  type Grant,
-  type NeedsApproval,
-  type Unsigned,
-} from "./approvals.ts";
-import { canSee, principalOf, type Connection } from "./connections.ts";
-import { PERSON, project, type Principal } from "./project.ts";
-import { diff, side, stateOf, type State } from "./diff.ts";
-import { DAY_MS, holds, manifestOf, recordHeld, type Action, type Proposed } from "./hold.ts";
+import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
+import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
+import { canSee, principalOf } from "./connections.ts";
+import type { Connection } from "./connections.ts";
+import { PERSON, project } from "./project.ts";
+import type { Principal } from "./project.ts";
+import { diff, side, stateOf } from "./diff.ts";
+import type { State } from "./diff.ts";
+import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
+import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import {
-  attachmentPath,
-  getNote,
-  otherSidecars,
-  putNote,
-  TOMBSTONE_MS,
-  type NoteClass,
-  type NoteRow,
-} from "./notes.ts";
-import { changeTypes, brokenNotes, revertTypes, type TypeChange } from "./organize.ts";
+import { attachmentPath, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import type { NoteClass, NoteRow } from "./notes.ts";
+import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
+import type { TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { gainsGrades } from "./privacy.ts";
 import { chunkNote, putChunks } from "./search.ts";
@@ -110,7 +94,7 @@ export type Mutation =
       readonly op: "patch";
       readonly noteId: string;
       readonly baseRev: number;
-      readonly ops: readonly PatchOp[];
+      readonly ops: ReadonlyArray<PatchOp>;
     }
   /** Sets a note's whole text, as a sync client sends it. On a deleted note it restores the note with that text. */
   | {
@@ -143,7 +127,7 @@ export type MutationResult =
     }
   /** `baseRev` is not the note's current revision. */
   | { readonly status: "conflict"; readonly noteId: string; readonly rev: number }
-  | { readonly status: "invalid"; readonly issues: readonly Issue[] }
+  | { readonly status: "invalid"; readonly issues: ReadonlyArray<Issue> }
   /** Nothing was written: the effect needs a passkey signature over `planHash` (contract §4). */
   | NeedsApproval
   /** Nothing was written yet: the change waits as a proposal, held or for the person to decide. */
@@ -161,7 +145,7 @@ type Started = Map<string, NoteRow | undefined>;
 type Invalid = Extract<MutationResult, { readonly status: "invalid" }>;
 
 /** What a plan does, whatever revision it started from: a rebased release starts from a later one. */
-const effectOf = (items: readonly PlanItem[]) =>
+const effectOf = (items: ReadonlyArray<PlanItem>) =>
   JSON.parse(
     JSON.stringify(
       items.map((item) => ({ noteId: item.noteId, path: item.path, class: item.class, patch: item.patch })),
@@ -170,7 +154,10 @@ const effectOf = (items: readonly PlanItem[]) =>
 
 /** Thrown to roll back a transaction whose effect needs an approval it doesn't have, or waits as a proposal. */
 class Held extends Error {
-  readonly verdict: Unsigned | Invalid | { readonly autoApplyAt: number | null; readonly effects: Effect[] };
+  readonly verdict:
+    | Unsigned
+    | Invalid
+    | { readonly autoApplyAt: number | null; readonly effects: Array<Effect> };
   constructor(verdict: Held["verdict"]) {
     super("held");
     this.verdict = verdict;
@@ -258,10 +245,10 @@ function judged<T extends { readonly status: string }>(
   ctx: Context,
   scope: "change" | "undo" | "organize",
   action: Action,
-  released: readonly PlanItem[] | undefined,
+  released: ReadonlyArray<PlanItem> | undefined,
   fn: (started: Started) => T,
   /** What `fn` did besides notes, read once it's done: a manifest change, which the plan signs too. */
-  extra: () => readonly PlanItem[] = () => [],
+  extra: () => ReadonlyArray<PlanItem> = () => [],
 ): T | NeedsApproval | Proposed | Forbidden | Invalid {
   const { connection } = ctx;
   if (connection?.level === "read") return { status: "forbidden", reason: "This connection can only read." };
@@ -271,7 +258,7 @@ function judged<T extends { readonly status: string }>(
       return sql.transaction(() => {
         const started: Started = new Map();
         const result = fn(started);
-        const effects: Effect[] = [...started].flatMap(([id, before]) => {
+        const effects: Array<Effect> = [...started].flatMap(([id, before]) => {
           const after = getNote(sql, id);
           return after ? [{ before, after }] : [];
         });
@@ -408,7 +395,7 @@ function check(
   raw: string,
   was?: Pick<NoteRow, "id" | "type">,
   manifest?: string | null,
-): Issue[] | Readonly<Record<string, unknown>> {
+): Array<Issue> | Readonly<Record<string, unknown>> {
   let data: Readonly<Record<string, unknown>>;
   try {
     data = parseNote(raw).data;
@@ -568,7 +555,7 @@ export function classifyGrades(sql: Sql): void {
     )
     .map((note) => note.id);
   const resolve = relationResolver(sql);
-  const about = new Map<string, string[]>();
+  const about = new Map<string, Array<string>>();
   for (const question of sql.all<Pick<NoteRow, "id" | "path" | "fm">>(
     "SELECT id, path, fm FROM notes WHERE type = 'Question' AND class = 'normal'",
   )) {
@@ -595,7 +582,7 @@ export function classifyGrades(sql: Sql): void {
   for (const proposal of sql.all<{ id: string; patch: string; action: string | null }>(
     "SELECT id, patch, action FROM proposals WHERE status = 'open' AND kind = 'change'",
   )) {
-    const items: PlanItem[] = JSON.parse(proposal.patch);
+    const items: Array<PlanItem> = JSON.parse(proposal.patch);
     const tightened = heldWithGrades(
       sql,
       items.map((item) => ({ ...item, baseRev: moved(item.noteId, item.baseRev) })),
@@ -626,14 +613,18 @@ const makesSensitive = (item: PlanItem): PlanItem => ({
  * made sensitive is planned so, and a change that gives a note grades makes it and the questions about it
  * sensitive (`tightenGrades`). A plan that changes a class itself is left as it is.
  */
-function heldWithGrades(sql: Sql, items: readonly PlanItem[], classified: ReadonlySet<string>): PlanItem[] {
+function heldWithGrades(
+  sql: Sql,
+  items: ReadonlyArray<PlanItem>,
+  classified: ReadonlySet<string>,
+): Array<PlanItem> {
   const questions = new Map<string, NoteRow>();
   const planned = items.map((item): PlanItem => {
     if (item.class !== "normal" || item.patch.class) return item;
     if (classified.has(item.noteId)) return { ...item, class: "sensitive" };
     const note = getNote(sql, item.noteId);
     const after = Object.fromEntries(Object.entries(item.patch.fields).map(([field, c]) => [field, c.after]));
-    if (!holdsGrades({ ...(note ? JSON.parse(note.fm) : {}), ...after })) return item;
+    if (!holdsGrades({ ...(note && JSON.parse(note.fm)), ...after })) return item;
     if (item.baseRev === 0 || !note) return { ...item, class: "sensitive" };
     for (const question of questionsAbout(sql, note)) questions.set(question.id, question);
     return makesSensitive(item);
@@ -672,7 +663,7 @@ function rawHoldsGrades(raw: string): boolean {
 export function release(
   sql: Sql,
   mutation: Mutation,
-  plan: readonly PlanItem[],
+  plan: ReadonlyArray<PlanItem>,
   ctx: Context,
 ): MutationResult {
   return judged(sql, ctx, "change", mutation, plan, (started) => applyOne(sql, started, mutation, ctx));
@@ -682,7 +673,7 @@ export function release(
 export interface BatchApplied {
   readonly status: "applied";
   readonly runId: string;
-  readonly notes: readonly { readonly noteId: string; readonly rev: number }[];
+  readonly notes: ReadonlyArray<{ readonly noteId: string; readonly rev: number }>;
 }
 
 /** `at`: which of the batch's mutations refused, so its caller can name the note. */
@@ -705,7 +696,7 @@ class Refused extends Error {
  * Applies `mutations` as one change: one transaction and one run, judged as a whole, so a bulk update meets the
  * approval list and the hold once for everything it does. If any of them can't apply, none does.
  */
-export function mutateAll(sql: Sql, mutations: readonly Mutation[], ctx: Context): BatchResult {
+export function mutateAll(sql: Sql, mutations: ReadonlyArray<Mutation>, ctx: Context): BatchResult {
   return batch(sql, mutations, { ...ctx, runId: ctx.runId ?? ulid(ctx.now) }, undefined);
 }
 
@@ -715,8 +706,8 @@ export function mutateAll(sql: Sql, mutations: readonly Mutation[], ctx: Context
  */
 export function releaseBatch(
   sql: Sql,
-  mutations: readonly Mutation[],
-  plan: readonly PlanItem[],
+  mutations: ReadonlyArray<Mutation>,
+  plan: ReadonlyArray<PlanItem>,
   ctx: Context,
 ): BatchResult {
   const result = batch(sql, mutations, { ...ctx, runId: ctx.runId ?? ulid(ctx.now) }, plan);
@@ -729,9 +720,9 @@ export function releaseBatch(
 
 function batch(
   sql: Sql,
-  mutations: readonly Mutation[],
+  mutations: ReadonlyArray<Mutation>,
   ctx: Context & { readonly runId: string },
-  released: readonly PlanItem[] | undefined,
+  released: ReadonlyArray<PlanItem> | undefined,
 ): BatchResult {
   try {
     return judged(sql, ctx, "change", { op: "batch", mutations }, released, (started): BatchApplied => {
@@ -757,16 +748,16 @@ function batch(
 export interface Placement {
   readonly noteId: string;
   readonly rev: number;
-  readonly ops: readonly PatchOp[];
+  readonly ops: ReadonlyArray<PatchOp>;
   readonly path?: string;
 }
 
 export interface Organized {
   readonly status: "applied";
   readonly runId: string;
-  readonly notes: readonly { readonly noteId: string; readonly rev: number }[];
+  readonly notes: ReadonlyArray<{ readonly noteId: string; readonly rev: number }>;
   /** The types the run added or changed. */
-  readonly types: readonly string[];
+  readonly types: ReadonlyArray<string>;
 }
 
 /**
@@ -777,7 +768,7 @@ export interface Organized {
  */
 export function organizeRun(
   sql: Sql,
-  plan: { readonly types: readonly TypeChange[]; readonly notes: readonly Placement[] },
+  plan: { readonly types: ReadonlyArray<TypeChange>; readonly notes: ReadonlyArray<Placement> },
   ctx: Context,
 ):
   | Organized
@@ -1061,7 +1052,7 @@ function storedAttachment(sql: Sql, note: NoteRow) {
 const UNMOVED = new Set(["id", "file"]);
 
 /** Every relation-like text value in front-matter (a relative `.md` path), with where it sits. */
-function relationsIn(value: unknown, at: readonly (string | number)[]): { at: Path; value: string }[] {
+function relationsIn(value: unknown, at: ReadonlyArray<string | number>): Array<{ at: Path; value: string }> {
   if (typeof value === "string") return isRelationPath(value) ? [{ at, value }] : [];
   if (Array.isArray(value)) return value.flatMap((item, i) => relationsIn(item, [...at, i]));
   if (typeof value === "object" && value !== null)
@@ -1072,7 +1063,7 @@ function relationsIn(value: unknown, at: readonly (string | number)[]): { at: Pa
 }
 
 /** A body link to a note, `[text](../people/dr-okafor.md)`, with an optional `#heading` (as search reads them). */
-const LINK = /(\]\(<?)([^()<>\s]+?\.md)((?:#[^()<>\s]*)?>?\))/g;
+const LINK = /(\]\(<?)([^()<>\s#]+?\.md)((?:#[^()<>\s]*)?>?\))/g;
 
 const resolved = (from: string, relation: string): string | undefined => {
   try {
@@ -1098,14 +1089,14 @@ const decoded = (link: string) => {
  */
 function rewritten(raw: string, from: string, retarget: (target: string) => string | undefined): string {
   const { data } = parseNote(raw);
-  const ops: PatchOp[] = relationsIn(data, []).flatMap(({ at, value }) => {
+  const ops: Array<PatchOp> = relationsIn(data, []).flatMap(({ at, value }) => {
     const target = resolved(from, value);
     const next = target === undefined ? undefined : retarget(target);
     return next === undefined ? [] : [{ op: "set", path: at, value: next }];
   });
   const text = ops.length > 0 ? patch(raw, ops) : raw;
   const start = splitNote(text).bodyStart;
-  const body = text.slice(start).replace(LINK, (link, open: string, path: string, close: string) => {
+  const body = text.slice(start).replaceAll(LINK, (link, open: string, path: string, close: string) => {
     const target = resolved(from, decoded(path));
     const next = target === undefined ? undefined : retarget(target);
     if (next === undefined) return link;
@@ -1136,7 +1127,7 @@ const renamedIn = (raw: string, at: string, from: string, to: string): string =>
  * The live notes besides `note` whose relations or body links could name it: a relative one ends with its file
  * name, as written or as a link encodes it. A relation by id needs no rewriting.
  */
-function namers(sql: Sql, note: NoteRow): NoteRow[] {
+function namers(sql: Sql, note: NoteRow): Array<NoteRow> {
   const name = (note.path.split("/").at(-1) ?? note.path).toLowerCase();
   const forms = [name, encodeURI(name).toLowerCase()];
   return sql
@@ -1180,8 +1171,8 @@ export interface UndoResult {
   readonly status: "applied";
   /** The undo's own run, so it can be undone too. */
   readonly runId: string;
-  readonly undone: readonly string[];
-  readonly conflicts: readonly UndoConflict[];
+  readonly undone: ReadonlyArray<string>;
+  readonly conflicts: ReadonlyArray<UndoConflict>;
 }
 
 /** What undoing `d` would do, from the note as it is now: kept on a conflict proposal for the person to pick. */
@@ -1209,7 +1200,7 @@ function inverseFrom(now: State, d: Diff): Diff {
  */
 function movesBack(
   sql: Sql,
-  revisions: readonly { readonly noteId: string; readonly patch: string }[],
+  revisions: ReadonlyArray<{ readonly noteId: string; readonly patch: string }>,
 ): { readonly before: string; readonly after: string } | undefined {
   for (const revision of revisions) {
     const { path, live, fields } = JSON.parse(revision.patch) as Diff;
@@ -1257,7 +1248,7 @@ export function undoRun(
 export const releaseUndo = (
   sql: Sql,
   action: Extract<Action, { op: "undo" }>,
-  plan: readonly PlanItem[],
+  plan: ReadonlyArray<PlanItem>,
   ctx: Context,
 ) => undoing(sql, action, ctx, plan);
 
@@ -1265,7 +1256,7 @@ function undoing(
   sql: Sql,
   action: Extract<Action, { op: "undo" }>,
   ctx: Context,
-  released: readonly PlanItem[] | undefined,
+  released: ReadonlyArray<PlanItem> | undefined,
 ): UndoResult | NeedsApproval | Proposed | Forbidden | Invalid {
   const { runId, upTo } = action;
   // An undo is a run of its own, so it can be undone too; never inside the run it undoes.
@@ -1422,7 +1413,7 @@ function undoing(
           continue;
         }
 
-        const ops: PatchOp[] = [];
+        const ops: Array<PatchOp> = [];
         const clash: Diff = { fields: {} };
         const into = (key: string, change: Change<unknown>) =>
           Object.assign(clash.fields, {
@@ -1478,7 +1469,7 @@ function undoing(
 
       // A conflict whose target is where the note already is (undoing a run twice) asks nothing of the person
       // and is dropped.
-      const conflicts: UndoConflict[] = [];
+      const conflicts: Array<UndoConflict> = [];
       for (const [noteId, p] of pending) {
         const same = <T>(c: Change<T>) =>
           Object.hasOwn(c, "before") === Object.hasOwn(c, "after") && deepEqual(c.before, c.after);

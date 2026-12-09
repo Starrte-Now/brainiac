@@ -3,10 +3,13 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, type FileToken, type Signature } from "@brainiac/base";
-import { EXTENSION_ORIGIN, type PlanItem } from "@brainiac/core";
+import { isEmail } from "@brainiac/base";
+import type { FileToken, Signature } from "@brainiac/base";
+import { EXTENSION_ORIGIN } from "@brainiac/core";
+import type { PlanItem } from "@brainiac/core";
 
-import { ACTION_LENGTH, type Checked } from "./auth/identity.ts";
+import { ACTION_LENGTH } from "./auth/identity.ts";
+import type { Checked } from "./auth/identity.ts";
 import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
@@ -169,6 +172,7 @@ async function serveApi(
     // One plan by its id (an agent's link), or the newest waiting.
     const id = new URL(request.url).searchParams.get("id");
     // The RPC stub's mapped type drops a plan's `unknown` values, so the answer passes through as JSON.
+    // oxlint-disable-next-line typescript/await-thenable -- an RPC call is a promise; the stub's type loses that here.
     const approvals: unknown = await record.pendingApprovals(id === null ? undefined : id.slice(0, 64));
     return json({ approvals });
   }
@@ -194,7 +198,7 @@ async function serveApi(
     if (!signed) return failed(400, "Reload Brainiac, then approve this again.");
     if (signed === "refused") return refused();
     // The record hashes the items itself and refuses a plan that isn't the one signed for.
-    const plan: PlanItem[] = Array.isArray(items) ? items : [];
+    const plan: Array<PlanItem> = Array.isArray(items) ? items : [];
     const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }
@@ -441,6 +445,9 @@ async function saveNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;
@@ -497,6 +504,9 @@ async function moveNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;
@@ -539,6 +549,9 @@ async function classifyNote(
       return failed(400, result.issues.map((issue) => issue.message).join(" "));
     case "forbidden":
       return failed(403, result.reason);
+    case "proposed":
+      // Answered below, with the plan to sign the stub's type drops.
+      break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;

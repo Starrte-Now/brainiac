@@ -7,8 +7,8 @@ import {
   Minus,
   PlugsConnected,
   SealCheck,
-  type Icon,
 } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -16,17 +16,8 @@ import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
-import {
-  save,
-  setLive,
-  startTour,
-  tourOpen,
-  stepsOf,
-  tick,
-  useOnboarding,
-  type Step,
-  type StepId,
-} from "../onboarding.ts";
+import { save, setLive, startTour, tourOpen, stepsOf, tick, useOnboarding } from "../onboarding.ts";
+import type { Step, StepId } from "../onboarding.ts";
 import { useRecord } from "../record.ts";
 
 const ICONS: Record<StepId, Icon> = {
@@ -329,7 +320,7 @@ const finish = () => {
 
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
   // Measured when the tour leaves the intro, so parts of the overview that render late still count.
-  const [stops, setStops] = useState<readonly (typeof STOPS)[number][]>([]);
+  const [stops, setStops] = useState<ReadonlyArray<(typeof STOPS)[number]>>([]);
   const measure = () => STOPS.filter((stop) => shown(stop.target));
   const [at, setAt] = useState(intro ? -1 : 0);
   const [tuck, setTuck] = useState<{ x: number; y: number }>();
@@ -345,10 +336,12 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
   // Focus goes back where it was when the tour ends, or to the tour's row if that place is gone or inert.
   const [before] = useState(() => document.activeElement);
+  // oxlint-disable-next-line react/exhaustive-deps -- measures the card after every render, as its content changes.
   useLayoutEffect(() => setHeight(card.current?.offsetHeight ?? 180));
   useLayoutEffect(() => {
     if (!intro) setStops(measure());
     // Only on mount: a tour started without the intro measures straight away.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
   useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
   useEffect(
@@ -414,6 +407,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       const buttons = [...(card.current?.querySelectorAll("button") ?? [])];
       if (buttons.length === 0) return;
       event.preventDefault();
+      // oxlint-disable-next-line unicorn/prefer-array-index-of -- indexOf won't take activeElement's wider Element | null.
       const index = buttons.findIndex((button) => button === document.activeElement);
       const next = index < 0 ? 0 : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
       buttons[next]?.focus();

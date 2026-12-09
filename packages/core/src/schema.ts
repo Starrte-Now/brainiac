@@ -1,4 +1,5 @@
-import { type, type Type } from "arktype";
+import { type } from "arktype";
+import type { Type } from "arktype";
 import { parse, parseDocument } from "yaml";
 
 import { CATALOG } from "./growth.ts";
@@ -123,7 +124,7 @@ const KINDS = {
   list: type("unknown[]").describe("a list"),
   mapping: type("Record<string, unknown>").describe("a mapping of fields"),
   requirements: Requirement.array(),
-} satisfies Record<NonNullable<FieldSpec["kind"]>, Type<unknown>>;
+} satisfies Record<NonNullable<FieldSpec["kind"]>, Type>;
 
 const EXAMPLES = {
   text: "Some text",
@@ -370,7 +371,7 @@ export function validate(
   manifest: Manifest,
   data: Readonly<Record<string, unknown>>,
   { undeclared = false }: { readonly undeclared?: boolean } = {},
-): Issue[] {
+): Array<Issue> {
   const issues = [check("id", ID, data["id"], ULID)];
   const noteType = data["type"];
   // Own keys only: a note typed `constructor` must not find Object.prototype's.
@@ -405,6 +406,6 @@ function check(field: string, spec: FieldSpec, value: unknown, kind = kindOf(spe
     : undefined;
 }
 
-function kindOf(spec: FieldSpec): Type<unknown> {
+function kindOf(spec: FieldSpec): Type {
   return spec.values ? type.enumerated(...spec.values) : KINDS[spec.kind ?? "text"];
 }

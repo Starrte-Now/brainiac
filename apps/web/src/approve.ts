@@ -25,7 +25,7 @@ export async function sign(
 /** Signs the plan a `needsApproval` result named and has the record keep the approval for the change to cite. */
 export async function approvePlan(
   planHash: string,
-  items: readonly PlanItem[],
+  items: ReadonlyArray<PlanItem>,
 ): Promise<{ readonly approvalId: string } | { readonly error: string }> {
   const signed = await sign(planHash);
   if ("error" in signed) return signed;
@@ -45,7 +45,7 @@ export async function approvePlan(
 export interface Waiting {
   readonly approvalId: string;
   readonly planHash: string;
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   /** Who asked, in the person's words. */
   readonly from: string;
   /** What asked: a tab or a laptop resends on its own once signed; an agent waits to be told. */
@@ -59,7 +59,7 @@ export interface Waiting {
  * The plans waiting for the person (or just the one `approvalId` names), or undefined offline: they load only from
  * the record, never a cache.
  */
-export async function waitingPlans(approvalId?: string): Promise<readonly Waiting[] | undefined> {
+export async function waitingPlans(approvalId?: string): Promise<ReadonlyArray<Waiting> | undefined> {
   const query = approvalId === undefined ? "" : `?${new URLSearchParams({ id: approvalId })}`;
   const res = await api(`/api/approvals${query}`).catch(() => undefined);
   const body = res?.ok ? await res.json().catch(() => undefined) : undefined;

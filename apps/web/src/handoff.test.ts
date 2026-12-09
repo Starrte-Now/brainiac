@@ -2,7 +2,8 @@
 // and one that doesn't: what it asks of the person, and when the prompt is offered.
 import { describe, expect, it } from "vite-plus/test";
 
-import { ready, showsConnections, stepsFor, type Access, type Reach } from "./handoff.ts";
+import { ready, showsConnections, stepsFor } from "./handoff.ts";
+import type { Access, Reach } from "./handoff.ts";
 
 const connection = (sees: boolean): Access => ({
   id: "c1",
@@ -118,7 +119,7 @@ describe("the Your Claude checklist", () => {
 
   it("lists connections for a file no agent can get only while one sees sensitive notes, to stop it there", () => {
     const vault: Reach = { via: "none", why: "secret" };
-    const view = (sensitive: readonly boolean[]) => ({
+    const view = (sensitive: ReadonlyArray<boolean>) => ({
       reach: vault,
       connections: sensitive.map((s, i) => ({ ...connection(s), id: `c${i}` })),
     });
