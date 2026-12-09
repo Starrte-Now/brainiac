@@ -153,8 +153,9 @@ export default defineConfig({
       // x! marks a value the code knows is there (an index just checked, a map entry just set); each
       // replacement must choose between throwing and skipping.
       "typescript/no-non-null-assertion": "off",
-
-      // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
+      // The code writes one-statement guards on one line (if (!pixels) return undefined;). Braces everywhere
+      // would add about 5,600 lines across 292 files and move next-line disables off their targets: a
+      // house-style call for maintainers.
       curly: "off",
     },
     overrides: [
