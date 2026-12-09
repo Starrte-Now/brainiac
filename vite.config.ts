@@ -97,6 +97,9 @@ export default defineConfig({
       // Property and table tests assert per generated case, and what they assert depends on the case (a set
       // checks the value, a delete checks it is gone).
       "vitest/no-conditional-expect": "off",
+      // Module mocks are typed where tests use them, through vi.mocked(api); the factory's vi.fn() has
+      // nothing to add.
+      "vitest/require-mock-type-parameters": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -130,7 +133,6 @@ export default defineConfig({
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
       "unicorn/prefer-top-level-await": "off",
-      "vitest/require-mock-type-parameters": "off",
     },
     overrides: [
       {
