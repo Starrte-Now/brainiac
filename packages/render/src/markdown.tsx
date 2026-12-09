@@ -57,6 +57,7 @@ const COMPONENTS: Partial<Components> = {
     return <code {...props}>{children}</code>;
   },
   // Links leave the site in a new tab and say nothing about the page they came from.
+  // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the link's text arrives in props.children.
   a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer nofollow" />,
 };
 

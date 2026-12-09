@@ -57,7 +57,6 @@ export default defineConfig({
       "import/no-named-as-default-member": "off",
       "import/no-namespace": "off",
       "import/no-unassigned-import": "off",
-      "jsx-a11y/anchor-has-content": "off",
       "jsx-a11y/control-has-associated-label": "off",
       "jsx-a11y/media-has-caption": "off",
       "jsx-a11y/no-noninteractive-element-interactions": "off",
