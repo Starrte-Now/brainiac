@@ -42,6 +42,7 @@ function card(tabId: number, fill: Fill): HTMLElement {
   buttons.append(fillButton, dismiss);
   box.append(list, buttons);
   const settle = (node: HTMLElement) => box.replaceChildren(node);
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   fillButton.addEventListener("click", async () => {
     fillButton.disabled = dismiss.disabled = true;
     const answer = await ask({ kind: "fill", tabId, fillId: fill.id });
@@ -49,6 +50,7 @@ function card(tabId: number, fill: Fill): HTMLElement {
     if ("signing" in answer) return settle(el("p", "Approve with your passkey in the window that opened."));
     settle(outcome(answer));
   });
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   dismiss.addEventListener("click", async () => {
     fillButton.disabled = dismiss.disabled = true;
     const answer = await ask({ kind: "dismiss", fillId: fill.id });

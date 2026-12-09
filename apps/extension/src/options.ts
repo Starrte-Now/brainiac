@@ -21,6 +21,7 @@ void siteOrigin().then((site) => {
   connected(site);
 });
 
+// oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const origin = originOf(address?.value ?? "");

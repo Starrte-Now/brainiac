@@ -297,6 +297,7 @@ function isHybridWithWords(found: unknown) {
 }
 
 // Disposed however the run ends, so a failure exits rather than leaving workerd running.
+// oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the promise its callback returns, which is the point.
 const results = await measure().finally(() => mf.dispose());
 
 const rows = results.flatMap(({ bench, warm, cold }) =>

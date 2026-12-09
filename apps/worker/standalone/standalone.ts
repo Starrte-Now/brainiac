@@ -120,5 +120,5 @@ const stop = async () => {
   await new Promise((resolve) => void postgres.close(resolve));
   await db.close();
 };
-process.once("SIGINT", stop);
-process.once("SIGTERM", stop);
+process.once("SIGINT", () => void stop());
+process.once("SIGTERM", () => void stop());

@@ -233,9 +233,10 @@ async function tail(accountId: string, token: string, script: string, show: (r: 
     url: string;
   };
   const close = () => cloudflare(`${base}/${id}`, token, { method: "DELETE" }).finally(() => process.exit(0));
-  process.on("SIGINT", close);
+  process.on("SIGINT", () => void close());
   const socket = new WebSocket(url, ["trace-v1"]);
   socket.addEventListener("open", () => console.error(`Tailing ${script}. Ctrl-C to stop.`));
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   socket.addEventListener("message", async (message) => {
     // Frames arrive as Blobs in Node; Response reads a Blob or an ArrayBuffer alike.
     const text = typeof message.data === "string" ? message.data : await new Response(message.data).text();

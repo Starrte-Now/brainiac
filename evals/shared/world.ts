@@ -184,6 +184,7 @@ export async function serve(
 ) {
   let background = true;
   const handed: string[] = [];
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);

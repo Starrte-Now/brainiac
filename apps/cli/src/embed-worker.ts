@@ -9,6 +9,7 @@ let model: Promise<Embedder> | undefined;
 
 self.addEventListener(
   "message",
+  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   async ({ data }: MessageEvent<{ id: number; dir: string; texts: string[] }>) => {
     try {
       model ??= open(data.dir);

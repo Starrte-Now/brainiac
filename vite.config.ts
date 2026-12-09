@@ -125,7 +125,6 @@ export default defineConfig({
       "quality/no-unsafe-dictionary-type": "off",
       "typescript/array-type": "off",
       "typescript/no-base-to-string": "off",
-      "typescript/no-misused-promises": "off",
       "typescript/no-non-null-assertion": "off",
       "typescript/no-unsafe-argument": "off",
       "typescript/no-unsafe-assignment": "off",
