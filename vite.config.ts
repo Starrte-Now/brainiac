@@ -137,13 +137,14 @@ export default defineConfig({
       // Reflect.get reads a key off a value typed unknown or object without a cast (deepEqual, package
       // exports, test probes); the rule's alternative is a parse step at each.
       "quality/no-reflect-get": "off",
+      // any reaches these calls from JSON.parse and untyped libraries; typing each source is its own change.
+      "typescript/no-unsafe-argument": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
-      "typescript/no-unsafe-argument": "off",
       "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-call": "off",
       "typescript/no-unsafe-member-access": "off",
