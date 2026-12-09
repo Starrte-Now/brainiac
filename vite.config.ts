@@ -113,9 +113,11 @@ export default defineConfig({
       // String() here turns parsed, untyped values (front-matter fields, request bodies in test fakes, an
       // agent's JSON) into text on purpose. Narrowing each would change what a number or object becomes.
       "typescript/no-base-to-string": "off",
+      // instanceof is how the code tells a Uint8Array, an Error subclass or a Response apart; the
+      // alternatives (brand fields, tag checks) change behaviour across realms and need each class reworked.
+      "@nkzw/no-instanceof": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
-      "@nkzw/no-instanceof": "off",
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "quality/no-array-filter-map": "off",
