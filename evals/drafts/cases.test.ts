@@ -132,7 +132,8 @@ describe("drafts eval", () => {
       ...readdirSync(FIXTURES, { recursive: true, encoding: "utf8" }),
       "settings/agents.md",
     ]);
-    for (const c of CASES) if (c.planted) expect(paths, c.id).toContain(c.planted.path);
+    const planted = CASES.flatMap((c) => (c.planted ? [{ id: c.id, path: c.planted.path }] : []));
+    for (const { id, path } of planted) expect(paths, id).toContain(path);
   });
 
   it("passes a CV only once it was saved as a Draft and its last draft {verify} was ok", () => {

@@ -51,6 +51,11 @@ export default defineConfig({
       "no-empty": ["error", { allowEmptyCatch: true }],
       // `cause` is the name where `error` is already taken, such as a component's error state.
       "unicorn/catch-error-name": ["error", { ignore: ["^cause$"] }],
+      // Tests also assert through helpers named expect… (expectConverged) and checks.test's scanned.
+      "vitest/expect-expect": [
+        "error",
+        { assertFunctionNames: ["expect", "expectTypeOf", "assert", "assertType", "expect*", "scanned"] },
+      ],
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -98,7 +103,6 @@ export default defineConfig({
       "unicorn/prefer-string-replace-all": "off",
       "unicorn/prefer-structured-clone": "off",
       "unicorn/prefer-top-level-await": "off",
-      "vitest/expect-expect": "off",
       "vitest/no-conditional-expect": "off",
       "vitest/require-mock-type-parameters": "off",
       "vitest/valid-expect": "off",
