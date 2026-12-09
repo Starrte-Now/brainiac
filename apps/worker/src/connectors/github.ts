@@ -413,7 +413,7 @@ const hmacKey = (secret: string, usage: "sign" | "verify") =>
 async function signedByGithub(secret: string, body: string, signature: string | null): Promise<boolean> {
   const match = /^sha256=([0-9a-f]{64})$/.exec(signature ?? "");
   if (!match?.[1]) return false;
-  const bytes = new Uint8Array(match[1].match(/../g)?.map((pair) => parseInt(pair, 16)) ?? []);
+  const bytes = new Uint8Array(match[1].match(/../g)?.map((pair) => Number.parseInt(pair, 16)) ?? []);
   // `verify` compares in constant time.
   return crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), bytes, new TextEncoder().encode(body));
 }

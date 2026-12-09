@@ -116,7 +116,6 @@ export default defineConfig({
       "unicorn/numeric-separators-style": "off",
       "unicorn/prefer-array-index-of": "off",
       "unicorn/prefer-at": "off",
-      "unicorn/prefer-number-properties": "off",
       "unicorn/prefer-set-has": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-string-replace-all": "off",

@@ -69,7 +69,7 @@ async function stateIsTheirs(secret: string, userId: string, state: string | nul
   const started = Number(match?.[1]);
   if (!match?.[2] || !Number.isSafeInteger(started) || started > now || now - started > STATE_MS)
     return false;
-  const given = new Uint8Array(match[2].match(/../g)?.map((pair) => parseInt(pair, 16)) ?? []);
+  const given = new Uint8Array(match[2].match(/../g)?.map((pair) => Number.parseInt(pair, 16)) ?? []);
   // `verify` compares in constant time.
   return crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), given, stateText(userId, started));
 }
