@@ -134,11 +134,13 @@ export default defineConfig({
       // Record<string, unknown> is a note's front-matter: typed per note type at runtime by the record's
       // manifest, not at compile time.
       "quality/no-unsafe-dictionary-type": "off",
+      // Reflect.get reads a key off a value typed unknown or object without a cast (deepEqual, package
+      // exports, test probes); the rule's alternative is a parse step at each.
+      "quality/no-reflect-get": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
-      "quality/no-reflect-get": "off",
       "typescript/array-type": "off",
       "typescript/no-non-null-assertion": "off",
       "typescript/no-unsafe-argument": "off",
