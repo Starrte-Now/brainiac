@@ -64,6 +64,9 @@ export default defineConfig({
       // Review, Drift, Questions, Requirements and the overview read Date.now() while they render, to judge
       // deadlines and expiry as of now. Moving the clock into state changes when they update.
       "react/purity": "off",
+      // Effects that reset or load state when their input changes (a file, a secret, the tour's target).
+      // Moving that into render or a key changes when the UI updates; each needs its own look.
+      "react/set-state-in-effect": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       "@nkzw/no-instanceof": "off",
@@ -87,7 +90,6 @@ export default defineConfig({
       "react/exhaustive-effect-dependencies": "off",
       "react/no-unescaped-entities": "off",
       "react/react-in-jsx-scope": "off",
-      "react/set-state-in-effect": "off",
       "typescript/array-type": "off",
       "typescript/consistent-return": "off",
       "typescript/no-base-to-string": "off",
