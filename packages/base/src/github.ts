@@ -132,7 +132,7 @@ const snapshotOf = (sql: Sql, repoId: string): Record<string, YamlValue> | undef
  * never proposed gets a proposal. A repo proposed before and since rejected, or whose project was deleted, is left
  * alone: the person said no. Every repo's latest block is kept, for a project accepted later (`caughtUp`).
  */
-export function syncRepos(sql: Sql, repos: readonly Repo[], now: number): Synced {
+export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Synced {
   let proposed = 0;
   let refreshed = 0;
   for (const repo of repos) {

@@ -9,7 +9,7 @@ export type Finding = "mrz" | "iban" | "id-number" | "account-number";
  * the text was all of the file is the caller's to know. Text OCR read (`ocr`) may have a digit wrong, so an IBAN
  * there counts by its shape, without its check digits.
  */
-export function scan(text: string, read: "text" | "ocr" = "text"): Finding[] {
+export function scan(text: string, read: "text" | "ocr" = "text"): Array<Finding> {
   const found = new Set<Finding>();
   if (mrzRuns(text).some(isMrz)) found.add("mrz");
   if (hasIban(text, read === "ocr")) found.add("iban");
@@ -18,7 +18,7 @@ export function scan(text: string, read: "text" | "ocr" = "text"): Finding[] {
   return FINDINGS.filter((finding) => found.has(finding));
 }
 
-const FINDINGS: readonly Finding[] = ["mrz", "iban", "id-number", "account-number"];
+const FINDINGS: ReadonlyArray<Finding> = ["mrz", "iban", "id-number", "account-number"];
 
 const runsIn = (part: string) => part.match(/[A-Za-z0-9<]+/g) ?? [];
 
@@ -37,7 +37,7 @@ const mostlyCapitals = (run: string) =>
  * bullets and table bars end a run. An OCR may read a filler pair as a guillemet (`«`), or one as `‹`; a line
  * that also has a closing one (`»`, `›`) is quoting, as French and German documents do, and is left alone.
  */
-function mrzRuns(raw: string): string[] {
+function mrzRuns(raw: string): Array<string> {
   const lines = raw
     .split(/\r?\n|\r/)
     .map((line) =>
@@ -89,7 +89,7 @@ const ACCOUNT_NUMBER = [
 ];
 // An academic year (`2019-20`, `2019 - 2021`) after a label is a date, not a number.
 const YEARS = /^(?:19|20)\d\d\s*[-\u2013]\s*(?:\d\d|(?:19|20)\d\d)$/;
-const hasLabelled = (patterns: RegExp | readonly RegExp[], text: string) =>
+const hasLabelled = (patterns: RegExp | ReadonlyArray<RegExp>, text: string) =>
   [patterns]
     .flat()
     .flatMap((pattern) => [...text.matchAll(pattern)])
@@ -178,7 +178,7 @@ export function parsePassport(text: string, now: number): Passport | undefined {
   // one cut out of a longer run, or one far from its bottom line, could pair the wrong name with a number.
   const runs = mrzRuns(text).map((run) => run.toUpperCase());
   // The next long run (or the readings' separator) after each run, found in one pass from the end.
-  const nextLong: (string | undefined)[] = [];
+  const nextLong: Array<string | undefined> = [];
   for (let i = runs.length - 1, found: string | undefined; i >= 0; i--) {
     nextLong[i] = found;
     const run = runs[i] ?? "";

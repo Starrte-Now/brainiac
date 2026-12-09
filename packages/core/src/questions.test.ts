@@ -28,7 +28,7 @@ const NOW = Date.UTC(2026, 10, 15);
 /** A record as raw notes by path, so answers apply as the record applies them: by patching the text. */
 type Record_ = Map<string, { readonly raw: string; readonly class?: "normal" | "sensitive" }>;
 const fixture = (): Record_ => new Map([...raws].map(([path, raw]) => [path, { raw }]));
-const notesOf = (record: Record_): QuestionNote[] =>
+const notesOf = (record: Record_): Array<QuestionNote> =>
   [...record].map(([path, { raw, class: cls }]) => {
     const { data } = parseNote(raw);
     return { id: String(data["id"]), path, data, ...(cls && { class: cls }) };

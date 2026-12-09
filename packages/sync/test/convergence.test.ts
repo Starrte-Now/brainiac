@@ -29,14 +29,14 @@ const step = fc.oneof(
 /** Every value a device wrote: it must end in the record (a revision or a proposal) or a device's blocked list. */
 type Written = { device: Device; noteId: string; token: string };
 
-function run(steps: readonly Record<string, number | string>[], synced: boolean) {
+function run(steps: ReadonlyArray<Record<string, number | string>>, synced: boolean) {
   const world = new World();
   for (const [i, id] of NOTES.entries()) world.seed(id, `notes/n${i}.md`);
   const devices = [world.device("laptop"), world.device("phone"), world.device("tab")];
   // Some runs start in sync; others start mid-handshake, so first snapshots can arrive out of order too.
   if (synced) world.settle();
   else for (const d of devices) world.connect(d);
-  const written: Written[] = [];
+  const written: Array<Written> = [];
   let tokens = 0;
   const token = () => `t${++tokens}z`;
 

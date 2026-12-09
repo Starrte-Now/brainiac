@@ -162,7 +162,7 @@ export const cases: Record<string, Case> = {
   async "a flapping network and restarts lose no edit and apply none twice"(open) {
     const { world, laptop, phone } = start(open);
     let device = laptop;
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     for (let i = 0; i < 24; i++) {
       const line = `flap ${i}`;
       ok(addLine(device, i % 3 ? A : B, line));
@@ -190,7 +190,7 @@ export const cases: Record<string, Case> = {
     while (world.up(phone) || world.down(phone)); // the laptop stays offline
     // A cursor ahead of the record (restored from a backup) gets a snapshot instead of the changes.
     laptop.client.state.cursor = 99;
-    const seen: string[] = [];
+    const seen: Array<string> = [];
     laptop.client.subscribe((ids) => seen.push(...ids));
     world.connect(laptop);
     ok(world.up(laptop)); // hello; the mutate it sends after welcome stays in flight

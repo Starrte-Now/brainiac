@@ -97,7 +97,7 @@ function toAscii85(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 4) {
     const chunk = [...bytes.subarray(i, i + 4)];
     let group = chunk.reduce((n, byte, k) => n + byte * 256 ** (3 - k), 0);
-    const digits: string[] = [];
+    const digits: Array<string> = [];
     for (let k = 0; k < 5; k++, group = Math.floor(group / 85))
       digits.unshift(String.fromCharCode(33 + (group % 85)));
     out += digits.slice(0, chunk.length + 1).join("");
@@ -120,7 +120,7 @@ const jpx = (filter: string) =>
  * A PDF of these objects (dictionaries, and streams as `[dictionary, bytes]`); no xref, which nothing here reads. A
  * stream gets its `/Length`, as every writer gives it, unless its dictionary names one.
  */
-function pdf(...objects: (string | readonly [string, Uint8Array])[]): Uint8Array {
+function pdf(...objects: Array<string | readonly [string, Uint8Array]>): Uint8Array {
   const parts = objects.flatMap((object, i) =>
     typeof object === "string"
       ? [Buffer.from(`${i + 1} 0 obj\n${object}\nendobj\n`)]

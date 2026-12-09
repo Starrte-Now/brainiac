@@ -15,7 +15,7 @@ interface Held {
 }
 
 /** The notes the agent can see, as `query` lists them. */
-async function notes(agent: Agent): Promise<{ id: string; rev: number }[]> {
+async function notes(agent: Agent): Promise<Array<{ id: string; rev: number }>> {
   const listed = await agent.call("query", {});
   const rows: unknown =
     listed.ok && listed.value && typeof listed.value === "object" && "rows" in listed.value

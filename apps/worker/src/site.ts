@@ -195,7 +195,7 @@ async function serveApi(
     if (!signed) return failed(400, "Reload Brainiac, then approve this again.");
     if (signed === "refused") return refused();
     // The record hashes the items itself and refuses a plan that isn't the one signed for.
-    const plan: PlanItem[] = Array.isArray(items) ? items : [];
+    const plan: Array<PlanItem> = Array.isArray(items) ? items : [];
     const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }

@@ -89,7 +89,7 @@ describe("ocr", () => {
     // OCR can't vouch it saw all an image says, so a file with one is never cleared by the checks. What a page
     // prints as text beside its picture the checks read whole, so that is searched; a scan prints none.
     const base = await record("transcripts");
-    const found: (string | undefined)[] = [];
+    const found: Array<string | undefined> = [];
     for (const name of ["transcript-scan.pdf", "transcript-logo.pdf"]) {
       const file = await read(base, scan(name), "application/pdf", "transcript");
       expect(file, name).toMatchObject({ class: "unclassified", checks: "unreadable", findings: [] });

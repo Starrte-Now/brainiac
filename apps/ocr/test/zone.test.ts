@@ -10,7 +10,7 @@ const OTHER_TOP = "P<UTOOSEI<<KWAME<<<<<<<<<<<<<<<<<<<<<<<<<<<<";
 const OTHER_BOTTOM = "ZZ76543210UTO9902285M3409308<<<<<<<<<<<<<<06";
 
 /** Lines 40 px apart from the top, in order. */
-const at = (...texts: string[]): Line[] =>
+const at = (...texts: Array<string>): Array<Line> =>
   texts.map((text, i) => ({ text, top: i * 40, bottom: i * 40 + 30 }));
 
 // What the English pass reads: the printed zone, then its own reading of the MRZ, fillers as letters.

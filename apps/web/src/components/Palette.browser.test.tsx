@@ -29,7 +29,7 @@ vi.mock(import("../record.ts"), async (importOriginal) => ({
   useRecord: vi.fn(),
 }));
 
-const mockRecord = (...notes: readonly (typeof IELTS_2025)[]) => {
+const mockRecord = (...notes: ReadonlyArray<typeof IELTS_2025>) => {
   const { client } = tab(...notes);
   vi.mocked(useRecord).mockReturnValue({
     status: "live",

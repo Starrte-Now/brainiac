@@ -19,11 +19,11 @@ export type YamlValue =
   | number
   | boolean
   | null
-  | readonly YamlValue[]
+  | ReadonlyArray<YamlValue>
   | { readonly [key: string]: YamlValue };
 
 /** Keys and list indexes from the front-matter root, e.g. `["sections", "writing"]` or `["sources", 0, "page"]`. */
-export type Path = readonly (string | number)[];
+export type Path = ReadonlyArray<string | number>;
 
 export type PatchOp =
   /** Sets a field, creating missing parent mappings. Setting the value it already has changes nothing. */
@@ -46,7 +46,7 @@ export class PatchError extends Error {
  * Applies `ops` to raw note text in order. Only the bytes of the edited node change: every other key,
  * comment, quote style and blank line stays exactly as written, because the stored form is the raw text.
  */
-export function patch(raw: string, ops: readonly PatchOp[]): string {
+export function patch(raw: string, ops: ReadonlyArray<PatchOp>): string {
   return ops.reduce(applyOp, raw);
 }
 
@@ -164,8 +164,8 @@ class Editor {
   }
 
   /** Follows `path` as far as it exists. */
-  private walk(path: Path): { slots: Slot[]; rest: Path } {
-    const slots: Slot[] = [];
+  private walk(path: Path): { slots: Array<Slot>; rest: Path } {
+    const slots: Array<Slot> = [];
     let node: unknown = this.doc.contents;
     for (const [index, segment] of path.entries()) {
       const slot = childSlot(node, segment);
@@ -186,7 +186,7 @@ class Editor {
     return isNode(node) ? node.toJS(this.doc) : node;
   }
 
-  private listJS(seq: YAMLSeq): unknown[] {
+  private listJS(seq: YAMLSeq): Array<unknown> {
     const js = this.toJS(seq);
     return Array.isArray(js) ? js : [];
   }

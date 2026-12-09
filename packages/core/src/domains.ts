@@ -53,7 +53,7 @@ export function placement(host: string, domain: string): Placement {
 }
 
 // Letters a reader takes for others: `rn` for `m`, `0` for `o`. Folded before comparing, longest first.
-const CONFUSABLE: readonly (readonly [RegExp, string])[] = [
+const CONFUSABLE: ReadonlyArray<readonly [RegExp, string]> = [
   [/rn/g, "m"],
   [/vv/g, "w"],
   [/cl/g, "d"],

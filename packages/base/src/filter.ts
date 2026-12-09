@@ -35,7 +35,7 @@ export interface Filter {
 
 export interface Page extends Filter {
   readonly type?: string;
-  readonly sort?: readonly string[];
+  readonly sort?: ReadonlyArray<string>;
   readonly limit?: number;
   readonly cursor?: string;
 }
@@ -60,8 +60,8 @@ const loose = (text: string) => fold(text.normalize("NFKD").replaceAll(/\p{M}/gu
  * Every value at a dotted path, lists flattened: `sources.page` reads each source's page, `sources.0.page` the
  * first. Null and empty lists read as nothing, so a field set to null matches only `exists: false`, like a missing one.
  */
-function valuesAt(data: unknown, path: string): unknown[] {
-  let values: unknown[] = [data];
+function valuesAt(data: unknown, path: string): Array<unknown> {
+  let values: Array<unknown> = [data];
   for (const key of path.split(".")) {
     values = values.flatMap((value) => {
       if (Array.isArray(value))
@@ -124,7 +124,7 @@ export function checkFilter(filter: Filter): string | undefined {
   return undefined;
 }
 
-function satisfies(values: readonly unknown[], condition: Condition): boolean {
+function satisfies(values: ReadonlyArray<unknown>, condition: Condition): boolean {
   const { eq, gte, lte, exists, has, text } = condition;
   if (exists !== undefined && exists !== values.length > 0) return false;
   if (eq !== undefined && !values.some((v) => equal(v, eq))) return false;
@@ -182,7 +182,7 @@ function compareKeys(a: Key, b: Key, descending: boolean): number {
 }
 
 interface Position {
-  readonly keys: readonly Key[];
+  readonly keys: ReadonlyArray<Key>;
   readonly id: string;
 }
 
@@ -224,9 +224,9 @@ function readCursor(cursor: string, page: Page, sorts: number): Position | strin
  * skip one that stayed.
  */
 export function paginate<R extends Row>(
-  rows: readonly R[],
+  rows: ReadonlyArray<R>,
   page: Page,
-): { readonly rows: R[]; readonly next: string | null } | { readonly error: string } {
+): { readonly rows: Array<R>; readonly next: string | null } | { readonly error: string } {
   const sort = (page.sort ?? DEFAULT_SORT).map((spec) => ({
     field: spec.replace(/^[-+]/, ""),
     descending: spec.startsWith("-"),

@@ -58,7 +58,7 @@ async function device(name: string, auth: Record<string, string> = session(), st
   const ws = response.webSocket;
   if (!ws) throw new Error(`no socket: ${response.status}`);
   ws.accept();
-  const waiting: [(m: ServerMessage) => boolean, (m: ServerMessage) => void][] = [];
+  const waiting: Array<[(m: ServerMessage) => boolean, (m: ServerMessage) => void]> = [];
   const client = new SyncClient(state, {
     send: (message) => ws.send(JSON.stringify(message)),
     newClientId: () => `${name}-repaired`,
@@ -66,7 +66,7 @@ async function device(name: string, auth: Record<string, string> = session(), st
     appVersion: "test",
   });
   /** Every message the socket was sent, as sent. */
-  const received: string[] = [];
+  const received: Array<string> = [];
   ws.addEventListener("message", (event) => {
     received.push(String(event.data));
     const message: ServerMessage = JSON.parse(String(event.data));
@@ -545,7 +545,7 @@ describe("approving a blocked edit on the site", () => {
     if (!plan || first.type !== "result") throw new Error("not blocked for approval");
 
     // The site lists the laptop's plan as the record keeps it; a tab never held this edit.
-    const listed = (await (await waitingOn("approve-laptop")).json()) as { approvals: Waiting[] };
+    const listed = (await (await waitingOn("approve-laptop")).json()) as { approvals: Array<Waiting> };
     const [waiting] = listed.approvals;
     expect(listed.approvals).toHaveLength(1);
     expect(waiting).toMatchObject({
@@ -573,7 +573,7 @@ describe("approving a blocked edit on the site", () => {
       .find((m) => m.type === "result" && m.ok);
     expect(resent?.type === "result" && resent.changeId).not.toBe(first.changeId);
     expect(
-      ((await (await waitingOn("approve-laptop")).json()) as { approvals: Waiting[] }).approvals,
+      ((await (await waitingOn("approve-laptop")).json()) as { approvals: Array<Waiting> }).approvals,
     ).toEqual([]);
   });
 
@@ -614,7 +614,7 @@ describe("approving a blocked edit on the site", () => {
 
     // The link's page asks for its plan by id, as the record keeps it.
     const [waiting] = (
-      (await (await waitingOn("approve-agent", approvalId)).json()) as { approvals: Waiting[] }
+      (await (await waitingOn("approve-agent", approvalId)).json()) as { approvals: Array<Waiting> }
     ).approvals;
     expect(waiting).toMatchObject({ approvalId, planHash: held["planHash"] });
     expect(waiting?.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
@@ -648,7 +648,7 @@ describe("approving a blocked edit on the site", () => {
     expect((await decline()).status).toBe(200);
     expect((await decline()).status).toBe(404);
     expect(
-      ((await (await waitingOn("approve-decline")).json()) as { approvals: Waiting[] }).approvals,
+      ((await (await waitingOn("approve-decline")).json()) as { approvals: Array<Waiting> }).approvals,
     ).toEqual([]);
     expect(await base.rev(id)).toBe(1);
   });
@@ -663,13 +663,17 @@ const siteCall = (user: string, path: string, body?: unknown) =>
   });
 
 interface Listed {
-  readonly proposals: readonly {
+  readonly proposals: ReadonlyArray<{
     readonly id: string;
     readonly kind: string;
     readonly by: string;
     readonly autoApplyAt: number | null;
-    readonly items: readonly { readonly noteId: string; readonly path: string; readonly baseRev: number }[];
-  }[];
+    readonly items: ReadonlyArray<{
+      readonly noteId: string;
+      readonly path: string;
+      readonly baseRev: number;
+    }>;
+  }>;
 }
 const listed = async (user: string) => (await (await siteCall(user, "/api/proposals")).json()) as Listed;
 
@@ -774,7 +778,7 @@ describe("deciding proposals on the site", () => {
     const path = `/api/proposals/${proposal?.id}`;
     const asked = await siteCall(user, path, { decision: "accept" });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: unknown[] };
+    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: Array<unknown> };
     expect(plan.needsApproval).toBe(true);
     expect(await base.rev(id)).toBe(1);
 
@@ -825,7 +829,7 @@ describe("the person's emails, on the site", () => {
 interface Waiting {
   readonly approvalId: string;
   readonly planHash: string;
-  readonly items: PlanItem[];
+  readonly items: Array<PlanItem>;
   readonly from: string;
   readonly stale: boolean;
 }
@@ -837,7 +841,7 @@ const waitingOn = (user: string, id?: string) =>
   });
 
 /** How many times a device's socket was told the manifest changed. */
-const heard = (d: { received: string[] }) =>
+const heard = (d: { received: Array<string> }) =>
   d.received.filter((text) => JSON.parse(text).type === "manifest").length;
 
 describe("the manifest", () => {
@@ -859,7 +863,7 @@ describe("the manifest", () => {
     const args = { types: [{ name: "Trip", base: 0, catalog: "trip@2" }] };
     const planned = (await base.tool({ connectionId: agent.id }, "organize", args)) as Answer;
     if (!planned.ok) throw new Error(planned.error);
-    const { items } = planned.value as { items: PlanItem[] };
+    const { items } = planned.value as { items: Array<PlanItem> };
     const told = [tab, laptop].map((d) => d.next((m) => m.type === "manifest"));
     const approval_id = await base.sign(items);
     const done = (await base.tool({ connectionId: agent.id }, "organize", {
@@ -913,7 +917,7 @@ describe("note privacy on the site", () => {
     // Loosening returns 409 needsApproval until signed with a passkey.
     const asked = await siteCall(user, `/api/notes/${roleId}/classify`, { class: "normal", baseRev: 1 });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: PlanItem[] };
+    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: Array<PlanItem> };
     expect(plan.needsApproval).toBe(true);
 
     const tab = await online("privacy-tab", session(user));

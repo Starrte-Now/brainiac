@@ -34,7 +34,7 @@ export const noFailing = (name: string, failing: number, of: number): Gate => ({
 });
 
 /** The summary's gate table. */
-export const gateTable = (gates: readonly Gate[]) => [
+export const gateTable = (gates: ReadonlyArray<Gate>) => [
   "| gate | floor | measured | verdict |",
   "| --- | --- | --- | --- |",
   ...gates.map((g) => `| ${g.name} | ${g.floor} | ${g.measured} | ${g.ok ? "pass" : "FAIL"} |`),

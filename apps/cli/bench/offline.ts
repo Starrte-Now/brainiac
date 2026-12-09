@@ -66,7 +66,7 @@ function bigNotes() {
 /** A noise vector `DIMS` wide. */
 const noise = () => quantize(Array.from({ length: DIMS }, () => Math.random() * 2 - 1));
 
-const percentile = (samples: readonly number[], p: number) =>
+const percentile = (samples: ReadonlyArray<number>, p: number) =>
   samples.toSorted((a, b) => a - b)[Math.ceil(p * samples.length) - 1] ?? Number.NaN;
 
 const dir = modelDir(configDir());
@@ -130,7 +130,7 @@ try {
   await ask(QUESTIONS[0]!);
   const first = performance.now() - start; // the copy loaded, and the model opened
   for (let i = 0; i < WARMUP; i++) await ask(QUESTIONS[i % QUESTIONS.length]!);
-  const samples: number[] = [];
+  const samples: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();
     await ask(QUESTIONS[i % QUESTIONS.length]!);
@@ -138,7 +138,7 @@ try {
   }
   copy.close();
   // What the question's embedding alone costs, of each search: most of it, on one WebAssembly thread.
-  const embedding: number[] = [];
+  const embedding: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();
     await model.embed([embedText("query", QUESTIONS[i % QUESTIONS.length]!)]);

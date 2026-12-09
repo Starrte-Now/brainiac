@@ -13,7 +13,7 @@ export class CaseRunner {
 
   async fetch(request: Request): Promise<Response> {
     // Sent by engines.test.ts, never by anyone else.
-    const { name, fixtures } = (await request.json()) as { name: string; fixtures: Fixture[] };
+    const { name, fixtures } = (await request.json()) as { name: string; fixtures: Array<Fixture> };
     const sql = doSql(this.#storage);
     // "parity" asks for the parity answers instead of a case.
     return Response.json(name === "parity" ? answers(sql, fixtures) : runCase(name, sql, fixtures));

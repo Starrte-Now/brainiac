@@ -77,7 +77,7 @@ export type Answer =
       readonly ok: true;
       readonly value: unknown;
       readonly attach?: { readonly noteId: string; readonly sha256: string };
-      readonly images?: readonly PhotoImage[];
+      readonly images?: ReadonlyArray<PhotoImage>;
     }
   | { readonly ok: false; readonly error: string };
 
@@ -111,7 +111,7 @@ export interface ToolContext extends Context {
     readonly holdsSensitive: boolean;
   };
   /** The embedding of the call's question (`questionOf`); without it, search is keyword-only. */
-  readonly vector?: readonly number[];
+  readonly vector?: ReadonlyArray<number>;
   /** The model that made `vector`: `EMBED_MODEL` in the cloud, a laptop's own offline. */
   readonly model?: string;
   /** Rank by meaning only if every chunk the caller may search has a vector (`Query.whole`): a laptop offline. */
@@ -160,7 +160,7 @@ const visible = (sql: Sql, ctx: Call, id: string) => {
 const fieldsOf = (note: NoteRow): Record<string, unknown> => JSON.parse(note.fm);
 
 /** The fields a note's `verified` block names, or every field when it doesn't list them. */
-function verifiedOf(data: Readonly<Record<string, unknown>>): string[] {
+function verifiedOf(data: Readonly<Record<string, unknown>>): Array<string> {
   const block = data["verified"];
   if (block === undefined) return [];
   const fields = typeof block === "object" && block !== null && "fields" in block ? block.fields : undefined;
@@ -295,7 +295,7 @@ function changeOf(before: NoteRow, raw: string | null) {
 
 // Read surfaces. Notes the caller can't see are left out before anything else looks at them.
 
-function liveVisible(sql: Sql, ctx: Context, noteType?: string): NoteRow[] | string {
+function liveVisible(sql: Sql, ctx: Context, noteType?: string): Array<NoteRow> | string {
   const reader = principal(ctx);
   if (noteType !== undefined)
     return listNotes(sql, { type: noteType }).filter((note) => project(note, reader));
@@ -350,9 +350,9 @@ interface ProposalRow {
  * against (0 for a note it creates) and each field's and the body's before and after. A conflict's is its fields
  * by name.
  */
-function changesOf(sql: Sql, proposal: ProposalRow): ProposedChange[] {
+function changesOf(sql: Sql, proposal: ProposalRow): Array<ProposedChange> {
   if (proposal.kind === "change")
-    return (JSON.parse(proposal.patch) as PlanItem[]).map((item) => {
+    return (JSON.parse(proposal.patch) as Array<PlanItem>).map((item) => {
       const note = getNote(sql, item.noteId);
       // The note's values as they were proposed against, shown only while the note still holds them: once it
       // moved on (edited, redacted, made sensitive and back), its old values are not the caller's to read.
@@ -416,7 +416,7 @@ interface ProposedChange {
   readonly class?: Partial<NonNullable<Diff["class"]>>;
   readonly moved?: Partial<NonNullable<Diff["path"]>>;
   readonly stale?: true;
-  readonly conflicting?: readonly string[];
+  readonly conflicting?: ReadonlyArray<string>;
 }
 
 /** A diff as a row may show it: with `stale`, a class change or move may lack its before. */
@@ -447,7 +447,7 @@ const cut = (text: string | undefined) =>
 function listed(data: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
   const all = data["changes"];
   if (!Array.isArray(all)) return data;
-  const changes = (all as ProposedChange[]).slice(0, CHANGES_SHOWN).map((change) => {
+  const changes = (all as Array<ProposedChange>).slice(0, CHANGES_SHOWN).map((change) => {
     const { body } = change;
     if (!body || Math.max(body.before?.length ?? 0, body.after?.length ?? 0) <= BODY_CHARS) return change;
     return {
@@ -471,7 +471,7 @@ function proposalRows(
   sql: Sql,
   ctx: Context,
   { open = false, changes = true }: { readonly open?: boolean; readonly changes?: boolean } = {},
-): Row[] {
+): Array<Row> {
   const reader = principal(ctx);
   return sql
     .all<ProposalRow>(
@@ -494,21 +494,21 @@ function proposalRows(
 }
 
 /** The notes the caller can see as questions and checks read them: front-matter and class. */
-const readable = (notes: readonly NoteRow[]) =>
+const readable = (notes: ReadonlyArray<NoteRow>) =>
   notes.map((note) => ({ id: note.id, path: note.path, data: fieldsOf(note), class: note.class }));
 
 /**
  * The questions for the person, as rows, over the notes the caller can see (packages/core/src/questions.ts): each
  * open one, found or asked, then each asked one that closed, with its answer.
  */
-function questionRows(sql: Sql, ctx: Context, visibleNotes?: readonly NoteRow[]): Row[] | string {
+function questionRows(sql: Sql, ctx: Context, visibleNotes?: ReadonlyArray<NoteRow>): Array<Row> | string {
   const notes = visibleNotes ?? liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
   const read = readable(notes);
   const revs = new Map(notes.map((note) => [note.id, note.rev]));
   const open = findQuestions(read, manifestOf(sql) ?? null, ctx.now);
   // rank keeps the record's order (soonest deadline first) as the default sort.
-  const rows: Row[] = open.map((question, rank) => {
+  const rows: Array<Row> = open.map((question, rank) => {
     const data = {
       type: "Question",
       rank,
@@ -561,7 +561,7 @@ function questionRows(sql: Sql, ctx: Context, visibleNotes?: readonly NoteRow[])
  * What the record's detectors find (packages/core/src/review.ts), as rows, over the notes the caller can see: the
  * evidence of a check never comes from a note it couldn't read.
  */
-function checkRows(sql: Sql, ctx: Context): Row[] | string {
+function checkRows(sql: Sql, ctx: Context): Array<Row> | string {
   const notes = liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
   return detect(readable(notes), manifestOf(sql) ?? null, ctx.now).map((check, i) => {
@@ -636,19 +636,19 @@ const NEXT = {
  * next step it is. `unavailable` names the parts this answer couldn't read (proposals offline), so an empty
  * list never reads as a finished record.
  */
-function workRows(sql: Sql, ctx: ToolContext): { rows: Row[]; unavailable: string[] } | string {
+function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: Array<string> } | string {
   const notes = liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
   const read = readable(notes);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const reader = principal(ctx);
-  const rows: Row[] = [];
+  const rows: Array<Row> = [];
   // urgent: a conflict or a value that looks wrong, which comes first whatever its deadline.
   const add = (id: string, data: Record<string, unknown> & { readonly priority: number }) => {
     const row = { type: "Work", ...data, urgent: data.priority <= PRIORITY.wrong };
     rows.push({ id, data: row, text: JSON.stringify(row) });
   };
-  const deadlineOf = (ids: readonly string[]) =>
+  const deadlineOf = (ids: ReadonlyArray<string>) =>
     ids
       .flatMap((id) => [byId.get(id)?.deadline?.slice(0, 10) ?? []].flat())
       .toSorted()
@@ -703,7 +703,7 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Row[]; unavailable: strin
   const unavailable = ctx.offline ? ["proposals"] : [];
   const open = ctx.offline ? [] : proposalRows(sql, ctx, { open: true });
   for (const { id, data } of open) {
-    const changes = data["changes"] as readonly { readonly path: string }[];
+    const changes = data["changes"] as ReadonlyArray<{ readonly path: string }>;
     const rest = changes.length - 3;
     add(`proposal:${id}`, {
       kind: "proposal",
@@ -801,7 +801,7 @@ const IDS = /\b[0-7][0-9A-HJKMNP-TV-Z]{25}\b/g;
  * is told of, so a proposal made before one would wait on stale values. One made after the answer had it to hand,
  * and a decided one waits on nothing. A sensitive or filer question is named by id only, as the weekly email does.
  */
-function answersToReconcile(sql: Sql, notes: readonly NoteRow[], open: readonly Row[]) {
+function answersToReconcile(sql: Sql, notes: ReadonlyArray<NoteRow>, open: ReadonlyArray<Row>) {
   if (open.length === 0) return [];
   return notes.flatMap((question) => {
     if (question.type !== "Question") return [];
@@ -813,7 +813,7 @@ function answersToReconcile(sql: Sql, notes: readonly NoteRow[], open: readonly 
       typeof fields["about"] === "string" ? relatedId(sql, question.path, fields["about"]) : undefined;
     const bearing = open.filter(
       ({ id, data }) =>
-        named.has(id) || (about !== undefined && (data["notes"] as readonly string[]).includes(about)),
+        named.has(id) || (about !== undefined && (data["notes"] as ReadonlyArray<string>).includes(about)),
     );
     if (bearing.length === 0) return [];
     const [last] = sql.all<{ at: number }>(
@@ -859,12 +859,12 @@ const bare = (row: Row) =>
  * One row less for each note that is only unverified and already has other work (a question, an unmet
  * requirement): that row says it is unverified too, so the reason stays and the agent reads the note once.
  */
-function merged(rows: readonly Row[]): Row[] {
+function merged(rows: ReadonlyArray<Row>): Array<Row> {
   const others = new Map<unknown, Row>();
   for (const row of rows)
     if (row.data["kind"] === "question" || row.data["kind"] === "application")
       others.set(row.data["note"], others.get(row.data["note"]) ?? row);
-  return rows.flatMap((row): Row[] => {
+  return rows.flatMap((row): Array<Row> => {
     if (bare(row) && others.has(row.data["note"])) return [];
     const first = others.get(row.data["note"]) === row;
     const review = first && rows.find((other) => bare(other) && other.data["note"] === row.data["note"]);
@@ -876,7 +876,7 @@ function merged(rows: readonly Row[]): Row[] {
       .at(0);
     const data = {
       ...row.data,
-      reasons: [...(row.data["reasons"] as unknown[]), UNVERIFIED],
+      reasons: [...(row.data["reasons"] as Array<unknown>), UNVERIFIED],
       unverified: true,
       ...(deadline !== undefined && { deadline }),
     };
@@ -890,7 +890,7 @@ const noteOf = (ref: unknown) =>
     ? ref.note
     : undefined;
 
-const pick = (data: Readonly<Record<string, unknown>>, fields: readonly string[]) =>
+const pick = (data: Readonly<Record<string, unknown>>, fields: ReadonlyArray<string>) =>
   Object.fromEntries(
     fields.flatMap((field) => {
       const value = field
@@ -948,7 +948,7 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed,
     const checked = named.some((field) => /^[-+]?checks(\.|$)/.test(field));
     const work = args.type === "Work" ? workRows(sql, ctx) : undefined;
     if (typeof work === "string") return fail(work);
-    const rows: QueryRow[] | string = work
+    const rows: Array<QueryRow> | string = work
       ? work.rows
       : args.type === "Check"
         ? checkRows(sql, ctx)
@@ -1085,14 +1085,14 @@ const describe = tool(
   },
 );
 
-const countBy = (notes: readonly NoteRow[], key: (note: NoteRow) => string) =>
+const countBy = (notes: ReadonlyArray<NoteRow>, key: (note: NoteRow) => string) =>
   notes.reduce<Record<string, number>>((counts, note) => {
     counts[key(note)] = (counts[key(note)] ?? 0) + 1;
     return counts;
   }, {});
 
 /** describe's me: a summary from the record, as the caller may see it, then me.md in the person's words. */
-function meOf(sql: Sql, ctx: Call, notes: readonly NoteRow[]): string | null {
+function meOf(sql: Sql, ctx: Call, notes: ReadonlyArray<NoteRow>): string | null {
   const me = notes.find((note) => note.path === "me.md");
   if (me) ctx.shown.add(me.id);
   const about = aboutYou(readable(notes), manifestOf(sql) ?? null);
@@ -1106,7 +1106,7 @@ function meOf(sql: Sql, ctx: Call, notes: readonly NoteRow[]): string | null {
 }
 
 /** describe's work: how many questions wait for the person, and which open proposals are this caller's or conflicts. */
-function openWork(sql: Sql, ctx: ToolContext, notes: readonly NoteRow[]) {
+function openWork(sql: Sql, ctx: ToolContext, notes: ReadonlyArray<NoteRow>) {
   const questions = questionRows(sql, ctx, notes);
   const proposals = ctx.offline ? [] : proposalRows(sql, ctx, { open: true, changes: false });
   return {
@@ -1131,7 +1131,7 @@ const proposingIt = (sql: Sql, ctx: Context, ref: string): string | undefined =>
     )
     // The record wrote the plan (hold.ts `recordHeld`), as notes.ts reads it back.
     .find(({ plan }) =>
-      (JSON.parse(plan) as PlanItem[]).some(
+      (JSON.parse(plan) as Array<PlanItem>).some(
         (item) => item.baseRev === 0 && (item.noteId === ref || item.path === ref),
       ),
     )?.id;
@@ -1141,7 +1141,7 @@ const livePaths = (sql: Sql) =>
   sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((r) => r.path);
 
 /** The live note at `path` the caller may see, matched as the vault matches paths (case and Unicode form aside). */
-function atPath(sql: Sql, ctx: Context, live: readonly string[], path: string): NoteRow | undefined {
+function atPath(sql: Sql, ctx: Context, live: ReadonlyArray<string>, path: string): NoteRow | undefined {
   let found: string | undefined;
   try {
     found = findClash(live, normalizePath(path));
@@ -1171,8 +1171,8 @@ const get = tool(
     if (refs.length > 100) return fail("Get at most 100 notes at a time.");
     if (args.history && ctx.offline) return fail(offlineLacks("Revision history isn't"));
     const live = livePaths(sql);
-    const found: Record<string, unknown>[] = [];
-    const missing: string[] = [];
+    const found: Array<Record<string, unknown>> = [];
+    const missing: Array<string> = [];
     // Files' text shares one answer's room, however many notes name a file.
     let room = FILE_TEXT_CHARS;
     for (const ref of refs) {
@@ -1257,10 +1257,10 @@ function linkOps(
   sql: Sql,
   ctx: Call,
   note: { path: string; type: string | null; data: Readonly<Record<string, unknown>> },
-  links: Readonly<Record<string, string | readonly string[]>>,
-): PatchOp[] | { error: string } {
+  links: Readonly<Record<string, string | ReadonlyArray<string>>>,
+): Array<PatchOp> | { error: string } {
   const fields = note.type === null ? undefined : typesOf(sql)[note.type]?.fields;
-  const ops: PatchOp[] = [];
+  const ops: Array<PatchOp> = [];
   for (const [field, to] of Object.entries(links)) {
     const current = note.data[field];
     const many = Array.isArray(to) || Array.isArray(current) || fields?.[field]?.kind === "list";
@@ -1309,7 +1309,7 @@ const add = tool(
       return fail("url must start with https://.");
     const id = ulid(ctx.now);
     const path = `inbox/${id.toLowerCase()}.md`;
-    const ops: PatchOp[] = [
+    const ops: Array<PatchOp> = [
       { op: "set", path: ["id"], value: id },
       { op: "set", path: ["type"], value: "InboxItem" },
     ];
@@ -1355,7 +1355,7 @@ function approvedCreate(sql: Sql, ctx: Context, approvalId: string, noteType: st
     "SELECT items FROM approvals WHERE id = ? AND usedAt IS NULL",
     approvalId,
   );
-  const items: PlanItem[] = signed ? JSON.parse(signed.items) : [];
+  const items: Array<PlanItem> = signed ? JSON.parse(signed.items) : [];
   const created = items.filter((item) => item.baseRev === 0 && item.patch.live?.after === true);
   const [item] = created;
   if (created.length !== 1 || !item || item.patch.fields["type"]?.after !== noteType) return undefined;
@@ -1369,13 +1369,13 @@ function approvedCreate(sql: Sql, ctx: Context, approvalId: string, noteType: st
 function proposedCreate(sql: Sql, ctx: Call, noteType: string, title: string): string | undefined {
   const reader = principal(ctx);
   // Plans read as stored: only a create (baseRev 0) of this type and title is worth a visibility check.
-  let notes: string[] | undefined;
+  let notes: Array<string> | undefined;
   const found = sql
     .all<ProposalRow>(
       "SELECT id, noteId, patch, actor, autoApplyAt, status, kind FROM proposals WHERE status = 'open' AND kind = 'change'",
     )
     .find((proposal) => {
-      const creates = (JSON.parse(proposal.patch) as PlanItem[]).some((item) => {
+      const creates = (JSON.parse(proposal.patch) as Array<PlanItem>).some((item) => {
         const after = (field: string) => item.patch.fields[field]?.after;
         const named = after("title");
         return (
@@ -1408,7 +1408,7 @@ const create = tool(
   (sql, args, ctx) => {
     if (readOnly(ctx)) return ok(READ_ONLY);
     const fields = args.fields ?? {};
-    const fieldOps: PatchOp[] = [];
+    const fieldOps: Array<PatchOp> = [];
     for (const [key, value] of Object.entries(fields)) {
       if (key === "id" || key === "type") return fail(`${key} is set for you; leave it out of fields.`);
       if (!isYaml(value)) return fail(`fields.${key} isn't a value front-matter can hold.`);
@@ -1582,7 +1582,7 @@ function patchOf(
   baseRev: number,
   edits: Edits,
 ): { mutation: Mutation; raw: string } | { error: string } {
-  const ops: PatchOp[] = [];
+  const ops: Array<PatchOp> = [];
   for (const [op, values] of [
     ["set", edits.set],
     ["append", edits.append],
@@ -1598,7 +1598,7 @@ function patchOf(
   const data = fieldsOf(note);
   const linked = linkOps(sql, ctx, { path: note.path, type: note.type, data }, edits.link ?? {});
   if ("error" in linked) return linked;
-  const unlinked = Object.entries(edits.unlink ?? {}).flatMap(([field, to]): PatchOp[] => {
+  const unlinked = Object.entries(edits.unlink ?? {}).flatMap(([field, to]): Array<PatchOp> => {
     const ids = Array.isArray(to) ? to : [to];
     const current = data[field];
     if (!Array.isArray(current))
@@ -1622,7 +1622,7 @@ function patchOf(
  * and exactly what it would write. A preview whose notes, revisions or effect differ from the call's has another
  * token, however many notes both matched.
  */
-const confirmOf = (mutations: readonly Mutation[]) =>
+const confirmOf = (mutations: ReadonlyArray<Mutation>) =>
   createHash("sha256").update(JSON.stringify(mutations)).digest("base64url").slice(0, 22);
 
 const update = tool(
@@ -1781,7 +1781,7 @@ function batchEdit(
 ): Answer {
   if (entries.length === 0) return fail("edits is empty: name each note to change with its id and rev.");
   const seen = new Set<string>();
-  const built: { note: NoteRow; mutation: Mutation; raw: string }[] = [];
+  const built: Array<{ note: NoteRow; mutation: Mutation; raw: string }> = [];
   for (const [i, entry] of entries.entries()) {
     if (seen.has(entry.id))
       return fail(`${entry.id} is in edits twice: put all of one note's changes in one entry.`);
@@ -1894,7 +1894,7 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
     if (readOnly(ctx)) return ok(READ_ONLY);
     // Nobody is there to approve a background run's plan.
     if (ctx.background) return ok({ status: "forbidden", message: "A background run can't organize." });
-    const types: TypeChange[] = [];
+    const types: Array<TypeChange> = [];
     for (const arg of args.types ?? []) {
       const { name, base, catalog, ...draft } = present(arg);
       if (catalog !== undefined && Object.keys(draft).length > 0)
@@ -1905,13 +1905,13 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
           : { name, base, draft: { ...draft, fields: draft.fields ?? {} } },
       );
     }
-    const notes: Placement[] = [];
+    const notes: Array<Placement> = [];
     for (const arg of args.notes ?? []) {
       const place = present(arg);
       const note = visible(sql, ctx, place.id);
       if (!note) return fail(`No note with id ${place.id}.`);
       if (leased(sql, ctx, note.id)) return ok(LEASED);
-      const ops: PatchOp[] =
+      const ops: Array<PatchOp> =
         place.type === undefined ? [] : [{ op: "set", path: ["type"], value: place.type }];
       for (const [field, value] of Object.entries(place.set ?? {})) {
         if (field === "id" || field === "type")
@@ -2043,7 +2043,7 @@ const requestInfo = tool(
     };
     const raw = patch(
       "",
-      Object.entries(fields).flatMap(([key, value]): PatchOp[] =>
+      Object.entries(fields).flatMap(([key, value]): Array<PatchOp> =>
         value === undefined ? [] : [{ op: "set", path: [key], value }],
       ),
     );
@@ -2098,7 +2098,7 @@ const LEASED = {
  * Every asked question still waiting for the person, whoever may see it, with the note it's about if that note
  * exists. Only for counting and ids: a question a background run asked as sensitive still counts against it.
  */
-function waitingQuestions(sql: Sql): { readonly question: NoteRow; readonly about?: NoteRow }[] {
+function waitingQuestions(sql: Sql): Array<{ readonly question: NoteRow; readonly about?: NoteRow }> {
   return listNotes(sql, { type: "Question" }).flatMap((question) => {
     const { status, about, field, was } = fieldsOf(question);
     if (status !== "open") return [];
@@ -2129,7 +2129,8 @@ function waitingForPerson(sql: Sql): Set<string> {
     "SELECT noteId, patch, kind FROM proposals WHERE status = 'open'",
   )) {
     if (open.noteId !== null) ids.add(open.noteId);
-    if (open.kind === "change") for (const item of JSON.parse(open.patch) as PlanItem[]) ids.add(item.noteId);
+    if (open.kind === "change")
+      for (const item of JSON.parse(open.patch) as Array<PlanItem>) ids.add(item.noteId);
   }
   // The note an open asked question is about: only ids leave here, and a question a background run asked as
   // sensitive must still keep the next run off its item.
@@ -2269,7 +2270,7 @@ const fillForm = tool(
   type({ "+": "reject", url: "string", fields: FormField.array() }),
   (sql, args, ctx) => {
     if (readOnly(ctx)) return ok(READ_ONLY);
-    const fields: FillField[] = [];
+    const fields: Array<FillField> = [];
     for (const { field, value, secret } of args.fields) {
       if (typeof secret === "string" && typeof value !== "string") fields.push({ field, secret });
       else if (typeof value === "string" && typeof secret !== "string") fields.push({ field, value });
@@ -2361,7 +2362,7 @@ const searchTool = tool(
       ...(ctx.model && { model: ctx.model }),
       ...(ctx.whole && { whole: true }),
     });
-    const hits = results.hits.flatMap((hit): Record<string, unknown>[] => {
+    const hits = results.hits.flatMap((hit): Array<Record<string, unknown>> => {
       const found = { snippet: hit.snippet, matched: hit.matched };
       if (!("noteId" in hit)) {
         ctx.shown.add(pageOf(hit));
@@ -2400,12 +2401,15 @@ const related = tool(
     if (!start) return fail(`No note with id ${args.id}.`);
     const limit = args.limit ?? 50;
     const seen = new Set([start.id]);
-    const groups = new Map<string, { field: string; direction: string; notes: Record<string, unknown>[] }>();
+    const groups = new Map<
+      string,
+      { field: string; direction: string; notes: Array<Record<string, unknown>> }
+    >();
     let reached = 0;
     let more = false;
     let frontier = [start.id];
     for (let depth = 1; depth <= (args.depth ?? 1) && frontier.length > 0; depth++) {
-      const next: string[] = [];
+      const next: Array<string> = [];
       // Every neighbor of the hop, so a cut at limit always says more.
       for (const { noteId, via } of neighbors(
         sql,
@@ -2450,7 +2454,7 @@ const isMapping = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether the person checked this field: it, or the field it sits in, is in the note's `verified` block. */
-const isVerified = (checked: readonly string[], field: string) =>
+const isVerified = (checked: ReadonlyArray<string>, field: string) =>
   checked.some((f) => field === f || field.startsWith(`${f}.`));
 
 /**
@@ -2483,12 +2487,12 @@ function contextOf(note: NoteRow) {
  * What `search` says of the kinds its text names: how many notes of each, and the query that lists them all, since
  * search ranks notes one by one and a list question wants every one.
  */
-const everyOf = (kinds: readonly Kind[]) =>
+const everyOf = (kinds: ReadonlyArray<Kind>) =>
   kinds.map(({ name, query: lists, notes }) => ({ kind: name, notes: notes.length, query: lists }));
 
 /** Where search ranked a note among its hits; after every hit when it didn't find it. */
 const rankOf = (
-  results: { readonly hits: readonly ({ noteId: string } | { fileSha: string })[] },
+  results: { readonly hits: ReadonlyArray<{ noteId: string } | { fileSha: string }> },
   id: string,
 ) => {
   const at = results.hits.findIndex((hit) => "noteId" in hit && hit.noteId === id);
@@ -2513,7 +2517,7 @@ const stems = (text: string) =>
 interface Kind {
   readonly name: string;
   readonly query: { readonly type: string } | { readonly where: { readonly tags: { readonly has: string } } };
-  readonly notes: readonly NoteRow[];
+  readonly notes: ReadonlyArray<NoteRow>;
 }
 
 /** A note's tags: its `tags` field's strings. */
@@ -2527,7 +2531,7 @@ const tagsOf = (note: NoteRow) => {
  * form of the word. A question about a kind of thing wants all of that kind, and search ranks notes one by one: in a
  * record where a Person's `role:` holds the word, "every role I've had" lost a Role to it.
  */
-function namedKinds(sql: Sql, reader: Principal, question: string): Kind[] {
+function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> {
   const asked = new Set(stems(question));
   const names = (name: string) => {
     const words = stems(name);
@@ -2576,7 +2580,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
       why: { linked: { from: via.noteId, field: via.field, direction: via.direction } },
     })),
   ];
-  const notes: Record<string, unknown>[] = [];
+  const notes: Array<Record<string, unknown>> = [];
   const taken = new Set<string>();
   let chars = 0;
   let left = 0;
@@ -2634,8 +2638,8 @@ function holds(current: unknown, claimed: unknown): boolean {
   );
 }
 
-function verifyDraft(sql: Sql, ctx: Call, text: string, claims: readonly (typeof Claim.infer)[]): Answer {
-  let live: readonly string[] | undefined;
+function verifyDraft(sql: Sql, ctx: Call, text: string, claims: ReadonlyArray<typeof Claim.infer>): Answer {
+  let live: ReadonlyArray<string> | undefined;
   const checked = claims.map((claim) => {
     const note = visible(sql, ctx, claim.note) ?? atPath(sql, ctx, (live ??= livePaths(sql)), claim.note);
     if (!note) return { ...claim, status: "missing", message: `No note ${claim.note}.` };
@@ -2761,7 +2765,7 @@ export function checkDraft(sql: Sql, ctx: Context, note: NoteRow): Answer {
   if (!answer.ok || typeof answer.value !== "object" || answer.value === null) return answer;
   const checked = answer.value as { readonly status: string };
   // Claims resolve as verify resolves them, as the caller sees them: a note it can't see stays missing, unnamed.
-  let live: readonly string[] | undefined;
+  let live: ReadonlyArray<string> | undefined;
   const leaks =
     note.class === "normal"
       ? claims.flatMap((claim) => {
@@ -2785,7 +2789,7 @@ export function checkDraft(sql: Sql, ctx: Context, note: NoteRow): Answer {
 }
 
 /** Notes another visible note supersedes: history, not what a draft should claim. */
-function supersededAmong(sql: Sql, notes: readonly NoteRow[]) {
+function supersededAmong(sql: Sql, notes: ReadonlyArray<NoteRow>) {
   const resolve = relationResolver(sql);
   return new Set(notes.flatMap((note) => resolve(note, fieldsOf(note)["supersedes"]) ?? []));
 }
@@ -2821,7 +2825,7 @@ const draft = tool(
     const facts = seen.filter((note) => note.path.startsWith("facts/") && !old.has(note.id));
     const rules = seen.filter((note) => note.type === "Settings" && fieldsOf(note)["kind"] === "agents");
     const me = seen.find((note) => note.path === "me.md");
-    const notes: Record<string, unknown>[] = [];
+    const notes: Array<Record<string, unknown>> = [];
     let chars = 0;
     let left = 0;
     for (const note of [...(me ? [me] : []), ...(target ? [target] : []), ...facts]) {

@@ -22,7 +22,7 @@ export const questionsOf = (
   client: SyncClient | undefined,
   manifest: Manifest | null,
   now: number,
-): Question[] => findQuestions(parsedNotes(client), manifest, now);
+): Array<Question> => findQuestions(parsedNotes(client), manifest, now);
 
 /** What's wrong with a note's next text for the fields an edit touched, by the record's own validator. */
 function issueWith(manifest: Manifest | null, raw: string, fields: ReadonlySet<string>): string | undefined {

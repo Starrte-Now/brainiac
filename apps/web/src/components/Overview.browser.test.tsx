@@ -21,7 +21,7 @@ const piano = (id: string, path: string, title: string, extra = "") => ({
   raw: `---\nid: ${id}\ntype: Fact\ntitle: ${title}\ntags: [music]\n${extra}---\nPassed the piano exam with distinction.\n`,
 });
 
-function withNotes(...notes: readonly ReturnType<typeof piano>[]) {
+function withNotes(...notes: ReadonlyArray<ReturnType<typeof piano>>) {
   const { client } = tab(...notes);
   vi.mocked(useRecord).mockReturnValue({
     client,

@@ -42,11 +42,11 @@ const STATUS: Record<Status, string> = {
   "signed-out": "Signed out",
 };
 
-const NAV: readonly {
+const NAV: ReadonlyArray<{
   readonly to: "/" | "/review" | "/questions" | "/proposals" | "/approvals" | "/secrets";
   readonly label: string;
   readonly icon: Icon;
-}[] = [
+}> = [
   { to: "/", label: "Overview", icon: House },
   { to: "/review", label: "Review", icon: SealCheck },
   { to: "/questions", label: "Questions", icon: Question },

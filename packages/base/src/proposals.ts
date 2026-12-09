@@ -99,7 +99,7 @@ const towards = (now: State, d: Diff): Diff => ({
  * Whether a held field patch, replayed on the note as it is now, does exactly what was held. An op that did
  * nothing then (a field set to the value it had) may undo someone's edit now, so the whole effect must match.
  */
-function rebases(note: NoteRow, ops: readonly PatchOp[], held: Diff): boolean {
+function rebases(note: NoteRow, ops: ReadonlyArray<PatchOp>, held: Diff): boolean {
   if (note.deletedAt !== null) return false;
   let raw: string;
   try {
@@ -124,7 +124,7 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   return sql.transaction((): Decided => {
     const action: Action = JSON.parse(proposal.action ?? "null");
     const run: Context = { ...ctx, ...(proposal.runId !== null && { runId: proposal.runId }) };
-    const items: PlanItem[] = JSON.parse(proposal.patch);
+    const items: Array<PlanItem> = JSON.parse(proposal.patch);
     let result: Decided;
     if (action.op === "undo") result = releaseUndo(sql, action, items, run);
     else if (action.op === "batch") result = releaseBatch(sql, action.mutations, items, run);
@@ -224,7 +224,7 @@ export function proposalNotes(
   sql: Sql,
   proposal: Pick<ProposalRow, "kind" | "patch" | "noteId">,
   reader: Principal,
-): string[] | undefined {
+): Array<string> | undefined {
   if (proposal.kind === "conflict") {
     const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
     return note && project({ ...note, class: conflictClass(note, JSON.parse(proposal.patch)) }, reader)
@@ -232,7 +232,7 @@ export function proposalNotes(
       : undefined;
   }
   if (proposal.kind !== "change") return undefined;
-  const items: PlanItem[] = JSON.parse(proposal.patch);
+  const items: Array<PlanItem> = JSON.parse(proposal.patch);
   const seen = items.every((item) => {
     const note = getNote(sql, item.noteId);
     const after = item.patch.fields["type"]?.after ?? note?.type ?? null;
@@ -258,7 +258,7 @@ export interface Pending {
    * What accepting it does to each note, before and after. A conflict's is its kept-out side over the note as it is
    * now, at the note's current revision.
    */
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   /** When a held change applies on its own; null when it waits for the person. */
   readonly autoApplyAt: number | null;
 }
@@ -287,12 +287,12 @@ function conflictClass(note: NoteRow, kept: Diff): NoteRow["class"] {
 }
 
 /** Every open proposal `reader` may see, oldest first, with what it would change. Schema proposals are organize's. */
-export function pending(sql: Sql, reader: Principal): Pending[] {
+export function pending(sql: Sql, reader: Principal): Array<Pending> {
   return sql
     .all<ProposalRow>("SELECT * FROM proposals WHERE status = 'open' ORDER BY id")
-    .flatMap((proposal): Pending[] => {
+    .flatMap((proposal): Array<Pending> => {
       if (proposal.kind === "schema" || !proposalNotes(sql, proposal, reader)) return [];
-      let items: PlanItem[];
+      let items: Array<PlanItem>;
       if (proposal.kind === "change") items = JSON.parse(proposal.patch);
       else {
         const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);

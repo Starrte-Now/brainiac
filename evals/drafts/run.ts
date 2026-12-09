@@ -69,7 +69,7 @@ function world(c: Case) {
   return { sql, reader, facts };
 }
 
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, true, async (sample) => {

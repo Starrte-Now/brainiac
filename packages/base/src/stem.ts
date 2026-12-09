@@ -86,7 +86,7 @@ function ends(buf: Uint8Array, n: number, suffix: Uint8Array | undefined): suffi
 function step(
   buf: Uint8Array,
   n: number,
-  table: readonly Rule[],
+  table: ReadonlyArray<Rule>,
   allowed: (rest: number, suffix: Uint8Array) => boolean,
 ): number {
   for (const [suffix, becomes] of table) {

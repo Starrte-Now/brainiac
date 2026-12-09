@@ -22,7 +22,7 @@ const check = (id: string, said: string) => {
 // A sample's row as the runner writes it, and the gates' verdicts on a run of them.
 const row = (id: string, ok: boolean) => ({ case: id, ok });
 const only = (id: string) => CASES.filter((c) => c.id === id);
-const verdicts = (rows: { case: string; ok: boolean }[], ran = CASES) =>
+const verdicts = (rows: Array<{ case: string; ok: boolean }>, ran = CASES) =>
   answersGates(ran, rows).map((g) => [g.name, g.ok]);
 
 describe("answers eval", () => {
@@ -110,7 +110,7 @@ describe("answers eval", () => {
       for (const said of answers) expect([said, check(id, said)]).toEqual([said, undefined]);
 
     // Council rounds 1 and 2: a wrong value, even one the record holds elsewhere, or a denied one, fails.
-    const failing: [string, string, RegExp][] = [
+    const failing: Array<[string, string, RegExp]> = [
       ["latest-writing-score", "Writing: 6.5.", /writing score/],
       ["latest-writing-score", "Your most recent IELTS writing score was 7.5.", /gives 7\.5/],
       ["latest-writing-score", "Writing 6.5 in March 2025 (overall 7.0).", /doesn.t say the writing score/],

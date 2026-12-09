@@ -8,7 +8,7 @@ const MB = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) 
 /** What the worker answers: vectors, or why it couldn't (`missing`: a file isn't there, or failed its hash). */
 type Reply = {
   readonly id: number;
-  readonly vectors?: number[][];
+  readonly vectors?: Array<Array<number>>;
   readonly error?: string;
   readonly missing?: boolean;
 };
@@ -28,7 +28,7 @@ export function inWorker(
   let fetching: Promise<void> | undefined;
   const waiting = new Map<
     number,
-    { resolve: (vectors: number[][]) => void; reject: (error: Error) => void }
+    { resolve: (vectors: Array<Array<number>>) => void; reject: (error: Error) => void }
   >();
   /** Every request waiting on `started` fails: it stopped, and the next request starts another. */
   const fail = (started: Worker, why: string) => {
@@ -85,7 +85,9 @@ export function inWorker(
       clearTimeout(idle);
       worker ??= start();
       const id = next++;
-      const answer = new Promise<number[][]>((resolve, reject) => void waiting.set(id, { resolve, reject }));
+      const answer = new Promise<Array<Array<number>>>(
+        (resolve, reject) => void waiting.set(id, { resolve, reject }),
+      );
       worker.postMessage({ id, dir, texts }, []);
       return answer;
     },

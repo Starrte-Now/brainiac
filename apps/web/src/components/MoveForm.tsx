@@ -22,12 +22,12 @@ export function MoveForm({
   readonly path: string;
   readonly rev: number;
   /** Every note's path the tab knows, for the folders to pick from. */
-  readonly paths: readonly string[];
+  readonly paths: ReadonlyArray<string>;
   readonly online: boolean;
 }) {
   const [folder, setFolder] = useState(folderOf(path));
   const [message, setMessage] = useState<string>();
-  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: readonly PlanItem[] }>();
+  const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: ReadonlyArray<PlanItem> }>();
   const name = path.split("/").at(-1) ?? path;
   const target = [...folder.split("/").filter(Boolean), name].join("/");
   const folders = [...new Set(paths.map(folderOf).filter(Boolean))].toSorted();

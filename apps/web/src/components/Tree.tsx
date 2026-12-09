@@ -10,7 +10,7 @@ export function Tree({
   selected,
   onOpen,
 }: {
-  readonly notes: readonly NoteView[];
+  readonly notes: ReadonlyArray<NoteView>;
   readonly selected: string | undefined;
   readonly onOpen: () => void;
 }) {

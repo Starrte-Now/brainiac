@@ -49,7 +49,7 @@ const view = ({ name, domain, policy }: SecretRow): SecretView => ({ name, domai
 const ONLY_YOU: Forbidden = { status: "forbidden", reason: "Only you can see or change your secrets." };
 
 /** Every secret's name, domain and policy, for the person. */
-export function listSecrets(sql: Sql, ctx: Context): SecretView[] | Forbidden {
+export function listSecrets(sql: Sql, ctx: Context): Array<SecretView> | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   return sql.all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name").map(view);
 }
@@ -185,7 +185,7 @@ const idNumbers = (sql: Sql): ReadonlySet<string> =>
   );
 
 /** Every secret's name, domain and policy, for a connection that may read secrets: never a value. */
-export const secretNames = (sql: Sql): SecretView[] =>
+export const secretNames = (sql: Sql): Array<SecretView> =>
   sql
     .all<SecretRow>(
       "SELECT name, ciphertext, policy, domain FROM secrets WHERE proposalId IS NULL ORDER BY name",
@@ -199,12 +199,12 @@ export const secretNames = (sql: Sql): SecretView[] =>
 export function readSecrets(
   sql: Sql,
   key: Uint8Array,
-  names: readonly string[],
+  names: ReadonlyArray<string>,
   shown: Set<string>,
-): { readonly secrets: ReadSecret[]; readonly missing: string[] } {
+): { readonly secrets: Array<ReadSecret>; readonly missing: Array<string> } {
   const ids = idNumbers(sql);
-  const secrets: ReadSecret[] = [];
-  const missing: string[] = [];
+  const secrets: Array<ReadSecret> = [];
+  const missing: Array<string> = [];
   for (const name of new Set(names)) {
     const row = sql.all<SecretRow & { proposalId: string | null }>(
       "SELECT name, ciphertext, policy, domain, proposalId FROM secrets WHERE name = ?",
@@ -269,7 +269,7 @@ export interface FillView {
   readonly url: string;
   readonly connectionId: string | null;
   readonly expiresAt: number;
-  readonly fields: readonly FillField[];
+  readonly fields: ReadonlyArray<FillField>;
   /**
    * What the person's passkey signs to release it on the listed page's host, when a secret in it asks for that
    * (`fillHash`): the record's own, so the site's passkey page signs the fill it shows and no other.
@@ -302,7 +302,7 @@ function refusal(secret: SecretRow, host: string): string | undefined {
  */
 export function requestFill(
   sql: Sql,
-  input: { readonly url: string; readonly fields: readonly FillField[] },
+  input: { readonly url: string; readonly fields: ReadonlyArray<FillField> },
   ctx: Context,
 ): Requested {
   if (ctx.connection !== undefined && ctx.connection.level !== "write")
@@ -361,7 +361,7 @@ const fillView = (row: FillRow): FillView => ({
 });
 
 /** The fills waiting for the page at `url`, for the person's extension to offer. */
-export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | Forbidden {
+export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillView> | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   const host = pageHost(url);
   if (host === undefined) return [];
@@ -373,7 +373,7 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
       // One whose agent was disconnected is refused on release, so there's nothing to sign.
       if (row.connectionId !== null && !getConnection(sql, row.connectionId)) return fill;
       // As releaseFill hashes them: each field's secret in order, and only when all of them are still there.
-      const secrets: SecretRow[] = [];
+      const secrets: Array<SecretRow> = [];
       for (const field of fill.fields) {
         if (!("secret" in field)) continue;
         const secret = getSecret(sql, field.secret);
@@ -392,7 +392,7 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): FillView[] | 
  * passkey signs exactly what goes where: a secret replaced while the prompt is open isn't released on it. A fill is
  * used once, so its signature can't be used again.
  */
-const fillPlan = (fillId: string, host: string, secrets: readonly SecretRow[]) => ({
+const fillPlan = (fillId: string, host: string, secrets: ReadonlyArray<SecretRow>) => ({
   fill: {
     id: fillId,
     host,
@@ -400,11 +400,11 @@ const fillPlan = (fillId: string, host: string, secrets: readonly SecretRow[]) =
   },
 });
 
-const fillHash = (fillId: string, host: string, secrets: readonly SecretRow[]): string =>
+const fillHash = (fillId: string, host: string, secrets: ReadonlyArray<SecretRow>): string =>
   hash(fillPlan(fillId, host, secrets));
 
 export type Released =
-  | { readonly fields: readonly { readonly field: string; readonly value: string }[] }
+  | { readonly fields: ReadonlyArray<{ readonly field: string; readonly value: string }> }
   /** A secret's policy is `ask`: the person's passkey over `challenge` releases the fill. */
   | { readonly status: "needsApproval"; readonly challenge: string; readonly host: string }
   | Forbidden
@@ -435,8 +435,8 @@ export function releaseFill(
       return { error: `This page only imitates ${fill.host}. Don't enter anything here.` };
     if (host === undefined || where !== "on")
       return { error: `This fill is for ${fill.host}, not this page.` };
-    const fields: FillField[] = JSON.parse(fill.fields);
-    const secrets: SecretRow[] = [];
+    const fields: Array<FillField> = JSON.parse(fill.fields);
+    const secrets: Array<SecretRow> = [];
     for (const field of fields) {
       if (!("secret" in field)) continue;
       const secret = getSecret(sql, field.secret);

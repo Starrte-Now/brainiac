@@ -9,7 +9,7 @@ export interface Released {
 
 /** What a press of Fill did to the page. Never the values: they stay in the fields. */
 export type Filled =
-  | { readonly filled: readonly string[]; readonly missing: readonly string[] }
+  | { readonly filled: ReadonlyArray<string>; readonly missing: ReadonlyArray<string> }
   | { readonly refused: string };
 
 /**
@@ -18,7 +18,7 @@ export type Filled =
  * aside, which a page changes as it goes): a page that moved after the click gets nothing. Fields are matched exactly by id, name, label or aria-label, all inside one form, the one
  * that holds the most of them; when two forms hold as many, nothing is filled rather than the wrong one.
  */
-export function fillPage(fields: readonly Released[], url: string): Filled {
+export function fillPage(fields: ReadonlyArray<Released>, url: string): Filled {
   if (location.href.split("#")[0] !== url.split("#")[0])
     return { refused: "The page moved after you pressed Fill, so nothing was filled. Press Fill again." };
 
@@ -79,8 +79,8 @@ export function fillPage(fields: readonly Released[], url: string): Filled {
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   };
-  const filled: string[] = [];
-  const missing: string[] = [];
+  const filled: Array<string> = [];
+  const missing: Array<string> = [];
   fields.forEach(({ field, value }, i) => {
     const here = (matches[i] ?? []).filter((el) => form !== undefined && el.form === form);
     // Two fields in one form by the same name: guessing could put a password in the wrong one.

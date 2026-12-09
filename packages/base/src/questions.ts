@@ -10,7 +10,7 @@ import type { Sql } from "./sql.ts";
 
 /** What one week's email says: the questions asked now, each normal one in words and the sensitive ones counted. */
 export interface Digest {
-  readonly lines: readonly string[];
+  readonly lines: ReadonlyArray<string>;
   /** Sensitive questions asked now, named only on the site. */
   readonly private: number;
   /** Background filing's questions asked now, named only on the site. */

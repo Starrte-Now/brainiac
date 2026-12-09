@@ -32,7 +32,7 @@ describe("mergeType", () => {
   });
 
   it("refuses the same field changed two ways, and never unions a field's values", () => {
-    const values = (v: string[]) => ({ ...base, fields: { ...base.fields, purpose: { values: v } } });
+    const values = (v: Array<string>) => ({ ...base, fields: { ...base.fields, purpose: { values: v } } });
     expect(mergeType(base, values(["study", "work"]), values(["study", "family"]))).toEqual({
       conflicts: ["fields.purpose"],
     });

@@ -12,9 +12,9 @@ export interface Service {
   /** How `content` is written; UTF-8 unless set. */
   readonly encoding?: "utf16le";
   /** Unloads an older copy first, so installing again picks up a changed file; fails harmlessly when none runs. */
-  readonly unload?: readonly string[];
-  readonly start: readonly (readonly string[])[];
-  readonly stop: readonly (readonly string[])[];
+  readonly unload?: ReadonlyArray<string>;
+  readonly start: ReadonlyArray<ReadonlyArray<string>>;
+  readonly stop: ReadonlyArray<ReadonlyArray<string>>;
 }
 
 const xml = (text: string) =>
@@ -38,7 +38,7 @@ export function service(options: {
   readonly uid: number;
   /** The user's name, for Windows' logon trigger. */
   readonly user: string;
-  readonly program: readonly string[];
+  readonly program: ReadonlyArray<string>;
 }): Service {
   const { platform, home, uid, user, program } = options;
   if (platform === "darwin") {

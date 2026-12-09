@@ -101,9 +101,9 @@ export interface Waiting {
  * past that reminder already, is never named), for `installReminders` to mark done.
  */
 export interface Reminder {
-  readonly lines: readonly string[];
+  readonly lines: ReadonlyArray<string>;
   readonly private: number;
-  readonly covered: readonly Waiting[];
+  readonly covered: ReadonlyArray<Waiting>;
 }
 
 export function reminderWork(sql: Sql, now: number): Reminder {
@@ -137,7 +137,7 @@ export function reminderWork(sql: Sql, now: number): Reminder {
 export function installReminders(
   sql: Sql,
   jobId: string,
-  covered: readonly Waiting[],
+  covered: ReadonlyArray<Waiting>,
 ): "installed" | "dropped" {
   return finishJob(sql, jobId, () => {
     for (const row of covered)

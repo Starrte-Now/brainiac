@@ -65,7 +65,7 @@ export type AgentFile =
   /** Offline, or nothing the caller may reach: the same words whether or not there is a file. */
   | { readonly message: string }
   | (FileView & {
-      readonly pages: readonly FilePage[];
+      readonly pages: ReadonlyArray<FilePage>;
       /** Pages this answer didn't hold whole, and what to do about them. */
       readonly left?: number;
       readonly message?: string;
@@ -123,7 +123,7 @@ export interface Handoff {
   readonly reach: AgentReach;
   /** Words to paste into their Claude that name the note by id; none when no agent can get anything of it. */
   readonly prompt?: string;
-  readonly connections: readonly ConnectionAccess[];
+  readonly connections: ReadonlyArray<ConnectionAccess>;
 }
 
 /** The prompt that points the person's Claude at a note's file by the note's id. */

@@ -21,9 +21,9 @@ const NOW = Date.UTC(2026, 10, 15);
 
 /** A tab holding the role, missing its end date, as the record's version; what it queues, writes and saves online. */
 function tab(cls: "normal" | "sensitive") {
-  const sent: ClientMessage[] = [];
-  const writes: Write[] = [];
-  const online: string[] = [];
+  const sent: Array<ClientMessage> = [];
+  const writes: Array<Write> = [];
+  const online: Array<string> = [];
   const store: Store = { load: async () => undefined, write: async (write) => void writes.push(write) };
   const state = emptyState("tab");
   state.remote.set(ID, { rev: 2, path: "facts/roles/acme-intern-2025.md", raw: ROLE, class: cls });

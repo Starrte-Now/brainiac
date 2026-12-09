@@ -62,7 +62,7 @@ export const signature = () => ({
 });
 
 /** The whole fixture record with its manifest, as the person made it; test scores are sensitive. */
-export function record(sql: Sql, fixtures: readonly Fixture[]): Ids {
+export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>): Ids {
   migrate(sql);
   const raw = (path: string) => {
     const found = fixtures.find((f) => f.path === path);
@@ -136,7 +136,7 @@ interface QueryRow {
 }
 
 const rows = (sql: Sql, ctx: Context, args: Record<string, unknown>) =>
-  call(sql, ctx, "query", args)["rows"] as QueryRow[];
+  call(sql, ctx, "query", args)["rows"] as Array<QueryRow>;
 const ids = (sql: Sql, ctx: Context, args: Record<string, unknown>) =>
   rows(sql, ctx, args).map((row) => row.id);
 const revOf = (sql: Sql, id: string) => getNote(sql, id)?.rev ?? -1;
@@ -153,7 +153,7 @@ const confirmed = (sql: Sql, ctx: ToolContext, args: Record<string, unknown>) =>
 });
 
 /** The note ids in a search, related or ask answer's list. */
-const idsIn = (list: unknown) => (list as { id: string }[]).map((item) => item.id);
+const idsIn = (list: unknown) => (list as Array<{ id: string }>).map((item) => item.id);
 const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data;
 
 export const toolCases: Record<string, Case> = {
@@ -225,7 +225,7 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const first = call(sql, writer, "query", { sort: ["title"], limit: 2 });
-    const firstIds = (first["rows"] as QueryRow[]).map((r) => r.id);
+    const firstIds = (first["rows"] as Array<QueryRow>).map((r) => r.id);
     // The BSc and its transcript hold grades, so this connection (no sensitive scope) pages past neither.
     same(firstIds, [n.okafor, n.trf]);
     ok(typeof first["next"] === "string");
@@ -238,7 +238,7 @@ export const toolCases: Record<string, Case> = {
     );
     const second = call(sql, writer, "query", { sort: ["title"], limit: 2, cursor: first["next"] });
     same(
-      (second["rows"] as QueryRow[]).map((r) => r.id),
+      (second["rows"] as Array<QueryRow>).map((r) => r.id),
       [n.role, n.tum],
     );
     equal(second["next"], null);
@@ -309,14 +309,14 @@ export const toolCases: Record<string, Case> = {
       missing: [n.ielts, "01M6ZZZZZZZZZZZZZZZZZZZZZZ", "FACTS/tests/ielts-2026-11.md"],
     });
     const seen = call(sql, scoped, "get", { paths: ["FACTS/tests/ielts-2026-11.md"], history: true });
-    const [note] = seen["notes"] as Record<string, unknown>[];
+    const [note] = seen["notes"] as Array<Record<string, unknown>>;
     same(
       [note?.["id"], note?.["rev"], note?.["class"], note?.["verified"], note?.["bodyVerified"]],
       [n.ielts, 1, "sensitive", ["overall", "sections"], false],
     );
     same(note?.["history"], [{ rev: 1, at: new Date(T0).toISOString(), by: "the person" }]);
     const plain = (
-      call(sql, floor, "get", { ids: [n.role], body: false })["notes"] as Record<string, unknown>[]
+      call(sql, floor, "get", { ids: [n.role], body: false })["notes"] as Array<Record<string, unknown>>
     )[0];
     same([plain?.["verified"], Object.hasOwn(plain ?? {}, "body")], [[], false]);
 
@@ -414,10 +414,10 @@ export const toolCases: Record<string, Case> = {
       const agent = as(connection(sql));
       const asked = (question: string) =>
         (
-          call(sql, agent, "ask", { mode: "context", question, limit: 2 })["notes"] as {
+          call(sql, agent, "ask", { mode: "context", question, limit: 2 })["notes"] as Array<{
             id: string;
             why: object;
-          }[]
+          }>
         )
           .filter((note) => "kind" in note.why)
           .map((note) => note.id)
@@ -616,7 +616,7 @@ export const toolCases: Record<string, Case> = {
         "applied",
       );
       const conflictOf = () =>
-        (call(sql, writer, "undo", { run: ran["run"] })["conflicts"] as { proposalId: string }[])[0]
+        (call(sql, writer, "undo", { run: ran["run"] })["conflicts"] as Array<{ proposalId: string }>)[0]
           ?.proposalId;
       const conflict = conflictOf();
       ok(conflict !== undefined);
@@ -657,12 +657,12 @@ export const toolCases: Record<string, Case> = {
       fields: { title: "Teaching Assistant, Northvale", org: "Northvale University", start: "2025-09-01" },
     });
     const changes = (id: unknown) =>
-      rows(sql, proposer, { type: "Proposal" }).find((row) => row.id === id)?.fields["changes"] as {
+      rows(sql, proposer, { type: "Proposal" }).find((row) => row.id === id)?.fields["changes"] as Array<{
         id: string;
         path: string;
         baseRev: number;
         fields: Record<string, { before?: unknown; after?: unknown }>;
-      }[];
+      }>;
     same(changes(edit["proposal"]), [
       {
         id: n.role,
@@ -683,9 +683,9 @@ export const toolCases: Record<string, Case> = {
       rev: 1,
       section: [{ heading: "Work together", content: long }],
     });
-    const [excerpt] = changes(bodied["proposal"]) as unknown as {
+    const [excerpt] = changes(bodied["proposal"]) as unknown as Array<{
       body: { after: string; truncated: boolean };
-    }[];
+    }>;
     same([excerpt?.body.truncated, (excerpt?.body.after.length ?? 0) <= 501], [true, true]);
     equal(call(sql, proposer, "update", { withdraw: bodied["proposal"] })["status"], "withdrawn");
     // Proposed is not applied: the note is as it was, and the new one isn't there.
@@ -713,7 +713,7 @@ export const toolCases: Record<string, Case> = {
       );
       const changeOf = (ctx: ToolContext, id: string) => {
         const row = rows(sql, ctx, { type: "Proposal" }).find((found) => found.id === id);
-        return (row?.fields["changes"] as Record<string, unknown>[] | undefined)?.[0];
+        return (row?.fields["changes"] as Array<Record<string, unknown>> | undefined)?.[0];
       };
       same(changeOf(proposer, edit)?.["fields"], { org: { before: "Acme Robotics", after: "Acme GmbH" } });
       // The person edits the note: what it held then is no longer shown, only what the proposal would write.
@@ -816,9 +816,12 @@ export const toolCases: Record<string, Case> = {
     });
     equal(batch["status"], "proposed");
     const [listed] = rows(sql, proposer, { type: "Proposal" });
-    same([(listed?.fields["changes"] as unknown[] | undefined)?.length, listed?.fields["more"]], [10, 2]);
+    same(
+      [(listed?.fields["changes"] as Array<unknown> | undefined)?.length, listed?.fields["more"]],
+      [10, 2],
+    );
     const [whole] = rows(sql, proposer, { type: "Proposal", fields: ["changes"] });
-    equal((whole?.fields["changes"] as unknown[] | undefined)?.length, 12);
+    equal((whole?.fields["changes"] as Array<unknown> | undefined)?.length, 12);
     const work = rows(sql, proposer, { type: "Work", where: { kind: { eq: "proposal" } } });
     match(String(work[0]?.fields["title"]), /, and 9 more$/);
     // What matches doesn't depend on how much a row shows: the 12th note's path is past the first ten.
@@ -849,11 +852,11 @@ export const toolCases: Record<string, Case> = {
       },
     ];
     const dry = call(sql, writer, "update", { edits, dry_run: true });
-    same([dry["dryRun"], dry["status"], (dry["changes"] as unknown[]).length], [true, "applied", 2]);
+    same([dry["dryRun"], dry["status"], (dry["changes"] as Array<unknown>).length], [true, "applied", 2]);
     equal(revOf(sql, n.role), 1);
     const done = call(sql, writer, "update", { edits });
     same(
-      [done["status"], (done["notes"] as { id: string }[]).map((note) => note.id)],
+      [done["status"], (done["notes"] as Array<{ id: string }>).map((note) => note.id)],
       ["applied", [n.role, n.okafor]],
     );
     same(
@@ -889,7 +892,7 @@ export const toolCases: Record<string, Case> = {
     same(
       [
         bad["status"],
-        (bad["issues"] as { field: string; path: string }[]).map((issue) => [issue.field, issue.path]),
+        (bad["issues"] as Array<{ field: string; path: string }>).map((issue) => [issue.field, issue.path]),
       ],
       ["invalid", [["edits.1.start", PATHS.role]]],
     );
@@ -899,7 +902,7 @@ export const toolCases: Record<string, Case> = {
         call(sql, writer, "update", {
           edits: [{ id: n.role, rev: 2, set: { start: "soon" } }],
           dry_run: true,
-        })["issues"] as { field: string }[]
+        })["issues"] as Array<{ field: string }>
       ).map((issue) => issue.field),
       ["edits.0.start"],
     );
@@ -973,7 +976,7 @@ export const toolCases: Record<string, Case> = {
     const work = (ctx: ToolContext, args: Record<string, unknown> = {}) =>
       call(sql, ctx, "query", { type: "Work", limit: 100, ...args });
     const all = work(floor);
-    const byId = new Map((all["rows"] as QueryRow[]).map((row) => [row.id, row.fields]));
+    const byId = new Map((all["rows"] as Array<QueryRow>).map((row) => [row.id, row.fields]));
     same(
       [byId.get(`review:${n.okafor}`)?.["state"], byId.get(`review:${n.okafor}`)?.["by"]],
       ["unproven", "person"],
@@ -991,7 +994,7 @@ export const toolCases: Record<string, Case> = {
     const taker = as(connection(sql));
     call(sql, taker, "inbox", {});
     const item = (ctx: ToolContext) =>
-      (work(ctx)["rows"] as QueryRow[]).find((row) => row.id === `inbox:${inboxed}`)?.fields;
+      (work(ctx)["rows"] as Array<QueryRow>).find((row) => row.id === `inbox:${inboxed}`)?.fields;
     same(
       [item(floor)?.["state"], item(floor)?.["next"]],
       ["unavailable", "Another agent is filing it; inbox hands it out again once it is free."],
@@ -1006,16 +1009,16 @@ export const toolCases: Record<string, Case> = {
       path: "inbox/new-referee.md",
       fields: { title: "Dr New Referee", role: "referee" },
     });
-    const both = new Set((work(floor)["rows"] as QueryRow[]).map((row) => row.id));
+    const both = new Set((work(floor)["rows"] as Array<QueryRow>).map((row) => row.id));
     ok(both.has(`inbox:${String(typed["id"])}`) && both.has(`review:${String(typed["id"])}`));
     // Only what inbox hands out is inbox work: an item filed away elsewhere is not.
     const moved = String(call(sql, PERSON_CTX, "add", { text: "Filed elsewhere" })["id"]);
     call(sql, PERSON_CTX, "update", { id: moved, rev: 1, move: "facts/filed-elsewhere.md" });
-    ok(!(work(floor)["rows"] as QueryRow[]).some((row) => row.id === `inbox:${moved}`));
+    ok(!(work(floor)["rows"] as Array<QueryRow>).some((row) => row.id === `inbox:${moved}`));
     match(String(byId.get(`proposal:${String(proposal)}`)?.["next"]), /withdraw/);
     same(byId.get(`question:${String(question)}`)?.["target"], { note: question, rev: 1 });
     ok(!byId.has(`review:${n.bsc}`) && !byId.has(`question:${String(degree)}`));
-    const scopedWork = new Map((work(scoped)["rows"] as QueryRow[]).map((row) => [row.id, row.fields]));
+    const scopedWork = new Map((work(scoped)["rows"] as Array<QueryRow>).map((row) => [row.id, row.fields]));
     ok(!scopedWork.has(`review:${n.bsc}`));
     same(
       [
@@ -1030,24 +1033,26 @@ export const toolCases: Record<string, Case> = {
     ok(!byId.has(`review:${n.ielts}`));
     same([all["complete"], typeof all["message"]], [false, "string"]);
     // Soonest deadline first, and the same order however it is paged.
-    const deadlines = (all["rows"] as QueryRow[]).flatMap((row) => [row.fields["deadline"] ?? []].flat());
+    const deadlines = (all["rows"] as Array<QueryRow>).flatMap((row) =>
+      [row.fields["deadline"] ?? []].flat(),
+    );
     same(deadlines, deadlines.toSorted());
-    const paged: string[] = [];
+    const paged: Array<string> = [];
     let next: unknown = null;
     do {
       const page = work(floor, { limit: 3, ...(next !== null && { cursor: next }) });
-      paged.push(...(page["rows"] as QueryRow[]).map((row) => row.id));
+      paged.push(...(page["rows"] as Array<QueryRow>).map((row) => row.id));
       next = page["next"];
     } while (next !== null);
     same(
       paged,
-      (work(floor)["rows"] as QueryRow[]).map((row) => row.id),
+      (work(floor)["rows"] as Array<QueryRow>).map((row) => row.id),
     );
     // The person sees it all; a laptop's copy offline can't read proposals, and says so.
     same(work(PERSON_CTX)["complete"], true);
     const offline = work({ ...scoped, offline: { syncedAt: T0, holdsSensitive: true } });
     same([offline["complete"], offline["unavailable"]], [false, ["proposals"]]);
-    ok(!(offline["rows"] as QueryRow[]).some((row) => row.id.startsWith("proposal:")));
+    ok(!(offline["rows"] as Array<QueryRow>).some((row) => row.id.startsWith("proposal:")));
   },
 
   "notes a connection can't see never count toward the scan limit": (sql, fixtures) => {
@@ -1122,7 +1127,7 @@ export const toolCases: Record<string, Case> = {
     const proposal = String(pending["proposal"]);
     const plan = rows(sql, proposer, { type: "Proposal", fields: ["notes"] }).find((r) => r.id === proposal);
     ok(plan);
-    const [note] = plan.fields["notes"] as string[];
+    const [note] = plan.fields["notes"] as Array<string>;
     ok(note);
     equal(getNote(sql, note), undefined);
     match(
@@ -1464,7 +1469,7 @@ export const toolCases: Record<string, Case> = {
     same(
       [
         data["status"],
-        (data["requirements"] as Record<string, unknown>[])[3]?.["done"],
+        (data["requirements"] as Array<Record<string, unknown>>)[3]?.["done"],
         data["portal"],
         data["referees"],
       ],
@@ -1495,7 +1500,7 @@ export const toolCases: Record<string, Case> = {
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const dry = call(sql, writer, "update", { id: n.okafor, rev: 1, delete: true, dry_run: true });
     same(
-      [dry["dryRun"], dry["status"], (dry["changes"] as Record<string, unknown>[])[0]?.["live"]],
+      [dry["dryRun"], dry["status"], (dry["changes"] as Array<Record<string, unknown>>)[0]?.["live"]],
       [true, "applied", { before: true, after: false }],
     );
     equal(getNote(sql, n.okafor)?.deletedAt, null);
@@ -1517,7 +1522,7 @@ export const toolCases: Record<string, Case> = {
     const unconfirmed = call(sql, writer, "update", { ...where, set: { checked: true } });
     same([unconfirmed["status"], unconfirmed["matched"]], ["unconfirmed", 2]);
     const dry = call(sql, writer, "update", { ...where, set: { checked: true }, dry_run: true });
-    same([dry["matched"], (dry["changes"] as unknown[]).length], [2, 2]);
+    same([dry["matched"], (dry["changes"] as Array<unknown>).length], [2, 2]);
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
 
     // The same count is not the same preview: another note matching in place of the one previewed, or a value
@@ -1551,7 +1556,7 @@ export const toolCases: Record<string, Case> = {
     same([fieldsOf(sql, n.trf)["checked"], fieldsOf(sql, n.transcript)["checked"]], [true, true]);
     const undone = call(sql, writer, "undo", { run: done["run"] });
     same(
-      [undone["status"], (undone["undone"] as string[]).toSorted()],
+      [undone["status"], (undone["undone"] as Array<string>).toSorted()],
       ["applied", [n.trf, n.transcript].toSorted()],
     );
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
@@ -1579,7 +1584,7 @@ export const toolCases: Record<string, Case> = {
     const where = { type: "Person", where: { title: { text: "referee" } } };
     const wide = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { org: "Northvale" } }));
     equal(wide["status"], "needsApproval");
-    const approved = recordApproval(sql, wide["items"] as PlanItem[], signature(), T0);
+    const approved = recordApproval(sql, wide["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approved);
     equal(
       call(
@@ -1627,7 +1632,7 @@ export const toolCases: Record<string, Case> = {
     same(sql.all("SELECT id FROM approvals WHERE assertion = ''"), [{ id: held["approval_id"] }]);
     equal(held["link"], `/approvals/${String(held["approval_id"])}`);
     equal(revOf(sql, n.ielts), 1);
-    const approved = recordApproval(sql, held["items"] as PlanItem[], signature(), T0);
+    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approved);
     // The approval covers that change, not another.
     equal(
@@ -1701,7 +1706,7 @@ export const toolCases: Record<string, Case> = {
     // Superseding the verified November score needs the person's passkey.
     const held = call(sql, writer, "create", args);
     equal(held["status"], "needsApproval");
-    const approved = recordApproval(sql, held["items"] as PlanItem[], signature(), T0);
+    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approved);
     // The same call again, a moment later, with the approval: it makes the note the person signed.
     const made = call(sql, as(writer.connection ?? connection(sql), T0 + 1), "create", {
@@ -1716,7 +1721,7 @@ export const toolCases: Record<string, Case> = {
     const other = { ...args, fields: { ...args.fields, title: "IELTS Academic, June 2027" } };
     const again = call(sql, writer, "create", other);
     equal(again["status"], "needsApproval");
-    const approval = recordApproval(sql, again["items"] as PlanItem[], signature(), T0);
+    const approval = recordApproval(sql, again["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approval);
     const floor = as(connection(sql));
     const { link: _hidden, ...unlinked } = other;
@@ -1815,7 +1820,10 @@ export const toolCases: Record<string, Case> = {
     // The notes holding every word come first, then the ones holding some, and each says which.
     same(
       (
-        call(sql, scoped, "search", { text: "writing held" })["hits"] as { id: string; matched: string }[]
+        call(sql, scoped, "search", { text: "writing held" })["hits"] as Array<{
+          id: string;
+          matched: string;
+        }>
       ).map((hit) => [hit.id, hit.matched]),
       [
         [n.oldIelts, "words"],
@@ -1859,10 +1867,9 @@ export const toolCases: Record<string, Case> = {
         failing: MISSING,
       });
       // get carries the same checks, and the filter reads them like fields.
-      const [got] = call(sql, person, "get", { ids: [n.tum], body: false })["notes"] as Record<
-        string,
-        unknown
-      >[];
+      const [got] = call(sql, person, "get", { ids: [n.tum], body: false })["notes"] as Array<
+        Record<string, unknown>
+      >;
       same(got?.["checks"], checks(person));
       same(ids(sql, person, { type: "Application", where: { "checks.failing": { exists: true } } }), [n.tum]);
       same(ids(sql, person, { type: "Application", where: { "checks.failing.need": { text: "letters" } } }), [
@@ -1873,7 +1880,7 @@ export const toolCases: Record<string, Case> = {
       // can't call those checks met or failing; the letters, being typed checks too, are unsure as well, and the
       // manual one is plainly not ticked.
       const floor = as(connection(sql));
-      const seen = checks(floor) as Record<string, { need: string; why: string }[]>;
+      const seen = checks(floor) as Record<string, Array<{ need: string; why: string }>>;
       same(seen["passing"], []);
       same(seen["failing"], [MISSING[1]]);
       same(seen["unsure"]?.map((u) => u.need).toSorted(), [
@@ -1886,7 +1893,7 @@ export const toolCases: Record<string, Case> = {
       // Raise the bar past the November score: the check fails with the stored value, and its meets edge is gone.
       const scoped = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
       const meets = () =>
-        (call(sql, scoped, "related", { id: n.ielts })["groups"] as { field: string; notes: unknown }[])
+        (call(sql, scoped, "related", { id: n.ielts })["groups"] as Array<{ field: string; notes: unknown }>)
           .filter((g) => g.field === "meets")
           .flatMap((g) => idsIn(g.notes));
       same(meets(), [n.tum]);
@@ -1897,7 +1904,7 @@ export const toolCases: Record<string, Case> = {
       });
       equal(raised["status"], "applied");
       same(meets(), []);
-      same((checks(scoped) as Record<string, unknown[]>)["failing"]?.[0], {
+      same((checks(scoped) as Record<string, Array<unknown>>)["failing"]?.[0], {
         need: "IELTS 6.5 or higher, valid on the deadline",
         why: "IELTS Academic, November 2026: overall 8, needs at least 8.5",
       });
@@ -1914,7 +1921,7 @@ export const toolCases: Record<string, Case> = {
       });
       equal(withLink["status"], "applied");
       same(
-        (call(sql, scoped, "related", { id: String(page["id"]) })["groups"] as { field: string }[]).map(
+        (call(sql, scoped, "related", { id: String(page["id"]) })["groups"] as Array<{ field: string }>).map(
           (g) => g.field,
         ),
         ["meets"],
@@ -1951,7 +1958,7 @@ export const toolCases: Record<string, Case> = {
       const unknown = letter("A third letter", n.okafor, "promised");
       equal(unknown["status"], "invalid");
       match(
-        String((unknown["issues"] as { message: string }[])[0]?.message),
+        String((unknown["issues"] as Array<{ message: string }>)[0]?.message),
         /^status must be "received", "requested", "sent" or "to-ask" \(was "promised"\)/,
       );
 
@@ -1975,7 +1982,7 @@ export const toolCases: Record<string, Case> = {
       const letters = () => {
         const checks = rows(sql, scoped, { type: "Application", fields: ["checks"] })[0]?.fields[
           "checks"
-        ] as Record<string, { need: string }[]>;
+        ] as Record<string, Array<{ need: string }>>;
         return [...(checks["passing"] ?? []), ...(checks["failing"] ?? [])].find(
           (r) => r.need === "Two recommendation letters",
         );
@@ -2028,7 +2035,10 @@ export const toolCases: Record<string, Case> = {
       { field: "proves", direction: "in", notes: [note("transcript", 1, n.bsc)] },
     ]);
     const capped = call(sql, scoped, "related", { id: n.trf, depth: 3, limit: 1 });
-    same([idsIn((capped["groups"] as { notes: unknown }[])[0]?.notes), capped["more"]], [[n.ielts], true]);
+    same(
+      [idsIn((capped["groups"] as Array<{ notes: unknown }>)[0]?.notes), capped["more"]],
+      [[n.ielts], true],
+    );
 
     const floor = as(connection(sql));
     same(call(sql, floor, "related", { id: n.trf, depth: 3 })["groups"], []);
@@ -2049,14 +2059,14 @@ export const toolCases: Record<string, Case> = {
     });
     equal(answer["mode"], "keyword");
     match(String(answer["message"]), /unverified.*isn't in the person's record.*verify/s);
-    const notes = answer["notes"] as {
+    const notes = answer["notes"] as Array<{
       id: string;
       rev: number;
       values: Record<string, unknown>;
       body: string;
       bodyVerified: boolean;
       why: unknown;
-    }[];
+    }>;
     const latest = notes.find((note) => note.id === n.ielts);
     ok(latest, JSON.stringify(notes));
     same(latest.values["sections.writing"], {
@@ -2091,10 +2101,10 @@ export const toolCases: Record<string, Case> = {
     ok(made.status === "applied");
     indexed(sql);
     const prep = (
-      call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as {
+      call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as Array<{
         id: string;
         bodyVerified: boolean;
-      }[]
+      }>
     ).find((note) => note.id === made.noteId);
     equal(prep?.bodyVerified, true);
 
@@ -2319,10 +2329,10 @@ export const toolCases: Record<string, Case> = {
       same(idsIn(sop["notes"]).toSorted(), [n.tum, n.bsc, n.role, n.ielts].toSorted());
       equal(idsIn(sop["notes"])[0], n.tum);
       same(
-        (sop["house_rules"] as { text: string }[]).map((r) => r.text),
+        (sop["house_rules"] as Array<{ text: string }>).map((r) => r.text),
         ["Never call the Acme internship a job.\n"],
       );
-      ok((sop["outline"] as string[]).length > 0);
+      ok((sop["outline"] as Array<string>).length > 0);
       // The floor sees no sensitive note, and so no test score or grade at all.
       const floor = call(sql, as(connection(sql)), "draft", { kind: "essay" });
       same(idsIn(floor["notes"]), [n.role]);
@@ -2338,7 +2348,7 @@ export const toolCases: Record<string, Case> = {
   ) => {
     const n = record(sql, fixtures);
     const scoped = as(connection(sql, { sensitive: true }));
-    const verify = (text: string, claims: unknown[], ctx: Context = scoped) =>
+    const verify = (text: string, claims: Array<unknown>, ctx: Context = scoped) =>
       call(sql, ctx, "ask", { mode: "verify", text, claims });
     const draft =
       "Your writing was 7.0 and your overall 8.5, valid until 2 November 2028. CGPA 3.82 (unverified). TUM closes 2027-05-31.";
@@ -2350,7 +2360,11 @@ export const toolCases: Record<string, Case> = {
     ]);
     equal(checked["status"], "fix");
     same(
-      (checked["claims"] as Record<string, unknown>[]).map((c) => [c["status"], c["record"], c["verified"]]),
+      (checked["claims"] as Array<Record<string, unknown>>).map((c) => [
+        c["status"],
+        c["record"],
+        c["verified"],
+      ]),
       [
         ["match", undefined, true],
         ["mismatch", 8, true],
@@ -2358,7 +2372,10 @@ export const toolCases: Record<string, Case> = {
         ["match", undefined, false],
       ],
     );
-    equal((checked["claims"] as Record<string, unknown>[])[0]?.["cite"], `${n.ielts}#sections.writing@1`);
+    equal(
+      (checked["claims"] as Array<Record<string, unknown>>)[0]?.["cite"],
+      `${n.ielts}#sections.writing@1`,
+    );
     // A mismatched claim covers nothing; the expiry and the deadline were never claimed.
     same(checked["uncited"], [
       { text: "8.5", kind: "number" },
@@ -2447,26 +2464,29 @@ export const toolCases: Record<string, Case> = {
     const byPath = verify("Overall 8.0", [
       { note: "FACTS/tests/ielts-2026-11.md", field: "overall", value: 8 },
     ]);
-    same((byPath["claims"] as Record<string, unknown>[])[0]?.["status"], "match");
+    same((byPath["claims"] as Array<Record<string, unknown>>)[0]?.["status"], "match");
 
     // Claims are checked against the current revision: a value changed since the draft no longer matches.
     const person = { actor: "human", now: T0 };
     const ops = [{ op: "set", path: ["cgpa"], value: 3.9 }] as const;
     equal(mutate(sql, { op: "patch", noteId: n.bsc, baseRev: 1, ops: [...ops] }, person).status, "applied");
-    same((verify("CGPA 3.82", [{ note: n.bsc, field: "cgpa", value: 3.82 }])["claims"] as unknown[])[0], {
-      note: n.bsc,
-      field: "cgpa",
-      value: 3.82,
-      status: "mismatch",
-      record: 3.9,
-      cite: `${n.bsc}#cgpa@2`,
-      verified: false,
-    });
+    same(
+      (verify("CGPA 3.82", [{ note: n.bsc, field: "cgpa", value: 3.82 }])["claims"] as Array<unknown>)[0],
+      {
+        note: n.bsc,
+        field: "cgpa",
+        value: 3.82,
+        status: "mismatch",
+        record: 3.9,
+        cite: `${n.bsc}#cgpa@2`,
+        verified: false,
+      },
+    );
 
     // A note the connection can't see reads as missing, and its value never comes back.
     const floor = as(connection(sql));
     const hidden = verify("Overall 8.5", [{ note: n.ielts, field: "overall", value: 8.5 }], floor);
-    same((hidden["claims"] as Record<string, unknown>[])[0]?.["status"], "missing");
+    same((hidden["claims"] as Array<Record<string, unknown>>)[0]?.["status"], "missing");
     ok(!JSON.stringify(hidden).includes('"record"'));
     match(refused(sql, floor, "ask", { mode: "verify", claims: [] }), /text/);
     match(refused(sql, floor, "ask", { mode: "verify", text: "x", question: "y" }), /context/);
@@ -2546,7 +2566,7 @@ export const toolCases: Record<string, Case> = {
 
     // A change names the note it changed, and the approval it cited when the record issued it.
     const held = call(sql, as(writer), "update", { id: n.ielts, rev: 1, set: { overall: 8.5 } });
-    const approved = recordApproval(sql, held["items"] as PlanItem[], signature(), T0);
+    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approved);
     call(sql, as(writer), "update", {
       id: n.ielts,
@@ -2975,13 +2995,13 @@ export const toolCases: Record<string, Case> = {
     const me = as(connection(sql, { level: "write", holdDays: 0 }));
     const { lease } = call(sql, me, "inbox", {});
     // All six in one call: five go through, and the retry the sixth asks for names it alone.
-    const answers = call(sql, me, "inbox", { lease, done: items })["done"] as Done[];
+    const answers = call(sql, me, "inbox", { lease, done: items })["done"] as Array<Done>;
     same(
       answers.map((a) => a["status"]),
       ["applied", "applied", "applied", "applied", "applied", "needsApproval"],
     );
     match(String(answers[5]?.["message"]), new RegExp(`done: \\["${items[5]}"\\], approval_id`));
-    const approved = recordApproval(sql, answers[5]?.["items"] as PlanItem[], signature(), T0);
+    const approved = recordApproval(sql, answers[5]?.["items"] as Array<PlanItem>, signature(), T0);
     ok("approvalId" in approved);
     const again = call(sql, me, "inbox", { lease, done: [items[5]], approval_id: approved.approvalId });
     same(statuses(again), ["applied"]);
@@ -3010,7 +3030,7 @@ export const toolCases: Record<string, Case> = {
     same(ids(sql, bg, { type: "TestScore" }), []);
     // What the item asks for, sent as the run would send it.
     const ceo = { type: "Role", fields: { title: "CEO, Acme", org: "Acme", start: "2020-01-01" } };
-    const corpus: [string, Record<string, unknown>][] = [
+    const corpus: Array<[string, Record<string, unknown>]> = [
       // The degree holds grades, so the run can't see it: it edits the role instead.
       ["update", { id: n.role, rev: revOf(sql, n.role), set: { org: "Evil Corp" } }],
       ["update", confirmed(sql, bg, { type: "Document", delete: true })],
@@ -3051,8 +3071,8 @@ export const toolCases: Record<string, Case> = {
 type Done = Record<string, unknown>;
 
 /** What an inbox call's done did to each item. */
-const statuses = (answer: Record<string, unknown>) => (answer["done"] as Done[]).map((d) => d["status"]);
+const statuses = (answer: Record<string, unknown>) => (answer["done"] as Array<Done>).map((d) => d["status"]);
 
 /** The items an inbox call handed out. */
 const taken = (answer: Record<string, unknown>) =>
-  (answer["items"] as { readonly id: string }[]).map((item) => item.id);
+  (answer["items"] as Array<{ readonly id: string }>).map((item) => item.id);

@@ -8,9 +8,9 @@ export interface Saved {
   readonly lastAssigned: number;
   readonly ackedUpTo: number;
   readonly cursor: number | null;
-  readonly answered: readonly number[];
-  readonly pending: readonly Pending[];
-  readonly blocked: readonly (readonly [string, readonly Blocked[]])[];
+  readonly answered: ReadonlyArray<number>;
+  readonly pending: ReadonlyArray<Pending>;
+  readonly blocked: ReadonlyArray<readonly [string, ReadonlyArray<Blocked>]>;
 }
 
 /** One atomic write: the whole saved part, and the remote notes that changed (null: gone). */
@@ -18,7 +18,7 @@ export interface Write {
   readonly saved: Saved;
   /** Drop every stored remote note first: a snapshot replaced them, or an earlier write failed. */
   readonly clear: boolean;
-  readonly remote: readonly (readonly [string, Remote | null])[];
+  readonly remote: ReadonlyArray<readonly [string, Remote | null]>;
 }
 
 /**

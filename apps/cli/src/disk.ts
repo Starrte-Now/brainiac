@@ -103,7 +103,7 @@ export function readNote(disk: Disk, path: string): string | undefined | null {
  * Every file in the vault, relative to it. Never follows a symlinked folder (it could loop or lead out of the
  * vault) and never enters a hidden one (.brainiac, .git, .obsidian); a folder it can't read is skipped.
  */
-export function walkVault(root: string, dir = ""): string[] {
+export function walkVault(root: string, dir = ""): Array<string> {
   let entries;
   try {
     entries = readdirSync(join(root, dir), { withFileTypes: true });

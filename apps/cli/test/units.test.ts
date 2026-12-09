@@ -59,7 +59,7 @@ describe("the background filer", () => {
   });
 
   it("runs one run at a time, once more for items that came during it, and not again for items it saw", async () => {
-    const ends: (() => void)[] = [];
+    const ends: Array<() => void> = [];
     const file = filer(() => new Promise<void>((resolve) => void ends.push(resolve)));
     file(["a"]);
     file(["b", "c"]);
@@ -194,7 +194,7 @@ describe("brainiac hook", () => {
     refusal({ tool_name, tool_input, cwd }, vault, home);
 
   it("refuses edits and shell commands anywhere in the vault", () => {
-    const calls: [string, Record<string, unknown>, string?][] = [
+    const calls: Array<[string, Record<string, unknown>, string?]> = [
       ["Edit", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["MultiEdit", { file_path: "~/brainiac/me.md" }],
       ["Write", { file_path: join(vault, "new/folder/a.md") }],
@@ -232,7 +232,7 @@ describe("brainiac hook", () => {
   });
 
   it("refuses reads of sensitive folders, vault documents and the inbox, and searches that reach them", () => {
-    const calls: [string, Record<string, unknown>, string?][] = [
+    const calls: Array<[string, Record<string, unknown>, string?]> = [
       ["Read", { file_path: join(vault, "identity/passport.md") }],
       ["Read", { file_path: join(vault, "facts/tests/ielts-2026-11.md") }],
       ["Read", { file_path: join(vault, "facts/education/bsc-northvale.md") }],
@@ -255,7 +255,7 @@ describe("brainiac hook", () => {
   });
 
   it("lets everything else through", () => {
-    const calls: [string, Record<string, unknown>, string?][] = [
+    const calls: Array<[string, Record<string, unknown>, string?]> = [
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
       ["Edit", { file_path: join(code, "main.ts") }],

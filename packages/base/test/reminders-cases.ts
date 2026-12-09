@@ -28,13 +28,13 @@ const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const T0 = day("2026-11-15") + 9 * 3_600_000;
 const human = (now = T0): Context => ({ actor: "human", now });
 
-const note = (id: string, type: string, title: string, expires: string, extra: readonly string[] = []) =>
+const note = (id: string, type: string, title: string, expires: string, extra: ReadonlyArray<string> = []) =>
   ["---", `id: ${id}`, `type: ${type}`, `title: ${title}`, `expires: ${expires}`, ...extra, "---", ""].join(
     "\n",
   );
 
 /** A fictional record: a normal certificate and a sensitive passport, both expiring on 2026-12-20. */
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);

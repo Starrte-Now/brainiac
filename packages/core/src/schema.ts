@@ -370,7 +370,7 @@ export function validate(
   manifest: Manifest,
   data: Readonly<Record<string, unknown>>,
   { undeclared = false }: { readonly undeclared?: boolean } = {},
-): Issue[] {
+): Array<Issue> {
   const issues = [check("id", ID, data["id"], ULID)];
   const noteType = data["type"];
   // Own keys only: a note typed `constructor` must not find Object.prototype's.

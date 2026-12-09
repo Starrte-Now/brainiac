@@ -59,7 +59,7 @@ function RestoreRow({
 
 export function RecentlyDeleted() {
   const { client, status } = useRecord();
-  const [notes, setNotes] = useState<readonly DeletedNote[]>();
+  const [notes, setNotes] = useState<ReadonlyArray<DeletedNote>>();
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
   const cursor = client?.state.cursor;

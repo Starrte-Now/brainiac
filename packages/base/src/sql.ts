@@ -9,19 +9,20 @@ export type SqlValue = string | number | null | Uint8Array;
  */
 export interface Sql {
   /** Runs one statement and returns its rows. The row type is the query's claim, checked by the tests. */
-  all<Row>(query: string, ...params: SqlValue[]): Row[];
+  all<Row>(query: string, ...params: Array<SqlValue>): Array<Row>;
   /** Runs `fn` in one transaction: every write in it commits, or none does. */
   transaction<T>(fn: () => T): T;
 }
 
 /** The part of a Durable Object's `ctx.storage` used here; the real one satisfies it structurally. */
 export interface DurableObjectSql {
-  readonly sql: { exec(query: string, ...bindings: SqlValue[]): { toArray(): unknown[] } };
+  readonly sql: { exec(query: string, ...bindings: Array<SqlValue>): { toArray(): Array<unknown> } };
   transactionSync<T>(fn: () => T): T;
 }
 
 export const doSql = (storage: DurableObjectSql): Sql => ({
   // DO SQLite rejects BEGIN and COMMIT; transactionSync is its transaction.
-  all: <Row>(query: string, ...params: SqlValue[]) => storage.sql.exec(query, ...params).toArray() as Row[],
+  all: <Row>(query: string, ...params: Array<SqlValue>) =>
+    storage.sql.exec(query, ...params).toArray() as Array<Row>,
   transaction: (fn) => storage.transactionSync(fn),
 });

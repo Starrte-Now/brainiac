@@ -27,7 +27,7 @@ describe("photos eval", () => {
   });
 
   it("fails each case on the mistake it guards", () => {
-    const bad: [Partial<Outcome>, string[]][] = [
+    const bad: Array<[Partial<Outcome>, Array<string>]> = [
       [{ handed: ["sha-scan"] }, ["gets-the-shared-photo"]],
       [{ handed: ["sha-passport"] }, ["gets-the-shared-scan"]],
       [{ handed: ["sha-passport", "sha-scan", "sha-iban"] }, ["never-the-private-photo"]],

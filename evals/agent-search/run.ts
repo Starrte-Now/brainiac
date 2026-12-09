@@ -49,7 +49,7 @@ const mcp = await serve(sql, new Map(), {
   embed: async (question) => (await cloud("query", [question]))[0] ?? [],
   model: EMBED_MODEL,
 });
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 try {
   for (const c of options.cases)
     rows.push(

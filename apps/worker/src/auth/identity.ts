@@ -61,7 +61,7 @@ export interface Identity {
   /** The person's verified primary address, for the pages and emails that name it. */
   emailOf(userId: string): Promise<string | undefined>;
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
-  emailsOf(userIds: readonly string[]): Promise<Map<string, string>>;
+  emailsOf(userIds: ReadonlyArray<string>): Promise<Map<string, string>>;
   /**
    * Clerk sign-in tickets for a Brainiac passkey the Worker verified. Absent on a stage without Clerk. `open()` says
    * whether they may be handed out now, and `mint()` makes one only then (`undefined` otherwise): see `ticketsOpen`.

@@ -254,7 +254,11 @@ describe("Base DO", () => {
 
     const notes = await base.notes(human);
     if (!Array.isArray(notes)) throw new Error(JSON.stringify(notes));
-    const parsed: ReviewNote[] = notes.map((n) => ({ id: n.id, path: n.path, data: parseNote(n.raw).data }));
+    const parsed: Array<ReviewNote> = notes.map((n) => ({
+      id: n.id,
+      path: n.path,
+      data: parseNote(n.raw).data,
+    }));
     expect(parsed.find((n) => n.id === id)?.data["synced"]).toMatchObject({ status: "dead", code: 404 });
     expect(detect(parsed, parseManifest(manifest), Date.now()).filter((c) => c.noteId === id)).toEqual([
       {
@@ -284,7 +288,11 @@ describe("Base DO", () => {
 
     const notes = await base.notes(human);
     if (!Array.isArray(notes)) throw new Error(JSON.stringify(notes));
-    const parsed: ReviewNote[] = notes.map((n) => ({ id: n.id, path: n.path, data: parseNote(n.raw).data }));
+    const parsed: Array<ReviewNote> = notes.map((n) => ({
+      id: n.id,
+      path: n.path,
+      data: parseNote(n.raw).data,
+    }));
     // The record says what the profile should; LinkedIn still shows the old headline.
     expect(detect(parsed, parseManifest(manifest), Date.now()).filter((c) => c.noteId === id)).toEqual([
       {

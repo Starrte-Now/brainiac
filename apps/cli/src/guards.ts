@@ -21,9 +21,9 @@ export function isNote(path: string, inICloud = false): boolean {
 }
 
 /** Other tools syncing the same folder, with what to do about each. */
-export function otherSyncTools(root: string): string[] {
+export function otherSyncTools(root: string): Array<string> {
   const vault = resolve(root);
-  const found: string[] = [];
+  const found: Array<string> = [];
   if (/\/(GoogleDrive-[^/]+|Google Drive|My Drive)\//.test(`${vault}/`)) {
     found.push(
       'Google Drive syncs this folder; its conflict copies ("name (1).md") sync as notes of their own.',

@@ -22,7 +22,7 @@ export function Files({
   selected,
   onOpen,
 }: {
-  readonly files: readonly FileItem[];
+  readonly files: ReadonlyArray<FileItem>;
   readonly selected: string | undefined;
   readonly onOpen: () => void;
 }) {

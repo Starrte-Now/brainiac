@@ -48,7 +48,7 @@ function plain(text: string | undefined): string | undefined {
 }
 
 /** `2026-03-14`, `2026-03` or `2026`: no more precise than the registry is. */
-function dateOf(parts: readonly (number | null)[] = []): string | undefined {
+function dateOf(parts: ReadonlyArray<number | null> = []): string | undefined {
   const known = parts.slice(0, 3);
   const end = known.indexOf(null);
   const date = (end === -1 ? known : known.slice(0, end))

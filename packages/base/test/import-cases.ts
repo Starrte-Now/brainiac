@@ -44,7 +44,7 @@ Northvale University,2021,2025,Thesis on low-resource named entity recognition.,
 ]);
 
 /** The fixture record with its manifest, as the person made it; test scores and people are sensitive. */
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   for (const { path, raw } of fixtures) {
     if (path === "okf-base.yaml") sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", raw);
@@ -77,15 +77,15 @@ type Result = {
   status: string;
   path?: string;
   of?: string;
-  differs?: string[];
+  differs?: Array<string>;
   proposal?: string;
   issues?: unknown;
 };
 
-function importing(sql: Sql, ctx: ToolContext, args: Record<string, unknown>): Result[] {
+function importing(sql: Sql, ctx: ToolContext, args: Record<string, unknown>): Array<Result> {
   const answer = callTool(sql, "import", args, ctx);
   ok(answer.ok, JSON.stringify(answer));
-  const value = answer.value as { results?: Result[]; status?: string };
+  const value = answer.value as { results?: Array<Result>; status?: string };
   ok(value.results, JSON.stringify(value));
   return value.results;
 }
@@ -152,7 +152,7 @@ const noteOf = (name: string, r: string): { raw: string; path?: string; sensitiv
 const nameless = (body: string) => ({ notes: [{ raw: `---\ntype: Fact\ntags: [x]\n---\n${body}` }] });
 
 /** Each field unset or set, with spellings that are one value: case, and space around it. */
-const pick = <T>(...values: T[]) => fc.constantFrom<T | undefined>(undefined, ...values);
+const pick = <T>(...values: Array<T>) => fc.constantFrom<T | undefined>(undefined, ...values);
 
 /** A degree's note for run `r`, saying `fields`. */
 const says = (fields: Record<string, string | number | undefined>, r: string) =>
@@ -387,11 +387,11 @@ export const importCases: Record<string, Case> = {
     // Her Claude files it: the item is gone from the inbox, as `done` leaves it.
     const taken = callTool(sql, "inbox", {}, ctx);
     ok(taken.ok, JSON.stringify(taken));
-    const { lease, items } = taken.value as { lease: string; items: { id: string; path: string }[] };
+    const { lease, items } = taken.value as { lease: string; items: Array<{ id: string; path: string }> };
     ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
     equal(listNotes(sql, { type: "InboxItem" }).length, 0);
 
-    const [again] = importing(sql, ctx, cv) as (Result & { message?: string })[];
+    const [again] = importing(sql, ctx, cv) as Array<Result & { message?: string }>;
     same([again?.status, again?.of], ["duplicate", items[0]?.path]);
     match(String(again?.message), /filed or deleted since/);
     equal(listNotes(sql, { type: "InboxItem" }).length, 0);
@@ -472,7 +472,7 @@ export const importCases: Record<string, Case> = {
             // Her Claude files the inbox: the texts are gone from it, and aren't taken again.
             const taken = callTool(sql, "inbox", { take: 20 }, ctx);
             ok(taken.ok, JSON.stringify(taken));
-            const { lease, items } = taken.value as { lease: string; items: { id: string }[] };
+            const { lease, items } = taken.value as { lease: string; items: Array<{ id: string }> };
             if (items.length > 0)
               ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
             againChangesNothing("after the inbox was filed");

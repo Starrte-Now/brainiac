@@ -23,7 +23,7 @@ export function TableViewer(props: {
   const worker = useRef<Worker>(null);
   const asked = useRef(new Set<number>());
   const [opened, setOpened] = useState<Opened>();
-  const [pages, setPages] = useState(new Map<number, string[][]>());
+  const [pages, setPages] = useState(new Map<number, Array<Array<string>>>());
   const [error, setError] = useState(false);
   const [view, setView] = useState({ top: 0, left: 0, width: 0, height: 0 });
   useEffect(() => {
@@ -78,7 +78,7 @@ export function TableViewer(props: {
   if (opened.count === 0) return <p className="muted">This file is empty.</p>;
   const header = pages.get(0)?.[0] ?? [];
   const shown = Array.from({ length: Math.max(0, lastColumn - firstColumn) }, (_, i) => firstColumn + i);
-  const cells = (values: readonly string[] | undefined, head: boolean) =>
+  const cells = (values: ReadonlyArray<string> | undefined, head: boolean) =>
     shown.map((column) => (
       <div
         key={column}

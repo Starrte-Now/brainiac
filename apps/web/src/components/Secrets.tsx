@@ -228,7 +228,7 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
  * once and leave the record only into a form on that domain, when the person presses Fill in the extension.
  */
 export function Secrets() {
-  const [secrets, setSecrets] = useState<readonly Secret[] | null>();
+  const [secrets, setSecrets] = useState<ReadonlyArray<Secret> | null>();
   const reload = useCallback(() => {
     void listSecrets().then((listed) => setSecrets(listed ?? null));
   }, []);

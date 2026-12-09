@@ -47,7 +47,7 @@ const { sql } = fixtureRecord();
 const reader = connection(sql, "read", true);
 const facts = recordOf(sql, reader.connection);
 const mcp = await serve(sql);
-const rows: Row[] = [];
+const rows: Array<Row> = [];
 try {
   for (const c of options.cases)
     rows.push(

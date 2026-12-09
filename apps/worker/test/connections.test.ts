@@ -170,7 +170,7 @@ describe("connections", () => {
     const tool = async (name: string, args: unknown) => {
       const answer = (await base.tool({ connectionId: connection.id }, name, args)) as Answer;
       if (!answer.ok) throw new Error(answer.error);
-      return answer.value as { mode: string; hits?: { id: string }[]; notes?: { id: string }[] };
+      return answer.value as { mode: string; hits?: Array<{ id: string }>; notes?: Array<{ id: string }> };
     };
     const searched = await tool("search", { text: "held the score back" });
     expect([searched.mode, searched.hits?.map((hit) => hit.id)]).toEqual(["hybrid", [ielts, tum]]);

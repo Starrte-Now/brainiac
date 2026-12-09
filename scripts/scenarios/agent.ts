@@ -24,7 +24,7 @@ export interface Agent {
  * `data:` field, other messages such as notifications possible) or comes back as plain JSON.
  */
 function responseTo(id: number, contentType: string | null, text: string): unknown {
-  const messages: unknown[] = contentType?.includes("text/event-stream")
+  const messages: Array<unknown> = contentType?.includes("text/event-stream")
     ? text
         .split("\n")
         .filter((line) => line.startsWith("data:"))

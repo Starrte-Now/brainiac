@@ -51,7 +51,7 @@ export interface Check {
   /** What was found, from stored values: `transcript p2 says 3.71`. */
   readonly evidence: string;
   /** The other notes the evidence comes from. */
-  readonly related: readonly string[];
+  readonly related: ReadonlyArray<string>;
   /** The fix the record itself suggests: set this field to this value. */
   readonly fix?: { readonly field: string; readonly value: YamlValue };
   /** For drift, the record's text to paste into the outside profile so it says the same. */
@@ -64,13 +64,13 @@ export interface Item {
   readonly type: string;
   readonly headline: string;
   readonly mark: Mark;
-  readonly checks: readonly Check[];
+  readonly checks: ReadonlyArray<Check>;
   /** The fields the person verified. */
-  readonly verified: readonly string[];
+  readonly verified: ReadonlyArray<string>;
   /** The person checked its body (`bodyVerified`). */
   readonly bodyVerified: boolean;
   /** The open applications that rely on this item. */
-  readonly usedBy: readonly string[];
+  readonly usedBy: ReadonlyArray<string>;
   /** A newer note supersedes this one: history, not current. */
   readonly superseded: boolean;
   /** One short line beside the headline: the first flag's evidence, or what proves it. */
@@ -79,7 +79,7 @@ export interface Item {
 
 export interface Overview {
   /** Grouped by type in the manifest's order, then by path. */
-  readonly items: readonly Item[];
+  readonly items: ReadonlyArray<Item>;
   readonly counts: Readonly<Record<Mark, number>> & { readonly items: number };
 }
 
@@ -160,9 +160,9 @@ export function nextStageAt(expires: unknown, now: number): number | undefined {
 
 /** The notes a reminder may name on `now`'s day: current (none supersedes them), expiring within 60 days or today. */
 export function remindable<T extends ReviewNote>(
-  notes: readonly T[],
+  notes: ReadonlyArray<T>,
   now: number,
-): { note: T; stage: Stage }[] {
+): Array<{ note: T; stage: Stage }> {
   const resolve = resolver(notes);
   const superseded = new Set(notes.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
   return notes.flatMap((note) => {
@@ -201,7 +201,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** The fields a note's `verified` block names; every field when it names none (as approvals read it). */
-function verifiedFields(data: Readonly<Record<string, unknown>>): string[] {
+function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
   const block = data["verified"];
   if (!isRecord(block)) return [];
   const fields = block["fields"];
@@ -211,7 +211,10 @@ function verifiedFields(data: Readonly<Record<string, unknown>>): string[] {
 }
 
 /** The fields one review covers: the type's own values, never its structure. */
-export function reviewFields(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): string[] {
+export function reviewFields(
+  data: Readonly<Record<string, unknown>>,
+  manifest: Manifest | null,
+): Array<string> {
   const spec = specOf(manifest, data);
   return Object.keys(data).filter((key) => {
     // A person checks the record's values, not a connector's snapshot of another site.
@@ -251,7 +254,7 @@ export function verifyOps(
   manifest: Manifest | null,
   rev: number,
   now: number,
-): PatchOp[] {
+): Array<PatchOp> {
   const fields = reviewFields(data, manifest);
   const block = { by: "human", at: today(now), rev, fields };
   return [
@@ -310,7 +313,7 @@ export function headline(note: ReviewNote, manifest: Manifest | null): string {
 }
 
 /** Finds notes by relation (a path relative to the note, or an id), as the record resolves them. */
-export function resolver(notes: readonly ReviewNote[]) {
+export function resolver(notes: ReadonlyArray<ReviewNote>) {
   const byPath = new Map(notes.map((note) => [pathKey(note.path), note]));
   const byId = new Map(notes.map((note) => [note.id, note]));
   return (from: ReviewNote, relation: unknown): ReviewNote | undefined => {
@@ -327,11 +330,15 @@ export function resolver(notes: readonly ReviewNote[]) {
 }
 
 const labelOf = (note: ReviewNote) => str(note.data["title"]) ?? note.path;
-const listOf = (value: unknown): readonly unknown[] =>
+const listOf = (value: unknown): ReadonlyArray<unknown> =>
   Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
 
 /** Every check on the record, note by note in path order. */
-export function detect(notes: readonly ReviewNote[], manifest: Manifest | null, now: number): Check[] {
+export function detect(
+  notes: ReadonlyArray<ReviewNote>,
+  manifest: Manifest | null,
+  now: number,
+): Array<Check> {
   const resolve = resolver(notes);
   const superseded = new Set(
     notes.flatMap((note) => {
@@ -340,7 +347,7 @@ export function detect(notes: readonly ReviewNote[], manifest: Manifest | null, 
     }),
   );
   const verified = new Map(notes.map((note) => [note.id, new Set(verifiedFields(note.data))]));
-  const checks: Check[] = [];
+  const checks: Array<Check> = [];
   const add = (check: Check) => {
     // A name or value the person checked on this note isn't flagged for disagreeing with another note.
     if ((check.detector === "spelling" || check.detector === "conflict") && check.field !== undefined)
@@ -373,7 +380,7 @@ type Resolve = ReturnType<typeof resolver>;
  * Note vs its own document: each source names a document and the fields it proves; the document's `extracted`
  * mapping is what it says. A document that proves the note and expires must expire when the note does.
  */
-function documents(note: ReviewNote, notes: readonly ReviewNote[], resolve: Resolve, add: Add) {
+function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: Resolve, add: Add) {
   const seen = new Set<string>();
   for (const source of listOf(note.data["sources"])) {
     if (!isRecord(source)) continue;
@@ -506,7 +513,7 @@ function impossible(note: ReviewNote, add: Add) {
 /** A held fact (an achievement, a score, a role) with nothing behind it. */
 function proof(
   note: ReviewNote,
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   resolve: Resolve,
   manifest: Manifest | null,
   add: Add,
@@ -547,12 +554,12 @@ function stale(note: ReviewNote, now: number, add: Add) {
  * (fixed to the other note's value only when the person verified it there); identical ones are duplicates.
  */
 function sameItems(
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
   verified: ReadonlyMap<string, ReadonlySet<string>>,
   add: Add,
 ) {
-  const groups = new Map<string, ReviewNote[]>();
+  const groups = new Map<string, Array<ReviewNote>>();
   for (const note of notes) {
     const key = specOf(manifest, note.data)?.key;
     if (!key || key.length === 0) continue;
@@ -585,7 +592,7 @@ function sameItems(
           const a = note.data[field];
           const b = other.data[field];
           if (a === undefined || b === undefined || same(a, b)) continue;
-          const pair: [ReviewNote, ReviewNote, unknown][] = [
+          const pair: Array<[ReviewNote, ReviewNote, unknown]> = [
             [note, other, b],
             [other, note, a],
           ];
@@ -627,7 +634,7 @@ const fold = (text: string) =>
 /** Optimal string alignment distance, stopping early past 1. */
 function nearlySame(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
-  let prev2: number[] = [];
+  let prev2: Array<number> = [];
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const row = [i];
@@ -672,12 +679,12 @@ function oneName(a: string, b: string): boolean {
  * most notes use wins, then a verified one; a tie between unverified spellings flags each with no fix.
  */
 function spellings(
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
   verified: ReadonlyMap<string, ReadonlySet<string>>,
   add: Add,
 ) {
-  const uses: { note: ReviewNote; field: string; value: string }[] = [];
+  const uses: Array<{ note: ReviewNote; field: string; value: string }> = [];
   for (const note of notes) {
     const spec = specOf(manifest, note.data);
     if (!spec) continue;
@@ -763,11 +770,11 @@ const isOpen = (note: ReviewNote) =>
   note.data["type"] === "Application" && note.data["status"] !== "decision";
 
 /** The current notes an open application's requirement check matches, for every open application. */
-export function usedBy(notes: readonly ReviewNote[], now: number): Map<string, string[]> {
+export function usedBy(notes: ReadonlyArray<ReviewNote>, now: number): Map<string, Array<string>> {
   const resolve = resolver(notes);
   const superseded = new Set(notes.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
   const current = notes.filter((n) => !superseded.has(n.id));
-  const used = new Map<string, string[]>();
+  const used = new Map<string, Array<string>>();
   for (const { application, matches } of requirements(notes, current, resolve, now))
     for (const match of matches)
       used.set(match.id, [...new Set([...(used.get(match.id) ?? []), application.id])]);
@@ -780,7 +787,7 @@ export interface Requirement {
   /** met: its check passes on stored values, or the person ticked a manual one. */
   readonly status: "met" | "missing";
   /** The notes that meet it, in path order. */
-  readonly by: readonly string[];
+  readonly by: ReadonlyArray<string>;
   /** Why it isn't met, from stored values: `IELTS Academic, March 2025: overall 7, needs at least 7.5`. */
   readonly why?: string;
 }
@@ -797,9 +804,9 @@ const filtersOf = (check: Readonly<Record<string, unknown>>) =>
  */
 export function requirementsOf(
   application: ReviewNote,
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   now: number,
-): Requirement[] {
+): Array<Requirement> {
   const resolve = resolver(notes);
   const superseded = new Set(notes.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
   const current = notes.filter((n) => !superseded.has(n.id));
@@ -844,7 +851,7 @@ export function requirementsOf(
         why: `${labelOf(application)} has no ${check.valid_on} to check it on`,
       };
     const on = dated.slice(0, 10);
-    const reasons: string[] = [];
+    const reasons: Array<string> = [];
     const valid = candidates.filter((note) => {
       const field = check.field;
       const value = field === undefined ? undefined : pathIn(note.data, field);
@@ -879,9 +886,9 @@ export function requirementsOf(
  * requirement of an application to the application, only while the check passes on `notes`.
  */
 export function meetsEdges(
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   now: number,
-): { readonly from: string; readonly to: string }[] {
+): Array<{ readonly from: string; readonly to: string }> {
   return notes
     .filter((note) => note.data["type"] === "Application")
     .flatMap((application) =>
@@ -893,8 +900,8 @@ export function meetsEdges(
 }
 
 function* requirements(
-  notes: readonly ReviewNote[],
-  current: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
+  current: ReadonlyArray<ReviewNote>,
   resolve: Resolve,
   now: number,
 ) {
@@ -934,8 +941,8 @@ function* requirements(
  * emails, and so is each application whose requirement it is the last to meet on today's date.
  */
 function expiries(
-  notes: readonly ReviewNote[],
-  current: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
+  current: ReadonlyArray<ReviewNote>,
   resolve: Resolve,
   now: number,
   add: Add,
@@ -993,8 +1000,8 @@ function expiries(
  * at its last health check, or couldn't be checked. A link nothing relies on is only the person's bookmark.
  */
 function deadLinks(
-  notes: readonly ReviewNote[],
-  current: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
+  current: ReadonlyArray<ReviewNote>,
   resolve: Resolve,
   now: number,
   add: Add,
@@ -1054,8 +1061,8 @@ const rankOf = (check: Check) =>
   check.detector === "conflict" ? 0 : WRONG.has(check.detector) ? 1 : DATED.has(check.detector) ? 2 : 3;
 
 function markOf(
-  checks: readonly Check[],
-  verified: readonly string[],
+  checks: ReadonlyArray<Check>,
+  verified: ReadonlyArray<string>,
   body: boolean,
   data: Readonly<Record<string, unknown>>,
 ): Mark {
@@ -1076,7 +1083,7 @@ function markOf(
 }
 
 /** Every typed note as an item with its headline, mark and checks, grouped by type, and the counts per mark. */
-export function overview(notes: readonly ReviewNote[], manifest: Manifest | null, now: number): Overview {
+export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number): Overview {
   // Inbox items and questions are waiting work, not items of the record.
   const typed = notes.filter(
     (note) =>
@@ -1138,7 +1145,7 @@ const SEVERITY: Record<Mark, number> = { conflict: 0, wrong: 1, stale: 2, unprov
  * What review mode walks, worst first: flags, then what an open application relies on, then the rest. Checked
  * items and history (a superseded note) are left out.
  */
-export function reviewQueue(items: readonly Item[]): Item[] {
+export function reviewQueue(items: ReadonlyArray<Item>): Array<Item> {
   const tier = (item: Item) =>
     item.mark === "conflict" || item.mark === "wrong" ? 0 : item.usedBy.length > 0 ? 1 : 2;
   return items

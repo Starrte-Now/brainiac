@@ -117,15 +117,15 @@ async function runScenario(
  */
 export async function runScenarios(
   stage: string,
-  names: readonly ScenarioName[],
+  names: ReadonlyArray<ScenarioName>,
   opts: { readonly headed?: boolean | undefined; readonly evidence?: string | undefined } = {},
-): Promise<Outcome[]> {
+): Promise<Array<Outcome>> {
   const browser = await chromium.launch({ headless: !opts.headed });
   try {
     const all = names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario);
     if (stage === "standalone" || stage === "local")
       return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
-    const outcomes: Outcome[] = [];
+    const outcomes: Array<Outcome> = [];
     for (const name of all) outcomes.push(await runScenario(browser, stage, name, opts.evidence));
     return outcomes;
   } finally {

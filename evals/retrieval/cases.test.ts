@@ -50,7 +50,7 @@ describe("retrieval scorers", () => {
   it("sums a route's cases and leaves out the other routes", () => {
     const [first, second] = CASES;
     if (!first || !second) throw new Error("no cases");
-    const retrieved: Retrieved[] = [
+    const retrieved: Array<Retrieved> = [
       { case: first.id, route: "search", mode: "keyword", paths: [...first.answers] },
       { case: second.id, route: "search", mode: "keyword", paths: ["elsewhere"] },
       { case: second.id, route: "ask", mode: "keyword", paths: [...second.answers] },

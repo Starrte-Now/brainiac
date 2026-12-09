@@ -20,7 +20,7 @@ const field = (world: World, key: string) => parseNote(world.note(A)?.raw ?? "")
 const revisions = (world: World) =>
   world.sql.all<{ raw: string }>("SELECT raw FROM revisions WHERE noteId = ?", A);
 
-function expectConverged(world: World, ...devices: Device[]) {
+function expectConverged(world: World, ...devices: Array<Device>) {
   const live = world.live();
   for (const d of devices) {
     expect(d.client.state.pending, d.name).toEqual([]);
@@ -288,7 +288,7 @@ describe("sync chaos", () => {
       `---\nid: ${later}\ntype: Note\ntitle: later\n---\n`,
       "normal",
     );
-    const heard: string[] = [];
+    const heard: Array<string> = [];
     laptop.client.subscribe((ids) => heard.push(...ids));
     world.settle(); // any later push
     expect(laptop.client.working(A)).toBeUndefined();
@@ -589,7 +589,7 @@ describe("sync chaos", () => {
     expect(world.sql.all("SELECT * FROM changes")).toEqual([]);
     expect(world.note(D)).toBeUndefined();
 
-    const snapshots: number[] = [];
+    const snapshots: Array<number> = [];
     const receive = laptop.client.receive.bind(laptop.client);
     laptop.client.receive = (message) => {
       if (message.type === "snapshot") snapshots.push(message.seq);

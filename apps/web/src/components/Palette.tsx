@@ -16,7 +16,7 @@ const PAGES = [
   { to: "/review", label: "Review", icon: SealCheck },
   { to: "/questions", label: "Questions", icon: Question },
   { to: "/secrets", label: "Secrets", icon: Key },
-] as const satisfies readonly { to: string; label: string; icon: Icon }[];
+] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
 const summaryOf = (raw: string, path: string) => {

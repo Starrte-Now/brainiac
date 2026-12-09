@@ -73,7 +73,7 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-async function main(argv: readonly string[]): Promise<void> {
+async function main(argv: ReadonlyArray<string>): Promise<void> {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -283,7 +283,7 @@ async function main(argv: readonly string[]): Promise<void> {
       if (!existsSync(last)) fail("Nothing to import: brainiac scan <file or folder> first, or name them.");
       paths = JSON.parse(readFileSync(last, "utf8")).paths;
     }
-    const sources: Source[] = [];
+    const sources: Array<Source> = [];
     for (const path of paths) {
       try {
         sources.push(await readSource(path, vault));

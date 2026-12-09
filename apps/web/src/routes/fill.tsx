@@ -11,7 +11,7 @@ import { api } from "../record.ts";
  */
 interface Fill {
   readonly id: string;
-  readonly fields: readonly ({ readonly field: string } & ({ value: string } | { secret: string }))[];
+  readonly fields: ReadonlyArray<{ readonly field: string } & ({ value: string } | { secret: string })>;
   readonly challenge?: string;
 }
 
@@ -42,7 +42,7 @@ function FillPasskey() {
       .then(async (res) => {
         if (res.status === 401) return setFill("signed-out");
         const body: unknown = res.ok ? await res.json() : undefined;
-        const fills: unknown[] =
+        const fills: Array<unknown> =
           typeof body === "object" && body !== null && "fills" in body && Array.isArray(body.fills)
             ? body.fills
             : [];

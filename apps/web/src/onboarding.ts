@@ -17,7 +17,7 @@ export interface Saved {
   readonly hidden?: boolean;
   readonly dismissed?: boolean;
   /** Steps the person ticked themselves: the site can't see their connections. */
-  readonly ticked: readonly StepId[];
+  readonly ticked: ReadonlyArray<StepId>;
 }
 
 /** Steps the site can't see happen, so only the person's own tick marks them done. */

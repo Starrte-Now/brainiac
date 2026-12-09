@@ -16,7 +16,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, classN
 
 const say = (text: string, className = "muted") => main?.replaceChildren(el("p", text, className));
 
-const render = (lines: readonly Line[]) => lines.map(({ text, tone }) => el("p", text, tone));
+const render = (lines: ReadonlyArray<Line>) => lines.map(({ text, tone }) => el("p", text, tone));
 
 /** What a press of Fill did, in the person's words. */
 function outcome(answer: Answer): HTMLElement {

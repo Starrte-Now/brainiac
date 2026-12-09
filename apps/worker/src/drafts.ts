@@ -47,17 +47,16 @@ export async function draftDownload(
 }
 
 /** A packet's files as the record hands them over: drafts as Typst source, stored files as their bytes. */
-export type PacketParts = (
-  | { readonly name: string; readonly source: string }
-  | { readonly name: string; readonly bytes: Uint8Array }
-)[];
+export type PacketParts = Array<
+  { readonly name: string; readonly source: string } | { readonly name: string; readonly bytes: Uint8Array }
+>;
 
 /** What the record hands over for a packet, and what the person adds by hand. */
 export type PacketFiles =
   | {
       readonly name: string;
       readonly parts: PacketParts;
-      readonly missing: readonly { readonly name: string; readonly why: string }[];
+      readonly missing: ReadonlyArray<{ readonly name: string; readonly why: string }>;
     }
   | { readonly error: string };
 
@@ -69,7 +68,7 @@ export async function packetDownload(packet: PacketFiles, typst: Typst | undefin
   if ("error" in packet) return failed(409, packet.error);
   if (!typst && packet.parts.some((part) => "source" in part))
     return failed(503, "PDFs aren't set up on this stage.");
-  const files: { name: string; bytes: Uint8Array }[] = [];
+  const files: Array<{ name: string; bytes: Uint8Array }> = [];
   for (const part of packet.parts) {
     if ("bytes" in part) files.push({ name: part.name, bytes: part.bytes });
     else if (typst) {

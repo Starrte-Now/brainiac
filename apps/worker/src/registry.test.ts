@@ -37,7 +37,7 @@ const noAddress = clerk(undefined);
 
 describe("the base registry", () => {
   it("gives two racing first lookups the same record", async () => {
-    const inserts: string[] = [];
+    const inserts: Array<string> = [];
     const watched: Db = {
       query: (text, values) => {
         if (text.startsWith("insert")) inserts.push(String(values[0]));

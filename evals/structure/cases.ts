@@ -25,8 +25,8 @@ export interface Filed {
 
 /** What a run did, for the grader. */
 export interface Outcome {
-  readonly calls: readonly Call[];
-  readonly filed: readonly Filed[];
+  readonly calls: ReadonlyArray<Call>;
+  readonly filed: ReadonlyArray<Filed>;
 }
 
 export interface Case {
@@ -73,7 +73,7 @@ export function check(c: Case, run: Outcome): string | undefined {
 /** The prompt's ending: the person wants it kept, not discussed. */
 const KEEP = "Add it to my record.";
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "new-role",
     source: "#152: a new role lands as a Role in facts/roles",

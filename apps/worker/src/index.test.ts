@@ -8,7 +8,7 @@ vi.mock("cloudflare:workers", () => ({ DurableObject: Object }));
 
 // A stand-in for pg's pool. Connects wait until the test opens it, then fail (no database here); it remembers any
 // connect made after the pool ended, which the real one refuses ("Cannot use a pool after calling end on the pool").
-const pools: FakePool[] = [];
+const pools: Array<FakePool> = [];
 class FakePool {
   /** Opens every new pool at once, for tests that don't steer the timing. */
   static openAtOnce = false;
@@ -94,7 +94,7 @@ describe("worker", () => {
   });
 
   it("serves the web app's shell for any other page, but not for a missing file", async () => {
-    const asked: string[] = [];
+    const asked: Array<string> = [];
     const env = {
       ASSETS: { fetch: async (req: Request) => (asked.push(req.url), new Response("shell")) },
     } as Env;
@@ -203,7 +203,7 @@ describe("for any request", () => {
   );
   const here = fc.constantFrom("localhost", "127.0.0.1", "[::1]", "usercontent.localhost", "a.b.localhost");
   const port = fc.constantFrom("", ":1337", ":8787");
-  const calls: unknown[][] = [];
+  const calls: Array<Array<unknown>> = [];
   const env = {
     STAGE: "pr-1",
     HYPERDRIVE: { connectionString: "postgres://test" },
@@ -287,7 +287,7 @@ describe("for any request", () => {
             // Over HTTPS anywhere, or plain HTTP here: the request is served, whatever comes of it.
             fc.pre(secure || /(^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/.test(host));
             const made = pools.length;
-            const work: Promise<unknown>[] = [];
+            const work: Array<Promise<unknown>> = [];
             const ctx = {
               waitUntil: (promise: Promise<unknown>) => void work.push(promise),
             } as ExecutionContext;
@@ -319,8 +319,8 @@ describe("for any request", () => {
 });
 
 /** A stand-in for any binding that remembers every call made through it, however deep. */
-function recorder(calls: unknown[][]): unknown {
-  const fn = (...args: unknown[]) => {
+function recorder(calls: Array<Array<unknown>>): unknown {
+  const fn = (...args: Array<unknown>) => {
     calls.push(args);
     return proxy;
   };
@@ -352,8 +352,8 @@ describe("no route takes a base id from the request", () => {
   ];
 
   it.each(ROUTES)("%s", async (route) => {
-    const calls: unknown[][] = [];
-    const work: Promise<unknown>[] = [];
+    const calls: Array<Array<unknown>> = [];
+    const work: Array<Promise<unknown>> = [];
     const ctx = { waitUntil: (promise: Promise<unknown>) => void work.push(promise) } as ExecutionContext;
     const env = {
       STAGE: "pr-1",

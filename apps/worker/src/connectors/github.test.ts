@@ -59,7 +59,7 @@ const apiRepo = (name: string, stars: number, extra: object = {}) => ({
 
 /** A stand-in for GitHub's API: the repo list with ETags, tokens, OAuth and the user's installations. */
 class FakeGithub {
-  repos: object[] = [apiRepo("library-seat-finder", 214)];
+  repos: Array<object> = [apiRepo("library-seat-finder", 214)];
   /** Installations the signed-in GitHub user can reach. */
   reachable = [INSTALLATION];
   limited = new Set<number>();
@@ -69,9 +69,9 @@ class FakeGithub {
   hidden = new Set<string>();
   /** GitHub takes only `refresh-<this>` now; each sign-in or use issues the next. */
   refresh = 0;
-  refreshes: string[] = [];
-  requests: { url: string; headers: Headers }[] = [];
-  jwts: string[] = [];
+  refreshes: Array<string> = [];
+  requests: Array<{ url: string; headers: Headers }> = [];
+  jwts: Array<string> = [];
 
   etag = (page: number) =>
     `W/"${page}-${createHash("sha256").update(JSON.stringify(this.repos)).digest("hex").slice(0, 12)}"`;
@@ -135,7 +135,7 @@ class FakeGithub {
 
 /** Records as the connector sees them: what each one was told. */
 class FakeRecords {
-  readonly told = new Map<string, (Repo | { deleted: string })[]>();
+  readonly told = new Map<string, Array<Repo | { deleted: string }>>();
   record = (baseId: string): GithubRecord => {
     const log = this.told.get(baseId) ?? [];
     this.told.set(baseId, log);

@@ -11,14 +11,14 @@ import { checkModel, codexModel, command, fromClaude, fromCodex, refreshedAfter 
 import { another, passes, sampled } from "./sampling.ts";
 
 /** The value after `flag` in a command's arguments. */
-const at = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+const at = (args: Array<string>, flag: string) => args[args.indexOf(flag) + 1];
 const NO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 /** A run of two samples whose results are `oks`, a 3rd one passing. */
-const sampleRun = (oks: boolean[], strict: boolean) =>
+const sampleRun = (oks: Array<boolean>, strict: boolean) =>
   sampled(2, strict, async (sample) => ({ sample, ok: oks[sample - 1] ?? true }));
 const item = (value: object) => ({ type: "item.completed", item: value });
 /** One shared run's rows: the guard's and the control's results, sample by sample. */
-const rows = (guard: boolean[], control: boolean[]) => [
+const rows = (guard: Array<boolean>, control: Array<boolean>) => [
   ...guard.map((ok) => ({ case: "guard", ok })),
   ...control.map((ok) => ({ case: "control", ok })),
 ];

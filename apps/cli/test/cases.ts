@@ -76,7 +76,7 @@ interface Vault {
 }
 
 /** Every folder a case made, removed after the run. */
-export const folders: string[] = [];
+export const folders: Array<string> = [];
 
 /** A new empty folder under the OS temp folder, with symlinks resolved (macOS's /var is one). */
 function folder(prefix: string): string {
@@ -150,7 +150,7 @@ const SAVES: Record<string, (full: string, text: string) => void> = {
   },
 };
 
-const STEPS: readonly Step[] = ["temp", "swapped", "read"];
+const STEPS: ReadonlyArray<Step> = ["temp", "swapped", "read"];
 
 /** A note in the change feed, at `path`, as the record would send it. */
 const fed = (noteId: string, path: string): NoteState => ({
@@ -164,7 +164,7 @@ const fed = (noteId: string, path: string): NoteState => ({
 });
 
 /** A change feed message as a buggy or hostile server might send it, straight to the daemon's client. */
-function feed(v: Vault, ...items: NoteState[]): void {
+function feed(v: Vault, ...items: Array<NoteState>): void {
   const cursor = v.daemon.client.state.cursor ?? 0;
   v.daemon.client.receive({ type: "changes", from: cursor, to: cursor + 1, items });
 }
@@ -174,9 +174,9 @@ function feed(v: Vault, ...items: NoteState[]): void {
  * and everything else is elsewhere. `hold` keeps it from answering (texts matching `only`, or any) until the test
  * lets it, and `seen` is every text it was given.
  */
-function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: string[] } {
+function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonly seen: Array<string> } {
   let held: { readonly gate: PromiseWithResolvers<void>; readonly only: RegExp | undefined } | undefined;
-  const seen: string[] = [];
+  const seen: Array<string> = [];
   return {
     seen,
     async embed(texts) {
@@ -190,7 +190,7 @@ function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonl
 }
 
 /** The notes index.db holds any vector of. */
-function vectorNotes(root: string): string[] {
+function vectorNotes(root: string): Array<string> {
   const { index } = openIndex(join(root, ".brainiac", "index.db"));
   try {
     return index.vectorNotes().toSorted();
@@ -209,7 +209,7 @@ async function searched(copy: ReturnType<typeof localCopy>, text: string) {
   const value = answer.value as {
     mode: string;
     message?: string;
-    hits: { path: string; matched: string }[];
+    hits: Array<{ path: string; matched: string }>;
   };
   return { mode: value.mode, message: value.message, hits: value.hits.map((h) => [h.path, h.matched]) };
 }
@@ -1607,7 +1607,7 @@ const cases: Record<string, () => Promise<void>> = {
           params: { name, arguments: args },
         })),
       ];
-      const lines: string[] = [];
+      const lines: Array<string> = [];
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive, now: () => now });
       // Nothing listens on port 1: every message finds the record unreachable.
       await serveStdio({
@@ -1723,7 +1723,10 @@ const cases: Record<string, () => Promise<void>> = {
       const answer = await copy.call(name, args);
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
-      return answer.value as Record<string, unknown> & { you: { sensitive: boolean }; missing: string[] };
+      return answer.value as Record<string, unknown> & {
+        you: { sensitive: boolean };
+        missing: Array<string>;
+      };
     };
     same((await ask("get", { ids: [C] })).missing, [], "held, with the scope");
     record.restrict(id, { sensitive: false });
@@ -2151,7 +2154,7 @@ const cases: Record<string, () => Promise<void>> = {
     throws(() => lockVault(config, root), /Another brainiac daemon/);
     rmSync(root, { recursive: true, force: true });
     // This process stands in for the daemon.
-    const taken: string[] = [];
+    const taken: Array<string> = [];
     const reached = Promise.withResolvers<void>();
     const stop = watchRequests(config, root, (what) => {
       taken.push(what);
@@ -2166,7 +2169,7 @@ const cases: Record<string, () => Promise<void>> = {
     unlock();
     equal(request(config, root, "resume"), false, "no daemon once it stops");
     const next = lockVault(config, root);
-    const stale: string[] = [];
+    const stale: Array<string> = [];
     watchRequests(config, root, (what) => stale.push(what))();
     same(stale, []);
     next();
@@ -2354,7 +2357,7 @@ const cases: Record<string, () => Promise<void>> = {
       ok(answer.ok, JSON.stringify(answer));
       // Only a connection with the scope, on a laptop that keeps sensitive notes, gets them.
       same(
-        (answer.value as { missing: string[] }).missing,
+        (answer.value as { missing: Array<string> }).missing,
         scoped && keepSensitive ? [] : [C, question],
         `scoped: ${scoped}, keepSensitive: ${keepSensitive}`,
       );

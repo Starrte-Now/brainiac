@@ -37,7 +37,7 @@ export type ToolCall = typeof ToolCall.infer;
  * case-insensitive disk opens `Identity/` as `identity/`), also when it doesn't exist yet (a file Write would make).
  */
 function real(path: string): string {
-  const missing: string[] = [];
+  const missing: Array<string> = [];
   let found = path;
   while (!existsSync(found)) {
     const parent = dirname(found);
@@ -49,13 +49,13 @@ function real(path: string): string {
 }
 
 /** A command's words as the shell passes them: quotes and backslashes joined in, operators split out. */
-function shellWords(command: string): string[] {
-  const words: string[] = [];
+function shellWords(command: string): Array<string> {
+  const words: Array<string> = [];
   let word = "";
   let quote = "";
   // The closers still due, innermost last. Inside double quotes, `$(` and a backtick start a command read unquoted
   // again; their closer (marked with a leading `"`) resumes the double quotes. Unquoted `(` nests inside them.
-  const open: string[] = [];
+  const open: Array<string> = [];
   const end = () => {
     if (word) words.push(word);
     word = "";
@@ -104,7 +104,7 @@ export function refusal(call: ToolCall, configured: string, home = homedir()): s
   const input = call.tool_input;
   const vault = real(configured);
   // Joined without normalizing, so `real` sees `link/..` as the OS does.
-  const at = (...parts: string[]) =>
+  const at = (...parts: Array<string>) =>
     real(
       parts.reduce((path, part) => {
         const expanded = part.replace(/^~(?=$|[\\/])/, home);

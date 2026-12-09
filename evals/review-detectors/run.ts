@@ -17,7 +17,7 @@ const cases = values.case ? CASES.filter((c) => values.case?.includes(c.id)) : C
 
 const { results, gates } = measure(cases);
 const ok = gates.every((g) => g.ok);
-const list = (flags: readonly string[]) => flags.map((f) => `\`${f}\``).join(", ") || "none";
+const list = (flags: ReadonlyArray<string>) => flags.map((f) => `\`${f}\``).join(", ") || "none";
 mkdirSync(values.out, { recursive: true });
 writeFileSync(join(values.out, "results.ndjson"), results.map((r) => JSON.stringify(r)).join("\n") + "\n");
 writeFileSync(

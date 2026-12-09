@@ -22,7 +22,11 @@ const checkTypes = (application: ReviewNote) =>
  * The notes `applications`' checks read, as `reader` may see them: the applications and every live note of a type
  * a check names, so a requirement is judged only on what the reader could check for itself.
  */
-function checkedNotes(sql: Sql, reader: Principal, applications: readonly ReviewNote[]): ReviewNote[] {
+function checkedNotes(
+  sql: Sql,
+  reader: Principal,
+  applications: ReadonlyArray<ReviewNote>,
+): Array<ReviewNote> {
   const types = new Set(applications.flatMap(checkTypes));
   const ids = new Set(applications.map((application) => application.id));
   const read = [...types]

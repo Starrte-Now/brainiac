@@ -13,7 +13,7 @@ import {
 } from "../../packages/base/src/index.ts";
 
 /** Embeds texts as chunks or as questions, one vector each, in order. */
-export type Embed = (as: "document" | "query", texts: readonly string[]) => Promise<number[][]>;
+export type Embed = (as: "document" | "query", texts: ReadonlyArray<string>) => Promise<Array<Array<number>>>;
 
 // Texts per embedding call, as the jobs consumer sends them.
 const BATCH = 100;
@@ -26,7 +26,7 @@ export const cloud: Embed = async (as, texts) => {
     throw new Error(
       "Hybrid ranking needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Doppler dev has both).",
     );
-  const vectors: number[][] = [];
+  const vectors: Array<Array<number>> = [];
   for (let i = 0; i < texts.length; i += BATCH) {
     const response = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${EMBED_MODEL}`,
@@ -37,7 +37,7 @@ export const cloud: Embed = async (as, texts) => {
       },
     );
     if (!response.ok) throw new Error(`${EMBED_MODEL}: ${response.status} ${await response.text()}`);
-    const { result } = (await response.json()) as { result: { data: { embedding: number[] }[] } };
+    const { result } = (await response.json()) as { result: { data: Array<{ embedding: Array<number> }> } };
     vectors.push(...result.data.map(({ embedding }) => embedding));
   }
   if (vectors.length !== texts.length) throw new Error(`${EMBED_MODEL} returned ${vectors.length} vectors`);

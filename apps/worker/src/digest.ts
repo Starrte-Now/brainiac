@@ -45,7 +45,7 @@ type Records = (baseId: string) => { questionDigest(): Promise<Digest | undefine
  */
 export async function sendDigests(
   db: Db,
-  emailsOf: (userIds: readonly string[]) => Promise<Map<string, string>>,
+  emailsOf: (userIds: ReadonlyArray<string>) => Promise<Map<string, string>>,
   records: Records,
   mail: Mailer,
   origin: string,

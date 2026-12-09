@@ -216,9 +216,9 @@ export const LABELS = `{
 
 export function accountPage(
   email: string | undefined,
-  passkeys: readonly ApprovalPasskey[],
-  connections: readonly Activity[] = [],
-  blocked: readonly string[] = [],
+  passkeys: ReadonlyArray<ApprovalPasskey>,
+  connections: ReadonlyArray<Activity> = [],
+  blocked: ReadonlyArray<string> = [],
   github?: GithubSection,
   orcid?: OrcidSection,
   plan?: PlanSection,
@@ -508,13 +508,13 @@ export interface GithubSection {
   readonly slug: string;
   /** How connecting just went, from the setup route's redirect (`?github=`). */
   readonly outcome?: string | null;
-  readonly installations: readonly {
+  readonly installations: ReadonlyArray<{
     readonly id: number;
     readonly account: string;
     readonly checkedAt: Date | null;
     readonly suspended: boolean;
-    readonly member?: { readonly repos: readonly string[]; readonly lapsed: boolean };
-  }[];
+    readonly member?: { readonly repos: ReadonlyArray<string>; readonly lapsed: boolean };
+  }>;
 }
 
 /** A connection and its most recent calls, from the record's audit log. */
@@ -523,7 +523,7 @@ export interface Activity {
     Connection,
     "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "createdAt"
   >;
-  readonly calls: readonly AuditCall[];
+  readonly calls: ReadonlyArray<AuditCall>;
 }
 
 /** The notes one call touched, by path, as a short phrase after the tool's name. */

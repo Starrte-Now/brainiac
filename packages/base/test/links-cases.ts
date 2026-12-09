@@ -33,7 +33,7 @@ const URL = "https://example.org/scholarships/daad";
 const human = (now = T0): Context => ({ actor: "human", now });
 const iso = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-function record(sql: Sql, fixtures: readonly Fixture[], linkClass: "normal" | "sensitive" = "normal") {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>, linkClass: "normal" | "sensitive" = "normal") {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   const application = fixtures.find((f) => f.path === APPLICATION);

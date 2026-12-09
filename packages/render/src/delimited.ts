@@ -12,8 +12,8 @@ export function parseDelimitedPreview(
   if (delimiter === "," && limits.detectCsv !== false) {
     delimiter = csvPreviewDelimiter(text);
   }
-  const rows: string[][] = [];
-  let row: string[] = [];
+  const rows: Array<Array<string>> = [];
+  let row: Array<string> = [];
   let cell = "";
   let quoted = false;
   let truncated = false;

@@ -27,12 +27,12 @@ import { registries } from "./registries.ts";
 import { linkedinOutput, treg } from "./treg.ts";
 
 export class TestBase extends Base {
-  readonly #waiting: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #files: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #lookups: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #profiles: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #links: ((result: "installed" | "dropped") => void)[] = [];
-  readonly #alarms: (() => void)[] = [];
+  readonly #waiting: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #files: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #lookups: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #profiles: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #links: Array<(result: "installed" | "dropped") => void> = [];
+  readonly #alarms: Array<() => void> = [];
   /** Sync messages left before the one this instance dies handling; 0 is none. */
   #dieAt = 0;
 
@@ -115,7 +115,7 @@ export class TestBase extends Base {
   }
 
   /** Open proposals' ids, oldest first. */
-  proposals(): string[] {
+  proposals(): Array<string> {
     return this.sql
       .all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open' ORDER BY id")
       .map((row) => row.id);
@@ -123,7 +123,7 @@ export class TestBase extends Base {
 
   /** How the next questions get embedded: as the stand-in does, held until `releaseEmbedding`, or failing. */
   #embedding: "ok" | "held" | "fails" = "ok";
-  readonly #released: (() => void)[] = [];
+  readonly #released: Array<() => void> = [];
 
   protected override models(): Pick<Models, "run"> {
     return {
@@ -149,7 +149,7 @@ export class TestBase extends Base {
     this.#embedding = "fails";
   }
 
-  jobs(): Job[] {
+  jobs(): Array<Job> {
     return this.sql.all<Job>("SELECT * FROM jobs ORDER BY id");
   }
 
@@ -184,7 +184,7 @@ export class TestBase extends Base {
     return this.ctx.storage.getAlarm();
   }
 
-  find(principal: Principal, text: string): string[] {
+  find(principal: Principal, text: string): Array<string> {
     return search(this.sql, principal, text).hits.map((hit) => ("noteId" in hit ? hit.noteId : hit.fileSha));
   }
 
@@ -202,8 +202,8 @@ export class TestBase extends Base {
    * signatures are tested in approvals.test.ts.
    */
   seed(
-    notes: readonly { readonly path: string; readonly raw: string; readonly class: NoteClass }[],
-  ): string[] {
+    notes: ReadonlyArray<{ readonly path: string; readonly raw: string; readonly class: NoteClass }>,
+  ): Array<string> {
     const ctx = { actor: "human", now: Date.now() };
     return notes.map((note) => {
       const mutation = { op: "create", ...note } as const;
@@ -216,7 +216,7 @@ export class TestBase extends Base {
   }
 
   /** Records the person's signature over `items` as if their passkey checked out, and returns the approval's id. */
-  sign(items: readonly PlanItem[]): string {
+  sign(items: ReadonlyArray<PlanItem>): string {
     const signed = { credentialId: "test-passkey", counter: 0, assertion: "{}" };
     const approved = recordApproval(this.sql, items, signed, Date.now());
     if ("error" in approved) throw new Error(approved.error);
@@ -283,7 +283,7 @@ export class TestBase extends Base {
     return row?.actor ?? null;
   }
 
-  override installIndex(jobId: string, chunks: readonly ChunkInput[]): "installed" | "dropped" {
+  override installIndex(jobId: string, chunks: ReadonlyArray<ChunkInput>): "installed" | "dropped" {
     const result = super.installIndex(jobId, chunks);
     for (const resolve of this.#waiting.splice(0)) resolve(result);
     return result;
@@ -329,7 +329,7 @@ export class TestBase extends Base {
   }
 
   /** The model each stored vector was made with, one per chunk that has one. */
-  vectorModels(): string[] {
+  vectorModels(): Array<string> {
     return this.sql
       .all<{ model: string }>("SELECT model FROM vectors ORDER BY chunkId")
       .map((row) => row.model);
@@ -409,7 +409,7 @@ const models = {
     const data = `# ${file.name}\n## Contents\n${pages.map((p, i) => `### Page ${i + 1}\n${p}\n\n`).join("")}`;
     return { id: "1", name: file.name, mimeType: "application/pdf", format: "markdown", tokens: 1, data };
   },
-  async run(_model: string, inputs: { input: string[] }) {
+  async run(_model: string, inputs: { input: Array<string> }) {
     return {
       data: inputs.input.map(plain).map((t) => ({
         embedding: [t.length, (t.codePointAt(0) ?? 0) - 100, -t.split(" ").length, 1],

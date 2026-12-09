@@ -18,7 +18,7 @@ import { Requirements } from "./Requirements.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 /** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
-function fileOf(files: readonly FileItem[], path: string, file: unknown): FileItem | undefined {
+function fileOf(files: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
   if (typeof file !== "string") return undefined;
   let key: string;
   try {

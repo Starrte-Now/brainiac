@@ -43,7 +43,7 @@ function FieldInput({
    * their own change, and it retires that save and every earlier one (they were overtaken). Anything else is from
    * elsewhere. A save that fails, or turns out to change nothing, is taken out.
    */
-  const queue = useRef<{ readonly value: string }[]>([]);
+  const queue = useRef<Array<{ readonly value: string }>>([]);
   const drop = (save: { readonly value: string }) => {
     queue.current = queue.current.filter((queued) => queued !== save);
   };
@@ -202,7 +202,7 @@ export function FieldForm({
   readonly disabled: boolean;
   /** The note's type has a schema, in the record's manifest or built in. */
   readonly schema: boolean;
-  readonly fields: readonly Field[];
+  readonly fields: ReadonlyArray<Field>;
   readonly client: SyncClient;
   readonly noteId: string;
   readonly manifest: Manifest | null;

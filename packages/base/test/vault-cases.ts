@@ -105,7 +105,7 @@ const wrappedBy = (sql: Sql) =>
 let signatures = 0;
 const signed = (): Signature => ({ credentialId: "passkey-1", counter: ++signatures, assertion: "{}" });
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);
@@ -1385,10 +1385,10 @@ export const vaultCases: Record<string, Case> = {
     );
     const floorConnection = connectionFor(sql);
     const floor = via(floorConnection);
-    same((photosOf(sql, floor).value as { photos: unknown[] }).photos, []);
+    same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, floor).ok);
     const background = { ...ctx, background: true };
-    same((photosOf(sql, background).value as { photos: unknown[] }).photos, []);
+    same((photosOf(sql, background).value as { photos: Array<unknown> }).photos, []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, background).ok);
     // A normal note naming the photo's file doesn't reach it without the sensitive scope either.
     const stand = mutate(
@@ -1451,7 +1451,7 @@ export const vaultCases: Record<string, Case> = {
       ok(got.ok && got.attach?.sha256 === sha256, JSON.stringify(got));
       // Without the sensitive scope, or in a background run, it is neither listed nor handed over.
       const floor = via(connectionFor(sql));
-      same((photosOf(sql, floor).value as { photos: unknown[] }).photos, []);
+      same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
       ok(!callTool(sql, "photos", { id: sidecar }, floor).ok);
       ok(!callTool(sql, "photos", { id: sidecar }, { ...ctx, background: true }).ok);
 

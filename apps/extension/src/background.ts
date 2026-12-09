@@ -90,7 +90,7 @@ async function fill(
     return sign({ tabId, fillId, url }, host);
   const released = body["fields"];
   if (status !== 200 || !Array.isArray(released)) return errorOf(body, "That fill didn't go through.");
-  const fields: Released[] = released;
+  const fields: Array<Released> = released;
   const [ran] = await chrome.scripting
     .executeScript({ target: { tabId }, func: fillPage, args: [fields, url] })
     .catch(() => []);

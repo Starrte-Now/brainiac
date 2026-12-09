@@ -329,7 +329,7 @@ const finish = () => {
 
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
   // Measured when the tour leaves the intro, so parts of the overview that render late still count.
-  const [stops, setStops] = useState<readonly (typeof STOPS)[number][]>([]);
+  const [stops, setStops] = useState<ReadonlyArray<(typeof STOPS)[number]>>([]);
   const measure = () => STOPS.filter((stop) => shown(stop.target));
   const [at, setAt] = useState(intro ? -1 : 0);
   const [tuck, setTuck] = useState<{ x: number; y: number }>();

@@ -316,7 +316,7 @@ const gradeTarget = (data: Readonly<Record<string, unknown>>): Readonly<Record<s
  * (`grade`, `extracted.cgpa`, `claims:cgpa`), lowercased and deduplicated. Not `type: Education` itself, which is a
  * type rule, and not a glossary's `terms: {CGPA: GPA}`, which name words, not grades.
  */
-export const gradeFields = (data: Readonly<Record<string, unknown>>): string[] => {
+export const gradeFields = (data: Readonly<Record<string, unknown>>): Array<string> => {
   const out = new Set<string>();
   collectGrades(gradeTarget(data), "", (path) => out.add(path));
   return [...out];
@@ -328,8 +328,8 @@ export const gradeFields = (data: Readonly<Record<string, unknown>>): string[] =
  * `suggested`, `answer`, `value`) separately. Used to detect newly added grades on a loosened note without
  * collapsing two items, two container entries, or a new Question answer onto an existing one.
  */
-export const gradeOccurrences = (data: Readonly<Record<string, unknown>>): string[] => {
-  const out: string[] = [];
+export const gradeOccurrences = (data: Readonly<Record<string, unknown>>): Array<string> => {
+  const out: Array<string> = [];
   collectGrades(gradeTarget(data), "", (path, slot, leaf) => {
     if (leaf !== undefined) out.push(`leaf:${leaf}`);
     else out.push(slot ? `${path}:${slot}` : path);
@@ -412,8 +412,8 @@ const SHARED = new Set(["title", "tags", "sources", "verified", "supersedes", "n
  * of that name, its folder, and the rule that a type earns its place with 3 fields of its own, or its own dates
  * and a status. Anything less stays a Fact with tags.
  */
-export function newTypeIssues(name: string, draft: TypeDraft): string[] {
-  const issues: string[] = [];
+export function newTypeIssues(name: string, draft: TypeDraft): Array<string> {
+  const issues: Array<string> = [];
   if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
     issues.push(`${name}: a type's name is one word in PascalCase, like MusicGrade.`);
   const listed = Object.entries(CATALOG).find(([, entry]) => entry.name === name);
@@ -456,10 +456,10 @@ export function mergeType(
   base: TypeDraft | undefined,
   mine: TypeDraft,
   theirs: TypeDraft | undefined,
-): { readonly merged: TypeDraft } | { readonly conflicts: readonly string[] } {
+): { readonly merged: TypeDraft } | { readonly conflicts: ReadonlyArray<string> } {
   const [b, m, t] = [partsOf(base), partsOf(mine), partsOf(theirs)];
   const out = new Map(t);
-  const conflicts: string[] = [];
+  const conflicts: Array<string> = [];
   for (const key of new Set([...b.keys(), ...m.keys(), ...t.keys()])) {
     const [vb, vm, vt] = [b.get(key), m.get(key), t.get(key)];
     if (deepEqual(vm, vt) || deepEqual(vm, vb)) continue;

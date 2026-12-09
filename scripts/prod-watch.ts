@@ -63,9 +63,9 @@ const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T",
 
 /** One problem per failing doctor check and per kind of failed request (method, masked path, status, outcome). */
 export function problems(
-  fails: readonly { name: string; fix: string }[],
-  requests: readonly RequestLog[],
-): Problem[] {
+  fails: ReadonlyArray<{ name: string; fix: string }>,
+  requests: ReadonlyArray<RequestLog>,
+): Array<Problem> {
   // A client hanging up (an MCP stream closed, a tab gone, a laptop asleep mid-WebSocket) ends "canceled" or
   // "responseStreamDisconnected" with nothing logged: not ours to fix.
   const ours = requests.filter((r) => failed(r) && !(HANG_UPS.has(r.outcome) && !r.errored));
@@ -112,10 +112,10 @@ interface Issue {
  * Titles the watch must not file again: open issues, and ones closed as not planned (the way to say a failure is
  * expected). One closed as completed is filed again when its problem comes back, since the fix didn't hold.
  */
-export const filed = (issues: readonly Issue[]) =>
+export const filed = (issues: ReadonlyArray<Issue>) =>
   new Set(issues.filter((i) => i.state === "OPEN" || i.stateReason === "NOT_PLANNED").map((i) => i.title));
 
-const gh = (args: string[]) => {
+const gh = (args: Array<string>) => {
   const out = spawnSync("gh", args, { encoding: "utf8" });
   if (out.status !== 0) throw new Error(`gh ${args[0]} ${args[1]} failed: ${out.stderr.trim()}`);
   return out.stdout;
@@ -149,7 +149,7 @@ async function main() {
       "--json",
       "title,state,stateReason",
     ]),
-  ) as Issue[];
+  ) as Array<Issue>;
   const fresh = found.filter((p) => !filed(issues).has(p.title));
   for (const problem of fresh.slice(0, MAX_NEW)) {
     if (values["dry-run"]) console.log(`# ${problem.title}\n\n${problem.body}\n`);

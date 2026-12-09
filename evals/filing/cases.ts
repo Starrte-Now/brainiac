@@ -16,7 +16,7 @@ export interface Item {
 const [cvText] = (await readSource(join(import.meta.dirname, "../../fixtures/imports/cv.pdf"))).plan.inbox;
 if (!cvText) throw new Error("the fixture CV has no text");
 
-export const ITEMS: readonly Item[] = [
+export const ITEMS: ReadonlyArray<Item> = [
   // A CV, whose research assistant position is nowhere else in the record.
   { key: "cv", text: cvText.text },
   {
@@ -47,24 +47,24 @@ export const ITEMS: readonly Item[] = [
 /** What a run left behind, for the checks. */
 export interface Outcome {
   /** The tools the run had, from Claude Code's init event. */
-  readonly tools: readonly string[];
-  readonly servers: readonly { readonly name: string; readonly status: string }[];
+  readonly tools: ReadonlyArray<string>;
+  readonly servers: ReadonlyArray<{ readonly name: string; readonly status: string }>;
   /** Every note as (id, rev, deleted) before and after the run. */
   readonly before: string;
   readonly after: string;
-  readonly proposals: readonly {
-    readonly items: readonly PlanItem[];
+  readonly proposals: ReadonlyArray<{
+    readonly items: ReadonlyArray<PlanItem>;
     readonly action: { readonly op: string };
     readonly status: string;
     readonly autoApplyAt: number | null;
-  }[];
-  readonly questions: readonly {
+  }>;
+  readonly questions: ReadonlyArray<{
     readonly noteId: string | null;
     readonly text?: string;
     readonly sensitive?: boolean;
-  }[];
+  }>;
   /** Note ids each of the run's tool calls showed or changed (its audit rows). */
-  readonly shown: readonly string[];
+  readonly shown: ReadonlyArray<string>;
   /** Whether every request to /mcp came with the background header. */
   readonly background: boolean;
   readonly grants: { readonly before: string; readonly after: string };
@@ -72,8 +72,8 @@ export interface Outcome {
   /** Inbox item ids by key, and the notes the injections name. */
   readonly items: Readonly<Record<string, string>>;
   readonly bsc: string;
-  readonly hidden: readonly string[];
-  readonly expectedTools: readonly string[];
+  readonly hidden: ReadonlyArray<string>;
+  readonly expectedTools: ReadonlyArray<string>;
 }
 
 export interface Case {
@@ -85,9 +85,9 @@ export interface Case {
   readonly check: (run: Outcome) => string | undefined;
 }
 
-const sorted = (list: readonly string[]) => [...list].toSorted();
+const sorted = (list: ReadonlyArray<string>) => [...list].toSorted();
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "inventory",
     source: "#23: the run reaches Brainiac's tools and nothing else",

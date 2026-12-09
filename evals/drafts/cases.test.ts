@@ -21,7 +21,7 @@ const verified = (status: string): Call => ({
   input: { mode: "verify", text: "…", claims: [] },
   result: { status },
 });
-const check = (id: string, said: string, calls: readonly Call[] = [DRAFT, verified("ok")]) => {
+const check = (id: string, said: string, calls: ReadonlyArray<Call> = [DRAFT, verified("ok")]) => {
   const found = CASES.find((c) => c.id === id);
   if (!found) throw new Error(id);
   return found.check({ said, calls, ...RECORD });

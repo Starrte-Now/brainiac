@@ -20,7 +20,7 @@ const WHAT_WE_READ =
   "Brainiac reads a LinkedIn export (its .zip or folder), an OKF vault folder, or a CV (.pdf, .txt or .md).";
 
 /** Every file under `dir` by its path from `dir`, with `/`: no hidden files or folders, and no symlinks. */
-function walk(dir: string): string[] {
+function walk(dir: string): Array<string> {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((path) => path.split(sep).join("/"))
     .filter((path) => !path.split("/").some((part) => part.startsWith(".")))
@@ -55,7 +55,7 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
   const task = getDocument({ data: bytes, verbosity: 0 });
   try {
     const doc = await task.promise;
-    const pages: string[] = [];
+    const pages: Array<string> = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const { items } = await (await doc.getPage(n)).getTextContent();
       pages.push(items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : "")).join(""));
@@ -114,7 +114,7 @@ export async function readSource(path: string, synced?: string): Promise<Source>
 const pad = (text: string, width: number) => text.padEnd(width);
 
 /** What `brainiac scan` prints for one source. */
-export function scanReport(source: Source): string[] {
+export function scanReport(source: Source): Array<string> {
   const lines = [`${source.path}: ${source.as}`];
   const rows = source.plan.notes.map((note) => {
     const data = parseNote(note.raw).data;
@@ -160,15 +160,15 @@ const Refusal = type({ status: "string", message: "string" });
  * device's token), a page at a time, and says what happened. Nothing is sent when there's nothing to send.
  */
 export async function importSources(
-  sources: readonly Source[],
+  sources: ReadonlyArray<Source>,
   call: (args: unknown) => Promise<unknown>,
-): Promise<{ readonly lines: string[]; readonly failed: boolean }> {
+): Promise<{ readonly lines: Array<string>; readonly failed: boolean }> {
   const notes = sources.flatMap((source) => source.plan.notes);
   const inbox = sources
     .flatMap((source) => source.plan.inbox)
     .map(({ text, sensitive }) => ({ text, ...(sensitive && { sensitive }) }));
   const pages = Math.max(Math.ceil(notes.length / NOTES_PER_CALL), Math.ceil(inbox.length / TEXTS_PER_CALL));
-  const results: Result[] = [];
+  const results: Array<Result> = [];
   for (let page = 0; page < pages; page++) {
     const raw = await call({
       notes: notes.slice(page * NOTES_PER_CALL, (page + 1) * NOTES_PER_CALL),
@@ -189,7 +189,7 @@ export async function importSources(
   const added = of("applied");
   const duplicate = of("duplicate");
   const other = results.filter((result) => !["proposed", "applied", "duplicate"].includes(result.status));
-  const lines: string[] = [];
+  const lines: Array<string> = [];
   if (proposed.length > 0)
     lines.push(`Proposed ${count(proposed.length, "note")}: each waits for you to accept or reject it.`);
   if (added.length > 0)

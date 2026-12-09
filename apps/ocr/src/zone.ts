@@ -28,7 +28,7 @@ const compact = (line: Line) => {
  * passport has, or one too wide for one MRZ. Which printed zone is whose is then unknown, and the parse may pair one
  * passport's top line with the other's bottom.
  */
-export function printedZone(page: readonly Line[], mrz: readonly Line[]): string {
+export function printedZone(page: ReadonlyArray<Line>, mrz: ReadonlyArray<Line>): string {
   const start = Math.min(
     ...[...page, ...mrz].filter((line) => compact(line).includes("<<")).map((line) => line.top),
   );
@@ -36,7 +36,7 @@ export function printedZone(page: readonly Line[], mrz: readonly Line[]): string
   // An MRZ line: long, with a filler or a long run of MRZ characters (capitals and digits, and the `c` and `e` the
   // English pass reads fillers as), reaching below where the MRZ starts. Labels above it don't count, however
   // long, nor prose below it (a copy's certification, the facing page).
-  const lines = (pass: readonly Line[]) =>
+  const lines = (pass: ReadonlyArray<Line>) =>
     pass.filter(
       (line) => line.bottom > start && compact(line).length >= LONG && /<|[A-Z0-9ce]{20}/.test(compact(line)),
     );

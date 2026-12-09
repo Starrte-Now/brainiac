@@ -62,7 +62,7 @@ const SENSITIVE = ["facts/tests/", "identity/", "finance/"];
  * them, test scores, identity and finance sensitive,
  * indexed as a laptop's copy is (keyword only: no model embeds here). Returns note ids by path.
  */
-export function fixtureRecord(...more: readonly string[]) {
+export function fixtureRecord(...more: ReadonlyArray<string>) {
   const sql = nodeSql(new DatabaseSync(":memory:"));
   migrate(sql);
   sql.all(
@@ -180,13 +180,13 @@ export type Photos = ReadonlyMap<string, { readonly bytes: Buffer; readonly mime
 export async function serve(
   sql: Sql,
   photos: Photos = new Map(),
-  meaning?: { readonly embed: (question: string) => Promise<readonly number[]>; readonly model: string },
+  meaning?: { readonly embed: (question: string) => Promise<ReadonlyArray<number>>; readonly model: string },
 ) {
   let background = true;
-  const handed: string[] = [];
+  const handed: Array<string> = [];
   // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
   const server = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
+    const chunks: Array<Buffer> = [];
     for await (const chunk of req) chunks.push(chunk);
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers))

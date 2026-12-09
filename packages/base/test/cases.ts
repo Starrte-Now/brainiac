@@ -56,7 +56,7 @@ export interface Fixture {
 
 export type CaseResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
-export type Case = (sql: Sql, fixtures: readonly Fixture[]) => void;
+export type Case = (sql: Sql, fixtures: ReadonlyArray<Fixture>) => void;
 
 const tables = (sql: Sql) =>
   sql
@@ -102,7 +102,7 @@ const ALL_TABLES = [
 ];
 
 /** Fixture notes as the mutation path would store them; test scores are sensitive, as in the manifest. */
-const asNotes = (fixtures: readonly Fixture[]): NoteInput[] =>
+const asNotes = (fixtures: ReadonlyArray<Fixture>): Array<NoteInput> =>
   fixtures
     .filter((fixture) => fixture.path.endsWith(".md"))
     .map((fixture, i) => ({
@@ -115,7 +115,7 @@ const asNotes = (fixtures: readonly Fixture[]): NoteInput[] =>
       class: fixture.path.startsWith("facts/tests/") ? "sensitive" : "normal",
     }));
 
-const seed = (sql: Sql, fixtures: readonly Fixture[]) => {
+const seed = (sql: Sql, fixtures: ReadonlyArray<Fixture>) => {
   const notes = asNotes(fixtures);
   sql.transaction(() => notes.forEach((note) => putNote(sql, note)));
   return notes;
@@ -378,7 +378,7 @@ export const cases: Record<string, Case> = {
     seed(sql, fixtures);
     const [role, tum] = [ROLE, TUM].map((path) => byPath(sql, path));
     ok(role && tum);
-    const index = (note: typeof role, text: string, vector: number[]) =>
+    const index = (note: typeof role, text: string, vector: Array<number>) =>
       putChunks(sql, note.id, note.rev, [
         { family: "normal", header: `[${note.type}]`, text, vector: quantize(vector) },
       ]);
@@ -1037,7 +1037,7 @@ export const cases: Record<string, Case> = {
     seed(sql, fixtures);
     const [role, tum, bsc, ielts] = [ROLE, TUM, BSC, IELTS].map((path) => byPath(sql, path));
     ok(role && tum && bsc && ielts);
-    const put = (note: typeof role, text: string, vector: number[]) =>
+    const put = (note: typeof role, text: string, vector: Array<number>) =>
       putChunks(sql, note.id, note.rev, [
         { family: note.class, header: `[${note.type}]`, text, vector: quantize(vector) },
       ]);
@@ -1303,7 +1303,7 @@ export const cases: Record<string, Case> = {
   },
 };
 
-export function runCase(name: string, sql: Sql, fixtures: readonly Fixture[]): CaseResult {
+export function runCase(name: string, sql: Sql, fixtures: ReadonlyArray<Fixture>): CaseResult {
   const run = cases[name];
   if (!run) return { ok: false, error: `no case named ${name}` };
   try {

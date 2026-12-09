@@ -46,7 +46,7 @@ const THESIS: Repo = {
 };
 
 /** The record with the fixture manifest, which declares no Project type: the built-in one applies. */
-function withManifest(sql: Sql, fixtures: readonly Fixture[]) {
+function withManifest(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   if (!manifest) throw new Error("no okf-base.yaml in fixtures");

@@ -45,7 +45,7 @@ const THEIRS = withBody(R3, "Theirs on top.\nLine one.\n");
 
 /** A tab holding the note at rev 3, and a way to deliver another tab's change to it as the record's push. */
 function tab(cls: "normal" | "sensitive") {
-  const sent: ClientMessage[] = [];
+  const sent: Array<ClientMessage> = [];
   const state = emptyState("tab");
   state.remote.set(ID, { rev: 3, path: PATH, raw: R3, class: cls });
   state.cursor = 10;
@@ -69,7 +69,7 @@ function tab(cls: "normal" | "sensitive") {
 /** The record's side of `POST /api/notes/<id>`: a put on a revision the note has moved past is a conflict. */
 function record(start: Base) {
   const state = { note: start };
-  const settled: (() => void)[] = [];
+  const settled: Array<() => void> = [];
   const save: SaveFrom = async (_id, base, raw) => {
     if (base.rev !== state.note.rev) return { error: "This note changed since you started editing it." };
     state.note = { rev: state.note.rev + 1, raw };
@@ -118,7 +118,7 @@ describe("body draft", () => {
   it("catches up with a push that came while a sensitive save was on its way, whichever arrived first", async () => {
     const { client, push } = tab("sensitive");
     const answer = Promise.withResolvers<Base>();
-    const shown: (string | undefined)[] = [];
+    const shown: Array<string | undefined> = [];
     const settled = Promise.withResolvers<void>();
     const draft = new BodyDraft(
       client,
@@ -145,8 +145,8 @@ describe("body draft", () => {
   it("holds a sensitive save the record wants a passkey for, and sends the same text on the same base once approved", async () => {
     const { client } = tab("sensitive");
     const server = record({ rev: 3, raw: R3 });
-    const resent: { approvalId: string; base: Base; raw: string }[] = [];
-    const sends: Base[] = [];
+    const resent: Array<{ approvalId: string; base: Base; raw: string }> = [];
+    const sends: Array<Base> = [];
     // The record holds every send for approval; a resend cites the approval and lands.
     const save: SaveFrom = async (id, base, raw) => (
       sends.push(base),

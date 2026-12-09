@@ -23,10 +23,10 @@ type SeedAnswer = Awaited<ReturnType<DevRecord["seedIfEmpty"]>>;
  * while empty) is tested on the Base DO in workerd (test/base.test.ts); this tests the route around it.
  */
 function stubRecord(answer: SeedAnswer) {
-  const asked: Parameters<DevRecord["seedIfEmpty"]>[] = [];
+  const asked: Array<Parameters<DevRecord["seedIfEmpty"]>> = [];
   /** The dev token's connection once its first call made it, at the floor, and every grant asked of it. */
   let connection: Awaited<ReturnType<DevRecord["activity"]>>[number]["connection"] | undefined;
-  const grants: Parameters<DevRecord["grant"]>[0][] = [];
+  const grants: Array<Parameters<DevRecord["grant"]>[0]> = [];
   const record: DevRecord = {
     waitForIndex: async () => "indexed",
     seedIfEmpty: async (...args) => {
@@ -58,7 +58,7 @@ function setup(answer: SeedAnswer = { status: "applied" }) {
     return base.record;
   };
   /** The changes a dev session's stand-in check was kept for (index.ts writes them to the record's row). */
-  const stoodIn: string[] = [];
+  const stoodIn: Array<string> = [];
   const standIn = async (action: string) => (stoodIn.push(action), true);
   /** What the sign-in page does with the link: POST its query, the fragment's token in the header. */
   const signIn = (query: string, token = TOKEN) =>
@@ -272,7 +272,7 @@ describe("dev token", () => {
     expect(await minted()).toBe(token);
     expect(tagged).not.toBe(token);
 
-    const opened: string[] = [];
+    const opened: Array<string> = [];
     const records = {
       of: async (userId: string) => (opened.push(userId), { tool: unused, authenticate: unused }),
       byId: () => undefined,

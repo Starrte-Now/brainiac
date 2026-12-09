@@ -54,7 +54,7 @@ export interface LocalCopyOptions {
 /** A note of the copy: its chunks, each with the key its vector is kept under, and how many have one so far. */
 interface Held {
   readonly rev: number;
-  readonly chunks: readonly (ChunkInput & { readonly key: string })[];
+  readonly chunks: ReadonlyArray<ChunkInput & { readonly key: string }>;
   attached: number;
 }
 
@@ -124,7 +124,7 @@ function dataOf(raw: string): Record<string, unknown> | undefined {
  * holding grades, and the questions about them (contract §5).
  */
 function gradedAhead(
-  remote: readonly { noteId: string; path: string; raw: string; class: string }[],
+  remote: ReadonlyArray<{ noteId: string; path: string; raw: string; class: string }>,
 ): Set<string> {
   const normal = remote.filter((note) => note.class === "normal");
   const graded = normal.filter((note) => {
@@ -262,7 +262,7 @@ export function localCopy(options: LocalCopyOptions) {
   };
 
   /** The question's embedding with the laptop's model, or undefined: off, not there, or it failed. */
-  const embedQuestion = async (words: string): Promise<number[] | undefined> => {
+  const embedQuestion = async (words: string): Promise<Array<number> | undefined> => {
     if (!options.model || Date.now() - failedAt < MODEL_RETRY_MS) return undefined;
     try {
       model ??= options.model();

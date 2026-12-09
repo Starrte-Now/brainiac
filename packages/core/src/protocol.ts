@@ -123,13 +123,13 @@ export interface Result {
   /** What the record kept instead of this edit; the person picks in the proposal. */
   readonly conflict?: {
     readonly proposalId: string;
-    readonly fields: readonly string[];
+    readonly fields: ReadonlyArray<string>;
     readonly body: boolean;
     /** The note was deleted on one side and edited on the other. */
     readonly deleted: boolean;
   };
   /** The edit alters a verified value: it lands once the person signs `planHash` with a passkey. */
-  readonly needsApproval?: { readonly planHash: string; readonly items: readonly PlanItem[] };
+  readonly needsApproval?: { readonly planHash: string; readonly items: ReadonlyArray<PlanItem> };
   /** The tombstone is gone, or the note needs a new name to come back. */
   readonly restoreFailure?: { readonly gone: true } | { readonly path: string; readonly rename: number };
   /** Why the edit was refused, for the person to fix. */
@@ -177,7 +177,7 @@ export type ServerMessage =
   | {
       readonly type: "snapshot";
       readonly seq: number;
-      readonly notes: readonly NoteState[];
+      readonly notes: ReadonlyArray<NoteState>;
       /** The hello it answers; null when not an answer to one. Taken as is, even if older than the cursor
        * (the record may have been restored from a backup). */
       readonly attempt: number | null;
@@ -187,7 +187,7 @@ export type ServerMessage =
       readonly type: "changes";
       readonly from: number;
       readonly to: number;
-      readonly items: readonly NoteState[];
+      readonly items: ReadonlyArray<NoteState>;
     }
   | Result
   /**
@@ -213,7 +213,7 @@ export type ServerMessage =
    */
   | {
       readonly type: "approved";
-      readonly approvals: readonly { readonly planHash: string; readonly approvalId: string }[];
+      readonly approvals: ReadonlyArray<{ readonly planHash: string; readonly approvalId: string }>;
     }
   /** `clientSeq` skipped a number: resend from `highWater + 1`. */
   | { readonly type: "gap"; readonly clientId: string; readonly highWater: number }

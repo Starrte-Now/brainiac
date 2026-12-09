@@ -29,7 +29,7 @@ it("wakes each record not yet on the current key, counts it until it rewraps, an
   }
   expect(await waitingToRewrap(db, "key-two")).toBe(3);
 
-  const woken: string[] = [];
+  const woken: Array<string> = [];
   const records = (id: string) => ({
     rewrapDataKey: async () => {
       woken.push(id);

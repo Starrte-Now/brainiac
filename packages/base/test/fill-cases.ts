@@ -435,7 +435,10 @@ export const fillCases: Record<string, Case> = {
     ok("connection" in granted, JSON.stringify(granted));
     const answer = read(granted.connection);
     ok(answer.ok, JSON.stringify(answer));
-    const { secrets, missing } = answer.value as { secrets: Record<string, unknown>[]; missing: string[] };
+    const { secrets, missing } = answer.value as {
+      secrets: Array<Record<string, unknown>>;
+      missing: Array<string>;
+    };
     same(secrets[0], { name: "portal.tum", domain: "campus.tum.de", policy: "ask", value: PASSWORD });
     same(
       [secrets[1]?.["name"], secrets[1]?.["masked"], secrets[1]?.["value"]],
@@ -461,7 +464,7 @@ export const fillCases: Record<string, Case> = {
     const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
     ok(described.ok && !JSON.stringify(described).includes(PASSWORD), JSON.stringify(described));
     same(
-      (described.value as { secrets: { name: string }[] }).secrets.map((s) => s.name),
+      (described.value as { secrets: Array<{ name: string }> }).secrets.map((s) => s.name),
       ["bank.pin", "passport.uto", "portal.tum"],
     );
     const plain = callTool(sql, "describe", {}, via(granted.connection));

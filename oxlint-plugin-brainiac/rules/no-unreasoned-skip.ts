@@ -6,8 +6,8 @@ const RUNNERS = new Set(["it", "test", "describe"]);
 const QUARANTINE = /^\s*quarantine: #\d+ \S/;
 
 /** For `it.skip.each`, returns ["it", ["skip", "each"]]; undefined when the callee isn't a member chain. */
-function chain(callee: ESTree.Node): [string, string[]] | undefined {
-  const props: string[] = [];
+function chain(callee: ESTree.Node): [string, Array<string>] | undefined {
+  const props: Array<string> = [];
   let node = callee;
   while (node.type === "MemberExpression") {
     if (node.property.type !== "Identifier") return undefined;

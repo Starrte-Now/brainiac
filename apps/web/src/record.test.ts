@@ -5,7 +5,7 @@ import { createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const slots: { name: string; released: boolean }[] = [];
+const slots: Array<{ name: string; released: boolean }> = [];
 let releasedOnce: () => void = () => {};
 vi.mock("@brainiac/sync/browser", () => ({
   openTabStore: async (name: string) => {
@@ -22,7 +22,7 @@ vi.mock("@brainiac/sync/browser", () => ({
   },
 }));
 
-const sockets: string[] = [];
+const sockets: Array<string> = [];
 class FakeSocket extends EventTarget {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;
@@ -72,9 +72,9 @@ describe("review saves", () => {
     vi.resetModules();
     localStorage.setItem("brainiac:user", "ada");
     const ID = "01M6AGSCW0VCVQ4638KZVD05RK";
-    const opened: (EventTarget & { sent: string[]; readyState: number })[] = [];
+    const opened: Array<EventTarget & { sent: Array<string>; readyState: number }> = [];
     class Socket extends FakeSocket {
-      sent: string[] = [];
+      sent: Array<string> = [];
       constructor(url: string) {
         super(url);
         opened.push(this);
@@ -83,7 +83,7 @@ describe("review saves", () => {
         this.sent.push(data);
       }
     }
-    const posted: unknown[] = [];
+    const posted: Array<unknown> = [];
     vi.stubGlobal("WebSocket", Socket);
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       if (path === "/api/session") return Response.json({ user: "ada" });
@@ -136,9 +136,9 @@ describe("the manifest and the file list", () => {
   it("are read again when the record says they changed, when the tab comes back online, and once live after a failed read", async () => {
     vi.resetModules();
     localStorage.setItem("brainiac:user", "ada");
-    const opened: (FakeSocket & { sent: string[] })[] = [];
+    const opened: Array<FakeSocket & { sent: Array<string> }> = [];
     class Socket extends FakeSocket {
-      sent: string[] = [];
+      sent: Array<string> = [];
       constructor(url: string) {
         super(url);
         opened.push(this);
@@ -150,7 +150,7 @@ describe("the manifest and the file list", () => {
     // Each read of the schema answers with the record's manifest as of then; the first, at start, fails.
     let types: Record<string, object> = { Fact: { version: 1, fields: {} } };
     let schemaReads = 0;
-    let listed: object[] = [];
+    let listed: Array<object> = [];
     vi.stubGlobal("WebSocket", Socket);
     vi.stubGlobal("fetch", async (path: string) => {
       if (path === "/api/session") return Response.json({ user: "ada" });
@@ -163,7 +163,7 @@ describe("the manifest and the file list", () => {
     const record = await import("./record.ts");
     // A mounted component reading the manifest as a form does, and the file list as the file pane does: each wait
     // settles when it renders with that type, or a file of that name.
-    const waits: [string, () => void][] = [];
+    const waits: Array<[string, () => void]> = [];
     const shows = (type: string) => new Promise<void>((resolve) => void waits.push([type, resolve]));
     function Probe() {
       const { manifest, files } = record.useRecord();
@@ -223,12 +223,12 @@ describe("the manifest and the file list", () => {
 });
 
 const makeClient = (
-  notes: readonly {
+  notes: ReadonlyArray<{
     readonly id: string;
     readonly path: string;
     readonly raw: string;
     readonly class?: "normal" | "sensitive";
-  }[],
+  }>,
 ) => {
   const state = emptyState("tab");
   for (const note of notes)

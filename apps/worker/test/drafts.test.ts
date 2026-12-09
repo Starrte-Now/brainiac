@@ -49,7 +49,7 @@ async function record(user: string, cv: string) {
   // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
   const base = namespace.get(namespace.idFromName(user)) as unknown as DurableObjectStub<TestBase>;
   await base.setManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
-  const created: { noteId: string; rev: number }[] = [];
+  const created: Array<{ noteId: string; rev: number }> = [];
   for (const path of [TUM, BSC]) {
     const made = await base.mutate(
       { op: "create", path, raw: readFileSync(join(FIXTURES, path), "utf8"), class: "normal" },

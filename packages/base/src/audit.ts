@@ -7,7 +7,7 @@ import type { Sql } from "./sql.ts";
 export interface AuditEntry {
   readonly actor: string;
   readonly tool: string;
-  readonly noteIds: readonly string[];
+  readonly noteIds: ReadonlyArray<string>;
   readonly approvalId?: string;
   readonly secretName?: string;
   /** The call came from a background run (the daemon's headless filer), not a session the person is in. */
@@ -33,7 +33,7 @@ export function recordAudit(sql: Sql, entry: AuditEntry): void {
 export interface AuditCall {
   readonly at: number;
   readonly tool: string;
-  readonly notes: readonly { readonly id: string; readonly path: string | null }[];
+  readonly notes: ReadonlyArray<{ readonly id: string; readonly path: string | null }>;
   readonly approvalId: string | null;
   readonly secretName: string | null;
   /** A background run made it: it shares the device's connection with the person's own sessions. */
@@ -44,7 +44,7 @@ export interface AuditCall {
 const AUDIT_PAGE = 50;
 
 /** A connection's most recent calls, newest first, for the person only. */
-export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): AuditCall[] {
+export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Array<AuditCall> {
   const rows = sql.all<{
     at: number;
     tool: string;
@@ -58,7 +58,7 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Aud
     limit,
   );
   return rows.map((row) => {
-    const ids: string[] = JSON.parse(row.noteIds);
+    const ids: Array<string> = JSON.parse(row.noteIds);
     return {
       at: row.at,
       tool: row.tool,
@@ -80,6 +80,8 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Aud
 }
 
 /** Every connection the record has, newest first, each with its most recent calls. */
-export function activity(sql: Sql): { readonly connection: Connection; readonly calls: AuditCall[] }[] {
+export function activity(
+  sql: Sql,
+): Array<{ readonly connection: Connection; readonly calls: Array<AuditCall> }> {
   return listConnections(sql).map((connection) => ({ connection, calls: auditOf(sql, connection.id) }));
 }

@@ -16,7 +16,7 @@ import { SCENARIOS } from "./scenarios/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
-function run(cmd: string, args: string[], cwd: string) {
+function run(cmd: string, args: Array<string>, cwd: string) {
   console.log(`\n▸ ${cmd} ${args.join(" ")}`);
   if (spawnSync(cmd, args, { cwd, stdio: "inherit" }).status !== 0)
     throw new Error(`${cmd} ${args.join(" ")} failed in ${cwd}`);

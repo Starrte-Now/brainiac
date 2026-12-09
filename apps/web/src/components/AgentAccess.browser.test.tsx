@@ -43,7 +43,7 @@ const view = (reading: "pending" | "done"): HandoffView => ({
 });
 
 /** The record's file list as the tab holds it: a new array each time a notice made the tab read it again. */
-const holding = (files: readonly FileItem[]) =>
+const holding = (files: ReadonlyArray<FileItem>) =>
   vi.mocked(useRecord).mockReturnValue({
     client: undefined,
     status: "live",

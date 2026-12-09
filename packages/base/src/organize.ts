@@ -65,7 +65,7 @@ function typeAt(sql: Sql, name: string, version: number): TypeSpec | undefined {
 /** What a schema step did: the plan item for the manifest (none when nothing changed) and the types it changed. */
 export interface Typed {
   readonly item?: PlanItem;
-  readonly types: readonly string[];
+  readonly types: ReadonlyArray<string>;
   /** The record had no manifest before, so every note now meets one. */
   readonly first: boolean;
 }
@@ -116,12 +116,12 @@ function writeManifest(
  */
 export function changeTypes(
   sql: Sql,
-  changes: readonly TypeChange[],
+  changes: ReadonlyArray<TypeChange>,
   ctx: { readonly actor: string; readonly now: number },
   runId: string,
-): Typed | { readonly issues: readonly Issue[] } {
+): Typed | { readonly issues: ReadonlyArray<Issue> } {
   const now = typesOf(latest(sql));
-  const issues: Issue[] = [];
+  const issues: Array<Issue> = [];
   const changed = new Map<string, TypeSpec>();
   for (const change of changes) {
     const { name, base } = change;
@@ -183,10 +183,10 @@ export function revertTypes(
   runId: string,
   ctx: { readonly actor: string; readonly now: number },
   undoRunId: string,
-): Typed | { readonly issues: readonly Issue[] } {
+): Typed | { readonly issues: ReadonlyArray<Issue> } {
   const now = typesOf(latest(sql));
   const changed = new Map<string, TypeSpec | undefined>();
-  const issues: Issue[] = [];
+  const issues: Array<Issue> = [];
   const rows = sql.all<SchemaRow>(
     "SELECT version, manifest FROM schema WHERE runId = ? ORDER BY version DESC",
     runId,
@@ -224,7 +224,7 @@ export function revertTypes(
  * schema before or after (a vault's own Decision or Signal), and a field that failed already is not this change's
  * doing; neither may stand in the way of a type that has nothing to do with it.
  */
-export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Issue[] {
+export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Array<Issue> {
   if (typed.types.length === 0) return [];
   const [now, was] = sql
     .all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 2")
@@ -257,7 +257,7 @@ const SELF_TEST = 20;
 export interface SelfTest {
   readonly asked: number;
   /** Each question whose note a search no longer finds in its first 8 hits. */
-  readonly missed: readonly { readonly question: string; readonly note: string }[];
+  readonly missed: ReadonlyArray<{ readonly question: string; readonly note: string }>;
 }
 
 /**
@@ -265,7 +265,7 @@ export interface SelfTest {
  * record itself (its type and title), asked the way `ask` asks it, must find that note among its first 8 hits.
  * As `reader`, over what it may see, so its questions never quote a note it can't.
  */
-export function selfTest(sql: Sql, reader: Principal, noteIds: readonly string[], now: number): SelfTest {
+export function selfTest(sql: Sql, reader: Principal, noteIds: ReadonlyArray<string>, now: number): SelfTest {
   const questions = [...new Set(noteIds)].flatMap((id) => {
     const note = project(getNote(sql, id), reader);
     if (!note || note.deletedAt !== null) return [];

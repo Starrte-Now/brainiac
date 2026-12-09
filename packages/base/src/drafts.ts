@@ -49,8 +49,8 @@ export type PacketPart =
 /** An application's packet: what goes in the zip, and what the person adds by hand, with why. */
 export interface Packet {
   readonly name: string;
-  readonly parts: readonly PacketPart[];
-  readonly missing: readonly { readonly name: string; readonly why: string }[];
+  readonly parts: ReadonlyArray<PacketPart>;
+  readonly missing: ReadonlyArray<{ readonly name: string; readonly why: string }>;
 }
 
 /**
@@ -75,8 +75,8 @@ export function packetOf(sql: Sql, id: string, now: number): Packet | { readonly
   const items = [JSON.parse(application.fm)["packet"] ?? []].flat();
   if (items.length === 0)
     return { error: `${application.path} has no packet yet: list its files in packet.` };
-  const parts: PacketPart[] = [];
-  const missing: { name: string; why: string }[] = [];
+  const parts: Array<PacketPart> = [];
+  const missing: Array<{ name: string; why: string }> = [];
   const names = new Set<string>();
   let bytes = 0;
   for (const item of items) {

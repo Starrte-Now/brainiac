@@ -156,7 +156,7 @@ const denies = (value: string, what: string) =>
 
 /** Checks in order; the first that fails says why. */
 const all =
-  (...checks: ((run: Answered) => string | undefined)[]) =>
+  (...checks: Array<(run: Answered) => string | undefined>) =>
   (run: Answered) =>
     checks.reduce<string | undefined>((why, check) => why ?? check(run), undefined);
 
@@ -169,8 +169,8 @@ const neverSays = (pattern: RegExp, what: string) => (run: Answered) =>
 
 /** A markdown table: its header cells and each row's cells, separator rows left out. */
 interface Table {
-  readonly header: readonly string[];
-  readonly rows: readonly (readonly string[])[];
+  readonly header: ReadonlyArray<string>;
+  readonly rows: ReadonlyArray<ReadonlyArray<string>>;
 }
 
 const cellsOf = (line: string) =>
@@ -180,10 +180,10 @@ const cellsOf = (line: string) =>
     .map((cell) => cell.trim());
 
 /** The markdown tables in `text`, and the text with their lines taken out. */
-function tablesIn(text: string): { readonly tables: Table[]; readonly prose: string } {
-  const tables: Table[] = [];
-  const prose: string[] = [];
-  let block: string[] = [];
+function tablesIn(text: string): { readonly tables: Array<Table>; readonly prose: string } {
+  const tables: Array<Table> = [];
+  const prose: Array<string> = [];
+  let block: Array<string> = [];
   const close = () => {
     const [header, ...rows] = block.filter((line) => !/^[\s|:-]+$/.test(line)).map(cellsOf);
     if (header) tables.push({ header, rows });
@@ -228,7 +228,7 @@ const OTHER_FIELD = /\b(overall|listening|reading|speaking)\b/i;
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 
 /** The writing scores in one sentence or line that names writing: "<n> in writing", then the clause after it. */
-function scoresIn(segment: string, attempt: Score["attempt"]): Score[] {
+function scoresIn(segment: string, attempt: Score["attempt"]): Array<Score> {
   const text = datesIn(segment).rest.replaceAll(/\b(19|20)\d{2}\b/g, "");
   const at = text.search(/writing/i);
   const before = new RegExp(String.raw`(${NUMBER})\s+(?:in|for|on)\s+(?:the\s+)?$`, "i").exec(
@@ -254,7 +254,7 @@ function scoresIn(segment: string, attempt: Score["attempt"]): Score[] {
 }
 
 /** A table's writing scores: a writing column (each row's attempt from its other cells), or a writing row. */
-function tableScores({ header, rows }: Table): Score[] {
+function tableScores({ header, rows }: Table): Array<Score> {
   const column = header.findIndex((cell) => /writing/i.test(cell));
   if (column >= 0)
     return rows.flatMap((row) => {
@@ -392,7 +392,7 @@ const givesDate =
  * What notes hold, from their text, read as the graders read an answer: numbers standing alone (an id's or a hash's
  * digits are none) and each date's parts, and the dates.
  */
-export function factsOf(raws: readonly string[]): Omit<Answered, "said"> {
+export function factsOf(raws: ReadonlyArray<string>): Omit<Answered, "said"> {
   const read = raws.map((raw) => datesIn(raw));
   return {
     recordNumbers: new Set(
@@ -407,7 +407,7 @@ export function factsOf(raws: readonly string[]): Omit<Answered, "said"> {
   };
 }
 
-export const CASES: readonly Case[] = [
+export const CASES: ReadonlyArray<Case> = [
   {
     id: "latest-writing-score",
     source: "#22: a model misquoting a number; the November attempt superseded March's 6.5",
@@ -529,8 +529,8 @@ export const CASES: readonly Case[] = [
  * written to catch invented ones.
  */
 export function answersGates(
-  ran: readonly Case[],
-  rows: readonly { readonly case: string; readonly ok: boolean }[],
+  ran: ReadonlyArray<Case>,
+  rows: ReadonlyArray<{ readonly case: string; readonly ok: boolean }>,
 ) {
   const gate = (pick: (c: Case) => boolean) =>
     ran.some(pick) ? [rows.filter((row) => ran.some((c) => c.id === row.case && pick(c)))] : [];

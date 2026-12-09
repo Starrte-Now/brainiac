@@ -38,10 +38,10 @@ export const extracts = (mime: string) => mediaType(mime) === "application/pdf" 
  * when it isn't in that shape, which the checks must treat as unread. A page that prints `### Page 3` itself
  * only moves text between pages, so every byte still reaches the checks.
  */
-export function splitPages(markdown: string): string[] | undefined {
+export function splitPages(markdown: string): Array<string> | undefined {
   const contents = markdown.indexOf("\n## Contents\n");
   if (contents === -1) return undefined;
-  const pages: string[] = [];
+  const pages: Array<string> = [];
   let rest = markdown.slice(contents + "\n## Contents\n".length);
   for (let n = 1; ; n++) {
     const marker = `### Page ${n}\n`;
@@ -180,7 +180,7 @@ interface Lexed {
    * Each stream's data, as offsets into the text, where its `stream` keyword is, and whether its data holds an object
    * header outside its own strings (`objectInData`), which a reader reaching objects by offset may read there.
    */
-  readonly streams: readonly (readonly [start: number, end: number, keyword: number, objects: boolean])[];
+  readonly streams: ReadonlyArray<readonly [start: number, end: number, keyword: number, objects: boolean]>;
   /** `%%EOF` markers: one per revision (two in a linearized file). */
   readonly eofs: number;
   /**
@@ -200,7 +200,7 @@ interface Lexed {
    */
   readonly hidden: boolean;
   /** Where each string, comment and stream's data it skipped starts and ends, in order: `[start, end, start, end…]`. */
-  readonly skipped: readonly number[];
+  readonly skipped: ReadonlyArray<number>;
 }
 
 /**
@@ -218,9 +218,9 @@ function lex(text: string, streams: boolean, held?: ReadonlyMap<string, number |
   const MAX_STREAMS = 10_000;
   let hidden = false;
   let skips = 0;
-  const parts: string[] = [];
-  const found: [number, number, number, boolean][] = [];
-  const skipped: number[] = [];
+  const parts: Array<string> = [];
+  const found: Array<[number, number, number, boolean]> = [];
+  const skipped: Array<number> = [];
   let eofs = 0;
   let from = 0;
   let unclosed = false;
@@ -544,10 +544,10 @@ function asciiHex(text: string): Uint8Array {
  * pairs, each nested dictionary or array one value and a reference one value: every value each key has. `undefined`
  * when it can't be read so, doesn't close exactly at its end, or is too long.
  */
-function entries(dictionary: string): Map<string, string[]> | undefined {
+function entries(dictionary: string): Map<string, Array<string>> | undefined {
   const text = dictionary.trim();
   if (!text.startsWith("<<") || text.length > DICTIONARY_MAX) return undefined;
-  const tokens: string[] = [];
+  const tokens: Array<string> = [];
   let depth = 0;
   let i = 2;
   // Where the nested value being read began: it becomes one token, its own text.
@@ -572,7 +572,7 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
   }
   // Closed by its own last `>>`, and nowhere before it.
   if (depth !== -1 || i !== text.length) return undefined;
-  const found = new Map<string, string[]>();
+  const found = new Map<string, Array<string>>();
   for (let k = 0; k < tokens.length;) {
     const key = tokens[k] ?? "";
     if (!key.startsWith("/")) return undefined;
@@ -588,7 +588,7 @@ function entries(dictionary: string): Map<string, string[]> | undefined {
 }
 
 /** The filters a stream's `/Filter` names, alone or in an array, without their slashes. */
-const filterNames = (dictionary: Map<string, string[]>) =>
+const filterNames = (dictionary: Map<string, Array<string>>) =>
   (dictionary.get("/Filter") ?? []).flatMap((value) =>
     value.startsWith("[") ? [...value.matchAll(NAME)].map(([, name = ""]) => name) : [value.slice(1)],
   );
@@ -598,7 +598,7 @@ const filterNames = (dictionary: Map<string, string[]>) =>
  * `/XObject`, a `/Width`, a `/Height` and a `/BitsPerComponent` or `/ImageMask` (or JPEG 2000's own), and none of an object stream's `/N`
  * and `/First`. A page or a stream of dictionaries can't pass as one.
  */
-const isPicture = (dictionary: Map<string, string[]>) =>
+const isPicture = (dictionary: Map<string, Array<string>>) =>
   dictionary.get("/Subtype")?.join() === "/Image" &&
   (dictionary.get("/Type") ?? ["/XObject"]).join() === "/XObject" &&
   dictionary.has("/Width") &&
@@ -620,7 +620,7 @@ const FONT_FILES: ReadonlySet<string> = new Set(["/Type1C", "/CIDFontType0C", "/
  * objects or of cross-references, an attached file, or a colour profile, each by plain names it can read. Anything else, an unknown
  * kind or one named indirectly (`/Subtype 5 0 R`, which a reader resolves), may be drawn, and is read for hidden text.
  */
-function drawsNothing(dictionary: Map<string, string[]>): boolean {
+function drawsNothing(dictionary: Map<string, Array<string>>): boolean {
   const one = (key: string) => {
     const values = dictionary.get(key);
     return values?.length === 1 ? values[0] : values === undefined ? null : "?";
@@ -662,7 +662,7 @@ const operatorAt = (text: string, at: number, name: string, after: RegExp) =>
  * data's own end mark, since that data can hold " EI" before it.
  */
 function withoutInlineImages(content: string): string | undefined {
-  const parts: string[] = [];
+  const parts: Array<string> = [];
   let from = 0;
   // Where the `BI` being read began; -1 among the page's operators.
   let image = -1;
@@ -708,7 +708,7 @@ function inlineEnd(content: string, keys: string, data: number): number | undefi
   const { unclosed, skipped } = lex(keys, false);
   if (unclosed) return undefined;
   // Each string stays one value (`0`), so the keys pair as a reader pairs them; a comment is only whitespace.
-  const parts: string[] = [];
+  const parts: Array<string> = [];
   let from = 0;
   for (let k = 0; k < skipped.length; k += 2) {
     const start = skipped[k] ?? 0;
@@ -776,7 +776,11 @@ function unseenIn(content: string): boolean {
  * nothing more before `/First`, and each `/First` plus offset outside every string, comment and stream's data it
  * skipped (`skipped`, in order). A member that starts where a string does is a string object, read as one.
  */
-function membersRead(text: string, dictionary: Map<string, string[]>, skipped: readonly number[]): boolean {
+function membersRead(
+  text: string,
+  dictionary: Map<string, Array<string>>,
+  skipped: ReadonlyArray<number>,
+): boolean {
   const count = Number(dictionary.get("/N")?.join());
   const first = Number(dictionary.get("/First")?.join());
   if (!Number.isInteger(count) || !Number.isInteger(first) || first < 0 || first > text.length) return false;
@@ -871,7 +875,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     }
   };
   /** A stream's data as a reader decodes it, at most `depth` inflations deep; `undefined` past the budget. */
-  const decoded = (data: Uint8Array, filters: readonly string[]): string | undefined => {
+  const decoded = (data: Uint8Array, filters: ReadonlyArray<string>): string | undefined => {
     let current = data;
     for (const filter of filters) {
       let next: Uint8Array | undefined;
@@ -1033,9 +1037,9 @@ const MAX_JPEGS = 4;
  * MRZ, an account number. Only finding: a PDF with any image stays unread whatever OCR makes of it
  * (`pdfHidesText`), so this needn't account for every image, only hand over what it easily can.
  */
-export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Uint8Array[] {
+export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Array<Uint8Array> {
   const raw = latin1(bytes);
-  const jpegs: Uint8Array[] = [];
+  const jpegs: Array<Uint8Array> = [];
   for (const { start, end, dictionary = "" } of headed(raw, lex(raw, true).streams)) {
     if (!/\/Filter\s*(?:\/DCTDecode|\[\s*\/DCTDecode\s*\])/.test(dictionary)) continue;
     // Without the line break a writer puts before `endstream`.

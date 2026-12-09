@@ -29,7 +29,7 @@ const day = (c: Access) => `${c.name}, connected ${DAY.format(c.connectedAt)}`;
  * Each connection as the person tells it from another of the same app: its name and the day it connected, or the
  * minute when two of one app connected the same day.
  */
-function labelsOf(connections: readonly Access[]): ReadonlyMap<string, string> {
+function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, string> {
   const counts = new Map<string, number>();
   for (const c of connections) counts.set(day(c), (counts.get(day(c)) ?? 0) + 1);
   return new Map(
@@ -75,7 +75,7 @@ function Steps({
   grant,
   retry,
 }: {
-  readonly steps: readonly Step[];
+  readonly steps: ReadonlyArray<Step>;
   readonly grant: () => void;
   readonly retry: () => void;
 }) {

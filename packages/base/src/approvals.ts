@@ -44,7 +44,7 @@ export interface Unsigned {
   readonly status: "needsApproval";
   /** What the person approves: base64url SHA-256 over `items`. */
   readonly planHash: string;
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
 }
 
 /**
@@ -66,7 +66,7 @@ export const canonical = (value: unknown): string =>
           .join(",")}}`
       : JSON.stringify(value);
 
-export const planHash = (items: readonly PlanItem[]): string =>
+export const planHash = (items: ReadonlyArray<PlanItem>): string =>
   createHash("sha256").update(canonical(items)).digest("base64url");
 
 const liveData = (note: NoteRow | undefined): Readonly<Record<string, unknown>> | undefined =>
@@ -78,7 +78,7 @@ const liveData = (note: NoteRow | undefined): Readonly<Record<string, unknown>> 
  * a list of names covers every field and the body (`needsApproval`): when it's unclear what was verified,
  * everything is.
  */
-function verifiedFields(verified: unknown): string[] | "all" {
+function verifiedFields(verified: unknown): Array<string> | "all" {
   const fields =
     typeof verified === "object" && verified !== null && "fields" in verified ? verified.fields : undefined;
   if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string")) return "all";
@@ -143,7 +143,7 @@ const loosens = ({ before, after }: Effect) =>
   before !== undefined && before.class !== "normal" && after.class === "normal";
 
 /** The verified notes an effect adds, moves or removes a `supersedes` edge into. */
-function edgesMoved(sql: Sql, { before, after }: Effect): string[] {
+function edgesMoved(sql: Sql, { before, after }: Effect): Array<string> {
   const was = liveData(before)?.["supersedes"];
   const is = liveData(after)?.["supersedes"];
   // A relative relation reads from its note's path, so the same text on a moved note can point elsewhere.
@@ -199,7 +199,7 @@ export interface Grant {
 }
 
 /** What a transaction's effects come to, note by note, in a stable order: what a passkey signs. */
-export const planOf = (effects: readonly Effect[]): PlanItem[] =>
+export const planOf = (effects: ReadonlyArray<Effect>): Array<PlanItem> =>
   effects
     .map(({ before, after }): PlanItem => ({
       noteId: after.id,
@@ -219,10 +219,10 @@ export const planOf = (effects: readonly Effect[]): PlanItem[] =>
  */
 export function settle(
   sql: Sql,
-  effects: readonly Effect[],
+  effects: ReadonlyArray<Effect>,
   ctx: Grant & { readonly actor: string; readonly now: number; readonly connection?: object },
   scope: "change" | "undo" | "organize",
-  extra: readonly PlanItem[] = [],
+  extra: ReadonlyArray<PlanItem> = [],
 ): Unsigned | "signed" | undefined {
   const deleting = effects.filter(({ before, after }) => liveData(before) && !liveData(after));
   // A connection's deletes over the last day count together, so deleting one note per call doesn't get around the
@@ -375,7 +375,7 @@ export function pend(sql: Sql, plan: Unsigned, actor: string, now: number): Need
 export interface WaitingPlan {
   readonly approvalId: string;
   readonly planHash: string;
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   /** Who asked, in the person's words: the site, a laptop, or the agent's app by its host. */
   readonly from: string;
   /** What asked: a tab of the site and a laptop resend on their own once it's signed; an agent waits to be told. */
@@ -408,7 +408,7 @@ function revisionOf(sql: Sql, noteId: string): number {
 }
 
 const pendingOf = (sql: Sql, row: ApprovalRow): WaitingPlan => {
-  const items: PlanItem[] = JSON.parse(row.items);
+  const items: Array<PlanItem> = JSON.parse(row.items);
   return {
     approvalId: row.id,
     planHash: row.planHash,
@@ -423,7 +423,7 @@ const pendingOf = (sql: Sql, row: ApprovalRow): WaitingPlan => {
  * The plans waiting for the person's passkey, newest first, or the one `approvalId` names. The person's alone:
  * only the site's session route reads these, since a plan shows sensitive values.
  */
-export function waitingPlans(sql: Sql, approvalId?: string): WaitingPlan[] {
+export function waitingPlans(sql: Sql, approvalId?: string): Array<WaitingPlan> {
   const rows =
     approvalId === undefined
       ? sql.all<ApprovalRow>(
@@ -435,7 +435,7 @@ export function waitingPlans(sql: Sql, approvalId?: string): WaitingPlan[] {
 }
 
 /** The plan the record keeps under `approvalId`, if it still waits for a signature. */
-export function waitingItems(sql: Sql, approvalId: string): readonly PlanItem[] | undefined {
+export function waitingItems(sql: Sql, approvalId: string): ReadonlyArray<PlanItem> | undefined {
   return waitingPlans(sql, approvalId)[0]?.items;
 }
 
@@ -445,7 +445,7 @@ export function decline(sql: Sql, approvalId: string): boolean {
 }
 
 /** Approved plans no change has cited yet, newest first: what a sync client resends its blocked edits with. */
-export function unused(sql: Sql): { readonly planHash: string; readonly approvalId: string }[] {
+export function unused(sql: Sql): Array<{ readonly planHash: string; readonly approvalId: string }> {
   return sql
     .all<ApprovalRow>(
       "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL ORDER BY at DESC LIMIT ?",
@@ -461,7 +461,7 @@ export function unused(sql: Sql): { readonly planHash: string; readonly approval
  */
 export function recordApproval(
   sql: Sql,
-  items: readonly PlanItem[],
+  items: ReadonlyArray<PlanItem>,
   signature: Signature,
   now: number,
 ): Approved {
@@ -502,7 +502,7 @@ export function recordApproval(
 }
 
 /** A nonce for the person (`actor`) to sign, opening a review session over `noteIds` (the items shown). */
-export function startReview(sql: Sql, noteIds: readonly string[], actor: string, now: number): string {
+export function startReview(sql: Sql, noteIds: ReadonlyArray<string>, actor: string, now: number): string {
   const nonce = randomBytes(32).toString("base64url");
   // Unsigned yet: an empty assertion, and until when it may be signed.
   sql.all(

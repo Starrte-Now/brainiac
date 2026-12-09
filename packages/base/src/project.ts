@@ -9,7 +9,7 @@ export interface Principal {
   /** May see sensitive notes: the person, or a connection granted the sensitive scope (off by default). */
   readonly sensitive: boolean;
   /** A token's type scope ("Education and Roles only"): notes of these types only. Absent means every type. */
-  readonly types?: readonly string[];
+  readonly types?: ReadonlyArray<string>;
 }
 
 /** The person themself, on the site or a device of theirs: every class. */

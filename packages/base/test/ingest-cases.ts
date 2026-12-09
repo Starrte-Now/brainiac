@@ -56,7 +56,7 @@ const PAGES = [
   "Semester 2 GPA 3.4\nThesis on transit apps",
 ];
 
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);
@@ -93,7 +93,7 @@ function fileJob(sql: Sql, sha256: string) {
   return { id: job.id, file: input.file };
 }
 
-const text = (pages: readonly string[]) => ({ text: pages.join("\n"), pages });
+const text = (pages: ReadonlyArray<string>) => ({ text: pages.join("\n"), pages });
 // One vector per page, as the consumer embeds `chunkFile`'s chunks.
 const vectors = (n: number) => Array.from({ length: n }, (_, i) => quantize([i + 1, -0.5, 0.25]));
 
@@ -351,7 +351,7 @@ export const ingestCases: Record<string, Case> = {
       equal(mayClear(job.file), true);
       equal(installFile(sql, key, job.id, cv, vectors(2), T0), "installed");
       same(unclassified(), ["unclassified", "unreadable", 2]);
-      const pagesOf = (who: Parameters<typeof search>[1], vector?: readonly number[]) =>
+      const pagesOf = (who: Parameters<typeof search>[1], vector?: ReadonlyArray<number>) =>
         search(sql, who, "transit", vector ? { vector } : {}).hits.flatMap((hit) =>
           "page" in hit ? [[hit.fileSha, hit.page]] : [],
         );
@@ -623,7 +623,7 @@ export const ingestCases: Record<string, Case> = {
       migrate(sql);
       const person = { actor: "human", now: T0 };
       let made = 0;
-      const live: { id: string; rev: number; sensitive: boolean }[] = [];
+      const live: Array<{ id: string; rev: number; sensitive: boolean }> = [];
       const component = fc.integer({ min: -4, max: 4 });
       /** A chunk's vector: usually as wide as the question, sometimes not, sometimes all zeros. */
       const stored = fc.oneof(

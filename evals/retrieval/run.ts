@@ -73,7 +73,7 @@ if (run !== "local") addFiles(sql, Date.now());
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
 const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : [])))];
-const vectorOf = new Map<string, number[]>();
+const vectorOf = new Map<string, Array<number>>();
 if (run !== "keyword") {
   await embedRecord(sql, embed, model);
   const embedded = [

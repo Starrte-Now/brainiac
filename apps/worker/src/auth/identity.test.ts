@@ -239,8 +239,8 @@ describe("an MCP client's token from Clerk", () => {
  * Backend API mints a ticket. Each test takes its own host, since an isolate remembers what a portal answered.
  */
 async function ticketsFor(host: string, portal: () => Promise<Response>) {
-  const requests: string[] = [];
-  const minted: unknown[] = [];
+  const requests: Array<string> = [];
+  const minted: Array<unknown> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     requests.push(`${request.method} ${request.url}`);

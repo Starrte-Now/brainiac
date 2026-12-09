@@ -151,7 +151,7 @@ function canSwap(vault: string): boolean {
 }
 
 /** `brainiac doctor`: everything that keeps this vault from syncing, and what to do about it. */
-export async function doctor(config: string, vault: string, service?: string): Promise<Check[]> {
+export async function doctor(config: string, vault: string, service?: string): Promise<Array<Check>> {
   if (!existsSync(vault)) {
     return [{ ok: false, text: `The vault folder ${vault} is gone. \`brainiac repair\` brings it back.` }];
   }
@@ -163,7 +163,7 @@ export async function doctor(config: string, vault: string, service?: string): P
       { ok: false, text: "The vault's .brainiac folder is a symlink; Brainiac won't write through it." },
     ];
   }
-  const checks: Check[] = [];
+  const checks: Array<Check> = [];
   const pid = runningDaemon(config, vault);
   checks.push(
     pid === undefined
@@ -314,7 +314,7 @@ function offlineModel(config: string, vault: string): Check {
  * `pick` (1 is the newest) that version goes back in the file, as if you saved it. What it replaces is kept
  * the same way, so a restore can be undone.
  */
-export function restore(vault: string, path: string, now: number, pick?: number): string[] {
+export function restore(vault: string, path: string, now: number, pick?: number): Array<string> {
   // The daemon's own checks: its folder must be real, and the path a note inside the vault.
   if (lstatSync(join(vault, ".brainiac")).isSymbolicLink()) {
     throw new Error("The vault's .brainiac folder is a symlink; Brainiac won't write through it.");

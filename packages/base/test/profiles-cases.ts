@@ -31,7 +31,7 @@ const URL = "https://www.linkedin.com/in/brainiac-fixture-nadia";
 const human = (now = T0): Context => ({ actor: "human", now });
 const iso = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-function record(sql: Sql, fixtures: readonly Fixture[], paths = [PROFILE]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>, paths = [PROFILE]) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
   ok(manifest);

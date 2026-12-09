@@ -16,14 +16,14 @@ const whenOf = (data: Readonly<Record<string, unknown>>) =>
  * `notes` lists the ids it shows, for the reader's audit.
  */
 export function aboutYou(
-  notes: readonly ReviewNote[],
+  notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
-): { readonly text: string; readonly notes: readonly string[] } {
+): { readonly text: string; readonly notes: ReadonlyArray<string> } {
   const types = { ...BUILT_IN_TYPES, ...manifest?.types };
   const resolve = resolver(notes);
   const superseded = new Set(notes.flatMap((note) => resolve(note, note.data["supersedes"])?.id ?? []));
-  const sections: string[] = [];
-  const shown: string[] = [];
+  const sections: Array<string> = [];
+  const shown: Array<string> = [];
   for (const [name, spec] of Object.entries(types)) {
     if (!spec.held && name !== "Application") continue;
     const items = notes

@@ -15,7 +15,7 @@ export interface QuestionNote extends ReviewNote {
 /** The smallest input that fits the answer: the field's own kind, or one of its values. */
 export type Input =
   | { readonly kind: "date" | "number" | "text" | "boolean" }
-  | { readonly kind: "choice"; readonly values: readonly string[] };
+  | { readonly kind: "choice"; readonly values: ReadonlyArray<string> };
 
 export interface Question {
   /** Stable while the gap lasts: `<note id>.<field>` for a found one, the Question note's id for an asked one. */
@@ -53,7 +53,7 @@ export type Reply =
 /** One note's part of an answer. */
 export interface Edit {
   readonly noteId: string;
-  readonly ops: readonly PatchOp[];
+  readonly ops: ReadonlyArray<PatchOp>;
 }
 
 /** How many questions Brainiac puts in front of the person at once, unless one is due within `SOON_DAYS`. */
@@ -109,7 +109,7 @@ function askedInput(spec: Spec | undefined, field: string, value: unknown): Inpu
   return { kind: "text" };
 }
 
-const notApplicable = (note: ReviewNote): readonly unknown[] => {
+const notApplicable = (note: ReviewNote): ReadonlyArray<unknown> => {
   const value = note.data[NOT_APPLICABLE];
   return Array.isArray(value) ? value : [];
 };
@@ -120,10 +120,10 @@ const notApplicable = (note: ReviewNote): readonly unknown[] => {
  * `current: true` has no end date to ask for; a field in its `not_applicable` list is never asked again.
  */
 export function findQuestions(
-  notes: readonly QuestionNote[],
+  notes: ReadonlyArray<QuestionNote>,
   manifest: Manifest | null,
   now: number,
-): Question[] {
+): Array<Question> {
   const resolve = resolver(notes);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const superseded = new Set(notes.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
@@ -152,10 +152,10 @@ export function findQuestions(
       }
     );
   };
-  const sensitive = (...from: readonly (QuestionNote | undefined)[]) =>
+  const sensitive = (...from: ReadonlyArray<QuestionNote | undefined>) =>
     from.some((note) => note?.class === "sensitive");
 
-  const asked: Question[] = [];
+  const asked: Array<Question> = [];
   const covered = new Set<string>();
   for (const question of notes) {
     if (question.data["type"] !== "Question" || question.data["status"] !== "open") continue;
@@ -188,7 +188,7 @@ export function findQuestions(
     });
   }
 
-  const found: Question[] = [];
+  const found: Array<Question> = [];
   for (const note of notes) {
     const type = str(note.data["type"]);
     const spec = specOf(note);
@@ -242,7 +242,7 @@ function letterOwed(
   note: ReviewNote,
   resolve: ReturnType<typeof resolver>,
   spec: Spec,
-): { readonly question: Omit<Question, "sensitive">; readonly names: readonly string[] } | undefined {
+): { readonly question: Omit<Question, "sensitive">; readonly names: ReadonlyArray<string> } | undefined {
   const status = str(note.data["status"]);
   // Own keys only: a status of `constructor` must not find Object.prototype's.
   const ask = status !== undefined && Object.hasOwn(LETTER_ASKS, status) ? LETTER_ASKS[status] : undefined;
@@ -276,7 +276,7 @@ export const sameValue = (a: unknown, b: unknown) =>
   empty(a) || empty(b) ? empty(a) && empty(b) : deepEqual(a, b);
 
 /** Soonest deadline first, then what an agent asked, then in the record's order. */
-function rank(questions: readonly Question[]): Question[] {
+function rank(questions: ReadonlyArray<Question>): Array<Question> {
   return questions
     .map((question, i) => ({ question, i }))
     .toSorted(
@@ -293,10 +293,10 @@ function rank(questions: readonly Question[]): Question[] {
  * The rest wait until these are answered, or until the person asks to see them all.
  */
 export function askNow<T extends Pick<Question, "deadline">>(
-  questions: readonly T[],
+  questions: ReadonlyArray<T>,
   now: number,
   cap = QUESTION_CAP,
-): T[] {
+): Array<T> {
   const soon = new Date(now + SOON_DAYS * DAY_MS).toISOString().slice(0, 10);
   return questions.filter((q, i) => i < cap || (q.deadline !== undefined && q.deadline <= soon));
 }
@@ -307,7 +307,7 @@ export function askNow<T extends Pick<Question, "deadline">>(
  * a refused edit leaves it open; only a reply that keeps the value it holds closes it outright. One about nothing
  * records the answer on itself.
  */
-export function answerEdits(question: Question, reply: Reply): Edit[] {
+export function answerEdits(question: Question, reply: Reply): Array<Edit> {
   const close = (status: "answered" | "not-applicable", answer?: YamlValue): Edit => ({
     noteId: question.id,
     ops: [

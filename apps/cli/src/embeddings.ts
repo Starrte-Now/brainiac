@@ -35,7 +35,7 @@ export interface BackgroundEmbedder extends Embedder {
  * The note's chunks as the record cuts them, read through `sql` in the record's schema (its type and title come
  * from there); undefined when its front-matter doesn't parse, as the record would have none either.
  */
-export function chunksOf(sql: Sql, id: string, note: Remote): ChunkInput[] | undefined {
+export function chunksOf(sql: Sql, id: string, note: Remote): Array<ChunkInput> | undefined {
   const hash = createHash("sha256").update(note.raw).digest("hex");
   try {
     putNote(sql, { id, path: note.path, raw: note.raw, rev: note.rev, seq: 0, hash, class: note.class });
@@ -78,7 +78,7 @@ export function embedInBackground(options: {
   let check: (() => void) | undefined;
   let unsupported = false;
   let failures = 0;
-  let idle: (() => void)[] = [];
+  let idle: Array<() => void> = [];
 
   /** Embeds one note's chunks that have no vector yet, and forgets the ones it no longer has. */
   async function one(id: string): Promise<void> {

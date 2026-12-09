@@ -3,7 +3,7 @@
 import { parseDelimitedPreview } from "./delimited.ts";
 import { TABLE_LIMITS, TABLE_PAGE_ROWS, type TableRequest, type TableResult } from "./table-protocol.ts";
 
-let rows: string[][] = [];
+let rows: Array<Array<string>> = [];
 
 // A worker has no target origin; the rule is for window.postMessage.
 // oxlint-disable-next-line unicorn/require-post-message-target-origin

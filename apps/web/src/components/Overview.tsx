@@ -138,7 +138,7 @@ function Row({
   onHover,
 }: {
   readonly item: Item;
-  readonly asks: readonly Question[];
+  readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   readonly hovered: boolean;
   readonly onHover: (noteId: string | undefined) => void;
@@ -193,8 +193,8 @@ function Group({
   asks,
 }: {
   readonly type: string;
-  readonly items: readonly Item[];
-  readonly asks: ReadonlyMap<string, readonly Question[]>;
+  readonly items: ReadonlyArray<Item>;
+  readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   // Hover lives here, not in Overview, so pointing at a row re-renders one group, not the whole record's checks.

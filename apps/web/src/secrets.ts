@@ -10,7 +10,7 @@ export interface Secret {
   readonly policy: Policy;
 }
 
-export const POLICIES: readonly { readonly policy: Policy; readonly label: string }[] = [
+export const POLICIES: ReadonlyArray<{ readonly policy: Policy; readonly label: string }> = [
   { policy: "ask", label: "Ask for my passkey each time" },
   { policy: "allow", label: "Fill on its domain without asking" },
   { policy: "never", label: "Never fill" },
@@ -31,7 +31,7 @@ const secretOf = (value: unknown): Secret | undefined =>
     : undefined;
 
 /** The person's secrets, or undefined when the record can't be reached: they load only from it, never a cache. */
-export async function listSecrets(): Promise<readonly Secret[] | undefined> {
+export async function listSecrets(): Promise<ReadonlyArray<Secret> | undefined> {
   const res = await api("/api/secrets").catch(() => undefined);
   const body: unknown = res?.ok ? await res.json().catch(() => undefined) : undefined;
   if (typeof body !== "object" || body === null || !("secrets" in body) || !Array.isArray(body.secrets))

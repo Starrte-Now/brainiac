@@ -118,7 +118,7 @@ describe("the Your Claude checklist", () => {
 
   it("lists connections for a file no agent can get only while one sees sensitive notes, to stop it there", () => {
     const vault: Reach = { via: "none", why: "secret" };
-    const view = (sensitive: readonly boolean[]) => ({
+    const view = (sensitive: ReadonlyArray<boolean>) => ({
       reach: vault,
       connections: sensitive.map((s, i) => ({ ...connection(s), id: `c${i}` })),
     });

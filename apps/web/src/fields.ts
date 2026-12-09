@@ -52,7 +52,7 @@ export function typeSpec(manifest: Manifest | null, type: unknown): Types[string
  * The fields a note's form shows: its type's schema fields in the manifest's order, then any other key the note
  * has. A type without a schema shows the note's own keys, each with the kind its value has.
  */
-export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): Field[] {
+export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): Array<Field> {
   const declared = typeSpec(manifest, data["type"])?.fields ?? {};
   const names = [
     ...(Object.hasOwn(declared, "title") ? [] : ["title"]),
@@ -140,7 +140,7 @@ export interface Base {
  */
 export interface Approval {
   readonly planHash: string;
-  readonly items: readonly PlanItem[];
+  readonly items: ReadonlyArray<PlanItem>;
   readonly resend: (approvalId: string) => Promise<Saved>;
 }
 

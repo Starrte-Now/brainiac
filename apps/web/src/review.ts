@@ -36,7 +36,9 @@ const postJson = (path: string, body: unknown) =>
   api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** Starts a session over `noteIds` and has the person sign its nonce with their passkey. */
-export async function openSession(noteIds: readonly string[]): Promise<string | { readonly error: string }> {
+export async function openSession(
+  noteIds: ReadonlyArray<string>,
+): Promise<string | { readonly error: string }> {
   const started = await postJson("/api/review", { noteIds }).catch(() => undefined);
   const body = await started?.json().catch(() => ({}));
   if (!started?.ok || typeof body?.nonce !== "string")
@@ -55,8 +57,8 @@ export async function openSession(noteIds: readonly string[]): Promise<string | 
 const parsed = new Map<string, { readonly raw: string; readonly data: ReviewNote["data"] }>();
 
 /** Every note the person can see in this tab's copy, parsed, in path order, as the detectors and questions read it. */
-export function parsedNotes(client: SyncClient | undefined): QuestionNote[] {
-  const notes: QuestionNote[] = [];
+export function parsedNotes(client: SyncClient | undefined): Array<QuestionNote> {
+  const notes: Array<QuestionNote> = [];
   const seen = new Set<string>();
   for (const [id, remote] of client?.state.remote ?? []) {
     const raw = client?.working(id);

@@ -36,7 +36,7 @@ export interface Access {
 export interface HandoffView {
   readonly reach: Reach;
   readonly prompt?: string;
-  readonly connections: readonly Access[];
+  readonly connections: ReadonlyArray<Access>;
 }
 
 /** One line of the checklist: done or waiting, and the one thing the person can do here, if any. */
@@ -53,10 +53,10 @@ export const SENSITIVE_EXAMPLES = "such as your grades, test scores and IDs";
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
 /** What the file itself still needs before an agent that reaches it gets anything of it. */
-function fileSteps(reach: Reach): Step[] {
+function fileSteps(reach: Reach): Array<Step> {
   switch (reach.via) {
     case "text": {
-      const confirm: Step[] = reach.confirmed
+      const confirm: Array<Step> = reach.confirmed
         ? []
         : [
             {
@@ -175,7 +175,7 @@ export const unreachable = (reach: Reach) =>
  * file still needs. A grant is never offered for a file no agent can get anything of. With no connection picked (or
  * none at all), only what the file needs.
  */
-export function stepsFor(reach: Reach, connection: Access | undefined): Step[] {
+export function stepsFor(reach: Reach, connection: Access | undefined): Array<Step> {
   if (connection === undefined || unreachable(reach)) return fileSteps(reach);
   const reaches: Step = connection.sees
     ? { done: true, title: "Can reach this file", detail: "Background filing runs don't." }
@@ -196,5 +196,5 @@ export const showsConnections = (view: HandoffView): boolean =>
   !unreachable(view.reach) || view.connections.some((c) => c.sensitive);
 
 /** Whether the prompt is worth copying: every step done, so the agent it names gets the file. */
-export const ready = (steps: readonly Step[], prompt: string | undefined): prompt is string =>
+export const ready = (steps: ReadonlyArray<Step>, prompt: string | undefined): prompt is string =>
   prompt !== undefined && steps.every((step) => step.done);

@@ -31,7 +31,7 @@ if (import.meta.main) {
   const versions: Record<string, string> = JSON.parse(
     readFileSync(join(ROOT, "package.json"), "utf8"),
   ).devDependencies;
-  const git = (a: string[]) => spawnSync("git", a, { cwd: root, stdio: "inherit" }).status === 0;
+  const git = (a: Array<string>) => spawnSync("git", a, { cwd: root, stdio: "inherit" }).status === 0;
   for (const repo of repos) {
     const dir = join(root, ".repos", repo.id);
     if (missingOnly && isCheckedOut(dir)) continue;

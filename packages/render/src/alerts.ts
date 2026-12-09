@@ -5,7 +5,7 @@ interface MarkdownAstNode {
   type?: string | undefined;
   value?: unknown;
   data?: { hProperties?: Record<string, unknown> | undefined } | undefined;
-  children?: MarkdownAstNode[] | undefined;
+  children?: Array<MarkdownAstNode> | undefined;
 }
 
 const GITHUB_ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|$)/i;

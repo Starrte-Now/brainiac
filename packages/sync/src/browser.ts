@@ -34,7 +34,7 @@ export function indexedDbStore(name: string): Store & { readonly close: () => Pr
       await committed(tx);
       const value: Saved | undefined = saved.result;
       if (!value) return undefined;
-      const remote: Remote[] = notes.result;
+      const remote: Array<Remote> = notes.result;
       return fromSaved(
         value,
         remote.map((note, i) => [String(ids.result[i]), note]),

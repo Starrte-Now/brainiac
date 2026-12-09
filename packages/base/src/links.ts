@@ -73,7 +73,7 @@ const checks = (sql: Sql) =>
   );
 
 /** The links to check now, for the caller to enqueue; any job that failed for one of them goes. */
-export function linksDue(sql: Sql, now: number): { readonly id: string; readonly rev: number }[] {
+export function linksDue(sql: Sql, now: number): Array<{ readonly id: string; readonly rev: number }> {
   const due = checks(sql).filter((link) => link.dueAt <= now);
   for (const link of due) sql.all("DELETE FROM jobs WHERE kind = 'link' AND noteId = ?", link.id);
   return due;
@@ -112,7 +112,7 @@ function syncedOps(
   seen: LinkSeen,
   snapshot: string | undefined,
   now: number,
-): PatchOp[] {
+): Array<PatchOp> {
   const url = String(data["url"]);
   const old = isRecord(data["synced"]) && data["synced"]["url"] === url ? data["synced"] : {};
   const text = seen.status === "live" ? seen.text?.replaceAll(/\s+/g, " ").trim() : undefined;

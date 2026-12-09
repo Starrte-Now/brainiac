@@ -152,7 +152,7 @@ describe("vault", () => {
 
   it("searches a PDF's printed text beside its picture, and never text drawn invisibly under one", async () => {
     const base = await record("text-beside-picture");
-    const shas: string[] = [];
+    const shas: Array<string> = [];
     for (const mode of [0, 3]) {
       const { sha256 } = fileOf(
         await base.upload(pdfDrawing(mode), { mime: "application/pdf", kind: "transcript" }, human),

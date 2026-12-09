@@ -109,7 +109,7 @@ const rows = (db: Db, userId: string) =>
 const transportsOf = (row: Row) => (row.transports ? row.transports.split(",") : []);
 
 /** The person's Brainiac passkeys, oldest first. */
-export const approvalPasskeys = async (db: Db, userId: string): Promise<ApprovalPasskey[]> =>
+export const approvalPasskeys = async (db: Db, userId: string): Promise<Array<ApprovalPasskey>> =>
   (await rows(db, userId)).map((row) => ({
     credentialId: row.credentialId,
     addedAt: new Date(row.createdAt).getTime(),

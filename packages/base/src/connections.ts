@@ -12,7 +12,7 @@ import { PERSON, project, type Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";
-const LEVELS: readonly Level[] = ["read", "propose", "write"];
+const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
 
 /** The default hold window (contract §3; the owner's call in #47). */
 export const HOLD_DAYS = 3;
@@ -129,7 +129,7 @@ export interface BlockedApp {
 }
 
 /** The apps the person disconnected, newest first: the way to see them and let one back in. */
-export const blockedApps = (sql: Sql): BlockedApp[] =>
+export const blockedApps = (sql: Sql): Array<BlockedApp> =>
   sql.all<BlockedApp>("SELECT oauthClientId, at FROM blocked_apps ORDER BY at DESC, oauthClientId");
 
 export const isBlocked = (sql: Sql, oauthClientId: string): boolean =>
@@ -343,5 +343,5 @@ export function connectionName(connection: Pick<Connection, "kind" | "oauthClien
 }
 
 /** Every connection the record has, newest first. */
-export const listConnections = (sql: Sql): Connection[] =>
+export const listConnections = (sql: Sql): Array<Connection> =>
   sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections ORDER BY createdAt DESC, id`).map(fromRow);

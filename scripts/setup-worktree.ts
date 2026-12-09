@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const run = (cmd: string, args: string[]) =>
+const run = (cmd: string, args: Array<string>) =>
   spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit" }).status === 0;
 
 /** The main checkout of this repo (the parent of the shared .git directory). */

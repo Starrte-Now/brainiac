@@ -39,7 +39,7 @@ export function githubApp(env: Env): GithubApp | undefined {
 
 /** What the connector asks of a record (the Base DO's methods). */
 export interface GithubRecord {
-  githubRepos(repos: readonly Repo[]): Promise<unknown>;
+  githubRepos(repos: ReadonlyArray<Repo>): Promise<unknown>;
   githubRepoDeleted(repoId: string): Promise<unknown>;
 }
 
@@ -152,10 +152,10 @@ async function listRepos(
   deps: Deps,
   path: string,
   token: string,
-  etags: readonly string[],
-): Promise<{ readonly repos: Repo[]; readonly etags: string[] }> {
-  const repos: Repo[] = [];
-  const next: string[] = [];
+  etags: ReadonlyArray<string>,
+): Promise<{ readonly repos: Array<Repo>; readonly etags: Array<string> }> {
+  const repos: Array<Repo> = [];
+  const next: Array<string> = [];
   for (let page = 1; ; page++) {
     const etag = etags[page - 1];
     const response = await github(deps, `${path}?per_page=${PAGE}&page=${page}`, token, {
@@ -167,7 +167,7 @@ async function listRepos(
       if (page >= etags.length) break;
       continue;
     }
-    const body = await response.json<{ total_count: number; repositories: unknown[] }>();
+    const body = await response.json<{ total_count: number; repositories: Array<unknown> }>();
     for (const raw of body.repositories) {
       const repo = repoOf(raw);
       if (repo) repos.push(repo);
@@ -183,11 +183,11 @@ interface Link {
   readonly installationId: number;
   readonly baseId: string;
   /** A member's repos as their sign-in last saw them; empty once the sign-in ran out (`grant` null). */
-  readonly repos: readonly Repo[] | null;
+  readonly repos: ReadonlyArray<Repo> | null;
   readonly grant: string | null;
 }
 
-async function linksOf(db: Db, installationId: number): Promise<Link[]> {
+async function linksOf(db: Db, installationId: number): Promise<Array<Link>> {
   const { rows } = await db.query<{ baseId: string; repos: string | null; grant: string | null }>(
     `select "baseId", "repos", "grant" from "github_links" where "installationId" = $1`,
     [installationId],
@@ -203,7 +203,7 @@ const linkOf = (row: {
 }): Link => ({
   installationId: Number(row.installationId),
   baseId: row.baseId,
-  repos: row.repos === null ? null : row.grant === null ? [] : (JSON.parse(row.repos) as Repo[]),
+  repos: row.repos === null ? null : row.grant === null ? [] : (JSON.parse(row.repos) as Array<Repo>),
   grant: row.grant,
 });
 
@@ -284,7 +284,7 @@ async function signIn(
  * The repos of an installation that a person's own GitHub sign-in can see: GitHub's "repositories accessible to
  * the user access token". None if they can no longer reach the installation at all.
  */
-async function memberRepos(deps: Deps, installationId: number, token: string): Promise<Repo[]> {
+async function memberRepos(deps: Deps, installationId: number, token: string): Promise<Array<Repo>> {
   try {
     return (await listRepos(deps, `/user/installations/${installationId}/repositories`, token, [])).repos;
   } catch (error) {
@@ -351,7 +351,7 @@ async function sweepInstallation(deps: Deps, installationId: number, only?: stri
     `select "etags" from "github_installations" where "id" = $1`,
     [installationId],
   );
-  const stored: string[] = only === undefined ? JSON.parse(rows[0]?.etags ?? "[]") : [];
+  const stored: Array<string> = only === undefined ? JSON.parse(rows[0]?.etags ?? "[]") : [];
   const token = await installationToken(deps, installationId);
   const { repos, etags } = await listRepos(deps, "/installation/repositories", token, stored);
   if (repos.length > 0) await Promise.all(bases.map((base) => deps.record(base).githubRepos(repos)));
@@ -515,7 +515,7 @@ async function reach(
     const response = await github(deps, `/user/installations?per_page=${PAGE}&page=${page}`, token);
     const body = await response.json<{
       total_count: number;
-      installations: { id: number; account?: { id?: number; login?: string } }[];
+      installations: Array<{ id: number; account?: { id?: number; login?: string } }>;
     }>();
     const found = body.installations.find((installation) => installation.id === installationId);
     if (found) {
@@ -555,7 +555,7 @@ export async function setup(
   );
   if (reached.organization) {
     // What the record was told: the sweep tells it the rest. Linked all the same if this first read fails.
-    let repos: Repo[] = [];
+    let repos: Array<Repo> = [];
     try {
       const seen = await memberRepos(deps, installationId, reached.token);
       if (seen.length > 0) await deps.record(person.baseId).githubRepos(seen);
@@ -597,10 +597,10 @@ export interface Linked {
   readonly checkedAt: Date | null;
   readonly suspended: boolean;
   /** On an organization's installation: the repos read in, by name, and whether the person's sign-in ran out. */
-  readonly member?: { readonly repos: readonly string[]; readonly lapsed: boolean };
+  readonly member?: { readonly repos: ReadonlyArray<string>; readonly lapsed: boolean };
 }
 
-export async function linked(db: Db, baseId: string): Promise<Linked[]> {
+export async function linked(db: Db, baseId: string): Promise<Array<Linked>> {
   const { rows } = await db.query<{
     id: string;
     account: string;

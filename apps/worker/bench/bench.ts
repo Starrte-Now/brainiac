@@ -157,7 +157,7 @@ const INDEX_MS = 120_000;
 async function indexAll(base: DurableObjectStub<BenchBase>) {
   // What drain saw last, for the deadline's message: the timer itself asks the DO nothing, so a DO that stopped
   // answering can't hold the deadline up too.
-  let waiting: readonly unknown[] = [];
+  let waiting: ReadonlyArray<unknown> = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -206,7 +206,7 @@ async function time(base: DurableObjectStub<BenchBase>, bench: (typeof CASES)[nu
 }
 
 /** The nearest-rank percentile `p` (0..1) of `samples`. */
-const percentile = (samples: readonly number[], p: number) =>
+const percentile = (samples: ReadonlyArray<number>, p: number) =>
   samples.toSorted((a, b) => a - b)[Math.ceil(p * samples.length) - 1] ?? Number.NaN;
 
 /** Fills both records, then times every case warm and cold. */
@@ -237,7 +237,7 @@ async function measure() {
 
   // Round robin over the cases, so a burst of other load on the machine costs every case one sample rather than one
   // case many: a run's p95 then moves with the code, not with what else the machine was doing.
-  const results = CASES.map((bench) => ({ bench, warm: [] as number[], cold: [] as number[] }));
+  const results = CASES.map((bench) => ({ bench, warm: [] as Array<number>, cold: [] as Array<number> }));
   const warmed = { [FIXTURE]: record(FIXTURE), [BIG]: record(BIG), [BUSY]: record(BUSY) };
   for (let round = 0; round < WARMUP + SAMPLES.warm; round++)
     for (const result of results) {

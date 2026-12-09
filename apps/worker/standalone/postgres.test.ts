@@ -11,7 +11,7 @@ import { servePostgres } from "./postgres.ts";
 const db = new PGlite();
 const server = servePostgres(db);
 const port = () => (server.address() as AddressInfo).port;
-const closing: (() => unknown)[] = [];
+const closing: Array<() => unknown> = [];
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
@@ -31,7 +31,7 @@ const int = (bytes: 2 | 4, value: number) => {
   else buffer.writeInt32BE(value);
   return buffer;
 };
-const message = (type: string, ...parts: Buffer[]) => {
+const message = (type: string, ...parts: Array<Buffer>) => {
   const body = Buffer.concat(parts);
   return Buffer.concat([Buffer.from(type), int(4, 4 + body.length), body]);
 };
@@ -65,7 +65,7 @@ async function raw() {
   let waiting: ((types: string) => void) | undefined;
   socket.on("data", (data) => {
     received = Buffer.concat([received, data]);
-    const types: string[] = [];
+    const types: Array<string> = [];
     for (let at = 0; at + 5 <= received.length; at += 1 + received.readInt32BE(at + 1)) {
       const type = String.fromCharCode(received[at] ?? 0);
       // ParameterStatus, which PGlite reports whenever it likes.
@@ -119,7 +119,7 @@ it("answers another connection's query inside an open transaction, which then co
 async function rawWithServerSide() {
   const accepted = once(server, "connection");
   const connection = await raw();
-  const [serverSide]: Socket[] = await accepted;
+  const [serverSide]: Array<Socket> = await accepted;
   if (!serverSide) throw new Error("no connection");
   return {
     ...connection,
@@ -138,7 +138,7 @@ async function query(connection: Awaited<ReturnType<typeof raw>>, sql: string) {
 }
 
 /** A pg client that commits on its own, and the ids of `ids` it then sees. */
-async function seenAfterCommit(ids: readonly string[], insert: string) {
+async function seenAfterCommit(ids: ReadonlyArray<string>, insert: string) {
   const b = new Client(`postgres://postgres:postgres@127.0.0.1:${port()}/postgres`);
   closing.push(() => b.end());
   await b.connect();

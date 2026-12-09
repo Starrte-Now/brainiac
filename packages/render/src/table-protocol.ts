@@ -14,7 +14,7 @@ export type TableResult =
       readonly count: number;
       readonly columns: number;
       readonly truncated: boolean;
-      readonly first: string[][];
+      readonly first: Array<Array<string>>;
     }
-  | { readonly type: "page"; readonly index: number; readonly rows: string[][] }
+  | { readonly type: "page"; readonly index: number; readonly rows: Array<Array<string>> }
   | { readonly type: "error" };

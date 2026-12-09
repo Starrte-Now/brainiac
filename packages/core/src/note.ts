@@ -78,7 +78,7 @@ export function parseFrontMatter(yaml: string): Document.Parsed {
  * mappings of them, with no `__proto__` key (it reads as an object's prototype in most code). Front-matter is
  * stored and judged (approvals compare and sign it) as JSON, so anything JSON would lose or blur is refused.
  */
-function assertJson(value: unknown, key: string, path: readonly unknown[] = []): void {
+function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = []): void {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error(`${key} must be a finite number.`);

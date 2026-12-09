@@ -22,7 +22,7 @@ export const IELTS_2026 = {
 type Note = typeof IELTS_2025;
 
 /** A live tab holding `notes` at rev 3 as the record's versions, and a way to deliver another tab's change. */
-export function tab(...notes: readonly Note[]) {
+export function tab(...notes: ReadonlyArray<Note>) {
   const state = emptyState("tab");
   for (const note of notes)
     state.remote.set(note.id, { rev: 3, path: note.path, raw: note.raw, class: "normal" });

@@ -19,12 +19,12 @@ export interface NotePrivacyView {
   readonly class: "normal" | "sensitive";
   readonly folder: string | null;
   readonly type: string | null;
-  readonly gradeFields: readonly string[];
-  readonly quotes: readonly PrivacyNoteRef[];
-  readonly quotedBy: readonly PrivacyNoteRef[];
+  readonly gradeFields: ReadonlyArray<string>;
+  readonly quotes: ReadonlyArray<PrivacyNoteRef>;
+  readonly quotedBy: ReadonlyArray<PrivacyNoteRef>;
 }
 
-function NoteLinks({ notes }: { readonly notes: readonly PrivacyNoteRef[] }) {
+function NoteLinks({ notes }: { readonly notes: ReadonlyArray<PrivacyNoteRef> }) {
   return (
     <>
       {notes.map((note, i) => (
@@ -39,7 +39,7 @@ function NoteLinks({ notes }: { readonly notes: readonly PrivacyNoteRef[] }) {
   );
 }
 
-function Fields({ fields }: { readonly fields: readonly string[] }) {
+function Fields({ fields }: { readonly fields: ReadonlyArray<string> }) {
   return (
     <>
       {fields.map((field, i) => (
@@ -116,7 +116,7 @@ export function NotePrivacy({
     readonly baseRev: number;
     readonly next: "normal" | "sensitive";
     readonly planHash: string;
-    readonly items: readonly PlanItem[];
+    readonly items: ReadonlyArray<PlanItem>;
   }>();
 
   useEffect(() => {

@@ -84,7 +84,7 @@ export function NoteDrift({
   readonly manifest: Manifest | null;
   readonly noteId: string;
 }) {
-  const checks: Check[] = detect(parsedNotes(client), manifest, Date.now()).filter(
+  const checks: Array<Check> = detect(parsedNotes(client), manifest, Date.now()).filter(
     (check) =>
       check.noteId === noteId &&
       (check.detector === "drift" || check.detector === "unchecked" || check.detector === "dead"),

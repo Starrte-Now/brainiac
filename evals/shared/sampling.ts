@@ -16,8 +16,8 @@ export const passes = (strict: boolean, failing: number, samples: number) =>
 export const another = (
   sample: number,
   samples: number,
-  cases: readonly { readonly id: string; readonly strict: boolean }[],
-  rows: readonly { readonly case: string; readonly ok: boolean }[],
+  cases: ReadonlyArray<{ readonly id: string; readonly strict: boolean }>,
+  rows: ReadonlyArray<{ readonly case: string; readonly ok: boolean }>,
 ) =>
   sample <= samples ||
   (sample === samples + 1 &&
@@ -31,8 +31,8 @@ export async function sampled<R extends { readonly ok: boolean }>(
   samples: number,
   strict: boolean,
   one: (sample: number) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = [];
+): Promise<Array<R>> {
+  const results: Array<R> = [];
   for (let sample = 1; sample <= samples; sample++) results.push(await one(sample));
   if (!strict && results.some((r) => r.ok !== results[0]?.ok)) results.push(await one(samples + 1));
   return results;

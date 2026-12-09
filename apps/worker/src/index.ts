@@ -564,7 +564,7 @@ export default {
           record?.plan(),
         ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
-        const activity: Activity[] = connections;
+        const activity: Array<Activity> = connections;
         return accountPage(
           email,
           passkeys,

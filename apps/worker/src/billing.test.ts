@@ -48,7 +48,7 @@ async function signed(body: string, timestamp: number) {
 }
 
 const state = (
-  subscriptions: { product_id: string; current_period_end: string | null }[],
+  subscriptions: Array<{ product_id: string; current_period_end: string | null }>,
   deleted = false,
 ) => ({
   type: "customer.state_changed",
@@ -117,7 +117,7 @@ it("sets the plan on the person's record only for a verified body", async () => 
   const now = Date.parse("2026-11-21T10:00:05.000Z");
   const timestamp = Math.floor(now / 1000);
   const body = JSON.stringify(state([{ product_id: "prod-pro", current_period_end: null }]));
-  const set: [string, PlanState][] = [];
+  const set: Array<[string, PlanState]> = [];
   const deps = {
     record: async (userId: string) => ({ setPlan: (plan: PlanState) => (set.push([userId, plan]), true) }),
     now,

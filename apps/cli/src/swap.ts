@@ -24,7 +24,7 @@ function load(): Swap | undefined {
 }
 
 function posix(): Swap | undefined {
-  let call: { rename(from: Buffer, to: Buffer): number; errno(): number; unsupported: readonly number[] };
+  let call: { rename(from: Buffer, to: Buffer): number; errno(): number; unsupported: ReadonlyArray<number> };
   if (process.platform === "darwin") {
     const { symbols } = dlopen("libSystem.B.dylib", {
       renamex_np: { args: [FFIType.ptr, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },

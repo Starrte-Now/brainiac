@@ -173,7 +173,7 @@ describe("a Brainiac passkey", () => {
     expect(await sign(NADIA, key)).toEqual({ checked: true });
     // She takes out the key just as a request on its check goes to remove the phone.
     const racing: typeof db = Object.create(db);
-    racing.query = async (text: string, values?: unknown[]) => {
+    racing.query = async (text: string, values?: Array<unknown>) => {
       if (text.includes(`delete from "approval_passkeys"`))
         await db.query(`delete from "approval_passkeys" where "credentialId" = $1`, [key.id]);
       return db.query(text, values);

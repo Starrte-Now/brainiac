@@ -16,14 +16,14 @@ import { parseArgs } from "node:util";
 const ROOT = join(import.meta.dirname, "..");
 
 /** git's output split on `separator`. */
-const git = (args: string[], separator = "\n") => {
+const git = (args: Array<string>, separator = "\n") => {
   const out = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
   if (out.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${out.stderr.trim()}`);
   return out.stdout.split(separator).filter(Boolean);
 };
 
 /** Files changed since `from`, committed or not, deleted ones included. */
-function changedFiles(from: string): string[] {
+function changedFiles(from: string): Array<string> {
   // -z: paths come NUL-separated and unquoted, so one with spaces or non-ASCII letters still matches the rules below.
   const files = [
     // --no-renames: a moved file counts at both paths, so moving one out of a watched folder still picks its tests.
@@ -44,7 +44,7 @@ const REACHES_THE_SITE = /^(apps\/web\/|packages\/|fixtures\/)/;
 const LINTS_EVERYTHING = /^(oxlint-plugin-brainiac\/|vite\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
 
 /** Test files that load a Worker into workerd from a bundle (scripts/bundle-worker.ts), found by what they import. */
-function bundledSuites(): string[] {
+function bundledSuites(): Array<string> {
   return ["apps", "packages"].flatMap((top) =>
     readdirSync(join(ROOT, top), { recursive: true, encoding: "utf8" })
       .filter((path) => path.endsWith(".test.ts") && !path.includes("node_modules"))
@@ -56,7 +56,7 @@ function bundledSuites(): string[] {
 }
 
 /** Which tests `changed` calls for beyond what Vitest's import graph finds. */
-export function testsFor(changed: readonly string[], suites: readonly string[]) {
+export function testsFor(changed: ReadonlyArray<string>, suites: ReadonlyArray<string>) {
   return {
     /** Every test, since one read a changed file by path. */
     all: changed.some((path) => READ_BY_PATH.test(path)),
@@ -67,7 +67,7 @@ export function testsFor(changed: readonly string[], suites: readonly string[]) 
   };
 }
 
-function run(name: string, cmd: string, args: string[]): boolean {
+function run(name: string, cmd: string, args: Array<string>): boolean {
   console.log(`\n▸ ${name}: ${cmd} ${args.join(" ")}`);
   const ok = spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit" }).status === 0;
   if (!ok) console.log(`✗ ${name} failed`);

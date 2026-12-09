@@ -30,7 +30,7 @@ export const QUESTIONS = [
 const embed = (text: string) =>
   Array.from("abcdefghijklmnopqrstuvwxyz", (letter) => text.toLowerCase().split(letter).length - 1);
 
-export function answers(sql: Sql, fixtures: readonly Fixture[]) {
+export function answers(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   const { ids } = record(sql, fixtures);
   // Ids are made by the record, paths by the fixture: answers name notes by path.
   const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));

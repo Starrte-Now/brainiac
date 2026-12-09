@@ -11,7 +11,7 @@ const value = (side: object, key: "before" | "after") =>
  * Exactly what a passkey signature over a plan lets through: each note, and each field before and after. These
  * are the items sent with the signature, and the record checks it against its own hash of them.
  */
-export function Plan({ items }: { readonly items: readonly PlanItem[] }) {
+export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
   return (
     <ul className="plan">
       {items.map((item) => (

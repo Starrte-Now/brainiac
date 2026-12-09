@@ -47,7 +47,7 @@ const T0 = Date.UTC(2026, 10, 15);
 const IELTS = "facts/tests/ielts-2026-11.md";
 const TUM = "applications/tum-msc-informatics-2027/application.md";
 
-const raw = (fixtures: readonly Fixture[], path: string) => {
+const raw = (fixtures: ReadonlyArray<Fixture>, path: string) => {
   const found = fixtures.find((f) => f.path === path);
   ok(found, path);
   return found.raw;
@@ -91,7 +91,7 @@ const human = (now = T0): Context => ({ actor: "human", now });
 const agent = (now = T0): Context => ({ actor: "connection:agent", now });
 
 /** A record holding the verified IELTS note (approved at creation) and the unverified TUM application. */
-function record(sql: Sql, fixtures: readonly Fixture[]) {
+function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const ielts = withApproval(
     sql,
@@ -106,7 +106,7 @@ function record(sql: Sql, fixtures: readonly Fixture[]) {
 
 const set = (field: string, value: YamlValue): PatchOp => ({ op: "set", path: [field], value });
 const unset = (field: string): PatchOp => ({ op: "unset", path: [field] });
-const patchOf = (sql: Sql, noteId: string, ops: readonly PatchOp[]): Mutation => ({
+const patchOf = (sql: Sql, noteId: string, ops: ReadonlyArray<PatchOp>): Mutation => ({
   op: "patch",
   noteId,
   baseRev: getNote(sql, noteId)?.rev ?? 0,
@@ -147,7 +147,7 @@ function verifiedSet(sql: Sql) {
     supersede,
     notes: checked.map(({ id, path, fm }) => {
       const data: Record<string, unknown> = JSON.parse(fm);
-      const verified = data["verified"] as { fields?: string[] };
+      const verified = data["verified"] as { fields?: Array<string> };
       return {
         id,
         path,
@@ -1017,7 +1017,7 @@ export const approvalCases: Record<string, Case> = {
           ok(note);
           const { action } = step;
           // Each a whole TestScore, as the record's own type asks: the test and its date with the score.
-          const fresh = (lines: string[]) =>
+          const fresh = (lines: Array<string>) =>
             [
               "---",
               `id: ${ulid(LATER)}`,

@@ -39,7 +39,7 @@ it("emails a live record's owner at their verified address, and nobody else", as
   ] as const) {
     await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $1, $2)`, [tag, deleted]);
   }
-  const mail: { to: string }[] = [];
+  const mail: Array<{ to: string }> = [];
   const send = remind(db, emailOf, async (message) => void mail.push(message), ORIGIN);
   for (const base of ["ada", "ada+unverified", "ada+gone", "nobody"]) await send(base, REMINDER);
   // Nothing left to say (renewed or superseded since): no email, not even a lookup.
@@ -58,7 +58,7 @@ it("names only normal items, and its subject names nothing", () => {
 });
 
 it("the queue hands a remind job's email over, then marks what it covered sent", async () => {
-  const calls: unknown[] = [];
+  const calls: Array<unknown> = [];
   const record = {
     jobInput: async (): Promise<JobWork> => ({ kind: "remind", reminder: REMINDER }),
     installReminders: async (jobId: string, covered: unknown) => void calls.push(["install", jobId, covered]),
@@ -70,7 +70,7 @@ it("the queue hands a remind job's email over, then marks what it covered sent",
     AI: {} as Models,
     OCR: {} as Ocr,
   } as unknown as Pick<Env, "BASE" | "TREG_TOKEN" | "BROWSER"> & { readonly AI: Models; readonly OCR: Ocr };
-  const acked: string[] = [];
+  const acked: Array<string> = [];
   const batch = {
     messages: [
       {

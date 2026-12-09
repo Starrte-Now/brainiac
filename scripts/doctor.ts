@@ -17,10 +17,10 @@ interface Check {
   optional?: boolean;
 }
 
-const sh = (cmd: string, args: string[]) => spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8" });
+const sh = (cmd: string, args: Array<string>) => spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8" });
 const major = (v: string) => Number(v.replace(/^v/, "").split(".")[0]);
 
-export const checks: Check[] = [
+export const checks: Array<Check> = [
   {
     name: "Node 26 or newer",
     run: () => major(process.version) >= 26 || `Node ${process.version}; install Node 26 (mise use node@26).`,
@@ -80,8 +80,8 @@ export const stageChecks = (
   origin: string,
   prod: boolean,
   readLogs: () => Promise<unknown>,
-  bindingNames: () => Promise<string[]>,
-): Check[] => {
+  bindingNames: () => Promise<Array<string>>,
+): Array<Check> => {
   // What a signed-out visitor's pages get for signing in (apps/worker/src/auth/pages.ts `authScript`).
   const authScript = get(`${origin}/auth.js`).then(async (res) => ({
     status: res.status,
@@ -173,7 +173,7 @@ export const stageChecks = (
         const res = await get(`${origin}/.well-known/oauth-protected-resource/mcp`);
         if (!res.ok) return `No protected-resource metadata (${res.status}): is Clerk set up for this stage?`;
         const [issuer] =
-          ((await res.json()) as { authorization_servers?: string[] }).authorization_servers ?? [];
+          ((await res.json()) as { authorization_servers?: Array<string> }).authorization_servers ?? [];
         if (!issuer) return "The metadata names no authorization server.";
         const server = await get(`${issuer}/.well-known/oauth-authorization-server`);
         const metadata = server.ok
@@ -252,7 +252,7 @@ export async function waitForWorker(origin: string): Promise<boolean> {
 const NOT_STANDALONE = new Set(["Plain HTTP redirects to HTTPS", "Stored logs readable (vp run logs)"]);
 const noCloudflare = () => Promise.reject(new Error("a standalone server has no Cloudflare account"));
 
-export async function stageCheckList(stage: string): Promise<Check[]> {
+export async function stageCheckList(stage: string): Promise<Array<Check>> {
   if (stage === "standalone") {
     return stageChecks(await stageOrigin(stage), false, noCloudflare, noCloudflare).filter(
       (check) => !NOT_STANDALONE.has(check.name),
@@ -285,15 +285,15 @@ export async function stageCheckList(stage: string): Promise<Check[]> {
     const settings = (await cloudflare(
       `/accounts/${accountId}/workers/scripts/${workerName(stage)}/settings`,
       token,
-    )) as { bindings: { name: string }[] };
+    )) as { bindings: Array<{ name: string }> };
     return settings.bindings.map((b) => b.name);
   };
   return stageChecks(origin, stage === "prod", readLogs, bindingNames);
 }
 
 /** Runs each check in order; a result is true or how to fix it, a thrown error counting as the fix. */
-export async function runChecks(list: Check[]) {
-  const results: { check: Check; result: string | true }[] = [];
+export async function runChecks(list: Array<Check>) {
+  const results: Array<{ check: Check; result: string | true }> = [];
   for (const check of list) {
     const result = await Promise.resolve()
       .then(check.run)

@@ -11,7 +11,7 @@ const PDF = new TextEncoder().encode("%PDF-1.7\nDAAD scholarship database\n%%EOF
 
 /** The page answering `status`, and treg answering an extract; every call is in `asked`. */
 function outside(status: number | "down", extract: unknown = { output: { pages: [] } }) {
-  const asked: { url: string; body?: unknown; headers: Record<string, string> }[] = [];
+  const asked: Array<{ url: string; body?: unknown; headers: Record<string, string> }> = [];
   const web: Web = async (url, init) => {
     asked.push({
       url,
@@ -22,7 +22,7 @@ function outside(status: number | "down", extract: unknown = { output: { pages: 
     if (status === "down") throw new Error("offline");
     return new Response("page", { status });
   };
-  const printed: string[] = [];
+  const printed: Array<string> = [];
   const print: Printer = async (url) => {
     printed.push(url);
     return new Response(PDF, { headers: { "content-type": "application/pdf" } });

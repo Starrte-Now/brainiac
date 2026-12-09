@@ -51,7 +51,7 @@ export function servePostgres(db: PGlite): Server {
     });
     let started = false;
     let buffered = Buffer.alloc(0);
-    let unit: Buffer[] = [];
+    let unit: Array<Buffer> = [];
     socket.on("error", () => socket.destroy());
     socket.on("data", (data) => {
       buffered = Buffer.concat([buffered, data]);

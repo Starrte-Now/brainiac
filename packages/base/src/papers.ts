@@ -29,12 +29,12 @@ export type Found =
       /** As precise as the registry is: `2026-03-14`, `2026-03` or `2026`. */
       readonly published?: string;
       /** Every author's name, in the paper's order. */
-      readonly authors?: readonly string[];
+      readonly authors?: ReadonlyArray<string>;
       /**
        * Each author's ORCID iD as the registry names it, in the paper's order, null where it names none. Only
        * matched against the person's linked iD, never kept.
        */
-      readonly orcids?: readonly (string | null)[];
+      readonly orcids?: ReadonlyArray<string | null>;
       readonly citations?: number;
     }
   | "missing";
@@ -71,7 +71,7 @@ const lookups = (sql: Sql) =>
   );
 
 /** The papers to look up now, for the caller to enqueue; any lookup that failed for one of them goes. */
-export function papersDue(sql: Sql, now: number): { readonly id: string; readonly rev: number }[] {
+export function papersDue(sql: Sql, now: number): Array<{ readonly id: string; readonly rev: number }> {
   const due = lookups(sql).filter((paper) => paper.dueAt <= now);
   for (const paper of due) sql.all("DELETE FROM jobs WHERE kind = 'doi' AND noteId = ?", paper.id);
   return due;
@@ -93,7 +93,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
  * Which author `orcid` is, 1 for the first, when exactly one author has that iD. A name never stands in for an iD:
  * two people share names, and the wrong position is worse than none.
  */
-function positionOf(orcids: readonly (string | null)[] | undefined, orcid: string | undefined) {
+function positionOf(orcids: ReadonlyArray<string | null> | undefined, orcid: string | undefined) {
   const matches = (orcids ?? []).flatMap((id, i) => (orcid && id && bareOrcid(id) === orcid ? [i + 1] : []));
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -104,7 +104,7 @@ function syncedOps(
   found: Found,
   orcid: string | undefined,
   now: number,
-): PatchOp[] {
+): Array<PatchOp> {
   const { orcids, ...facts } = found === "missing" ? {} : found;
   const block: Record<string, YamlValue | undefined> = {
     // As the person wrote it, so the block says which DOI it was filled for even when they change it.

@@ -72,7 +72,7 @@ export function putChunks(
   sql: Sql,
   owner: string,
   rev: number,
-  chunks: readonly ChunkInput[],
+  chunks: ReadonlyArray<ChunkInput>,
   model: string = EMBED_MODEL,
 ): void {
   // The only place chunks and vectors are written, so the only place the vectors held in memory go out of date.
@@ -138,13 +138,13 @@ export interface Neighbor {
 export interface Results {
   /** `keyword` when no vector took part (offline, or nothing embedded yet), so an answer can say it is keyword-only. */
   readonly mode: "hybrid" | "keyword";
-  readonly hits: readonly Hit[];
-  readonly neighbors: readonly Neighbor[];
+  readonly hits: ReadonlyArray<Hit>;
+  readonly neighbors: ReadonlyArray<Neighbor>;
 }
 
 export interface Query {
   /** The question's embedding; without one, search is keyword-only. */
-  readonly vector?: readonly number[];
+  readonly vector?: ReadonlyArray<number>;
   /** The model `vector` was made with, and the only one whose stored vectors it is compared with (`EMBED_MODEL`). */
   readonly model?: string;
   /**
@@ -226,7 +226,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 0, 0), POOL);
   const slots = slotsOf(sql, principal, text);
   if (slots.length === 0) return { mode: "keyword", hits: [], neighbors: [] };
-  const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
   const nearest =
@@ -262,7 +262,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     .filter(shown)
     .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
     .slice(0, limit)
-    .flatMap(([key, { candidate, score }]): Hit[] => {
+    .flatMap(([key, { candidate, score }]): Array<Hit> => {
       // What it holds, even when only the meaning's ranking had room for it.
       const holds = keyword.held(candidate);
       const snippet = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
@@ -303,7 +303,7 @@ const CAPITALS = /^\P{L}*\p{Lu}{2,}\P{L}*$/u;
 const CAPITAL = /^\P{L}*(?!I\P{L}*$)\p{Lu}\P{L}*$/u;
 
 /** Spellings FTS5 reads alike ("SOP?" typed, "SOP" in the glossary) are one phrase; one of only punctuation, none. */
-function readApart(phrases: readonly string[]): string[] {
+function readApart(phrases: ReadonlyArray<string>): Array<string> {
   const alike = new Map<string, string>();
   for (const phrase of phrases) {
     const key = tokens(phrase).join(" ");
@@ -317,7 +317,7 @@ function readApart(phrases: readonly string[]): string[] {
  * Filler words are dropped unless the question is nothing else, and so is a word of punctuation alone, which FTS5
  * ignores.
  */
-function slotsOf(sql: Sql, principal: Principal, text: string): string[][] {
+function slotsOf(sql: Sql, principal: Principal, text: string): Array<Array<string>> {
   // FTS5 reads a NUL as the end of the query.
   const words = fold(text).replaceAll("\0", " ").split(/\s+/).filter(Boolean);
   // A question shouted in capitals marks nothing: several words with a capital, and none with a small letter.
@@ -339,7 +339,7 @@ function slotsOf(sql: Sql, principal: Principal, text: string): string[][] {
   const telling = slots.some((slot) => !slot.filler) ? slots.filter((slot) => !slot.filler) : slots;
   // A word said twice is asked once, and so is a glossary term said in two of its spellings: one slot, the
   // spellings the question used first, since only the first few are searched.
-  const distinct = new Map<string, { used: string[]; means: readonly string[] }>();
+  const distinct = new Map<string, { used: Array<string>; means: ReadonlyArray<string> }>();
   for (const { phrases } of telling) {
     const key = phrases
       .map((phrase) => tokens(phrase).join(" "))
@@ -414,9 +414,9 @@ const MAX_HITS = 24_000;
 function keywordRanking(
   sql: Sql,
   principal: Principal,
-  families: readonly Family[],
+  families: ReadonlyArray<Family>,
   types: string | null,
-  asked: readonly (readonly string[])[],
+  asked: ReadonlyArray<ReadonlyArray<string>>,
 ) {
   // A type scope hides chunks of the reader's own families; without one, a family's table is what it sees.
   const scoped = types !== null;
@@ -501,7 +501,7 @@ function keywordRanking(
    * as were asked. Summed here in one order, so two chunks holding the same slots have the same share to the last
    * bit, and the score orders them.
    */
-  const holding = (scored: readonly (typeof weighed)[number][], holds = scored.length) => ({
+  const holding = (scored: ReadonlyArray<(typeof weighed)[number]>, holds = scored.length) => ({
     share: scored.reduce((sum, slot) => sum + slot.weight, 0) / whole,
     every: holds === asked.length,
   });
@@ -562,7 +562,7 @@ function keywordRanking(
         types,
         types,
       )
-      .flatMap(({ slots: bits, score, ...candidate }): Ranked[] =>
+      .flatMap(({ slots: bits, score, ...candidate }): Array<Ranked> =>
         project(candidate, principal)
           ? [{ candidate, ...holding(slots.filter((_, at) => bits & (1 << at))), score }]
           : [],
@@ -596,7 +596,7 @@ function keywordRanking(
   // By what the index holds, each judged in turn. It stops once the pool is full of notes no worse than the next
   // one's index entry: a stale note judged down must not keep out a current one that ranks above it now. One an
   // edit would move up past that point waits for its re-index.
-  const pool: Ranked[] = [];
+  const pool: Array<Ranked> = [];
   for (const note of all.toSorted(byRank)) {
     const worst = pool[POOL - 1];
     if (worst && byRank(worst, note) <= 0) break;
@@ -658,11 +658,11 @@ function ownIdf(rows: number, holders: number): number {
 function nearestChunks(
   sql: Sql,
   principal: Principal,
-  families: readonly Family[],
+  families: ReadonlyArray<Family>,
   types: string | null,
-  vector: readonly number[],
+  vector: ReadonlyArray<number>,
   model: string,
-): Near[] {
+): Array<Near> {
   const held = heldVectors(sql, model);
   return held
     ? nearestHeld(sql, principal, families, types, vector, model, held)
@@ -672,7 +672,7 @@ function nearestChunks(
 /** Whether every chunk this principal may search has a vector from this model. */
 export function completeVectors(sql: Sql, principal: Principal, model: string): boolean {
   const types = principal.types ? JSON.stringify(principal.types) : null;
-  const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   return (
     !families.some((family) => unembedded(sql, family, types, model)) &&
     families.some(
@@ -709,9 +709,9 @@ interface Near extends Cosine {
  * The best chunk of each note or page among `ranked`, best first, each judged near or not against all of them. Every
  * one, not a ranking's pool: what lies past the pool is far too, and a note missing from it has no vector yet.
  */
-function bestOfEach(ranked: readonly Cosine[]): Near[] {
+function bestOfEach(ranked: ReadonlyArray<Cosine>): Array<Near> {
   const seen = new Set<string>();
-  const best: Cosine[] = [];
+  const best: Array<Cosine> = [];
   for (const one of ranked.toSorted(
     (a, b) => b.similarity - a.similarity || a.candidate.chunkId - b.candidate.chunkId,
   )) {
@@ -735,11 +735,11 @@ function bestOfEach(ranked: readonly Cosine[]): Near[] {
 export function nearestStreamed(
   sql: Sql,
   principal: Principal,
-  families: readonly Family[],
+  families: ReadonlyArray<Family>,
   types: string | null,
-  vector: readonly number[],
+  vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
-): Near[] {
+): Array<Near> {
   return bestOfEach(
     families
       .flatMap((family) =>
@@ -780,7 +780,7 @@ interface Held {
   readonly model: string;
   /** Every vector's components, one after another; absent for a record too large to hold. */
   readonly numbers?: Int8Array;
-  readonly byOwner: ReadonlyMap<string, readonly Slot[]>;
+  readonly byOwner: ReadonlyMap<string, ReadonlyArray<Slot>>;
 }
 
 /**
@@ -810,7 +810,7 @@ function heldVectors(sql: Sql, model: string): Held | undefined {
     return undefined;
   }
   const numbers = new Int8Array(bytes);
-  const byOwner = new Map<string, Slot[]>();
+  const byOwner = new Map<string, Array<Slot>>();
   let at = 0;
   for (const row of sql.all<
     Omit<Slot, "at" | "size" | "norm"> & { owner: string; q: ArrayBuffer | Uint8Array }
@@ -850,17 +850,17 @@ function heldVectors(sql: Sql, model: string): Held | undefined {
 export function nearestHeld(
   sql: Sql,
   principal: Principal,
-  families: readonly Family[],
+  families: ReadonlyArray<Family>,
   types: string | null,
-  vector: readonly number[],
+  vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
   held: Held | undefined = heldVectors(sql, model),
-): Near[] {
+): Array<Near> {
   const numbers = held?.numbers;
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
   const size = question.length;
-  const ranked: Cosine[] = [];
+  const ranked: Array<Cosine> = [];
   for (const family of families) {
     // A file has no type, so a type-scoped principal sees none, as in `visible`.
     const owners = sql.all<{ owner: string; class: Family; type: string | null; rev: number | null }>(
@@ -941,7 +941,7 @@ export function nearestHeld(
 }
 
 /** Cosine similarity, up to the question's own length, which is the same for every vector; undefined if the sizes differ. */
-function cosine(question: readonly number[], stored: Int8Array): number | undefined {
+function cosine(question: ReadonlyArray<number>, stored: Int8Array): number | undefined {
   if (stored.length !== question.length) return undefined;
   let dot = 0;
   let norm = 0;
@@ -974,7 +974,7 @@ function snippetOf(
   sql: Sql,
   principal: Principal,
   candidate: Candidate,
-  words: readonly string[],
+  words: ReadonlyArray<string>,
 ): string | undefined {
   const [chunk] = sql.all<{ header: string; text: string }>(
     "SELECT header, text FROM chunks WHERE id = ?",
@@ -1000,9 +1000,9 @@ function snippetOf(
 function heldNow(
   sql: Sql,
   candidate: Candidate,
-  slots: readonly (readonly string[])[],
+  slots: ReadonlyArray<ReadonlyArray<string>>,
   stems: Map<string, string>,
-): number[][] {
+): Array<Array<number>> {
   const note = candidate.stale ? getNote(sql, candidate.owner) : undefined;
   const sections = candidate.stale
     ? note
@@ -1014,7 +1014,7 @@ function heldNow(
         candidate.page,
       );
   const phrases = slots.map((slot) => slot.map((phrase) => tokens(phrase, stems)));
-  const held: number[][] = [];
+  const held: Array<Array<number>> = [];
   for (const s of sections) {
     // A phrase stays inside one column, header or text, as in FTS5.
     const columns = [tokens(s.header, stems), tokens(s.text, stems)];
@@ -1035,7 +1035,7 @@ const quote = (phrase: string) => `"${phrase.replaceAll('"', '""').replaceAll("\
  * The glossary's groups (docs/product/features/customization.md): a term and what it also means, from each
  * `settings/` glossary note the reader may see (`terms: {CGPA: GPA, NTU: Northvale Technical University}`).
  */
-function glossary(sql: Sql, principal: Principal): string[][] {
+function glossary(sql: Sql, principal: Principal): Array<Array<string>> {
   return listNotes(sql, { type: "Settings" })
     .filter((note) => note.kind === "glossary" && project(note, principal))
     .flatMap((note) => {
@@ -1053,12 +1053,15 @@ function glossary(sql: Sql, principal: Principal): string[][] {
  * those words with every other spelling of it, so "my NTU grades" also finds "Northvale Technical University".
  * Both ways, longest phrase first; words are matched as FTS5 matches them (`tokens`).
  */
-function rewrite(words: readonly string[], groups: readonly (readonly string[])[]): string[][] {
+function rewrite(
+  words: ReadonlyArray<string>,
+  groups: ReadonlyArray<ReadonlyArray<string>>,
+): Array<Array<string>> {
   const phrases = groups
     .flatMap((group) => group.map((phrase) => ({ tokens: tokens(phrase), group })))
     .filter((phrase) => phrase.tokens.length > 0)
     .toSorted((a, b) => b.tokens.length - a.tokens.length);
-  const slots: string[][] = [];
+  const slots: Array<Array<string>> = [];
   for (let i = 0; i < words.length;) {
     const spelled = phrases
       .map(({ tokens: phrase, group }) => ({ n: spans(words, i, phrase), group }))
@@ -1075,8 +1078,8 @@ function rewrite(words: readonly string[], groups: readonly (readonly string[])[
 }
 
 /** How many of `words`, from `i`, spell exactly `phrase` (as tokens), or 0. */
-function spans(words: readonly string[], i: number, phrase: readonly string[]): number {
-  const have: string[] = [];
+function spans(words: ReadonlyArray<string>, i: number, phrase: ReadonlyArray<string>): number {
+  const have: Array<string> = [];
   for (let n = 1; i + n <= words.length; n++) {
     have.push(...tokens(words[i + n - 1] ?? ""));
     if (have.length >= phrase.length)
@@ -1086,7 +1089,7 @@ function spans(words: readonly string[], i: number, phrase: readonly string[]): 
 }
 
 /** Where `phrase` starts in `have`, its words in a row, or -1. */
-const phraseAt = (have: readonly string[], phrase: readonly string[]) =>
+const phraseAt = (have: ReadonlyArray<string>, phrase: ReadonlyArray<string>) =>
   have.findIndex((_, i) => phrase.every((token, k) => have[i + k] === token));
 
 // A word as unicode61 cuts one with marks as word characters (schema.ts); the joiners `fold` drops stay inside it.
@@ -1113,7 +1116,7 @@ const plain = (text: string) => Array.from(text.matchAll(WORD), ([word]) => loos
 /** About this many characters of text around a hit's first matching word. */
 const SNIPPET = 240;
 
-function excerpt(text: string, words: readonly string[]): string {
+function excerpt(text: string, words: ReadonlyArray<string>): string {
   const flat = text.replaceAll(/\s+/g, " ").trim().normalize("NFC");
   const place = locate(flat, words);
   const at = place < 0 ? flat.length : place;
@@ -1130,7 +1133,7 @@ function excerpt(text: string, words: readonly string[]): string {
  * Where in `text` the first of the question's `words` starts, matched as FTS5 matches it (whole words, and a word
  * that cuts into several as those words in a row), or -1.
  */
-function locate(text: string, words: readonly string[]): number {
+function locate(text: string, words: ReadonlyArray<string>): number {
   const have = wordsAt(text);
   const cut = have.map((w) => w.word);
   // A word of punctuation alone is no phrase, as FTS5 ignores it.
@@ -1227,10 +1230,10 @@ const fileName = (path: string) => path.normalize("NFC").toLowerCase().split("/"
 export function neighbors(
   sql: Sql,
   principal: Principal,
-  hits: readonly string[],
+  hits: ReadonlyArray<string>,
   limit: number,
   now: number | undefined,
-): Neighbor[] {
+): Array<Neighbor> {
   if (hits.length === 0) return [];
   const resolve = relationResolver(sql);
   const isHit = new Set(hits);
@@ -1243,7 +1246,7 @@ export function neighbors(
       )
       .map((note) => fileName(note.path)),
   );
-  const near = new Map<string, Neighbor[]>(hits.map((id) => [id, []]));
+  const near = new Map<string, Array<Neighbor>>(hits.map((id) => [id, []]));
   // `meets` first: a neighbor is listed once, under its first edge, and a letter `for` an application it meets is
   // better read as meeting it.
   const edges = [
@@ -1261,7 +1264,7 @@ export function neighbors(
     if (isHit.has(to)) near.get(to)?.push({ noteId: edge.id, via: { noteId: to, field, direction: "in" } });
   }
   const taken = new Set(hits);
-  const result: Neighbor[] = [];
+  const result: Array<Neighbor> = [];
   for (const neighbor of hits.flatMap((id) => near.get(id) ?? [])) {
     if (result.length >= limit) break;
     if (taken.has(neighbor.noteId) || !project(getNote(sql, neighbor.noteId), principal)) continue;
@@ -1289,7 +1292,9 @@ export const LONG_BODY = 2_000;
  * chunk per H2 section. Each starts with a template header naming the type and title, with no model call:
  * `[TestScore · IELTS Academic, November 2026]`, and `› <heading>` for a section.
  */
-export function chunkNote(note: Pick<NoteRow, "raw" | "class" | "type" | "title" | "path">): ChunkInput[] {
+export function chunkNote(
+  note: Pick<NoteRow, "raw" | "class" | "type" | "title" | "path">,
+): Array<ChunkInput> {
   const header = `[${note.type ?? "Note"} · ${note.title ?? note.path}]`;
   const { yaml, body } = splitNote(note.raw);
   const fields = fieldsText(yaml);
@@ -1300,7 +1305,7 @@ export function chunkNote(note: Pick<NoteRow, "raw" | "class" | "type" | "title"
   });
   if (body.length <= LONG_BODY) return [chunk([fields, body.trim()].filter(Boolean).join("\n\n"))];
   // A heading inside a code fence is text, not a section.
-  const sections: { heading?: string; lines: string[] }[] = [{ lines: [] }];
+  const sections: Array<{ heading?: string; lines: Array<string> }> = [{ lines: [] }];
   let fenced = false;
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
@@ -1336,8 +1341,8 @@ function h2(line: string): string | undefined {
  */
 export function chunkFile(
   file: { readonly sha256: string; readonly kind: string | null },
-  pages: readonly string[],
-): Omit<ChunkInput, "family">[] {
+  pages: ReadonlyArray<string>,
+): Array<Omit<ChunkInput, "family">> {
   return pages.flatMap((page, i) =>
     page.trim()
       ? [
@@ -1356,7 +1361,7 @@ export function chunkFile(
  * An embedding as int8, scaled so its largest component is ±127. Cosine similarity ignores scale, so the scale
  * isn't kept; unit vectors keep a cosine above 0.999 against the original.
  */
-export function quantize(vector: readonly number[]): Uint8Array {
+export function quantize(vector: ReadonlyArray<number>): Uint8Array {
   const max = Math.max(...vector.map(Math.abs)) || 1;
   return new Uint8Array(Int8Array.from(vector, (x) => Math.round((x / max) * 127)).buffer);
 }

@@ -68,7 +68,7 @@ export async function startLogin(server: string, device: string): Promise<Waitin
 /** Opens `url` in the default browser, if there is one; the caller prints it as well. */
 export function openBrowser(url: string): void {
   // rundll32 takes the URL as one argument; `cmd /c start` would split it at the `&` between parameters.
-  const [command, ...args]: readonly [string, ...string[]] =
+  const [command, ...args]: readonly [string, ...Array<string>] =
     process.platform === "darwin"
       ? ["open", url]
       : process.platform === "win32"

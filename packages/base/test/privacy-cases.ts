@@ -84,7 +84,7 @@ function install(sql: Sql): void {
  * The fixture student's record, made through the mutation path and indexed, with canaries planted in its
  * sensitive notes (test scores and people are sensitive, as their areas are, and grades wherever they are).
  */
-export function record(sql: Sql, fixtures: readonly Fixture[]) {
+export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const ids: Record<string, string> = {};
   const hidden = new Set<string>();
@@ -126,8 +126,8 @@ const hello = (clientId: string, cursor: number | null): ClientMessage => ({
  * Every canary in what a reader was sent, and every hidden note it was sent as more than gone: a search hit,
  * or a feed item with its path and text.
  */
-function leaks(outputs: readonly unknown[], hidden: ReadonlySet<string>): string[] {
-  const found: string[] = [];
+function leaks(outputs: ReadonlyArray<unknown>, hidden: ReadonlySet<string>): Array<string> {
+  const found: Array<string> = [];
   JSON.stringify(outputs, (_key, value: unknown) => {
     if (typeof value === "string") found.push(...(value.match(CANARY) ?? []));
     if (typeof value === "object" && value !== null && "noteId" in value) {
@@ -140,7 +140,7 @@ function leaks(outputs: readonly unknown[], hidden: ReadonlySet<string>): string
 }
 
 /** What a reader gets from every read surface there is: the feed on hello, a later feed, a push, search. */
-function readEverything(sql: Sql, reader: Principal, clientId: string, actor = ctx.actor): unknown[] {
+function readEverything(sql: Sql, reader: Principal, clientId: string, actor = ctx.actor): Array<unknown> {
   // "British Council" finds the test report, whose `proves` names a sensitive score: a graph neighbor.
   const words = [
     "CANARY-TRF-7Q3X",
@@ -160,9 +160,9 @@ function readEverything(sql: Sql, reader: Principal, clientId: string, actor = c
 }
 
 /** Every note state in a reader's messages, and the ids of those it was sent whole. */
-const visible = (messages: readonly ServerMessage[]) =>
+const visible = (messages: ReadonlyArray<ServerMessage>) =>
   messages.flatMap((m) => (m.type === "snapshot" ? m.notes : m.type === "changes" ? m.items : []));
-const live = (messages: readonly ServerMessage[]) =>
+const live = (messages: ReadonlyArray<ServerMessage>) =>
   visible(messages)
     .filter((note) => !note.deleted)
     .map((note) => note.noteId);
@@ -596,7 +596,7 @@ export const privacyCases: Record<string, Case> = {
         "SELECT patch FROM proposals WHERE id = ?",
         held.proposalId,
       );
-      const before = (JSON.parse(patch) as PlanItem[])
+      const before = (JSON.parse(patch) as Array<PlanItem>)
         .filter((item) => [role, aboutRole, bsc].includes(item.noteId))
         .map(({ patch: { class: _class, ...diff }, ...item }) => ({
           ...item,
@@ -636,7 +636,7 @@ export const privacyCases: Record<string, Case> = {
           JSON.parse(
             sql.all<{ patch: string }>("SELECT patch FROM proposals WHERE id = ?", held.proposalId)[0]
               ?.patch ?? "[]",
-          ) as PlanItem[]
+          ) as Array<PlanItem>
         ).map((item) => [item.noteId, item.class, item.patch.class]),
         [role, aboutRole, bsc]
           .toSorted()

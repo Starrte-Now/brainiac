@@ -122,7 +122,7 @@ describe("the types every record has", () => {
 });
 
 /** The fields a list of issues names, in a fixed order. */
-const fieldsOf = (issues: readonly { readonly field: string }[]) =>
+const fieldsOf = (issues: ReadonlyArray<{ readonly field: string }>) =>
   issues.map((issue) => issue.field).toSorted();
 
 describe("validate (property)", () => {

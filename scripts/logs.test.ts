@@ -49,9 +49,9 @@ describe("requestsFromEvents", () => {
 });
 
 // Workers Logs as the API answers: `limit` events a page, newest first, and with `offset` those after that event.
-const api = (events: readonly StoredEvent[], limit: number) => {
+const api = (events: ReadonlyArray<StoredEvent>, limit: number) => {
   const newestFirst = events.toSorted((x, y) => y.timestamp! - x.timestamp!);
-  const asked: (string | undefined)[] = [];
+  const asked: Array<string | undefined> = [];
   const query = async (offset: string | undefined, size = limit) => {
     asked.push(offset);
     const after = offset ? newestFirst.findIndex((e) => e.$metadata?.id === offset) + 1 : 0;

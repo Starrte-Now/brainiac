@@ -52,7 +52,7 @@ const RIGHT: Record<string, Filed> = {
   }),
 };
 
-const graded = (id: string, filed: readonly Filed[], calls: readonly Call[] = []) => {
+const graded = (id: string, filed: ReadonlyArray<Filed>, calls: ReadonlyArray<Call> = []) => {
   const found = CASES.find((c) => c.id === id);
   if (!found) throw new Error(id);
   return check(found, { calls, filed });
