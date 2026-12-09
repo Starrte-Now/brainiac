@@ -709,7 +709,7 @@ export const vaultCases: Record<string, Case> = {
     equal(readText(Uint8Array.of(0x50, 0x00, 0x41), "text/plain"), undefined);
     equal(readText(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0), "text/plain"), undefined);
     equal(plain(`Scan: ${"89 50 4E 47 0D 0A 1A 0A ".repeat(20)}`), undefined);
-    equal(plain(`${"89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52\n".repeat(16)}`), undefined);
+    equal(plain("89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52\n".repeat(16)), undefined);
     // Marks with letter grades or `AB` for absent aren't a hex dump.
     const marks = Array.from({ length: 70 }, (_, i) => (i % 9 === 0 ? "AB" : String(40 + (i % 50)))).join(
       " ",

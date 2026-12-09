@@ -96,7 +96,6 @@ export default defineConfig({
       "typescript/no-misused-spread": "off",
       "typescript/no-non-null-assertion": "off",
       "typescript/no-unnecessary-boolean-literal-compare": "off",
-      "typescript/no-unnecessary-template-expression": "off",
       "typescript/no-unnecessary-type-arguments": "off",
       "typescript/no-unnecessary-type-assertion": "off",
       "typescript/no-unnecessary-type-conversion": "off",
