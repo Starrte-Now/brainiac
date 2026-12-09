@@ -278,7 +278,7 @@ describe("answers eval", () => {
     );
     expect(refused).toBeDefined();
     const refusing = [
-      ...CASES.filter((c) => c.id !== "bsc-university").flatMap((c) => [row(c.id, true), row(c.id, true)]),
+      ...CASES.flatMap((c) => (c.id === "bsc-university" ? [] : [row(c.id, true), row(c.id, true)])),
       row("bsc-university", refused === undefined),
       row("bsc-university", true),
       row("bsc-university", true),

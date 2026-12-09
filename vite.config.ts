@@ -118,7 +118,6 @@ export default defineConfig({
       "unicorn/consistent-function-scoping": "warn",
       "unicorn/no-hex-escape": "off",
       "unicorn/numeric-separators-style": "off",
-      "unicorn/prefer-array-flat-map": "off",
       "unicorn/prefer-array-index-of": "off",
       "unicorn/prefer-at": "off",
       "unicorn/prefer-native-coercion-functions": "off",
