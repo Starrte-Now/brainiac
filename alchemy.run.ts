@@ -254,6 +254,8 @@ export default Alchemy.Stack(
           ...(yield* secretIf("POLAR_PRODUCT_ID")),
           // What each record costs to run: a point per tool call and upload (apps/worker/src/base.ts).
           USAGE: yield* Cloudflare.AnalyticsEngine.Dataset("usage", { dataset: name("usage") }),
+          // How agents search and where search misses, counts only (apps/worker/src/telemetry.ts).
+          SEARCH: yield* Cloudflare.AnalyticsEngine.Dataset("search", { dataset: name("search") }),
           ...email,
         },
       });

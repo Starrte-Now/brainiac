@@ -135,11 +135,36 @@ export interface Neighbor {
   readonly via: { readonly noteId: string; readonly field: string; readonly direction: "out" | "in" };
 }
 
+/**
+ * What one search did, as counts rather than times: workerd's clock stands still during CPU work, so a count is what
+ * says which stage a slow, long or empty search spent itself in, in the cloud and on a laptop alike. Telemetry and
+ * the bench report it; no answer carries it.
+ */
+export interface Trace {
+  /** The question's slots (`slotsOf`): its words and glossary terms, filler dropped. */
+  readonly words: number;
+  /** The slots the keyword ranking scored. */
+  readonly scored: number;
+  /** Slots no chunk the reader sees holds: not scored, and not a cut. The rest of `words` were past the budget. */
+  readonly absent: number;
+  /** The (word, chunk) pairs scored, which bounds the keyword ranking's cost (`MAX_HITS`). */
+  readonly pairs: number;
+  /** Notes and pages the keyword ranking put in the fusion. */
+  readonly keyword: number;
+  /** Notes and pages with a vector the meaning's ranking judged; 0 when it took no part. */
+  readonly embedded: number;
+  /** Of those, the ones near the question (`NEAR_Z`). */
+  readonly near: number;
+  /** Fused notes and pages the near floor hid: far in meaning and not holding every word. */
+  readonly far: number;
+}
+
 export interface Results {
   /** `keyword` when no vector took part (offline, or nothing embedded yet), so an answer can say it is keyword-only. */
   readonly mode: "hybrid" | "keyword";
   readonly hits: readonly Hit[];
   readonly neighbors: readonly Neighbor[];
+  readonly trace: Trace;
 }
 
 export interface Query {
@@ -225,7 +250,13 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   // A whole number from 0 to POOL, whatever a caller passes.
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 0, 0), POOL);
   const slots = slotsOf(sql, principal, text);
-  if (slots.length === 0) return { mode: "keyword", hits: [], neighbors: [] };
+  if (slots.length === 0)
+    return {
+      mode: "keyword",
+      hits: [],
+      neighbors: [],
+      trace: { words: 0, scored: 0, absent: 0, pairs: 0, keyword: 0, embedded: 0, near: 0, far: 0 },
+    };
   const families: readonly Family[] = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const keyword = keywordRanking(sql, principal, families, types, slots);
@@ -255,11 +286,12 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     if (near.size <= POOL) vote(candidate, near.size, 1);
   }
   // What the meaning's ranking judged far is shown only when it holds every word. A note it never saw has no vector
-  // yet (just written, waiting for its job), so its words alone decide.
+  // yet (just written, waiting for its job), so its words alone decide. Nearness first: asking what a note holds can
+  // read its text, and a near note is shown whatever it holds.
   const shown = ([key, { candidate }]: [string, Fused]) =>
-    keyword.held(candidate) === "every" || near.get(key) !== false;
-  const hits = [...fused.entries()]
-    .filter(shown)
+    near.get(key) !== false || keyword.held(candidate) === "every";
+  const kept = [...fused.entries()].filter(shown);
+  const hits = kept
     .toSorted(([ka, a], [kb, b]) => b.score - a.score || a.best - b.best || (ka < kb ? -1 : 1))
     .slice(0, limit)
     .flatMap(([key, { candidate, score }]): Hit[] => {
@@ -274,6 +306,16 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     mode: nearest.length > 0 ? "hybrid" : "keyword",
     hits,
     neighbors: neighbors(sql, principal, noteHits, limit, query.now),
+    trace: {
+      words: slots.length,
+      scored: keyword.scored,
+      absent: keyword.absent,
+      pairs: keyword.pairs,
+      keyword: keyword.pool.length,
+      embedded: nearest.length,
+      near: nearest.filter((n) => n.near).length,
+      far: fused.size - kept.length,
+    },
   };
 }
 
@@ -624,6 +666,9 @@ function keywordRanking(
       return label(judge(candidate, 0)) ?? label(indexed && { every: false });
     },
     words: slots.flatMap((slot) => slot.slot),
+    scored: slots.length,
+    absent: weighed.filter((slot) => slot.seen === 0).length,
+    pairs: cost,
   };
 }
 

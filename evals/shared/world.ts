@@ -31,6 +31,7 @@ import {
   recordUpload,
   sealFile,
   type Answer,
+  type Observed,
   type Level,
   type Sql,
 } from "../../packages/base/src/index.ts";
@@ -181,6 +182,12 @@ export async function serve(
   sql: Sql,
   photos: Photos = new Map(),
   meaning?: { readonly embed: (question: string) => Promise<readonly number[]>; readonly model: string },
+  /** Told each call and what it observed (`ToolContext.observe`): what search did, as the record's telemetry sees it. */
+  onCall?: (call: {
+    readonly name: string;
+    readonly args: unknown;
+    readonly observed: readonly Observed[];
+  }) => void,
 ) {
   let background = true;
   const handed: string[] = [];
@@ -202,7 +209,9 @@ export async function serve(
     const response = await serveTools(request, async (name, args): Promise<Answer> => {
       const question = meaning && questionOf(name, args);
       const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
+      const observed: Observed[] = [];
       const answer = callTool(sql, name, args, {
+        ...(onCall && { observe: (event: Observed) => observed.push(event) }),
         ...(meaning && vector && { vector, model: meaning.model }),
         actor: `connection:${caller.id}`,
         connection: caller,
@@ -211,6 +220,7 @@ export async function serve(
         // The site this record's `/mcp` is on, as the Worker gives it, for an approval's link.
         origin: `http://${req.headers.host ?? "127.0.0.1"}`,
       });
+      onCall?.({ name, args, observed });
       if (!answer.ok || answer.attach === undefined) return answer;
       const { attach, ...rest } = answer;
       const photo = photos.get(attach.sha256);
