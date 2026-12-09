@@ -518,7 +518,7 @@ export const vaultCases: Record<string, Case> = {
       ok(sidecar);
       equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
       // Another note names the hidden file after its sidecar went.
-      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${parseNote(sidecar.raw).data["file"]}\n---\n`;
+      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${String(parseNote(sidecar.raw).data["file"])}\n---\n`;
       equal(
         mutate(
           sql,

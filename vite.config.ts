@@ -132,7 +132,6 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       "typescript/no-unsafe-return": "off",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/restrict-template-expressions": "off",
     },
     overrides: [
       {

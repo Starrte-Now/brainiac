@@ -126,7 +126,7 @@ describe("three devices, random edits, disconnects and offline periods", () => {
         }
         // Nothing is silently overwritten by an old value: a field never goes back to one it moved on from.
         for (const [noteId, field, value] of world.reverts()) {
-          expect.fail(`${noteId} ${field} went back to ${value}`);
+          expect.fail(`${noteId} ${field} went back to ${String(value)}`);
         }
       }),
       { numRuns: 100 },

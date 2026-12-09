@@ -104,7 +104,7 @@ export function editField(
 ): Edited {
   const value = valueOf(field.spec, input);
   if (typeof value === "object" && value !== null && "issue" in value)
-    return { issue: `${field.name} ${value.issue}.` };
+    return { issue: `${field.name} ${String(value.issue)}.` };
   const { data } = parseNote(raw);
   const next: Record<string, unknown> = { ...data };
   if (value === undefined) delete next[field.name];

@@ -65,7 +65,7 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
   let id = 0;
   return {
     async waitForIndex(noteId, rev) {
-      const res = await fetch(`${origin}/dev/wait-for-index?${new URLSearchParams({ as })}`, {
+      const res = await fetch(`${origin}/dev/wait-for-index?${String(new URLSearchParams({ as }))}`, {
         method: "POST",
         headers: { authorization: `Bearer ${devToken}`, "content-type": "application/json" },
         body: JSON.stringify({ id: noteId, rev }),

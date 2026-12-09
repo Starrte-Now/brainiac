@@ -1007,24 +1007,24 @@ export const toolCases: Record<string, Case> = {
       fields: { title: "Dr New Referee", role: "referee" },
     });
     const both = new Set((work(floor)["rows"] as QueryRow[]).map((row) => row.id));
-    ok(both.has(`inbox:${typed["id"]}`) && both.has(`review:${typed["id"]}`));
+    ok(both.has(`inbox:${String(typed["id"])}`) && both.has(`review:${String(typed["id"])}`));
     // Only what inbox hands out is inbox work: an item filed away elsewhere is not.
     const moved = String(call(sql, PERSON_CTX, "add", { text: "Filed elsewhere" })["id"]);
     call(sql, PERSON_CTX, "update", { id: moved, rev: 1, move: "facts/filed-elsewhere.md" });
     ok(!(work(floor)["rows"] as QueryRow[]).some((row) => row.id === `inbox:${moved}`));
-    match(String(byId.get(`proposal:${proposal}`)?.["next"]), /withdraw/);
-    same(byId.get(`question:${question}`)?.["target"], { note: question, rev: 1 });
-    ok(!byId.has(`review:${n.bsc}`) && !byId.has(`question:${degree}`));
+    match(String(byId.get(`proposal:${String(proposal)}`)?.["next"]), /withdraw/);
+    same(byId.get(`question:${String(question)}`)?.["target"], { note: question, rev: 1 });
+    ok(!byId.has(`review:${n.bsc}`) && !byId.has(`question:${String(degree)}`));
     const scopedWork = new Map((work(scoped)["rows"] as QueryRow[]).map((row) => [row.id, row.fields]));
     ok(!scopedWork.has(`review:${n.bsc}`));
     same(
       [
-        scopedWork.get(`question:${degree}`)?.["unverified"],
-        scopedWork.get(`question:${degree}`)?.["reasons"],
+        scopedWork.get(`question:${String(degree)}`)?.["unverified"],
+        scopedWork.get(`question:${String(degree)}`)?.["reasons"],
       ],
       [true, ["Your agent asked", "Nobody verified it yet"]],
     );
-    same(scopedWork.get(`question:${degree}`)?.["input"], { kind: "text" });
+    same(scopedWork.get(`question:${String(degree)}`)?.["input"], { kind: "text" });
     equal(byId.get(`application:${n.tum}`)?.["kind"], "application");
     // Nothing of what it can't see: the scores are sensitive.
     ok(!byId.has(`review:${n.ielts}`));
