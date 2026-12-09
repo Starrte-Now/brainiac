@@ -122,12 +122,14 @@ export default defineConfig({
       // as unknown as X sits where a value crosses a boundary the types can't see (a canvas context, a DO
       // stub's mapped type, test fakes); removing it means a parse step at each.
       "quality/no-chained-type-assertions": "off",
+      // Explicit annotations such as Record<string, Case> on case tables and Record<string, unknown> on
+      // front-matter are the intended contract; dropping them changes inferred types across callers.
+      "quality/no-known-value-widening": "off",
 
       // Temporarily off while the preset is adopted; each is enabled or explained in its own commit.
       curly: "off",
       "import/consistent-type-specifier-style": "off",
       "quality/no-conditional-empty-object-spread": "off",
-      "quality/no-known-value-widening": "off",
       "quality/no-object-parameters": "off",
       "quality/no-reflect-get": "off",
       "quality/no-unknown-returns": "off",
