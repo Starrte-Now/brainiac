@@ -10,9 +10,12 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 /** A link, with a scheme or without one: a domain and then a path or query (`portal.example.edu/apply?id=9`). */
 const LINK = /\b(?:[a-z][\w+.-]*:\/\/\S+|www\.\S+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[/?#]\S*)/giu;
 const SECRET = /\bsecret:\S+/giu;
-/** What follows a word that labels a login or a code: "password hunter2", "PIN: 1234". */
+/**
+ * A word that labels a login or a code, and the rest of its clause, which may hold it wherever it says it: "password
+ * hunter2", "PIN: 1234", "my password for the portal is hunter2".
+ */
 const CREDENTIAL =
-  /\b(?:passwords?|passcodes?|passphrases?|pwd|pins?|otp|api[\s_-]?keys?|access\s+tokens?|(?:access|verification|security|one[\s-]?time|login)\s+codes?)\b[\s:=-]*(?:is\s+)?\S+/giu;
+  /\b(passwords?|passcodes?|passphrases?|pwd|pins?|otp|api[\s_-]?keys?|access\s+tokens?|(?:access|verification|security|one[\s-]?time|login)\s+codes?)\b([^.,;!?\n]*)/giu;
 /**
  * A run of digits with only spaces and punctuation between (a phone, a card, an ID in groups, a date), with what is
  * stuck to its front (`+880`, `(555)`, `A1234567`).
@@ -29,7 +32,7 @@ const random = (word: string) =>
 
 /**
  * `text` with what could identify a document, an account or a login replaced by what it was: emails, links,
- * `secret:` names, what follows a password or code label, and generated-looking words (`[email]`, `[url]`,
+ * `secret:` names, the rest of the clause after a password or code label, and generated-looking words (`[email]`, `[url]`,
  * `[secret]`); a run of seven or more digits with only spaces and punctuation between, or a word of five or more,
  * in any script (`[number]`); a word mixing letters and three or more digits (`[id]`). Scores, years and short
  * numbers stay ("IELTS 7.5", "2027"). Control characters become spaces, and at most `MAX_CHARS` are kept. If the
@@ -43,7 +46,9 @@ export function redact(text: string): string {
     .replaceAll(EMAIL, "[email]")
     .replaceAll(LINK, "[url]")
     .replaceAll(SECRET, "[secret]")
-    .replaceAll(CREDENTIAL, (said) => `${said.split(/[\s:=-]/u)[0] ?? ""} [secret]`)
+    .replaceAll(CREDENTIAL, (said: string, label: string, rest: string) =>
+      /[\p{L}\p{N}]/u.test(rest) ? `${label} [secret]` : said,
+    )
     .replaceAll(DIGIT_RUN, (run) => (digits(run) >= 7 ? "[number]" : run))
     .replaceAll(WORD, (word) => {
       if (random(word)) return "[secret]";
