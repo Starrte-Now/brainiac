@@ -54,8 +54,9 @@ export const LAYOUT = {
     blobs: ["tool", "client"],
     doubles: ["chars", "hits", "meaning", "kinds", "me", "linked", "fixed", "zMeaningMin"],
   },
+  // `layout` is "2" on points that count misses by fate; points written before it have "" there, and `explained` 0.
   followUp: {
-    blobs: ["tool", "after", "next", "client"],
+    blobs: ["tool", "after", "next", "client", "layout"],
     doubles: [
       "found",
       "missed",
@@ -185,7 +186,13 @@ function followUpPoint(event: FollowUpEvent, call: CallFacts): Point<typeof LAYO
   const why = event.missedWhy ?? [];
   const missed = (fate: string) => why.filter((each) => each.fate === fate).length;
   return {
-    blobs: { tool: event.tool, after: event.after, next: event.next ? "next" : "later", client: call.client },
+    blobs: {
+      tool: event.tool,
+      after: event.after,
+      next: event.next ? "next" : "later",
+      client: call.client,
+      layout: "2",
+    },
     doubles: {
       found: event.found,
       missed: event.missed,

@@ -101,6 +101,8 @@ export type SharedHit = (SharedNote | { readonly note: "file" }) & {
   readonly words?: Standing;
   readonly meaning?: Standing;
   readonly chars: number;
+  /** Ranked in, but `ask` left it out of the answer: for room, or past a named kind's cap (tools.ts `Spent`). */
+  readonly cut?: "kinds" | "budget";
 };
 
 /** One search or ask (`kind: "search"`), or the notes an agent opened after one that it hadn't shown (`"missed"`). */
@@ -131,8 +133,9 @@ export type Sample =
     }
   | {
       readonly kind: "missed";
-      /** The search it follows, by when that ran. */
+      /** The search it follows, by when that ran and on which connection (`conn` on the search). */
       readonly after: number;
+      readonly conn: string;
       /** The call that opened them. */
       readonly tool: string;
       /** Each, with what kept it out of that search's answer when the record kept the search (`Missed`). */
@@ -194,12 +197,14 @@ export function samplesOf(
       const hits = event.results.hits.flatMap((hit): Array<SharedHit> => {
         const key = whyKey(hit);
         const why = whys.get(key);
+        const cut = event.spent.cut.get(key);
         const standing = {
           matched: hit.matched,
           ...(why && { rank: why.rank }),
           ...(why?.words && { words: why.words }),
           ...(why?.meaning && { meaning: why.meaning }),
           chars: event.spent.results.get(key) ?? 0,
+          ...(cut && { cut }),
         };
         if (!("noteId" in hit)) return [{ note: "file", ...standing }];
         const note = notes.get(hit.noteId);
@@ -229,7 +234,9 @@ export function samplesOf(
       const why = event.missedWhy?.[i];
       return note ? [{ ...note, ...(why && { why }) }] : [];
     });
-    return notes.length > 0 ? [{ kind: "missed", after: event.searchedAt, tool: event.tool, notes }] : [];
+    return notes.length > 0
+      ? [{ kind: "missed", after: event.searchedAt, conn: call.conn, tool: event.tool, notes }]
+      : [];
   });
 }
 
@@ -263,6 +270,7 @@ export const SampleJson = type({
     "words?": StandingJson,
     "meaning?": StandingJson,
     chars: "number",
+    "cut?": "'kinds' | 'budget'",
   }).array(),
   linked: "number",
   chars: "number",
@@ -290,6 +298,7 @@ export const SampleJson = type({
 }).or({
   kind: "'missed'",
   after: "number",
+  conn: "string",
   tool: "string",
   notes: NoteJson.and({
     "why?": {

@@ -55,11 +55,11 @@ export interface Joined {
   readonly missed: ReadonlyArray<MissedNote & { readonly via: string }>;
 }
 
-/** Each search with the misses that name it (same record, `after` its `at`), newest first. */
+/** Each search with the misses that name it (same record and connection, `after` its `at`), newest first. */
 export function join(kept: ReadonlyArray<Kept>): Array<Joined> {
   const misses = Map.groupBy(
     kept.flatMap((k) => (k.sample.kind === "missed" ? [{ baseId: k.baseId, sample: k.sample }] : [])),
-    (k) => `${k.baseId}:${k.sample.after}`,
+    (k) => `${k.baseId}:${k.sample.conn}:${k.sample.after}`,
   );
   return kept.flatMap((k) =>
     k.sample.kind === "search"
@@ -67,7 +67,7 @@ export function join(kept: ReadonlyArray<Kept>): Array<Joined> {
           {
             baseId: k.baseId,
             search: k.sample,
-            missed: (misses.get(`${k.baseId}:${k.sample.at}`) ?? []).flatMap((m) =>
+            missed: (misses.get(`${k.baseId}:${k.sample.conn}:${k.sample.at}`) ?? []).flatMap((m) =>
               m.sample.notes.map((note) => ({ ...note, via: m.sample.tool })),
             ),
           },
@@ -111,7 +111,7 @@ export function lines({ baseId, search: s, missed }: Joined): Array<string> {
     `${new Date(s.at).toISOString().slice(0, 16)} ${baseId.slice(0, 6)}/${s.conn} ${s.tool}/${s.mode} ${s.client} "${s.question}" ${k(s.chars)} chars${again}`,
     ...s.hits.map(
       (hit, i) =>
-        `  #${i + 1} ${named(hit)} ${hit.matched} f${hit.rank ?? "?"} ${standing("w", hit.words)} ${standing("m", hit.meaning)} ${k(hit.chars)}`,
+        `  #${i + 1} ${named(hit)} ${hit.matched} f${hit.rank ?? "?"} ${standing("w", hit.words)} ${standing("m", hit.meaning)} ${hit.cut ? `cut (${hit.cut})` : k(hit.chars)}`,
     ),
     `  spent: hits ${k(p.hits)} (meaning-only ${k(p.meaning)}), kinds ${k(p.kinds)}, me ${k(p.me)}, linked ${s.linked} notes ${k(p.linked)}, fixed ${k(p.fixed)}`,
     `  work: words ${t.scored}/${t.words} scored, ${t.absent} absent, ${t.pairs} pairs, ${t.reads} reads; ${t.near} near of ${t.embedded}, ${t.far} hidden as far; ${t.compared} chunk vectors compared, ${t.vectors}`,
