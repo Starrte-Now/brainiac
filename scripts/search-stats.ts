@@ -70,6 +70,8 @@ const total = <T extends { readonly weight: number }>(points: ReadonlyArray<T>, 
 /** One group of searches (a tool, a script, a client), summarized. */
 function group(points: ReadonlyArray<SearchPoint>) {
   const hits = points.reduce((sum, p) => sum + p.hits * p.weight, 0);
+  // Points from before `reads`, `compared` and `vectors` were columns read 0 there: their numbers come from the rest.
+  const measured = points.filter((p) => p.vectors !== "");
   const labelled = (label: "hitsWords" | "hitsSome" | "hitsMeaning" | "hitsBoth") =>
     hits === 0 ? 0 : points.reduce((sum, p) => sum + p[label] * p.weight, 0) / hits;
   return {
@@ -98,13 +100,13 @@ function group(points: ReadonlyArray<SearchPoint>) {
       meaning: labelled("hitsMeaning"),
       both: labelled("hitsBoth"),
     },
-    readsP95: percentile(points, (p) => p.reads, 0.95),
+    readsP95: percentile(measured, (p) => p.reads, 0.95),
     /** Chunk vectors compared with the question at p95: the meaning's ranking's cost. */
-    comparedP95: percentile(points, (p) => p.compared, 0.95),
+    comparedP95: percentile(measured, (p) => p.compared, 0.95),
     /** The share of searches that read every vector from SQLite into memory first: after a wake or an edit. */
-    loaded: share(points, (p) => p.vectors === "loaded"),
+    loaded: share(measured, (p) => p.vectors === "loaded"),
     /** The share that read every vector from SQLite and kept none: a record too large to hold them. */
-    streamed: share(points, (p) => p.vectors === "streamed"),
+    streamed: share(measured, (p) => p.vectors === "streamed"),
   };
 }
 
@@ -193,13 +195,18 @@ export function summarize({ searches, follows, costs }: ReturnType<typeof parseR
       missed: found + missed === 0 ? 0 : missed / (found + missed),
       /** Misses whose reason is known (the record kept the search's ranking), and each reason's share of them. */
       explained: (() => {
-        const explained = opened.filter((f) => f.explained === 1);
+        // Points from before misses were counted by fate (`layout` "") say nothing of reasons.
+        const counted = opened.filter((f) => f.layout === "2");
+        const explained = counted.filter((f) => f.explained === 1);
         const all = total(explained, (f) => f.missed);
         const shareOf = (fate: Fate) => (all === 0 ? 0 : total(explained, (f) => f[FATE_COLUMN[fate]]) / all);
         return {
           misses: all,
           /** Of all the misses, the share with a reason: the rest followed a search whose ranking wasn't kept. */
-          rate: missed === 0 ? 0 : all / missed,
+          rate: (() => {
+            const of = total(counted, (f) => f.missed);
+            return of === 0 ? 0 : all / of;
+          })(),
           why: {
             far: shareOf("far"),
             limit: shareOf("limit"),

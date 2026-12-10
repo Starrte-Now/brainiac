@@ -71,7 +71,8 @@ The search's ranking (ids, ranks and z-scores, not its snippets or its question)
 connection until its next search, in `last_searches` ([held-search.ts](../../packages/base/src/held-search.ts)), so
 a reason survives the Durable Object sleeping or restarting between the search and the call after it. The meaning's
 ranking keeps its first 1,000 places: past them a note is `unranked` without its standing, since one it saw can't be
-told from one it never did. Telemetry counts misses by fate and search-stats prints how many had a reason; samples
+told from one it never did. Telemetry counts misses by fate and search-stats prints how many had a reason, over the
+points written since misses were counted (`layout` "2"; `vectors` marks the search points with the newer columns); samples
 carry each one.
 
 ## Samples ("Help improve search")
@@ -81,7 +82,8 @@ turned it off on their account page ([sharing.ts](../../packages/base/src/sharin
 `ask` context, the question redacted inside the record ([redact.ts](../../packages/core/src/redact.ts)), each hit's
 type and `matched` with a normal note's redacted title, its `Why` and what it cost, the answer's size, the `Trace`,
 and the client; and per follow-up that opened notes search hadn't shown, those notes the same way, each with its
-fate (`kind: "missed"`, `after` naming the search's `at`). They go to
+fate (`kind: "missed"`, `after` and `conn` naming the search's `at` and connection). A hit `ask` ranked in but left
+out of its answer says so (`cut`: `budget` or `kinds`). They go to
 Neon's `search_samples` ([samples.ts](../../apps/worker/src/samples.ts)) after the answer, never awaited on a tool
 call, kept 30 days and deleted the moment the person turns sharing off. A sample made before they turned it off is
 refused: `bases."searchSharing"` holds the record's sharing revision only while it's on.

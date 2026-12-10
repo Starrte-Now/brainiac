@@ -2813,6 +2813,7 @@ export const toolCases: Record<string, Case> = {
     same(missed, {
       kind: "missed",
       after: T0,
+      conn: "c0nn",
       tool: "get",
       notes: [{ note: "normal", type: "Person", title: "Dr Amara Okafor", why: { fate: "unranked" } }],
     });

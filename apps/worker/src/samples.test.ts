@@ -15,6 +15,7 @@ const OTHER = "1".repeat(64);
 const sample: Sample = {
   kind: "missed",
   after: 0,
+  conn: "c0nn",
   tool: "get",
   notes: [{ note: "normal", type: "Role", title: "Research assistant" }],
 };

@@ -127,6 +127,7 @@ describe("search-stats", () => {
         after: "ask",
         next: "next",
         client: "claude.ai",
+        layout: "2",
         found: 0,
         missed: 2,
         ms: 900,
@@ -197,10 +198,12 @@ describe("search-stats", () => {
       ...Array.from({ length: 12 }, () =>
         row(
           "followUp",
-          { tool: "get", after: "search", next: "next" },
+          { tool: "get", after: "search", next: "next", layout: "2" },
           { found: 1, missed: 2, explained: 1, missedFar: 2 },
         ),
       ),
+      // Written before misses were counted by fate: no reason to count, and none missing.
+      row("followUp", { tool: "get", after: "search", next: "next" }, { found: 1, missed: 30 }),
     ];
     const summary = summarize(parseRows(rows));
     expect([summary.spend.all.meaning, summary.spend.all.zMeaningMinP50]).toEqual([0.6, 1.05]);
@@ -219,12 +222,18 @@ describe("search-stats", () => {
 
   it("finds searches that paid to read every vector, and how many they compared", () => {
     const rows = [
+      // Written before these columns: they never pull the shares or percentiles down.
+      ...Array.from({ length: 40 }, () => search({})),
       ...Array.from({ length: 15 }, () => search({ compared: 30_000 }, { vectors: "loaded" })),
       ...Array.from({ length: 10 }, () => search({ compared: 30_000 }, { vectors: "held" })),
       search({ compared: 70_000 }, { vectors: "streamed" }),
     ];
     const summary = summarize(parseRows(rows));
-    expect([summary.all.loaded, summary.all.comparedP95]).toEqual([15 / 26, 30_000]);
+    expect([summary.all.loaded, summary.all.comparedP95, summary.all.searches]).toEqual([
+      15 / 26,
+      30_000,
+      66,
+    ]);
     const what = findings(summary).map((f) => f.what);
     expect(what).toContain(
       "all searches: 58% of searches read every vector from SQLite before ranking (after a wake, or after an edit was re-indexed).",
