@@ -22,6 +22,21 @@ export default {
         const mcp = await url.inputValue();
         if (mcp !== `${origin}/mcp`)
           throw new Error(`wrong MCP origin: ${JSON.stringify(mcp)} on ${page.url()}`);
+        const claude = new URL((await page.locator("#connect-claude").getAttribute("href")) ?? "");
+        if (
+          claude.origin + claude.pathname !== "https://claude.ai/customize/connectors" ||
+          claude.searchParams.get("modal") !== "add-custom-connector" ||
+          claude.searchParams.get("connectorName") !== "Brainiac" ||
+          claude.searchParams.get("connectorUrl") !== mcp
+        )
+          throw new Error("wrong Claude connector link");
+        const codex = new URL((await page.locator("#connect-codex").getAttribute("href")) ?? "");
+        if (
+          codex.protocol !== "codex:" ||
+          codex.host !== "new" ||
+          !codex.searchParams.get("prompt")?.includes("codex mcp add brainiac --url " + mcp)
+        )
+          throw new Error("wrong Codex setup prompt");
         await page.getByText("Claude Code", { exact: true }).click();
         if (
           (await page.locator("#claude-command").textContent()) !==
@@ -34,12 +49,29 @@ export default {
           `codex mcp add brainiac --url ${origin}/mcp\ncodex mcp login brainiac`
         )
           throw new Error("wrong Codex commands");
-        await page.getByText("Antigravity", { exact: true }).click();
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        const antigravity = page.getByRole("button", { name: /Antigravity/ });
+        await antigravity.click();
+        await page.locator("#antigravity-command").waitFor();
+        await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
+        if ((await page.evaluate("navigator.clipboard.readText()")) !== "agy mcp add brainiac " + mcp)
+          throw new Error("copied the wrong Antigravity command");
         if (
           (await page.locator("#antigravity-command").textContent()) !== `agy mcp add brainiac ${origin}/mcp`
         )
           throw new Error("wrong Antigravity command");
-        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        const grok = "https://grok.com/connectors";
+        await page.context().route(grok, (route) => route.fulfill({ body: "Connectors" }));
+        const opened = page.context().waitForEvent("page");
+        await page.getByRole("link", { name: /Grok/ }).click();
+        const tab = await opened;
+        await tab.waitForURL(grok);
+        await tab.close();
+        await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
+        if ((await page.evaluate("navigator.clipboard.readText()")) !== mcp)
+          throw new Error("copied the wrong Grok URL");
+        await antigravity.click();
+        await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
         await page.getByRole("button", { name: "Copy MCP URL" }).click();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
         const copied = await page.evaluate<string>("navigator.clipboard.readText()");
@@ -55,6 +87,9 @@ export default {
           return input.selectionStart === 0 && input.selectionEnd === input.value.length;
         })()`);
         if (!selected) throw new Error("manual copy did not select the URL");
+        await page.locator("#antigravity-setup summary").click();
+        await antigravity.click();
+        await page.locator("#antigravity-command").waitFor();
       },
     },
     {

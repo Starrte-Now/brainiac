@@ -554,11 +554,11 @@ describe("sync chaos", () => {
     phone.client.edit(A, patch(phone.client.working(A) ?? "", [{ op: "unset", path: ["status"] }]));
     world.settle();
     const tomb = world.note(C);
-    if (!tomb) throw new Error("C is gone");
+    if (!tomb || tomb.deletedAt === null) throw new Error("C should be in the trash");
     mutate(
       world.sql,
       { op: "put", noteId: C, baseRev: tomb.rev, raw: tomb.raw },
-      { actor: "site", now: Date.now() },
+      { actor: "site", now: tomb.deletedAt + 1 },
     );
     world.disconnect(phone);
     world.retire(laptop);
