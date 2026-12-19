@@ -98,6 +98,14 @@ export default {
         const prompt = await rail.getByText(/^In Brainiac, /).textContent();
         if (!noteId || !prompt?.includes(noteId) || prompt.includes("Nadia"))
           throw new Error(`the prompt should name the note and not her file: ${prompt}`);
+        const saved = await page.request.post(new URL("/api/secrets", page.url()).href, {
+          headers: { origin: new URL(page.url()).origin },
+          data: { name: "portal.northvale", value: "fictional-portal-password" },
+        });
+        if (!saved.ok()) throw new Error("could not save the fixture password");
+        const denied = await agent.call("get", { secrets: ["portal.northvale"] });
+        if (denied.ok || !denied.error.includes("separate passkey approval"))
+          throw new Error("expected direct reads to stay off after file approval");
         const file = await fileFor(agent, noteId);
         if (!JSON.stringify(file).includes("overall band 7.5") || JSON.stringify(file).includes(FILENAME))
           throw new Error(`the agent got ${JSON.stringify(file)}`);

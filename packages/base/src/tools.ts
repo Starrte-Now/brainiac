@@ -39,7 +39,7 @@ import type { NeedsApproval } from "./approvals.ts";
 import { followUp, recordAudit } from "./audit.ts";
 import type { FollowUp } from "./audit.ts";
 import { heldSearch, holdSearch, missedBy } from "./held-search.ts";
-import { inBackground, principalOf } from "./connections.ts";
+import { getConnection, inBackground, principalOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { checkFilter, matches, paginate, Where } from "./filter.ts";
 import type { Row } from "./filter.ts";
@@ -1120,7 +1120,7 @@ const SECTIONS = ["me", "types", "catalog", "counts", "work", "secrets"] as cons
 const DEFAULT_SECTIONS = SECTIONS.filter((section) => section !== "secrets");
 
 const describe = tool(
-  `Call first. Returns your level/sensitive access, settings (follow them), a guide, and the sections you ask for (default all but secrets): me, types (schema: versions, folders, fields, values, held facts), catalog, counts, work (open question and proposal counts), secrets (names).`,
+  `Call first. Your level, sensitive and directReads grants, settings (follow them), guide and sections (default all but secrets): me, types (schema: versions, folders, fields, values, held facts), catalog, counts, work (open question and proposal counts), secrets (names).`,
   type({
     "+": "reject",
     "sections?": type
@@ -1140,7 +1140,12 @@ const describe = tool(
     const { connection } = ctx;
     return ok({
       you: connection
-        ? { level: connection.level, sensitive: connection.sensitive, holdDays: connection.holdDays }
+        ? {
+            level: connection.level,
+            sensitive: connection.sensitive,
+            directReads: connection.directReads,
+            holdDays: connection.holdDays,
+          }
         : { level: "person" },
       guide: GUIDE,
       settings: settings.map((note) => ({
@@ -1242,7 +1247,7 @@ function atPath(sql: Sql, ctx: Context, live: ReadonlyArray<string>, path: strin
 }
 
 const get = tool(
-  `Read notes by id or path with fields, body and rev. Cite id#field@rev or id#body@rev. Label values unverified unless in verified (bodyVerified for prose). history: the last 20 revisions. An Application comes with checks: each requirement passing, failing or unsure, as query gives them. Notes you can't see are listed in missing, like notes that don't exist. secrets: names (secret:portal.tum is portal.tum) gives values, with the sensitive scope; ID numbers masked.`,
+  `Notes by id or path with fields, body and rev. Cite id#field@rev or id#body@rev. Label values unverified unless in verified (bodyVerified for prose). history: last 20 revisions. Application checks: passing, failing or unsure. Hidden and absent notes appear in missing. secrets: values by name (portal.tum) need sensitive AND separate directReads access. IDs masked, 'never' withheld. Write connections can use fill_form by name without direct reads.`,
   type({
     "+": "reject",
     "ids?": "string[] | null",
@@ -1255,8 +1260,16 @@ const get = tool(
     const refs = [...(args.ids ?? []).map((id) => ({ id })), ...(args.paths ?? []).map((path) => ({ path }))];
     const names = args.secrets ?? [];
     if (refs.length === 0 && names.length === 0) return fail("Name the notes to get with ids or paths.");
-    if (names.length > 0 && !principal(ctx).sensitive) return fail(SECRETS_NEED_SCOPE);
     if (names.length > 0 && ctx.offline) return fail(offlineLacks("Secrets aren't"));
+    if (names.length > 0 && !principal(ctx).sensitive) return fail(SECRETS_NEED_SCOPE);
+    // Loading the key can yield to a revocation. Require both the calling grant and the live row.
+    if (
+      names.length > 0 &&
+      (!ctx.connection?.directReads || !getConnection(sql, ctx.connection.id)?.directReads)
+    )
+      return fail(
+        "Direct secret reads need separate passkey approval on the account page. Write connections can use fill_form by name without reading a value.",
+      );
     if (names.length > 0 && !ctx.key) return fail("Secrets can't be read through this connection.");
     if (refs.length > 100) return fail("Get at most 100 notes at a time.");
     if (args.history && ctx.offline) return fail(offlineLacks("Revision history isn't"));
@@ -1328,7 +1341,7 @@ const get = tool(
 );
 
 const SECRETS_NEED_SCOPE =
-  "Reading secrets takes the sensitive scope, which the person grants this connection on the site with their passkey.";
+  "Secret names require the sensitive scope. Reading values also needs separate direct-read approval.";
 
 /** Whether a call reads secrets, so the record loads its data key for it (`ToolContext.key`). */
 export function readsSecrets(name: string, args: unknown): boolean {

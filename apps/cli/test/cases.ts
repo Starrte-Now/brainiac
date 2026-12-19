@@ -1579,6 +1579,7 @@ const cases: Record<string, () => Promise<void>> = {
         ["request_info", { question: "Which school?" }],
         // A read the copy can't answer is refused the same way.
         ["ask", { mode: "context", question: "Which school?" }],
+        ["get", { secrets: ["portal.tum"] }],
         // Photos stay in the cloud: a laptop copy never holds one to hand over.
         ["photos", {}],
       ] as const;
@@ -1685,7 +1686,7 @@ const cases: Record<string, () => Promise<void>> = {
         equal(answer.result.isError, true, `${name} refuses offline, ${what}`);
         ok(/can't be reached/.test(text), text);
         // A read is refused as a read, never told it "changed nothing".
-        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos", text);
+        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos" && name !== "get", text);
       }
       // Nothing changed or queued: the record, the file, and the sync client's pending changes.
       equal(record.note(A)?.raw.includes("offline edit"), false);
@@ -2339,7 +2340,8 @@ const cases: Record<string, () => Promise<void>> = {
       index.sql.all("ALTER TABLE files DROP COLUMN pageImages");
       index.sql.all("ALTER TABLE audit DROP COLUMN searched");
       index.sql.all("DROP TABLE last_searches");
-      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
+      index.sql.all("ALTER TABLE connections DROP COLUMN directReads");
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
       index.close();
       const again = openIndex(path).index;
       same(

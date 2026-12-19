@@ -54,7 +54,10 @@ export interface DevRecord {
   activity(): Promise<
     ReadonlyArray<{
       readonly connection: Grants &
-        Pick<GrantPlan, "rev"> & { readonly id: string; readonly oauthClientId: string | null };
+        Pick<GrantPlan, "rev" | "directReads"> & {
+          readonly id: string;
+          readonly oauthClientId: string | null;
+        };
     }>
   >;
   grant(
@@ -91,6 +94,7 @@ async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants 
     connectionId: connection.id,
     rev: connection.rev,
     level: level ?? connection.level,
+    directReads: connection.directReads ?? false,
     sensitive: query.get("sensitive") === "1" || connection.sensitive,
     holdDays: hold === null ? connection.holdDays : Number(hold),
   };

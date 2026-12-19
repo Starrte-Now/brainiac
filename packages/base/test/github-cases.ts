@@ -262,6 +262,7 @@ const agentConnection = {
   oauthClientId: null,
   level: "propose",
   sensitive: false,
+  directReads: false,
   holdDays: 3,
   rev: 0,
   createdAt: T0,

@@ -30,6 +30,7 @@ import {
   recordApproval,
   releaseDue,
   restrict,
+  SCHEMA_VERSION,
   startReview,
   tokenBase,
   undoRun,
@@ -136,6 +137,18 @@ export const connectionCases: Record<string, Case> = {
     });
   },
 
+  "migrating a sensitive connection keeps its existing token and note access but disables direct reads": (
+    sql,
+  ) => {
+    migrate(sql);
+    const cli = granted(sql, { sensitive: true });
+    const token = mintToken(sql, BASE_ID, cli.id, T0);
+    sql.all("ALTER TABLE connections DROP COLUMN directReads");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    migrate(sql);
+    same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
+  },
+
   "a CLI token names its record, is stored only as a hash, and dies with its connection": (sql) => {
     migrate(sql);
     const cli = connect(sql, { kind: "cli" }, T0);
@@ -166,9 +179,11 @@ export const connectionCases: Record<string, Case> = {
       rev: cli.rev,
       level: "write",
       sensitive: true,
+      directReads: false,
       holdDays: 3,
     } as const;
     ok("error" in grant(sql, { ...plan, sensitive: "yes" as unknown as boolean }, signed()));
+    ok("error" in grant(sql, { ...plan, directReads: true }, signed()), "the two approvals must be separate");
     const signature = signed();
     const raised = grant(sql, plan, signature);
     ok("connection" in raised, JSON.stringify(raised));
@@ -205,11 +220,17 @@ export const connectionCases: Record<string, Case> = {
       },
     );
     same(unused(sql), []);
+    match(JSON.stringify(restrict(sql, cli.id, { directReads: true })), /passkey/);
+    const direct = grant(sql, { ...plan, rev: raised.connection.rev, directReads: true }, signed());
+    ok("connection" in direct && direct.connection.directReads);
     // Lowered afterwards: the old signature can't raise it again, nor can a fresh one over the old plan.
     ok("connection" in restrict(sql, cli.id, { level: "read", sensitive: false }));
     ok("error" in grant(sql, plan, signature));
     ok("error" in grant(sql, plan, signed()));
-    equal(getConnection(sql, cli.id)?.level, "read");
+    const narrowed = getConnection(sql, cli.id);
+    ok(narrowed && narrowed.level === "read" && !narrowed.directReads);
+    const restored = grant(sql, { ...plan, rev: narrowed.rev }, signed());
+    ok("connection" in restored && restored.connection.sensitive && !restored.connection.directReads);
   },
 
   "canary: a connection sees and changes no sensitive note until the scope is granted": (sql, fixtures) => {

@@ -105,7 +105,7 @@ export interface AuditCall {
 /** How many calls the account page shows per connection. */
 const AUDIT_PAGE = 50;
 
-/** A connection's most recent calls, newest first, for the person only. */
+/** The connection's calls and the person's decisions about direct reads, newest first. */
 export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Array<AuditCall> {
   const rows = sql.all<{
     at: number;
@@ -115,8 +115,9 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Arr
     secretName: string | null;
     background: number;
   }>(
-    "SELECT at, tool, noteIds, approvalId, secretName, background FROM audit WHERE actor = ? ORDER BY id DESC LIMIT ?",
+    "SELECT at, tool, noteIds, approvalId, secretName, background FROM audit WHERE actor IN (?, ?) ORDER BY id DESC LIMIT ?",
     `connection:${connectionId}`,
+    `permission:${connectionId}`,
     limit,
   );
   return rows.map((row) => {

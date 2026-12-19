@@ -328,7 +328,7 @@ export const toolCases: Record<string, Case> = {
 
     // describe counts only what the caller sees.
     const described = call(sql, floor, "describe");
-    same(described["you"], { level: "propose", sensitive: false, holdDays: 3 });
+    same(described["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
     // The BSc and its transcript hold grades.
     same((described["counts"] as Record<string, unknown>)["byType"], {
       Application: 1,
@@ -3346,7 +3346,12 @@ export const toolCases: Record<string, Case> = {
     const before = listNotes(sql).map((note) => [note.id, note.rev]);
     const [personRun] = sql.all<{ runId: string }>("SELECT runId FROM revisions WHERE noteId = ?", n.role);
 
-    same(call(sql, bg, "describe")["you"], { level: "propose", sensitive: false, holdDays: 0 });
+    same(call(sql, bg, "describe")["you"], {
+      level: "propose",
+      sensitive: false,
+      directReads: false,
+      holdDays: 0,
+    });
     const lease = call(sql, bg, "inbox", {});
     same(taken(lease), [injected]);
     same(ids(sql, bg, { type: "TestScore" }), []);

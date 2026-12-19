@@ -260,8 +260,9 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
         <div className="approval" role="status" ref={grant}>
           <p>
-            This lets {labels.get(connection.id)} see every sensitive note, {SENSITIVE_EXAMPLES}, and read
-            your saved secrets, with identity numbers masked. It needs your passkey.
+            This lets {labels.get(connection.id)} see every sensitive note, {SENSITIVE_EXAMPLES}, eligible
+            file text and saved secret names. Direct reads of secret values stay off. A fill by name still
+            requires you to press Fill on the saved domain.
           </p>
           <ApproveButton approve={approve} />
         </div>

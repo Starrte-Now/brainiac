@@ -20,6 +20,7 @@ const ORCID: Connection = {
   oauthClientId: null,
   level: "propose",
   sensitive: false,
+  directReads: false,
   holdDays: 0,
   rev: 0,
   createdAt: 0,
