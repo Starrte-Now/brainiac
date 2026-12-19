@@ -132,16 +132,17 @@ export const handoffCases: Record<string, Case> = {
     };
     const first = add(CERTIFICATE);
     const agent = connect(sql, { kind: "cli" }, T0);
-    const asked = allowSensitive(sql, agent.id, true);
+    const asked = allowScope(sql, agent.id, "sensitive", true);
     ok("challenge" in asked);
     ok(
       "connection" in
-        allowSensitive(sql, agent.id, true, { challenge: asked.challenge, signature: signed() }),
+        allowScope(sql, agent.id, "sensitive", true, { challenge: asked.challenge, signature: signed() }),
     );
     const selected = restrict(sql, agent.id, {
       selection: { notes: [first.sidecar], folders: [], types: [] },
     });
     ok("connection" in selected);
+    ok("error" in allowScope(sql, agent.id, "directReads", true));
     const ctx = via(selected.connection);
     const second = add("Northvale HiddenCanary");
     equal(getFileOf(sql, ctx, second.sidecar), "missing");

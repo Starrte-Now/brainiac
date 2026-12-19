@@ -82,8 +82,8 @@ clears it.
   again for every message and push. Changing a connection's grants closes its open sockets, so its client says
   hello again. A revoked token cannot reconnect. A selected connection always gets a complete snapshot of
   allowed live notes, with a socket-local sequence starting at zero. A missing previous note counts as
-  withheld. Only IDs already sent on this socket can appear in removals. After hibernation a fresh snapshot
-  replaces that set. The laptop learns that its copy is selected, without the selection rules or the record's
+  withheld. Only IDs already sent on this socket can appear in removals. After hibernation the socket compares a digest of visible IDs and revisions,
+  sending a new snapshot only if that view changed. The laptop learns that its copy is selected, without the selection rules or the record's
   manifest. Other connections keep the existing feed described below. `snapshot`, `changes` and every push pass through the read projection
   (`project` in `packages/base`), so a socket without the sensitive scope never gets a sensitive note. A
   note it may not see, or one that just turned sensitive, comes as deleted and `withheld`, in snapshots too:

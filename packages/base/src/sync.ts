@@ -19,7 +19,7 @@ import type { Sql } from "./sql.ts";
 
 export interface Disclosed {
   seq: number;
-  readonly ids: Set<string>;
+  readonly revisions: Map<string, number>;
 }
 
 interface ClientRow {
@@ -75,15 +75,15 @@ export function changesSince(
     const items: Array<NoteState> = [];
     for (const note of sql.all<NoteRow>("SELECT * FROM notes WHERE seq > ? ORDER BY seq", cursor)) {
       if (note.deletedAt === null && project(note, reader)) {
-        disclosed.ids.add(note.id);
+        disclosed.revisions.set(note.id, note.rev);
         items.push(stateOf({ ...note, seq: from + 1 }));
-      } else if (disclosed.ids.delete(note.id)) items.push(withheld({ id: note.id, seq: from + 1 }));
+      } else if (disclosed.revisions.delete(note.id)) items.push(withheld({ id: note.id, seq: from + 1 }));
     }
     for (const row of sql.all<{ id: string }>(
       "SELECT DISTINCT noteId AS id FROM changes WHERE seq > ? AND noteId NOT IN (SELECT id FROM notes)",
       cursor,
     ))
-      if (disclosed.ids.delete(row.id)) items.push(withheld({ id: row.id, seq: from + 1 }));
+      if (disclosed.revisions.delete(row.id)) items.push(withheld({ id: row.id, seq: from + 1 }));
     if (items.length) disclosed.seq++;
     return { type: "changes", from, to: disclosed.seq, items };
   }
@@ -447,6 +447,7 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
     const alternate = (rename: number) => `${current.path.replace(/\.md$/i, "")}-restored-${rename}.md`;
     const path = change.rename === undefined ? current.path : alternate(change.rename);
     if (paths.has(pathKey(path))) {
+      if (reader.selection) return { ...done, ok: false, error: "Cannot restore this note." };
       let rename = 1;
       while (paths.has(pathKey(alternate(rename)))) rename++;
       return { ...done, ok: false, restoreFailure: { path: alternate(rename), rename } };

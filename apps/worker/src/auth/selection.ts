@@ -97,7 +97,7 @@ for (const button of document.querySelectorAll("[data-select]")) {
         if (!challenge || !(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered. Nothing changed.");
         res = await send(challenge);
       }
-      if (!res.ok) throw new Error((await res.json()).error ?? "Couldn't save access.");
+      if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error ?? "Couldn't save access.");
       location.reload();
     });
   });

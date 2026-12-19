@@ -352,6 +352,10 @@ export class Daemon {
         if (this.#client.state.cursor === null) return;
         // Only what arrived counts: a socket that died unnoticed must not make the copy look fresher.
         if (!this.#gone) {
+          // Previously deleted notes can still have history even after leaving the live cache.
+          if (message.type === "snapshot" && message.selected)
+            for (const id of this.#state.historyIds())
+              if (!this.#client.state.remote.has(id)) this.#atomically(() => this.#withhold(id));
           if (access) {
             this.#state.setAccess(access);
             access = undefined;

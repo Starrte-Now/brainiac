@@ -1713,6 +1713,7 @@ const cases: Record<string, () => Promise<void>> = {
     const root = folder("brainiac-vault-");
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
+    before.daemon.state.displace("deleted.md", "prior secret", Date.now(), "deleted");
     before.daemon.stop();
     const ask = async (name: string, args: unknown) => {
       const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: true });
@@ -1730,6 +1731,7 @@ const cases: Record<string, () => Promise<void>> = {
     const after = await open(record, root, options);
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
     equal(after.read("notes/b.md"), undefined);
+    same(after.daemon.state.displaced("deleted.md", Date.now()), []);
     after.daemon.stop();
     const scoped = await ask("get", { ids: [A, B, C] });
     same(scoped.missing, [B, C]);

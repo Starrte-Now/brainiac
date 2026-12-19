@@ -866,10 +866,13 @@ function applyOne(
       if (error instanceof PathError) return invalid("path", error.message);
       throw error;
     }
-    const data = check(sql, mutation.raw, undefined, mutation.existingUpload ? null : undefined);
-    if (Array.isArray(data)) return { status: "invalid", issues: data };
-    const id = String(data["id"]);
     const reader = ctx.reader ?? principalOf(ctx.connection);
+    const data = check(sql, mutation.raw, undefined, mutation.existingUpload ? null : undefined);
+    if (Array.isArray(data))
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : { status: "invalid", issues: data };
+    const id = String(data["id"]);
     if (reader.selection && !project({ id, path, class: mutation.class, type: String(data["type"]) }, reader))
       return invalid("note", "This change is outside the connection’s selection.");
     if (getNote(sql, id)) return invalid("id", `A note with id ${id} already exists.`);
@@ -914,6 +917,13 @@ function applyOne(
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
   }
   if (note.rev !== mutation.baseRev) return { status: "conflict", noteId: note.id, rev: note.rev };
+  // Only the owner can rebind, remove or restore an upload. A second note may point at the same file.
+  if (
+    (ctx.reader ?? principalOf(ctx.connection)).selection &&
+    attachmentPath(note) &&
+    (deleted || mutation.op === "delete" || mutation.op === "move")
+  )
+    return invalid("note", "Manage attached files on the site.");
   if (mutation.op === "delete")
     return write(sql, started, ctx, runId, note, { ...note, deletedAt: ctx.now }, "delete");
   if (mutation.op === "classify") {
@@ -949,7 +959,10 @@ function applyOne(
   }
   if (!deleted || raw !== note.raw) {
     const data = check(sql, raw, note);
-    if (Array.isArray(data)) return { status: "invalid", issues: data };
+    if (Array.isArray(data))
+      return (ctx.reader ?? principalOf(ctx.connection)).selection
+        ? invalid("note", "Cannot change this note.")
+        : { status: "invalid", issues: data };
   }
   const reader = ctx.reader ?? principalOf(ctx.connection);
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
@@ -1024,7 +1037,12 @@ function move(
   const sees = (other: NoteRow) =>
     canSee(ctx.connection, other) && project(other, ctx.reader ?? PERSON) !== undefined;
   if (referrers.some(({ referrer }) => !sees(referrer)))
-    return invalid("path", "Notes you can't see link to this note, so only the person can move it.");
+    return invalid(
+      "path",
+      (ctx.reader ?? principalOf(ctx.connection)).selection
+        ? "Cannot move this note."
+        : "Notes you can't see link to this note, so only the person can move it.",
+    );
   const moved = write(sql, started, ctx, runId, note, { ...note, path, raw }, "move");
   for (const { referrer, text } of referrers)
     write(sql, started, ctx, runId, referrer, { ...referrer, raw: text }, "update");

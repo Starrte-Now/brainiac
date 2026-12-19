@@ -676,7 +676,7 @@ function keywordRanking(
           `SELECT count(*) AS n FROM chunks
     ${match === undefined ? "" : `JOIN ${FTS[family]} ON ${FTS[family]}.rowid=chunks.id`}
     LEFT JOIN notes ON notes.id=chunks.noteId
-    LEFT JOIN files ON 'file:'||files.sha256=chunks.noteId
+    LEFT JOIN files ON files.sha256=chunks.fileSha AND 'file:'||chunks.fileSha=chunks.noteId
     WHERE chunks.family=? AND chunks.noteId IN (SELECT value FROM json_each(?))
     AND coalesce(notes.class,${FILE_CLASS})=chunks.family AND (notes.rev IS NULL OR notes.rev=chunks.rev)
     ${match === undefined ? "" : `AND ${FTS[family]} MATCH ?`}`,
@@ -720,7 +720,7 @@ function keywordRanking(
   };
   // The slots read: the first sixteen, or under a type scope as many as `MAX_SCOPED_PHRASES` covers, a glossary
   // term by as many of its spellings as are left.
-  let left = scoped ? MAX_SCOPED_PHRASES : Number.POSITIVE_INFINITY;
+  let left = scoped && !owners ? MAX_SCOPED_PHRASES : Number.POSITIVE_INFINITY;
   const read = asked.slice(0, MAX_SLOTS).flatMap((slot) => {
     const spellings = slot.slice(0, left);
     left -= spellings.length;
@@ -1051,11 +1051,13 @@ export function nearestStreamed(
   const compared = families
     .flatMap((family) =>
       sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
-        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
+        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?
+          ${owners ? "AND chunks.noteId IN (SELECT value FROM json_each(?)) AND (notes.rev IS NULL OR notes.rev=chunks.rev)" : ""}`,
         family,
         types,
         types,
         model,
+        ...(owners ? [JSON.stringify([...owners])] : []),
       ),
     )
     .filter((row) => (owners ? owners.has(row.owner) && !row.stale : project(row, principal)))

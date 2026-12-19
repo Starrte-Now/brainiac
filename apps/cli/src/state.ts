@@ -67,6 +67,7 @@ export interface State {
   displaced(path: string, now: number, noteId?: string): Array<Displaced>;
   /** Displaced versions whose file is still kept aside, oldest first. */
   asides(): Array<Displaced>;
+  historyIds(): Array<string>;
   /** The kept-aside file has been checked and removed. */
   checked(id: number): void;
   /** Forgets one displaced version outright (a sensitive note's, once its short watch is over). */
@@ -162,6 +163,10 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
         );
       });
     },
+    historyIds: () =>
+      sql
+        .all<{ noteId: string }>("SELECT DISTINCT noteId FROM displaced WHERE noteId IS NOT NULL")
+        .map((row) => row.noteId),
     asides: () => sql.all<Displaced>("SELECT * FROM displaced WHERE file IS NOT NULL ORDER BY id"),
     checked: (id) => void sql.all("UPDATE displaced SET file = NULL WHERE id = ?", id),
     drop: (id) => void sql.all("DELETE FROM displaced WHERE id = ?", id),

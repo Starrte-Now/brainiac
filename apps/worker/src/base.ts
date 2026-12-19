@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   activity,
   selectNotes,
@@ -217,6 +218,7 @@ interface Socket {
   /** Set by the socket's hello; a mutate under another id is refused. */
   readonly clientId: string | null;
   readonly attempt?: number;
+  readonly disclosed?: { readonly digest: string; readonly seq: number };
 }
 
 /**
@@ -502,12 +504,12 @@ export class Base extends DurableObject<Env> {
       return { ok: false, error: still && "error" in still ? still.error : "That photo is gone." };
     const shown = photoImages(still.view.mime, bytes);
     if ("error" in shown) return { ok: false, error: shown.error };
-    const { value } = rest;
-    const said =
-      shown.left !== undefined && typeof value === "object" && value !== null
-        ? { ...value, left: shown.left }
-        : value;
-    return { ...rest, value: said, images: shown.images };
+    const value = {
+      photo: still.view,
+      untrusted: true,
+      ...(shown.left !== undefined && { left: shown.left }),
+    };
+    return { ...rest, value, images: shown.images };
   }
 
   /**
@@ -882,6 +884,12 @@ export class Base extends DurableObject<Env> {
   /** Each connection and its most recent tool calls (the audit log), for the person's account page. */
   activity(): ReturnType<typeof activity> {
     return activity(this.sql);
+  }
+
+  disconnectLaptop(id: string): boolean {
+    if (getConnection(this.sql, id)?.kind !== "cli") return false;
+    this.disconnect(id);
+    return true;
   }
 
   disconnect(connectionId: string): void {
@@ -1270,11 +1278,7 @@ export class Base extends DurableObject<Env> {
       return send({ type: "error", message: "The record could not apply that message." });
     }
     for (const reply of served.replies) {
-      if (reply.type === "snapshot" && reply.selected)
-        this.#disclosed.set(ws, {
-          seq: 0,
-          ids: new Set(reply.notes.map((item) => item.noteId)),
-        });
+      if (reply.type === "snapshot" && reply.selected) this.remember(ws, reply);
       send(reply);
     }
     if (served.push) this.push(served.push);
@@ -1298,6 +1302,33 @@ export class Base extends DurableObject<Env> {
       this.push((reader, disclosed) => changesSince(this.sql, before, reader, null, disclosed));
   }
 
+  // Hibernation discards the in-memory map. Keep only a bounded fingerprint in the socket
+  // attachment so an edit outside this selection never causes a visible refresh on wake.
+  private remember(
+    ws: WebSocket,
+    message: Extract<ServerMessage, { type: "snapshot" }> | Disclosed,
+  ): boolean {
+    const socket: Socket = ws.deserializeAttachment();
+    const state =
+      "notes" in message
+        ? {
+            seq: 0,
+            revisions: new Map(message.notes.flatMap((n) => (n.deleted ? [] : [[n.noteId, n.rev] as const]))),
+          }
+        : message;
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify([...state.revisions].toSorted(([a], [b]) => a.localeCompare(b))))
+      .digest("base64url");
+    const unchanged = socket.disclosed?.digest === fingerprint;
+    if (unchanged && "notes" in message && message.attempt === null) state.seq = socket.disclosed?.seq ?? 0;
+    this.#disclosed.set(ws, state);
+    ws.serializeAttachment({
+      ...socket,
+      disclosed: { digest: fingerprint, seq: state.seq },
+    } satisfies Socket);
+    return !unchanged;
+  }
+
   /** Sends each socket that said hello what changed, as its principal may see it now. */
   private push(feed: (reader: Principal, disclosed?: Disclosed) => ServerMessage): void {
     // Most sockets of a record read as the person, so each distinct principal's message is built once.
@@ -1311,12 +1342,14 @@ export class Base extends DurableObject<Env> {
         continue;
       }
       if (reader.selection) {
-        const message = feed(reader, this.#disclosed.get(ws));
+        const disclosed = this.#disclosed.get(ws);
+        const message = feed(reader, disclosed);
         if (message.type === "snapshot") {
-          this.#disclosed.set(ws, { seq: 0, ids: new Set(message.notes.map((item) => item.noteId)) });
-          ws.send(JSON.stringify({ ...message, attempt: socket.attempt }));
-        } else if (message.type === "changes" && message.items.length) ws.send(JSON.stringify(message));
-        else if (message.type === "approved") {
+          if (this.remember(ws, message)) ws.send(JSON.stringify({ ...message, attempt: socket.attempt }));
+        } else if (message.type === "changes" && message.items.length && disclosed) {
+          this.remember(ws, disclosed);
+          ws.send(JSON.stringify(message));
+        } else if (message.type === "approved") {
           const allowed = approvalsFor(this.sql, socket.actor, reader);
           const approvals = message.approvals.filter((a) =>
             allowed.some((b) => b.approvalId === a.approvalId),

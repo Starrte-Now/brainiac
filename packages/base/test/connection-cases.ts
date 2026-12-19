@@ -176,7 +176,7 @@ export const connectionCases: Record<string, Case> = {
     match(read("get", { ids: [bus, role] }), /BusKoi/);
     read("related", { id: bus });
     read("search", { text: "HiddenCanary" });
-    match(read("search", { text: "BusKoi" }), /BusKoi/);
+    match(read("search", { text: "absent words here BusKoi" }), /BusKoi/);
     match(read("draft", { kind: "cv" }), /BusKoi/);
     const ranked = search(sql, reader, "BusKoi", { vector: [42, 12] });
     equal(ranked.trace.compared, 2);
@@ -216,6 +216,13 @@ export const connectionCases: Record<string, Case> = {
     equal(project(getNote(sql, role), projectsOnly), undefined);
     const empty = restrict(sql, agent.id, { selection: { notes: [], types: [], folders: [] } });
     ok("connection" in empty);
+    const refusal = callTool(
+      sql,
+      "create",
+      { type: "TestScore", fields: { title: "Example" }, dry_run: true },
+      via(empty.connection),
+    );
+    ok(!refusal.ok && !refusal.error.includes("overall"), JSON.stringify(refusal));
     const none = changesSince(sql, null, principalOf(empty.connection));
     ok(none.type === "snapshot");
     same(none.notes, []);

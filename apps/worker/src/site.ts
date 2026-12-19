@@ -228,7 +228,10 @@ async function serveApi(
   if (pathname === "/api/selection" && !post) return json(await record.selectionOptions());
   const selectionFor = /^\/api\/connections\/([\w-]{1,64})\/selection$/.exec(pathname)?.[1];
   if (selectionFor) {
-    if (!post) return json(await record.selectionOptions(selectionFor));
+    if (!post) {
+      const options = await record.selectionOptions(selectionFor);
+      return options ? json(options) : failed(404, "No such connection.");
+    }
     const selection = field(body, "selection");
     const rev = field(body, "rev");
     if (typeof rev !== "number" || !validSelection(selection))
@@ -242,9 +245,7 @@ async function serveApi(
   }
   const revoke = /^\/api\/connections\/([\w-]{1,64})\/disconnect$/.exec(pathname)?.[1];
   if (revoke && post) {
-    const connection = (await record.activity()).find((row) => row.connection.id === revoke)?.connection;
-    if (connection?.kind !== "cli") return failed(404, "No such laptop.");
-    await record.disconnect(revoke);
+    if (!(await record.disconnectLaptop(revoke))) return failed(404, "No such laptop.");
     return json({ disconnected: true });
   }
   // Only the person's session can change a scope. Each expansion signs the resulting grant (contract §4).

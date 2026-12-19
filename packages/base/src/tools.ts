@@ -581,7 +581,7 @@ function questionRows(sql: Sql, ctx: Context, visibleNotes?: ReadonlyArray<NoteR
   if (typeof notes === "string") return notes;
   const read = readable(notes);
   const revs = new Map(notes.map((note) => [note.id, note.rev]));
-  const open = findQuestions(read, manifestOf(sql) ?? null, ctx.now);
+  const open = findQuestions(read, visibleManifest(sql, principal(ctx)), ctx.now);
   // rank keeps the record's order (soonest deadline first) as the default sort.
   const rows: Array<Row> = open.map((question, rank) => {
     const data = {
@@ -639,7 +639,7 @@ function questionRows(sql: Sql, ctx: Context, visibleNotes?: ReadonlyArray<NoteR
 function checkRows(sql: Sql, ctx: Context): Array<Row> | string {
   const notes = liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
-  return detect(readable(notes), manifestOf(sql) ?? null, ctx.now).map((check, i) => {
+  return detect(readable(notes), visibleManifest(sql, principal(ctx)), ctx.now).map((check, i) => {
     const data = {
       type: "Check",
       note: check.noteId,
@@ -730,7 +730,7 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: 
       .at(0);
 
   // What the site's review walks: not history, not what the person already checked.
-  for (const item of reviewQueue(overview(read, manifestOf(sql) ?? null, ctx.now).items)) {
+  for (const item of reviewQueue(overview(read, visibleManifest(sql, principal(ctx)), ctx.now).items)) {
     const deadline = deadlineOf(item.usedBy);
     add(`review:${item.noteId}`, {
       kind: "review",
@@ -1172,7 +1172,7 @@ const describe = tool(
         body: splitNote(note.raw).body,
       })),
       ...(wanted.has("me") && { me: meOf(sql, ctx, notes) }),
-      ...(wanted.has("types") && { types: connection?.selection ? BUILT_IN_TYPES : typesOf(sql) }),
+      ...(wanted.has("types") && { types: typesOf(sql, principal(ctx)) }),
       ...(wanted.has("catalog") && {
         catalog: Object.entries(CATALOG).map(([id, entry]) => ({
           id,
@@ -1206,7 +1206,7 @@ const countBy = (notes: ReadonlyArray<NoteRow>, key: (note: NoteRow) => string) 
 function meOf(sql: Sql, ctx: Call, notes: ReadonlyArray<NoteRow>): string | null {
   const me = notes.find((note) => note.path === "me.md");
   if (me) ctx.shown.add(me.id);
-  const about = aboutYou(readable(notes), manifestOf(sql) ?? null);
+  const about = aboutYou(readable(notes), visibleManifest(sql, principal(ctx)));
   for (const id of about.notes) ctx.shown.add(id);
   const yours = me ? splitNote(me.raw).body.trim() : "";
   return (
@@ -1372,7 +1372,12 @@ const readOnly = (ctx: Context) => ctx.connection?.level === "read";
 const READ_ONLY = { status: "forbidden", message: "This connection can only read." };
 
 /** Every type the record knows: the built-in ones and its manifest's. */
-const typesOf = (sql: Sql) => ({ ...BUILT_IN_TYPES, ...manifestOf(sql)?.types });
+const visibleManifest = (sql: Sql, reader: Principal) =>
+  reader.selection ? null : (manifestOf(sql) ?? null);
+const typesOf = (sql: Sql, reader: Principal) => ({
+  ...BUILT_IN_TYPES,
+  ...visibleManifest(sql, reader)?.types,
+});
 
 /** A relation from the note at `from` to the visible live note `id`, or why there can't be one. */
 function relation(sql: Sql, ctx: Call, from: string, id: string): string | { error: string } {
@@ -1387,7 +1392,7 @@ function linkOps(
   note: { path: string; type: string | null; data: Readonly<Record<string, unknown>> },
   links: Readonly<Record<string, string | ReadonlyArray<string>>>,
 ): Array<PatchOp> | { error: string } {
-  const fields = note.type === null ? undefined : typesOf(sql)[note.type]?.fields;
+  const fields = note.type === null ? undefined : typesOf(sql, principal(ctx))[note.type]?.fields;
   const ops: Array<PatchOp> = [];
   for (const [field, to] of Object.entries(links)) {
     const current = note.data[field];
@@ -1396,7 +1401,11 @@ function linkOps(
       const rel = relation(sql, ctx, note.path, id);
       if (typeof rel !== "string") return rel;
       if (!many) ops.push({ op: "set", path: [field], value: rel });
-      else if (!(Array.isArray(current) && current.some((item) => sameNote(sql, note.path, item, id))))
+      else if (
+        !(
+          Array.isArray(current) && current.some((item) => sameNote(sql, principal(ctx), note.path, item, id))
+        )
+      )
         ops.push({ op: "append", path: [field], value: rel });
     }
   }
@@ -1404,12 +1413,12 @@ function linkOps(
 }
 
 /** Whether a relation written in the note at `from` names the note `id`. */
-function sameNote(sql: Sql, from: string, written: unknown, id: string): boolean {
+function sameNote(sql: Sql, reader: Principal, from: string, written: unknown, id: string): boolean {
   if (written === id) return true;
   if (typeof written !== "string") return false;
   try {
     const target = getNoteByPath(sql, resolveRelation(from, written));
-    return target?.id === id;
+    return project(target, reader)?.id === id;
   } catch (error) {
     if (error instanceof PathError) return false;
     throw error;
@@ -1547,10 +1556,8 @@ const create = tool(
       (args.approval_id !== undefined && approvedCreate(sql, ctx, args.approval_id, args.type)) ||
       ulid(ctx.now);
     const title = typeof fields["title"] === "string" ? fields["title"] : undefined;
-    const spec = typesOf(sql)[args.type];
-    const live = sql
-      .all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL")
-      .map((r) => r.path);
+    const spec = typesOf(sql, principal(ctx))[args.type];
+    const reader = principal(ctx);
     let path: string;
     try {
       if (args.path !== undefined) path = normalizePath(args.path);
@@ -1558,6 +1565,11 @@ const create = tool(
       else if (args.type === "Me") path = "me.md";
       else {
         const base = `${spec?.folder ?? slug(args.type)}/${slug(title ?? "") || id.toLowerCase()}`;
+        const live = reader.selection
+          ? listNotes(sql, { type: args.type })
+              .filter((n) => project(n, reader))
+              .map((n) => n.path)
+          : livePaths(sql);
         path =
           findClash(live, `${base}.md`) === undefined
             ? `${base}.md`
@@ -1567,6 +1579,11 @@ const create = tool(
       if (error instanceof PathError) return fail(error.message);
       throw error;
     }
+    if (
+      reader.selection &&
+      !project({ id, path, type: args.type, class: args.sensitive ? "sensitive" : "normal" }, reader)
+    )
+      return fail("This change is outside the connection’s selection.");
     const linked = linkOps(sql, ctx, { path, type: args.type, data: {} }, args.link ?? {});
     if ("error" in linked) return fail(linked.error);
     if (title !== undefined && !args.duplicate_ok) {
@@ -1731,10 +1748,12 @@ function patchOf(
     const ids = Array.isArray(to) ? to : [to];
     const current = data[field];
     if (!Array.isArray(current))
-      return ids.some((id) => sameNote(sql, note.path, current, id)) ? [{ op: "unset", path: [field] }] : [];
+      return ids.some((id) => sameNote(sql, principal(ctx), note.path, current, id))
+        ? [{ op: "unset", path: [field] }]
+        : [];
     // From the end, so each index still points where it did.
     return current
-      .flatMap((item, i) => (ids.some((id) => sameNote(sql, note.path, item, id)) ? [i] : []))
+      .flatMap((item, i) => (ids.some((id) => sameNote(sql, principal(ctx), note.path, item, id)) ? [i] : []))
       .toReversed()
       .map((i) => ({ op: "unset", path: [field, i] }));
   });
@@ -2737,7 +2756,7 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> 
     const words = stems(name);
     return words.length > 0 && words.every((word) => asked.has(word));
   };
-  const types = Object.keys(typesOf(sql)).filter(
+  const types = Object.keys(typesOf(sql, reader)).filter(
     (name) => !VIRTUAL.has(name) && (names(name) || (TYPE_WORDS[name] ?? []).some(names)),
   );
   const seen = listNotes(sql).filter((note) => note.deletedAt === null && project(note, reader));
