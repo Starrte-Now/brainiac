@@ -18,7 +18,6 @@ Closes #
 <!-- The focused tests, eval cases or manual checks you ran, with their output. Say what you could not check.
 UI: before and after screenshots, plus a short recording when motion matters. Upload them here; never commit them. -->
 
-- [ ] `vp check`, `vp run typecheck`, `vp test run` and `vp run knip` pass
 - [ ] A bug fix starts with a test that fails on `main`; new behaviour has a test or eval case
 - [ ] No real personal data in code, fixtures, screenshots or this description
 - [ ] If the issue is labelled `council`: every member scored 9.5

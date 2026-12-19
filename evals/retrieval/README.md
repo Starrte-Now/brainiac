@@ -12,18 +12,13 @@ applications, a note in Bangla, a glossary). On the ten notes alone any ranking 
 measured nothing; here the first 8 are a real cut. Notes under `facts/tests/`, `identity/` and `finance/` are
 sensitive.
 
-Two uploads go in through the record's own upload and install path (`FILES` in `cases.ts`): an old CV with a
-headshot, whose printed text is searched, and a scanned certificate whose scanning software laid its own reading
-under the picture, which never is. A file page counts as `file:<name>`; `ask` lists its pages apart from its notes,
-so they count after the notes it found and before the notes linked to them.
+Two uploads go in through the record's own upload and install path (`FILES` in `cases.ts`); a file page counts as
+`file:<name>`.
 
 ## What it measures
 
-| Route    | The call                                              | What counts, best first          |
-| -------- | ----------------------------------------------------- | -------------------------------- |
-| `query`  | the case's `query` (where fields can ask it), limit 8 | the rows                         |
-| `search` | the words an agent would search for, limit 8          | the hits, then the related notes |
-| `ask`    | `ask` context with the person's own question, limit 8 | its notes, then its file pages   |
+Each case is asked through `query`, `search` and `ask` context at a limit of 8 (`ROUTES` and `retrieve` in
+[`cases.ts`](cases.ts)).
 
 - **Recall@8**: of all the answering notes a route was asked for, the share in its first 8.
 - **Citation precision**: of the notes in those first 8, which an answer may cite, the share that answer. It is
@@ -38,11 +33,6 @@ A case's `kind` says how the words an agent searches for relate to the notes tha
 | `variant` | are there in another form ("mentoring" for "mentor") | words, where stemming does |
 | `guard`   | aren't in them at all ("English exam" for an IELTS)  | meaning only               |
 
-The unit tests hold a `control` to a keyword hit that holds every word, and a `guard` to no keyword hit at all, so
-the set never holds only what keyword search already finds.
-
-The connection is the person's own Claude's: read, with the sensitive scope.
-
 **As an agent sends it.** Recall@8 cuts every route at 8, but an agent calls `search` with no limit (20 hits, then
 the notes related to them) and `ask` at its own (8). So each `search` and `ask` is also run that way and scored on
 everything it shows: the answers anywhere in it, and the share of what it shows that answers. This is what an agent
@@ -52,34 +42,23 @@ of the rest, which agents took for answers. The summary's "As an agent sends it"
 
 ## Paired replay
 
-Each summary splits out the four upload-only questions. On the same remaining 62 questions, compare
-`search` with the supplied route (25 fixture queries and 37 searches). Both use the same record and reader.
-The local run is the 52-note reference. Other runs also hold the two upload notes. A complete question has
-every expected source in its first eight distinct results. Characters count the entire serialized reply,
-including related notes. This measures one call with a known route. See [agent-search](../agent-search/README.md)
-for what agents actually choose and what all their calls cost.
+Each summary also compares `search` with the supplied route (a case's `query` where it has one) on the same
+questions, with the upload-only questions apart (`replay` in `cases.ts`). This measures one call with a known route.
+See [agent-search](../agent-search/README.md) for what agents actually choose and what all their calls cost.
 
 ## Gates
 
-Recall@8 at the quality bar's floor (`shared/gates.ts`, 0.95):
-
-| Run          | Route            | Over                    | Why                                                           |
-| ------------ | ---------------- | ----------------------- | ------------------------------------------------------------- |
-| either       | `query`          | every case with a query | fields need no index                                          |
-| keyword (CI) | `search`         | `control` and `variant` | offline owes what a note's own words find, in any form        |
-| keyword (CI) | `ask`            | `control` and `variant` | the same                                                      |
-| `--hybrid`   | `search`         | every kind but `guard`  | two bare words the notes don't hold give the embedding little |
-| `--hybrid`   | `ask`            | every case              | the person's whole question is what the embedding ranks well  |
-| `--hybrid`   | `search` as sent | every case              | the answers are still shown once padding is cut               |
+Recall@8 at the quality bar's floor (0.95) for each route over what it can find. Which cases each run holds each
+route to, and why, is the doc comment on `gates` in [`cases.ts`](cases.ts).
 
 And two held where they were first measured, less two answers each (`HELD` in `cases.ts`), so a change can't lose
 them unseen:
 
-| Run          | Route                                          | Over       | Floor | Measured                       |
-| ------------ | ---------------------------------------------- | ---------- | ----- | ------------------------------ |
-| keyword (CI) | `search` and `ask`                             | `partial`  | 0.66  | 10 of 12 (now 20 and 23 of 25) |
-| `--hybrid`   | `search`                                       | `guard`    | 0.70  | 19 of 24 (now 25 of 28)        |
-| `--hybrid`   | `search` as sent, the share shown that answers | every case | 0.09  | 0.11 (71 of 650; `main` 0.05)  |
+| Run          | Route                                          | Over       | Floor | First measured                |
+| ------------ | ---------------------------------------------- | ---------- | ----- | ----------------------------- |
+| keyword (CI) | `search` and `ask`                             | `partial`  | 0.66  | 10 of 12                      |
+| `--hybrid`   | `search`                                       | `guard`    | 0.70  | 19 of 24                      |
+| `--hybrid`   | `search` as sent, the share shown that answers | every case | 0.09  | 0.11 (71 of 650; `main` 0.05) |
 
 Keyword-only guards are measured and not gated: they are what a laptop finds offline before its notes are embedded,
 or with its model off. Offline only `search` answers (`ask` refuses there), so the keyword `ask` rows are the cloud's
@@ -96,14 +75,12 @@ vp run eval:retrieval --out evals/runs/retrieval --local          # the laptop's
 vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```
 
-Keyword-only calls nothing and is what CI runs, as a test (`cases.test.ts`) and as this command. `--hybrid` is the
+Keyword-only calls nothing. `--hybrid` is the
 cloud's ranking: it embeds every chunk and question with the record's model (`EMBED_MODEL`) on Workers AI (`CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_API_TOKEN`) exactly as the record's jobs and `ask` do, then runs the same `packages/base` search the
 Durable Object runs. It costs well under a cent of Workers AI neurons. `--local` needs no account: it downloads the
 laptop's model into the CLI's data folder (218 MB, once, as the daemon does) and runs it on this computer, some 30 s
-on a Mac mini. A run of chosen cases (`--case`) measures
-them and is held to no gate. `--out` gets `results.ndjson` (one row per case and route, with the paths shown) and
-`summary.md`.
+on a Mac mini.
 
 ## Adding a case
 

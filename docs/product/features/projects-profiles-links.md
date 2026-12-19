@@ -45,7 +45,7 @@ values retires its check through the usual approval flow.
   in. Each repo is proposed once as a `Project` (the
   built-in type, unless your manifest has its own); a private repo's project is **sensitive**, so agents see it
   only with the sensitive scope. If the repo turns private later, the block stops updating and a proposal asks to make the project sensitive. Once you accept, the connector keeps `synced:` current from Repository and Star
-  webhooks and a daily sweep (03:00 UTC) that sends each page's ETag, so an unchanged installation costs no rate
+  webhooks and a daily sweep that sends each page's ETag, so an unchanged installation costs no rate
   limit. It writes only keys that changed, so a quiet day writes nothing. A repo is matched by `repo_id`, so a
   rename or transfer updates the block; a deleted repo keeps its snapshot with `archived: true`. A project accepted
   after its repo changed catches up to what GitHub said last. A rejected
@@ -76,12 +76,12 @@ values retires its check through the usual approval flow.
   the note's `synced:` block, written as `connector:profiles`. Each field that differs is a "looks wrong" check
   naming the field, what the site says, and the record's text to paste (`LinkedIn says "BSc student at
   Northvale"`, paste `MSc Informatics applicant · ...`). Google Scholar is searched for your papers' titles, never a
-  sensitive paper's, up to 20: a different year (`Google Scholar says 2025; the record says 2026`) or a paper it
+  sensitive paper's (at most `SCHOLAR_PAPERS`): a different year (`Google Scholar says 2025; the record says 2026`) or a paper it
   doesn't list is drift, with the year or the citation to paste. A read that fails (blocked, not found, no treg
   token) says `unchecked` and why, and nothing from it is compared. Agents read drift through `query` with
   `type: "Check"` (each with `paste`) and can add profiles, but never start a paid re-check; the laptop shows the
   same checks from its copy; the extension has no part in it.
-- **Ownership is verified** before a profile counts (OAuth, a code in your bio, or a `rel="me"` link), and private-repo projects default to private. For LinkedIn and X it is a code (`brainiac-` and the end of the note's id) anywhere in the profile's text: until it shows up, nothing the profile says is kept, since it may be someone else's. Once shown at a link, the profile stays yours there, so the code can come out. Google Scholar needs none: it is searched for your own papers, not for a person.
+- **Ownership is verified** before a profile counts (a sign-in for GitHub and ORCID, a code in your bio for LinkedIn and X; not built yet: a `rel="me"` link), and private-repo projects default to private. For LinkedIn and X it is a code (`brainiac-` and the end of the note's id) anywhere in the profile's text: until it shows up, nothing the profile says is kept, since it may be someone else's. Once shown at a link, the profile stays yours there, so the code can come out. Google Scholar needs none: it is searched for your own papers, not for a person.
 - **Links** (`packages/base/src/links.ts` decides when to read; `apps/worker/src/connectors/links.ts` reads): a
   `Link` note in `links/` names a page's `url`, and `for` the application that relies on it, if one does. An agent
   files one from what you saved (the extension, the phone, the CLI or MCP `add`), or adds it itself. The first read

@@ -52,7 +52,7 @@ export default Alchemy.Stack(
       // Accounts and the base registry. Each stage gets its own branch of the Doppler
       // config's Neon project (brainiac-dev, or brainiac-prod for prod), so a preview never sees prod
       // data. The projects are made once outside Alchemy (infra/README.md), so no stage can delete one.
-      // Better Auth's tables come from infra/migrations, applied (forward only) before the Worker updates. That
+      // The shared tables come from infra/migrations, applied (forward only) before the Worker updates. That
       // order rides on Hyperdrive: it waits for the branch's origin, and the Worker waits for Hyperdrive.
       const db = yield* Neon.Branch("db", {
         project: { projectId },
@@ -66,8 +66,8 @@ export default Alchemy.Stack(
         caching: { disabled: true },
       });
 
-      // Signs sessions and encrypts the JWT keys. Made once per stage and kept in Alchemy state; replacing
-      // it ends every session.
+      // Signs passkey sign-in challenges and the connectors' round trips (SIGNING_SECRET). Made once per stage and
+      // kept in Alchemy state; replacing it breaks any that are in flight.
       const authSecret = yield* Alchemy.makeRandom("auth-secret");
       // Optional settings from Doppler. Each feature stays off until its values exist (infra/README.md).
       const optional = Effect.fn(function* (key: string) {

@@ -1,6 +1,5 @@
 // Conformance cases for the MCP tools (tools.ts), on the fixture record: the filter, cursors, levels, the sensitive
-// scope, the approval list and what results never contain. cases.ts runs them on both engines; the transports
-// are tested in apps/worker (auth.test.ts).
+// scope, the approval list and what results never contain. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, match, ok, throws } from "node:assert/strict";
 
 import { parseNote } from "@brainiac/core";

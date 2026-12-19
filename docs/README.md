@@ -39,4 +39,4 @@ How we build, check and run it.
   doesn't show. Before adding a paragraph, ask what a maintainer would get wrong without it.
 - Don't list fields or methods, narrate control flow, keep file catalogs, or append PR summaries.
 - When a documented decision changes, rewrite or remove the old text. Don't append a second account.
-- No em dashes. Plain words. Link to source instead of copying it.
+- Plain words. Link to source instead of copying it.

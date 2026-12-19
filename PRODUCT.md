@@ -6,7 +6,7 @@
 
 ## Platform
 
-web (desktop and phone browsers, one PWA on phones)
+web (desktop and phone browsers)
 
 ## Users
 
@@ -43,12 +43,12 @@ and every risky change approved by you.
 - Approvals are passkey signatures; the UI only asks, it never approves for the person.
 - Brainiac runs no model, so there is no chat box and no generated copy in the UI.
 - First screen for a returning user under the p95 in docs/operations/quality-bar.md: no heavy hero, no motion on
-  load beyond a short fade.
+  load beyond a short fade and one row stagger.
 
 ## Brand Commitments
 
 - Correct facts over decoration. A wrong CGPA is worse than a plain screen.
-- Your data stays yours: no third-party UI services, nothing that phones home.
+- Your data stays yours: no third-party UI services beyond Clerk's sign-in, no analytics or tracking scripts.
 - Open source; fictional fixture data (Nadia Karim) in every screenshot.
 
 ## Evidence on Hand

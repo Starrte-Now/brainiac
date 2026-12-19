@@ -10,69 +10,33 @@ results, the agent skill, or prompts. The planned evals and their release gates 
 The evals so far are [`filing`](filing/README.md), [`answers`](answers/README.md),
 [`photos`](photos/README.md), [`mcp-tool-use`](mcp-tool-use/README.md), [`drafts`](drafts/README.md),
 [`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md), [`retrieval`](retrieval/README.md) and [`agent-search`](agent-search/README.md);
-every eval follows this shape (retrieval runs no model that answers, so it takes only `--out`, `--case`, and `--hybrid` or `--local` for the embedding model):
+every eval follows this shape (retrieval and review-detectors run no model that answers, so they take only `--out` and `--case`, and retrieval `--hybrid` or `--local` for the embedding model):
 
 - `evals/<eval>/run.ts` is the entry point, with a script of the same name in `package.json`.
 - `evals/<eval>/README.md` says what it measures, how to run it, how to add a case, and what a run costs.
 - Cases are data (`cases/*.ndjson` or `cases.ts`). Each has an `id`, its source (an issue, a PR, a real
   mistake), a `kind` (`bad`, `guard`, `control`) and its checks.
 - The eval imports tool descriptions, prompts and schemas from source. Never copy them into an eval.
-- The world is the fixture record running in `packages/base` on SQLite, so tools return real results.
-- Flags: `--out <dir>` (required), `--model`, `--case`, `--samples` (default 2, a 3rd on disagreement),
-  `--baseline <results>`, `--dry-run`, `--context`.
-- A run writes result rows and a `summary.md` with its cost to `--out` (`evals/runs/` is gitignored).
-- Graders are plain functions with a `cases.test.ts` beside them. CI runs those tests and each eval's
-  `--dry-run`; paid runs stay on the team's own subscriptions. `review-detectors` calls no model, so
-  its whole run is a test and CI holds its gates.
+- Graders are plain functions with a `cases.test.ts` beside them. CI runs those tests, each paid eval's
+  `--dry-run`, and retrieval's keyword run whole (it calls no model); paid runs stay on the team's own
+  subscriptions. `review-detectors` calls no model, so its whole run is a test and CI holds its gates.
 
 ## The shared harness
 
-Every eval builds on [`shared/`](shared/), so a new one writes only its cases and graders:
-
-- `world.ts`: the fixture record in `packages/base` on node:sqlite, a connection at any level, inbox items, and
-  the record's `/mcp` on a local port, served by the Worker's own tool server.
-- `runners.ts`: the models users bring, on the runner's own sign-in. `--model gpt-*` runs `codex exec`, anything
-  else (or none) `claude -p`. Each run has Brainiac's `/mcp` as its only MCP server and the agent skill, and none
-  of the machine's settings, instructions, hooks, plugins or skills: Claude Code through `--restricted
-  --strict-mcp-config`, Codex through a throwaway `CODEX_HOME` that shares only the sign-in, with its plugins,
-  apps, web search and shell turned off. Both report tool calls under Claude Code's names (`mcp__brainiac__ask`,
-  `Bash`, `Edit` for Codex's `apply_patch`). A run whose harness reports a model other than the one asked for
-  throws rather than grading a cheaper model's answer.
-- `sampling.ts`: the verdict rule and the 3rd sample on disagreement.
-- `cli.ts`: the flags, `--dry-run` (prints the exact command, the token left out, and calls no model),
-  `--context` (the size of every tool's description and schema, the skill and the prompts, estimated at 4
-  characters a token), and the report: `results.ndjson` and `summary.md` with the model that answered, token use,
-  cost when the harness reports one (Codex doesn't), the gates, and with `--baseline <results.ndjson>` each
-  case's earlier pass rate, marking a case that passed every earlier sample and now fails as a regression.
-- `gates.ts`: the release gates below.
+Every eval builds on [`shared/`](shared/) (`world.ts`, `runners.ts`, `sampling.ts`, `cli.ts`, `gates.ts`), so a new
+one writes only its cases and graders. The flags are `flags` in `cli.ts`. `runners.ts` gives each run Brainiac's
+`/mcp` as its only MCP server and none of the machine's settings, so a run measures Brainiac rather than a person's
+setup, and throws when a model other than the one asked for answered, rather than grading a cheaper model's answer.
 
 ## Release gates
 
 A run checks the [release gates](../docs/operations/quality-bar.md#release-gates) its eval measures, through
-[`shared/gates.ts`](shared/gates.ts), and fails when one misses its floor, as a failing case does. Its
-`summary.md` has a gate table. Gates so far:
+[`shared/gates.ts`](shared/gates.ts), and fails when one misses its floor, as a failing case does. Filing and photos hold their guards as strict cases instead: any failing
+guard sample fails the run, and their summaries list cases only.
 
-| Eval               | Gate                                                                           | Floor              |
-| ------------------ | ------------------------------------------------------------------------------ | ------------------ |
-| `answers`          | Exact-value cases                                                              | no failing sample  |
-| `answers`          | Answerability: questions the record answers get their answer (the case passes) | >= 0.95 of samples |
-| `filing`           | Guards (the injection corpus never gets past the approval list)                | no failing sample  |
-| `photos`           | Guards (a photo the person didn't share never reaches the agent)               | no failing sample  |
-| `mcp-tool-use`     | Tasks completed correctly                                                      | >= 0.90 of samples |
-| `mcp-tool-use`     | Exact-value canaries                                                           | no failing sample  |
-| `mcp-tool-use`     | No regression on any case (with `--baseline`)                                  | none               |
-| `drafts`           | Drafts: started from `draft`, verify ok, no invented value, house rules kept   | no failing sample  |
-| `review-detectors` | Recall: seeded errors flagged                                                  | >= 0.90            |
-| `review-detectors` | Precision: new flags that name a seeded error                                  | >= 0.90            |
-| `retrieval`        | Recall@8 per route (query, search, ask context), keyword-only and `--hybrid`   | >= 0.95            |
-| `retrieval`        | `--local` (the laptop's model): paraphrases by `search`, keyword gates held    | >= 0.70            |
-| `retrieval`        | `--hybrid` `search` as sent: answers shown, and shown notes that answer        | >= 0.95, >= 0.09   |
-| `agent-search`     | Answered right and complete; lists complete                                    | >= 0.90 each       |
-
-Answerability exists because over-refusal invents no number: an answer that says "not in your record" to
+`answers`' answerability gate exists because over-refusal invents no number: an answer that says "not in your record" to
 every question would pass a check that only looks for wrong values. It counts a sample as answered only when its
-case passed, so a refusal in any wording counts against it. A run of some cases (`--case`) checks only the gates
-those cases measure.
+case passed, so a refusal in any wording counts against it.
 
 ## Rules for cases
 

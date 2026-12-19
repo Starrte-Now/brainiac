@@ -73,7 +73,8 @@ the #51 rounds (Workbench, then the tactile direction drawn from Pin UI's craft 
 palette is the public site's (#52), so the app and the site read as one product (#188).
 
 Tokens live only in `apps/web/src/styles.css` on `:root`, exposed to Tailwind through `@theme inline`
-(`bg-raised`, `text-faint`, `border-line-strong`...). `apps/web/src/motion.ts` mirrors the timing for JS.
+(`bg-raised`, `text-faint`, `border-line-strong`...). `apps/web/src/motion.ts` holds the same ease and base duration
+for JS, plus its own springs (`SPRING`, `GLIDE`).
 
 ## Colors
 
@@ -100,8 +101,9 @@ overview's numbers. Mono for paths, labels, badges, keys and the markdown source
 
 ## Layout
 
-- Bar 40px. Side 240px. Fields rail 280px. Below 1100px the editor stacks over its preview; below 760px the side
-  becomes a drawer from the left, the nav shows icons only and the fields go above the body.
+- Bar 40px. Side 240px. Fields rail 280px. Below 1100px the editor stacks over its preview and search shrinks to its
+  icon; below 960px the nav shows icons only; below 760px the side becomes a drawer from the left and the fields go
+  above the body.
 - Lists are rows, not cards. Cards only for one-at-a-time items (review, questions).
 - Hairlines (`border`) separate regions; shadows only under art (stickers, the box) and the stamp.
 
@@ -110,11 +112,11 @@ overview's numbers. Mono for paths, labels, badges, keys and the markdown source
 - **Pip** (`Pip.tsx`): a stick-it-up sticker with a speech bubble that says one short, true thing taken from the
   record (the next step on the overview, empty and done states). Poses: detective (overview, not found), thinking
   (loading, signed out), coffee (nothing to do), rocket (review done). Never decoration without words.
-- **Stamp** (`.stamp`): the primary link on a screen, a perforated postage stamp tilted 1.5deg that straightens on
-  hover and thuds on press.
+- **Stamp** (`.stamp`): the primary link on a screen, a perforated postage stamp, slightly tilted, that straightens
+  on hover and thuds on press.
 - **Buttons**: `bg-input` with a `border-strong` hairline; `.primary` fills with the accent; `.ghost` is bare.
-  Pressing scales to 0.96; letting go springs back on `--spring`.
-- **Badges**: mono 11px, 4px radius, hairline; warn-coloured for `sensitive`, `vault`, `unclassified`.
+  Pressing shrinks them a little; letting go springs back on `--spring`.
+- **Badges** (`.badge`): mono with a hairline; warn-coloured for `sensitive`, `vault`, `unclassified`.
 - **Keys**: icon, label, then the key in a `kbd`, with a tooltip saying what it does. Review's Correct is primary.
 - **Fields rail**: name on the left (faint), value on the right in a borderless `bg-input` field; a change from
   another device rings the field once.
@@ -135,8 +137,8 @@ overview's numbers. Mono for paths, labels, badges, keys and the markdown source
 ## Icons
 
 Phosphor (`@phosphor-icons/react`), one family everywhere: `regular` at rest, `fill` for the active nav item and
-marks, `duotone` for note types and files, `bold` only on the primary key. `apps/web/src/icons.ts` maps note types
-and file kinds to icons; add a type there, not inline.
+marks, `duotone` for note types and files, `bold` only on the primary key. Type and file-kind icons:
+`apps/web/src/icons.ts`.
 
 ## Libraries
 
@@ -145,7 +147,7 @@ One library per job, so nothing fights over styles:
 | Job                                   | Library                           | Where                                        |
 | ------------------------------------- | --------------------------------- | -------------------------------------------- |
 | Styling                               | Tailwind v4 (theme + utilities)   | new components; tokens via `@theme inline`   |
-| Springs, gestures, layout, exit       | `motion` 14                       | nav pill, row hover, review deck, ⌘K button  |
+| Springs, gestures, layout, exit       | `motion`                          | nav pill, row hover, review deck, ⌘K button  |
 | Primitives (dialogs, tooltips, menus) | Base UI (`@base-ui/react`)        | ⌘K dialog, tooltips                          |
 | Command palette                       | `cmdk`, inside the Base UI dialog | ⌘K                                           |
 | Drawer                                | `vaul`                            | the side on phones                           |
@@ -157,29 +159,26 @@ One library per job, so nothing fights over styles:
 | List add, remove, reorder from sync   | `auto-animate`                    | overview groups, files                       |
 | Loading skeletons                     | Skullet (`skullet/react`)         | overview, review and file view while waiting |
 
-Tailwind runs without its preflight, so the markdown, PDF and Office renderers keep the browser defaults they
-were built on. New primitives come from Base UI; shadcn is set up (`apps/web/components.json`, `@/` alias,
-`base-nova`) for registry items, which get restyled to these tokens. Pin UI (pinui.xyz) is the reference for
+New primitives come from Base UI; shadcn registry items (`apps/web/components.json`) get restyled to these tokens. Pin UI (pinui.xyz) is the reference for
 tactile pieces, but it has no license, so we draw our own in its spirit rather than copying its code. For an
 unusual Motion piece, swamimalode07/rare-ui's registry is approved; the npm package named `rareui` is a different
 project. Plain CSS covers hovers, presses and fades; reach for `motion` for springs, gestures, layout or exit.
 
 ## Motion
 
-- Everything answers something the person did, then stops. Nothing loops, pulses, shimmers or spins at rest; a
-  CDP trace of an idle page shows no paints.
+- Everything answers something the person did, then stops: an idle page paints nothing (`scripts/motion.test.ts`
+  fails on a loop).
 - `fast` (120ms) for hover, `base` (160ms) for enter and exit, both on `ease`. Springs (`--spring`, `SPRING`)
   overshoot a little: presses, the nav pill, the row highlight, the review card.
 - Page changes are view transitions: the bar and side hold still, the pane fades up 6px, and a note's title
   morphs between the overview row, the review card and the note header.
 - One highlight glides under the overview rows and the ⌘K rows; the active nav pill slides between links.
 - Review is a deck: two cards peek out underneath, the top card tilts with a drag while CORRECT or SKIP fades in,
-  letting go past 80px counts, and a card leaves the way it was sent. Undo flies it back in. Finishing bursts once.
+  letting go past `SWIPE_PX` (`Review.tsx`) counts, and a card leaves the way it was sent. Undo flies it back in. Finishing bursts once.
 - Small proofs: overview counts roll, Saving morphs into Saved, verified checks draw themselves, a field changed
   elsewhere rings once, the Live dot pings once per new revision from the record, the ⌘K button leans toward the cursor, rows stagger in
   once on load, and a note's title tightens and its path fades as you scroll (transform and opacity only).
-- Loading skeletons hold still: Skullet's shimmer and pulse are off (`--skullet-animation: none` in `styles.css`),
-  so no shimmer exception is needed. A skeleton gives way to the content at once, with no reveal.
+- A skeleton gives way to the content at once, with no reveal.
 - Reduced motion: `MotionConfig reducedMotion="user"` keeps fades and drops movement; CSS turns transitions,
   animations and view transitions off; hand-started animations (the burst, the Live ping, the field ring)
   check `calm()` and skip.
@@ -195,7 +194,5 @@ project. Plain CSS covers hovers, presses and fades; reach for `motion` for spri
 
 ### Don't:
 
-- Add a continuously repainting animation (spinners at rest, shimmer, pulse, animated gradients).
 - Add glow, gradients behind text, a second accent, or card chrome around every list.
 - Invent numbers for character (achievements, scores, streaks) the record doesn't store.
-- Use em dashes in copy.

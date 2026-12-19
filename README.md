@@ -10,12 +10,12 @@ API key.
 
 - **Live**: the app at [brainiac.sou-hardo.com](https://brainiac.sou-hardo.com), the public site at
   [brainiac-marketing-prod.snuggycat.workers.dev](https://brainiac-marketing-prod.snuggycat.workers.dev).
-  Every PR gets its own preview, linked in a comment on the PR.
+  Every non-draft PR from this repo gets its own preview, linked in a comment on the PR.
 - **Docs**: [`docs/`](docs/README.md): product, internals, operations. [The contract](docs/internals/contract.md)
   wins over everything else.
 - **Tracker**: issues grouped by milestone (M0 record + sync, M1 retrieval + filing + trust,
   M2 applications, M3 hands-off) with an epic per milestone.
-- **Stack**: Cloudflare Workers, Durable Objects (one per record, SQLite), R2, Queues and Workflows; Neon;
+- **Stack**: Cloudflare Workers, Durable Objects (one per record, SQLite), R2 and Queues; Neon;
   Clerk for sign-in; deployed with [Alchemy](https://alchemy.run). TypeScript throughout.
 
 ## Develop
@@ -32,4 +32,4 @@ workflow.
 
 ## Status
 
-Planning is done; M0 has started. Every push to `main` deploys to the live URLs above once CI passes.
+Live. Every push to `main` deploys to the URLs above once CI passes.

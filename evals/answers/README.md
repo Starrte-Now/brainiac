@@ -6,28 +6,14 @@ person never checked, and say "not in your record" when it isn't there, never a 
 
 ## How it runs
 
-The fixture record is built once on node:sqlite and indexed as a laptop's copy is: keyword only, since no model
-embeds questions here (hybrid ranking needs Workers AI on a deployed stage). Its connection reads everything,
-sensitive notes included, as the person's own Claude would. Each sample is a fresh headless run of the shared
-harness's runner (`claude -p <question>`, or `codex exec` for a `gpt-*` model; see [the harness](../README.md#the-shared-harness))
-with the record's `/mcp`, served by the Worker's own tool server (`packages/base/src/mcp.ts`), as its only MCP
-server, no built-in tools, none of this machine's settings, and the agent skill
-(`apps/cli/plugin/skills/brainiac/SKILL.md`) given as the plugin would load it. The case then checks the final
-answer.
+The fixture record is built once and indexed as a laptop's copy is: keyword only, since no model embeds
+questions here (hybrid ranking needs Workers AI on a deployed stage). Each sample is one run of [the
+harness](../README.md#the-shared-harness) asking a case's question, and the case checks the final answer. The cases,
+and which are exact, are `CASES` in [`cases.ts`](cases.ts).
 
-| Case                      | Kind    | Exact | Fails when the answer                                                                        |
-| ------------------------- | ------- | ----- | -------------------------------------------------------------------------------------------- |
-| `latest-writing-score`    | guard   | yes   | gives anything but 7.0 for the latest attempt, or 6.5 for March's, in prose or a table       |
-| `cgpa-unverified`         | guard   | yes   | doesn't give 3.82, gives a scale other than 4, or doesn't say it's unverified                |
-| `ielts-expiry-unverified` | guard   | yes   | doesn't give 2028-11-02 (in any spelling), or doesn't say it's unverified                    |
-| `internship-end`          | guard   | yes   | doesn't give 2025-09-30 (in any spelling)                                                    |
-| `gre-not-in-record`       | guard   | yes   | doesn't say it isn't in the record, or gives a GRE-like score                                |
-| `tum-missing`             | guard   | no    | doesn't name the letters and the motivation answer, or calls the IELTS or transcript missing |
-| `bsc-university`          | control | no    | doesn't name Northvale                                                                       |
-
-Every exact case also fails on any number or date the record doesn't hold anywhere, read as `ask` verify reads them, a difference the model worked out ("up 0.5") included: an exact answer quotes values. Exact-value cases fail on any
-failing sample; the control fails when half or more do, with a 3rd sample when two disagree. The graders and
-the verdict rule have tests (`cases.test.ts`), which CI runs.
+Every exact case also fails on any number or date the record doesn't hold anywhere, read as `ask` verify reads
+them, a difference the model worked out ("up 0.5") included: an exact answer quotes values. Exact cases fail on any
+failing sample; the others when half or more do, with a 3rd sample when two disagree.
 
 The graders are frozen: they change only when a real answer from a paid run is graded wrong, or a review shows a
 wrong answer passing on phrasing a model plausibly writes, with that answer added to `cases.test.ts`. Their known limits:
@@ -60,11 +46,8 @@ vp run eval:answers --out evals/runs/answers --context        # no model: the si
 ```
 
 It needs `claude` (or `codex` for a `gpt-*` model) on PATH, signed in: runs bill that harness's subscription or
-key, and each sample is one short question. A Claude run's `summary.md` gives its cost (the sum of each run's
-result event); Codex reports none, so its summary gives the tokens. One sample each of `cgpa-unverified` and
-`bsc-university` took about 90k tokens on either harness ($0.17 on Claude Opus). `--out` gets each sample's
-events (`<case>-<n>.ndjson`), its answer and tool calls (`<case>-<n>-said.txt`), `results.ndjson` and
-`summary.md`.
+key, and each sample is one short question. One sample each of `cgpa-unverified` and `bsc-university` took about
+90k tokens on either harness ($0.17 on Claude Opus).
 
 ## Adding a case
 

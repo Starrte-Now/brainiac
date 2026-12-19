@@ -6,20 +6,16 @@ deterministic, so this eval calls no model and runs in CI with the other tests.
 
 ## How it runs
 
-Each case is a copy of the fixture record (`fixtures/nadia`, the fictional student) with one change: a `bad` case
-puts in a mistake a person really makes and names the flags it should raise; a `control` makes an edit that only
-looks like a mistake and names none. Only the flags a copy adds to the fixture's own count: those are named in
-`FIXTURE_FLAGS` (its role and paper have no document behind them), not read from the detectors, so a false alarm
-the unchanged fixture raises too still counts. On a fixed day, 2026-11-15, so a date
-means the same thing every run.
+Each case in [`cases.ts`](cases.ts) is a copy of the fixture record with one change: a `bad` case puts in a mistake
+a person really makes and names the flags it should raise; a `control` makes an edit that only looks like a mistake
+and names none. Only the flags a copy adds count. The fixture's own are listed in `FIXTURE_FLAGS`, not read from the
+detectors, so a false alarm the unchanged fixture raises too still counts. Cases run on a fixed day, so a date means
+the same thing every run.
 
 - **Recall**: bad cases caught, where caught means every flag the case names was raised.
 - **Precision**: new flags a case named, out of every new flag, controls included.
 
-| Gate                                          | Floor  |
-| --------------------------------------------- | ------ |
-| Recall: seeded errors flagged                 | >= 0.9 |
-| Precision: new flags that name a seeded error | >= 0.9 |
+Both are held at the quality bar's floors (`measure` in `cases.ts`, `FLOORS` in `../shared/gates.ts`).
 
 Cases cover values that can't be (a CGPA over its scale, an end before a start, an IELTS band that isn't one or
 isn't its sections' band, a TOEFL band of 7.5, a GRE on the old scale), a note against its own document, an expired
