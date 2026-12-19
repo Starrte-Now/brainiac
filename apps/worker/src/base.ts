@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   activity,
   selectNotes,
+  onboardingActivity,
   allowApp,
   authenticate,
   blockApp,
@@ -894,6 +895,10 @@ export class Base extends DurableObject<Env> {
   notePrivacy(noteId: string, caller: Caller): NotePrivacy | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : notePrivacy(this.sql, noteId, ctx);
+  }
+
+  onboardingActivity(): ReturnType<typeof onboardingActivity> {
+    return onboardingActivity(this.sql);
   }
 
   /** Each connection and its most recent tool calls (the audit log), for the person's account page. */

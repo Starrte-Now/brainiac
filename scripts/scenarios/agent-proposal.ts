@@ -189,3 +189,61 @@ export const projectProposal = {
     },
   ],
 } satisfies Scenario;
+
+// A new account at the default grant, with no import or laptop. A fresh client shares only the connection.
+export const firstProject = {
+  empty: true,
+  next: "/",
+  steps: [
+    {
+      name: "describe connects and a proposed project can be rejected and corrected",
+      run: async (page, { agent }) => {
+        await page.getByText("Waiting for a successful read.").waitFor();
+        const createProject = () =>
+          agent.call("create", { type: "Project", fields: { title: "BusKoi", summary } });
+        ok((await agent.call("describe", {})).ok);
+        await page.getByRole("button", { name: "Check activity" }).click();
+        await page.getByRole("button", { name: "Copy example" }).waitFor();
+        await page.goto(new URL("/account#connection-permissions", page.url()).href);
+        await page.getByRole("button", { name: "Choose notes" }).click();
+        await page.getByLabel("Selected notes only").check();
+        await page.getByText("Folders and note types").click();
+        await page.getByLabel("Project", { exact: true }).check();
+        const saved = page.waitForEvent("load");
+        await page.getByRole("button", { name: "Save access" }).click();
+        await saved;
+        await page.goto(new URL("/", page.url()).href);
+        await page.getByRole("button", { name: "Copy example" }).waitFor();
+        for (const decision of ["Reject", "Accept"]) {
+          const result = await createProject();
+          ok(result.ok && isWaiting(result.value), JSON.stringify(result));
+          await page.getByText(/A project proposal is pending/).waitFor();
+          await page.getByRole("link", { name: "Open Proposals" }).click();
+          await page.getByRole("button", { name: decision, exact: true }).click();
+          await page.getByText("Nothing waits for you.").waitFor();
+          await page.goto(new URL("/", page.url()).href);
+        }
+        await page.getByRole("button", { name: "Save one project (done)" }).waitFor();
+      },
+    },
+    {
+      name: "a personal check and a fresh read still leave the answer for her to judge",
+      run: async (page, { freshAgent }) => {
+        await page.getByRole("link", { name: "Open Review", exact: true }).last().click();
+        await page.getByText(summary).waitFor();
+        await page.getByRole("button", { name: /^Correct/ }).click();
+        await page.getByText("All 1 reviewed.").waitFor();
+        await page.goto(new URL("/", page.url()).href);
+        await page.getByText(/No matching second read/).waitFor();
+        await busKoi(freshAgent());
+        await page.getByRole("button", { name: "Check activity" }).click();
+        await page.getByText(/The same client fetched/).waitFor();
+        await page.getByRole("button", { name: "Ask in a fresh chat", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Answer and citation match" }).click();
+        await page.getByRole("button", { name: "Dismiss", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Ask in a fresh chat (done)" }).click();
+        await page.getByRole("button", { name: "Undo confirmation" }).click();
+      },
+    },
+  ],
+} satisfies Scenario;

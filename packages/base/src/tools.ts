@@ -3222,11 +3222,8 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
                   : `Your Brainiac record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers describe, query, get and search; try again once the record is back online.`,
               )
             : TOOLS[name].call(sql, args, call);
-    for (const { noteId } of sql.all<{ noteId: string }>(
-      "SELECT DISTINCT noteId FROM changes WHERE seq > ?",
-      before,
-    ))
-      call.shown.add(noteId);
+    const changed = sql.all<{ noteId: string }>("SELECT DISTINCT noteId FROM changes WHERE seq > ?", before);
+    for (const { noteId } of changed) call.shown.add(noteId);
     const approvalId = citedApproval(sql, args);
     // Calls that open notes the agent chose, and searches: a search right after a search is the agent asking again.
     // Telemetry never fails the call it watches: whatever goes wrong here is logged and dropped.
@@ -3243,6 +3240,8 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       console.error("search follow-up wasn't observed", error);
     }
     recordAudit(sql, {
+      ...(answer.ok && { successSeq: before }),
+      ...(name === "create" && changed.length === 1 && changed[0] && { createdNote: changed[0].noteId }),
       actor: ctx.actor,
       tool: name,
       noteIds: [...call.shown],

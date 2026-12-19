@@ -17,7 +17,14 @@ export {
   type Signature,
   type WaitingPlan,
 } from "./approvals.ts";
-export { activity, auditOf, FOLLOW_UP_MS, type AuditCall, type FollowUp } from "./audit.ts";
+export {
+  onboardingActivity,
+  activity,
+  auditOf,
+  FOLLOW_UP_MS,
+  type AuditCall,
+  type FollowUp,
+} from "./audit.ts";
 export {
   allowScope,
   authenticate,

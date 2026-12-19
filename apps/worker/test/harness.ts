@@ -203,8 +203,11 @@ export class TestBase extends Base {
     this.sql.all("DROP TABLE last_searches");
     this.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
     this.sql.all("ALTER TABLE connections DROP COLUMN directReads");
+    this.sql.all("DROP INDEX audit_created");
+    this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+    this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 16));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 17));
     await this.ctx.storage.deleteAlarm();
   }
 

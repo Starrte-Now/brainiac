@@ -1,6 +1,8 @@
+import type { Item } from "@brainiac/core";
 import NumberFlow from "@number-flow/react";
 import {
   CaretRight,
+  ChatText,
   Compass,
   FileArrowUp,
   ListChecks,
@@ -16,42 +18,62 @@ import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
-import { save, setLive, startTour, tourOpen, stepsOf, tick, useOnboarding } from "../onboarding.ts";
-import type { Step, StepId } from "../onboarding.ts";
-import { useRecord } from "../record.ts";
+import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
+import type { Activity, Step, StepId } from "../onboarding.ts";
+import { api, useRecord } from "../record.ts";
 
 const ICONS: Record<StepId, Icon> = {
   tour: Compass,
   connect: PlugsConnected,
   add: FileArrowUp,
   check: SealCheck,
+  reuse: ChatText,
 };
 
-/** After a tick draws, the next unfinished row opens. */
-const openNext = () => setTimeout(() => setLive({ row: undefined }), calm() ? 0 : 280);
+function Prompt({ text, label }: { readonly text: string; readonly label: string }) {
+  const [message, setMessage] = useState("");
+  return (
+    <>
+      <p>{text}</p>
+      <div className="task-acts">
+        <button
+          type="button"
+          onClick={() => {
+            void Promise.resolve()
+              .then(() => navigator.clipboard.writeText(text))
+              .then(
+                () => setMessage("Copied"),
+                () => setMessage("Select the text above to copy it."),
+              );
+          }}
+        >
+          {label}
+        </button>
+        <span role="status">{message}</span>
+      </div>
+    </>
+  );
+}
 
-/** What an open row says and offers. Nothing here takes the accent: the page keeps its one. */
-function Panel({ step }: { readonly step: Step }) {
-  const mark = step.tickable && (
-    <button
-      type="button"
-      className="ghost"
-      onClick={() => {
-        tick(step.id, !step.done);
-        if (step.done) return;
-        // This button goes when the row closes, so focus waits on the row, which now reads done.
-        document.querySelector<HTMLElement>(`[data-row="${step.id}"] > button`)?.focus();
-        openNext();
-      }}
-    >
-      {step.done ? "Mark not done" : "Mark done"}
+interface Progress {
+  readonly activity: Activity | undefined;
+  readonly checked: boolean;
+  readonly pending: boolean;
+  readonly refresh: () => void;
+}
+
+function Panel({ step, progress }: { readonly step: Step; readonly progress: Progress }) {
+  const { activity, checked, pending, refresh } = progress;
+  const update = (
+    <button type="button" className="ghost" onClick={refresh}>
+      Check activity
     </button>
   );
   switch (step.id) {
     case "tour":
       return (
         <>
-          <p>Pip points out where your notes, Review and your Claude's questions live.</p>
+          <p>Pip points out where your notes, Review and your agent's questions live.</p>
           <div className="task-acts">
             <button type="button" onClick={startTour}>
               Start tour
@@ -63,38 +85,119 @@ function Panel({ step }: { readonly step: Step }) {
       return (
         <>
           <p>
-            Connect Claude, Codex, Antigravity, Grok Bot or another MCP client from your account. Mark this
-            step done after your agent can describe your record.
+            Use the agent you already have. New remote agents only see notes you select. Sensitive notes need
+            permission and direct vault reads need a separate grant.
+          </p>
+          <p>
+            Account explains search samples and how to stop sharing. Run Brainiac describe, then choose which
+            notes to share in Account.
+          </p>
+          <p role="status">
+            {!activity
+              ? "Activity unavailable. Check again online."
+              : activity.connected
+                ? "A connected client read your record."
+                : "Waiting for a successful read."}
           </p>
           <div className="task-acts">
             <a href="/account#connect-agent">Connect an agent</a>
-            {mark}
+            {update}
           </div>
         </>
       );
     case "add":
       return (
-        <p>
-          Drop a CV, transcript or LinkedIn export in Files in the sidebar, or tell your Claude "file my
-          inbox". This ticks itself once something is in.
-        </p>
+        <>
+          <p>
+            In <a href="/account#connection-permissions">Account</a>, choose notes for your agent. Under
+            Folders and note types, select Project to share all current and future projects. Save access with
+            your passkey.
+          </p>
+          <p>Edit this example in your chat first. Use a real project and one decision.</p>
+          <Prompt
+            label="Copy example"
+            text="Use Brainiac to create a Project titled BusKoi with summary “I chose offline timetables for tunnels.” Tell me if it’s pending or saved."
+          />
+          <p>
+            {pending ? "A project proposal is pending. " : ""}In Proposals, accept only if correct. If you
+            reject it, send a corrected example. Accepted means saved, still unchecked.
+          </p>
+          <div className="task-acts">
+            <Link to="/proposals">Open Proposals</Link>
+            {update}
+          </div>
+        </>
       );
     case "check":
       return (
         <>
           <p>
-            Review shows the shakiest fact first. Confirm it and give it a source; this ticks itself once an
-            item shows as checked.
+            Find your latest project in Review. Read its summary, then choose Correct and use your passkey if
+            it matches. Only you can check it.
           </p>
           <div className="task-acts">
             <Link to="/review">Open Review</Link>
           </div>
         </>
       );
+    case "reuse":
+      return (
+        <>
+          <p>Start a new chat with the same agent. Replace BusKoi with your project name.</p>
+          <Prompt
+            label="Copy question"
+            text="Where did I leave off on BusKoi? Use Brainiac get to read the project, tell me my decision and cite the summary with its note ID and revision."
+          />
+          <p role="status">
+            {activity?.observed
+              ? "The same client fetched this project revision."
+              : "No matching second read visible. Offline reads aren’t visible here."}{" "}
+            Only you can see the chat. Compare the decision and citation with your checked project.
+          </p>
+          {checked && activity?.project && (
+            <p>
+              Expected citation for{" "}
+              <Link to="/n/$noteId" params={{ noteId: activity.project.id }}>
+                your saved summary
+              </Link>{" "}
+              <code>
+                {activity.project.id}
+                <wbr />
+                #summary@{activity.project.rev} (checked)
+              </code>
+            </p>
+          )}
+          <div className="task-acts">
+            {update}
+            {checked && activity?.observed && step.revision && (
+              <button
+                type="button"
+                onClick={() => {
+                  const revision = step.revision;
+                  if (!revision) return;
+                  save(({ confirmed, ...rest }) =>
+                    confirmed === revision ? rest : { ...rest, confirmed: revision },
+                  );
+                }}
+              >
+                {step.done ? "Undo confirmation" : "Answer and citation match"}
+              </button>
+            )}
+          </div>
+        </>
+      );
   }
 }
 
-function Task({ step, open }: { readonly step: Step; readonly open: boolean }) {
+function Task({
+  step,
+  open,
+  progress,
+}: {
+  readonly progress: Progress;
+  readonly step: Step;
+  readonly open: boolean;
+}) {
   const Glyph = ICONS[step.id];
   return (
     <div className="task" data-open={open || undefined} data-done={step.done || undefined} data-row={step.id}>
@@ -114,43 +217,71 @@ function Task({ step, open }: { readonly step: Step; readonly open: boolean }) {
       </button>
       <div className="panel" inert={!open} aria-hidden={!open}>
         <div>
-          <Panel step={step} />
+          <Panel step={step} progress={progress} />
         </div>
       </div>
     </div>
   );
 }
 
-/** Getting started on the overview: four steps, ticked from the record where the site can see them. */
-export function Checklist({
-  items,
-  files,
-  checked,
-}: {
-  readonly items: number;
-  readonly files: number;
-  readonly checked: number;
-}) {
-  const { status, schemaLoaded } = useRecord();
+export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item>; readonly files: number }) {
+  const { status, schemaLoaded, proposals, client } = useRecord();
   const { saved, row, offered } = useOnboarding();
+  const shut = saved.hidden === true || saved.dismissed === true;
+  const [activity, setActivity] = useState<Activity>();
+  const [request, reload] = useState(0);
+  const cursor = client?.state.cursor;
+  const online = status === "live" && !shut;
+  const pending =
+    proposals?.some((p) => p.items.some((item) => item.patch.fields["type"]?.after === "Project")) ?? false;
+  useEffect(() => {
+    if (!online) {
+      setActivity(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const refresh = () => reload((n) => n + 1);
+    addEventListener("focus", refresh);
+    void api("/api/onboarding", { signal: controller.signal })
+      .then(async (res) => {
+        const result: Activity | undefined = res.ok ? await res.json() : undefined;
+        if (!controller.signal.aborted) setActivity(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setActivity(undefined);
+      });
+    return () => {
+      controller.abort();
+      removeEventListener("focus", refresh);
+    };
+  }, [online, request, cursor, pending]);
+  const established = items.length > 0 || files > 0;
   // A first visit gets the tour's offer; an established record seen on a new device gets neither offer nor checklist.
   const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
     // Checked counts need the record's schema, so nothing is decided before it arrives.
     if (status !== "live" || !schemaLoaded || !fresh || offered) return;
-    if (checked > 0) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
+    if (established) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
     // ⌘K or the phone's notes drawer got there first: two modals would fight over focus, and the checklist
     // still offers the tour.
     else if (document.querySelector('[role="dialog"]')) setLive({ offered: true });
     else setLive({ tour: "intro", offered: true });
-  }, [status, schemaLoaded, fresh, offered, checked]);
-  const steps = stepsOf({ items, files, checked, saved });
-  const count = steps.filter((step) => step.done).length;
-  const all = count === steps.length;
-  const open = row === undefined ? steps.find((step) => !step.done)?.id : row;
-  const shut = saved.hidden === true || saved.dismissed === true;
+  }, [status, schemaLoaded, fresh, offered, established]);
+  const checked = items.some(
+    (item) =>
+      item.noteId === activity?.project?.id &&
+      client?.state.remote.get(item.noteId)?.rev === activity.project.rev &&
+      !item.superseded &&
+      item.verified.includes("summary"),
+  );
+  const progress = { activity, checked, pending, refresh: () => reload((n) => n + 1) };
+  const steps = stepsOf({ activity, checked, saved });
+  const required = steps.filter((step) => step.id !== "tour" || saved.tour !== "skipped");
+  const count = required.filter((step) => step.done).length;
+  const all = count === required.length;
+  const open = row === undefined ? required.find((step) => !step.done)?.id : row;
   return (
-    <div className="fold" data-shut={shut || undefined} inert={shut}>
+    <div className="fold" data-shut={shut || undefined} inert={shut} aria-hidden={shut}>
       <div>
         <section className="checklist" data-tour="checklist" aria-label="Getting started">
           <header>
@@ -166,11 +297,11 @@ export function Checklist({
               <p>
                 {all
                   ? "Nothing else to set up. Pip keeps the next step on this page."
-                  : "Four small steps. The ones Pip can see tick themselves."}
+                  : "Save one decision and ask for it in a new chat."}
               </p>
             </div>
             <span className="checklist-count">
-              <NumberFlow value={count} /> of {steps.length}
+              <NumberFlow value={count} /> of {required.length}
             </span>
             <button
               type="button"
@@ -190,10 +321,10 @@ export function Checklist({
             </button>
           </header>
           <div className="checklist-bar" aria-hidden>
-            <i style={{ transform: `scaleX(${count / steps.length})` }} />
+            <i style={{ transform: `scaleX(${count / required.length})` }} />
           </div>
           {steps.map((step) => (
-            <Task key={step.id} step={step} open={open === step.id} />
+            <Task progress={progress} key={step.id} step={step} open={open === step.id} />
           ))}
         </section>
       </div>

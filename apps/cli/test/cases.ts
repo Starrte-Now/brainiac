@@ -2401,7 +2401,10 @@ const cases: Record<string, () => Promise<void>> = {
       index.sql.all("DROP TABLE last_searches");
       index.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
       index.sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
+      index.sql.all("DROP INDEX audit_created");
+      index.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+      index.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
       index.close();
       const again = openIndex(path).index;
       same(

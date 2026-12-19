@@ -1,5 +1,5 @@
 import agentApproval from "./agent-approval.ts";
-import agentProposal, { projectProposal } from "./agent-proposal.ts";
+import agentProposal, { firstProject, projectProposal } from "./agent-proposal.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import loosenNote from "./loosen-note.ts";
@@ -17,6 +17,7 @@ import uploadHandoff from "./upload-handoff.ts";
 export const SCENARIOS = {
   "agent-approval": agentApproval,
   "agent-proposal": agentProposal,
+  "first-project": firstProject,
   "project-proposal": projectProposal,
   "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,

@@ -6,8 +6,9 @@ import { remembered } from "./record.ts";
 const STEPS = [
   { id: "tour", title: "Take the 30-second tour", tag: "30s" },
   { id: "connect", title: "Connect an agent" },
-  { id: "add", title: "Put something in your record" },
+  { id: "add", title: "Save one project" },
   { id: "check", title: "Check one fact" },
+  { id: "reuse", title: "Ask in a fresh chat" },
 ] as const;
 export type StepId = (typeof STEPS)[number]["id"];
 
@@ -16,39 +17,39 @@ export interface Saved {
   readonly tour?: "done" | "skipped";
   readonly hidden?: boolean;
   readonly dismissed?: boolean;
-  /** Steps the person ticked themselves: the site can't see their connections. */
-  readonly ticked: ReadonlyArray<StepId>;
+  /** Only the person can judge the answer. Bound to the project and revision they saw. */
+  readonly confirmed?: string;
 }
 
-/** Steps the site can't see happen, so only the person's own tick marks them done. */
-const TICKABLE: ReadonlySet<StepId> = new Set(["connect"]);
+export interface Activity {
+  readonly connected: boolean;
+  readonly observed: boolean;
+  readonly project: { readonly id: string; readonly rev: number } | null;
+}
 
-/**
- * Each step and whether it's done, from true sources only: the record's own items, files and checks, the tour as
- * finished on this device, and the person's ticks for what the site can't see.
- */
 export function stepsOf({
-  items,
-  files,
-  checked,
   saved,
+  activity,
+  checked,
 }: {
-  readonly items: number;
-  readonly files: number;
-  readonly checked: number;
   readonly saved: Saved;
+  readonly activity?: Activity | undefined;
+  readonly checked: boolean;
 }) {
+  const project = activity?.project;
+  const revision = project && `${project.id}@${project.rev}`;
   const done: Record<StepId, boolean> = {
     tour: saved.tour === "done",
-    connect: saved.ticked.includes("connect"),
-    add: items > 0 || files > 0,
-    check: checked > 0,
+    connect: activity?.connected === true,
+    add: !!project,
+    check: !!project && checked,
+    reuse: !!revision && checked && activity.connected && activity.observed && saved.confirmed === revision,
   };
-  return STEPS.map((step) => ({ ...step, done: done[step.id], tickable: TICKABLE.has(step.id) }));
+  return STEPS.map((step) => ({ ...step, done: done[step.id], tickable: step.id === "reuse", revision }));
 }
 export type Step = ReturnType<typeof stepsOf>[number];
 
-const EMPTY: Saved = { ticked: [] };
+const EMPTY: Saved = {};
 const keyOf = (user: string | undefined) => `brainiac:onboarding:${user ?? ""}`;
 // Where it lives when localStorage throws (private windows, blocked storage): this visit only.
 const memory = new Map<string, string>();
@@ -72,12 +73,12 @@ const parse = (raw: string | undefined): Saved => {
   try {
     const data: unknown = JSON.parse(raw);
     if (typeof data !== "object" || data === null) return EMPTY;
-    const { tour, hidden, dismissed, ticked } = data as Record<string, unknown>;
+    const { tour, hidden, dismissed, confirmed } = data as Record<string, unknown>;
     return {
       ...((tour === "done" || tour === "skipped") && { tour }),
       hidden: hidden === true,
       dismissed: dismissed === true,
-      ticked: Array.isArray(ticked) ? [...TICKABLE].filter((id) => ticked.includes(id)) : [],
+      ...(typeof confirmed === "string" && { confirmed }),
     };
   } catch {
     return EMPTY;
@@ -107,13 +108,6 @@ export function save(change: (saved: Saved) => Saved, user = remembered()) {
   changed();
 }
 
-/** Ticks or unticks a step the person marks themselves. */
-export const tick = (id: StepId, on: boolean, user = remembered()) =>
-  save(
-    (saved) => ({ ...saved, ticked: [...saved.ticked.filter((t) => t !== id), ...(on ? [id] : [])] }),
-    user,
-  );
-
 /** This visit only: whether the tour is showing, and which checklist row is open (`undefined`: the next to do). */
 interface Live {
   readonly tour: "intro" | "run" | undefined;
@@ -132,7 +126,11 @@ export const tourOpen = () => live.tour !== undefined;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    removeEventListener("storage", listener);
+  };
 };
 /** The signed-in person's onboarding on this device, and this visit's tour and open row. */
 export function useOnboarding() {

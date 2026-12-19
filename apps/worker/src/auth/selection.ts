@@ -39,7 +39,8 @@ async function choose(root, url) {
     area.append(label);
   };
   const folders = new Set(chosen.folders);
-  const types = new Set(chosen.types);
+  // An empty record needs a way to grant access to the first project before it exists.
+  const types = new Set([...chosen.types, "Project"]);
   for (const note of notes.toSorted((a,b)=>Number(b.type==="Project")-Number(a.type==="Project"))) {
     const parts = note.path.split("/");
     for (let i=1; i<parts.length; i++) folders.add(parts.slice(0,i).join("/"));

@@ -108,6 +108,7 @@ async function serveApi(
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
+  if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
   if (pathname === "/api/schema" && !post) return json({ manifest: await record.manifest() });
   if (pathname === "/api/deleted" && !post) {
     const deleted = await record.deleted(PERSON);
