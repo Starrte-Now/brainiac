@@ -164,23 +164,72 @@ const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? ""
 
 export const toolCases: Record<string, Case> = {
   "project evidence follows ids but a restricted reader gets no source details": (sql, fixtures) => {
-    const { ielts } = record(sql, fixtures);
+    record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
     const floor = as(connection(sql));
+    const log = call(sql, writer, "create", {
+      type: "Document",
+      sensitive: true,
+      fields: { title: "Release log", issued: "2026-03-31" },
+      body: "Nadia built the map.",
+    })["id"];
+    ok(typeof log === "string");
     const project = call(sql, writer, "create", { type: "Project", fields: { title: "BusKoi" } })["id"];
     const claim = call(sql, writer, "create", {
       type: "ProjectClaim",
       fields: { title: "BusKoi map", claim: "Built the map", attribution: "personal" },
-      link: { project, source: ielts },
+      link: { project, source: log },
     })["id"];
     ok(typeof project === "string" && typeof claim === "string");
     same(ids(sql, floor, { type: "ProjectClaim", where: { project: { eq: project } } }), [claim]);
     const read = (ctx: Context) => JSON.stringify(call(sql, ctx, "get", { ids: [claim] }));
+    const resume = { kind: "resume", role: "Android maps" };
+    const context = call(sql, writer, "draft", resume);
+    match(JSON.stringify(context["outline"]), /project/i);
+    ok(idsIn(context["notes"]).includes(claim));
+    ok(!JSON.stringify(call(sql, floor, "draft", resume)).includes(claim));
+    match(refused(sql, writer, "draft", { ...resume, kind: "essay" }), /resume/);
+    const contribution = { note: claim, field: "claim", value: "Built the map", rev: revOf(sql, claim) };
+    equal(
+      call(sql, writer, "ask", { mode: "verify", text: "Built the map.", claims: [contribution] })["status"],
+      "fix",
+    );
+    const saved = call(sql, writer, "create", {
+      type: "Draft",
+      path: "applications/resume-v1.md",
+      sensitive: true,
+      fields: {
+        title: "Android",
+        kind: "resume",
+        claims: [contribution, { note: log, field: "title", value: "Release log", rev: revOf(sql, log) }],
+      },
+      body: "Built the map.",
+    });
+    const verify = { verify: saved["id"] };
+    equal(call(sql, writer, "draft", verify)["status"], "ok");
+    const source = getNote(sql, log);
+    ok(source);
+    equal(
+      mutate(
+        sql,
+        {
+          op: "put",
+          noteId: log,
+          baseRev: source.rev,
+          raw: source.raw.replace("Nadia built", "The team built"),
+        },
+        PERSON_CTX,
+      ).status,
+      "applied",
+    );
+    equal(call(sql, writer, "draft", verify)["status"], "fix");
+    ok("error" in draftRendering(sql, String(saved["id"]), T0));
+    equal(revOf(sql, project), 1);
     match(read(writer), /"evidence":"linked"/);
     match(read(floor), /"evidence":"unsupported"/);
-    ok(!read(floor).includes(PATHS.ielts));
+    ok(!read(floor).includes("Release log"));
     match(JSON.stringify(call(sql, floor, "related", { id: project })), new RegExp(claim));
-    ok(!JSON.stringify(call(sql, floor, "related", { id: claim })).includes(ielts));
+    ok(!JSON.stringify(call(sql, floor, "related", { id: claim })).includes(log));
   },
   "query filters front-matter with eq, in, gte, lte, exists, has and text": (sql, fixtures) => {
     const n = record(sql, fixtures);
@@ -2471,6 +2520,8 @@ export const toolCases: Record<string, Case> = {
       );
       equal(rules.status, "applied", JSON.stringify(rules));
       const scoped = as(connection(sql, { sensitive: true }));
+      const resume = call(sql, scoped, "draft", { kind: "resume", for: PATHS.tum });
+      equal(idsIn(resume["notes"])[0], n.tum);
       const sop = call(sql, scoped, "draft", { kind: "sop", for: PATHS.tum });
       same((sop["for"] as { id: string }).id, n.tum);
       // The application first, then the facts; the March IELTS is history, superseded by November's.

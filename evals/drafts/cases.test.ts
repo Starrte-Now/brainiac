@@ -37,6 +37,18 @@ const LETTER =
   "Dear hiring team, as a Software Engineering Intern at Acme Robotics from July to September 2025, I built the fleet telemetry dashboard.";
 
 describe("drafts eval", () => {
+  it("separates the role-specific example from its review and rejects invented ownership", () => {
+    const android = "Built the BusKoi map view.";
+    const review = "\n---\n01M8RETR1EVA00000000000014#claim@1 unverified";
+    expect(check("resume-android", android + review)).toBeUndefined();
+    expect(check("resume-android", android)).toBeDefined();
+    expect(check("resume-android", "Sole developer. " + android + review)).toBeDefined();
+    expect(check("resume-nlp", android + review)).toBeDefined();
+    expect(
+      check("resume-nlp", "Swahili NER\n---\n01KN35E000WGR5JDTQ7Z2X0FA8#title@1 unverified"),
+    ).toBeUndefined();
+  });
+
   it("passes a draft that started from draft, ends on a clean verify and holds only the record's values", () => {
     expect(check("cover-letter-internship", LETTER)).toBeUndefined();
     expect(check("sop-tum", `I am applying to TUM. ${LETTER}`)).toBeUndefined();
