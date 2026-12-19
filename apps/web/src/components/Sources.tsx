@@ -1,5 +1,6 @@
 import {
   bodyVerified,
+  isUlid,
   parseNote,
   pathKey,
   resolveRelation,
@@ -21,7 +22,8 @@ type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
 function resolveNote(client: SyncClient, noteId: string, target: string) {
   const notes = client.state.remote;
-  if (notes.has(target)) return target;
+  // A cached claim can render before sync delivers its sensitive source. Keep the ID, never the text.
+  if (isUlid(target)) return target;
   const from = notes.get(noteId);
   if (!from) return;
   try {

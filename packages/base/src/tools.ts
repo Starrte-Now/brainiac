@@ -645,7 +645,7 @@ const openProposals = (sql: Sql, ctx: ToolContext) =>
   ctx.offline ? [] : proposalRows(sql, ctx, { open: true });
 
 function evidenceFor(sql: Sql, ctx: ToolContext, includeBody = true) {
-  const manifest = manifestOf(sql) ?? null;
+  const manifest = visibleManifest(sql, principal(ctx));
   const keyed = Object.entries(manifest?.types ?? {}).flatMap(([name, spec]) =>
     spec.key?.length ? [name] : [],
   );

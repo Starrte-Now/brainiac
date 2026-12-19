@@ -132,6 +132,33 @@ it("keeps the opened citation across a reorder and does not mark a sibling field
   await expect.element(screen.getByRole("button", { name: cite }).last()).toHaveFocus();
 });
 
+it("opens an ID citation before its sensitive note arrives and fills it in when sync catches up", async () => {
+  const { client } = tab(IELTS_2025);
+  const cite = IELTS_2026.id + "#overall@3";
+  const form = () => (
+    <FieldForm
+      fields={fieldsOf({ sources: [cite] }, manifest)}
+      client={client}
+      noteId={IELTS_2025.id}
+      manifest={manifest}
+      schema
+      disabled={false}
+    />
+  );
+  await using screen = await render(form());
+  await userEvent.click(screen.getByRole("button", { name: cite }));
+  const dialog = screen.getByRole("dialog");
+  await expect.element(dialog.getByText(/Reconnect/)).toBeVisible();
+  client.state.remote.set(IELTS_2026.id, {
+    path: IELTS_2026.path,
+    raw: IELTS_2026.raw,
+    class: "sensitive",
+    rev: 3,
+  });
+  await screen.rerender(form());
+  expect(dialog.element().textContent).toContain("overall · Checked");
+});
+
 it("links and removes a project source by path without copying the path into the claim", async () => {
   const id = "01M8RETR1EVA00000000000014";
   const raw = `---
