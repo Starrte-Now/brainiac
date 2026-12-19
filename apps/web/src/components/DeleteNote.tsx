@@ -1,6 +1,7 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { SyncClient } from "@brainiac/sync";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "@yusufceng1z/ding-react";
 import { useRef, useState } from "react";
 
 import { deleteNote } from "../record.ts";
@@ -32,6 +33,7 @@ export function DeleteNote({
     }
   >();
   const cancel = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
   const remote = client.state.remote.get(noteId);
   const disabled =
     !remote ||
@@ -70,6 +72,12 @@ export function DeleteNote({
                 if (!confirmation) return;
                 deleteNote(client, noteId, confirmation.rev);
                 setConfirmation(undefined);
+                // The page it was on is gone: land somewhere real, and say where the way back is.
+                void navigate({ to: "/" });
+                toast.success(`Deleted ${confirmation.title}`, {
+                  duration: 6000,
+                  action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },
+                });
               }}
             >
               {label}

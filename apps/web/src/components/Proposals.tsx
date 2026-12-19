@@ -34,15 +34,34 @@ async function decide(id: string, decision: "accept" | "reject", approvalId?: st
   return res.ok ? { done: true } : { error: body?.error ?? "That didn't go through." };
 }
 
-/** What a proposal would do, said plainly: what Accept means for this one. */
-function headline(proposal: ProposalItem) {
-  if (proposal.kind === "conflict") return "Two versions of this note disagree. Pick the one kept out?";
+const nameOf = (item: PlanItem) => item.path.split("/").at(-1) ?? item.path;
+
+/** What a proposal would do, said plainly: what Accept means for this one, naming the note it touches. */
+function Headline({ proposal }: { readonly proposal: ProposalItem }) {
   const [first] = proposal.items;
   if (!first) return "A change";
+  const open = first.baseRev > 0 && (
+    <Link to="/n/$noteId" params={{ noteId: first.noteId }}>
+      {nameOf(first)}
+    </Link>
+  );
+  if (proposal.kind === "conflict")
+    return <>Two versions of {open || "this note"} disagree. Pick the one kept out?</>;
   const notes = proposal.items.length > 1 ? ` and ${proposal.items.length - 1} more` : "";
   if (first.baseRev === 0) return `A new note${notes}`;
-  if (first.patch.live?.after === false) return `Delete this note${notes}`;
-  return `A change to this note${notes}`;
+  if (first.patch.live?.after === false)
+    return (
+      <>
+        Delete {open}
+        {notes}
+      </>
+    );
+  return (
+    <>
+      A change to {open}
+      {notes}
+    </>
+  );
 }
 
 const when = (ms: number) =>
@@ -81,11 +100,14 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
         {conflict ? <span className="badge conflict">conflict</span> : null}
         {sensitive && <span className="badge sensitive">sensitive</span>}
       </p>
-      <p className="what">{headline(proposal)}</p>
-      {/* Notes it changes that are already in the record open in place; Plan names every one. */}
-      {proposal.items.some((item) => item.baseRev > 0) && (
+      <p className="what">
+        <Headline proposal={proposal} />
+      </p>
+      {/* The headline links the first note; any others it changes that are already in the record open here. */}
+      {proposal.items.slice(1).some((item) => item.baseRev > 0) && (
         <p className="notes small">
           {proposal.items
+            .slice(1)
             .filter((item) => item.baseRev > 0)
             .map((item) => (
               <Link key={item.noteId} to="/n/$noteId" params={{ noteId: item.noteId }}>

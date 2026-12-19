@@ -3,11 +3,12 @@
 // of it (packages/base handoff.ts), handoff.ts turns that into steps, and this only draws them and sends the person's
 // choices back.
 import { CheckCircle, Circle } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { sign } from "../approve.ts";
 import { ready, SENSITIVE_EXAMPLES, showsConnections, stepsFor, unreachable } from "../handoff.ts";
 import type { Access, HandoffView, Step } from "../handoff.ts";
+import { calm } from "../motion.ts";
 import { api, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
@@ -106,6 +107,13 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   const [view, setView] = useState<HandoffView | "offline" | "error">();
   const [picked, setPicked] = useState<string>();
   const [asked, setAsked] = useState<{ readonly id: string; readonly challenge: string }>();
+  const grant = useRef<HTMLDivElement>(null);
+  // The passkey step opens under the checklist, often below a phone's fold: bring it into view and onto its button.
+  useEffect(() => {
+    if (!asked) return;
+    grant.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+    grant.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [asked]);
   const [message, setMessage] = useState<string>();
   const [copied, setCopied] = useState(false);
   // Bumped after the person changes something here; the file list moving says the record changed the file.
@@ -243,10 +251,10 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       {checklist}
       {/* Only while the grant is still the step to take: another tab may have granted it, or the file left reach. */}
       {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
-        <div className="approval" role="status">
+        <div className="approval" role="status" ref={grant}>
           <p>
-            This lets {labels.get(connection.id)}, see every sensitive note, {SENSITIVE_EXAMPLES}. It needs
-            your passkey.
+            This lets {labels.get(connection.id)} see every sensitive note, {SENSITIVE_EXAMPLES}, and read
+            your saved secrets, with identity numbers masked. It needs your passkey.
           </p>
           <ApproveButton approve={approve} />
         </div>

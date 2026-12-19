@@ -53,7 +53,7 @@ export default {
         await useVirtualPasskey(page);
         await page.getByLabel("Name").fill(SECRET);
         await page.getByLabel("Value").fill("a-fixture-password");
-        await page.getByLabel("The portal's address").fill("https://portal.northvale.example/login");
+        await page.getByLabel("Address", { exact: true }).fill("https://portal.northvale.example/login");
         await page.getByLabel("When").selectOption({ label: "Fill on its domain without asking" });
         await page.getByRole("button", { name: "Save secret" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor();

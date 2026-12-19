@@ -27,6 +27,7 @@ const shown = (value: YamlValue | undefined) =>
 
 function Card({ question, onSaved }: { readonly question: Question; readonly onSaved: () => void }) {
   const { client, manifest } = useRecord();
+  const target = question.kind === "found" ? question.noteId : question.about;
   const [input, setInput] = useState<string | boolean>(
     question.input.kind === "boolean" ? question.suggested === true : shown(question.suggested),
   );
@@ -87,10 +88,16 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
       <p className="muted small">
         {question.why}
         {question.sensitive && <span className="badge sensitive">sensitive</span>}
-        {question.filer && <span className="badge filer">from background filing</span>}{" "}
-        <Link to="/n/$noteId" params={{ noteId: question.noteId }}>
-          Open the note
-        </Link>
+        {question.filer && <span className="badge filer">from background filing</span>}
+        {/* A question about no note answers into its own Question note, which is nothing to open. */}
+        {target && (
+          <>
+            {" · "}
+            <Link to="/n/$noteId" params={{ noteId: target }}>
+              Open {client?.state.remote.get(target)?.path.split("/").at(-1) ?? "the note"}
+            </Link>
+          </>
+        )}
       </p>
       {question.filer && (
         <p className="small warn">
@@ -103,7 +110,7 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
       )}
       <div className="answer">
         {control}
-        <button type="button" onClick={save} disabled={busy}>
+        <button type="button" className="primary" onClick={save} disabled={busy}>
           Save
         </button>
         {question.ongoing && (

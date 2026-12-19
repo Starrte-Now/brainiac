@@ -120,6 +120,7 @@ export {
   reviewQueue,
   reviewsBody,
   show,
+  verifiedFields,
   verifyOps,
   type Check,
   type Item,

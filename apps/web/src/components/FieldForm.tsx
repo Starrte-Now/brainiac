@@ -1,9 +1,10 @@
 import { parseNote } from "@brainiac/core";
 import type { Manifest } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
+import { SealCheck } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
-import { commitField, editField, inputOf } from "../fields.ts";
+import { commitField, editField, inputOf, shownOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { saveOnline } from "../record.ts";
@@ -112,7 +113,7 @@ function FieldInput({
   if (!field.editable)
     control = (
       <div className="value" id={id}>
-        {inputOf(field.value) || "(empty)"}
+        {shownOf(field.value) || "(empty)"}
       </div>
     );
   else if (spec.values)
@@ -143,7 +144,7 @@ function FieldInput({
         value={text}
         aria-invalid={issue ? true : undefined}
         aria-describedby={issue ? `${id}-issue` : undefined}
-        placeholder={spec.example === undefined ? undefined : String(spec.example)}
+        placeholder={spec.example === undefined ? undefined : `e.g. ${String(spec.example)}`}
         onChange={(event) =>
           spec.kind === "date" ? commit(event.currentTarget.value) : typed(event.currentTarget.value)
         }
@@ -157,14 +158,18 @@ function FieldInput({
   };
   const label = (
     <label htmlFor={id} ref={row}>
-      <span>
+      <span className="field-name">
         {field.name}
         {spec.required ? " *" : ""}
+        {field.checked && (
+          <SealCheck className="field-checked" size={12} weight="fill" aria-label="checked" />
+        )}
       </span>
       {control}
       {issue && (
         <span className="error" id={`${id}-issue`} role="alert">
-          {issue}
+          {/* Invalid input is never sent, so the note's "Saved" is about the record's copy, not this field. */}
+          Not saved: {issue}
         </span>
       )}
     </label>

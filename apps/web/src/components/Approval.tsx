@@ -22,14 +22,22 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             {item.baseRev === 0 && " (new)"}
           </div>
           <dl>
-            {Object.entries(item.patch.fields).map(([key, side]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd>
-                  <del>{value(side, "before")}</del> <ins>{value(side, "after")}</ins>
-                </dd>
-              </div>
-            ))}
+            {/* The id is the record's, not the person's; a new note has no "before" worth striking through. */}
+            {Object.entries(item.patch.fields)
+              .filter(([key]) => key !== "id")
+              .map(([key, side]) => (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd>
+                    {item.baseRev > 0 && (
+                      <>
+                        <del>{value(side, "before")}</del>{" "}
+                      </>
+                    )}
+                    <ins>{value(side, "after")}</ins>
+                  </dd>
+                </div>
+              ))}
             {item.patch.body && (
               <div>
                 <dt>body</dt>
@@ -67,6 +75,9 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
               </div>
             )}
           </dl>
+          {item.patch.class?.before === "sensitive" && item.patch.class.after === "normal" && (
+            <p className="warn small">Once it's normal, any connected agent can read it.</p>
+          )}
         </li>
       ))}
     </ul>
@@ -80,8 +91,11 @@ export const FIRST_APPROVAL =
 /** A button that runs `approve` (a passkey ceremony and the record's check), and says why one failed. */
 export function ApproveButton({
   approve,
+  primary = false,
 }: {
   readonly approve: () => Promise<{ readonly error: string } | undefined>;
+  /** The screen's main action (a card in Approvals), so it takes the accent. */
+  readonly primary?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -89,6 +103,7 @@ export function ApproveButton({
     <>
       <button
         type="button"
+        className={primary ? "primary" : undefined}
         disabled={busy}
         onClick={() => {
           setBusy(true);

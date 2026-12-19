@@ -37,6 +37,8 @@ function FillPasskey() {
   const [fill, setFill] = useState<Fill | "gone" | "signed-out" | "offline">();
   const [signed, setSigned] = useState(false);
   useEffect(() => {
+    // Opened without a fill (not from the extension): nothing to ask the record for.
+    if (!id || !host) return setFill("gone");
     // The fills waiting for that host, as the record has them: what the page shows comes from there, not the URL.
     void api(`/api/fills?${new URLSearchParams({ url: `https://${host}/` })}`)
       .then(async (res) => {
@@ -66,7 +68,7 @@ function FillPasskey() {
 
   return (
     <main className="fill-passkey">
-      <h1>Fill on {host}</h1>
+      <h1>{host ? `Fill on ${host}` : "Fill a form"}</h1>
       {fill === undefined ? (
         <p className="muted">Loading…</p>
       ) : fill === "signed-out" ? (
@@ -77,7 +79,11 @@ function FillPasskey() {
       ) : fill === "offline" ? (
         <p className="error">Brainiac can't be reached. Check you're online.</p>
       ) : fill === "gone" ? (
-        <p className="muted">This fill ran out or was used. Ask your agent to start it again.</p>
+        <p className="muted">
+          {id && host
+            ? "This fill ran out or was used. Ask your agent to start it again."
+            : "There's no fill here. Press Fill in the Brainiac extension on the form's page."}
+        </p>
       ) : signed ? (
         <p className="ok">
           Approved. The extension is filling the page now; check it, then submit it yourself.

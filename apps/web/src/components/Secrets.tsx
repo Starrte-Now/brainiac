@@ -192,7 +192,7 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
         autoComplete="off"
         onChange={(event) => setValue(event.currentTarget.value)}
       />
-      <label htmlFor={`${id}-domain`}>The portal's address</label>
+      <label htmlFor={`${id}-domain`}>Address</label>
       <input
         id={`${id}-domain`}
         value={domain}
@@ -231,9 +231,10 @@ export function Secrets() {
       <header className="pane-head">
         <h1>Secrets</h1>
         <p className="muted">
-          Portal logins and numbers your agent can fill but never see. Each one fills only into a page on the
-          domain you save it with, when you press Fill in the Brainiac extension. A lookalike site gets
-          nothing.
+          Portal logins and numbers, kept in their own vault. The Brainiac extension fills each one only into
+          a page on the domain you save it with, when you press Fill; a lookalike site gets nothing. An agent
+          you let see sensitive notes can read them too, with identity numbers masked. One set to Never fill
+          never leaves your record.
         </p>
       </header>
       {secrets === undefined ? (

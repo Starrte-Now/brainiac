@@ -94,7 +94,7 @@ export async function declineWaiting(approvalId: string): Promise<{ readonly err
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ approvalId }),
   }).catch(() => undefined);
-  if (!res) return { error: "You're offline, so nothing was turned down." };
+  if (!res) return { error: "You're offline, so nothing was rejected." };
   if (!res.ok) return { error: (await res.json().catch(() => ({})))?.error ?? "That didn't work." };
   return undefined;
 }

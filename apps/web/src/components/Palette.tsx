@@ -1,6 +1,18 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
-import { Compass, House, ListChecks, Key, Question, SealCheck } from "@phosphor-icons/react";
+import {
+  Compass,
+  EnvelopeSimple,
+  Fingerprint,
+  House,
+  ListChecks,
+  Key,
+  Question,
+  SealCheck,
+  Trash,
+  Tray,
+  UserCircle,
+} from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
@@ -17,7 +29,11 @@ const PAGES = [
   { to: "/", label: "Overview", icon: House },
   { to: "/review", label: "Review", icon: SealCheck },
   { to: "/questions", label: "Questions", icon: Question },
+  { to: "/proposals", label: "Proposals", icon: Tray },
+  { to: "/approvals", label: "Approvals", icon: Fingerprint },
   { to: "/secrets", label: "Secrets", icon: Key },
+  { to: "/deleted", label: "Recently deleted", icon: Trash },
+  { to: "/emails", label: "Emails", icon: EnvelopeSimple },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
@@ -112,6 +128,19 @@ function Results({ close }: { readonly close: () => void }) {
           >
             <ListChecks size={15} />
             <span>Getting started</span>
+          </Row>
+          {/* The account page is the Worker's own, outside the app's router. */}
+          <Row
+            value="Account"
+            index={PAGES.length + 2}
+            selected={value === "Account"}
+            onSelect={() => {
+              close();
+              location.assign("/account");
+            }}
+          >
+            <UserCircle size={15} />
+            <span>Account</span>
           </Row>
         </Command.Group>
         <Command.Group heading="Notes">

@@ -202,6 +202,30 @@ const BARE = "Nothing here to check but its title. Add what it says with e.";
 const bare = (fields: ReadonlyArray<string>, body: string | undefined) =>
   fields.length === 0 && body?.trim() === "";
 
+/** Where a review stood: its fixed order, the card it was on, its undo history and what was marked not sure. */
+interface Paused {
+  readonly order: ReadonlyArray<string>;
+  readonly at: number;
+  readonly steps: ReadonlyArray<Step>;
+  readonly unsure: ReadonlyArray<string>;
+}
+let paused: Paused | undefined;
+
+/**
+ * Keeps where a review stood when the person pressed Edit, so coming back from the note resumes there with its undo
+ * history instead of starting over. In this tab's memory only.
+ */
+function pauseReview(review: Paused) {
+  paused = review;
+}
+
+/** The paused review, taken: the next review to open resumes it, and only that one. */
+function resumeReview() {
+  const was = paused;
+  paused = undefined;
+  return was;
+}
+
 /** Review mode: one item at a time, worst first; each key press is a change the person signed for. */
 export function Review() {
   const { client, manifest, status, schemaLoaded } = useRecord();
@@ -210,10 +234,11 @@ export function Review() {
   const health = overviewOf(client, manifest, now);
   const items = new Map(health.items.map((item) => [item.noteId, item]));
   // The order is fixed when review starts, so an item that changes doesn't jump around under the person.
-  const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(undefined);
-  const [at, setAt] = useState(0);
-  const [steps, setSteps] = useState<ReadonlyArray<Step>>([]);
-  const [unsure, setUnsure] = useState<ReadonlyArray<string>>([]);
+  const [resumed] = useState(() => resumeReview());
+  const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(resumed?.order);
+  const [at, setAt] = useState(resumed?.at ?? 0);
+  const [steps, setSteps] = useState<ReadonlyArray<Step>>(resumed?.steps ?? []);
+  const [unsure, setUnsure] = useState<ReadonlyArray<string>>(resumed?.unsure ?? []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
@@ -286,7 +311,10 @@ export function Review() {
       return undone(last, steps.slice(0, -1));
     }
     if (!item || !client) return;
-    if (key === "e") return void navigate({ to: "/n/$noteId", params: { noteId: item.noteId } });
+    if (key === "e") {
+      pauseReview({ order, at, steps, unsure });
+      return void navigate({ to: "/n/$noteId", params: { noteId: item.noteId } });
+    }
     if (key === "s" || key === "?") {
       if (key === "?") setUnsure([...unsure, item.noteId]);
       setSteps([...steps, { at, dx: -1 }]);
@@ -354,13 +382,21 @@ export function Review() {
         <Pip sticker="coffee" say="Nothing to review. Everything your Claude filed is checked." />
       </div>
     );
-  if (!item)
+  if (!item) {
+    const changed = steps.filter((s) => s.edit).length;
+    const skipped = Math.max(steps.filter((s) => !s.edit).length - unsure.length, 0);
+    // Only a review that settled something earns the celebration; skipping everything just reaches the end.
+    const settled = changed > 0 && skipped + unsure.length === 0;
     return (
       <section className="review done">
-        <Burst />
-        <Pip sticker="rocket" size={84} say={`All ${order.length} reviewed.`} />
+        {settled && <Burst />}
+        {settled ? (
+          <Pip sticker="rocket" size={84} say={`All ${order.length} reviewed.`} />
+        ) : (
+          <Pip sticker="coffee" size={84} say="That's the end of the review." />
+        )}
         <p className="progress">
-          <NumberFlow value={steps.filter((s) => s.edit).length} /> changed,{" "}
+          <NumberFlow value={changed} /> changed, <NumberFlow value={skipped} /> skipped,{" "}
           <NumberFlow value={unsure.length} /> not sure.
         </p>
         <p className="row">
@@ -374,6 +410,7 @@ export function Review() {
         {message && <p role="alert">{message}</p>}
       </section>
     );
+  }
 
   const raw = reviewBase(item.noteId)?.raw ?? client.working(item.noteId) ?? "";
   let data: Readonly<Record<string, unknown>> = {};
