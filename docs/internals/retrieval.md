@@ -6,10 +6,10 @@ One pipeline, from one package, runs in the cloud (SQLite in the DO) and on a la
 
 `project(note, principal)` alone decides which fields, body and files a caller may see. `query`, `search`, `get`, `related`, `describe`, history, MCP resources, file URLs, `ask` context and every cache use it. The index is built so it can't leak:
 
-- **Chunks never mix privacy classes.** Normal fields and body go in one family. Sensitive fields go in another, with its own FTS table and vector set. A sensitive note's body goes in the sensitive family. Search runs only over the families the caller may see, before ranking.
+- **Chunks never mix privacy classes.** A note's chunks (its fields and body together) go in its class's family, normal or sensitive, each with its own FTS table and vector set. Search runs only over the families the caller may see, before ranking.
 - **Field scopes** on tokens ("Education and Roles only") filter the note list before search.
-- **Secrets and vault documents are never indexed.** Local-only material never enters the cloud index.
-- **Restrictions apply at once.** Deleting a note, making it sensitive or local-only, or narrowing a token deletes or moves its chunks and vectors in the same transaction, before any re-index job. Every hit is also re-checked against the note's current class and the caller's current scopes before ranking. A short gap in results during the re-index is accepted. A leak isn't.
+- **Secrets and vault documents are never indexed.**
+- **Restrictions apply at once.** Deleting a note or making it sensitive replaces its chunks and vectors in the same transaction (`putChunks`), before any re-index job. A token's scopes apply to every search in SQL and again in `project`, so narrowing one takes effect on the next call. Every hit is also re-checked against the note's current class and the caller's current scopes before ranking. A short gap in results during the re-index is accepted. A leak isn't.
 - **Canary tests.** Fixture values planted in sensitive fields must never appear in any tool output, snippet, embedding neighbor or cache entry for a principal without access.
 
 ## Ingest
@@ -23,25 +23,25 @@ One pipeline, from one package, runs in the cloud (SQLite in the DO) and on a la
   - Photos and a PDF's JPEGs (a scan) go through OCR (the `apps/ocr` Worker: Tesseract, after Cloudflare Images decodes and scales the picture), only so the checks find what they print and a passport's MRZ is parsed. OCR can't vouch it saw everything: a tilted, faint or blurred corner beside text it reads leaves no trace. So a photo or scan never clears, and its text never reaches search or an agent. Reading and filing a photo is the person's own Claude's job: once the person lets it, the `photos` tool hands over the image, or a scan's page images.
 - **Normalize.** Front-matter is flattened into text ("IELTS Academic overall 8.0, writing 7.0, expires 2028-11-02"), so fields are searchable as text.
 - **Chunk.** A short note is one chunk. A body over 2,000 characters (`LONG_BODY`) is one chunk per H2. A cleared file, or one whose text was read beside a picture, is one chunk per page. A template header names the note and type ("[TestScore · IELTS Academic, Nov 2026]") or a file's kind and page ("[transcript · page 2]"), with no model call. A note's chunks take its class's family, a cleared file's its own class's.
-- **Embed.** EmbeddingGemma (`@cf/google/embeddinggemma-2`, Workers AI), 768 numbers per chunk, stored as int8 with the model name. Chunks go in as documents and questions as searches, with the model's task prefixes (`embedText`), cut to 7,000 UTF-8 bytes so no script passes its 8,192-token window.
+- **Embed.** EmbeddingGemma on Workers AI (`EMBED_MODEL`, `embedText` and `EMBED_BYTES` in `packages/base/src/search.ts`), stored as int8 with the model name. Chunks go in as documents and questions as searches, with the model's task prefixes (`embedText`), cut to 7,000 UTF-8 bytes so no script passes its 8,192-token window.
 - **Why EmbeddingGemma.** On the retrieval eval's 63 questions, against bge-m3 and Qwen3-Embedding: hybrid `search` found 70 of 74 answers (bge-m3 68), `ask` 73 (bge-m3 71). It kept every paraphrase `ask` gets and every Bangla-English question (Qwen3 missed one), at a seventh of bge-m3's price. A reranker (`bge-reranker-base`) over the fused top 30 lost 17 answers, so there is none until the eval shows a real gain.
 - **Re-indexing.** Changing the model, chunking or extraction (`INDEX_VERSION`) re-indexes the record in the background on its next wake. Old chunks carry search meanwhile, by keyword alone after a model change until new vectors land. After an extraction change, a file's pages leave search until the new extraction judges them again. A record from before vectors gets them the same way.
 
 ### Local copies
 
 - A copy holds the last-synced notes and the laptop's own vectors. Sensitive chunks and their vectors go only to devices that keep sensitive notes.
-- Online, `kipi mcp serve` forwards calls to the record. Offline, `describe`, `query`, `get` and `search` answer from the copy. If the connection can read sensitive notes the device doesn't keep, the offline answer marks them `cloudOnly`.
-- Offline edits become searchable once synced: by keyword first, by meaning once embedded. Local-only notes use keyword search.
-- **The laptop model** is 4-bit EmbeddingGemma 300M from a pinned commit of `onnx-community/embeddinggemma-300m-ONNX`, run by ONNX Runtime on one WebAssembly thread, which needs SIMD. Through the compiled CLI it ran on macOS ARM64 and Linux ARM64 (glibc). Windows and native x64 are unverified. An emulated x64 runtime without AVX couldn't run it, and search stayed keyword-only.
-- **Download.** The daemon fetches the 218 MB model into the CLI data folder on first use and checks each file's pinned SHA-256 before loading. Each download has its own partial file. A failed or stalled one is discarded and retried with backoff. The daemon checks for missing model files even once every note has vectors. `kipi doctor` reports coverage and model failures. `kipi search --offline-model off` removes the model and stops downloads.
+- Online, `kipi mcp serve` forwards calls to the record. Offline, the reads in `OFFLINE_READS` (`packages/base/src/tools.ts`) answer from the copy. If the connection can read sensitive notes the device doesn't keep, the offline answer marks them `cloudOnly`.
+- Offline edits become searchable once synced: by keyword first, by meaning once embedded.
+- **The laptop model** is 4-bit EmbeddingGemma 300M pinned with a SHA-256 per file (`apps/cli/src/model.ts`), run on ONNX Runtime's WebAssembly with SIMD. Through the compiled CLI it ran on macOS ARM64 and Linux ARM64 (glibc). Windows and native x64 are unverified. An emulated x64 runtime without AVX couldn't run it, and search stayed keyword-only.
+- **Download.** The daemon fetches the model into the CLI data folder on first use and checks each file's pinned SHA-256 before loading. Each download has its own partial file. A failed or stalled one is discarded and retried with backoff. The daemon checks for missing model files even once every note has vectors. `kipi doctor` reports coverage and model failures. `kipi search --offline-model off` removes the model and stops downloads.
 - **Offline vectors** live in `index.db`, keyed by model, note ID and chunk text. The daemon embeds the record's version of each note the device keeps, in the background. A synced delete or loss of access removes a note's vectors as soon as the index can be written. Sync continues if the index is locked, and the daemon retries the purge. A restore queues new vectors. The daemon clears stored vectors when it restarts.
 - **Offline ranking** embeds the question, in a separate worker, only when every chunk in the caller's scope has a vector, then uses the shared ranking in `packages/base`. Otherwise, or with no model, it falls back to `mode: "keyword"`. The query worker exits after five idle minutes.
 
 ### Languages
 
-- FTS5's `unicode61` cut Bangla and Hindi words at every vowel sign and virama, so `কম` matched inside `কম্পিউটার`. `categories 'L* N* Co M*'` keeps combining marks inside words.
+- FTS5's `unicode61` cut Bangla and Hindi words at every vowel sign and virama, so `কম` matched inside `কম্পিউটার`. The tokenizer now keeps combining marks inside words (the FTS migrations in `packages/base/src/schema.ts`).
 - Text and questions are folded before FTS5: NFC, then Arabic harakat, tatweel and zero-width joiners removed. A vocalized Arabic word matches the plain one, and Bangla র‍্য or a Persian word with a ZWNJ isn't cut at the joiner. A trigram index wasn't needed, and wouldn't help Arabic, where the marks sit between letters.
-- English is stemmed (FTS5's `porter` around `unicode61`): "courses" finds "course", "mentoring" finds "mentor". Only English endings are cut, so other scripts stay whole. It misses what isn't an ending ("supervisor" for "supervised", "built" for "build"), which meaning covers in the cloud.
+- English is stemmed (FTS5's `porter`): "courses" finds "course", "mentoring" finds "mentor". Only English endings are cut, so other scripts stay whole. It misses what isn't an ending ("supervisor" for "supervised", "built" for "build"), which meaning covers in the cloud.
 - Search reads a note's current text in JS (which section holds the words, where a snippet starts), so `stem.ts` cuts words exactly as SQLite does. The engine suite compares the two word for word, on both engines.
 
 ## Retrieve and answer
@@ -54,7 +54,7 @@ One pipeline, from one package, runs in the cloud (SQLite in the DO) and on a la
 | **search** | "my work on transit apps"              | FTS5 + exact vector top-k, merged by reciprocal rank fusion, plus one hop of graph neighbors | none       |
 | **open**   | "which of my projects fit an NLP PhD?" | search, then whole notes to the model                                                        | yours      |
 
-Routing is plain rules (field names and glossary terms in the question, list words, application names), with no model.
+The agent picks the route: `describe`'s guide (`GUIDE` in `tools.ts`) sends exact fields to `query` and open questions to `ask`. Kipi runs no model and no router.
 
 ### Search
 
@@ -99,7 +99,7 @@ The retrieval eval tracks the share of what `search` shows that answers, as an a
 "Every role I've had", "my papers": a question that names a type, or a tag a note carries, in any form of the word, wants every note of that kind. Search ranks notes one by one, and in past runs `ask` lost a Role to a Person whose `role:` field held the word.
 
 - A few words name a built-in type too ("jobs" are Roles, "applying" Applications; `TYPE_WORDS`), only ones that mean it whatever else the question says ("program" also means programming).
-- `ask` context lists every note of each named kind first (`namedKinds` in `tools.ts`, up to 30, search's top ones leading, `why: {kind}`).
+- `ask` context lists every note of each named kind first (`namedKinds` in `tools.ts`, up to `KIND_NOTES`, search's top ones leading, `why: {kind}`).
 - `search` answers with `every`: each kind's count and the `query` that lists it whole.
 
 ### The glossary rewrites the question
@@ -108,18 +108,18 @@ Where the question spells a term of the person's glossary (`settings/glossary.md
 
 ### Context, citations and verify
 
-- **Context is whole notes**, capped at about 60k characters (some 15k tokens), `me.md` first (`describe` has the schema).
+- **Context is whole notes**, capped at `CONTEXT_CHARS` (`tools.ts`), `me.md` first (`describe` has the schema).
   - Each value goes by its field. Values nobody verified are named once in `unverified`, and how to cite is said once. A cite and flag beside every value were two thirds of what `ask` sent.
   - A `LONG_BODY` goes as its lead plus the matched section, naming the rest in `otherSections`.
   - Notes linked to a hit come by name in `linked`, like `search`'s `related`. Whole, they were half of some contexts.
   - On the retrieval eval this cut `ask` from 11k characters a call to 5k, every answer still shown. `draft` still gets whole bodies.
   - Loading a whole small record instead of retrieving must be proved by the evals first.
-- **Citations name the exact field**: `<note id>#sections.writing@2`, or `file:<sha256>#p1` for a file page. Answers use the current revision.
+- **Citations name the exact field**: `<note id>#sections.writing@2`, or `file:<sha256>#p1` for a file page (the forms are `CITE` in `packages/base/src/answers.ts`). Answers use the current revision.
 - **What `verify` guarantees, exactly.** The agent sends its text and claims, each `{note, field, value}`. Every claim must equal that field at the **current** revision, so "writing 8.5" against `sections.writing` fails when it holds 7.0. Numbers and dates no claim covers come back "uncited". A claim covers one mention of its number, so two sections both 7.0 take two claims, and it covers that number wherever the text says it. Saying it of the right field is the model's job. The rest of the prose ("I was accepted", "a strong background in NLP") is not verified, and Kipi doesn't claim it is. The checks confirm claims match the record. They don't certify the record.
 
 ## Who writes the answer
 
 - **In your Claude** (MCP: Claude Code, claude.ai, T3 Code), your model, on your subscription. `ask` returns context, canonical field values and the citation list, not prose. The skill tells the agent to quote values as given and cite them. `ask {mode: "verify", text, claims}` returns mismatches to fix.
-- **On the site**, the command palette answers field, list and graph questions itself, exactly and with no model. Open questions get "Open in Claude", which hands off with the connector attached.
+- **On the site**, no model. The command palette jumps to pages and notes by title. Questions go to the person's own Claude through MCP.
 
 The `retrieval` and `answers` evals measure recall@8, citation precision, exact-field accuracy (100% of shown values) and refusal correctness, local and cloud ([Quality bar](../operations/quality-bar.md)).

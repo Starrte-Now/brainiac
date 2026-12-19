@@ -47,8 +47,11 @@ export default defineConfig({
       "kipi/no-em-dash-copy": "error",
       "kipi/no-polling-loop-in-tests": "error",
       "kipi/no-real-time-in-tests": "error",
+      "kipi/no-reference-repo-import": "error",
       "kipi/no-test-timeout-or-retry": "error",
       "kipi/no-unreasoned-skip": "error",
+      "kipi/session-only-record-methods": "error",
+      "kipi/sync-transaction": "error",
       // A catch that has nothing to do says why beside it: `} catch {} // a reader holds it`.
       "no-empty": ["error", { allowEmptyCatch: true }],
       // `cause` is the name where `error` is already taken, such as a component's error state.

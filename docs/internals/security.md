@@ -43,7 +43,7 @@ Traps:
 
 ## Files
 
-`packages/base/src/vault.ts` holds the rules. `viewFile` is the one projection of a file for every read surface. `fileReaches` decides what a connection may reach of a file: it needs a selected Document when the connection is restricted, and it judges the file itself, so a normal note naming an upload reveals nothing about it.
+`packages/base/src/vault.ts` holds the rules for who sees a file, and `packages/base/src/pages.ts` for what a PDF hides. `viewFile` is the one projection of a file for every read surface. `fileReaches` decides what a connection may reach of a file: a restricted connection reaches only selected files, and it judges the file itself, never the note that names it, so a normal note naming an upload reveals nothing about it.
 
 **Sharing a photo or scan** (`shareFile`) is the one way a file's content reaches an agent. A scan here is a PDF still unclassified or vaulted; a cleared PDF's text already reaches agents. The `photos` tool returns images (a scan's JPEGs, `photoImages`).
 
@@ -100,7 +100,7 @@ A held-back PDF's text is still all its text layer holds. So when the checks rea
 
 ## The record's checks
 
-- **Isolation.** One DO per record. The base id comes from the session or token, never a URL. R2 keys are built server-side. CI runs a cross-tenant attack suite against every route and tool.
+- **Isolation.** One DO per record. The base id comes from the session or token, never a URL. R2 keys are built server-side. CI runs a cross-tenant attack suite against every route (`apps/worker/src/index.test.ts`, which also fails when a route the Worker serves is missing from its list). MCP tools are not in it; each tool reads its record from the connection, never from its arguments.
 - **Authorization projection** on every read surface, including indexes, caches and file URLs (see "RAG"), with canary tests.
 
 ### Approval enforcement
@@ -116,8 +116,8 @@ The Worker verifies the passkey and binds it to the exact change ([Approval chec
 - Front-matter is judged on its JSON copy, as YAML 1.2 core whatever its `%YAML` line says. Anything JSON would lose or blur is refused: tags, `.inf`, `.nan`, integers past 2^53, non-name keys (mapping, list, null, alias), keys that read alike (`1` and `"1"`), `__proto__`.
 - A `verified` block whose `fields` isn't a list of names covers every field and the body. `body: true` covers the body byte for byte.
 - Approvals judge values, not spelling: `100` rewritten as `0100`, or a comment added beside it, needs no signature.
-- Each `needsApproval` plan is kept unsigned so the site can list it. Citing an unsigned plan lets nothing through. Signing on the site signs the record's own copy of its items by id. Unsigned plans go after 30 days; signed ones are never pruned.
-- Only the site's session route may call `approve`, `approveWaiting`, `declineApproval`, `pendingApprovals`, `startReview` and `openReview`.
+- Each `needsApproval` plan is kept unsigned so the site can list it. Citing an unsigned plan lets nothing through. Signing on the site signs the record's own copy of its items by id. Unsigned plans go with the daily purge (`purge` in `packages/base/src/jobs.ts`); signed ones are never pruned.
+- Only the site's session route decides approvals or opens a review (lint: `kipi/session-only-record-methods`).
 - Known gap: `supersedes` is judged when a note sets it, not when its target is verified later.
 
 ### Connections
@@ -143,7 +143,7 @@ Code: `packages/base/src/connections.ts`, `hold.ts`, `proposals.ts`. Selection r
 - Sync edits carry no connection, so they are unattributed: they skip the hold, never the approval list. A read-level connection's sync edits are refused.
 - A CLI token is `brn_<base id>_<secret>`. `/sync`, `/cli/logout` and `/mcp` route by the id, and the record stores a hash of the whole token, so the secret under another id matches nothing.
 - A session reaches its record through Neon `bases`. The Worker drops any client-sent actor header before setting the one the record trusts.
-- A reconnecting MCP client gets its old connection back, grants included. So Disconnect ends the record's connection first (`disconnectApp`), then the Neon consent and tokens. If Neon fails, the app returns at the floor.
+- A reconnecting MCP client gets its old connection back, grants included. So Disconnect (`disconnectApp`) ends the connection and keeps the app out in the record (`blocked_apps`, below) until the person allows it again, at the floor.
 - Known gap: removing a `supersedes` edge into a held-type note, or deleting the note holding it, isn't held when that note's own type isn't held.
 
 **Rollback trap.** Every build deployed after selections are enabled must keep the connection checks from #285. An older Worker ignores the selection in `connections.scopes` and reopens access. Roll forward, or backport the enforcement first. The same holds for laptop builds without selected snapshots.
@@ -176,8 +176,8 @@ Background filing (no person present) handles normal material only. Sensitive it
 
 ## Connectors and email-in
 
-- **GitHub** (`apps/worker/src/connectors/github.ts`). A webhook needs GitHub's signature and reaches only records linked to its installation. A member's link to an organization installation keeps their GitHub sign-in (the App's refresh token, rotated on use) in Neon, sealed with AES-GCM under a key derived from `BETTER_AUTH_SECRET` and bound to the link's row. Rotating that secret drops every kept sign-in, and those people reconnect. A link reads only repos that sign-in can see, and nothing once GitHub refuses it.
-- **Email-in.** Accepted only from your verified addresses; anything else is quarantined for you to release. Attachments get the same ingest checks as uploads.
+- **GitHub** (`apps/worker/src/connectors/github.ts`). A webhook needs GitHub's signature and reaches only records linked to its installation. A member's link to an organization installation keeps their GitHub sign-in (the App's refresh token, rotated on use) in Neon, sealed with AES-GCM under a key derived from `SIGNING_SECRET` and bound to the link's row. Rotating that secret drops every kept sign-in, and those people reconnect. A link reads only repos that sign-in can see, and nothing once GitHub refuses it.
+- **Email-in.** Not built yet. The plan: accepted only from your verified addresses; anything else is quarantined for you to release. Attachments get the same ingest checks as uploads.
 
 ## Auth
 
@@ -305,5 +305,5 @@ It never reaches prod: `alchemy.run.ts` doesn't bind the token there, the Worker
 
 ## Residency and backups
 
-- **Residency, stated narrowly.** EU accounts get EU-jurisdiction DOs, EU R2 and an EU Neon project. Your own Claude processes tool output under your Anthropic terms. Workers AI and treg providers may process data outside the EU. The settings page lists every processor and region; nothing unverified is claimed.
-- **Backups, stated honestly.** DO point-in-time recovery (30 days) and R2 durability cover bugs and mistakes, not a Cloudflare-wide outage. A local copy and the export are the real off-provider copies. Targets: one record restored within 4 hours, losing at most 1 hour. A quarterly drill restores a fixture record (notes, files, schema, secret keys) into staging and runs the parity tests.
+- **Residency, stated narrowly.** Not built yet. The plan: EU accounts get EU-jurisdiction DOs, EU R2 and an EU Neon project, and the settings page lists every processor and its region. Until then nothing is placed by region. Your own Claude processes tool output under your Anthropic terms. Workers AI and treg providers may process data outside the EU. Anything unverified isn't claimed.
+- **Backups, stated honestly.** DO point-in-time recovery (30 days) and R2 durability cover bugs and mistakes, not a Cloudflare-wide outage. A local copy and the export are the real off-provider copies. Targets: one record restored within 4 hours, losing at most 1 hour. Not built yet: a quarterly drill that restores a fixture record (notes, files, schema, secret keys) into staging and runs the parity tests.

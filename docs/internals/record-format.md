@@ -6,7 +6,7 @@ Each record is an OKF bundle (Open Knowledge Format v0.2): markdown files with t
 
 ```
 ~/kipi/                                one record = one OKF bundle
-├── okf-base.yaml                      manifest: schema_version, types (versioned), relations, headlines
+├── okf-base.yaml                      manifest: schema_version, and each type's version, fields, folder, headline and key
 ├── me.md                              who you are in your own words; describe puts a summary from the record before it
 ├── profile.md
 ├── facts/
@@ -27,20 +27,20 @@ Each record is an OKF bundle (Open Knowledge Format v0.2): markdown files with t
 └── .kipi/           state.db  index.db                    never synced: pending changes with their base text (keep) · search index (rebuildable)
 ```
 
-`index.md` per folder and `log.md` are generated on each machine and never synced, so they can't conflict. The tree is the record as the site sees it. A laptop copy leaves out sensitive folders unless that device opts in, and never holds vault-document files.
+The tree is the record as the site sees it. A laptop copy leaves out sensitive folders unless that device opts in, and never holds vault-document files.
 
 ### How files are organized
 
 - **Every file has a sidecar note** (Document or Photo): what it is, who issued it, when it expires, which fields it proves. Its `file:` is a path relative to the note, like a relation. The cloud finds the stored file by the resolved path (`files.path`), and a laptop copy keeps the file at that path, so both name one file.
-- **Uploads** get a place and a sidecar in one transaction: `unorganized/files/upload-<day>-<id>.<ext>` beside `unorganized/upload-<day>-<id>.md`. The person's filename can print a secret (`Passport_A1234567.pdf`), so it names nothing and no note holds it. It is kept on the file for the person only. The sidecar starts sensitive, titled "Uploaded document", with no `kind` until the person says what the file is. The same bytes uploaded again make no second sidecar. For an unclassified or vault file, a laptop copy writes only the sidecar to disk. Older uploads get a sidecar in `unorganized/` too.
+- **Uploads** get a place and a sidecar in one transaction, in `unorganized/` (`placed` in `packages/base/src/vault.ts`). The person's filename can print a secret (`Passport_A1234567.pdf`), so it names nothing and no note holds it. It is kept on the file for the person only. The sidecar starts sensitive, titled "Uploaded document", with no `kind` until the person says what the file is. The same bytes uploaded again make no second sidecar. For an unclassified or vault file, a laptop copy writes only the sidecar to disk. Older uploads get a sidecar in `unorganized/` too.
 - **Filing moves the file with its sidecar**, to where the unchanged `file:` resolves from the new folder (`files/` beside it). So the cloud and a copy agree on what is still unorganized by the note's path alone.
 - **Deleting** the last sidecar removes its file from the live record. Recently deleted restores both for 30 days. If another note took the original path, the site offers a new name in the same folder. If the file was uploaded again and moved meanwhile, the restored note links to its current path.
 - **Relations are relative paths** in front-matter: readable, Obsidian-friendly, valid OKF. Every note also has a ULID `id` for sync, and a relation by id never needs rewriting. When a note moves (by you, an agent or `organize`), the DO rewrites every reference to it, in front-matter and body links, and its own relations to live notes, in the same run. Every copy receives the rewritten notes, and undoing the run moves it back. The daemon moves the file to follow. A note renamed or moved on disk (Finder, Obsidian) moves in the record the same way, keeping its id and history.
 - **Headlines and keys.** A type's `headline` template (`"{degree} · {institution} · {end|year}"`) is its line in the overview. A part whose value is missing is left out, never guessed. Its `key` (`[test, date]`) names one item: two notes with equal keys are a conflict if they disagree, a duplicate if not. A type without a `key` is checked for neither.
 - **Sources.** A Document's `extracted` mapping holds the values it prints. A note's source (`{resource, page, fields}`) names which of them it proves. The detectors compare the two field by field.
 - **Questions.** A field spec's `ask` (`"When did your role at {org} end?"`) makes an empty value a question for the person. `current: true` says an item has no end yet. `not_applicable: [end]` stops questions about that field on that note. Agents' questions are `Question` notes in `questions/` ([Questions](../product/features/questions.md)).
-- **Held types.** A type with `held: true` in `okf-base.yaml` is a fact type. A connection's change to its existing values waits out the hold window, and its folder is a held area ([the contract](contract.md), §3).
-- **Names** are kebab-case `<what>-<when>`. Portal file names (`Karim_Nadia_Transcript.pdf`) apply only when building a packet. Filenames are normalized to Unicode NFC and checked case-insensitively for clashes, so macOS, Windows and Linux copies agree.
+- **Held types.** A type with `held: true` is a fact type. A connection's change to its existing values waits out the hold window (`packages/base/src/hold.ts`), and its folder is a held area ([the contract](contract.md), §3).
+- **Names** are kebab-case `<what>-<when>`. Portal file names (`Karim_Nadia_Transcript.pdf`) apply only when building a packet. Filenames clash as `pathKey` compares them (`packages/core/src/paths.ts`), so macOS, Windows and Linux copies agree.
 - **One note per event.** Two IELTS attempts are two TestScore notes, and the newer one `supersedes` the older. "Current score" is a query, and history stays queryable.
 - **Drafts are source, PDFs are output.** A `Draft` (a CV, resume, SOP, cover letter or essay) is a note in its application's folder, one per version (`cv-v2.md`). Its body is the text, and `claims` holds the value behind each number, date and name in it. Its PDF is rendered on demand and never stored. An application's `packet` lists the drafts and documents its portal takes, each `{item, name}`. While the application is submitted, at interview or decided, the mutation path refuses any change to its drafts until it goes back to preparing.
 
@@ -53,7 +53,6 @@ The stored form is the raw markdown. `patch` in `packages/core` changes only the
 - An edit inside a flow collection (`sections: {listening: 8.5}`) rewrites the whole collection, so its other values come back in YAML's canonical form (`8.0` becomes `8`). Block collections never do.
 - Removing the last key of a nested block mapping writes `{}` (or `[]` for a list), so the field keeps its kind.
 - A section is the text under a heading up to the next heading of the same or a higher level. Headings inside code fences don't count.
-- Validation errors name the field, the allowed values and an example, from the type in `okf-base.yaml`.
 
 ### Example notes
 
@@ -155,7 +154,7 @@ When something worth keeping fits no type (travel history for a visa, a patent, 
 Grades are sensitive wherever they sit ([the contract](contract.md), §5). What a note holds decides, not its folder (core `holdsGrades`). A note holds grades when it:
 
 - is an Education note, where a CGPA, its scale and course marks live, in fields or the body;
-- sets `cgpa`, `gpa`, `grade`, `grades`, `marks`, `class_rank` or `score` anywhere in its fields, like a Course with a grade;
+- sets a field in `GRADE_FIELDS` anywhere in its fields, like a Course with a grade;
 - carries a grade's value under the field it names: a Draft claim citing `cgpa` or `extracted.cgpa`, a Question's `was`, `suggested` or `answer` for one, or a transcript's `extracted: {cgpa: 3.82}`.
 
 A field only _named_ holds nothing: a source's `fields: [cgpa]`, or a question still asking. A glossary term mapped to words (Settings `kind: glossary`) holds nothing either: `CGPA: GPA` is a word, `CGPA: 3.82` a grade. A question with no field whose answer is a grade can't be told from its fields, so the asker marks it sensitive. A note is seen whole or not at all, so a default connection sees no degree either.
@@ -176,12 +175,12 @@ On a laptop, the index migrates its schema only (`migrate(sql, { data: false })`
 
 ### Choosing a type
 
-Every record starts with three catalog types, Education, Role and TestScore (`STARTER_TYPES` in `packages/core/src/schema.ts`): what a LinkedIn export, a CV and a first conversation are made of. Their notes are checked from the first write, and unlike other built-in types the person can change them with `organize`, from version 1. A note of a type the record doesn't have is checked against nothing. It is kept while the record has no manifest (a vault with its own types) and stays editable after. Once there is a manifest, no write makes another, and new types come through `organize`.
+Every record starts with the catalog types in `STARTER_TYPES` (`packages/core/src/schema.ts`). A note of a type the record doesn't have is checked against nothing. It is kept while the record has no manifest (a vault with its own types) and stays editable after. Once there is a manifest, no write makes another, and new types come through `organize`.
 
 1. **Fits an existing type?** Use it.
 1. **A variant?** Add a `kind` value or one optional field, not a new type.
 1. **In the shared catalog?** Reuse it (`catalog: trip@2`), with its vetted fields, relations and headline (`CATALOG` in `packages/core/src/growth.ts`). An entry changes only by adding the next version.
-1. **Truly new?** Only with 3+ fields of its own (title, tags, sources and the like don't count), or its own dates and a status, and a folder outside Kipi's own (`inbox/`, `questions/`, `unorganized/`, `settings/`). Otherwise it stays a built-in `Fact` with tags. A name the catalog has must come from the catalog.
+1. **Truly new?** Only when `newTypeIssues` (`packages/core/src/growth.ts`) finds none: enough fields of its own, a folder outside what Kipi keeps, and a name the catalog doesn't have. Otherwise it stays a built-in `Fact` with tags.
 1. **Place it** in the matching area with that area's class. A note `organize` places in a sensitive area becomes sensitive in the same run.
 
 ```
@@ -194,9 +193,9 @@ Unlocks    Schengen requirement "travel history, last 10 years" now checks
 ```
 
 - **Versioned schemas.** Every type has a version. Every manifest change is a new `schema` row in the run that made it (`packages/base/src/organize.ts`), only through `organize`, signed by the person whole with the notes it moves or converts. Comments in `okf-base.yaml` survive, though the YAML library may move one onto its own line.
-- **Concurrent changes merge or stop.** A change names the version it was made from. Made from an older one, it merges with what changed since, setting by setting and field by field (`mergeType`), so two agents adding different fields both land. When both changed the same field or setting (same name, another kind or other values), nothing merges: the agent reads the schema again and replans. Never a silent union.
+- **Concurrent changes merge or stop.** A change names the version it was made from. Made from an older one, it merges with what changed since, setting by setting and field by field (`mergeType` in `packages/core/src/growth.ts`), so two agents adding different fields both land. When both changed the same field or setting (same name, another kind or other values), nothing merges: the agent reads the schema again and replans. Never a silent union.
 - **A change can't break notes.** One that would make a note stop meeting its type is refused, naming the notes the caller can see. Only what the change breaks counts. A note of a type the record never declared (a vault's own Decision or Signal, from before the record had types) has no schema before or after, and a field that already failed isn't the change's doing, so neither blocks an unrelated type. Undoing the run that added a type is refused while notes of that type exist: they would lose a schema, not lack one they never had.
 - **Undo per run.** `undo` takes back an organize run's notes, then its types, with the person's signature. A type changed again since blocks the whole undo.
-- **Self-test.** After each organize, a question from a placed note's type and title, asked as `ask` asks it, must find that note in its first 8 hits, as the caller, over what it may see. A miss is in the answer with the run's undo.
-- **What follows on its own.** Site forms, search fields and `describe` output. Every open socket hears `manifest` (that it changed, never its text). An open tab reads `/api/schema` again, and a daemon says hello again for the welcome that carries it, so a new type reaches forms and the offline copy without a reload. A tab that was offline reads it again when it comes back.
+- **Self-test.** After each organize, a question from each placed note's type and title (up to 20 notes), asked as `ask` asks it, must find that note in its first 8 hits, as the caller, over what it may see (`selfTest` in `organize.ts`). A miss is in the answer with the run's undo.
+- **What follows on its own.** Site forms, search fields and `describe` output. Every open socket hears that the manifest changed, never its text (`manifest` in `packages/core/src/protocol.ts`). An open tab reads `/api/schema` again, and a daemon says hello again for the welcome that carries it, so a new type reaches forms and the offline copy without a reload. A tab that was offline reads it again when it comes back.
 - **Tidy on request.** Folder splits, merges and misfile fixes are suggestions inside `organize`, not a background job.

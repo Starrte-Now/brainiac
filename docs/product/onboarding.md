@@ -1,15 +1,17 @@
 # Onboarding
 
 ```
-curl -fsSL https://<domain>/install.sh | sh   # CLI + agent skill + Claude Code hook
+# Not built yet: curl -fsSL https://<domain>/install.sh | sh   (CLI + agent skill + Claude Code hook)
+# Today apps/cli's build script (bun build --compile) makes the kipi binary.
 kipi login --server https://<domain>         # browser sign-in; KIPI_TOKEN for CI
 kipi scan ~/CV.pdf ~/linkedin-export.zip     # read-only preview; nothing leaves the machine
 kipi import                                  # filed as proposals you review
 kipi mcp serve                               # stdio server command for a local MCP client
 ```
 
-- **Claude Code plugin**: `/plugin install kipi@kipi`. On first use its skill installs the CLI, signs in
-  and wires MCP.
+- **Claude Code plugin**: `/plugin install kipi@kipi` adds the skill and a hook that keeps Claude Code
+  off the vault files (`apps/cli/plugin/`). It doesn't install the CLI or connect MCP: do that first (`kipi login`,
+  then the remote URL or `kipi mcp serve`).
 - **Web only**: sign up with a passkey, choose Claude under Connect an agent, and confirm the connector in
   claude.ai. Drop a CV or LinkedIn export and say "file my inbox". Your Claude proposes the notes and you review
   them on the site. The site's Overview shows a getting-started checklist with an optional tour.
@@ -68,7 +70,7 @@ key or path is matched by its text.
 - **OKF vault** (a folder):
   - Each note with a `type` goes as it is, at its own path with its own id, minus any `verified` mark. Only you
     verify a value in Kipi.
-  - Notes in `facts/tests/`, `history/`, `health/` and `people/`, and notes holding grades (every Education
+  - Notes in the manifest's sensitive areas, and notes holding grades (every Education
     note, anything with a CGPA or a grade), arrive sensitive. They need a connection with the sensitive scope.
     Without it they are left out with that reason.
   - Notes without a type, files that aren't notes, and anything in `identity/` or `finance/` stay on disk.

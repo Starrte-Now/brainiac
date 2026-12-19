@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `vp run doctor`: checks this machine can build, test and deploy Kipi, and says how to fix what isn't.
 // `vp run doctor --stage <stage>`: probes a deployed stage from outside, read-only and signed out, the way a
-// person reaches it. CI runs it after every deploy; the doctor skill starts from it when a stage misbehaves.
+// person reaches it. CI runs it after every deploy.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

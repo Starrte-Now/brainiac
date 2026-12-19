@@ -249,7 +249,7 @@ const ENOUGH = 20;
 
 const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
 
-/** What looks wrong, each against a bar from docs/operations/telemetry.md, with where to start. */
+/** What looks wrong, each against its bar, with where to start. The bars are set here. */
 export function findings(summary: Summary): Array<Finding> {
   const out: Array<Finding> = [];
   const groups: Array<[string, Summary["all"]]> = [

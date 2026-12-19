@@ -36,7 +36,7 @@ with `create` and `update`. Fixes come from `query {type: "Check"}`.
 
 ```
 You: "Get my record ready for backend jobs in Berlin, and organize the projects."
-organize { goal: "jobs, Berlin, backend", dry_run: true }
+organize { types: [...], notes: [...], dry_run: true }   (views, words and sets: create and update)
 → 1. Views     a "jobs" view, Application kind "job" with pipeline statuses, a German-style resume template
   2. Folders   projects/ → projects/backend (6), projects/mobile (4), projects/ml (4); references rewritten
   3. Fixes     2 duplicates to merge · 3 projects with no source · 1 role with no end date
@@ -52,5 +52,5 @@ You: "Do 1, 2, 4, 5. Show me the fixes one by one."
 - **Retrieval stays right**: retrieval keys on ids, types and fields. Moves rewrite references. A renamed field
   re-indexes only that type. Your glossary feeds query rewriting.
 - **Self-test after structural changes**: after every `organize`, Kipi asks one question from your record
-  for each note the run placed or retyped. The question is the note's type and title, asked the way `ask` asks
+  for each note the run placed or retyped, up to 20 (`SELF_TEST` in `organize.ts`). The question is the note's type and title, asked the way `ask` asks
   it, and must find its note in the first 8 hits. A miss shows in the run's answer, which offers the undo.

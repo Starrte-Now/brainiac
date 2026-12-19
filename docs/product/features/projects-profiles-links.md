@@ -105,7 +105,7 @@ answers it, the block has `position` too, and the headline shows it until you se
 - **Failed reads** (blocked, not found, no treg token) say `unchecked` and why, and nothing from them is
   compared.
 - **Agents** get `paste` on each drift check and can add profiles, but never start a paid re-check.
-- **Ownership is verified** before a profile counts, by OAuth, a code in your bio, or a `rel="me"` link. For
+- **Ownership is verified** before a profile counts, by a sign-in (GitHub and ORCID) or a code in your bio (LinkedIn and X). Not built yet: a `rel="me"` link. For
   LinkedIn and X the code is `kipi-` plus the end of the note's
   id, anywhere in the profile's text. Until it shows up, nothing the profile says is kept, since the profile may
   be someone else's. Once the code has shown at a link, the profile stays yours there and the code can come out.

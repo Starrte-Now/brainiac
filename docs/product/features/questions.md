@@ -36,8 +36,8 @@ The person's agent asks about any other material uncertainty, including optional
 
 ## Proactive clarification
 
-The person's agent asks follow-ups during capture, updates, imports, filing, review, application preparation and
-drafting. It first checks authorized sources and existing questions and answers, then asks a few relevant ones.
+The person's agent asks follow-ups in any task, as the `request_info` tool description says
+(`packages/base/src/tools.ts`). It first checks authorized sources and existing questions and answers, then asks a few relevant ones.
 It asks only about uncertainty that changes correctness or the next action: dates, role and ownership,
 conflicting scores, unsupported claims, CGPA and grading scale (including unclear extraction). It keeps
 supported partial work, leaves unknowns unset, respects not-applicable answers, continues independent work, and

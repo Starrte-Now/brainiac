@@ -12,8 +12,9 @@ The browser stores these layers in IndexedDB, the CLI in `.kipi/state.db`.
   fetches a snapshot.
 - **pending**: the person's changes not yet acknowledged, in order, durable across restarts. Each has `clientSeq`,
   its base revision and the base text, so a three-way merge still works after server history has expired.
-- **server-waiting**: a remote change not yet written to disk, on filesystems without an atomic swap. Kept in
-  `state.db`, and shown in `describe` and on the site until the person accepts it.
+- **server-waiting**: a remote change not yet written to disk, on filesystems without an atomic swap. It isn't
+  kept on disk: the daemon leaves the file as it is, and `kipi doctor` says why. Not built yet: a way to see and
+  accept it.
 - **blocked**: saved local edits the DO won't accept yet (conflict, needs approval, invalid), with the reason. The
   file keeps the edit, marked "not synced: <reason>" in the CLI, the site and `describe`.
 - **working**: what the person sees on screen or disk, remote plus pending. Pending edits made on an older version
@@ -145,8 +146,8 @@ of this doc.
 
 - **Exactly once, in order**: each client's mutations apply strictly in sequence. The DO accepts only
   `highWater + 1` and refuses a gap, so the client resends in order. Results are kept until the client
-  acknowledges them. A duplicate older than that gets "already processed, reconcile". The client re-reads that
-  note's current revision, which is enough because the change log or a snapshot shows what happened.
+  acknowledges them. A repeat with the same digest gets the stored result. A different change under a used
+  number, or a resend whose result was already acknowledged, gets a `reset` naming its `clientSeq`.
 - **Every result consumes its number**: a mutation answered with a conflict, `needsApproval` or invalid still uses
   up its `clientSeq`, since the high-water mark advances in the same transaction. The edit moves to blocked and
   the queue keeps going. Resending it later, after approval or a fix, takes a new number.
@@ -179,8 +180,8 @@ of this doc.
     No edit is dropped, and none is applied twice.
 - **Held proposals** live only in the DO and never reach working copies until released (see
   [The contract](contract.md)).
-- **Version skew**: `hello` carries schema and app versions. An outdated CLI can still read, but must upgrade
-  before writing changes it doesn't understand, and it is told exactly that.
+- **Version skew**: `hello` carries schema and app versions, and the record stores the app version. Not built
+  yet: telling an outdated CLI to upgrade before it writes changes it doesn't understand.
 - **Ordering** comes only from the DO's `seq`. Device clocks are display-only.
 
 ## Merge rules (nothing is dropped silently)
@@ -225,9 +226,8 @@ the reason.
   - If the displaced file isn't the version it expected, including a save that landed a moment earlier, that file
     becomes the pending change and the server's version a conflict.
   - Displaced versions are also kept in `state.db` for 7 days (`kipi restore <file>`).
-  - On filesystems without a swap call, the daemon never replaces files. Remote changes to a note on disk wait as a
-    pending server version (shown in `kipi review` and on the site) until the person accepts them.
-    `kipi doctor` explains why.
+  - On filesystems without a swap call, the daemon never replaces files. Remote changes to a note on disk stay as they are and
+    `kipi doctor` explains why. Not built yet: a way to see and accept them.
 - **Unsaved text in an editor**: Kipi can't see it. Obsidian reloads changed files, and other editors may warn.
   Kipi promises only that saved files are never overwritten. An editor that saves a buffer loaded before a web
   edit landed saves over that edit, and the record's history keeps both.
@@ -264,4 +264,5 @@ the reason.
     write-ahead log. If it is lost, the files are still intact. Repair diffs each file against the server and turns
     the differences into pending changes or conflicts, so nothing is overwritten, though some merges may need the
     person.
-- **Bundled SQLite**: the CLI ships its own SQLite with FTS5 instead of relying on the OS copy.
+- **SQLite**: the CLI uses Bun's SQLite (`bun:sqlite`), built into the binary on Linux and
+  Windows and the system library on macOS. Search needs FTS5.

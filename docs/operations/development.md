@@ -1,7 +1,7 @@
 # Development
 
-[AGENTS.md](../../AGENTS.md) has the rules for dev servers, verifying, and what never to do. This page has setup,
-commands and traps.
+This page has setup, commands and traps. [AGENTS.md](../../AGENTS.md) has the one-line summary and the checks to
+run.
 
 ## Setup
 
@@ -47,22 +47,25 @@ The pre-commit hook (`.vite-hooks/pre-commit`) runs `vp staged`: format, then li
 
 ## Layout
 
-[AGENTS.md](../../AGENTS.md#where-code-lives) maps the repo. Beyond it:
-
+- `apps/worker` is the one Worker: API, `/mcp`, queue consumer and the `Base` Durable Object.
 - `apps/web` is the site (TanStack Start, SPA mode). The Worker serves its build.
 - `apps/cli` is the `kipi` CLI, daemon and stdio MCP (Bun).
 - `apps/extension` is the Chrome extension (MV3). Run `vp build` there, then load `dist/` unpacked.
-- `apps/marketing` is the public Astro site, a placeholder for now.
-- `packages/*` holds `core`, `base`, `sync` and `render`. Apps never import each other (lint rule
+- `apps/marketing` is the public Astro landing page, its own assets-only Worker.
+- `apps/ocr` does OCR for the vault's checks and `apps/typst` renders drafts' PDFs. Each is its own Worker,
+  reached only over RPC.
+- `packages/*` holds shared `core`, `base`, `sync` and `render`. Apps never import each other (lint rule
   `kipi/no-cross-app-import`).
-- `evals/` holds model-behaviour evals ([README](../../evals/README.md)), `assets/` brand and icon sources, and
-  `.agents/skills` the repo's agent skills (`.claude/skills` links there).
+- `oxlint-plugin-kipi` holds repo-specific lint rules, each with tests.
+- `evals/` holds model-behaviour evals ([README](../../evals/README.md)), `infra/` infrastructure notes and the
+  Neon migrations, `scripts/` the doctor, logs, prod watch, worktree setup and reference-repo sync, and `assets/`
+  brand and icon sources.
 - T3 Code's `native/`, `packaging/` and `patches/` are absent on purpose. No native code is planned, `packaging/`
   arrives with the CLI release, and `patches/` only when a dependency needs one.
 
 ## Secrets
 
-Secrets (Cloudflare, Neon, Alchemy state, later treg) live in Doppler: workplace **LaunchPad**, project
+Secrets (Cloudflare, Neon, Clerk, the connectors, treg, Polar) live in Doppler: workplace **LaunchPad**, project
 **braniac**, config `dev`. Config `prd` holds CI's prod deploy secrets and the read-only token for prod's logs.
 [infra/README.md](../../infra/README.md) lists each secret, the stages and how prod is protected.
 

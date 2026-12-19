@@ -35,36 +35,39 @@ host, so the docs write `<domain>` for the app's, as in `<domain>/mcp`.
   subscription. Kipi supplies the record, the tools and the checks. Risky changes need an approval only you
   can give, tied to that exact change.
 - **Exact and honest.** Numbers and dates come straight from stored fields. Every answer can be checked against
-  the record, and values nobody verified are labeled unverified. Profiles elsewhere (LinkedIn, GitHub, Scholar)
-  are checked for drift.
+  the record, and values nobody verified are labeled unverified. Profiles elsewhere (LinkedIn, X, Google
+  Scholar) are checked for drift, and GitHub repos stay in sync.
 
 ## Two modes, every feature in each
 
 The mode decides only whether a laptop keeps a working copy. Tool names, answers and rules are the same in both,
-and `kipi mode cloud|local` switches.
+and `kipi daemon install --vault <dir>` keeps a local copy. `kipi daemon uninstall` stops the daemon and removes
+its service. The folder, the CLI's config and sign-in, and offline reads of the last synced copy stay until you
+delete them.
 
 - **Cloud** is the full product, with nothing on disk and no install: site, remote MCP, thin CLI, API and browser
   extension.
 - **Local copy** is an option on top, for privacy and offline use. It is an Obsidian-compatible folder of normal
-  notes and files and local-only notes. Sensitive notes are kept only on a device you choose.
+  notes. Sensitive notes are kept only on a device you choose. Not built yet: files on disk and local-only notes.
 
-Inbox items wait safely until an agent files them, and the site shows "3 items waiting for your Claude".
+Inbox items wait safely until an agent files them. Not built yet: the site showing how many inbox items wait for
+your Claude.
 Background filing takes normal items only. Sensitive and unclassified items wait for a session you're in.
 
 ### Feature parity
 
-| Feature                      | Cloud (nothing on disk)                                            | Local copy                                                                                  |
-| ---------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Capture (tell, files, links) | Site drop zone, phone share, email-in, MCP `add`, thin CLI         | Same, plus the `inbox/` folder                                                              |
-| Filing                       | Your Claude through the connector ("file my inbox")                | Headless Claude Code the daemon starts on your subscription, or any agent through the tools |
-| Editing                      | Site editor (schema form, markdown source with live preview), live | Any editor or Obsidian, live                                                                |
-| query, search, related, ask  | In the DO: FTS5, vectors and graph                                 | Local SQLite with the same code (below)                                                     |
-| File text                    | Extracted at ingest (below)                                        | Cloud extraction for synced files, pdf.js for local-only files (below)                      |
-| Agents                       | Remote MCP `<domain>/mcp` (OAuth)                                  | `kipi mcp serve` (stdio)                                                                    |
-| Review, questions, approvals | Site and phone                                                     | Same. `kipi review` lists them and opens the passkey page to decide                         |
-| Applications, CVs, packets   | Built in the cloud, PDFs through Typst                             | Same, or locally                                                                            |
-| Secrets                      | Cloud vault, used only by the extension's form fill                | Same vault, never written to disk                                                           |
-| Offline                      | No (the one gap)                                                   | Yes                                                                                         |
+| Feature                      | Cloud (nothing on disk)                                                                                                                                                                                 | Local copy                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Capture (tell, files, links) | Site drop zone, MCP `add`, `kipi import`. Not built yet: phone share and email-in                                                                                                                       | Same, plus the `inbox/` folder                                                              |
+| Filing                       | Your Claude through the connector ("file my inbox")                                                                                                                                                     | Headless Claude Code the daemon starts on your subscription, or any agent through the tools |
+| Editing                      | Site editor (schema form, markdown source with live preview), live                                                                                                                                      | Any editor or Obsidian, live                                                                |
+| query, search, related, ask  | In the DO: FTS5, vectors and graph                                                                                                                                                                      | Local SQLite with the same code (below)                                                     |
+| File text                    | Extracted at ingest (below)                                                                                                                                                                             | Cloud extraction for synced files, pdf.js for local-only files (below)                      |
+| Agents                       | Remote MCP `<domain>/mcp` (OAuth)                                                                                                                                                                       | `kipi mcp serve` (stdio)                                                                    |
+| Review, questions, approvals | Site and phone                                                                                                                                                                                          | Same. `kipi questions` lists questions, and review and approvals are on the site            |
+| Applications, CVs, packets   | Built in the cloud, PDFs through Typst                                                                                                                                                                  | Same. PDFs and packets download from the site, online only                                  |
+| Secrets                      | Cloud vault. Form fill uses values by name. An agent reads a value only with the sensitive scope and a separately approved direct-reads grant, identity numbers masked (`packages/base/src/secrets.ts`) | Same vault, never written to disk                                                           |
+| Offline                      | No (the one gap)                                                                                                                                                                                        | Yes                                                                                         |
 
 **Search on a local copy** runs the same code on local SQLite over the notes the device holds. Online, it
 forwards sensitive notes the device doesn't hold to the DO. Offline, it ranks by meaning with EmbeddingGemma on

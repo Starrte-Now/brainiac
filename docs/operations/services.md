@@ -5,8 +5,8 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 
 ## Tier 1: what the MVP runs on
 
-- **Cloudflare** (Workers Paid): Worker, Durable Objects, R2, Queues, Workflows, Workers AI (`toMarkdown`,
-  embeddings), Images, Browser Rendering, Email Routing, Workers Logs, Analytics Engine. Almost the whole backend on
+- **Cloudflare** (Workers Paid): Worker, Durable Objects, R2, Queues, Workers AI (`toMarkdown`,
+  embeddings), Images, Browser Rendering, Email Service (sending), Workers Logs, Analytics Engine. Almost the whole backend on
   one bill. Idle costs nothing. No R2 egress fees.
 - **Neon**: accounts and the base registry. Scales to zero, with a branch per preview stage.
 - **Clerk**: sign-up, email and older-passkey sign-in, sessions, and the OAuth server for MCP clients. The Worker
@@ -15,8 +15,8 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
   and gives that up. Its other costs are in [Security, "Auth"](../internals/security.md#auth).
 - **Polar**: payments as merchant of record. Handles tax in every country for a global student audience. A
   percentage, no fixed fee.
-- **Resend**: reminders and weekly digests, for deliverability. The free tier covers early use. Cloudflare Email
-  Sending replaces it if it fits.
+- **Cloudflare Email Service**: reminders and the weekly questions email, sent through the Worker's own binding, no
+  other vendor. Sign-in codes are Clerk's.
 - **treg**: all paid third-party data (tier 2). One key, per-call prices, providers ranked by measured success,
   credentials server-side.
 - **GitHub App**: projects from repos, webhooks. Free. The most important connector, done directly.
@@ -29,10 +29,11 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 | Drift check of X bio and links                                    | `x.user.profile`                                              | ~$0.0002                             |
 | Check the Google Scholar listing of your papers                   | `google.serp.scholar` (Serper, one search per paper title)    | $0.001                               |
 | Save a link as clean text                                         | `web.extract` (15 providers)                                  | ~$0.004                              |
-| Company details on a Role (domain, logo)                          | `companies.enrich`                                            | from free                            |
+| Not built yet: company details on a Role (domain, logo)           | `companies.enrich`                                            | from free                            |
 
-Each call is cached for a day and recorded against the record's usage. Kipi never builds a profile of anyone but
-the user. treg has no background-removal tool yet, which matters only when photos ship.
+A profile's answer stands for a day (`CHECK_CACHE_MS` in `packages/base/src/profiles.ts`). A link's text and
+snapshot, once read successfully, are reused until the address changes. Not built yet: recording each call's cost
+against the record's usage. Kipi never builds a profile of anyone but the user. treg has no background-removal tool yet, which matters only when photos ship.
 
 ## Tier 3: only when a feature or an eval needs it
 

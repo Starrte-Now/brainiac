@@ -28,8 +28,9 @@ PROJECTS
   phone, swipe.
 - **Fix in place**: type-aware editors show the effects before saving ("2 drafts go stale; Edinburgh's check
   still passes"), with one undo for all of it.
-- **Checks that come to you**: a pre-flight before each submission (everything the packet sends must be checked),
-  and a short weekly batch of anything an open application uses that hasn't been checked in 12 months.
+- **Checks that come to you**: a note checked more than a year ago is flagged stale. Not built yet: a pre-flight
+  before each submission (everything the packet sends must be checked), and a short weekly batch of stale items
+  that an open application uses.
 
 ## What Correct checks
 

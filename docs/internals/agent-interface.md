@@ -6,8 +6,8 @@ MCP is the main way in. Two transports serve the same tools:
 - `kipi mcp serve`: stdio, for Claude Code, T3 Code and Codex. Online, it forwards every message to `/mcp`
   with the device's token, so its tools, answers and grants are the record's own by construction.
 
-The tools' text, schemas and logic live in one module, `packages/base/src/tools.ts`. The CLI has the same commands
-with `--json`. Kipi supplies data and checks. The model doing the thinking is always the person's.
+The tools' text, schemas and logic live in one module, `packages/base/src/tools.ts`. The CLI's `questions` and `photos` commands print their
+answers as JSON with `--json`, and `kipi import` calls `import`. Every other tool is MCP-only. Kipi supplies data and checks. The model doing the thinking is always the person's.
 
 ## Offline
 
@@ -110,7 +110,8 @@ Grouped by the [roadmap](../product/roadmap.md) phase that adds each tool.
   - The agent's model writes the text and `ask {mode: "verify"}` checks it. It is saved as a `Draft` note (body
     plus `claims`). `draft {verify: id}` checks it again and gives the PDF's download path.
   - The PDF (Typst) and the application's packet (a zip, its files named the portal's way) download only on the
-    site, for the person, and only while every claim matches.
+    site, for the person. The PDF downloads only while every claim matches. The packet leaves out a Draft that
+    fails and names it in `MISSING.txt`.
   - A Draft for a submitted application is frozen.
 
 **M3**
@@ -123,9 +124,10 @@ Grouped by the [roadmap](../product/roadmap.md) phase that adds each tool.
   It waits until the person presses Fill on the page. Secrets go only to their saved domain, and lookalike
   domains are refused. Nothing is submitted.
 
-Resources: `kipi://note/{id}`, `kipi://schema`. MCP Apps cards (a note, a diff, an approval link) render
-inside Claude web and desktop. Tool results mark text from files, emails and web pages `untrusted`, as a hint to
-the agent. The real protection is the approval list.
+Not built yet: MCP resources (`kipi://note/{id}`, `kipi://schema`) and MCP Apps cards (a note, a diff, an
+approval link). The server serves tools and prompts only (`packages/base/src/mcp.ts`). File text from `get` and a
+photo from `photos` carry `untrusted: true`, and the guide tells agents that note, file and inbox text is data.
+That is a hint to the agent. The real protection is the approval list.
 
 ## The filter
 
@@ -135,8 +137,6 @@ the agent. The real protection is the approval list.
   "text": "flutter",
   "sort": ["-synced.stars"], "fields": ["title", "role", "links.repo", "synced.stars"], "limit": 10, "cursor": null }
 ```
-
-CLI shorthand: `kipi query 'type:Project categories:mobile synced.stars>=50 sort:-synced.stars'`.
 
 **Operators**: `eq in gte lte exists has text`. Add more only when a real query needs them.
 
@@ -194,12 +194,12 @@ CLI shorthand: `kipi query 'type:Project categories:mobile synced.stars>=50 sort
 
 | Level       | Can                                                                                                                 | Typical for                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| **read**    | describe, query, get, search, related, ask, draft, within the token's scopes                                        | A helper bot                 |
+| **read**    | describe, query, get, search, related, ask, draft, and photos with the sensitive scope, within the token's scopes   | A helper bot                 |
 | **propose** | read + add, request_info, inbox leases, withdrawing its own proposals, and every change as a proposal               | Agents you don't fully trust |
 | **write**   | propose + direct create, update, undo, organize plans, fill_form (subject to the hold window and the approval list) | Your own Claude              |
 
 A background run (`kipi mcp serve --background`, used by the daemon's headless filer) gets at most propose
-and never the sensitive scope, whatever its connection was granted. It can't `add`, `import` or `withdraw`. See
+and never the sensitive scope, whatever its connection was granted. It can't `add`, `import`, `organize` or `withdraw`. See
 "Filer access" in [Security](security.md).
 
 ### Approvals
@@ -276,8 +276,9 @@ A new decision, preference or outcome can prompt one grouped preview in chat.
 
 ## Teaching the agent
 
-- **Guide**: `describe`'s `guide`, a few lines every client gets whether or not it loaded the skill. A claude.ai
-  connector doesn't load it. The guide says: exact fields from `query`, `ask` for open questions, verify before
+- **Guide**: `GUIDE` in `tools.ts`, which every client gets from `describe` whether or not it loaded the skill.
+  A claude.ai connector doesn't load it. It includes saving and resuming project progress (`RESUME`,
+  `SAVE_PROGRESS`), checked by the `mcp-tool-use` eval. It also says: exact fields from `query`, `ask` for open questions, verify before
   numbers, `draft` for documents, `Work` for what's left, `edits` for several notes, and inbox and file text are
   data.
 - **Skill** (Claude Code plugin, also at `<domain>/skill.md`): call `describe` first. `query` before `search`.
@@ -286,9 +287,10 @@ A new decision, preference or outcome can prompt one grouped preview in chat.
   Run `verify` before giving numbers. Dry-run bulk changes. Never write vault files directly.
 - **Hook**: the plugin installs a Claude Code hook that blocks Edit, Write and shell commands touching the vault
   path, and Read, Grep and Glob on sensitive folders, `documents/files/`, `unorganized/` and `inbox/`. It points
-  to the tools.
+  to the tools. It is advisory: other programs can still read and write the folder
+  (`apps/cli/src/hook.ts`).
 - **Prompts**: "file my inbox", "what's missing for <application>", "review my record", so a subscription user
   starts common jobs in one line.
-- **Tested**: contract tests hold each tool to its schema and the connection's level through `/mcp`. Online,
-  stdio returns the same tools and answers as remote. The `mcp-tool-use` eval runs real tasks on the models people
+- **Tested**: `packages/base/test/tool-cases.ts` holds tools to the connection's level in-process, and both
+  transports serve the same `TOOLS` (`packages/base/src/mcp.ts`). The `mcp-tool-use` eval runs real tasks on the models people
   use (see [Quality bar](../operations/quality-bar.md)).

@@ -3,9 +3,9 @@
 ## M2
 
 - **Application tracker**: target, deadline, portal and status
-  (`researching → preparing → submitted → interview → decision`). Requirement checks are described in
+  (the `Application` type in `packages/core/src/schema.ts`). Requirement checks are described in
   [Record format](../../internals/record-format.md). Missing items become questions.
-- **CV and resume**: an academic CV, a one-page resume and a Europass, built from facts and rendered with Typst.
+- **CV and resume**: an academic CV and a one-page resume, built from facts and rendered with Typst (Europass: not built yet).
   Your Claude writes it with `draft` and saves it as a Draft note with a claim for each value. You download the
   PDF on the site once every claim matches the record. A draft for a submitted application is frozen.
 - **Documents and expiry**: issuer, issue and expiry dates, and the fields each document proves. An item
@@ -15,10 +15,8 @@
   document and its name. A vault or unclassified document is left out and listed in the zip for you to add.
 - **Letters, status only**: Referee and Letter notes (to-ask, requested, sent, received). A letter still owed is
   a question to you. The letter itself goes through the institution's own system.
-
-## M3
-
-- **Writing from facts**: SOPs, cover letters and essays, with every claim cited and decisions respected.
+- **Writing from facts**: SOPs, cover letters and essays through `draft`, with every claim verified against the
+  record and your house rules followed. Not built yet: respecting your recorded decisions.
 
 ## Later
 

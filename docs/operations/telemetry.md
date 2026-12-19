@@ -8,7 +8,7 @@ with no record content leaving the record.
 One point goes to the stage's `search` Analytics Engine dataset ([telemetry.ts](../../apps/worker/src/telemetry.ts))
 for every `search` and `ask` context an agent runs. Another goes for every `get`, `query`, `related` or search
 within ten minutes of the same connection's last search (`followUp`, from the audit rows in
-[audit.ts](../../packages/base/src/audit.ts) that mark searching calls). It counts the notes it showed that the
+[audit.ts](../../packages/base/src/audit.ts) that mark searching calls). It counts the notes it opened that the
 search had shown, and those it hadn't. Opening a note the search never showed is a miss. A search straight after a
 search is the agent asking again. `ask` in `verify` mode searches nothing and counts as neither.
 
