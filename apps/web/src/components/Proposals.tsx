@@ -36,9 +36,15 @@ async function decide(id: string, decision: "accept" | "reject", approvalId?: st
 }
 
 /** What a proposal would do, said plainly: what Accept means for this one, naming the note it touches by title. */
-function Headline({ proposal }: { readonly proposal: ProposalItem }) {
+export function Headline({
+  items,
+  conflict = false,
+}: {
+  readonly items: ReadonlyArray<PlanItem>;
+  readonly conflict?: boolean;
+}) {
   const { client } = useRecord();
-  const [first] = proposal.items;
+  const [first] = items;
   if (!first) return "A change";
   const raw = client?.working(first.noteId);
   const open = first.baseRev > 0 && (
@@ -46,9 +52,8 @@ function Headline({ proposal }: { readonly proposal: ProposalItem }) {
       {raw === undefined ? (first.path.split("/").at(-1) ?? first.path) : summaryOf(raw, first.path).title}
     </Link>
   );
-  if (proposal.kind === "conflict")
-    return <>Two versions of {open || "this note"} disagree. Pick the one kept out?</>;
-  const notes = proposal.items.length > 1 ? ` and ${proposal.items.length - 1} more` : "";
+  if (conflict) return <>Two versions of {open || "this note"} disagree. Pick the one kept out?</>;
+  const notes = items.length > 1 ? ` and ${items.length - 1} more` : "";
   if (first.baseRev === 0) return `A new note${notes}`;
   if (first.patch.live?.after === false)
     return (
@@ -102,7 +107,7 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
         {sensitive && <span className="badge sensitive">sensitive</span>}
       </p>
       <p className="what">
-        <Headline proposal={proposal} />
+        <Headline items={proposal.items} conflict={conflict} />
       </p>
       {/* The headline links the first note; any others it changes that are already in the record open here. */}
       {proposal.items.slice(1).some((item) => item.baseRev > 0) && (

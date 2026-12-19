@@ -5,6 +5,7 @@ import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
+import { Headline } from "./Proposals.tsx";
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -25,6 +26,9 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
       <p className="muted small">
         {plan.from} asked on {when(plan.at)}
         {sensitive && <span className="badge sensitive">sensitive</span>}
+      </p>
+      <p className="what">
+        <Headline items={plan.items} />
       </p>
       <Plan items={plan.items} />
       {plan.stale ? (

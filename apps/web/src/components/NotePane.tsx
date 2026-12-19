@@ -45,7 +45,7 @@ function stickyHead(head: HTMLElement | null) {
 
 /** One note: its type and title, its fields beside its body (and its file, for a sidecar), editable. */
 export function NotePane({ noteId }: { readonly noteId: string }) {
-  const { client, manifest, status, files } = useRecord();
+  const { client, manifest, status, files, proposals } = useRecord();
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
   if (!client || raw === undefined || !remote)
@@ -73,6 +73,9 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const file = fileOf(files, remote.path, data["file"]);
   // An application's requirements show as a checklist of their own, judged, rather than as a field's text.
   const application = data["type"] === "Application";
+  // A change an agent proposed for this note is easy to miss from the note itself.
+  const waiting =
+    proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
   return (
     <article className="note">
       <header className="pane-head" ref={stickyHead}>
@@ -83,6 +86,13 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         </span>
         {remote.class === "sensitive" && <span className="badge sensitive">sensitive</span>}
         <SyncState client={client} noteId={noteId} />
+        {waiting > 0 && (
+          <Link className="sync-state waits" to="/proposals">
+            {waiting === 1
+              ? "A change to it waits in Proposals"
+              : `${waiting} changes to it wait in Proposals`}
+          </Link>
+        )}
         {readOnly && <p className="sync-state warn">{OFFLINE_SENSITIVE}</p>}
         {data["type"] === "Profile" && <CheckProfiles />}
         <NoteDrift client={client} manifest={manifest} noteId={noteId} />
