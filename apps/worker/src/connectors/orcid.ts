@@ -2,8 +2,8 @@
 // (OpenID Connect, https://orcid.org/.well-known/openid-configuration), which proves their iD, and their public
 // works are read in as proposed papers. This file only talks to ORCID; what the iD and the works do is the
 // record's call (packages/base/src/orcid.ts). The iD comes from ORCID's token answer, never from anything typed.
-import { bareDoi, bareOrcid } from "@brainiac/base";
-import type { Work } from "@brainiac/base";
+import { bareDoi, bareOrcid } from "@kipi/base";
+import type { Work } from "@kipi/base";
 import { type } from "arktype";
 import { decodeJwt } from "jose";
 
@@ -90,7 +90,7 @@ export async function linkUrl(app: OrcidApp, url: URL, secret: string, userId: s
   return authorize.toString();
 }
 
-// Only what Brainiac keeps, from https://info.orcid.org/documentation/api-tutorials/ (`/oauth/token`).
+// Only what Kipi keeps, from https://info.orcid.org/documentation/api-tutorials/ (`/oauth/token`).
 const TokenAnswer = type({ access_token: "string", id_token: "string" });
 
 /**

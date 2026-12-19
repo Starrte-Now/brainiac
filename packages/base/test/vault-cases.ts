@@ -3,7 +3,7 @@
 // cases.ts runs them on both engines; apps/worker/test/vault.test.ts runs the DO's sealing and R2 half.
 import { deepStrictEqual as same, equal, notEqual, ok, throws } from "node:assert/strict";
 
-import { parseNote, resolveFile, ulid } from "@brainiac/core";
+import { parseNote, resolveFile, ulid } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -296,7 +296,7 @@ export const vaultCases: Record<string, Case> = {
     const file = getFile(sql, sha256);
     ok(note && file);
     const token = () =>
-      mintFileToken(sql, "a", sha256, human, { origin: "https://brainiac.test", passkey: true });
+      mintFileToken(sql, "a", sha256, human, { origin: "https://kipi.test", passkey: true });
     const minted = token();
     ok("token" in minted);
     equal(mutate(sql, { op: "delete", noteId: note.id, baseRev: note.rev }, human).status, "applied");
@@ -1361,7 +1361,7 @@ export const vaultCases: Record<string, Case> = {
     });
     same(unused(sql), []);
 
-    // Shared: what Brainiac knows about it, and the photo itself, still nothing of its text.
+    // Shared: what Kipi knows about it, and the photo itself, still nothing of its text.
     const shared = JSON.stringify(photosOf(sql, ctx).value);
     ok(shared.includes('"shared":true') && shared.includes('"found":["mrz"]'), shared);
     ok(!shared.includes("XK1234567") && !shared.includes("KARIM"), shared);

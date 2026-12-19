@@ -1,11 +1,11 @@
 {
-  "name": "brainiac",
+  "name": "kipi",
   "owner": { "name": "arkieforge" },
   "plugins": [
     {
-      "name": "brainiac",
+      "name": "kipi",
       "source": "./apps/cli/plugin",
-      "description": "Work on your Brainiac record through its MCP tools: the skill teaches your agent the record, and the hook keeps it off the vault files."
+      "description": "Work on your Kipi record through its MCP tools: the skill teaches your agent the record, and the hook keeps it off the vault files."
     }
   ]
 }

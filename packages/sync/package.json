@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/sync",
+  "name": "@kipi/sync",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,8 +11,8 @@
     "test": "vp test run --dir ."
   },
   "dependencies": {
-    "@brainiac/base": "workspace:*",
-    "@brainiac/core": "workspace:*"
+    "@kipi/base": "workspace:*",
+    "@kipi/core": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",

@@ -52,7 +52,7 @@ export class Miniflare extends BaseMiniflare {
 
   constructor(options: MiniflareOptions) {
     const owned = options.defaultPersistRoot === undefined;
-    const persistRoot = options.defaultPersistRoot ?? mkdtempSync(join(tmpdir(), "brainiac-mf-"));
+    const persistRoot = options.defaultPersistRoot ?? mkdtempSync(join(tmpdir(), "kipi-mf-"));
     const ownedRoot = owned ? persistRoot : undefined;
     const cleanupDirs: Array<string> = ownedRoot ? [ownedRoot] : [];
     const onExit = () => {

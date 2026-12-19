@@ -1,5 +1,5 @@
 // The structure eval (evals/structure/README.md): the fixture student tells their own Claude something new, in a real
-// headless run of the model asked for with only Brainiac's tools and the agent skill, and the eval checks where it
+// headless run of the model asked for with only Kipi's tools and the agent skill, and the eval checks where it
 // landed: the schema's type, in that type's folder, and no type the schema doesn't have.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

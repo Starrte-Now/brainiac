@@ -5,7 +5,7 @@ import { ruleHarness } from "../test/harness.ts";
 const rule = ruleHarness("sync-transaction");
 const file = "packages/base/src/x.ts";
 
-describe("brainiac/sync-transaction", () => {
+describe("kipi/sync-transaction", () => {
   rule.valid("a synchronous callback", `sql.transaction(() => sql.all("SELECT 1"));`, file);
   rule.valid(
     "an await before the transaction",

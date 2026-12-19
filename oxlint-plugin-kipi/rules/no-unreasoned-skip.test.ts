@@ -4,7 +4,7 @@ import { ruleHarness } from "../test/harness.ts";
 
 const rule = ruleHarness("no-unreasoned-skip");
 
-describe("brainiac/no-unreasoned-skip", () => {
+describe("kipi/no-unreasoned-skip", () => {
   rule.valid("quarantined skip", `// quarantine: #12 clock drift on CI\nit.skip("syncs", () => {});`);
   rule.valid("plain test", `it("syncs", () => {});`);
   rule.invalid("skip without a reason", `it.skip("syncs", () => {});`);

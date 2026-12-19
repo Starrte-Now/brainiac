@@ -141,7 +141,7 @@ export default {
               },
             );
           });
-        const prompt = await rail.getByText(/^In Brainiac, /).textContent();
+        const prompt = await rail.getByText(/^In Kipi, /).textContent();
         if (!noteId || !prompt?.includes(noteId) || prompt.includes("Nadia"))
           throw new Error(`the prompt should name the note and not her file: ${prompt}`);
         const saved = await page.request.post(new URL("/api/secrets", page.url()).href, {

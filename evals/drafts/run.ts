@@ -1,5 +1,5 @@
 // The drafts eval (evals/drafts/README.md): asks the fixture record's own Claude for a statement of purpose, cover
-// letter or essay in a real headless run of the model asked for, with only Brainiac's tools and the agent skill,
+// letter or essay in a real headless run of the model asked for, with only Kipi's tools and the agent skill,
 // then checks the draft: it started from `draft`, its last verify is ok, it invents no value and keeps the house rules.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

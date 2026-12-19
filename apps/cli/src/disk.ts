@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, posix, sep } from "node:path";
 
-import { isUlid, normalizePath } from "@brainiac/core";
+import { isUlid, normalizePath } from "@kipi/core";
 
 import { exchange } from "./swap.ts";
 
@@ -30,7 +30,7 @@ export type Step = "temp" | "swapped" | "read";
 /** What a write left: the text now on disk (undefined: no file), what it took off disk, and any unseen save. */
 export interface Placed {
   readonly disk: string | undefined;
-  /** The text the write took off disk, kept for `brainiac restore`. */
+  /** The text the write took off disk, kept for `kipi restore`. */
   readonly displaced?: string;
   /** The name, in `Disk.aside`, of the file holding `displaced`, kept so a late write into it is seen. */
   readonly aside?: string;
@@ -44,7 +44,7 @@ export interface Placed {
 
 export interface Disk {
   readonly root: string;
-  /** Where displaced files are kept aside (`.brainiac/displaced`). */
+  /** Where displaced files are kept aside (`.kipi/displaced`). */
   readonly aside?: string;
   /** A displaced file that can't be kept aside is deleted, not left beside the note (a sensitive note's). */
   readonly discardUnkept?: boolean;
@@ -101,7 +101,7 @@ export function readNote(disk: Disk, path: string): string | undefined | null {
 
 /**
  * Every file in the vault, relative to it. Never follows a symlinked folder (it could loop or lead out of the
- * vault) and never enters a hidden one (.brainiac, .git, .obsidian); a folder it can't read is skipped.
+ * vault) and never enters a hidden one (.kipi, .git, .obsidian); a folder it can't read is skipped.
  */
 export function walkVault(root: string, dir = ""): Array<string> {
   let entries;
@@ -127,7 +127,7 @@ export function readPlain(file: string): string | undefined {
 }
 
 /** Temp files carry the name they stand in for, so one left by a crash can be traced back to its note. */
-const TEMP = ".~brainiac-";
+const TEMP = ".~kipi-";
 
 /** The note path (relative to the same folder) a leftover temp file was standing in for, if its name says. */
 export function tempTarget(path: string): string | undefined {
@@ -171,7 +171,7 @@ function realFolder(dir: string): boolean {
 export function asideFolder(disk: Disk): string | undefined {
   if (!disk.aside) return undefined;
   try {
-    // Its parent (.brainiac) too: one swapped for a symlink after startup would lead the files out of the vault.
+    // Its parent (.kipi) too: one swapped for a symlink after startup would lead the files out of the vault.
     const meta = dirname(disk.aside);
     if (!realFolder(meta) || realpathSync(meta) !== join(realpathSync(disk.root), basename(meta)))
       return undefined;

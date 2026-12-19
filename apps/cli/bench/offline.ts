@@ -1,6 +1,6 @@
 // `vp run bench:offline`: the quality bar's offline search row (docs/operations/quality-bar.md), on this computer. A
 // vault's local copy of 20k chunks (1000 notes of a lead and 19 sections, as `vp run bench` builds the cloud's),
-// every chunk with a vector of the laptop's model, searched through `brainiac mcp serve`'s offline path
+// every chunk with a vector of the laptop's model, searched through `kipi mcp serve`'s offline path
 // (offline.ts `localCopy`) with each question embedded by the real model, which must be downloaded first (the daemon
 // does it, or `vp run eval:retrieval --local`). The stored vectors are noise at the model's width: only their number
 // and width change what a search costs, and embedding 20k chunks for real would take hours. Prints p50/p95 and
@@ -11,9 +11,9 @@ import { join } from "node:path";
 
 import { Database } from "bun:sqlite";
 
-import { bunSql } from "@brainiac/base/bun";
-import { embedText, migrate, quantize } from "@brainiac/base";
-import { ulid } from "@brainiac/core";
+import { bunSql } from "@kipi/base/bun";
+import { embedText, migrate, quantize } from "@kipi/base";
+import { ulid } from "@kipi/core";
 
 import { configDir } from "../src/config.ts";
 import { chunksOf } from "../src/embeddings.ts";
@@ -72,12 +72,12 @@ const percentile = (samples: ReadonlyArray<number>, p: number) =>
 const dir = modelDir(configDir());
 if (!downloaded(dir))
   throw new Error(`The model isn't in ${dir}: run the daemon or the eval with --local first.`);
-const vault = mkdtempSync(join(tmpdir(), "brainiac-bench-"));
+const vault = mkdtempSync(join(tmpdir(), "kipi-bench-"));
 try {
   const notes = bigNotes();
   // The copy as the daemon leaves it: the record's notes and the connection's grants in state.db, vectors in index.db.
-  mkdirSync(join(vault, ".brainiac"));
-  const state = openState(join(vault, ".brainiac", "state.db"));
+  mkdirSync(join(vault, ".kipi"));
+  const state = openState(join(vault, ".kipi", "state.db"));
   state.setOwner("bench");
   state.setAccess({
     token: tokenKey(TOKEN),
@@ -99,7 +99,7 @@ try {
     remote: notes.map(({ id, ...note }) => [id, note] as const),
   });
   state.close();
-  const { index } = openIndex(join(vault, ".brainiac", "index.db"));
+  const { index } = openIndex(join(vault, ".kipi", "index.db"));
   const scratch = bunSql(new Database(":memory:"));
   migrate(scratch);
   let chunks = 0;
@@ -111,7 +111,7 @@ try {
   index.close();
   if (chunks !== CHUNKS) throw new Error(`built ${chunks} chunks, not ${CHUNKS}`);
 
-  // As `brainiac mcp serve` runs it: the model in a worker of its own.
+  // As `kipi mcp serve` runs it: the model in a worker of its own.
   const model = inWorker(dir, { fetch: false, idleMs: 60_000 });
   const copy = localCopy({
     vault,

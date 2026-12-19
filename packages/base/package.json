@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/base",
+  "name": "@kipi/base",
   "private": true,
   "type": "module",
   "exports": {
@@ -14,7 +14,7 @@
     "test": "vp test run --dir ."
   },
   "dependencies": {
-    "@brainiac/core": "workspace:*",
+    "@kipi/core": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "arktype": "2.2.9"
   },

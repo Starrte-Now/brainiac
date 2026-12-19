@@ -1,5 +1,5 @@
 // The real Typst Worker in workerd: the compiler's wasm and the fonts, on drafts for the fictional fixture student.
-import { typstOf } from "@brainiac/core";
+import { typstOf } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { Miniflare } from "../../../scripts/miniflare.ts";

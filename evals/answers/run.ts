@@ -1,5 +1,5 @@
 // The answers eval (evals/answers/README.md): asks the fixture record a question in a real headless run of the
-// model asked for, with only Brainiac's tools and the agent skill, then checks the answer: values quoted exactly,
+// model asked for, with only Kipi's tools and the agent skill, then checks the answer: values quoted exactly,
 // unverified ones labeled, and "not in your record" when it isn't.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

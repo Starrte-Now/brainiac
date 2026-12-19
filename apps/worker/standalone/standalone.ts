@@ -4,7 +4,7 @@
 // Typst Workers, and email printed to this console. Neon is PGlite served over Postgres's protocol (postgres.ts),
 // which the Hyperdrive binding reaches as it would a branch. Workers AI has no local stand-in, so search is keyword
 // only and a PDF stays unread. Everything lives in memory: stopping it ends every account and record. It listens on
-// 1341, off the ports `vp run dev` takes, or on BRAINIAC_PORT, which `--stage standalone` (scripts/dev-auth.ts) reads.
+// 1341, off the ports `vp run dev` takes, or on KIPI_PORT, which `--stage standalone` (scripts/dev-auth.ts) reads.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -95,7 +95,7 @@ const mf = new Miniflare({
         ...(clerk && { CLERK_PUBLISHABLE_KEY: clerk.key, CLERK_SECRET_KEY: clerk.secret }),
         DEV_SIGN_IN_TOKEN: standalone.token,
         USERCONTENT_ORIGIN: `http://usercontent.localhost:${port}`,
-        EMAIL_FROM: "brainiac@localhost",
+        EMAIL_FROM: "kipi@localhost",
       },
     },
     folderAssets(await ocrWorker()),
@@ -108,7 +108,7 @@ await (
 )().create(randomBytes(32).toString("base64url"));
 
 console.log(`
-Brainiac (standalone) on ${origin}
+Kipi (standalone) on ${origin}
   a browser signed in as the fixture student:  vp run dev:sign-in --stage standalone
   an /mcp access token:                         vp run dev:token --stage standalone
   email codes and notices print here; Ctrl-C ends it, and every account and record with it.

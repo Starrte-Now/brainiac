@@ -6,7 +6,7 @@ title: Deep Learning Specialization
 provider: Example Academy
 start: 2024-03-01
 end: 2024-07-20
-certificate: https://example.org/certificates/brainiac-fixture-nadia # fictional
+certificate: https://example.org/certificates/kipi-fixture-nadia # fictional
 ---
 
 Five online modules; the sequence-models one was the most useful for the thesis.

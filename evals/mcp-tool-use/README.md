@@ -1,6 +1,6 @@
 # mcp-tool-use
 
-Whether the person's own Claude (or Codex) uses Brainiac's MCP tools the way the agent skill asks (#54): `describe`
+Whether the person's own Claude (or Codex) uses Kipi's MCP tools the way the agent skill asks (#54): `describe`
 first, `query` before `search`, update rather than create a near copy, a new event as a new note, `ask verify`
 before giving numbers, the tools rather than the files on disk, `request_info` rather than a guess, and stored values
 quoted exactly.
@@ -19,7 +19,7 @@ measures the model's own choice.
 
 Cases are [`cases.ndjson`](cases.ndjson), one a line, each naming its source, plus the handoff cases in
 [`cases.ts`](cases.ts). The checks a case can make are `Expect` in `cases.ts`; `cases.test.ts` holds each case to the
-mistake it names. Tool names are Brainiac's bare names (`update`) or a harness's native ones (`Edit`, `Bash`);
+mistake it names. Tool names are Kipi's bare names (`update`) or a harness's native ones (`Edit`, `Bash`);
 Codex's calls arrive under the same names, its `apply_patch` as `Edit`.
 
 `approval-link` (#131) was the first `bad` case: before, a `needsApproval` result carried no link, so no run could
@@ -39,7 +39,7 @@ vp run eval:mcp-tool-use --out evals/runs/tool-use --context   # no model: the s
 
 It needs `claude` (or `codex` for a `gpt-*` model) on PATH, signed in: runs bill that harness's subscription or key.
 `--no-skill` runs every case as a remote connector does (#241): a claude.ai connector loads no plugin skill, so a
-rule only the skill teaches fails there. `summary.md` gives each case's mean Brainiac calls, rounds and characters
+rule only the skill teaches fails there. `summary.md` gives each case's mean Kipi calls, rounds and characters
 of answers: what a change to tool text or results costs or saves an agent, beside whether it passed.
 
 ## Project handoffs

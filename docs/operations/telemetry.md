@@ -24,7 +24,7 @@ Counts, not times, describe the search itself: workerd's clock stands still duri
 inside the Durable Object reads near zero. The bench times calls from outside; telemetry says which stage did more
 work.
 
-Surfaces: agents reach search through `/mcp`, and `brainiac mcp serve` online forwards there, so both are counted
+Surfaces: agents reach search through `/mcp`, and `kipi mcp serve` online forwards there, so both are counted
 (the CLI's as `cli`). A laptop's local copy answering offline writes nothing: it has nowhere to send it, and
 `vp run bench:offline` covers its speed. The site's palette filters the notes it already synced and calls no search,
 and the extension only fills forms, so neither has search to measure.

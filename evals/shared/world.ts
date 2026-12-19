@@ -1,5 +1,5 @@
 // The world every eval runs in: the fictional fixture student's record (fixtures/README.md) on node:sqlite in
-// packages/base, and its `/mcp` on a local port, served by the Worker's own tool server, so every Brainiac tool
+// packages/base, and its `/mcp` on a local port, served by the Worker's own tool server, so every Kipi tool
 // returns a real result and no model plays the server.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -38,7 +38,7 @@ import { nodeSql } from "../../packages/base/src/node.ts";
 export const ROOT = join(import.meta.dirname, "../..");
 export const FIXTURES = join(ROOT, "fixtures/nadia");
 /** The agent skill the plugin loads (#18), as every eval hands it to the model. */
-export const SKILL = readFileSync(join(ROOT, "apps/cli/plugin/skills/brainiac/SKILL.md"), "utf8");
+export const SKILL = readFileSync(join(ROOT, "apps/cli/plugin/skills/kipi/SKILL.md"), "utf8");
 const BASE_ID = "e0a1";
 
 /** The person, as the fixture was made: changes from them apply, the verified ones with their passkey. */

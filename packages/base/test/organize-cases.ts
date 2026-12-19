@@ -3,8 +3,8 @@
 // both engines.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { BUILT_IN_TYPES, CATALOG, parseManifest, parseNote, STARTER_TYPES } from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { BUILT_IN_TYPES, CATALOG, parseManifest, parseNote, STARTER_TYPES } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 import fc from "fast-check";
 
 import { getNote, migrate, mutate, recordApproval, search, PERSON, waitingPlans } from "../src/index.ts";
@@ -477,9 +477,9 @@ export const organizeCases: Record<string, Case> = {
       });
       equal(done["status"], "applied", JSON.stringify(done));
       same([typesNow(sql)["Role"]?.version, typesNow(sql)["Role"]?.fields["team"]?.kind], [2, "text"]);
-      // A built-in type that isn't a starter stays Brainiac's.
+      // A built-in type that isn't a starter stays Kipi's.
       const refused = call(sql, writer, "organize", { types: [{ name: "Fact", base: 0, fields: {} }] });
-      match(JSON.stringify(refused["issues"]), /built into Brainiac/);
+      match(JSON.stringify(refused["issues"]), /built into Kipi/);
     },
 
   "the run that added a type can't be undone from under the notes of that type, which are named": (sql) => {

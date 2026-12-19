@@ -4,7 +4,7 @@ import { ruleHarness } from "../test/harness.ts";
 
 const rule = ruleHarness("session-only-record-methods");
 
-describe("brainiac/session-only-record-methods", () => {
+describe("kipi/session-only-record-methods", () => {
   rule.valid("the site's session route", `await record.approve(plan, signed);`, "apps/worker/src/site.ts");
   rule.valid("the record itself", `return this.approve(items, signed);`, "apps/worker/src/base.ts");
   rule.valid(

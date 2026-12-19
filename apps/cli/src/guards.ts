@@ -13,7 +13,7 @@ const CONFLICT_COPY = [
 /** Whether a path inside the vault is a note the daemon syncs. */
 export function isNote(path: string, inICloud = false): boolean {
   if (!path.endsWith(".md")) return false;
-  // .brainiac, .obsidian, .git, .trash, the daemon's own temp files and every other hidden folder or file.
+  // .kipi, .obsidian, .git, .trash, the daemon's own temp files and every other hidden folder or file.
   if (path.split(/[\\/]/).some((part) => part.startsWith("."))) return false;
   if (CONFLICT_COPY.some((pattern) => pattern.test(path))) return false;
   // iCloud's conflict copy adds " 2" to the name; only inside iCloud, where a real note rarely ends so.
@@ -46,7 +46,7 @@ export function otherSyncTools(root: string): Array<string> {
         plugins !== null &&
         (plugins as Record<string, unknown>)["sync"] === true;
     if (enabled)
-      found.push("Obsidian Sync is on for this vault; turn it off, Brainiac already syncs every device.");
+      found.push("Obsidian Sync is on for this vault; turn it off, Kipi already syncs every device.");
   } catch {}
   return found;
 }

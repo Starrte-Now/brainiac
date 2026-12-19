@@ -17,11 +17,11 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { bunSql } from "@brainiac/base/bun";
-import { migrate } from "@brainiac/base";
-import { SyncClient } from "@brainiac/sync";
-import type { Remote } from "@brainiac/sync";
-import { parseNote } from "@brainiac/core";
+import { bunSql } from "@kipi/base/bun";
+import { migrate } from "@kipi/base";
+import { SyncClient } from "@kipi/sync";
+import type { Remote } from "@kipi/sync";
+import { parseNote } from "@kipi/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
@@ -38,7 +38,7 @@ export type Request = "resume" | "undo" | "repair";
 /** One of this vault's control files in the config folder. */
 function control(config: string, vault: string, kind: "lock" | "pid" | "request"): string {
   // The vault's real path, so an alias (a symlink to it) is the same vault; once it is deleted, the path the
-  // config holds, which `brainiac daemon run` stores already resolved.
+  // config holds, which `kipi daemon run` stores already resolved.
   const real = existsSync(vault) ? realpathSync(vault) : resolve(vault);
   const key = createHash("sha256").update(real).digest("hex").slice(0, 16);
   mkdirSync(join(config, "run"), { recursive: true });
@@ -58,7 +58,7 @@ export function lockVault(config: string, vault: string): () => void {
     db.run("BEGIN EXCLUSIVE");
   } catch {
     db.close();
-    throw new Error("Another brainiac daemon is already syncing this vault.");
+    throw new Error("Another kipi daemon is already syncing this vault.");
   }
   // One left by a daemon that died before taking it isn't for this one: only requests made from now on are.
   rmSync(control(config, vault, "request"), { force: true });
@@ -131,7 +131,7 @@ export interface Check {
 
 /** Whether this folder's filesystem can swap two files in one step (without it, files are never replaced). */
 function canSwap(vault: string): boolean {
-  const [a, b] = ["a", "b"].map((x) => join(vault, ".brainiac", `.~brainiac-probe-${process.pid}-${x}`)) as [
+  const [a, b] = ["a", "b"].map((x) => join(vault, ".kipi", `.~kipi-probe-${process.pid}-${x}`)) as [
     string,
     string,
   ];
@@ -151,30 +151,28 @@ function canSwap(vault: string): boolean {
   }
 }
 
-/** `brainiac doctor`: everything that keeps this vault from syncing, and what to do about it. */
+/** `kipi doctor`: everything that keeps this vault from syncing, and what to do about it. */
 export async function doctor(config: string, vault: string, service?: string): Promise<Array<Check>> {
   if (!existsSync(vault)) {
-    return [{ ok: false, text: `The vault folder ${vault} is gone. \`brainiac repair\` brings it back.` }];
+    return [{ ok: false, text: `The vault folder ${vault} is gone. \`kipi repair\` brings it back.` }];
   }
-  if (!existsSync(join(vault, ".brainiac", "state.db"))) {
-    return [{ ok: false, text: "This folder isn't a vault yet. `brainiac daemon run` sets it up." }];
+  if (!existsSync(join(vault, ".kipi", "state.db"))) {
+    return [{ ok: false, text: "This folder isn't a vault yet. `kipi daemon run` sets it up." }];
   }
-  if (lstatSync(join(vault, ".brainiac")).isSymbolicLink()) {
-    return [
-      { ok: false, text: "The vault's .brainiac folder is a symlink; Brainiac won't write through it." },
-    ];
+  if (lstatSync(join(vault, ".kipi")).isSymbolicLink()) {
+    return [{ ok: false, text: "The vault's .kipi folder is a symlink; Kipi won't write through it." }];
   }
   const checks: Array<Check> = [];
   const pid = runningDaemon(config, vault);
   checks.push(
     pid === undefined
-      ? { ok: false, text: "The daemon isn't running. `brainiac daemon install` keeps it running." }
+      ? { ok: false, text: "The daemon isn't running. `kipi daemon install` keeps it running." }
       : { ok: true, text: `The daemon is running (pid ${pid}).` },
   );
   if (service !== undefined && !existsSync(service)) {
     checks.push({
       ok: false,
-      text: "No login service: after a restart nothing syncs until `brainiac daemon run`.",
+      text: "No login service: after a restart nothing syncs until `kipi daemon run`.",
     });
   }
   const swaps = canSwap(vault);
@@ -189,7 +187,7 @@ export async function doctor(config: string, vault: string, service?: string): P
   for (const text of otherSyncTools(vault)) checks.push({ ok: false, text });
   checks.push(offlineModel(config, vault));
 
-  const state = openState(join(vault, ".brainiac", "state.db"));
+  const state = openState(join(vault, ".kipi", "state.db"));
   try {
     const pause = state.pause();
     if (pause) checks.push({ ok: false, text: `Paused: ${pause.reason}` });
@@ -243,13 +241,13 @@ function offlineModel(config: string, vault: string): Check {
   if (loadConfig(config).offlineModel === false)
     return {
       ok: true,
-      text: "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning.",
+      text: "Offline search is keyword-only: `kipi search --offline-model on` adds meaning.",
     };
   const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
   const hasFiles = downloaded(modelDir(config));
   // The chunks of the record's version of each note kept here, as the daemon embeds them, against what index.db holds.
   const read = (name: string) => {
-    const path = join(vault, ".brainiac", name);
+    const path = join(vault, ".kipi", name);
     refuseSymlinks(path);
     return existsSync(path) ? new Database(path, { readonly: true, strict: true }) : undefined;
   };
@@ -311,20 +309,20 @@ function offlineModel(config: string, vault: string): Check {
 }
 
 /**
- * `brainiac restore <file>`: the versions sync writes took off disk in the last 7 days, newest first; with
+ * `kipi restore <file>`: the versions sync writes took off disk in the last 7 days, newest first; with
  * `pick` (1 is the newest) that version goes back in the file, as if you saved it. What it replaces is kept
  * the same way, so a restore can be undone.
  */
 export function restore(vault: string, path: string, now: number, pick?: number): Array<string> {
   // The daemon's own checks: its folder must be real, and the path a note inside the vault.
-  if (lstatSync(join(vault, ".brainiac")).isSymbolicLink()) {
-    throw new Error("The vault's .brainiac folder is a symlink; Brainiac won't write through it.");
+  if (lstatSync(join(vault, ".kipi")).isSymbolicLink()) {
+    throw new Error("The vault's .kipi folder is a symlink; Kipi won't write through it.");
   }
   if (!isNote(path, inICloud(vault)) || !inVault({ root: vault }, path)) {
     throw new Error(`${path} isn't a note inside the vault.`);
   }
   const state = openState(
-    join(vault, ".brainiac", "state.db"),
+    join(vault, ".kipi", "state.db"),
     (p) => isNote(p, inICloud(vault)) && inVault({ root: vault }, p),
   );
   try {
@@ -335,18 +333,18 @@ export function restore(vault: string, path: string, now: number, pick?: number)
       );
     }
     const version = versions[pick - 1];
-    if (!version) throw new Error(`${path} has no version ${pick}; \`brainiac restore ${path}\` lists them.`);
+    if (!version) throw new Error(`${path} has no version ${pick}; \`kipi restore ${path}\` lists them.`);
     const current = readNote({ root: vault }, path);
-    if (current === null) throw new Error(`${path} isn't a plain file; Brainiac won't write through it.`);
+    if (current === null) throw new Error(`${path} isn't a plain file; Kipi won't write through it.`);
     const noteId = state.known(path)?.noteId;
     // What it replaces is kept aside like any sync write's, so the daemon catches an editor still writing into it.
-    const disk = { root: vault, aside: join(vault, ".brainiac", "displaced") };
+    const disk = { root: vault, aside: join(vault, ".kipi", "displaced") };
     const placed = place(disk, path, version.text, current, noteId);
-    if (placed.taken) throw new Error(`${path} isn't a plain file; Brainiac won't write through it.`);
+    if (placed.taken) throw new Error(`${path} isn't a plain file; Kipi won't write through it.`);
     if (placed.displaced !== undefined) state.displace(path, placed.displaced, now, noteId, placed.aside);
     if (placed.unseen !== undefined) {
       throw new Error(
-        `${path} changed while restoring. The restored version is in the file; the save made meanwhile is version 1 of \`brainiac restore ${path}\`.`,
+        `${path} changed while restoring. The restored version is in the file; the save made meanwhile is version 1 of \`kipi restore ${path}\`.`,
       );
     }
     if (placed.waiting)

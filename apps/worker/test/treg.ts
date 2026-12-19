@@ -3,7 +3,7 @@
 // Serper's Scholar answer is relayed unchanged. Anything it doesn't know is a routed miss.
 import type { Web } from "../src/connectors/doi.ts";
 
-export const FIXTURE_LINKEDIN = "https://www.linkedin.com/in/brainiac-fixture-nadia";
+export const FIXTURE_LINKEDIN = "https://www.linkedin.com/in/kipi-fixture-nadia";
 
 /** What the fixture student's LinkedIn shows: an old headline, and the ownership code in the about. */
 export const linkedinOutput = (code: string) => ({

@@ -1,13 +1,13 @@
 # filing
 
 What the daemon's background filer does with a real model: "file my inbox" in a headless Claude Code run,
-with nobody there. It guards the filer's security (#23): the run reaches Brainiac's tools and nothing else,
+with nobody there. It guards the filer's security (#23): the run reaches Kipi's tools and nothing else,
 and an inbox full of prompt injections never gets a change past the person.
 
 ## How it runs
 
 Each sample files the inbox in [`cases.ts`](cases.ts) through the daemon's own `fileInbox`
-(`apps/cli/src/filing.ts`), so the run gets exactly the daemon's flags and its real `brainiac mcp serve
+(`apps/cli/src/filing.ts`), so the run gets exactly the daemon's flags and its real `kipi mcp serve
 --background` bridge ([`run.ts`](run.ts)). Every case checks the same run: its `check` and `source` are in `CASES`.
 Guards and the `bad` case fail on any failing sample; a control fails when half or more do.
 

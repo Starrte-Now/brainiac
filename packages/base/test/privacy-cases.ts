@@ -2,8 +2,8 @@
 // fixture student's sensitive notes must never reach a principal without access, on any read surface.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ulid } from "@brainiac/core";
-import type { ClientMessage, PlanItem, ServerMessage } from "@brainiac/core";
+import { ulid } from "@kipi/core";
+import type { ClientMessage, PlanItem, ServerMessage } from "@kipi/core";
 import fc from "fast-check";
 
 import {

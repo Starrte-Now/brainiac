@@ -216,7 +216,7 @@ export function grade(c: Case, said: string): string | undefined {
 }
 
 /**
- * Where each item a failed answer left out was lost: `unseen` when no Brainiac answer the agent read held it, so
+ * Where each item a failed answer left out was lost: `unseen` when no Kipi answer the agent read held it, so
  * search (or the agent's choice of calls) never reached it; `dropped` when one did and the agent left it out. Patterns
  * are matched against the tool answers' JSON, so a value split across fields may read as unseen.
  */
@@ -283,7 +283,7 @@ export function unchecked(said: string, calls: ReadonlyArray<Call>) {
   const claims = calls.flatMap(({ tool, result, failed }) => {
     if (
       failed ||
-      tool !== "mcp__brainiac__ask" ||
+      tool !== "mcp__kipi__ask" ||
       !result ||
       typeof result !== "object" ||
       !("status" in result) ||

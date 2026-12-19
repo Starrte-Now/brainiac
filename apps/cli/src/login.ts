@@ -1,11 +1,11 @@
-// `brainiac login` and `brainiac logout`. Login listens on this machine's loopback and sends the person to the
+// `kipi login` and `kipi logout`. Login listens on this machine's loopback and sends the person to the
 // site, which (once they confirm, signed in) makes a CLI connection on their record and posts its token back here.
 // Only this terminal knows the login's `state`, so a token another page posts is refused.
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
-import { tokenBase } from "@brainiac/base";
+import { tokenBase } from "@kipi/base";
 
 import { mustBeEncrypted } from "./link.ts";
 
@@ -22,7 +22,7 @@ const same = (a: string, b: string) =>
 
 /** What the browser shows after posting back; it never sees the token again. */
 const answer = (text: string) =>
-  `<!doctype html><meta charset="utf-8"><title>brainiac login</title><p>${text}</p>`;
+  `<!doctype html><meta charset="utf-8"><title>kipi login</title><p>${text}</p>`;
 
 /** Starts a login with `server` for this machine, `device` (its name, shown on the confirm page). */
 export async function startLogin(server: string, device: string): Promise<Waiting> {
@@ -45,7 +45,7 @@ export async function startLogin(server: string, device: string): Promise<Waitin
       const form = new URLSearchParams(body);
       const given = form.get("token") ?? "";
       if (!same(form.get("state") ?? "", state) || tokenBase(given) === undefined)
-        return reply(400, "This isn't the login your terminal started. Run brainiac login again.");
+        return reply(400, "This isn't the login your terminal started. Run kipi login again.");
       reply(200, "Logged in. You can close this tab and go back to your terminal.");
       listener.close();
       resolve(given);

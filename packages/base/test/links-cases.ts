@@ -3,7 +3,7 @@
 // cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { detect, parseNote } from "@brainiac/core";
+import { detect, parseNote } from "@kipi/core";
 
 import {
   dataKey,

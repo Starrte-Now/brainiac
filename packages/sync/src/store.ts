@@ -1,4 +1,4 @@
-import type { Sql } from "@brainiac/base";
+import type { Sql } from "@kipi/base";
 
 import type { Blocked, Pending, Remote, State } from "./client.ts";
 
@@ -22,7 +22,7 @@ export interface Write {
 }
 
 /**
- * Where a client keeps its state across restarts: IndexedDB in a browser, `.brainiac/state.db` on a laptop.
+ * Where a client keeps its state across restarts: IndexedDB in a browser, `.kipi/state.db` on a laptop.
  * A write starts before the one before it has finished, so writes must land in the order they started (an
  * IndexedDB or SQLite transaction does), and `load` must see every write started before it.
  */
@@ -55,7 +55,7 @@ export const fromSaved = (saved: Saved, remote: Iterable<readonly [string, Remot
 });
 
 /**
- * A store in SQLite, for the CLI and daemon (`.brainiac/state.db`, opened with the write-ahead log). The
+ * A store in SQLite, for the CLI and daemon (`.kipi/state.db`, opened with the write-ahead log). The
  * saved part is one JSON row; remote notes are rows of their own, so a live change rewrites only its note.
  */
 export function sqlStore(sql: Sql): Store {

@@ -1,4 +1,4 @@
-// `brainiac scan` and `brainiac import` on the fixture student's files, sent to the fixture record through the real
+// `kipi scan` and `kipi import` on the fixture student's files, sent to the fixture record through the real
 // `import` tool: what each file becomes, and what importing it does to the record. packages/core covers the mapping
 // and packages/base the record's side; this is the CLI between them.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { callTool, connect, listNotes, migrate, mutate } from "@brainiac/base";
-import { nodeSql } from "@brainiac/base/node";
+import { callTool, connect, listNotes, migrate, mutate } from "@kipi/base";
+import { nodeSql } from "@kipi/base/node";
 import JSZip from "jszip";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -23,7 +23,7 @@ const NADIA = join(FIXTURES, "nadia");
 // Windows runner. Loading a file has no time limit; a `beforeAll` has Vitest's 10 s one.
 const cv: Source = await readSource(CV);
 
-const scratch = mkdtempSync(join(tmpdir(), "brainiac-import-"));
+const scratch = mkdtempSync(join(tmpdir(), "kipi-import-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** The export as LinkedIn sends it: a zip of its CSVs. */
@@ -60,7 +60,7 @@ function record() {
   return { sql, call };
 }
 
-describe("brainiac scan", () => {
+describe("kipi scan", () => {
   it("reads the export as a zip or a folder alike, and the CV's text from its PDF", async () => {
     const zip = await readSource(await zipped());
     const folder = await readSource(EXPORT);
@@ -85,14 +85,14 @@ describe("brainiac scan", () => {
   });
 });
 
-describe("brainiac import", () => {
+describe("kipi import", () => {
   it("proposes the export's new role, leaves out what the record has, and puts the CV in the inbox; again, it does nothing", async () => {
     const { sql, call } = record();
     const sources = [await readSource(await zipped()), cv];
     // The school holds grades, which this connection (no sensitive scope) can't import, and it is told how to.
     expect((await importSources(sources, call)).lines).toEqual([
       "Proposed 1 note: each waits for you to accept or reject it.",
-      'Added 3 inbox items: say "file my inbox" to your Claude, or run brainiac filing now.',
+      'Added 3 inbox items: say "file my inbox" to your Claude, or run kipi filing now.',
       "Already in your record: 1 item.",
       "  facts/roles/software-engineering-intern-acme-robotics-2025.md, as facts/roles/acme-intern-2025.md",
       "Not imported: 1 note.",
@@ -134,7 +134,7 @@ const left = (source: Source) => source.plan.left.map(({ what, why }) => `${what
 
 // fixtures/vaults: the fixture student's record as different people keep theirs (fixtures/README.md). Every
 // expectation here was a defect found by importing them into separate accounts on a stage.
-describe("brainiac import, on vaults people really have", () => {
+describe("kipi import, on vaults people really have", () => {
   const VAULTS = join(FIXTURES, "vaults");
   const importing = async (vault: string) => {
     const source = await readSource(join(VAULTS, vault));
@@ -144,7 +144,7 @@ describe("brainiac import, on vaults people really have", () => {
     return { source, first, again, sql };
   };
 
-  it("takes an hq-shaped vault's own types as they are, and says which of its notes don't fit a type Brainiac has", async () => {
+  it("takes an hq-shaped vault's own types as they are, and says which of its notes don't fit a type Kipi has", async () => {
     const { source, first, again } = await importing("hq-shaped");
     // Its Decision, Signal, Place and Guide notes have no schema here yet and come in as they are. Its roles say
     // `company` where a Role says `org`, and its Profile is the person, not a profile on a site.

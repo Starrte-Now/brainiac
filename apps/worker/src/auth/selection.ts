@@ -94,8 +94,8 @@ for (const button of document.querySelectorAll("[data-select]")) {
       let res = await send();
       if (res.status===409) {
         const {challenge} = await res.json();
-        await brainiacAuth.ready;
-        if (!challenge || !(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered. Nothing changed.");
+        await kipiAuth.ready;
+        if (!challenge || !(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered. Nothing changed.");
         res = await send(challenge);
       }
       if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error ?? "Couldn't save access.");

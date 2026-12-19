@@ -49,7 +49,7 @@ the comparison harness and restores the checkout on exit. A failed gate still wr
 ```bash
 (
 set -e
-paths=(apps/cli/plugin/skills/brainiac/SKILL.md packages/base/src)
+paths=(apps/cli/plugin/skills/kipi/SKILL.md packages/base/src)
 git diff --quiet -- "${paths[@]}"
 git diff --cached --quiet -- "${paths[@]}"
 trap 'git restore --source=HEAD -- "${paths[@]}"' EXIT
@@ -82,9 +82,9 @@ node evals/shared/compare.ts "$dir/base-tools" "$dir/candidate-tools"
 ```
 
 Compare before applying the change. Target 25% less tool reply text across route-free samples without losing a
-supported answer or failing any gate. The table totals Brainiac MCP calls and serialized replies, including
+supported answer or failing any gate. The table totals Kipi MCP calls and serialized replies, including
 follow-ups and verification. Wall time covers the whole task in milliseconds. Count final answers and
-attempts the client rejected before reaching Brainiac separately from the raw fixture traces. Savings
+attempts the client rejected before reaching Kipi separately from the raw fixture traces. Savings
 weight each task equally even when disagreement adds a sample. For tool-use, completion means passing
 the task checks.
 Inspect `why`, `unseen`, `dropped` and `cites.missing` in the fixture results for misses. Dry runs have no traces.

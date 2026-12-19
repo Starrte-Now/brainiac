@@ -1,12 +1,12 @@
 // The DOI connector's lookup (docs/product/features/projects-profiles-links.md): what a paper's registry says
 // about it, from Crossref, and how often it is cited, from OpenAlex. Both are free and need no key. The DOI is the
 // only thing either one is sent.
-import { bareDoi } from "@brainiac/base";
-import type { Found } from "@brainiac/base";
+import { bareDoi } from "@kipi/base";
+import type { Found } from "@kipi/base";
 import { type } from "arktype";
 
 /** Who is asking, as both services ask clients to say. Generic on purpose: never the person's details. */
-const USER_AGENT = "Brainiac (https://github.com/arkieforge/brainiac)";
+const USER_AGENT = "Kipi (https://github.com/arkieforge/brainiac)";
 
 /** How a lookup reaches the outside world: `fetch`, or a test answering in its place. */
 export type Web = (url: string, init: RequestInit) => Promise<Response>;
@@ -14,7 +14,7 @@ export type Web = (url: string, init: RequestInit) => Promise<Response>;
 // Crossref writes `[[null]]` for a date it doesn't have.
 const DateParts = type({ "date-parts": "(number.integer | null)[][]" });
 
-// Only what Brainiac keeps, from https://api.crossref.org/swagger-ui/index.html (`/works/{doi}`).
+// Only what Kipi keeps, from https://api.crossref.org/swagger-ui/index.html (`/works/{doi}`).
 const CrossrefWork = type({
   message: {
     "title?": "string[]",

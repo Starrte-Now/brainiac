@@ -86,7 +86,7 @@ function FillPasskey() {
       return { error: "This fill doesn't need your passkey. Press Fill in the extension again." };
     const answer = await sign(fill.challenge);
     if ("error" in answer) return answer;
-    postMessage({ type: "brainiac:fill-signed", fill: id, challenge: answer.challenge }, location.origin);
+    postMessage({ type: "kipi:fill-signed", fill: id, challenge: answer.challenge }, location.origin);
     setSigned(true);
     return undefined;
   };
@@ -104,9 +104,7 @@ function FillPasskey() {
       ) : fill === "offline" || fill === "error" ? (
         <>
           <p className="error">
-            {fill === "error"
-              ? "This fill couldn't load."
-              : "Brainiac can't be reached. Check you're online."}
+            {fill === "error" ? "This fill couldn't load." : "Kipi can't be reached. Check you're online."}
           </p>
           {online && (
             <button type="button" onClick={() => location.reload()}>
@@ -119,7 +117,7 @@ function FillPasskey() {
           <p className="muted">
             {id && host
               ? "This fill ran out or was used. Ask your agent to start it again."
-              : "There's no fill here. Press Fill in the Brainiac extension on the form's page."}
+              : "There's no fill here. Press Fill in the Kipi extension on the form's page."}
           </p>
           <p>
             <a href="/">Back to your record</a>

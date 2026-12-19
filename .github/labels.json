@@ -10,7 +10,7 @@
   },
   { "name": "area:rag", "color": "006b75", "description": "Ingest, search, indexes and filing" },
   { "name": "area:site", "color": "fbca04", "description": "The web app" },
-  { "name": "area:cli", "color": "c5def5", "description": "The brainiac CLI" },
+  { "name": "area:cli", "color": "c5def5", "description": "The kipi CLI" },
   { "name": "area:applications", "color": "e99695", "description": "Tracker, CVs, packets and letters" },
   { "name": "area:connectors", "color": "f9d0c4", "description": "Imports, email-in and outside services" },
   { "name": "area:infra", "color": "0e8a16", "description": "Alchemy stages, deploys and CI" },

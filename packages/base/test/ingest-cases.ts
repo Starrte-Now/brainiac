@@ -4,7 +4,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 
-import { ulid } from "@brainiac/core";
+import { ulid } from "@kipi/core";
 import fc from "fast-check";
 
 import {

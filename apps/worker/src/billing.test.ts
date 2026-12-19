@@ -1,6 +1,6 @@
 // Polar's webhook against a stand-in Polar (sandbox URLs, as every non-prod stage uses). What a plan does to a record
 // is tested on both engines in packages/base/test/mutate-cases.ts.
-import type { PlanState } from "@brainiac/base";
+import type { PlanState } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
 import { planFrom, verified, webhook } from "./billing.ts";
@@ -124,7 +124,7 @@ it("sets the plan on the person's record only for a verified body", async () => 
     now,
   };
   const post = (signature: string) =>
-    new Request("https://brainiac.test/billing/webhook", {
+    new Request("https://kipi.test/billing/webhook", {
       method: "POST",
       headers: headers(signature, timestamp),
       body,

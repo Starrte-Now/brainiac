@@ -11,7 +11,7 @@ import {
   pathKey,
   resolveRelation,
   sensitiveArea,
-} from "@brainiac/core";
+} from "@kipi/core";
 
 import { relationResolver } from "./approvals.ts";
 import type { Connection } from "./connections.ts";

@@ -103,7 +103,7 @@ export default {
         const mine = await challengeOf("portal.mine");
         const other = await challengeOf("portal.other");
         const checked = await page.evaluate(async (action) => {
-          const auth: unknown = Reflect.get(globalThis, "brainiacAuth");
+          const auth: unknown = Reflect.get(globalThis, "kipiAuth");
           const passkey =
             typeof auth === "object" && auth !== null ? Reflect.get(auth, "passkey") : undefined;
           return typeof passkey === "function" ? passkey(action) : false;

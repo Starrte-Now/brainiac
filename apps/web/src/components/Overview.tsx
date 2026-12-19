@@ -1,5 +1,5 @@
-import { reviewQueue } from "@brainiac/core";
-import type { Item, Mark, Question } from "@brainiac/core";
+import { reviewQueue } from "@kipi/core";
+import type { Item, Mark, Question } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";

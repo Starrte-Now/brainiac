@@ -1,5 +1,5 @@
-import { show } from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { show } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";

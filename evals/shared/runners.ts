@@ -1,5 +1,5 @@
 // The models users bring, run headless on the runner's own subscription: Claude Code (`claude -p`) and Codex
-// (`codex exec`). Each run sees Brainiac's `/mcp` as its only MCP server and the agent skill, and none of this
+// (`codex exec`). Each run sees Kipi's `/mcp` as its only MCP server and the agent skill, and none of this
 // machine's settings, instructions, hooks, plugins or other servers. Both report the same shape, so a grader never
 // knows which ran.
 import { spawn, spawnSync } from "node:child_process";
@@ -20,7 +20,7 @@ import { createInterface } from "node:readline";
 
 export type Event = Record<string, unknown>;
 
-/** One tool call, its name as Claude Code says it: `mcp__brainiac__<tool>`, `Bash`, `Edit`. */
+/** One tool call, its name as Claude Code says it: `mcp__kipi__<tool>`, `Bash`, `Edit`. */
 export interface Call {
   readonly tool: string;
   readonly input: unknown;
@@ -65,7 +65,7 @@ export interface Ask {
 
 export const isCodex = (model: string | undefined) => model?.startsWith("gpt-") ?? false;
 
-// Everything Codex adds beyond its shell and file tools: none of it is Brainiac's, and a person's plugins, skills and
+// Everything Codex adds beyond its shell and file tools: none of it is Kipi's, and a person's plugins, skills and
 // web access would make a run measure their setup instead.
 const CODEX_EXTRAS = [
   "plugins",
@@ -109,23 +109,23 @@ export function command(ask: Ask) {
           // The sandbox may write only the vault's copy: never the temp folder where this run's CODEX_HOME lives.
           "sandbox_workspace_write.exclude_tmpdir_env_var=true",
           "sandbox_workspace_write.exclude_slash_tmp=true",
-          `mcp_servers.brainiac.url=${JSON.stringify(ask.mcp.url)}`,
-          'mcp_servers.brainiac.bearer_token_env_var="BRAINIAC_TOKEN"',
-          // Brainiac's tools run without asking, as `--allowedTools` does for Claude Code: nobody is there to ask.
-          'mcp_servers.brainiac.default_tools_approval_mode="approve"',
+          `mcp_servers.kipi.url=${JSON.stringify(ask.mcp.url)}`,
+          'mcp_servers.kipi.bearer_token_env_var="KIPI_TOKEN"',
+          // Kipi's tools run without asking, as `--allowedTools` does for Claude Code: nobody is there to ask.
+          'mcp_servers.kipi.default_tools_approval_mode="approve"',
           // A TOML basic string: JSON's escapes are valid in one.
           ...(ask.system === "" ? [] : [`developer_instructions=${JSON.stringify(ask.system)}`]),
         ].flatMap((setting) => ["-c", setting]),
         ask.prompt,
       ],
-      env: { BRAINIAC_TOKEN: ask.mcp.token },
+      env: { KIPI_TOKEN: ask.mcp.token },
     };
   const config = {
     mcpServers: {
-      brainiac: {
+      kipi: {
         type: "http",
         url: ask.mcp.url,
-        headers: { authorization: "Bearer ${BRAINIAC_TOKEN}" },
+        headers: { authorization: "Bearer ${KIPI_TOKEN}" },
       },
     },
   };
@@ -152,13 +152,13 @@ export function command(ask: Ask) {
       "--mcp-config",
       JSON.stringify(config),
       "--allowedTools",
-      "mcp__brainiac__*",
+      "mcp__kipi__*",
       ...(ask.system === "" ? [] : ["--append-system-prompt", ask.system]),
       "--output-format",
       "stream-json",
       "--verbose",
     ],
-    env: { BRAINIAC_TOKEN: ask.mcp.token },
+    env: { KIPI_TOKEN: ask.mcp.token },
   };
 }
 
@@ -187,7 +187,7 @@ export const installed = (bin: string) => spawnSync("which", [bin], { encoding: 
  * after the real one, so nothing the model wrote can stand in for it.
  */
 function codexHome() {
-  const home = mkdtempSync(join(tmpdir(), "brainiac-codex-"));
+  const home = mkdtempSync(join(tmpdir(), "kipi-codex-"));
   const real = join(process.env["CODEX_HOME"] ?? join(homedir(), ".codex"), "auth.json");
   if (existsSync(real)) symlinkSync(real, join(home, "auth.json"));
   return {
@@ -223,7 +223,7 @@ export function codexModel(home: string) {
   return [...models].join(" and ");
 }
 
-/** A tool answer's text blocks, read as the JSON Brainiac answers with. */
+/** A tool answer's text blocks, read as the JSON Kipi answers with. */
 function answerOf(content: unknown): unknown {
   const text =
     typeof content === "string"
@@ -336,7 +336,7 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
  */
 export async function run(ask: Ask): Promise<Run> {
   const { bin, args, env } = command(ask);
-  const cwd = mkdtempSync(join(tmpdir(), "brainiac-eval-"));
+  const cwd = mkdtempSync(join(tmpdir(), "kipi-eval-"));
   if (ask.vault !== undefined) cpSync(ask.vault, cwd, { recursive: true });
   const codex = isCodex(ask.model) ? codexHome() : undefined;
   try {

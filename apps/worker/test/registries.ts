@@ -3,7 +3,7 @@
 // is a 404 from both, as an unregistered one is.
 import type { Web } from "../src/connectors/doi.ts";
 
-export const FIXTURE_DOI = "10.5555/brainiac.swahili-ner.2026";
+export const FIXTURE_DOI = "10.5555/kipi.swahili-ner.2026";
 
 const CROSSREF = {
   status: "ok",

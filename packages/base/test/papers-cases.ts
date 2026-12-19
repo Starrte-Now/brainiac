@@ -3,7 +3,7 @@
 // nothing loops: not a stale result, nor a write the person must approve. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 
 import {
   DOI_ACTOR,
@@ -44,7 +44,7 @@ const IDS = [`https://orcid.org/${NADIA}`, `http://orcid.org/${AMARA}`];
 
 // A new mapping is written on one line, in flow style, as every new value is (record-format.md).
 const BLOCK =
-  "synced: {doi: 10.5555/brainiac.swahili-ner.2026, title: Named Entity Recognition for Low-Resource Swahili News, " +
+  "synced: {doi: 10.5555/kipi.swahili-ner.2026, title: Named Entity Recognition for Low-Resource Swahili News, " +
   "venue: Journal of Fictional Linguistics, published: 2026-03-14, authors: [Nadia Karim, Amara Okafor], " +
   "citations: 3, checked: 2026-11-15T00:00:01Z}\n";
 
@@ -90,7 +90,7 @@ export const papersCases: Record<string, Case> = {
       equal(installLookup(sql, job, FOUND, T0 + 1_000), "installed");
       const note = getNote(sql, paper.id);
       same(synced(sql, paper.id), {
-        doi: "10.5555/brainiac.swahili-ner.2026",
+        doi: "10.5555/kipi.swahili-ner.2026",
         ...FOUND,
         checked: "2026-11-15T00:00:01Z",
       });
@@ -107,7 +107,7 @@ export const papersCases: Record<string, Case> = {
       const { venue: _, ...rest } = FOUND;
       equal(installLookup(sql, again, { ...rest, citations: 5 }, week), "installed");
       same(synced(sql, paper.id), {
-        doi: "10.5555/brainiac.swahili-ner.2026",
+        doi: "10.5555/kipi.swahili-ner.2026",
         ...rest,
         citations: 5,
         checked: new Date(week).toISOString().replace(".000Z", "Z"),
@@ -170,7 +170,7 @@ export const papersCases: Record<string, Case> = {
     const paper = record(sql, fixtures);
     equal(installLookup(sql, lookup(sql, paper.id, T0), "missing", T0), "installed");
     same(synced(sql, paper.id), {
-      doi: "10.5555/brainiac.swahili-ner.2026",
+      doi: "10.5555/kipi.swahili-ner.2026",
       missing: true,
       checked: "2026-11-15T00:00:00Z",
     });
@@ -246,7 +246,7 @@ export const papersCases: Record<string, Case> = {
     // More citations would change a verified value: refused, and the lookup is failed rather than repeated.
     equal(installLookup(sql, job, { ...FOUND, citations: 9 }, week), "dropped");
     same(synced(sql, paper.id), {
-      doi: "10.5555/brainiac.swahili-ner.2026",
+      doi: "10.5555/kipi.swahili-ner.2026",
       ...FOUND,
       checked: "2026-11-15T00:00:00Z",
     });

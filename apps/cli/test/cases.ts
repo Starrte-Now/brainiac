@@ -26,18 +26,9 @@ import { join } from "node:path";
 
 import { Readable } from "node:stream";
 
-import {
-  callTool,
-  chunkNote,
-  mutate,
-  PERSON,
-  putChunks,
-  search,
-  SCHEMA_VERSION,
-  serve,
-} from "@brainiac/base";
-import { decodeClientMessage, patch } from "@brainiac/core";
-import type { NoteState } from "@brainiac/core";
+import { callTool, chunkNote, mutate, PERSON, putChunks, search, SCHEMA_VERSION, serve } from "@kipi/base";
+import { decodeClientMessage, patch } from "@kipi/core";
+import type { NoteState } from "@kipi/core";
 
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
 import { Daemon } from "../src/daemon.ts";
@@ -87,7 +78,7 @@ async function vault(options: Partial<DaemonOptions> = {}, root?: string, extra 
   record.seed(B, "notes/b.md");
   record.seed(C, "notes/c.md");
   for (let i = 0; i < extra; i++) record.seed(`01M6AAAAAAAAAAAAAAAAAAAAB${i}`, `notes/x${i}.md`);
-  return open(record, root ?? folder("brainiac-vault-"), options);
+  return open(record, root ?? folder("kipi-vault-"), options);
 }
 
 async function open(record: TestRecord, root: string, options: Partial<DaemonOptions> = {}): Promise<Vault> {
@@ -186,7 +177,7 @@ function sky(): Embedder & { hold(only?: RegExp): void; release(): void; readonl
 
 /** The notes index.db holds any vector of. */
 function vectorNotes(root: string): Array<string> {
-  const { index } = openIndex(join(root, ".brainiac", "index.db"));
+  const { index } = openIndex(join(root, ".kipi", "index.db"));
   try {
     return index.vectorNotes().toSorted();
   } finally {
@@ -277,7 +268,7 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "a kept-aside file named in state.db is only ever read from the daemon's own folder"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     const secret = join(outside, "secret.md");
     writeFileSync(secret, "not yours");
     // state.db sits in the vault, so anyone who can write the vault can write this row.
@@ -291,14 +282,14 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "paths planted in state.db never lead the daemon out of the vault"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     writeFileSync(join(outside, "secret.md"), "---\nid: 01M6AAAAAAAAAAAAAAAAAAAAA1\n---\nnot yours\n");
     // A row that claims note A's file is outside the vault, and a displaced folder that leads out of it.
     v.daemon.state.setKnown({ path: `../${outside.split("/").at(-1)}/secret.md`, noteId: A, text: "x" });
     v.daemon.stop();
     const again = await open(v.record, v.root);
-    rmSync(join(v.root, ".brainiac", "displaced"), { recursive: true, force: true });
-    symlinkSync(outside, join(v.root, ".brainiac", "displaced"));
+    rmSync(join(v.root, ".kipi", "displaced"), { recursive: true, force: true });
+    symlinkSync(outside, join(v.root, ".kipi", "displaced"));
     const site = v.record.client();
     await again.until(() => site.working(A) !== undefined, "the site to load");
     site.edit(A, setField(site.working(A)!, "status", "from the site"));
@@ -315,8 +306,8 @@ const cases: Record<string, () => Promise<void>> = {
   async "a kept file a crash left with no record is recovered by the note its name carries"() {
     const v = await vault();
     v.daemon.stop();
-    mkdirSync(join(v.root, ".brainiac", "displaced"), { recursive: true });
-    const orphan = join(v.root, ".brainiac", "displaced", `1-0000abcd-${A}`);
+    mkdirSync(join(v.root, ".kipi", "displaced"), { recursive: true });
+    const orphan = join(v.root, ".kipi", "displaced", `1-0000abcd-${A}`);
     writeFileSync(orphan, `${v.read("notes/a.md")}only in the kept file\n`);
     const again = await open(v.record, v.root);
     await again.until(
@@ -381,7 +372,7 @@ const cases: Record<string, () => Promise<void>> = {
     same(vectorNotes(v.root), [A, B, C]);
     v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
 
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     try {
       index.sql.transaction(() => {
         index.sql.all("INSERT INTO meta (key, value) VALUES ('test-lock', 'held')");
@@ -447,7 +438,7 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "a note file replaced by a symlink is never read or written through"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     writeFileSync(join(outside, "secret.md"), "not yours\n");
     rmSync(join(v.root, "notes/a.md"));
     symlinkSync(join(outside, "secret.md"), join(v.root, "notes/a.md"));
@@ -462,7 +453,7 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "notes under a symlinked folder that leads out of the vault are not synced"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     writeFileSync(join(outside, "note.md"), "---\ntype: Note\ntitle: Outside\n---\nnot yours\n");
     symlinkSync(outside, join(v.root, "linked"));
     v.write("notes/b.md", setField(v.read("notes/b.md")!, "status", "a batch"));
@@ -581,12 +572,12 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "a vault reached through a symlink is the same vault to the lock"() {
-    const config = folder("brainiac-config-");
-    const root = folder("brainiac-vault-");
-    const alias = join(folder("brainiac-alias-"), "vault");
+    const config = folder("kipi-config-");
+    const root = folder("kipi-vault-");
+    const alias = join(folder("kipi-alias-"), "vault");
     symlinkSync(root, alias);
     const unlock = lockVault(config, root);
-    throws(() => lockVault(config, alias), /Another brainiac daemon/);
+    throws(() => lockVault(config, alias), /Another kipi daemon/);
     unlock();
   },
 
@@ -621,7 +612,7 @@ const cases: Record<string, () => Promise<void>> = {
     v.write("notes/offline.md", "---\ntype: Note\ntitle: Offline\n---\nmade while stopped\n");
     const again = await open(v.record, v.root);
     await again.until(() => v.record.byPath("notes/offline.md") !== undefined, "the offline note");
-    const config = folder("brainiac-config-");
+    const config = folder("kipi-config-");
     ok((await doctor(config, v.root)).length > 0, "doctor reports");
     again.daemon.stop();
   },
@@ -658,7 +649,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md", "see [A](a.md)\n");
     record.seed(C, "notes/c.md");
     record.seed(D, "other/d.md", "and [A](../notes/a.md)\n");
-    const v = await open(record, folder("brainiac-vault-"));
+    const v = await open(record, folder("kipi-vault-"));
     const before = revisions(v, A);
     mkdirSync(join(v.root, "filed"));
     renameSync(join(v.root, "notes/a.md"), join(v.root, "filed/renamed.md"));
@@ -699,7 +690,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(A, "notes/a.md");
     record.seed(B, "notes/b.md");
     record.seed(C, "private/c.md", "about [A](../notes/a.md)\n", "sensitive");
-    const v = await open(record, folder("brainiac-vault-"));
+    const v = await open(record, folder("kipi-vault-"));
     renameSync(join(v.root, "notes/a.md"), join(v.root, "notes/z.md"));
     await v.until(
       () => v.daemon.client.state.blocked.get(A)?.some((b) => b.change.kind === "move") ?? false,
@@ -795,20 +786,20 @@ const cases: Record<string, () => Promise<void>> = {
   async "temp files under a symlinked folder are never read or deleted"() {
     const v = await vault();
     v.daemon.stop();
-    const outside = folder("brainiac-outside-");
-    writeFileSync(join(outside, ".~brainiac-deadbeef-x.md"), "not yours");
+    const outside = folder("kipi-outside-");
+    writeFileSync(join(outside, ".~kipi-deadbeef-x.md"), "not yours");
     symlinkSync(outside, join(v.root, "linked"));
     const again = await open(v.record, v.root);
-    equal(readFileSync(join(outside, ".~brainiac-deadbeef-x.md"), "utf8"), "not yours", "untouched");
+    equal(readFileSync(join(outside, ".~kipi-deadbeef-x.md"), "utf8"), "not yours", "untouched");
     again.daemon.stop();
   },
 
   async "a kept file with no record is recovered on a repair too"() {
     const v = await vault();
     v.daemon.stop();
-    mkdirSync(join(v.root, ".brainiac", "displaced"), { recursive: true });
+    mkdirSync(join(v.root, ".kipi", "displaced"), { recursive: true });
     writeFileSync(
-      join(v.root, ".brainiac", "displaced", `1-0000abcd-${A}`),
+      join(v.root, ".kipi", "displaced", `1-0000abcd-${A}`),
       `${v.read("notes/a.md")}only in the kept file\n`,
     );
     const again = await open(v.record, v.root, { repair: true });
@@ -880,14 +871,14 @@ const cases: Record<string, () => Promise<void>> = {
   async "state.db must not be a symlink; a symlinked index.db is just rebuilt"() {
     const v = await vault();
     v.daemon.stop();
-    const outside = folder("brainiac-outside-");
-    renameSync(join(v.root, ".brainiac", "index.db"), join(outside, "index.db"));
-    symlinkSync(join(outside, "index.db"), join(v.root, ".brainiac", "index.db"));
+    const outside = folder("kipi-outside-");
+    renameSync(join(v.root, ".kipi", "index.db"), join(outside, "index.db"));
+    symlinkSync(join(outside, "index.db"), join(v.root, ".kipi", "index.db"));
     const again = await open(v.record, v.root);
     again.daemon.stop();
-    ok(!lstatSync(join(v.root, ".brainiac", "index.db")).isSymbolicLink(), "rebuilt in place");
-    renameSync(join(v.root, ".brainiac", "state.db"), join(outside, "state.db"));
-    symlinkSync(join(outside, "state.db"), join(v.root, ".brainiac", "state.db"));
+    ok(!lstatSync(join(v.root, ".kipi", "index.db")).isSymbolicLink(), "rebuilt in place");
+    renameSync(join(v.root, ".kipi", "state.db"), join(outside, "state.db"));
+    symlinkSync(join(outside, "state.db"), join(v.root, ".kipi", "state.db"));
     let refused = false;
     await Daemon.start({ root: v.root, deviceId: "laptop", connect: v.record.connect }).then(
       (d) => d.stop(),
@@ -958,11 +949,11 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
   },
 
-  async "a .brainiac folder swapped for a symlink while running never leads kept files out"() {
+  async "a .kipi folder swapped for a symlink while running never leads kept files out"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
-    renameSync(join(v.root, ".brainiac"), join(outside, "moved-meta")); // the open state.db goes with it
-    symlinkSync(outside, join(v.root, ".brainiac"));
+    const outside = folder("kipi-outside-");
+    renameSync(join(v.root, ".kipi"), join(outside, "moved-meta")); // the open state.db goes with it
+    symlinkSync(outside, join(v.root, ".kipi"));
     const site = v.record.client();
     await v.until(() => site.working(A) !== undefined, "the site to load");
     site.edit(A, setField(site.working(A)!, "status", "from the site"));
@@ -1078,8 +1069,8 @@ const cases: Record<string, () => Promise<void>> = {
       },
     });
     const late = `${v.read("notes/a.md")}written as it went\n`;
-    rmSync(join(v.root, ".brainiac", "displaced"), { recursive: true, force: true });
-    writeFileSync(join(v.root, ".brainiac", "displaced"), "not a folder");
+    rmSync(join(v.root, ".kipi", "displaced"), { recursive: true, force: true });
+    writeFileSync(join(v.root, ".kipi", "displaced"), "not a folder");
     const site = v.record.client();
     await v.until(() => site.working(A) !== undefined, "the site to load");
     arm = true;
@@ -1116,8 +1107,8 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "a displaced file left beside the note is no save on the next start"() {
     const v = await vault();
-    rmSync(join(v.root, ".brainiac", "displaced"), { recursive: true, force: true });
-    writeFileSync(join(v.root, ".brainiac", "displaced"), "not a folder");
+    rmSync(join(v.root, ".kipi", "displaced"), { recursive: true, force: true });
+    writeFileSync(join(v.root, ".kipi", "displaced"), "not a folder");
     const site = v.record.client();
     await v.until(() => site.working(A) !== undefined, "the site to load");
     site.edit(A, setField(site.working(A)!, "status", "from the site"));
@@ -1163,11 +1154,11 @@ const cases: Record<string, () => Promise<void>> = {
     await v.until(() => v.read("notes/a.md")?.includes("status: from the site") ?? false, "the web edit");
     v.daemon.stop();
     // A crash after the kept file's row committed but before it was removed: its text is in the history.
-    mkdirSync(join(v.root, ".brainiac", "displaced"), { recursive: true });
-    for (const name of readdirSync(join(v.root, ".brainiac", "displaced"))) {
-      rmSync(join(v.root, ".brainiac", "displaced", name));
+    mkdirSync(join(v.root, ".kipi", "displaced"), { recursive: true });
+    for (const name of readdirSync(join(v.root, ".kipi", "displaced"))) {
+      rmSync(join(v.root, ".kipi", "displaced", name));
     }
-    writeFileSync(join(v.root, ".brainiac", "displaced", `1-0000abcd-${A}`), older);
+    writeFileSync(join(v.root, ".kipi", "displaced", `1-0000abcd-${A}`), older);
     const again = await open(v.record, v.root);
     ok(v.record.note(A)?.raw.includes("status: from the site"), "the web edit stays");
     again.daemon.stop();
@@ -1176,7 +1167,7 @@ const cases: Record<string, () => Promise<void>> = {
   async "an empty leftover is kept as a version and held"() {
     const v = await vault();
     v.daemon.stop();
-    writeFileSync(join(v.root, "notes", ".~brainiac-deadbeef-a.md"), "");
+    writeFileSync(join(v.root, "notes", ".~kipi-deadbeef-a.md"), "");
     const again = await open(v.record, v.root);
     ok(again.daemon.held.has("notes/a.md"), "held");
     ok(
@@ -1189,7 +1180,7 @@ const cases: Record<string, () => Promise<void>> = {
   async "withholding a note clears files left beside it"() {
     const v = await vault();
     const raw = v.read("notes/a.md")!;
-    writeFileSync(join(v.root, "notes", ".~brainiac-deadbeef-a.md"), raw); // an earlier write's leftover
+    writeFileSync(join(v.root, "notes", ".~kipi-deadbeef-a.md"), raw); // an earlier write's leftover
     feed(v, { noteId: A, seq: 99, deleted: false, rev: 9, path: "notes/a.md", raw, class: "sensitive" });
     same(
       readdirSync(join(v.root, "notes")).filter((name) => name.includes("a.md")),
@@ -1199,12 +1190,12 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
   },
 
-  async "repair refuses a .brainiac folder swapped for a symlink"() {
+  async "repair refuses a .kipi folder swapped for a symlink"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     writeFileSync(join(outside, "index.db"), "outside");
-    renameSync(join(v.root, ".brainiac"), join(outside, "moved-meta"));
-    symlinkSync(outside, join(v.root, ".brainiac"));
+    renameSync(join(v.root, ".kipi"), join(outside, "moved-meta"));
+    symlinkSync(outside, join(v.root, ".kipi"));
     let refused = false;
     await v.daemon.repair().catch(() => (refused = true));
     ok(refused, "refused");
@@ -1244,12 +1235,12 @@ const cases: Record<string, () => Promise<void>> = {
     ftruncateSync(fd!, 0);
     writeSync(fd!, late, 0);
     closeSync(fd!);
-    const [name] = readdirSync(join(v.root, ".brainiac", "displaced"));
-    chmodSync(join(v.root, ".brainiac", "displaced", name!), 0o000);
+    const [name] = readdirSync(join(v.root, ".kipi", "displaced"));
+    chmodSync(join(v.root, ".kipi", "displaced", name!), 0o000);
     v.write("notes/b.md", setField(v.read("notes/b.md")!, "status", "a batch"));
     await v.until(() => v.record.note(B)?.raw.includes("status: a batch") ?? false, "the batch");
-    ok(existsSync(join(v.root, ".brainiac", "displaced", name!)), "still kept");
-    chmodSync(join(v.root, ".brainiac", "displaced", name!), 0o644);
+    ok(existsSync(join(v.root, ".kipi", "displaced", name!)), "still kept");
+    chmodSync(join(v.root, ".kipi", "displaced", name!), 0o644);
     v.write("notes/c.md", setField(v.read("notes/c.md")!, "status", "another batch"));
     await v.until(() => v.record.note(A)?.raw.includes("late and locked") ?? false, "the late save");
     v.daemon.stop();
@@ -1261,8 +1252,8 @@ const cases: Record<string, () => Promise<void>> = {
     await v.until(() => site.working(A) !== undefined, "the site to load");
     site.edit(A, setField(site.working(A)!, "status", "from the site"));
     await v.until(() => v.read("notes/a.md")?.includes("status: from the site") ?? false, "the web edit");
-    const [name] = readdirSync(join(v.root, ".brainiac", "displaced"));
-    writeFileSync(join(v.root, ".brainiac", "displaced", name!), "a late save on the other machine\n");
+    const [name] = readdirSync(join(v.root, ".kipi", "displaced"));
+    writeFileSync(join(v.root, ".kipi", "displaced", name!), "a late save on the other machine\n");
     v.daemon.stop();
     const copy = await open(v.record, v.root, { deviceId: "another laptop" });
     ok(
@@ -1274,8 +1265,8 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "withholding judges files left beside a note while its history still says what they are"() {
     const v = await vault();
-    rmSync(join(v.root, ".brainiac", "displaced"), { recursive: true, force: true });
-    writeFileSync(join(v.root, ".brainiac", "displaced"), "not a folder");
+    rmSync(join(v.root, ".kipi", "displaced"), { recursive: true, force: true });
+    writeFileSync(join(v.root, ".kipi", "displaced"), "not a folder");
     const site = v.record.client();
     await v.until(() => site.working(A) !== undefined, "the site to load");
     site.edit(A, setField(site.working(A)!, "status", "from the site"));
@@ -1338,8 +1329,8 @@ const cases: Record<string, () => Promise<void>> = {
     ftruncateSync(fd!, 0);
     writeSync(fd!, late, 0);
     closeSync(fd!);
-    const [name] = readdirSync(join(v.root, ".brainiac", "displaced"));
-    const kept = join(v.root, ".brainiac", "displaced", name!);
+    const [name] = readdirSync(join(v.root, ".kipi", "displaced"));
+    const kept = join(v.root, ".kipi", "displaced", name!);
     chmodSync(kept, 0o000);
     const raw = v.record.note(A)!.raw;
     feed(v, { noteId: A, seq: 99, deleted: false, rev: 9, path: "notes/a.md", raw, class: "sensitive" });
@@ -1354,7 +1345,7 @@ const cases: Record<string, () => Promise<void>> = {
   async "a save left in a temp file by a crash is recovered on the next start"() {
     const v = await vault();
     v.daemon.stop();
-    const leftover = join(v.root, "notes", ".~brainiac-deadbeef-a.md");
+    const leftover = join(v.root, "notes", ".~kipi-deadbeef-a.md");
     writeFileSync(leftover, `${v.read("notes/a.md")}saved before the crash\n`);
     const again = await open(v.record, v.root);
     await again.until(
@@ -1382,7 +1373,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     const { id: connection } = record.asConnection();
     record.restrict(connection, { selection: { folders: ["notes"], types: [], notes: [] } });
-    const v = await open(record, folder("brainiac-vault-"));
+    const v = await open(record, folder("kipi-vault-"));
     v.record.requireTitles();
     v.write("notes/new.md", "---\ntype: Note\n---\nno title yet\n");
     await v.until(() => /\nid: 01/.test(v.read("notes/new.md") ?? ""), "an id in the file");
@@ -1430,7 +1421,7 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "symlinks and folders named like notes are left alone, and the rest keeps syncing"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     writeFileSync(join(outside, "secret.md"), "---\ntitle: not yours\n---\nsecret\n");
     symlinkSync(join(outside, "secret.md"), join(v.root, "notes/link.md"));
     mkdirSync(join(v.root, "notes/folder.md"));
@@ -1455,7 +1446,7 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
   },
 
-  // Online, `brainiac mcp serve` forwards every call to the record, so a laptop's answers are the cloud's. Offline
+  // Online, `kipi mcp serve` forwards every call to the record, so a laptop's answers are the cloud's. Offline
   // only the local copy can answer: keyword-only, over the notes this device holds. A laptop that doesn't keep
   // sensitive notes answers as the record answers a reader without the sensitive scope; one that keeps them, as
   // it answers the person.
@@ -1495,11 +1486,11 @@ const cases: Record<string, () => Promise<void>> = {
         ok(note);
         putChunks(record.sql, id, note.rev, chunkNote(note));
       }
-      const v = await open(record, folder("brainiac-vault-"), { keepSensitive });
+      const v = await open(record, folder("kipi-vault-"), { keepSensitive });
       if (keepSensitive)
         await v.until(() => v.read("notes/c.md") === record.note(C)?.raw, "the sensitive note");
       equal(v.read("notes/c.md") !== undefined, keepSensitive, "only a device that keeps them holds one");
-      const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+      const { index } = openIndex(join(v.root, ".kipi", "index.db"));
       const reader = keepSensitive ? PERSON : { sensitive: false };
       for (const q of questions) {
         same(
@@ -1525,7 +1516,7 @@ const cases: Record<string, () => Promise<void>> = {
     }
   },
 
-  // Offline, `brainiac mcp serve` answers reads from the local copy as the connection last synced: the record's
+  // Offline, `kipi mcp serve` answers reads from the local copy as the connection last synced: the record's
   // own answers for the notes the device holds, marked offline. Writes refuse there and change nothing.
   async "offline, the stdio server answers reads from the local copy as the connection, and refuses writes"() {
     const devices = [
@@ -1562,7 +1553,7 @@ const cases: Record<string, () => Promise<void>> = {
       }
       const connection = record.asConnection(scope);
       const token = "brn_e0a1_offline";
-      const v = await open(record, folder("brainiac-vault-"), {
+      const v = await open(record, folder("kipi-vault-"), {
         keepSensitive,
         tokenKey: tokenKey(token),
       });
@@ -1626,7 +1617,7 @@ const cases: Record<string, () => Promise<void>> = {
       });
       copy.close();
       const answers = new Map(lines.map((line) => JSON.parse(line)).map((m) => [m.id, m]));
-      equal(answers.get(0)?.result?.serverInfo?.name, "brainiac", `initialize answers offline, ${what}`);
+      equal(answers.get(0)?.result?.serverInfo?.name, "kipi", `initialize answers offline, ${what}`);
       same(
         answers.get(1)?.result?.tools?.map((t: { name: string }) => t.name),
         [
@@ -1703,7 +1694,7 @@ const cases: Record<string, () => Promise<void>> = {
       equal(record.note(A)?.raw.includes("offline edit"), false);
       equal(record.liveCount(), 3, "no note made");
       equal(v.read("notes/a.md"), record.note(A)?.raw);
-      const state = openState(join(v.root, ".brainiac", "state.db"));
+      const state = openState(join(v.root, ".kipi", "state.db"));
       same(
         JSON.parse(state.sql.all<{ saved: string }>("SELECT saved FROM sync_client")[0]!.saved).pending,
         [],
@@ -1721,7 +1712,7 @@ const cases: Record<string, () => Promise<void>> = {
     const { id } = record.asConnection(true);
     const token = "brn_e0a1_offline";
     const options = { keepSensitive: true, tokenKey: tokenKey(token) };
-    const root = folder("brainiac-vault-");
+    const root = folder("kipi-vault-");
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
     // A save racing a move can leave two tracked paths for one note.
@@ -1774,7 +1765,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     const { id } = record.asConnection();
     const token = "brn_e0a1_failed_snapshot";
-    const root = folder("brainiac-vault-");
+    const root = folder("kipi-vault-");
     const options = { tokenKey: tokenKey(token) };
     const before = await open(record, root, options);
     await before.until(() => before.daemon.client.state.remote.has(B), "the broad snapshot");
@@ -1798,7 +1789,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     record.asConnection();
     const token = "brn_e0a1_manifest";
-    const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token) });
+    const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token) });
     const sockets = record.connections;
     const note = async () => {
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
@@ -1821,7 +1812,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     record.asConnection();
     let clock = Date.UTC(2026, 10, 15, 9);
-    const v = await open(record, folder("brainiac-vault-"), {
+    const v = await open(record, folder("kipi-vault-"), {
       tokenKey: tokenKey("brn_e0a1_daemon"),
       now: () => clock,
     });
@@ -1857,7 +1848,7 @@ const cases: Record<string, () => Promise<void>> = {
     const token = "brn_e0a1_meaning";
     const model = sky();
     const options = { tokenKey: tokenKey(token), embedder: model };
-    const first = await open(record, folder("brainiac-vault-"), options);
+    const first = await open(record, folder("kipi-vault-"), options);
     await first.daemon.embedded();
     first.daemon.stop(); // the laptop goes offline, and the person edits a note
     first.write(
@@ -1900,7 +1891,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     record.asConnection();
     const token = "brn_e0a1_nomodel";
-    const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
+    const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
     await v.daemon.embedded();
     v.daemon.stop();
     const keywordOnly = async (model: (() => Promise<Embedder>) | undefined, what: string) => {
@@ -1943,7 +1934,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     record.seed(C, "notes/c.md", "secret transit plans\n", "sensitive");
     record.asConnection(true); // the connection may read sensitive notes; the device doesn't keep them
-    const root = folder("brainiac-vault-");
+    const root = folder("kipi-vault-");
     const keeps = await open(record, root, { keepSensitive: true, embedder: sky() });
     await keeps.until(() => keeps.read("notes/c.md") !== undefined, "the sensitive note");
     await keeps.daemon.embedded();
@@ -1973,7 +1964,7 @@ const cases: Record<string, () => Promise<void>> = {
     const token = "brn_e0a1_scoped";
     const model = sky();
     model.hold(/secret/);
-    const v = await open(record, folder("brainiac-vault-"), {
+    const v = await open(record, folder("kipi-vault-"), {
       keepSensitive: true,
       tokenKey: tokenKey(token),
       embedder: model,
@@ -2019,7 +2010,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.asConnection(true);
     const token = "brn_e0a1_duplicate";
     const model = sky();
-    const v = await open(record, folder("brainiac-vault-"), {
+    const v = await open(record, folder("kipi-vault-"), {
       keepSensitive: true,
       tokenKey: tokenKey(token),
       embedder: model,
@@ -2027,7 +2018,7 @@ const cases: Record<string, () => Promise<void>> = {
     await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive duplicate");
     await v.daemon.embedded();
     v.daemon.stop();
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     same(index.embedded(A, LOCAL_MODEL), index.embedded(C, LOCAL_MODEL), "the searchable text is identical");
     index.dropVectors(A);
     index.close();
@@ -2044,7 +2035,7 @@ const cases: Record<string, () => Promise<void>> = {
     copy.close();
   },
 
-  // `brainiac repair` makes index.db anew under a `brainiac mcp serve` that has the copy open.
+  // `kipi repair` makes index.db anew under a `kipi mcp serve` that has the copy open.
   async "an open offline copy keeps answering after index.db is made anew, and takes the new vectors"() {
     const record = new TestRecord();
     record.seed(A, "notes/a.md", "Studied astrophysics at Northvale.\n");
@@ -2052,7 +2043,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.asConnection();
     const token = "brn_e0a1_repair";
     const model = sky();
-    const first = await open(record, folder("brainiac-vault-"), {
+    const first = await open(record, folder("kipi-vault-"), {
       tokenKey: tokenKey(token),
       embedder: model,
     });
@@ -2067,9 +2058,9 @@ const cases: Record<string, () => Promise<void>> = {
     equal((await searched(copy, "night sky")).mode, "hybrid");
     first.daemon.stop();
     for (const suffix of ["", "-wal", "-shm"])
-      rmSync(join(first.root, ".brainiac", `index.db${suffix}`), { force: true });
-    const index = join(first.root, ".brainiac", "index.db");
-    symlinkSync(join(first.root, ".brainiac", "state.db"), index);
+      rmSync(join(first.root, ".kipi", `index.db${suffix}`), { force: true });
+    const index = join(first.root, ".kipi", "index.db");
+    symlinkSync(join(first.root, ".kipi", "state.db"), index);
     const freshCopy = localCopy({
       vault: first.root,
       deviceId: "laptop",
@@ -2095,7 +2086,7 @@ const cases: Record<string, () => Promise<void>> = {
       sha256: createHash("sha256").update(right).digest("hex"),
       size: right.length,
     };
-    const dir = folder("brainiac-model-");
+    const dir = folder("kipi-model-");
     const left = () => readdirSync(dir).toSorted();
     const wrong = new TextEncoder().encode("other weights here");
     equal(wrong.length, right.length, "the same size, so only the hash tells");
@@ -2130,7 +2121,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     record.asConnection();
     const token = "brn_e0a1_badmodel";
-    const v = await open(record, folder("brainiac-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
+    const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
     await v.daemon.embedded();
     const copy = localCopy({
       vault: v.root,
@@ -2161,7 +2152,7 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "doctor reports when the runtime cannot embed notes"() {
-    const config = folder("brainiac-config-");
+    const config = folder("kipi-config-");
     const v = await vault({
       embedder: { embed: () => Promise.reject(new ModelUnsupported("no SIMD")) },
     });
@@ -2177,7 +2168,7 @@ const cases: Record<string, () => Promise<void>> = {
     renameSync(join(v.root, "notes/a.md"), join(v.root, "moved/a.md"));
     await v.until(() => v.daemon.state.known("moved/a.md") !== undefined, "the move");
     equal(v.daemon.paused(), undefined, "a move is one note, not a mass change");
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     equal(search(index.sql, PERSON, "start").hits.length, 3);
     index.close();
     equal(v.record.note(A)?.deletedAt, null, "not deleted in the record");
@@ -2185,7 +2176,7 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "the swap leaves each name with the other's file, and an editor's open file follows the displaced one"() {
-    const dir = folder("brainiac-swap-");
+    const dir = folder("kipi-swap-");
     const [a, b, spare] = ["a", "b", "spare"].map((name) => join(dir, name)) as [string, string, string];
     writeFileSync(a, "new");
     writeFileSync(b, "old");
@@ -2203,10 +2194,10 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "one daemon per vault, reachable even after its vault folder is deleted"() {
-    const config = folder("brainiac-config-");
-    const root = folder("brainiac-vault-");
+    const config = folder("kipi-config-");
+    const root = folder("kipi-vault-");
     const unlock = lockVault(config, root);
-    throws(() => lockVault(config, root), /Another brainiac daemon/);
+    throws(() => lockVault(config, root), /Another kipi daemon/);
     rmSync(root, { recursive: true, force: true });
     // This process stands in for the daemon.
     const taken: Array<string> = [];
@@ -2261,7 +2252,7 @@ const cases: Record<string, () => Promise<void>> = {
       });
     let server = start(0);
     const port = server.port!;
-    const root = folder("brainiac-vault-");
+    const root = folder("kipi-vault-");
     const daemon = await Daemon.start({
       root,
       deviceId: "laptop",
@@ -2303,7 +2294,7 @@ const cases: Record<string, () => Promise<void>> = {
 
   async "the record's paths never leave the vault or reach hidden files"() {
     const v = await vault();
-    const outside = folder("brainiac-outside-");
+    const outside = folder("kipi-outside-");
     symlinkSync(outside, join(v.root, "linked"));
     // Unique per run: a write that escaped must not be mistaken for one from an earlier run.
     const escape = `escape-${crypto.randomUUID()}.md`;
@@ -2312,12 +2303,12 @@ const cases: Record<string, () => Promise<void>> = {
       fed("01M6EVIL00000000000000000A", `../${escape}`),
       fed("01M6EVIL00000000000000000B", `linked/${escape}`),
       fed("01M6EVIL00000000000000000E", "notes/nul\u0000.md"),
-      fed("01M6EVIL00000000000000000C", ".brainiac/state.md"),
+      fed("01M6EVIL00000000000000000C", ".kipi/state.md"),
       fed("01M6EVIL00000000000000000D", "notes/fine.md"),
     );
     equal(existsSync(join(v.root, "..", escape)), false);
     equal(existsSync(join(outside, escape)), false);
-    equal(existsSync(join(v.root, ".brainiac", "state.md")), false);
+    equal(existsSync(join(v.root, ".kipi", "state.md")), false);
     ok(v.read("notes/fine.md")?.includes("hostile"), "a plain path is still written");
     v.daemon.stop();
   },
@@ -2329,7 +2320,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(A, "notes/a.md", "CANARY-7Q3X\n");
     record.seed(B, "notes/b.md");
     record.seed(C, "notes/c.md");
-    const v = await open(record, folder("brainiac-vault-"), { graceMs: 20 });
+    const v = await open(record, folder("kipi-vault-"), { graceMs: 20 });
     v.daemon.state.displace("notes/a.md", "an older CANARY-7Q3X", Date.now(), A);
     v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
     record.classify(A, "sensitive");
@@ -2339,7 +2330,7 @@ const cases: Record<string, () => Promise<void>> = {
     const kept = v.daemon.state.displaced("notes/a.md", Date.now(), A).map((version) => version.text);
     ok(!kept.some((text) => text.includes("an older")), JSON.stringify(kept));
     ok(kept.length <= 1, JSON.stringify(kept));
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     same(search(index.sql, PERSON, "CANARY-7Q3X").hits, [], "out of the local index");
     index.close();
     await v.daemon.resume();
@@ -2358,7 +2349,7 @@ const cases: Record<string, () => Promise<void>> = {
     record.seed(B, "notes/b.md");
     const raw = `---\nid: ${C}\ntype: Education\ntitle: BSc\ninstitution: Northvale University\ndegree: BSc\ncgpa: 3.82\n---\n`;
     record.stale(C, "facts/education/bsc.md", raw, "normal");
-    const v = await open(record, folder("brainiac-vault-"));
+    const v = await open(record, folder("kipi-vault-"));
     await v.until(() => v.read("facts/education/bsc.md") === raw, "the old normal note on disk");
     record.migrateGrades();
     await v.until(() => v.read("facts/education/bsc.md") === undefined, "the grade note to leave");
@@ -2390,11 +2381,11 @@ const cases: Record<string, () => Promise<void>> = {
       );
       record.asConnection(scoped);
       const token = "brn_e0a1_offline";
-      const root = folder("brainiac-vault-");
+      const root = folder("kipi-vault-");
       const v = await open(record, root, { tokenKey: tokenKey(token), keepSensitive });
       await v.until(() => v.read("facts/education/bsc.md") === raw, "the old normal note on disk");
       v.daemon.stop();
-      const path = join(root, ".brainiac", "index.db");
+      const path = join(root, ".kipi", "index.db");
       const { index } = openIndex(path);
       index.sql.all("ALTER TABLE files DROP COLUMN pageImages");
       index.sql.all("ALTER TABLE audit DROP COLUMN searched");
@@ -2431,8 +2422,8 @@ const cases: Record<string, () => Promise<void>> = {
     const raw = v.read("notes/a.md")!;
     v.daemon.state.displace("notes/a.md", "an older version", Date.now());
     // A version still kept aside for late writes goes with it.
-    mkdirSync(join(v.root, ".brainiac", "displaced"), { recursive: true });
-    writeFileSync(join(v.root, ".brainiac", "displaced", `1-0000abcd-${A}`), "kept aside");
+    mkdirSync(join(v.root, ".kipi", "displaced"), { recursive: true });
+    writeFileSync(join(v.root, ".kipi", "displaced", `1-0000abcd-${A}`), "kept aside");
     v.daemon.state.displace("notes/a.md", "kept aside", Date.now(), A, `1-0000abcd-${A}`);
     feed(v, { noteId: A, seq: 9, deleted: false, rev: 2, path: "notes/a.md", raw, class: "sensitive" });
     equal(v.read("notes/a.md"), undefined, "the file is gone");
@@ -2440,12 +2431,8 @@ const cases: Record<string, () => Promise<void>> = {
     v.write("notes/b.md", setField(v.read("notes/b.md")!, "status", "a later batch"));
     await v.until(() => v.daemon.state.asides().length === 0, "the brief watch to end");
     same(restore(v.root, "notes/a.md", Date.now()), [], "no displaced versions left");
-    equal(
-      existsSync(join(v.root, ".brainiac", "displaced", `1-0000abcd-${A}`)),
-      false,
-      "the kept file is gone",
-    );
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    equal(existsSync(join(v.root, ".kipi", "displaced", `1-0000abcd-${A}`)), false, "the kept file is gone");
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     equal(search(index.sql, PERSON, "start").hits.length, 2, "only B and C are searchable");
     index.close();
     v.daemon.stop();
@@ -2570,20 +2557,20 @@ const cases: Record<string, () => Promise<void>> = {
   async "a corrupt index.db is rebuilt from the files"() {
     const v = await vault();
     v.daemon.stop();
-    writeFileSync(join(v.root, ".brainiac", "index.db"), "not a database");
-    rmSync(join(v.root, ".brainiac", "index.db-wal"), { force: true });
-    rmSync(join(v.root, ".brainiac", "index.db-shm"), { force: true });
+    writeFileSync(join(v.root, ".kipi", "index.db"), "not a database");
+    rmSync(join(v.root, ".kipi", "index.db-wal"), { force: true });
+    rmSync(join(v.root, ".kipi", "index.db-shm"), { force: true });
     const again = await open(v.record, v.root);
     // The index is private to the daemon; read it the way local search will.
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     equal(search(index.sql, PERSON, "start").hits.length, 3);
     index.close();
     again.daemon.stop();
     // Deleted outright, it is rebuilt the same way.
     for (const suffix of ["", "-wal", "-shm"])
-      rmSync(join(v.root, ".brainiac", `index.db${suffix}`), { force: true });
+      rmSync(join(v.root, ".kipi", `index.db${suffix}`), { force: true });
     const third = await open(v.record, v.root);
-    const rebuilt = openIndex(join(v.root, ".brainiac", "index.db")).index;
+    const rebuilt = openIndex(join(v.root, ".kipi", "index.db")).index;
     equal(search(rebuilt.sql, PERSON, "start").hits.length, 3);
     rebuilt.close();
     third.daemon.stop();
@@ -2592,7 +2579,7 @@ const cases: Record<string, () => Promise<void>> = {
   async "an index built with older chunking is rebuilt from the files"() {
     const v = await vault();
     v.daemon.stop();
-    const opened = openIndex(join(v.root, ".brainiac", "index.db"));
+    const opened = openIndex(join(v.root, ".kipi", "index.db"));
     // A normal restart after edits must not look stale (`putChunks` uses its own meta key).
     equal(opened.fresh, false);
     const stale = opened.index;
@@ -2603,7 +2590,7 @@ const cases: Record<string, () => Promise<void>> = {
     equal(search(stale.sql, PERSON, "start").hits.length, 0);
     stale.close();
     const again = await open(v.record, v.root);
-    const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+    const { index } = openIndex(join(v.root, ".kipi", "index.db"));
     equal(search(index.sql, PERSON, "start").hits.length, 3);
     index.close();
     again.daemon.stop();
@@ -2619,13 +2606,13 @@ const cases: Record<string, () => Promise<void>> = {
       () => (v.read("notes/a.md")?.includes("status: from the site") ?? false) && synced(v, A),
       "the web edit",
     );
-    ok(readdirSync(join(v.root, ".brainiac", "displaced")).length > 0, "a kept file is there");
+    ok(readdirSync(join(v.root, ".kipi", "displaced")).length > 0, "a kept file is there");
     const oldId = v.daemon.client.state.clientId;
     v.daemon.stop();
     const copy = await open(v.record, v.root, { deviceId: "another laptop" });
     ok(copy.daemon.client.state.clientId !== oldId, "a new client id");
     equal(revisions(copy, A).length, 2, "nothing replayed");
-    same(readdirSync(join(v.root, ".brainiac", "displaced")), [], "the other machine's kept files are gone");
+    same(readdirSync(join(v.root, ".kipi", "displaced")), [], "the other machine's kept files are gone");
     copy.daemon.stop();
   },
 };
@@ -2751,7 +2738,7 @@ cases["remote classify with keepSensitive updates index.db privacy family"] = as
   const v = await vault({ keepSensitive: true });
   const raw = v.read("notes/a.md")!;
   feed(v, { noteId: A, seq: 9, deleted: false, rev: 2, path: "notes/a.md", raw, class: "sensitive" });
-  const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+  const { index } = openIndex(join(v.root, ".kipi", "index.db"));
   try {
     equal(index.classOf(A), "sensitive");
     // No longer matches non-sensitive searches, matches sensitive searches.
@@ -2784,8 +2771,8 @@ export const NOT_ON_WINDOWS = new Set([
   "a displaced file the daemon can't read stays for the next start",
   "a kept file that can't be read yet is kept until it can",
   "withholding keeps an unreadable kept file until its late save can be sent",
-  "a .brainiac folder swapped for a symlink while running never leads kept files out",
-  "repair refuses a .brainiac folder swapped for a symlink",
+  "a .kipi folder swapped for a symlink while running never leads kept files out",
+  "repair refuses a .kipi folder swapped for a symlink",
   "a vault folder deleted while a batch waits pauses instead of crashing",
   "a vault folder deleted and made again pauses instead of syncing deletes",
   "deleting the vault folder pauses instead of syncing deletes, and repair brings it back",

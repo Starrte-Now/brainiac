@@ -15,7 +15,7 @@ const docs = execFileSync("git", ["ls-files", "-z", "*.md"], { cwd: ROOT, encodi
 const text = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 const TOP =
-  /^(apps|packages|scripts|docs|evals|infra|oxlint-plugin-brainiac|\.agents|\.github|fixtures|patches)\//;
+  /^(apps|packages|scripts|docs|evals|infra|oxlint-plugin-kipi|\.agents|\.github|fixtures|patches)\//;
 // Build output, present only after a build.
 const BUILT = /(^|\/)dist(\/|$)/;
 
@@ -61,16 +61,16 @@ describe("docs", () => {
     expect(dashed, "use a period, comma, colon or parentheses").toEqual([]);
   });
 
-  it("every brainiac command", () => {
+  it("every kipi command", () => {
     const usage = /const USAGE = `([^`]*)`/.exec(text("apps/cli/src/main.ts"))?.[1] ?? "";
-    const commands = new Set([...usage.matchAll(/^brainiac (\S+)/gm)].map((match) => match[1]));
+    const commands = new Set([...usage.matchAll(/^kipi (\S+)/gm)].map((match) => match[1]));
     expect(commands.size).toBeGreaterThan(0);
-    // security.md says there is no `brainiac with`, on purpose.
+    // security.md says there is no `kipi with`, on purpose.
     commands.add("with");
     const unknown = docs.flatMap((doc) =>
-      [...text(doc).matchAll(/`brainiac ([a-z][a-z-]*)/g)]
+      [...text(doc).matchAll(/`kipi ([a-z][a-z-]*)/g)]
         .filter((match) => !commands.has(match[1]))
-        .map((match) => `${doc}: brainiac ${match[1]}`),
+        .map((match) => `${doc}: kipi ${match[1]}`),
     );
     expect(unknown).toEqual([]);
   });

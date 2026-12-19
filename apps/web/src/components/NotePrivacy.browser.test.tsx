@@ -1,7 +1,7 @@
 // NotePrivacy shows why a sensitive note is sensitive, warns about sensitive notes quoting it, runs the passkey
 // approval flow to make it normal, drops a stale plan when the note moves on, and makes normal notes sensitive
 // without fetching privacy details.
-import type { PlanItem } from "@brainiac/core";
+import type { PlanItem } from "@kipi/core";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

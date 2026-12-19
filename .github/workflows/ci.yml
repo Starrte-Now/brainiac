@@ -109,14 +109,14 @@ jobs:
         shell: pwsh
         working-directory: apps/cli
         run: |
-          pnpm exec bun build --compile src/main.ts src/embed-worker.ts --outfile dist/brainiac.exe
-          ./dist/brainiac.exe daemon install --vault "$env:RUNNER_TEMP\vault" --server http://127.0.0.1:9
+          pnpm exec bun build --compile src/main.ts src/embed-worker.ts --outfile dist/kipi.exe
+          ./dist/kipi.exe daemon install --vault "$env:RUNNER_TEMP\vault" --server http://127.0.0.1:9
           if ($LASTEXITCODE) { exit 1 }
-          $task = schtasks /Query /TN "Brainiac daemon" /XML | Out-String
+          $task = schtasks /Query /TN "Kipi daemon" /XML | Out-String
           $task
           if ($task -notmatch '<Arguments>(&quot;|")daemon(&quot;|") (&quot;|")run(&quot;|")</Arguments>') { exit 1 }
-          ./dist/brainiac.exe daemon uninstall
-          schtasks /Query /TN "Brainiac daemon" 2>$null
+          ./dist/kipi.exe daemon uninstall
+          schtasks /Query /TN "Kipi daemon" 2>$null
           if (-not $LASTEXITCODE) { exit 1 }
           exit 0
 

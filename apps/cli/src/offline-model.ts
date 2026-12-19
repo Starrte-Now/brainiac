@@ -1,6 +1,6 @@
 // Where the laptop's model runs (model.ts): in a worker of its own, which ends when nothing has needed it for a
 // while and gives its memory back (some 750 MB while it is open). The daemon's background embedding downloads the
-// model first if it isn't there; `brainiac mcp serve`, embedding a question offline, never downloads it.
+// model first if it isn't there; `kipi mcp serve`, embedding a question offline, never downloads it.
 import { download, downloaded, MODEL_FILES, ModelMissing, ModelUnsupported } from "./model.ts";
 import type { Embedder } from "./model.ts";
 
@@ -71,7 +71,7 @@ export function inWorker(
     if (downloaded(dir)) return true;
     if (!fetch) return false;
     fetching ??= (async () => {
-      console.log(`brainiac: downloading the offline search model (EmbeddingGemma 300M, ${MB} MB).`);
+      console.log(`kipi: downloading the offline search model (EmbeddingGemma 300M, ${MB} MB).`);
       await download(dir);
     })().finally(() => {
       fetching = undefined;

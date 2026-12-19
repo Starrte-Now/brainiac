@@ -2,15 +2,15 @@
 // plan's hash, a review's nonce or a challenge), and the request that follows names that change. The Worker lets
 // that check through for that change once; its own record of the ceremony, never anything sent from here, says the
 // passkey was checked.
-import type { PlanItem } from "@brainiac/core";
+import type { PlanItem } from "@kipi/core";
 import { useEffect, useState } from "react";
 
 import { passkey } from "./auth.ts";
 import { api } from "./record.ts";
 
-// The device's prompt offers only the person's Brainiac passkeys, so on a device with none it can only be dismissed.
+// The device's prompt offers only the person's Kipi passkeys, so on a device with none it can only be dismissed.
 const NO_ANSWER =
-  "No passkey answered, so nothing was approved. If this device has none of your Brainiac passkeys, add one on your account page.";
+  "No passkey answered, so nothing was approved. If this device has none of your Kipi passkeys, add one on your account page.";
 
 /**
  * Has the person check a passkey to approve `challenge`, the change a `needsApproval` answer named, and only it. What

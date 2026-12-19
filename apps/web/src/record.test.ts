@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // A tab's start-up racing a sign-out: everything else here is the browser, faked as little as it can be.
-import { emptyState, SyncClient } from "@brainiac/sync";
-import type { Store } from "@brainiac/sync";
+import { emptyState, SyncClient } from "@kipi/sync";
+import type { Store } from "@kipi/sync";
 import { createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const slots: Array<{ name: string; released: boolean }> = [];
 let releasedOnce: () => void = () => {};
-vi.mock("@brainiac/sync/browser", () => ({
+vi.mock("@kipi/sync/browser", () => ({
   openTabStore: async (name: string) => {
     const slot = { name, released: false };
     slots.push(slot);
@@ -40,7 +40,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("record", () => {
   it("opens and connects nothing for a session that answers after sign-out", async () => {
-    localStorage.setItem("brainiac:user", "ada");
+    localStorage.setItem("kipi:user", "ada");
     const session = Promise.withResolvers<Response>();
     const asked = Promise.withResolvers<void>();
     vi.stubGlobal("WebSocket", FakeSocket);
@@ -53,17 +53,17 @@ describe("record", () => {
 
     const starting = start();
     await asked.promise; // the stored copy is open; the session is slow to answer
-    expect(slots).toEqual([{ name: "brainiac:ada", released: false }]);
+    expect(slots).toEqual([{ name: "kipi:ada", released: false }]);
     const released = new Promise<void>((resolve) => void (releasedOnce = resolve));
     // The account page, in another tab. A BroadcastChannel has no target origin; the rule is for window.postMessage.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin
-    new BroadcastChannel("brainiac:session").postMessage("signed-out");
+    new BroadcastChannel("kipi:session").postMessage("signed-out");
     await released;
 
     // The session answers late, for another account than the stored copy's.
     session.resolve(Response.json({ user: "someone-else" }));
     await starting;
-    expect(slots).toEqual([{ name: "brainiac:ada", released: true }]);
+    expect(slots).toEqual([{ name: "kipi:ada", released: true }]);
     expect(sockets).toEqual([]);
   });
 });
@@ -71,7 +71,7 @@ describe("record", () => {
 describe("review saves", () => {
   it("are live only once the record answered, and go on the revision shown, not one that arrived since", async () => {
     vi.resetModules();
-    localStorage.setItem("brainiac:user", "ada");
+    localStorage.setItem("kipi:user", "ada");
     const ID = "01M6AGSCW0VCVQ4638KZVD05RK";
     const opened: Array<EventTarget & { sent: Array<string>; readyState: number }> = [];
     class Socket extends FakeSocket {
@@ -136,7 +136,7 @@ describe("review saves", () => {
 describe("the manifest and the file list", () => {
   it("are read again when the record says they changed, when the tab comes back online, and once live after a failed read", async () => {
     vi.resetModules();
-    localStorage.setItem("brainiac:user", "ada");
+    localStorage.setItem("kipi:user", "ada");
     const opened: Array<FakeSocket & { sent: Array<string> }> = [];
     class Socket extends FakeSocket {
       sent: Array<string> = [];

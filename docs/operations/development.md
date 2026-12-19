@@ -43,23 +43,23 @@ Each script's flags are in its header comment.
 
 ## Layout
 
-| Path                     | Holds                                                                            |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| `alchemy.run.ts`         | Every cloud resource, per stage. Alchemy 2.0, pinned to one beta                 |
-| `apps/worker`            | The one Worker: API, `/mcp`, queue consumer, and the `Base` Durable Object       |
-| `apps/web`               | The site (TanStack Start, SPA mode); the Worker serves its build                 |
-| `apps/cli`               | The `brainiac` CLI, daemon and stdio MCP (Bun)                                   |
-| `apps/marketing`         | The public Astro landing page, its own assets-only Worker                        |
-| `apps/ocr`               | OCR for the vault's checks: its own Worker, reached only over RPC                |
-| `apps/typst`             | Typst for drafts' PDFs: its own Worker, reached only over RPC                    |
-| `apps/extension`         | The Chrome extension (MV3); `vp build` there, then load `dist/` unpacked         |
-| `packages/*`             | Shared code (`core`, `base`, `sync`, `render`), added by the issues that need it |
-| `oxlint-plugin-brainiac` | Repo-specific lint rules, each with tests                                        |
-| `evals/`                 | Model-behaviour evals ([README](../../evals/README.md))                          |
-| `infra/`                 | Infrastructure notes and the Neon migrations                                     |
-| `scripts/`               | Doctor, logs, prod watch, worktree setup, reference-repo sync                    |
-| `assets/`                | Brand and icon sources                                                           |
-| `.repos/`                | Read-only reference checkouts, gitignored                                        |
+| Path                 | Holds                                                                            |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `alchemy.run.ts`     | Every cloud resource, per stage. Alchemy 2.0, pinned to one beta                 |
+| `apps/worker`        | The one Worker: API, `/mcp`, queue consumer, and the `Base` Durable Object       |
+| `apps/web`           | The site (TanStack Start, SPA mode); the Worker serves its build                 |
+| `apps/cli`           | The `kipi` CLI, daemon and stdio MCP (Bun)                                       |
+| `apps/marketing`     | The public Astro landing page, its own assets-only Worker                        |
+| `apps/ocr`           | OCR for the vault's checks: its own Worker, reached only over RPC                |
+| `apps/typst`         | Typst for drafts' PDFs: its own Worker, reached only over RPC                    |
+| `apps/extension`     | The Chrome extension (MV3); `vp build` there, then load `dist/` unpacked         |
+| `packages/*`         | Shared code (`core`, `base`, `sync`, `render`), added by the issues that need it |
+| `oxlint-plugin-kipi` | Repo-specific lint rules, each with tests                                        |
+| `evals/`             | Model-behaviour evals ([README](../../evals/README.md))                          |
+| `infra/`             | Infrastructure notes and the Neon migrations                                     |
+| `scripts/`           | Doctor, logs, prod watch, worktree setup, reference-repo sync                    |
+| `assets/`            | Brand and icon sources                                                           |
+| `.repos/`            | Read-only reference checkouts, gitignored                                        |
 
 Some folders T3 Code has don't exist here yet, on purpose: `native/` (no native code planned),
 `packaging/` (arrives with the CLI release, see the daemon issue), `patches/` (only when a dependency
@@ -73,15 +73,15 @@ each one, the stages and how prod is protected. Nothing secret goes in `.env` or
 several workplaces picks the right one by directory:
 
 ```sh
-doppler login --scope ~/Work/brainiac                 # approve in the browser with the LaunchPad account
-doppler login --scope ~/.t3/worktrees/brainiac        # T3 Code worktrees of this repo
+doppler login --scope ~/Work/kipi                 # approve in the browser with the LaunchPad account
+doppler login --scope ~/.t3/worktrees/kipi        # T3 Code worktrees of this repo
 doppler setup --no-interactive                        # reads doppler.yaml: project braniac, config dev
 ```
 
 Worktree setup runs `doppler setup` for you. Trap: the dev stage's
 Alchemy state is shared by every checkout, but the vault key's local value lives in each checkout's
 `.alchemy/local/secrets-store`, seeded only when Alchemy creates or changes it. A second worktree's dev Worker
-then fails any upload with `Secret "brainiac_vault_key_dev_<you>" not found`; copy that folder from a checkout
+then fails any upload with `Secret "kipi_vault_key_dev_<you>" not found`; copy that folder from a checkout
 where it works (the Worker stopped). On macOS the token lives in the login keychain, so Doppler only works in a
 signed-in session.
 
@@ -95,12 +95,12 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
 - **An agent or script calling `/mcp`:** `vp run dev:token --stage pr-12` prints the account's static token. Run
   it once per stage first, since that is what makes the account there. What the token opens, and the flags that
   give an agent its own account or a wider connection, are in `apps/worker/src/dev.ts` and `scripts/dev-auth.ts`.
-- **The laptop's side** (`brainiac daemon run`, `brainiac mcp serve`, the sync socket) takes no dev token, only
-  the one `brainiac login` gets: `vp run dev:token --stage pr-12 --cli` prints one. Set it as `BRAINIAC_TOKEN`, and
+- **The laptop's side** (`kipi daemon run`, `kipi mcp serve`, the sync socket) takes no dev token, only
+  the one `kipi login` gets: `vp run dev:token --stage pr-12 --cli` prints one. Set it as `KIPI_TOKEN`, and
   give each run its own `HOME`, since the CLI keeps its settings there.
 - **Importing a folder:** `fixtures/vaults` holds her record as different people keep theirs (an hq-shaped vault,
   a researcher, a job seeker, a messy one). `--empty` starts an account with nothing in it, and
-  `BRAINIAC_TOKEN=<token> bun apps/cli/src/main.ts import fixtures/vaults/messy --server <origin>` sends one in.
+  `KIPI_TOKEN=<token> bun apps/cli/src/main.ts import fixtures/vaults/messy --server <origin>` sends one in.
 - **Test data:** an empty record is a bad test, so both commands first fill a new account's empty record with
   Nadia's notes from `fixtures/nadia`. Her November IELTS score arrives unverified, since verifying takes her
   passkey; verify it on the site to test that flow.
@@ -112,7 +112,7 @@ on by `DEV_SIGN_IN_TOKEN` in Doppler `dev`, the way T3 Code's reusable dev crede
   `/sign-in` as a fictional user of the development instance (a `+clerk_test` address takes the code `424242`), in
   Chromium with a virtual authenticator. Clerk turns its own passkeys off when `navigator.webdriver` is set or the user
   agent says `HeadlessChrome`, and a virtual authenticator answers Clerk's autofill request by itself. Signing in
-  with a Brainiac passkey answers "isn't open here yet" while the instance's Account Portal is on, which it is on the
+  with a Kipi passkey answers "isn't open here yet" while the instance's Account Portal is on, which it is on the
   development instance (security.md, "Passkey sign-in").
 
 Your browser's history may keep the link, so treat it like a password and never paste one into an issue, PR or
@@ -120,10 +120,10 @@ chat. Prod has no dev sign-in (its guards are listed in `apps/worker/src/dev.ts`
 
 ## Testing in parallel
 
-- **Each agent its own server.** `BRAINIAC_PORT=1351 vp run dev:standalone` takes one port, keeps everything in
+- **Each agent its own server.** `KIPI_PORT=1351 vp run dev:standalone` takes one port, keeps everything in
   memory and shares nothing, so any number run at once. With `doppler run --` in front it also has Clerk.
 - **A second `vp run dev`.** Give the second checkout its own ports and stage,
-  `BRAINIAC_PORT=1437 vp run dev --stage dev_${USER}_2`, or the two share one Neon branch and one
+  `KIPI_PORT=1437 vp run dev --stage dev_${USER}_2`, or the two share one Neon branch and one
   set of records; destroy that stage when done, since the Neon plan allows 10 branches.
 - **Each agent its own account.** `--as <tag>` on `dev:sign-in` and `dev:token` is a separate fixture account
   with its own record, and dev accounts never reach Clerk, so there is no limit on them.

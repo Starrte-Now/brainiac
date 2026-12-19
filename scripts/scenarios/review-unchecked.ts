@@ -17,10 +17,10 @@ export default {
           fields: {
             title: TITLE,
             site: "linkedin",
-            url: "https://www.linkedin.com/in/brainiac-fixture-review",
+            url: "https://www.linkedin.com/in/kipi-fixture-review",
             name: "Nadia Karim",
             synced: {
-              url: "https://www.linkedin.com/in/brainiac-fixture-review",
+              url: "https://www.linkedin.com/in/kipi-fixture-review",
               unchecked: "drift checks aren't set up here yet",
             },
           },

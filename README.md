@@ -1,15 +1,15 @@
-# Brainiac
+# Kipi
 
 Your whole record, ready for every application.
 
-Brainiac keeps everything an application asks for (achievements, projects, papers, grades, test scores,
+Kipi keeps everything an application asks for (achievements, projects, papers, grades, test scores,
 CVs, recommendation letters, IDs, profiles and links) as typed markdown notes with sources. It syncs live
 to the site, phones and any laptop that keeps a local copy, and people manage it with the Claude they
-already use (Claude Code, claude.ai, T3 Code) through MCP. Brainiac runs no model of its own and needs no
+already use (Claude Code, claude.ai, T3 Code) through MCP. Kipi runs no model of its own and needs no
 API key.
 
-- **Live**: the app at [brainiac.sou-hardo.com](https://brainiac.sou-hardo.com), the public site at
-  [brainiac-marketing-prod.snuggycat.workers.dev](https://brainiac-marketing-prod.snuggycat.workers.dev).
+- **Live**: the app at [app.keepkipi.com](https://app.keepkipi.com), the public site at
+  [keepkipi.com](https://keepkipi.com).
   Every non-draft PR from this repo gets its own preview, linked in a comment on the PR.
 - **Docs**: [`docs/`](docs/README.md): product, internals, operations. [The contract](docs/internals/contract.md)
   wins over everything else.

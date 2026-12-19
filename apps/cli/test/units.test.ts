@@ -22,9 +22,9 @@ describe("what the daemon takes from disk", () => {
     expect(isNote("applications/essay (1).md")).toBe(true); // a name people use, not only Google Drive's copies
     for (const path of [
       "notes/a.txt",
-      ".brainiac/state.md",
+      ".kipi/state.md",
       ".obsidian/workspace.md",
-      "notes/.~brainiac-1234",
+      "notes/.~kipi-1234",
       "notes/a (conflicted copy 2026-11-14).md",
       "notes/a.sync-conflict-20261114-123456-ABCDEFG.md",
     ]) {
@@ -76,20 +76,20 @@ describe("the background filer", () => {
   });
 
   it("rejects when Claude Code is gone, instead of taking the daemon down", async () => {
-    const claude = join(tmpdir(), "brainiac-no-such-claude", "claude");
-    await expect(fileInbox({ command: "brainiac", args: [] }, { claude })).rejects.toThrow(/ENOENT/);
+    const claude = join(tmpdir(), "kipi-no-such-claude", "claude");
+    await expect(fileInbox({ command: "kipi", args: [] }, { claude })).rejects.toThrow(/ENOENT/);
   });
 
-  it("starts Claude Code with no built-in tools, no settings and no MCP server but Brainiac", () => {
-    const args = filingArgs({ command: "brainiac", args: ["mcp", "serve", "--background"] });
+  it("starts Claude Code with no built-in tools, no settings and no MCP server but Kipi", () => {
+    const args = filingArgs({ command: "kipi", args: ["mcp", "serve", "--background"] });
     const value = (flag: string) => args[args.indexOf(flag) + 1];
     expect(args[0]).toBe("-p");
     expect(args).toContain("--restricted");
     expect(args).toContain("--strict-mcp-config");
-    expect([value("--tools"), value("--allowedTools")]).toEqual(["", "mcp__brainiac__*"]);
+    expect([value("--tools"), value("--allowedTools")]).toEqual(["", "mcp__kipi__*"]);
     expect(JSON.parse(value("--mcp-config") ?? "")).toEqual({
       mcpServers: {
-        brainiac: { type: "stdio", command: "brainiac", args: ["mcp", "serve", "--background"] },
+        kipi: { type: "stdio", command: "kipi", args: ["mcp", "serve", "--background"] },
       },
     });
   });
@@ -100,7 +100,7 @@ describe("other sync tools", () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it("finds Dropbox above the vault and Obsidian Sync in either plugin format", () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), "brainiac-tools-")));
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "kipi-tools-")));
     const vault = join(dir, "Dropbox", "vault");
     mkdirSync(join(vault, ".obsidian"), { recursive: true });
     expect(otherSyncTools(vault)).toEqual([]);
@@ -112,13 +112,13 @@ describe("other sync tools", () => {
   });
 });
 
-describe("brainiac daemon install", () => {
-  const program = ["/Users/nadia/My Apps/brainiac", "daemon", "run"];
+describe("kipi daemon install", () => {
+  const program = ["/Users/nadia/My Apps/kipi", "daemon", "run"];
 
   it("writes a launchd agent that keeps the daemon running", () => {
     const unit = service({ platform: "darwin", home: "/Users/nadia", uid: 501, user: "nadia", program });
-    expect(unit.path).toBe("/Users/nadia/Library/LaunchAgents/dev.brainiac.daemon.plist");
-    expect(unit.content).toContain("<string>/Users/nadia/My Apps/brainiac</string>");
+    expect(unit.path).toBe("/Users/nadia/Library/LaunchAgents/dev.kipi.daemon.plist");
+    expect(unit.content).toContain("<string>/Users/nadia/My Apps/kipi</string>");
     expect(unit.content).toContain("<key>KeepAlive</key>");
     expect(unit.start.at(-1)).toEqual(["launchctl", "bootstrap", "gui/501", unit.path]);
   });
@@ -131,9 +131,9 @@ describe("brainiac daemon install", () => {
       user: "nadia",
       program: [...program, "100%"],
     });
-    expect(unit.path).toBe("/home/nadia/.config/systemd/user/brainiac.service");
-    expect(unit.content).toContain('ExecStart="/Users/nadia/My Apps/brainiac" "daemon" "run" "100%%"');
-    expect(unit.start.at(-1)).toEqual(["systemctl", "--user", "enable", "--now", "brainiac.service"]);
+    expect(unit.path).toBe("/home/nadia/.config/systemd/user/kipi.service");
+    expect(unit.content).toContain('ExecStart="/Users/nadia/My Apps/kipi" "daemon" "run" "100%%"');
+    expect(unit.start.at(-1)).toEqual(["systemctl", "--user", "enable", "--now", "kipi.service"]);
   });
 
   it("writes a Task Scheduler task for this user, quoting every argument as Windows splits them", () => {
@@ -142,23 +142,15 @@ describe("brainiac daemon install", () => {
       home: String.raw`C:\Users\nadia`,
       uid: -1,
       user: "nadia",
-      program: [
-        String.raw`C:\Program Files\Brainiac\brainiac.exe`,
-        "daemon",
-        "run",
-        'say "hi"',
-        "C:\\vault\\",
-      ],
+      program: [String.raw`C:\Program Files\Kipi\kipi.exe`, "daemon", "run", 'say "hi"', "C:\\vault\\"],
     });
-    expect(unit.path).toBe(String.raw`C:\Users\nadia\AppData\Roaming\brainiac\daemon-task.xml`);
-    expect(unit.content).toContain(
-      String.raw`<Command>&quot;C:\Program Files\Brainiac\brainiac.exe&quot;</Command>`,
-    );
+    expect(unit.path).toBe(String.raw`C:\Users\nadia\AppData\Roaming\kipi\daemon-task.xml`);
+    expect(unit.content).toContain(String.raw`<Command>&quot;C:\Program Files\Kipi\kipi.exe&quot;</Command>`);
     expect(unit.content).toContain(
       String.raw`<Arguments>&quot;daemon&quot; &quot;run&quot; &quot;say \&quot;hi\&quot;&quot; &quot;C:\vault\\&quot;</Arguments>`,
     );
     expect(unit.content).toContain("<UserId>nadia</UserId>");
-    expect(unit.start.at(-1)).toEqual(["schtasks", "/Run", "/TN", "Brainiac daemon"]);
+    expect(unit.start.at(-1)).toEqual(["schtasks", "/Run", "/TN", "Kipi daemon"]);
   });
 
   it("says so on a platform without a daemon yet", () => {
@@ -170,21 +162,21 @@ describe("brainiac daemon install", () => {
 
 describe("the config folder", () => {
   it("is the OS's, never the vault", () => {
-    expect(configDir({}, "darwin", "/Users/nadia")).toBe("/Users/nadia/Library/Application Support/brainiac");
-    expect(configDir({}, "linux", "/home/nadia")).toBe("/home/nadia/.config/brainiac");
-    expect(configDir({ XDG_CONFIG_HOME: "/xdg" }, "linux", homedir())).toBe("/xdg/brainiac");
+    expect(configDir({}, "darwin", "/Users/nadia")).toBe("/Users/nadia/Library/Application Support/kipi");
+    expect(configDir({}, "linux", "/home/nadia")).toBe("/home/nadia/.config/kipi");
+    expect(configDir({ XDG_CONFIG_HOME: "/xdg" }, "linux", homedir())).toBe("/xdg/kipi");
     expect(configDir({ APPDATA: String.raw`D:\Roaming` }, "win32", String.raw`C:\Users\nadia`)).toBe(
-      String.raw`D:\Roaming\brainiac`,
+      String.raw`D:\Roaming\kipi`,
     );
     expect(configDir({}, "win32", String.raw`C:\Users\nadia`)).toBe(
-      String.raw`C:\Users\nadia\AppData\Roaming\brainiac`,
+      String.raw`C:\Users\nadia\AppData\Roaming\kipi`,
     );
   });
 });
 
-describe("brainiac hook", () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "brainiac-hook-")));
-  const vault = join(home, "brainiac");
+describe("kipi hook", () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "kipi-hook-")));
+  const vault = join(home, "kipi");
   const code = join(home, "code");
   mkdirSync(join(vault, "identity"), { recursive: true });
   mkdirSync(join(vault, "facts", "roles"), { recursive: true });
@@ -197,26 +189,26 @@ describe("brainiac hook", () => {
   it("refuses edits and shell commands anywhere in the vault", () => {
     const calls: Array<[string, Record<string, unknown>, string?]> = [
       ["Edit", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
-      ["MultiEdit", { file_path: "~/brainiac/me.md" }],
+      ["MultiEdit", { file_path: "~/kipi/me.md" }],
       ["Write", { file_path: join(vault, "new/folder/a.md") }],
       ["Write", { file_path: "me.md" }, vault],
       ["NotebookEdit", { notebook_path: join(vault, "a.ipynb") }],
       ["Bash", { command: `sed -i s/7.5/8/ ${slashed(vault)}/facts/tests/ielts-2026-11.md` }],
-      ["Bash", { command: "cat ~/brainiac/me.md" }],
-      ["Bash", { command: 'rm "$HOME/brainiac/inbox/a.md"' }],
+      ["Bash", { command: "cat ~/kipi/me.md" }],
+      ["Bash", { command: 'rm "$HOME/kipi/inbox/a.md"' }],
       ["Bash", { command: "ls" }, join(vault, "facts")],
-      ["Bash", { command: "cat brainiac/identity/passport.md" }, home],
-      ["Bash", { command: "printf new > brainiac/facts/roles/new.md" }, home],
-      ["Bash", { command: "cat ../brainiac/me.md" }],
-      ["Bash", { command: "cat \\\n../brainiac/identity/passport.md" }],
-      ["Bash", { command: 'echo "$(cat ../brainiac/identity/passport.md)"' }],
-      ["Bash", { command: 'echo "seen: `cat ../brainiac/me.md`"' }],
-      ["Bash", { command: 'echo "$(diff <(sort README.md) ../brainiac/me.md)"' }],
-      ["Bash", { command: "bash -c 'cat brainiac/identity/passport.md'" }, home],
-      ["Bash", { command: 'eval "cat ../brainiac/me.md"' }],
+      ["Bash", { command: "cat kipi/identity/passport.md" }, home],
+      ["Bash", { command: "printf new > kipi/facts/roles/new.md" }, home],
+      ["Bash", { command: "cat ../kipi/me.md" }],
+      ["Bash", { command: "cat \\\n../kipi/identity/passport.md" }],
+      ["Bash", { command: 'echo "$(cat ../kipi/identity/passport.md)"' }],
+      ["Bash", { command: 'echo "seen: `cat ../kipi/me.md`"' }],
+      ["Bash", { command: 'echo "$(diff <(sort README.md) ../kipi/me.md)"' }],
+      ["Bash", { command: "bash -c 'cat kipi/identity/passport.md'" }, home],
+      ["Bash", { command: 'eval "cat ../kipi/me.md"' }],
     ];
     for (const [tool, input, cwd] of calls)
-      expect(check(tool, input, cwd), `${tool} ${JSON.stringify(input)}`).toMatch(/Brainiac record/);
+      expect(check(tool, input, cwd), `${tool} ${JSON.stringify(input)}`).toMatch(/Kipi record/);
     // A vault whose name has a space: quoted and escaped words are one path, as the shell reads them.
     const spaced = join(home, "My Record");
     mkdirSync(join(spaced, "identity"), { recursive: true });
@@ -229,7 +221,7 @@ describe("brainiac hook", () => {
       expect(
         refusal({ tool_name: "Bash", tool_input: { command }, cwd: home }, spaced, home),
         command,
-      ).toMatch(/Brainiac record/);
+      ).toMatch(/Kipi record/);
   });
 
   it("refuses reads of sensitive folders, vault documents and the inbox, and searches that reach them", () => {
@@ -260,11 +252,11 @@ describe("brainiac hook", () => {
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
       ["Edit", { file_path: join(code, "main.ts") }],
-      ["Write", { file_path: join(home, "brainiac-notes.md") }],
+      ["Write", { file_path: join(home, "kipi-notes.md") }],
       ["Bash", { command: "ls -la" }],
-      ["Bash", { command: 'git commit -m "brainiac notes"' }],
-      ["Bash", { command: `cat ${home}/brainiac-notes.md ${home}/brainiac.bak` }],
-      ["Bash", { command: 'cat "../brainiac backup.md" "$(date)"' }],
+      ["Bash", { command: 'git commit -m "kipi notes"' }],
+      ["Bash", { command: `cat ${home}/kipi-notes.md ${home}/kipi.bak` }],
+      ["Bash", { command: 'cat "../kipi backup.md" "$(date)"' }],
       ["Grep", { pattern: "cgpa", path: join(vault, "facts/roles") }],
       ["Glob", { pattern: "facts/roles/*.md", path: vault }],
       ["Glob", { pattern: "src/**/*.ts" }],
@@ -302,7 +294,7 @@ const postBack = (url: URL, form: Record<string, string>) =>
     body: new URLSearchParams(form),
   });
 
-describe("brainiac login", () => {
+describe("kipi login", () => {
   let dir = "";
   let login: Waiting | undefined;
   afterEach(() => {
@@ -311,9 +303,9 @@ describe("brainiac login", () => {
   });
 
   it("takes the token only with its own state, and saves it readable by this user alone", async () => {
-    login = await startLogin("https://brainiac.test", "Ada's laptop");
+    login = await startLogin("https://kipi.test", "Ada's laptop");
     const url = new URL(login.url);
-    expect(url.origin + url.pathname).toBe("https://brainiac.test/cli/login");
+    expect(url.origin + url.pathname).toBe("https://kipi.test/cli/login");
     expect(url.searchParams.get("device")).toBe("Ada's laptop");
     const state = url.searchParams.get("state") ?? "";
     expect(state.length).toBeGreaterThanOrEqual(32);
@@ -329,7 +321,7 @@ describe("brainiac login", () => {
     expect((await postBack(url, { token, state })).status).toBe(200);
     expect(await login.token).toBe(token);
 
-    dir = realpathSync(mkdtempSync(join(tmpdir(), "brainiac-login-")));
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "kipi-login-")));
     saveConfig(dir, { ...loadConfig(dir), token });
     expect(loadConfig(dir).token).toBe(token);
     // Windows has no mode bits; the config folder there is in the user's own AppData.
@@ -339,11 +331,11 @@ describe("brainiac login", () => {
 
   it("never sends a token to logout in the clear, except to this machine", async () => {
     const token = `brn_${"a".repeat(64)}_${"b".repeat(43)}`;
-    await expect(logout("http://brainiac.test", token)).rejects.toThrow(/isn't https/);
+    await expect(logout("http://kipi.test", token)).rejects.toThrow(/isn't https/);
   });
 });
 
-const ask = () => callRecord("https://brainiac.example", "brn_x", "query", {});
+const ask = () => callRecord("https://kipi.example", "brn_x", "query", {});
 /** A fetch that answers every call with this tools/call result. */
 const answering = (result: unknown) => async () => Response.json({ jsonrpc: "2.0", id: 1, result });
 
@@ -352,23 +344,23 @@ const questionRow = (i: number, deadline?: string) => ({
   fields: { question: `Question ${i}?`, why: `Why ${i}`, ...(deadline && { deadline }) },
 });
 
-describe("brainiac questions", () => {
+describe("kipi questions", () => {
   const NOW = Date.UTC(2026, 10, 15);
 
   it("prints the ones asked now, each with why, and where to answer them", () => {
     const rows = [questionRow(0, "2026-11-18"), ...Array.from({ length: 6 }, (_, i) => questionRow(i + 1))];
-    expect(questionsReport({ rows }, "https://brainiac.example", NOW, false)).toEqual([
+    expect(questionsReport({ rows }, "https://kipi.example", NOW, false)).toEqual([
       "? Question 0?  (Why 0)",
       "? Question 1?  (Why 1)",
       "? Question 2?  (Why 2)",
       "? Question 3?  (Why 3)",
       "? Question 4?  (Why 4)",
-      "2 more wait: brainiac questions --all",
-      "Answer them at https://brainiac.example/questions",
+      "2 more wait: kipi questions --all",
+      "Answer them at https://kipi.example/questions",
     ]);
-    expect(questionsReport({ rows }, "https://brainiac.example", NOW, true)).toHaveLength(8);
-    expect(questionsReport({ rows: [] }, "https://brainiac.example", NOW, false)).toEqual([
-      "No questions: nothing missing that Brainiac can find.",
+    expect(questionsReport({ rows }, "https://kipi.example", NOW, true)).toHaveLength(8);
+    expect(questionsReport({ rows: [] }, "https://kipi.example", NOW, false)).toEqual([
+      "No questions: nothing missing that Kipi can find.",
     ]);
   });
 
@@ -382,9 +374,7 @@ describe("brainiac questions", () => {
         throw new TypeError("offline");
       });
       await expect(ask()).rejects.toThrow(/needs it online/);
-      await expect(callRecord("http://brainiac.example", "brn_x", "query", {})).rejects.toThrow(
-        /isn't https/,
-      );
+      await expect(callRecord("http://kipi.example", "brn_x", "query", {})).rejects.toThrow(/isn't https/);
     } finally {
       vi.unstubAllGlobals();
     }

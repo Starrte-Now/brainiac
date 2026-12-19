@@ -1,10 +1,10 @@
-# Brainiac docs
+# Kipi docs
 
 Start with [The contract](internals/contract.md). When any other page seems to disagree, the contract wins.
 
 ## Product
 
-What Brainiac is for and what it does.
+What Kipi is for and what it does.
 
 - [Overview](product/overview.md): who it's for, what makes it different, the two modes
 - [Onboarding](product/onboarding.md)

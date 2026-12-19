@@ -4,8 +4,8 @@
 // detectors in packages/core/src/profiles.ts compare the block with the record. A check costs money, so it runs
 // only when the person starts it: once when a profile is added or its link changes, and again when they ask, at
 // most once a day for a profile already read.
-import { isSite, ownershipCode, paperTitle, titleHash } from "@brainiac/core";
-import type { PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@brainiac/core";
+import { isSite, ownershipCode, paperTitle, titleHash } from "@kipi/core";
+import type { PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { enqueue, finishJob } from "./jobs.ts";

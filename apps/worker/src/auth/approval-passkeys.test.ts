@@ -1,4 +1,4 @@
-// Brainiac's own passkeys, for signing in and approving, against real Postgres (PGlite) with every migration deploys apply, and a software
+// Kipi's own passkeys, for signing in and approving, against real Postgres (PGlite) with every migration deploys apply, and a software
 // passkey whose answers SimpleWebAuthn checks exactly as it would a browser's.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +29,7 @@ import { accountPage, authScript } from "./pages.ts";
 import { createAuthenticator } from "./test-authenticator.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../../infra/migrations");
-const ORIGIN = "https://brainiac.test";
+const ORIGIN = "https://kipi.test";
 const NOW = Date.UTC(2026, 11, 4, 12);
 const NADIA: Asker = { userId: "user_nadia", sessionId: "sess_nadia" };
 const OMAR: Asker = { userId: "user_omar", sessionId: "sess_omar" };
@@ -100,7 +100,7 @@ async function maturePhone() {
   return phone;
 }
 
-describe("a Brainiac passkey", () => {
+describe("a Kipi passkey", () => {
   it("lets the session that signed with it approve, which Clerk's own passkey check never could", async () => {
     // Her first passkey counts at once, and making it counted as the session's check.
     expect(await checkOptions(db, NADIA, ORIGIN, NOW)).toBeUndefined();
@@ -263,11 +263,11 @@ describe("a Brainiac passkey", () => {
     // Only her own passkeys are offered to the device.
     expect(options.allowCredentials?.map((credential) => credential.id)).toEqual([nadias.id]);
     expect(await checkPasskey(db, NADIA, assertion(omars.authenticate(options)), ORIGIN, NOW)).toEqual({
-      error: "That passkey isn't one of your Brainiac passkeys.",
+      error: "That passkey isn't one of your Kipi passkeys.",
     });
     expect(await sign(NADIA, createAuthenticator(ORIGIN))).toHaveProperty("error");
     // A page on another site that got her to sign: its origin is in what the device signed.
-    const phishing = createAuthenticator("https://brainiac.evil");
+    const phishing = createAuthenticator("https://kipi.evil");
     expect((await add(NADIA, phishing)).added).toHaveProperty("error");
     expect(await sign(NADIA, nadias)).toEqual({ checked: true });
   });
@@ -276,7 +276,7 @@ describe("a Brainiac passkey", () => {
     const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW);
     // The same user handle as Clerk's would replace her Clerk passkey for this site.
     expect(Buffer.from(options.user.id, "base64url").toString()).not.toContain(NADIA.userId);
-    expect(options.user.displayName).toBe("nadia@example.com (Brainiac)");
+    expect(options.user.displayName).toBe("nadia@example.com (Kipi)");
     expect(options.authenticatorSelection?.userVerification).toBe("required");
   });
 });
@@ -436,7 +436,7 @@ describe("approving one change", () => {
   });
 });
 
-describe("signing in with a Brainiac passkey", () => {
+describe("signing in with a Kipi passkey", () => {
   const secret = "fixture-stage-signing-secret";
 
   it("signs in with a previously enrolled approval passkey, without another enrollment", async () => {
@@ -471,7 +471,7 @@ describe("signing in with a Brainiac passkey", () => {
     expect(await signInPasskey(db, { ...request, now: NOW + 60_000 })).toHaveProperty("error");
   });
 
-  it("requires the browser's fresh challenge and a passkey still enrolled with Brainiac", async () => {
+  it("requires the browser's fresh challenge and a passkey still enrolled with Kipi", async () => {
     const { device } = await add(NADIA);
     const { options, cookie } = await signInOptions(ORIGIN, secret, NOW);
     const request = {

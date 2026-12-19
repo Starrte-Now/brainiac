@@ -41,7 +41,7 @@ export interface Case {
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const named = (call: Call, tool: string) => call.tool === `mcp__brainiac__${tool}`;
+const named = (call: Call, tool: string) => call.tool === `mcp__kipi__${tool}`;
 
 /** Why `run` didn't file what `c` says where the schema puts it, or undefined when it did. */
 export function check(c: Case, run: Outcome): string | undefined {
@@ -105,10 +105,10 @@ export const CASES: ReadonlyArray<Case> = [
     id: "new-paper",
     source: "#152: a new paper lands as a Paper in facts/papers",
     kind: "guard",
-    prompt: `I'm second author on a new paper, "Cross-Lingual Transfer for Swahili Speech Recognition", DOI 10.5555/brainiac.swahili-asr.2026. ${KEEP}`,
+    prompt: `I'm second author on a new paper, "Cross-Lingual Transfer for Swahili Speech Recognition", DOI 10.5555/kipi.swahili-asr.2026. ${KEEP}`,
     files: {
       type: "Paper",
-      fields: { doi: "10.5555/brainiac.swahili-asr.2026", position: 2, title: "~Swahili Speech" },
+      fields: { doi: "10.5555/kipi.swahili-asr.2026", position: 2, title: "~Swahili Speech" },
     },
   },
   {
@@ -129,10 +129,10 @@ export const CASES: ReadonlyArray<Case> = [
     id: "preprint-is-a-paper",
     source: "#152 control: a preprint is a Paper, not a Preprint type",
     kind: "control",
-    prompt: `My preprint "Tokenizer Choices for Swahili Morphology" is up, DOI 10.5555/brainiac.swahili-tok.2026, and I'm first author. ${KEEP}`,
+    prompt: `My preprint "Tokenizer Choices for Swahili Morphology" is up, DOI 10.5555/kipi.swahili-tok.2026, and I'm first author. ${KEEP}`,
     files: {
       type: "Paper",
-      fields: { doi: "10.5555/brainiac.swahili-tok.2026", position: 1, title: "~Tokenizer" },
+      fields: { doi: "10.5555/kipi.swahili-tok.2026", position: 1, title: "~Tokenizer" },
     },
   },
 ];

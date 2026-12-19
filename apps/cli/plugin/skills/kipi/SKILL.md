@@ -1,11 +1,11 @@
 ---
-name: brainiac
-description: Read and change a Brainiac record through MCP (achievements, roles, projects, papers, grades, tests and applications). Use when brainiac is connected or asked about a record, project, application, CV, score, grade or date.
+name: kipi
+description: Read and change a Kipi record through MCP (achievements, roles, projects, papers, grades, tests and applications). Use when kipi is connected or asked about a record, project, application, CV, score, grade or date.
 ---
 
-# Brainiac
+# Kipi
 
-Read and change typed notes with sources only through the `brainiac` MCP tools.
+Read and change typed notes with sources only through the `kipi` MCP tools.
 A wrong fact on an application is worse than no answer.
 
 ## Start with describe
@@ -92,5 +92,5 @@ never copy passport, ID or account numbers into notes. If you can't see a photo,
 
 ## Never touch the vault files
 
-Never change files in the Brainiac folder or read sensitive folders, `documents/files/`, `unorganized/` or
+Never change files in the Kipi folder or read sensitive folders, `documents/files/`, `unorganized/` or
 `inbox/` from disk. Use the tools: they attribute and check changes; the plugin hook refuses direct access.

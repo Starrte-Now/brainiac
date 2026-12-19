@@ -1,5 +1,5 @@
-import { askNow, show } from "@brainiac/core";
-import type { Question, YamlValue } from "@brainiac/core";
+import { askNow, show } from "@kipi/core";
+import type { Question, YamlValue } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -157,7 +157,7 @@ export function Questions() {
         <h1>Questions</h1>
         <p className="muted">
           {open.length === 0
-            ? "Nothing missing that Brainiac can find."
+            ? "Nothing missing that Kipi can find."
             : `${open.length === 1 ? "1 question" : `${open.length} questions`}, soonest deadline first.`}
         </p>
         {(status !== "live" || !schemaLoaded) && (

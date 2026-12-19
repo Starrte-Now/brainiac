@@ -38,7 +38,7 @@ describe("the per-device store", () => {
   it("ignores old connection ticks and separates accounts", () => {
     const store = storage();
     vi.stubGlobal("localStorage", store);
-    store.setItem("brainiac:onboarding:ada", JSON.stringify({ ticked: ["connect"] }));
+    store.setItem("kipi:onboarding:ada", JSON.stringify({ ticked: ["connect"] }));
     const connect = stepsOf({ saved: savedFor("ada"), checked: false }).find((step) => step.id === "connect");
     expect(connect).toMatchObject({ done: false, tickable: false });
     save((s) => ({ ...s, hidden: true }), "ada");

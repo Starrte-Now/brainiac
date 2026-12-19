@@ -1,5 +1,5 @@
 // The agent-search eval (evals/agent-search/README.md): asks the larger fixture record a person's question in a real
-// headless run of the model asked for, with only Brainiac's tools and the agent skill, and checks the answer names
+// headless run of the model asked for, with only Kipi's tools and the agent skill, and checks the answer names
 // everything that answers it. Search ranks as the cloud's does: the record and each question embedded with the
 // record's model on Workers AI.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -97,9 +97,9 @@ try {
         });
         const elapsedMs = Math.round(performance.now() - start);
         const incomplete = grade(c, done.text);
-        const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
-        const cites = citations(c, done.text, brainiac);
-        const loose = cites && unchecked(done.text, brainiac);
+        const kipi = done.calls.filter((call) => call.tool.startsWith("mcp__kipi__"));
+        const cites = citations(c, done.text, kipi);
+        const loose = cites && unchecked(done.text, kipi);
         const failed =
           [
             incomplete,
@@ -108,11 +108,7 @@ try {
           ]
             .filter(Boolean)
             .join("; ") || undefined;
-        const lost = blame(
-          c,
-          done.text,
-          brainiac.map((call) => JSON.stringify(call.result ?? "")).join("\n"),
-        );
+        const lost = blame(c, done.text, kipi.map((call) => JSON.stringify(call.result ?? "")).join("\n"));
         console.log(
           `${failed === undefined ? "pass" : "FAIL"} ${c.id} (sample ${sample})${failed ? `: ${failed}` : ""}` +
             (lost.unseen.length > 0 ? `; never in a tool answer: ${lost.unseen.join(", ")}` : "") +
@@ -123,7 +119,7 @@ try {
         writeFileSync(`${base}-searches.ndjson`, traced.map((t) => JSON.stringify(t)).join("\n"));
         writeFileSync(
           `${base}-said.txt`,
-          `${done.text}\n\n---\n${brainiac.map((call) => `${call.tool} ${JSON.stringify(call.input)}`).join("\n")}\n`,
+          `${done.text}\n\n---\n${kipi.map((call) => `${call.tool} ${JSON.stringify(call.input)}`).join("\n")}\n`,
         );
         return {
           case: c.id,
@@ -134,11 +130,11 @@ try {
           model: done.model,
           usage: done.usage,
           ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
-          calls: brainiac.length,
+          calls: kipi.length,
           elapsedMs,
           ...(lost.unseen.length > 0 && { unseen: lost.unseen }),
           ...(lost.dropped.length > 0 && { dropped: lost.dropped }),
-          bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
+          bytes: kipi.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
         };
       })),
     );

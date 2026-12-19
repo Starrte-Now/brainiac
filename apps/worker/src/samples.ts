@@ -3,7 +3,7 @@
 // what a sample holds (packages/base sharing.ts); this only keeps it, deletes it, and counts it.
 import { createHash } from "node:crypto";
 
-import type { Sample } from "@brainiac/base";
+import type { Sample } from "@kipi/base";
 
 import type { Db } from "./registry.ts";
 

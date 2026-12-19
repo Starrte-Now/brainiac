@@ -3,10 +3,10 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail, validSelection } from "@brainiac/base";
-import type { FileToken, Signature } from "@brainiac/base";
-import { EXTENSION_ORIGIN } from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { isEmail, validSelection } from "@kipi/base";
+import type { FileToken, Signature } from "@kipi/base";
+import { EXTENSION_ORIGIN } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import { ACTION_LENGTH } from "./auth/identity.ts";
 import type { Checked } from "./auth/identity.ts";
@@ -17,7 +17,7 @@ import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
  * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. What their
- * passkey checks allow comes from the Worker's own record of the session signing with a Brainiac passkey
+ * passkey checks allow comes from the Worker's own record of the session signing with a Kipi passkey
  * (auth/approval-passkeys.ts), never from the request's body: `checked` whether it may open an original, and
  * `approval(action)` the proof that it signed for that one change on this record, taken so no other request gets it.
  * Only a request that approves or opens an original asks.
@@ -114,7 +114,7 @@ async function serveApi(
     const deleted = await record.deleted(PERSON);
     return "status" in deleted ? refusal(deleted) : json({ deleted });
   }
-  // What Brainiac emails the person, each on unless they turn it off, on its own.
+  // What Kipi emails the person, each on unless they turn it off, on its own.
   if (pathname === "/api/emails") {
     if (!post) return json(await record.emails());
     const ask =
@@ -196,7 +196,7 @@ async function serveApi(
       return failed(400, "Send the plan's items, or the id of one waiting.");
     const signed = await signedFor(field(body, "challenge"));
     // A tab from before approvals named their plan's hash would only ask for a passkey again and again.
-    if (!signed) return failed(400, "Reload Brainiac, then approve this again.");
+    if (!signed) return failed(400, "Reload Kipi, then approve this again.");
     if (signed === "refused") return refused();
     // The record hashes the items itself and refuses a plan that isn't the one signed for.
     const plan: Array<PlanItem> = Array.isArray(items) ? items : [];

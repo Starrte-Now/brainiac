@@ -272,7 +272,7 @@ export const CATALOG: Readonly<Record<string, TypeDraft & { readonly name: strin
 
 /** The folders a record grows into, each with the class its notes take (docs/internals/record-format.md). */
 const SENSITIVE_AREAS = ["facts/tests", "history", "identity", "health", "finance", "people", "letters"];
-/** Folders that hold what Brainiac itself keeps there; no type of the person's own goes in them. */
+/** Folders that hold what Kipi itself keeps there; no type of the person's own goes in them. */
 const RESERVED_FOLDERS: ReadonlyArray<string> = [
   "inbox",
   "questions",
@@ -299,7 +299,7 @@ export function folderIssue(name: string, folder: string | undefined): string | 
   if (clean === "") return `${name} needs a folder, like facts/music.`;
   try {
     if (RESERVED_FOLDERS.some((reserved) => within(clean, reserved)))
-      return `${folder} holds what Brainiac keeps there; put ${name} in an area like facts/ or history/.`;
+      return `${folder} holds what Kipi keeps there; put ${name} in an area like facts/ or history/.`;
   } catch (error) {
     if (error instanceof PathError) return `${name}: ${error.message}`;
     throw error;

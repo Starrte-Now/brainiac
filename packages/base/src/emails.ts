@@ -1,4 +1,4 @@
-// The emails Brainiac sends the person, each with its own switch: on unless they turned it off. Only the site's
+// The emails Kipi sends the person, each with its own switch: on unless they turned it off. Only the site's
 // session route changes one, so turning one off never touches the other.
 import type { Sql } from "./sql.ts";
 

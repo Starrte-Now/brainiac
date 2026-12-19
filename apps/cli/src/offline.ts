@@ -1,4 +1,4 @@
-// Answers MCP reads from the vault's local copy while the record can't be reached (`brainiac mcp serve`). The copy
+// Answers MCP reads from the vault's local copy while the record can't be reached (`kipi mcp serve`). The copy
 // is the sync client's remote layer in state.db: each note as the record last sent it, with its rev, so a rev
 // read offline is one `update` takes online, and a search offline finds what the record's keywords would. It is
 // not index.db, which indexes the files as they are now, edits the record hasn't taken included. It runs `callTool` from packages/base as the connection the daemon
@@ -12,10 +12,10 @@ import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { bunSql } from "@brainiac/base/bun";
-import { callTool, embedText, migrate, putChunks, offlineSearchQuestion } from "@brainiac/base";
-import type { Answer, ChunkInput, Sql, ToolContext } from "@brainiac/base";
-import { holdsGrades, isUlid, NoteParseError, parseNote, pathKey, resolveRelation } from "@brainiac/core";
+import { bunSql } from "@kipi/base/bun";
+import { callTool, embedText, migrate, putChunks, offlineSearchQuestion } from "@kipi/base";
+import type { Answer, ChunkInput, Sql, ToolContext } from "@kipi/base";
+import { holdsGrades, isUlid, NoteParseError, parseNote, pathKey, resolveRelation } from "@kipi/core";
 
 import { chunksOf } from "./embeddings.ts";
 import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported } from "./model.ts";
@@ -24,8 +24,7 @@ import { META, refuseSymlinks } from "./state.ts";
 import type { Access } from "./state.ts";
 
 /** What state.db keeps to say which token the copy was synced with, without keeping the token. */
-export const tokenKey = (token: string) =>
-  createHash("sha256").update(`brainiac-token:${token}`).digest("hex");
+export const tokenKey = (token: string) => createHash("sha256").update(`kipi-token:${token}`).digest("hex");
 
 export interface LocalCopyOptions {
   /** The vault folder, if this computer keeps one. */
@@ -63,11 +62,11 @@ interface Loaded {
   unembedded: number;
 }
 
-const unreachable = "Your Brainiac record can't be reached";
+const unreachable = "Your Kipi record can't be reached";
 
 /**
  * The vectors index.db holds of `LOCAL_MODEL`, by note and text key. Read through a connection of its own, closed at once, so an
- * index.db that `brainiac repair` made anew is the one read, never a handle on the old file.
+ * index.db that `kipi repair` made anew is the one read, never a handle on the old file.
  */
 function vectorsAt(path: string): Map<string, Uint8Array> | undefined {
   let index: Database | undefined;
@@ -219,7 +218,7 @@ const MODEL_RETRY_MS = 10 * 60_000;
  * rebuilt in memory whenever state.db changed since the call before, and given new vectors as they land.
  */
 export function localCopy(options: LocalCopyOptions) {
-  const file = options.vault && join(options.vault, ".brainiac", "state.db");
+  const file = options.vault && join(options.vault, ".kipi", "state.db");
   let state: Database | undefined;
   let stateIno: number | undefined;
   let seen = -1;
@@ -274,7 +273,7 @@ export function localCopy(options: LocalCopyOptions) {
       // Missing (or just deleted) is tried again next time, once the daemon may have downloaded it.
       if (!(error instanceof ModelMissing)) {
         failedAt = error instanceof ModelUnsupported ? Number.POSITIVE_INFINITY : Date.now();
-        console.error("brainiac: the offline model couldn't embed the question:", error);
+        console.error("kipi: the offline model couldn't embed the question:", error);
       }
       return undefined;
     }
@@ -329,7 +328,7 @@ export function localCopy(options: LocalCopyOptions) {
       try {
         return await answer(file, name, args);
       } catch (error) {
-        console.error("brainiac: the local copy couldn't answer:", error);
+        console.error("kipi: the local copy couldn't answer:", error);
         return {
           ok: false,
           error: `${unreachable}, and this laptop's copy couldn't be read. Nothing was changed.`,

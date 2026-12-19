@@ -4,8 +4,8 @@
 // page's text (treg `web.extract`) and a PDF snapshot (Browser Rendering), the evidence of what it said when it was
 // saved; after that the page is only checked for being there, weekly, which costs nothing. The detector in
 // packages/core/src/review.ts raises a check when an open application relies on a link that is gone.
-import { relationTo } from "@brainiac/core";
-import type { PatchOp, YamlValue } from "@brainiac/core";
+import { relationTo } from "@kipi/core";
+import type { PatchOp, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";

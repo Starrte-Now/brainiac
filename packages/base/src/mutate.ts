@@ -23,8 +23,8 @@ import {
   splitNote,
   ulid,
   validate,
-} from "@brainiac/core";
-import type { Diff, Issue, Path, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
+} from "@kipi/core";
+import type { Diff, Issue, Path, PatchOp, PlanItem, YamlValue } from "@kipi/core";
 
 import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
@@ -58,7 +58,7 @@ export interface Context extends Grant {
   readonly runId?: string;
   readonly now: number;
   /**
-   * The connection a change comes through Brainiac's tools on, loaded by the record from its own table: its
+   * The connection a change comes through Kipi's tools on, loaded by the record from its own table: its
    * level, sensitive scope and hold window apply. Absent for the person on the site, and for sync, whose file
    * edits are unattributed (contract §3): those skip the hold, never the approval list.
    */

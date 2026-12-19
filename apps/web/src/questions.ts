@@ -2,9 +2,9 @@
 // filled on another device or by an agent closes here as soon as its edit arrives. An answer is the person's
 // ordinary edit to each note it touches, through the same paths as the note form: the sync client, or online
 // only for a sensitive note.
-import { answerEdits, findQuestions, patch, parseNote, validate } from "@brainiac/core";
-import type { Manifest, Question, Reply } from "@brainiac/core";
-import type { SyncClient } from "@brainiac/sync";
+import { answerEdits, findQuestions, patch, parseNote, validate } from "@kipi/core";
+import type { Manifest, Question, Reply } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
 
 import { savesOnline } from "./fields.ts";
 import type { SaveOnline } from "./fields.ts";

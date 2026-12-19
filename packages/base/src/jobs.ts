@@ -1,4 +1,4 @@
-import { parseNote, pathKey, ulid } from "@brainiac/core";
+import { parseNote, pathKey, ulid } from "@kipi/core";
 
 import type { Action } from "./hold.ts";
 import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS } from "./notes.ts";
@@ -19,7 +19,7 @@ export const LEASE_MS = 5 * 60_000;
  * After this many dispatches a job is marked failed. A file's page says its reading failed and lets the person read
  * it again (`retryFile`).
  * shortcut: nothing shows or retries a failed note job yet, so its note stays out of search at that revision until
- * the next edit; `brainiac doctor` (#8) and the site's record health should list them.
+ * the next edit; `kipi doctor` (#8) and the site's record health should list them.
  */
 export const MAX_ATTEMPTS = 5;
 export { TOMBSTONE_MS } from "./notes.ts";

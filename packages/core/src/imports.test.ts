@@ -192,7 +192,7 @@ describe("reading an OKF vault", () => {
     expect(plan.left).toEqual([
       { what: "big.md", why: expect.stringMatching(/longer than one note can be/) },
     ]);
-    // A CV's text is held to the same length, with the line Brainiac puts before it.
+    // A CV's text is held to the same length, with the line Kipi puts before it.
     expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS)).inbox).toEqual([]);
     expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS - 100)).inbox).toHaveLength(1);
   });
@@ -203,7 +203,7 @@ describe("reading a CV", () => {
     expect(fromCv("cv.pdf", "  Nadia Karim\nBSc Computer Science\n").inbox).toEqual([
       {
         label: "cv.pdf",
-        text: "A CV the person sent with brainiac import.\n\nNadia Karim\nBSc Computer Science\n",
+        text: "A CV the person sent with kipi import.\n\nNadia Karim\nBSc Computer Science\n",
       },
     ]);
     const secret = fromCv("cv.pdf", "Nadia Karim\nPassport No. XK1234567\n");
@@ -298,7 +298,7 @@ describe("reading a folder (property)", () => {
 
         for (const note of plan.notes) {
           const raw = files.get(note.path) ?? "";
-          // Byte for byte, but for a verified mark, which only the person gives in Brainiac.
+          // Byte for byte, but for a verified mark, which only the person gives in Kipi.
           expect(note.raw).toBe(raw.replace(/^verified: .*\r?\n/m, ""));
           expect(note.raw.length).toBeLessThanOrEqual(IMPORT_CHARS);
           expect(note.path).not.toMatch(/^(identity|finance)\//);

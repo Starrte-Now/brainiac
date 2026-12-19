@@ -1,4 +1,4 @@
-import { vaultKeyId } from "@brainiac/base";
+import { vaultKeyId } from "@kipi/base";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
@@ -73,7 +73,7 @@ const mailer =
   (env: Env): Mailer =>
   async ({ to, subject, text }) => {
     if (!env.EMAIL || !env.EMAIL_FROM) throw new Error("Email isn't set up for this stage (EMAIL_FROM)");
-    await env.EMAIL.send({ from: { name: "Brainiac", email: env.EMAIL_FROM }, to, subject, text });
+    await env.EMAIL.send({ from: { name: "Kipi", email: env.EMAIL_FROM }, to, subject, text });
   };
 
 /** The record a CLI token names, if that is an id this namespace made at all. */
@@ -152,7 +152,7 @@ const toSignIn = (url: URL) => {
   return Response.redirect(signIn.toString(), 303);
 };
 
-/** The signed-in person and their record, for `/sync` and `brainiac login` (devices.ts). */
+/** The signed-in person and their record, for `/sync` and `kipi login` (devices.ts). */
 const signedIn =
   (request: Request, env: Env, ctx: ExecutionContext): SignedIn =>
   () =>
@@ -241,7 +241,7 @@ async function servePasskeys(
 }
 
 /**
- * Signing in with a Brainiac passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
+ * Signing in with a Kipi passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
  * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
  * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in: a second
  * factor, and a banned user (`user_banned`). Only on a stage with Clerk, and only once its Account Portal is off
@@ -463,7 +463,7 @@ async function routeBilling(request: Request, env: Env, ctx: ExecutionContext, u
 // Where an MCP client reads which OAuth server guards `/mcp` (RFC 9728), with and without the resource's path.
 const PROTECTED_RESOURCE = new Set(["/.well-known/oauth-protected-resource", RESOURCE_METADATA]);
 
-// Local dev (`vp run dev`) is the only place Brainiac is served over plain HTTP. Browsers resolve every
+// Local dev (`vp run dev`) is the only place Kipi is served over plain HTTP. Browsers resolve every
 // `*.localhost` name to loopback, which is how dev gets its own usercontent origin.
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const isLoopback = (hostname: string) => LOOPBACK.has(hostname) || hostname.endsWith(".localhost");
@@ -579,7 +579,7 @@ export default {
         );
       });
     }
-    // The person's Brainiac passkeys (auth/approval-passkeys.ts): the ceremonies `brainiacAuth.passkey()` and
+    // The person's Kipi passkeys (auth/approval-passkeys.ts): the ceremonies `kipiAuth.passkey()` and
     // `addPasskey()` run (auth/pages.ts `authScript`), and removing one on the account page.
     const passkeyAction = /^\/account\/passkeys\/(options|add|check|remove)$/.exec(pathname)?.[1];
     if (passkeyAction !== undefined && request.method === "POST") {

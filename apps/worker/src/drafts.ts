@@ -2,7 +2,7 @@
 // PDF by the Typst Worker (apps/typst), and an application's packet as a zip, each file named the portal's way.
 // Only the site's session routes (site.ts) call these, for the person. They answer as attachments, never as a page
 // on the site's origin, though Typst escapes what a draft says and its PDFs carry no script.
-import type { Rendering } from "@brainiac/base";
+import type { Rendering } from "@kipi/base";
 
 import { zip } from "./zip.ts";
 
@@ -30,7 +30,7 @@ async function render(typst: Typst, source: string): Promise<Uint8Array | string
   const out = await typst.pdf(source);
   if ("error" in out) {
     console.error("typst refused a draft", out.error);
-    return "Brainiac couldn't render this draft. It's a bug on our side, and it's logged.";
+    return "Kipi couldn't render this draft. It's a bug on our side, and it's logged.";
   }
   return out.pdf;
 }

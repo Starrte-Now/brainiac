@@ -3,7 +3,7 @@
 // SyncClients on the same record.
 import { Database } from "bun:sqlite";
 
-import { bunSql } from "@brainiac/base/bun";
+import { bunSql } from "@kipi/base/bun";
 import {
   changesSince,
   connect,
@@ -20,10 +20,10 @@ import {
   restrict,
   SCHEMA_VERSION,
   serve,
-} from "@brainiac/base";
-import type { Connection, NoteClass, NoteRow, Principal } from "@brainiac/base";
-import type { PlanItem } from "@brainiac/core";
-import { emptyState, SyncClient } from "@brainiac/sync";
+} from "@kipi/base";
+import type { Connection, NoteClass, NoteRow, Principal } from "@kipi/base";
+import type { PlanItem } from "@kipi/core";
+import { emptyState, SyncClient } from "@kipi/sync";
 
 import type { Connect } from "../src/daemon.ts";
 

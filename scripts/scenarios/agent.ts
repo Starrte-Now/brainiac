@@ -1,4 +1,4 @@
-// A scripted agent for scenarios, Brainiac's version of T3 Code's Replay provider: the MCP calls a model would make,
+// A scripted agent for scenarios, Kipi's version of T3 Code's Replay provider: the MCP calls a model would make,
 // played against a stage's real /mcp with a dev token (apps/worker/src/dev.ts), so an agent's side of a flow (it
 // proposes, the person decides on the site) runs in every scenario run at no model cost. Its connection is like any
 // MCP client's, at the floor: propose level, no sensitive notes. It skips `initialize` and sends each `tools/call`
@@ -15,7 +15,7 @@ export type ToolAnswer =
 export interface Agent {
   /** Waits for this fixture record's exact revision to finish indexing, without retrying search. */
   waitForIndex(id: string, rev: number): Promise<void>;
-  /** Calls one Brainiac tool by the name agents use (packages/base/src/tools.ts). */
+  /** Calls one Kipi tool by the name agents use (packages/base/src/tools.ts). */
   call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
 }
 

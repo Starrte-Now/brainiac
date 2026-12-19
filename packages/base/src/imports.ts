@@ -1,4 +1,4 @@
-// Imports (docs/product/onboarding.md): what `brainiac import` sends, the notes it read from a LinkedIn export or an
+// Imports (docs/product/onboarding.md): what `kipi import` sends, the notes it read from a LinkedIn export or an
 // OKF vault (packages/core/src/imports.ts) and the text of a CV. Each note waits as a proposal for the person,
 // whatever the connection's level: they look at what came in before it counts. Inbox text is raw input, added the
 // way `add` adds it. What the record already has is left out, so importing the same files again changes nothing:
@@ -16,8 +16,8 @@ import {
   sameValue,
   splitNote,
   ulid,
-} from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+} from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import { principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";

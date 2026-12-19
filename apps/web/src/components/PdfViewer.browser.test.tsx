@@ -1,4 +1,4 @@
-import { PdfViewer } from "@brainiac/render/pdf";
+import { PdfViewer } from "@kipi/render/pdf";
 import { expect, it } from "vite-plus/test";
 import { render } from "../../test/render.tsx";
 

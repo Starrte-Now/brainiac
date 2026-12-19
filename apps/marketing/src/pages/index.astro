@@ -10,7 +10,7 @@ import "../styles/site.css";
 // The app's origin, which alchemy.run.ts passes to the build; `vp run dev`'s Worker when building locally.
 const APP: string = import.meta.env.PUBLIC_APP_ORIGIN ?? "http://localhost:1337";
 const GITHUB = "https://github.com/arkieforge/brainiac";
-const title = "Brainiac: your record, checked, for the Claude you already use";
+const title = "Kipi: your record, checked, for the Claude you already use";
 const description =
   "Grades, scores, roles, papers and documents as notes with their sources. Your own Claude reads them through MCP, quotes them exactly and checks every number before an application sees it.";
 
@@ -36,7 +36,7 @@ const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
 </head>
 <body>
   <nav class="nav" aria-label="Main">
-    <a class="logo" href="/"><img src="/mark-ink.svg" alt="" width="22" height="22" />Brainiac</a>
+    <a class="logo" href="/"><img src="/mark-ink.svg" alt="" width="22" height="22" />Kipi</a>
     <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#trust">Trust</a><a href={GITHUB}>GitHub</a></div>
     <span class="grow"></span>
     <a class="signin" href={APP}>Sign in</a>
@@ -96,9 +96,9 @@ const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
             </div>
             <div class="term" aria-hidden="true">
               <div class="row"><span class="who">claude</span><span><span class="call">ask</span> {"{"}mode: "context", question: "my IELTS writing score"{"}"}</span></div>
-              <div class="row"><span class="who">brainiac</span><span>writing <b style="color:var(--fg)">7.0</b> · 01M6AD…#sections.writing@1 · verified</span></div>
+              <div class="row"><span class="who">kipi</span><span>writing <b style="color:var(--fg)">7.0</b> · 01M6AD…#sections.writing@1 · verified</span></div>
               <div class="row"><span class="who">claude</span><span><span class="call">ask</span> {"{"}mode: "verify", claims: 3{"}"}</span></div>
-              <div class="row"><span class="who">brainiac</span><span><span class="ok">ok</span> every value matches the record now <span class="caret"></span></span></div>
+              <div class="row"><span class="who">kipi</span><span><span class="ok">ok</span> every value matches the record now <span class="caret"></span></span></div>
             </div>
           </div>
         </div>
@@ -213,7 +213,7 @@ const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
             <p>Edit anywhere and it reaches every tab, phone and laptop in under a third of a second.</p>
             <div class="demo"><div class="ways">
               <div><b>Site</b>desktop, phone</div>
-              <div><b>Laptop</b><code>brainiac</code> sync</div>
+              <div><b>Laptop</b><code>kipi</code> sync</div>
               <div><b>Claude</b><code>/mcp</code></div>
               <div><b>Extension</b>form fill</div>
             </div></div>
@@ -226,7 +226,7 @@ const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
       <div class="wrap trust">
         <div>
           <span class="eyebrow"><b>03.</b> Yours, not ours</span>
-          <h2 class="h2 reveal">One database per person. Brainiac runs <span class="serif">no</span> model.</h2>
+          <h2 class="h2 reveal">One database per person. Kipi runs <span class="serif">no</span> model.</h2>
           <p class="lede">The thinking happens in your own Claude, on your subscription. We keep your record, check it, and never sell a model in the middle. The code is open on GitHub.</p>
         </div>
         <div class="never">
@@ -251,7 +251,7 @@ const arrow = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
 
   <footer>
     <div class="wrap foot">
-      <div><a class="logo" href="/"><img src="/mark-ink.svg" alt="" width="22" height="22" />Brainiac</a><p>A record of everything you've done, with its sources, for the Claude you already use.</p></div>
+      <div><a class="logo" href="/"><img src="/mark-ink.svg" alt="" width="22" height="22" />Kipi</a><p>A record of everything you've done, with its sources, for the Claude you already use.</p></div>
       <div><p class="fh">Product</p><a href="#how">How it works</a><a href="#features">Features</a><a href={APP}>Sign in</a></div>
       <div><p class="fh">Trust</p><a href={`${GITHUB}/blob/main/docs/internals/contract.md`}>The contract</a><a href="#trust">Privacy</a></div>
       <div><p class="fh">Open</p><a href={GITHUB}>GitHub</a><a href={`${GITHUB}/issues`}>Roadmap</a></div>

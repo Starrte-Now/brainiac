@@ -1,7 +1,7 @@
 // The weekly email of questions (docs/product/features/questions.md): links to the site, where each is answered,
 // never by reply. The Worker's cron sends one to each record's owner with something waiting. The record decides
 // what the email may say (packages/base/src/questions.ts); a sensitive or filer question's words never reach it.
-import type { Digest } from "@brainiac/base";
+import type { Digest } from "@kipi/base";
 
 import type { Mailer } from "./auth/email.ts";
 import type { Db } from "./registry.ts";
@@ -17,9 +17,9 @@ export function digestEmail(to: string, digest: Digest, origin: string) {
   const url = `${origin}/questions`;
   return {
     to,
-    subject: `${plural(asked, "question", "questions")} about your Brainiac record`,
+    subject: `${plural(asked, "question", "questions")} about your Kipi record`,
     text: [
-      "Brainiac found gaps in your record before an application does. Answer them on the site:",
+      "Kipi found gaps in your record before an application does. Answer them on the site:",
       digest.lines.map((line) => `- ${line}`).join("\n"),
       digest.private > 0
         ? `${plural(digest.private, "private question", "private questions")}, shown only when you sign in.`

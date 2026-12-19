@@ -1,7 +1,7 @@
 // Conformance cases for the mutation path, the jobs outbox and undo; cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { parseNote, ulid } from "@brainiac/core";
+import { parseNote, ulid } from "@kipi/core";
 
 import {
   CHANGES_MS,

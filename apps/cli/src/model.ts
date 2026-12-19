@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { embedText } from "@brainiac/base";
+import { embedText } from "@kipi/base";
 
 /** What a laptop's vectors are stored as: never the cloud's `EMBED_MODEL`, so the two are never compared. */
 export const LOCAL_MODEL = "embeddinggemma-300m-q4@5090578";

@@ -1,5 +1,5 @@
-import { deepEqual, splitNote } from "@brainiac/core";
-import type { Diff } from "@brainiac/core";
+import { deepEqual, splitNote } from "@kipi/core";
+import type { Diff } from "@kipi/core";
 
 import type { NoteClass, NoteRow } from "./notes.ts";
 

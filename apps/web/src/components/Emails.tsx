@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../record.ts";
 import { Switch } from "./Switch.tsx";
 
-/** Each email Brainiac sends, and what it says it does. Both emails' footers link here. */
+/** Each email Kipi sends, and what it says it does. Both emails' footers link here. */
 const EMAILS = [
   {
     email: "reminders",
@@ -45,7 +45,7 @@ export function useEmails() {
   return [on, setOn] as const;
 }
 
-/** What Brainiac emails the person, each with its own switch. The record holds them, so offline it says so. */
+/** What Kipi emails the person, each with its own switch. The record holds them, so offline it says so. */
 export function Emails() {
   const [on, setOn] = useEmails();
   const [issue, setIssue] = useState<string>();
@@ -65,9 +65,7 @@ export function Emails() {
     <section className="emails">
       <header className="pane-head">
         <h1>Emails</h1>
-        <p className="muted">
-          What Brainiac emails you, at your sign-in address. Each one has its own switch.
-        </p>
+        <p className="muted">What Kipi emails you, at your sign-in address. Each one has its own switch.</p>
       </header>
       {on === undefined ? (
         <p className="empty">Loading…</p>

@@ -1,7 +1,7 @@
 // The fixture student's notes in a tab's sync client, for browser tests (fixtures/README.md). The files are read
 // through Vite's `?raw`, since a browser test has no file system.
-import { parseManifest } from "@brainiac/core";
-import { emptyState, SyncClient } from "@brainiac/sync";
+import { parseManifest } from "@kipi/core";
+import { emptyState, SyncClient } from "@kipi/sync";
 
 import manifestYaml from "../../../fixtures/nadia/okf-base.yaml?raw";
 import march from "../../../fixtures/nadia/facts/tests/ielts-2025-03.md?raw";

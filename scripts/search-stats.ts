@@ -411,7 +411,7 @@ async function query(accountId: string, token: string, sql: string): Promise<Arr
 }
 
 /** The `search` dataset's name on a stage, as alchemy.run.ts names it. */
-export const datasetName = (stage: string) => `brainiac-search-${stage.replaceAll("_", "-")}`;
+export const datasetName = (stage: string) => `kipi-search-${stage.replaceAll("_", "-")}`;
 
 const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "searches",

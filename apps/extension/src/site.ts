@@ -1,4 +1,4 @@
-// Which Brainiac site the extension talks to. Each stage has its own address, so the person sets it once, and
+// Which Kipi site the extension talks to. Each stage has its own address, so the person sets it once, and
 // Chrome grants the extension that one origin (`optional_host_permissions`), which also sends their session
 // cookie with its requests.
 
@@ -11,7 +11,7 @@ export async function siteOrigin(): Promise<string | undefined> {
   return (await chrome.permissions.contains({ origins: [`${site}/*`] })) ? site : undefined;
 }
 
-/** The origin of an address the person typed, like `brainiac.example` or `http://localhost:1338/`. */
+/** The origin of an address the person typed, like `kipi.example` or `http://localhost:1338/`. */
 export function originOf(input: string): string | undefined {
   const text = input.trim();
   try {

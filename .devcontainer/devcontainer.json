@@ -1,7 +1,7 @@
-// Dev container for Brainiac. Mirrors CI: Ubuntu 24.04, Node 26, Vite+ (`vp`), GitHub CLI.
+// Dev container for Kipi. Mirrors CI: Ubuntu 24.04, Node 26, Vite+ (`vp`), GitHub CLI.
 // Guide: docs/operations/development.md
 {
-  "name": "Brainiac",
+  "name": "Kipi",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "26" },
@@ -9,8 +9,8 @@
   },
   "mounts": [
     // Keep the pnpm store and node_modules off the slow host bind mount and across rebuilds.
-    "source=brainiac-pnpm-store,target=/home/vscode/.cache/pnpm,type=volume",
-    "source=brainiac-node-modules-${devcontainerId},target=${containerWorkspaceFolder}/node_modules,type=volume"
+    "source=kipi-pnpm-store,target=/home/vscode/.cache/pnpm,type=volume",
+    "source=kipi-node-modules-${devcontainerId},target=${containerWorkspaceFolder}/node_modules,type=volume"
   ],
   "onCreateCommand": "bash .devcontainer/on-create.sh",
   "updateContentCommand": "vp i",

@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { planHash } from "@brainiac/base";
-import type { MutationResult, NeedsApproval } from "@brainiac/base";
+import { planHash } from "@kipi/base";
+import type { MutationResult, NeedsApproval } from "@kipi/base";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";

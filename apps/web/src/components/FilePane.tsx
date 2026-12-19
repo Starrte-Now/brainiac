@@ -1,4 +1,4 @@
-import { ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@brainiac/render";
+import { ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
@@ -12,8 +12,8 @@ import { fileLabel } from "./Files.tsx";
 import { Pip } from "./Pip.tsx";
 import { SyncState } from "./SyncState.tsx";
 
-const PdfViewer = lazy(() => import("@brainiac/render/pdf").then((m) => ({ default: m.PdfViewer })));
-const OfficeViewer = lazy(() => import("@brainiac/render/office").then((m) => ({ default: m.OfficeViewer })));
+const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
+const OfficeViewer = lazy(() => import("@kipi/render/office").then((m) => ({ default: m.OfficeViewer })));
 
 /** The Office Open XML types the Office viewer draws. */
 const OFFICE = new Map<string, "docx" | "xlsx" | "pptx">([
@@ -299,7 +299,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
       <p className="small muted">
         {file.shared && file.unreadable
           ? file.unreadable === "pages"
-            ? "This PDF has no page images Brainiac can hand over, so your Claude gets nothing of it. You can stop it seeing it."
+            ? "This PDF has no page images Kipi can hand over, so your Claude gets nothing of it. You can stop it seeing it."
             : "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
           : file.shared
             ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`

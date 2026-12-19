@@ -1,6 +1,6 @@
 # Evals
 
-An eval runs a real model against Brainiac's real model-facing text and scores what it does. Use one where
+An eval runs a real model against Kipi's real model-facing text and scores what it does. Use one where
 a unit test can't help: model output changes from run to run, and a small wording change can move it.
 
 Write or run an eval when a change affects what a model sees: MCP tool descriptions and schemas, tool
@@ -24,8 +24,8 @@ every eval follows this shape (retrieval and review-detectors run no model that 
 ## The shared harness
 
 Every eval builds on [`shared/`](shared/) (`world.ts`, `runners.ts`, `sampling.ts`, `cli.ts`, `gates.ts`), so a new
-one writes only its cases and graders. The flags are `flags` in `cli.ts`. `runners.ts` gives each run Brainiac's
-`/mcp` as its only MCP server and none of the machine's settings, so a run measures Brainiac rather than a person's
+one writes only its cases and graders. The flags are `flags` in `cli.ts`. `runners.ts` gives each run Kipi's
+`/mcp` as its only MCP server and none of the machine's settings, so a run measures Kipi rather than a person's
 setup, and throws when a model other than the one asked for answered, rather than grading a cheaper model's answer.
 
 ## Release gates

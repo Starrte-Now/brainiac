@@ -8,7 +8,7 @@ import { devSession, FIXTURE_STUDENT, mcpTokenUser, serveDev } from "./dev.ts";
 import type { DevRecord } from "./dev.ts";
 import { serveMcp } from "./mcp/handler.ts";
 
-const ORIGIN = "https://brainiac.test";
+const ORIGIN = "https://kipi.test";
 const TOKEN = "a-dev-sign-in-token-for-tests";
 
 /** Where the sign-in answer sends the page. */
@@ -146,7 +146,7 @@ describe("dev sign-in", () => {
     const { signIn } = setup();
     const res = await signIn("");
     expect(await whoIs(res.clone(), "the-dev-token-after-a-rotation")).toBeUndefined();
-    expect(await devSession(fromPage("/", "brainiac_dev=not-a-token"), TOKEN)).toBeUndefined();
+    expect(await devSession(fromPage("/", "kipi_dev=not-a-token"), TOKEN)).toBeUndefined();
   });
 });
 
@@ -201,7 +201,7 @@ describe("dev passkey", () => {
     const cookie = cookieOf(await signIn(""));
     const out = await serveDev(fromPage("/dev/sign-out", cookie), TOKEN, recordOf, noStandIn);
     expect(out.status).toBe(204);
-    expect(out.headers.get("set-cookie")).toMatch(/^brainiac_dev=;.*Max-Age=0/);
+    expect(out.headers.get("set-cookie")).toMatch(/^kipi_dev=;.*Max-Age=0/);
   });
 });
 
@@ -384,7 +384,7 @@ describe("dev token, for every kind of tag", () => {
     expect(session.split(".")).toHaveLength(3);
     expect(token).toMatch(/^brd_[0-9a-f]{64}$/);
     expect(await mcpTokenUser(session, TOKEN)).toBeUndefined();
-    expect(await devSession(fromPage("/", `brainiac_dev=${token}`), TOKEN)).toBeUndefined();
+    expect(await devSession(fromPage("/", `kipi_dev=${token}`), TOKEN)).toBeUndefined();
     // What a session's signature covers is base64url and a dot; what a token's covers has a colon and an at sign,
     // which base64url has neither of. So no text signed for one is ever the text signed for the other.
     const signed = session.split(".").slice(0, 2).join(".");
