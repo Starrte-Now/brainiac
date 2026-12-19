@@ -175,7 +175,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
     purgeDisplaced: (p, noteId, except = []) =>
       sql
         .all<{ file: string | null }>(
-          "DELETE FROM displaced WHERE (path = ? OR noteId = ?) AND id NOT IN (SELECT value FROM json_each(?)) RETURNING file",
+          "DELETE FROM displaced WHERE ((noteId IS NULL AND path = ?) OR noteId = ?) AND id NOT IN (SELECT value FROM json_each(?)) RETURNING file",
           p ?? null,
           noteId,
           JSON.stringify(except),

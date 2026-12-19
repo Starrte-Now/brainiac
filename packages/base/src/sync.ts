@@ -136,14 +136,14 @@ export function changesSince(
 function asSeen(sql: Sql, result: Result, about: string | null, reader: Principal): Result {
   if (
     reader.selection &&
-    (about === null ||
-      !project(getNote(sql, about), reader) ||
-      (result.needsApproval &&
-        !proposalNotes(
+    // A rolled-back create has no live note. Its plan checks both sides, including every new note.
+    (result.needsApproval
+      ? !proposalNotes(
           sql,
           { kind: "change", patch: JSON.stringify(result.needsApproval.items), noteId: about },
           reader,
-        )))
+        )
+      : about === null || !project(getNote(sql, about), reader))
   ) {
     const { type, clientId, clientSeq, changeId, ok } = result;
     return { type, clientId, clientSeq, changeId, ok, ...(!ok && { error: "This change is unavailable." }) };
@@ -439,6 +439,8 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
       current.rev !== change.rev
     )
       return { ...done, ok: false, restoreFailure: { gone: true } };
+    if (reader.selection && change.rename !== undefined)
+      return { ...done, ok: false, error: "Move this note on the site." };
     const paths = new Set(
       sql
         .all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL")

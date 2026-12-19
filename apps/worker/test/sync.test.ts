@@ -215,6 +215,13 @@ describe("sync over the Base DO's sockets", () => {
         needsApproval: { planHash: "old plan", items: [] },
       },
     ]);
+    copy.blocked.set("restore", [
+      {
+        change: { kind: "restore", rev: 2 },
+        reason: "awaiting approval",
+        needsApproval: { planHash: "resume", items: [] },
+      },
+    ]);
     const again = await device("limited", bearer(token), copy);
     const ready = again.next((m) => m.type === "snapshot");
     again.client.connect();
@@ -224,6 +231,10 @@ describe("sync over the Base DO's sockets", () => {
     const blocked = again.client.state.blocked.get(hidden)?.[0];
     expect(blocked?.change).toEqual({ kind: "put", base: "", raw: "unsent edit" });
     expect(blocked?.needsApproval).toBeUndefined();
+    expect(again.client.state.blocked.get("restore")?.[0]?.needsApproval).toEqual({
+      planHash: "resume",
+      items: [],
+    });
     expect([...again.client.state.remote.keys()]).toEqual([included]);
     expect((await siteCall(user, path, { selection: null, rev: 1 })).status).toBe(409);
     const revoked = again.next((m) => m.type === "changes");

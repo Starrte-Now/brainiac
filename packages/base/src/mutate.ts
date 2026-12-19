@@ -36,7 +36,7 @@ import type { State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, getNote, getNoteByPath, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import { attachmentPath, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
@@ -195,7 +195,12 @@ const SENT = new Set(["submitted", "interview", "decision"]);
  * submitted versions are frozen. A new version is a new Draft; moving the application back to preparing thaws it.
  * The application is read as the run found it, so moving, changing or deleting it in the same run freezes as well.
  */
-function frozenBy(sql: Sql, { before, after }: Effect, started: Started): NoteRow | undefined {
+function frozenBy(
+  sql: Sql,
+  { before, after }: Effect,
+  started: Started,
+  reader: Principal,
+): NoteRow | undefined {
   if (!before || before.deletedAt !== null || before.type !== "Draft") return undefined;
   // Unchanged, or only made more private: a sent version still says what it said.
   if (
@@ -220,6 +225,9 @@ function frozenBy(sql: Sql, { before, after }: Effect, started: Started): NoteRo
       (isUlid(relation) ? note.id === relation : key !== undefined && pathKey(note.path) === key),
   );
   const application = found ?? relationTarget(sql, before, relation);
+  // Whether a linked application exists or was submitted is private too.
+  if (reader.selection && !project(application, reader))
+    throw new Held(invalid("note", "Cannot change this draft."));
   if (application?.type !== "Application" || !SENT.has(String(JSON.parse(application.fm)["status"])))
     return undefined;
   // A move of the application rewrites `for` to follow it: the draft still says what it said.
@@ -296,7 +304,7 @@ function judged<T extends { readonly status: string }>(
             ],
           });
         for (const effect of effects) {
-          const application = frozenBy(sql, effect, started);
+          const application = frozenBy(sql, effect, started, reader);
           if (application)
             throw new Held({
               status: "invalid",
@@ -917,12 +925,17 @@ function applyOne(
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
   }
   if (note.rev !== mutation.baseRev) return { status: "conflict", noteId: note.id, rev: note.rev };
-  // Only the owner can rebind, remove or restore an upload. A second note may point at the same file.
+  // A move rewrites incoming links across the whole record. Even refusing only when a hidden
+  // referrer exists discloses the link. Leave path changes to the owner on selected connections.
+  const reader = ctx.reader ?? principalOf(ctx.connection);
   if (
-    (ctx.reader ?? principalOf(ctx.connection)).selection &&
-    attachmentPath(note) &&
-    (deleted || mutation.op === "delete" || mutation.op === "move")
+    reader.selection &&
+    (mutation.op === "move" ||
+      (deleted && mutation.op === "put" && mutation.path !== undefined && mutation.path !== note.path))
   )
+    return invalid("path", "Move this note on the site.");
+  // Only the owner can rebind, remove or restore an upload. A second note may point at the same file.
+  if (reader.selection && attachmentPath(note) && (deleted || mutation.op === "delete"))
     return invalid("note", "Manage attached files on the site.");
   if (mutation.op === "delete")
     return write(sql, started, ctx, runId, note, { ...note, deletedAt: ctx.now }, "delete");
@@ -955,16 +968,15 @@ function applyOne(
     return invalid("path", `${path} is taken since this note was deleted.`);
   if (path !== note.path) {
     // The old path may now be another note's. Only the restored note's own links move with it.
-    raw = movedText(sql, ctx, raw, note.path, path, paths);
+    raw = movedText(raw, note.path, path, new Set(paths.map(pathKey)));
   }
   if (!deleted || raw !== note.raw) {
     const data = check(sql, raw, note);
     if (Array.isArray(data))
-      return (ctx.reader ?? principalOf(ctx.connection)).selection
+      return reader.selection
         ? invalid("note", "Cannot change this note.")
         : { status: "invalid", issues: data };
   }
-  const reader = ctx.reader ?? principalOf(ctx.connection);
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
   const result = write(
@@ -1011,14 +1023,12 @@ function move(
       "path",
       `This note's file would move beside it, onto a file already there. Pick another folder.`,
     );
-  let raw = movedText(sql, ctx, note.raw, note.path, path, others);
+  const live = new Set(others.map(pathKey));
+  let raw = movedText(note.raw, note.path, path, live);
   if (file && attachmentPath({ path, fm: note.fm }) === undefined)
     raw = patch(raw, [{ op: "set", path: ["file"], value: relationTo(path, file.to) }]);
   const data = check(sql, raw, note);
-  if (Array.isArray(data))
-    return (ctx.reader ?? principalOf(ctx.connection)).selection
-      ? invalid("note", "Cannot change this note.")
-      : { status: "invalid", issues: data };
+  if (Array.isArray(data)) return { status: "invalid", issues: data };
   const sharing = file && file.from !== file.to ? otherSidecars(sql, note.id, file.from) : [];
   const shared = new Set(sharing.map((row) => row.id));
   const referrers = [...new Map([...namers(sql, note), ...sharing].map((row) => [row.id, row])).values()]
@@ -1039,12 +1049,7 @@ function move(
   const sees = (other: NoteRow) =>
     canSee(ctx.connection, other) && project(other, ctx.reader ?? PERSON) !== undefined;
   if (referrers.some(({ referrer }) => !sees(referrer)))
-    return invalid(
-      "path",
-      (ctx.reader ?? principalOf(ctx.connection)).selection
-        ? "Cannot move this note."
-        : "Notes you can't see link to this note, so only the person can move it.",
-    );
+    return invalid("path", "Notes you can't see link to this note, so only the person can move it.");
   const moved = write(sql, started, ctx, runId, note, { ...note, path, raw }, "move");
   for (const { referrer, text } of referrers)
     write(sql, started, ctx, runId, referrer, { ...referrer, raw: text }, "update");
@@ -1151,30 +1156,15 @@ function rewritten(raw: string, from: string, retarget: (target: string) => stri
 }
 
 /**
- * Keep links to live notes and self pointing at the same targets. A selected caller must not learn
- * whether a path outside its view exists. Refuse ambiguous relocations instead of rebinding a link.
+ * A note's text once it moves from `from` to `to`: its relations and links to live notes (`live`, by `pathKey`)
+ * and to itself still reach them. Text that names no note (a `.md` filename in a title) is left as it is.
  */
-function movedText(
-  sql: Sql,
-  ctx: Context,
-  raw: string,
-  from: string,
-  to: string,
-  paths: ReadonlyArray<string>,
-): string {
+function movedText(raw: string, from: string, to: string, live: ReadonlySet<string>): string {
   const self = pathKey(from);
-  const reader = ctx.reader ?? principalOf(ctx.connection);
-  const live = new Map(paths.map((path) => [pathKey(path), path]));
   return rewritten(raw, from, (target) => {
     const key = pathKey(target);
     if (key === self) return relationTo(to, to);
-    const path = live.get(key);
-    if (reader.selection && (!path || !project(getNoteByPath(sql, path), reader))) {
-      if (relationTo(from, target) !== relationTo(to, target))
-        throw new Held(invalid("path", "Cannot move this note."));
-      return undefined;
-    }
-    return path ? relationTo(to, target) : undefined;
+    return live.has(key) ? relationTo(to, target) : undefined;
   });
 }
 

@@ -375,7 +375,15 @@ export class SyncClient {
         id,
         entries.map((entry) => {
           if (!stale(entry)) return entry;
-          const { change } = entry;
+          const { change, needsApproval } = entry;
+          // Creates and restores awaiting approval have no live row. Only the hash is needed
+          // to resume, and the record rechecks every item before announcing a signature.
+          if (needsApproval && (change.kind === "create" || change.kind === "restore"))
+            return {
+              change,
+              reason: "Approval is needed.",
+              needsApproval: { planHash: needsApproval.planHash, items: [] },
+            };
           return {
             change: excluded && "base" in change ? { ...change, base: "" } : change,
             reason: "Access changed. Review this edit.",

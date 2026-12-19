@@ -397,6 +397,25 @@ export const approvalCases: Record<string, Case> = {
       second.replies.map((r) => r.type === "result" && [r.ok, r.rev]),
       [[true, note.rev + 1]],
     );
+    // A create awaiting approval has no row yet. Its plan must still reach a selected laptop.
+    const draft = superseding("ielts-2026-11.md");
+    const reader = { sensitive: true, selection: { folders: ["facts/tests"], notes: [], types: [] } };
+    const [created] = serve(
+      sql,
+      {
+        type: "mutate",
+        clientId: "laptop",
+        clientSeq: 3,
+        changeId: "c3",
+        ackedUpTo: 2,
+        noteId: String(parseNote(draft).data["id"]),
+        baseRev: 0,
+        change: { kind: "create", path: "facts/tests/ielts-2027.md", raw: draft, class: "sensitive" },
+      },
+      ctx,
+      reader,
+    ).replies;
+    ok(created?.type === "result" && created.needsApproval, JSON.stringify(created));
   },
 
   "a held change's plan waits in the record under one id, lets nothing through until signed, then lands once":

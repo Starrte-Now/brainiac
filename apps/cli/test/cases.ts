@@ -1377,15 +1377,26 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "a new note the record refused is created once the file is fixed"() {
-    const v = await vault();
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    const { id: connection } = record.asConnection();
+    record.restrict(connection, { selection: { folders: ["notes"], types: [], notes: [] } });
+    const v = await open(record, folder("brainiac-vault-"));
     v.record.requireTitles();
     v.write("notes/new.md", "---\ntype: Note\n---\nno title yet\n");
     await v.until(() => /\nid: 01/.test(v.read("notes/new.md") ?? ""), "an id in the file");
     const id = /\nid: (\w+)/.exec(v.read("notes/new.md")!)![1]!;
     await v.until(() => v.daemon.client.state.blocked.has(id), "the refused create");
-    v.write("notes/new.md", v.read("notes/new.md")!.replace("type: Note", "type: Note\ntitle: Fixed"));
-    await v.until(() => v.record.note(id)?.raw.includes("title: Fixed") ?? false, "the create");
     v.daemon.stop();
+    const again = await open(record, v.root);
+    ok(again.read("notes/new.md")?.includes("no title yet"));
+    again.write(
+      "notes/new.md",
+      again.read("notes/new.md")!.replace("type: Note", "type: Note\ntitle: Fixed"),
+    );
+    await again.until(() => record.note(id)?.raw.includes("title: Fixed") ?? false, "the create");
+    again.daemon.stop();
   },
 
   async "remote changes that missed the disk are written on the next start"() {
@@ -1713,6 +1724,11 @@ const cases: Record<string, () => Promise<void>> = {
     const root = folder("brainiac-vault-");
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
+    // A save racing a move can leave two tracked paths for one note.
+    const text = before.read("notes/b.md")!;
+    before.write("notes/old-b.md", text);
+    before.daemon.state.setKnown({ path: "notes/old-b.md", noteId: B, text });
+    before.daemon.state.displace("notes/b.md", "earlier occupant", Date.now(), A);
     before.daemon.state.displace("unmapped.md", "orphan history", Date.now());
     before.daemon.state.displace("", "kept aside", Date.now(), A);
     before.daemon.state.displace("deleted.md", "prior secret", Date.now(), "deleted");
@@ -1733,9 +1749,11 @@ const cases: Record<string, () => Promise<void>> = {
     const after = await open(record, root, options);
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
     equal(after.read("notes/b.md"), undefined);
+    equal(after.read("notes/old-b.md"), undefined);
+    ok(after.daemon.state.displaced("notes/a.md", Date.now(), A).some((v) => v.text === "earlier occupant"));
     same(after.daemon.state.displaced("deleted.md", Date.now()), []);
     same(after.daemon.state.displaced("unmapped.md", Date.now()), []);
-    equal(after.daemon.state.displaced("notes/a.md", Date.now(), A)[0]?.text, "kept aside");
+    ok(after.daemon.state.displaced("notes/a.md", Date.now(), A).some((v) => v.text === "kept aside"));
     after.daemon.stop();
     const scoped = await ask("get", { ids: [A, B, C] });
     same(scoped.missing, [B, C]);

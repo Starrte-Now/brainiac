@@ -359,8 +359,18 @@ export class Daemon {
               this.#state.purgeUnmapped();
               this.#purged = true;
             });
-            for (const id of this.#state.historyIds())
-              if (!this.#client.state.remote.has(id)) this.#atomically(() => this.#withhold(id));
+            const { pending, blocked, remote } = this.#client.state;
+            // Giving a local file its id displaces the original before the record ever sees it.
+            const creating = new Set(pending.filter((p) => p.change.kind === "create").map((p) => p.noteId));
+            for (const id of this.#state.historyIds()) {
+              if (
+                remote.has(id) ||
+                creating.has(id) ||
+                blocked.get(id)?.some((b) => b.change.kind === "create")
+              )
+                continue;
+              this.#atomically(() => this.#withhold(id));
+            }
           }
           if (access) {
             this.#state.setAccess(access);
@@ -886,7 +896,10 @@ export class Daemon {
     if (this.#withholding.has(id)) return;
     this.#withholding.add(id);
     try {
-      this.#withholdNow(id);
+      // A save racing a move can leave both paths tracked. Each pass forgets one path.
+      do {
+        this.#withholdNow(id);
+      } while (this.#state.pathOf(id) !== undefined);
     } finally {
       this.#withholding.delete(id);
     }
