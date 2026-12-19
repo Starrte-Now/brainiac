@@ -117,6 +117,7 @@ export class SyncClient {
    * is null, so a restart takes a snapshot, which names them again.
    */
   readonly #withheld = new Set<string>();
+  #selected = false;
 
   constructor(state: State, options: Options) {
     this.state = state;
@@ -362,6 +363,29 @@ export class SyncClient {
     for (const pending of this.state.pending) if (pending.clientSeq > highWater) this.#send(pending);
   }
 
+  /** Keep unsent work, without an excluded note's old text, errors or multi-note approval plan. */
+  #trimBlocked(): void {
+    const { blocked, remote } = this.state;
+    for (const [id, entries] of blocked) {
+      const excluded = !remote.has(id);
+      const stale = (entry: Blocked) =>
+        excluded || entry.needsApproval?.items.some((item) => !remote.has(item.noteId));
+      if (!entries.some(stale)) continue;
+      blocked.set(
+        id,
+        entries.map((entry) => {
+          if (!stale(entry)) return entry;
+          const { change } = entry;
+          return {
+            change: excluded && "base" in change ? { ...change, base: "" } : change,
+            reason: "Access changed. Review this edit.",
+          };
+        }),
+      );
+      this.#touch(id);
+    }
+  }
+
   #take(items: ReadonlyArray<NoteState>): void {
     for (const item of items) {
       this.#touch(item.noteId);
@@ -424,6 +448,7 @@ export class SyncClient {
         // Only the answer to this client's latest hello counts; an older one has been overtaken.
         if (message.attempt !== this.#attempt) return;
         // A selected snapshot cannot name unrelated notes. Only this device knows which copies to erase.
+        this.#selected = !!message.selected;
         if (!message.selected) this.#withheld.clear();
         for (const noteId of state.remote.keys()) {
           this.#touch(noteId);
@@ -435,6 +460,7 @@ export class SyncClient {
         this.#clear = true;
         this.#dirty = true;
         this.#take(message.notes);
+        if (this.#selected) this.#trimBlocked();
         state.cursor = message.seq;
         return;
       case "changes":
@@ -445,6 +471,7 @@ export class SyncClient {
         // next push was never applied (a no-op, say against a deleted note), so it stops showing.
         this.#dropLanded((l) => !message.items.some((item) => item.noteId === l.noteId));
         this.#take(message.items);
+        if (this.#selected && message.items.some((item) => item.deleted)) this.#trimBlocked();
         state.cursor = message.to;
         return;
       case "result": {
@@ -495,6 +522,7 @@ export class SyncClient {
               ...(message.restoreFailure && { restoreFailure: message.restoreFailure }),
             },
           ]);
+          if (this.#selected) this.#trimBlocked();
         }
         state.answered.add(message.clientSeq);
         while (state.answered.delete(state.ackedUpTo + 1)) state.ackedUpTo++;

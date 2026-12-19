@@ -84,7 +84,9 @@ clears it.
   allowed live notes, with a socket-local sequence starting at zero. A missing previous note counts as
   withheld. Only IDs already sent on this socket can appear in removals. After hibernation the socket compares a digest of visible IDs and revisions,
   sending a new snapshot only if that view changed. The laptop learns that its copy is selected, without the selection rules or the record's
-  manifest. Other connections keep the existing feed described below. `snapshot`, `changes` and every push pass through the read projection
+  manifest. It keeps unsent edits, clearing old base text and approval details for blocked edits that
+  are now outside the selection. Displaced history without an attributable note also goes away.
+  Other connections keep the existing feed described below. `snapshot`, `changes` and every push pass through the read projection
   (`project` in `packages/base`), so a socket without the sensitive scope never gets a sensitive note. A
   note it may not see, or one that just turned sensitive, comes as deleted and `withheld`, in snapshots too:
   the device drops it the way it drops a note that turned sensitive, file, index and history, even while

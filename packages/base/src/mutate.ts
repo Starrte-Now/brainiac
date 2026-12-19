@@ -36,7 +36,7 @@ import type { State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import { attachmentPath, getNote, getNoteByPath, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
@@ -387,7 +387,7 @@ const questionsAbout = (sql: Sql, note: NoteRow) => {
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-const invalid = (field: string, message: string): MutationResult => ({
+const invalid = (field: string, message: string): Invalid => ({
   status: "invalid",
   issues: [{ field, message }],
 });
@@ -955,7 +955,7 @@ function applyOne(
     return invalid("path", `${path} is taken since this note was deleted.`);
   if (path !== note.path) {
     // The old path may now be another note's. Only the restored note's own links move with it.
-    raw = movedText(raw, note.path, path, new Set(paths.map(pathKey)));
+    raw = movedText(sql, ctx, raw, note.path, path, paths);
   }
   if (!deleted || raw !== note.raw) {
     const data = check(sql, raw, note);
@@ -1011,12 +1011,14 @@ function move(
       "path",
       `This note's file would move beside it, onto a file already there. Pick another folder.`,
     );
-  const live = new Set(others.map(pathKey));
-  let raw = movedText(note.raw, note.path, path, live);
+  let raw = movedText(sql, ctx, note.raw, note.path, path, others);
   if (file && attachmentPath({ path, fm: note.fm }) === undefined)
     raw = patch(raw, [{ op: "set", path: ["file"], value: relationTo(path, file.to) }]);
   const data = check(sql, raw, note);
-  if (Array.isArray(data)) return { status: "invalid", issues: data };
+  if (Array.isArray(data))
+    return (ctx.reader ?? principalOf(ctx.connection)).selection
+      ? invalid("note", "Cannot change this note.")
+      : { status: "invalid", issues: data };
   const sharing = file && file.from !== file.to ? otherSidecars(sql, note.id, file.from) : [];
   const shared = new Set(sharing.map((row) => row.id));
   const referrers = [...new Map([...namers(sql, note), ...sharing].map((row) => [row.id, row])).values()]
@@ -1149,15 +1151,30 @@ function rewritten(raw: string, from: string, retarget: (target: string) => stri
 }
 
 /**
- * A note's text once it moves from `from` to `to`: its relations and links to live notes (`live`, by `pathKey`)
- * and to itself still reach them. Text that names no note (a `.md` filename in a title) is left as it is.
+ * Keep links to live notes and self pointing at the same targets. A selected caller must not learn
+ * whether a path outside its view exists. Refuse ambiguous relocations instead of rebinding a link.
  */
-function movedText(raw: string, from: string, to: string, live: ReadonlySet<string>): string {
+function movedText(
+  sql: Sql,
+  ctx: Context,
+  raw: string,
+  from: string,
+  to: string,
+  paths: ReadonlyArray<string>,
+): string {
   const self = pathKey(from);
+  const reader = ctx.reader ?? principalOf(ctx.connection);
+  const live = new Map(paths.map((path) => [pathKey(path), path]));
   return rewritten(raw, from, (target) => {
     const key = pathKey(target);
     if (key === self) return relationTo(to, to);
-    return live.has(key) ? relationTo(to, target) : undefined;
+    const path = live.get(key);
+    if (reader.selection && (!path || !project(getNoteByPath(sql, path), reader))) {
+      if (relationTo(from, target) !== relationTo(to, target))
+        throw new Held(invalid("path", "Cannot move this note."));
+      return undefined;
+    }
+    return path ? relationTo(to, target) : undefined;
   });
 }
 

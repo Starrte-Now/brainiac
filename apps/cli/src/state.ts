@@ -67,13 +67,14 @@ export interface State {
   displaced(path: string, now: number, noteId?: string): Array<Displaced>;
   /** Displaced versions whose file is still kept aside, oldest first. */
   asides(): Array<Displaced>;
+  purgeUnmapped(): void;
   historyIds(): Array<string>;
   /** The kept-aside file has been checked and removed. */
   checked(id: number): void;
   /** Forgets one displaced version outright (a sensitive note's, once its short watch is over). */
   drop(id: number): void;
   /** Forgets every displaced version of the note or the file (it became sensitive); returns their kept files. */
-  purgeDisplaced(path: string, noteId: string, except?: ReadonlyArray<number>): Array<string>;
+  purgeDisplaced(path: string | undefined, noteId: string, except?: ReadonlyArray<number>): Array<string>;
   /** The device whose pending queue this is; another device's copy of the vault must not replay it. */
   owner(): string | undefined;
   setOwner(deviceId: string): void;
@@ -163,6 +164,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
         );
       });
     },
+    purgeUnmapped: () => void sql.all("DELETE FROM displaced WHERE noteId IS NULL AND file IS NULL"),
     historyIds: () =>
       sql
         .all<{ noteId: string }>("SELECT DISTINCT noteId FROM displaced WHERE noteId IS NOT NULL")
@@ -174,7 +176,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       sql
         .all<{ file: string | null }>(
           "DELETE FROM displaced WHERE (path = ? OR noteId = ?) AND id NOT IN (SELECT value FROM json_each(?)) RETURNING file",
-          p,
+          p ?? null,
           noteId,
           JSON.stringify(except),
         )

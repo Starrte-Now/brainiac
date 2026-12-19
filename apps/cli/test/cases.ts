@@ -1713,6 +1713,8 @@ const cases: Record<string, () => Promise<void>> = {
     const root = folder("brainiac-vault-");
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
+    before.daemon.state.displace("unmapped.md", "orphan history", Date.now());
+    before.daemon.state.displace("", "kept aside", Date.now(), A);
     before.daemon.state.displace("deleted.md", "prior secret", Date.now(), "deleted");
     before.daemon.stop();
     const ask = async (name: string, args: unknown) => {
@@ -1732,6 +1734,8 @@ const cases: Record<string, () => Promise<void>> = {
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
     equal(after.read("notes/b.md"), undefined);
     same(after.daemon.state.displaced("deleted.md", Date.now()), []);
+    same(after.daemon.state.displaced("unmapped.md", Date.now()), []);
+    equal(after.daemon.state.displaced("notes/a.md", Date.now(), A)[0]?.text, "kept aside");
     after.daemon.stop();
     const scoped = await ask("get", { ids: [A, B, C] });
     same(scoped.missing, [B, C]);

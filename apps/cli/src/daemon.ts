@@ -353,9 +353,15 @@ export class Daemon {
         // Only what arrived counts: a socket that died unnoticed must not make the copy look fresher.
         if (!this.#gone) {
           // Previously deleted notes can still have history even after leaving the live cache.
-          if (message.type === "snapshot" && message.selected)
+          if (message.type === "snapshot" && message.selected) {
+            // History without a note id cannot be attributed to a selected note.
+            this.#atomically(() => {
+              this.#state.purgeUnmapped();
+              this.#purged = true;
+            });
             for (const id of this.#state.historyIds())
               if (!this.#client.state.remote.has(id)) this.#atomically(() => this.#withhold(id));
+          }
           if (access) {
             this.#state.setAccess(access);
             access = undefined;
@@ -910,7 +916,7 @@ export class Daemon {
       .filter((aside) => aside.noteId === id && folder !== undefined && existsSync(join(folder, aside.file!)))
       .filter((aside) => readPlain(join(folder!, aside.file!)) === undefined)
       .map((aside) => aside.id);
-    for (const name of this.#state.purgeDisplaced(path ?? "", id, unreadable)) {
+    for (const name of this.#state.purgeDisplaced(path, id, unreadable)) {
       if (folder && ASIDE_NAME.test(name)) rmSync(join(folder, name), { force: true });
     }
     this.#purged = true; // and out of the write-ahead log, once this transaction commits

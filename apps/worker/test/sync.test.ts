@@ -207,12 +207,23 @@ describe("sync over the Base DO's sockets", () => {
     const path = `/api/connections/${id}/selection`;
     expect((await siteCall(user, path, { selection, rev: 0 })).status).toBe(200);
     expect(await closed).toBe(4002);
-    const again = await device("limited", bearer(token), structuredClone(laptop.client.state));
+    const copy = structuredClone(laptop.client.state);
+    copy.blocked.set(hidden, [
+      {
+        change: { kind: "put", base: raw, raw: "unsent edit" },
+        reason: "old details",
+        needsApproval: { planHash: "old plan", items: [] },
+      },
+    ]);
+    const again = await device("limited", bearer(token), copy);
     const ready = again.next((m) => m.type === "snapshot");
     again.client.connect();
     await ready;
     expect(again.received.join("")).not.toContain(hidden);
     expect(again.client.withheld(hidden)).toBe(true);
+    const blocked = again.client.state.blocked.get(hidden)?.[0];
+    expect(blocked?.change).toEqual({ kind: "put", base: "", raw: "unsent edit" });
+    expect(blocked?.needsApproval).toBeUndefined();
     expect([...again.client.state.remote.keys()]).toEqual([included]);
     expect((await siteCall(user, path, { selection: null, rev: 1 })).status).toBe(409);
     const revoked = again.next((m) => m.type === "changes");
