@@ -3,6 +3,7 @@ import type { SyncClient } from "@brainiac/sync";
 import { useEffect, useState } from "react";
 
 import { loadDeleted, restoreNote, useRecord } from "../record.ts";
+import { Pip } from "./Pip.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 const forTombstone = (note: DeletedNote, client: SyncClient | undefined) =>
@@ -96,12 +97,16 @@ export function RecentlyDeleted() {
     <section className="recently-deleted">
       <header className="pane-head">
         <h1>Recently deleted</h1>
-        <p>Deleted notes and their files can be restored for 30 days.</p>
+        <p className="muted">Deleted notes and their files can be restored for 30 days.</p>
       </header>
       {status === "offline" && <p role="status">Go online to restore deleted notes.</p>}
       {error && <p role="alert">Recently deleted notes couldn't be loaded.</p>}
       {!error && status === "live" && !visible && <p role="status">Loading…</p>}
-      {visible?.length === 0 && <p>Nothing to restore.</p>}
+      {visible?.length === 0 && (
+        <div className="empty">
+          <Pip sticker="coffee" say="Nothing to restore." />
+        </div>
+      )}
       {client && visible && visible.length > 0 && (
         <ul>
           {visible.map((note) => (

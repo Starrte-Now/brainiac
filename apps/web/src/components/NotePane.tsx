@@ -106,19 +106,27 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
               online={status === "live"}
             />
           )}
+          {file && <KindForm key={file.sha256} file={file} />}
+          {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
+          {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
+            <ShareForm file={file} />
+          )}
+          {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
+          {/* The note's own values first, so a phone opens on them; where it lives and how to remove it come after. */}
+          <FieldForm
+            fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
+            client={client}
+            noteId={noteId}
+            manifest={manifest}
+            schema={typeSpec(manifest, data["type"]) !== undefined}
+            disabled={readOnly}
+          />
           <MoveForm
             key={`${noteId} ${remote.path}`}
             noteId={noteId}
             path={remote.path}
             rev={remote.rev}
             paths={notesOf(client).map((note) => note.path)}
-            online={status === "live"}
-          />
-          <DeleteNote
-            client={client}
-            noteId={noteId}
-            title={title}
-            details={file && { linkedFile: fileLabel(file) }}
             online={status === "live"}
           />
           {remote.class === "normal" && (
@@ -131,20 +139,15 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
               online={status === "live"}
             />
           )}
-          {file && <KindForm key={file.sha256} file={file} />}
-          {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
-          {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
-            <ShareForm file={file} />
-          )}
-          {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
-          <FieldForm
-            fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
-            client={client}
-            noteId={noteId}
-            manifest={manifest}
-            schema={typeSpec(manifest, data["type"]) !== undefined}
-            disabled={readOnly}
-          />
+          <section className="fields note-actions" aria-label="Delete">
+            <DeleteNote
+              client={client}
+              noteId={noteId}
+              title={title}
+              details={file && { linkedFile: fileLabel(file) }}
+              online={status === "live"}
+            />
+          </section>
         </div>
       </div>
     </article>

@@ -4,8 +4,10 @@ import {
   Key,
   List,
   MagnifyingGlass,
+  PlugsConnected,
   Question,
   SealCheck,
+  Trash,
   Tray,
   UserCircle,
   X,
@@ -40,7 +42,7 @@ const STATUS: Record<Status, string> = {
   loading: "Loading…",
   connecting: "Connecting…",
   live: "Live",
-  offline: "Offline: showing this device's copy",
+  offline: "Offline",
   "signed-out": "Signed out",
 };
 
@@ -156,19 +158,25 @@ export function Shell({
     return (
       <div className="empty signed-out">
         <Pip sticker="thinking" say="Sign in to see your record." />
-        <a href={`/sign-in?next=${encodeURIComponent(location.pathname)}`}>Sign in</a>
+        <a className="button" href={`/sign-in?next=${encodeURIComponent(location.pathname)}`}>
+          Sign in
+        </a>
       </div>
     );
   const side = (
     <>
       <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
-      <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
-        Recently deleted
-      </Link>
-      <a className="deleted-link" href="/account#connect-agent">
-        Connect an agent
-      </a>
+      <div className="side-links">
+        <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
+          <Trash size={15} aria-hidden />
+          Recently deleted
+        </Link>
+        <a className="deleted-link" href="/account#connect-agent">
+          <PlugsConnected size={15} aria-hidden />
+          Connect an agent
+        </a>
+      </div>
       <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );
@@ -215,6 +223,8 @@ export function Shell({
           <span className="status" data-status={status}>
             <span className="dot" ref={dot} />
             {STATUS[status]}
+            {/* A phone keeps the one word; the pages say what offline means where it matters. */}
+            {status === "offline" && <span className="status-more">: showing this device's copy</span>}
           </span>
           <a href="/account" className="account" aria-label="Account">
             <UserCircle size={20} weight="duotone" />
