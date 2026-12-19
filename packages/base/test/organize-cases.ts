@@ -373,7 +373,7 @@ export const organizeCases: Record<string, Case> = {
         ["settings/agents.md"],
       );
       // Settings hold preferences only: a note saying otherwise grants nothing.
-      same(floor["you"], { level: "propose", sensitive: false, holdDays: 3 });
+      same(floor["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
       same(call(sql, as(connection(sql)), "query", { type: "TestScore" })["rows"], []);
 
       // With the sensitive scope, the current IELTS attempt and not the one it supersedes.

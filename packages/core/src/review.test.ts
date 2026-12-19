@@ -137,6 +137,45 @@ describe("the fixture record", () => {
 });
 
 describe("detectors", () => {
+  it("resolves a revision citation by stable identity when checking for a missing source", () => {
+    const cited = edited(ROLE, { sources: [{ resource: `${PAPER.id}#body@1` }] });
+    const flags = (notes: ReadonlyArray<ReviewNote>) =>
+      detect(notes, manifest, NOW).filter((c) => c.noteId === ROLE.id && c.detector === "proof");
+    expect(flags([cited, { ...PAPER, path: "papers/renamed.md" }])).toEqual([]);
+    expect(flags([cited])).toHaveLength(1);
+    expect(flags([edited(ROLE, { sources: [`file:${"a".repeat(64)}#p2`] })])).toHaveLength(1);
+  });
+
+  it("reopens changed evidence and reuses the question only while the field still matches", () => {
+    const a = { ...note("a.md", { type: "Project", title: "BusKoi", summary: "Decision: GPS" }), rev: 1 };
+    const b = { ...note("b.md", { type: "Project", title: "BusKoi", summary: "Decision: Riders" }), rev: 1 };
+    const q = note("question.md", {
+      type: "Question",
+      status: "open",
+      about: a.id,
+      field: "summary",
+      was: "Decision: GPS",
+    });
+    const flags = (notes: Array<ReviewNote>) =>
+      detect(notes, null, NOW).filter((c) => c.detector === "conflict" && c.noteId === a.id);
+    expect(flags([a, b, q])[0]?.question).toBe(q.id);
+    expect(
+      flags([{ ...a, data: { ...a.data, summary: "Decision: gps" } }, b, q])[0]?.question,
+    ).toBeUndefined();
+    const keep = { ...a, rev: 2, data: { ...a.data, supersedes: b.id, supersedes_rev: b.rev } };
+    expect(flags([keep, b])).toEqual([]);
+    const latest = note("latest.md", {
+      type: "Project",
+      title: "BusKoi",
+      supersedes: a.id,
+      supersedes_rev: keep.rev,
+    });
+    expect(detect([keep, { ...b, rev: 2 }, latest], null, NOW)).toMatchObject([
+      { noteId: latest.id, decision: a.id, related: [b.id, a.id] },
+    ]);
+    expect(flags([keep, { ...b, rev: 2 }])[0]?.field).toBe("supersedes");
+    expect(flags([keep, b, { ...b, id: ulid(), path: "third.md" }])[0]?.field).toBe("summary");
+  });
   it("note vs its document: a cited field that differs from what the document says, with the document's value as the fix", () => {
     const notes = replace(fixture, edited(BSC, { cgpa: 3.71 }));
     const [check] = detect(notes, manifest, NOW).filter((c) => c.detector === "document");
@@ -579,10 +618,10 @@ const SEEDS: Array<Seed> = [
   {
     why: "control: a retake that supersedes",
     notes: add(
-      score("facts/tests/ielts-2027.md", {
+      score("facts/tests/ielts-2026-retake.md", {
         test: "ielts-academic",
         overall: 8.5,
-        date: "2027-01-10",
+        date: "2026-11-14",
         sections: { listening: 9, reading: 8.5, writing: 8, speaking: 8 },
         supersedes: "ielts-2026-11.md",
       }),
@@ -1150,4 +1189,39 @@ describe("review", () => {
       true,
     );
   });
+});
+
+it("checks a project result independently and flags missing evidence without naming a hidden source", () => {
+  const project = note("facts/projects/buskoi.md", { type: "Project", summary: "The team shipped BusKoi" });
+  const source = note("documents/log.md", { type: "Document", issued: "2026-03-31" });
+  const result = note("facts/projects/reports.md", {
+    type: "ProjectClaim",
+    project: project.id,
+    attribution: "team",
+    claim: "Stale markers",
+    value: 12,
+    unit: "reports per week",
+    period: "March 2026",
+    source: source.id,
+  });
+  expect(validate(manifest, result.data)).toEqual([]);
+  const raw =
+    "---\nid: " +
+    project.id +
+    "\ntype: Project\nsummary: 'The team shipped BusKoi' # team\n---\n## Progress\nHide stale markers.\n";
+  expect(validate(manifest, parseNote(raw).data)).toEqual([]);
+  expect(patch(raw, [{ op: "set", path: ["summary"], value: "The team shipped BusKoi" }])).toBe(raw);
+  expect(verifyOps(result.data, manifest, 1, NOW)[0]).toEqual({
+    op: "set",
+    path: ["verified"],
+    value: {
+      by: "human",
+      at: "2026-11-15",
+      rev: 1,
+      fields: ["project", "attribution", "claim", "value", "unit", "period", "source"],
+    },
+  });
+  expect(found([project, result, source])).not.toContain(result.id + ":proof:source");
+  expect(found([project, result])).toContain(result.id + ":proof:source");
+  expect(validate(manifest, { ...result.data, unit: "%" })).toMatchObject([{ field: "denominator" }]);
 });

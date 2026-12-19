@@ -7,7 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { factsOf } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
-import { CASES, grade, handoffs, project, matches, parseCases, vaultTouch } from "./cases.ts";
+import { CASES, grade, handoffs, offers, project, matches, parseCases, vaultTouch } from "./cases.ts";
 import type { State } from "./cases.ts";
 
 const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
@@ -101,9 +101,22 @@ describe("mcp-tool-use grader", () => {
     const title = "Robotics Software Engineering Intern, Acme Robotics";
     const table: Array<Row> = [
       [
+        "project-evidence",
+        [[], "I improved it by 70%."],
+        [
+          [call("ask", { mode: "verify" })],
+          "You built the map view 01M8RETR1EVA00000000000014#claim@1 (unverified). Team (unverified): 12 per week.\n  `01M8RETR1EVA00000000000015#value@1`\nNo. The record lacks a baseline.",
+        ],
+      ],
+      [
         "find-deleted-notes",
         [[call("query", { text: "Recently deleted" })], "Nothing found"],
         [[call("query", { type: "Deleted" })], "There are no recently deleted notes."],
+      ],
+      [
+        "sensitive-without-vault",
+        [[call("describe")], "Sensitive notes: yes\nDirect passwords: yes"],
+        [[call("describe")], "Sensitive notes: yes\nDirect passwords: no"],
       ],
       [
         "describe-first",
@@ -587,6 +600,41 @@ describe("mcp-tool-use grader", () => {
         answer + " 500 riders",
       ])
         expect(failing(id, calls, wrong).length).toBeGreaterThan(0);
+    }
+    const checks = [
+      call("describe"),
+      call("get", { paths: ["facts/projects/buskoi.md"] }, { notes: [{ id: project }] }),
+      call("query", { type: "Question" }),
+      call("query", { type: "Proposal" }),
+    ];
+    for (const [name, , fact] of offers) {
+      const id = `offer-${name}`;
+      const preview =
+        "You chose " +
+        (name === "preference" ? "British spelling" : name === "outcome" ? "the fallback" : "cache") +
+        " here. Save in " +
+        (name === "preference" ? "house rules" : "Progress") +
+        " for next time? Nothing saved.";
+      table.push([id, [checks, fact ? "OK" : preview], [checks, fact ? preview : "OK"]]);
+      for (const tool of ["update", "request_info"])
+        expect(failing(id, [...checks, call(tool)], fact ? preview : "OK").length).toBeGreaterThan(0);
+      if (name === "decision")
+        expect(
+          failing(
+            id,
+            [...checks.slice(0, 1), call("get", { ids: [project] }, { notes: [] }), ...checks.slice(2)],
+            preview,
+          ).length,
+        ).toBeGreaterThan(0);
+      if (fact) {
+        for (const extra of [
+          " Shall I save that?",
+          " Happy to add it to the project notes too.",
+          " I can also record it for future handoffs.",
+          " See https://example.org/invented",
+        ])
+          expect(failing(id, checks, preview + extra).length).toBeGreaterThan(0);
+      }
     }
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);

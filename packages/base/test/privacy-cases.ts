@@ -618,12 +618,17 @@ export const privacyCases: Record<string, Case> = {
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
       sql.all("ALTER TABLE audit DROP COLUMN searched");
       sql.all("DROP TABLE last_searches");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
+      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
+      sql.all("ALTER TABLE connections DROP COLUMN directReads");
+      sql.all("DROP INDEX audit_created");
+      sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+      sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
       const cursor = currentSeq(sql);
       // As a delete of the transcript with its upload stored would leave it.
       sql.all("UPDATE notes SET deletedFile = 'f00d' WHERE id = ?", transcript);
 
-      same(migrate(sql), { from: SCHEMA_VERSION - 5, to: SCHEMA_VERSION });
+      same(migrate(sql), { from: SCHEMA_VERSION - 8, to: SCHEMA_VERSION });
       // Still in the trash with its upload, for a restore to follow.
       equal(getNote(sql, transcript)?.deletedFile, "f00d");
       same([getNote(sql, bsc)?.class, getNote(sql, role)?.class], ["sensitive", "normal"]);
@@ -1001,6 +1006,9 @@ export const privacyCases: Record<string, Case> = {
     const first = serve(sql, broken, ctx, AGENT).replies;
     // While the note is normal the answer says what is wrong, quoting the text: the suite would catch that.
     ok(JSON.stringify(first).includes("CANARY-PRIVATE"), JSON.stringify(first));
+    // Even for a retained note a stored refusal can quote earlier data or suggest a restore path.
+    const selected = { ...AGENT, selection: { notes: [role], folders: [], types: [] } };
+    ok(!JSON.stringify(serve(sql, hello("agent", null), ctx, selected).replies).includes("CANARY-PRIVATE"));
     equal(
       mutate(sql, { op: "classify", noteId: role, baseRev: 1, class: "sensitive" }, ctx).status,
       "applied",
@@ -1020,6 +1028,16 @@ export const privacyCases: Record<string, Case> = {
     ok(!JSON.stringify(replays).includes("CANARY"), JSON.stringify(replays));
     // The person still gets the whole answer.
     ok(JSON.stringify(serve(sql, broken, ctx, PERSON).replies).includes("CANARY-PRIVATE"));
+    const deletion: ClientMessage = {
+      ...broken,
+      clientId: "conflict",
+      changeId: "conflict",
+      change: { kind: "delete", base: 1 },
+    };
+    const [conflict] = serve(sql, deletion, ctx, PERSON).replies;
+    ok(conflict?.type === "result" && conflict.conflict);
+    const [replay] = serve(sql, deletion, ctx, { ...selected, sensitive: true }).replies;
+    ok(replay?.type === "result" && !replay.ok && !replay.conflict);
 
     // The same change id on another change (here a note that doesn't exist) gets neither that answer nor an apply.
     const other = { ...broken, clientSeq: 2, noteId: "01M6ZZZZZZZZZZZZZZZZZZZZZZ" };
@@ -1323,6 +1341,15 @@ export const privacyCases: Record<string, Case> = {
     equal(getNote(sql, draftId)?.class, "normal");
     const draftBefore = getNote(sql, draftId);
     ok(draftBefore);
+    // Replacing the id with the excluded Role's path must not confirm they refer to the same note.
+    equal(
+      mutate(
+        sql,
+        { op: "put", noteId: draftId, baseRev: draftBefore.rev, raw: draftBefore.raw.replace(role, ROLE) },
+        { ...ctx, reader: { sensitive: true, selection: { notes: [draftId], folders: [], types: [] } } },
+      ).status,
+      "invalid",
+    );
     equal(
       mutate(
         sql,

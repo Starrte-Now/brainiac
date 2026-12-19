@@ -286,10 +286,16 @@ const within = (path: string, folder: string) => {
   return p === f || p.startsWith(`${f}/`);
 };
 
+export function trimFolder(folder: string): string {
+  let end = folder.length;
+  while (end > 0 && folder[end - 1] === "/") end--;
+  return folder.slice(0, end);
+}
+
 /** Validates a type's folder path (stripping trailing slashes, rejecting invalid or reserved folders). */
 export function folderIssue(name: string, folder: string | undefined): string | undefined {
   if (folder === undefined) return `${name} needs a folder, like facts/music.`;
-  const clean = folder.replace(/\/+$/, "");
+  const clean = trimFolder(folder);
   if (clean === "") return `${name} needs a folder, like facts/music.`;
   try {
     if (RESERVED_FOLDERS.some((reserved) => within(clean, reserved)))

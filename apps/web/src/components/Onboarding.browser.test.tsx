@@ -11,6 +11,7 @@ vi.mock(import("../record.ts"), async (importOriginal) => {
   const { client } = fixture.tab();
   return {
     ...(await importOriginal()),
+    api: async () => Response.json({ connected: false, observed: false, project: null }),
     useRecord: () => ({
       status: "live",
       client,
@@ -28,7 +29,7 @@ beforeEach(() => {
   setLive({ tour: undefined, row: undefined, offered: false });
 });
 
-const checklist = <Checklist items={0} files={0} checked={0} />;
+const checklist = <Checklist items={[]} files={0} />;
 
 it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await using screen = await render(
@@ -49,21 +50,17 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await expect.element(hide).toHaveFocus();
 });
 
-it("a step the person ticked can be unticked", async () => {
+it("offers setup without manual completion and explains unobservable reads", async () => {
   await using screen = await render(checklist);
   const connect = screen.getByRole("button", { name: /Connect an agent/ });
   await connect.click();
-  await screen.getByRole("button", { name: "Mark done" }).click();
-  await expect.element(connect).toHaveAccessibleName(/\(done\)/);
-  await expect.element(connect).toHaveFocus();
-  // Ticking opens the next unfinished step; going back to this one offers the way out.
+  await expect.element(screen.getByText("Waiting for a successful read.")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Mark done" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: /Ask in a fresh chat/ }).click();
+  await expect.element(screen.getByText(/No matching second read/)).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: /30-second tour/ }))
-    .toHaveAttribute("aria-expanded", "true");
-  await connect.click();
-  await screen.getByRole("button", { name: "Mark not done" }).click();
-  await expect.element(connect).not.toHaveAccessibleName(/\(done\)/);
-  expect(savedFor().ticked).toEqual([]);
+    .element(screen.getByRole("button", { name: "Answer and citation match" }))
+    .not.toBeInTheDocument();
 });
 
 it("Not now on the first-visit offer remembers it and opens the tour's row", async () => {
@@ -118,7 +115,7 @@ it("Escape skips the tour, but not an Escape something else already handled", as
 });
 
 it("an established record starts with the checklist put away, and reopening it sticks", async () => {
-  await using screen = await render(<Checklist items={3} files={0} checked={1} />);
+  await using screen = await render(<Checklist items={[]} files={1} />);
   await vi.waitFor(() => expect(savedFor().dismissed).toBe(true));
   // What ⌘K's "Getting started" does.
   save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
@@ -129,7 +126,7 @@ it("an established record starts with the checklist put away, and reopening it s
 it("⌘K's Getting started from another page still shows the checklist on an established record", async () => {
   // The palette saves before the overview, and so the first-visit check, has ever mounted on this device.
   save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
-  await using screen = await render(<Checklist items={3} files={0} checked={1} />);
+  await using screen = await render(<Checklist items={[]} files={1} />);
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);
 });

@@ -1,5 +1,5 @@
 // The person's vault as the site shows it (`/api/secrets`): names, the domain each fills on and its policy, never a
-// value. Values go in once, when saved, and leave the record only into a form on that domain (the extension's Fill).
+// value. A named fill and a separately approved direct read both happen outside this page.
 import { api } from "./record.ts";
 
 export type Policy = "ask" | "allow" | "never";

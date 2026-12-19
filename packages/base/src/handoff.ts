@@ -84,7 +84,8 @@ export function agentFile(
         "A file's text isn't kept on this laptop, and your Brainiac record can't be reached right now. Ask again once it's back online.",
     };
   const file = fileOf(sql, note);
-  const view = file && fileReaches(ctx.connection, file) ? viewFile(ctx.connection, file) : undefined;
+  const view =
+    file && fileReaches(ctx.connection, file, sql) ? viewFile(ctx.connection, file, sql) : undefined;
   if (!file || !view) return { message: NO_FILE };
   const text = fileText(sql, ctx.connection, file, room, range);
   // No pages yet (a cleared file still being read) says why, as for a file whose text isn't handed out.
@@ -109,6 +110,7 @@ export interface ConnectionAccess {
   readonly sensitive: boolean;
   /** It can see the note and reach the file (`fileReaches`): without that, nothing of the file reaches it. */
   readonly sees: boolean;
+  readonly selected?: boolean;
 }
 
 /** What the file's page shows the person about handing a note's file to their agents. */
@@ -166,7 +168,12 @@ export function handoff(
           `connection:${connection.id}`,
         )[0]?.at ?? null,
       sensitive: connection.sensitive,
-      sees: canSee(connection, note) && fileReaches(connection, file),
+      ...(connection.selection && {
+        selected:
+          canSee({ ...connection, sensitive: true }, note) &&
+          fileReaches({ ...connection, sensitive: true }, file, sql),
+      }),
+      sees: canSee(connection, note) && fileReaches(connection, file, sql),
     })),
   };
 }

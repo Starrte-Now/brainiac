@@ -55,6 +55,8 @@ export const ClientMessage = type({
   ackedUpTo: seq,
   schemaVersion: seq,
   appVersion: "string",
+  /** Understands that a selected snapshot must evict omitted notes and their history. */
+  "supportsSelection?": "true",
   /** Counts this client's hellos; the snapshot names the one it answers, so an overtaken answer is ignored. */
   attempt: seq,
 }).or({
@@ -137,7 +139,15 @@ export interface Result {
 }
 
 /** What a connection may do, as `describe` reports it: its level, the sensitive scope and its hold window. */
+export interface Selection {
+  readonly notes: ReadonlyArray<string>;
+  readonly folders: ReadonlyArray<string>;
+  readonly types: ReadonlyArray<string>;
+}
+
 export interface Grants {
+  /** The snapshot itself defines the offline boundary. Never disclose the owner’s rule or excluded ids. */
+  readonly selected?: true;
   readonly level: "read" | "propose" | "write";
   readonly sensitive: boolean;
   readonly holdDays: number;
@@ -176,6 +186,7 @@ export type ServerMessage =
   /** Every live note, for a client with no cursor or one older than the change feed; withheld ones only as such. */
   | {
       readonly type: "snapshot";
+      readonly selected?: boolean;
       readonly seq: number;
       readonly notes: ReadonlyArray<NoteState>;
       /** The hello it answers; null when not an answer to one. Taken as is, even if older than the cursor

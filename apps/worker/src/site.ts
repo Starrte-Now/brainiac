@@ -3,7 +3,7 @@
 // goes out. Each one finds the
 // record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
 // from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
-import { isEmail } from "@brainiac/base";
+import { isEmail, validSelection } from "@brainiac/base";
 import type { FileToken, Signature } from "@brainiac/base";
 import { EXTENSION_ORIGIN } from "@brainiac/core";
 import type { PlanItem } from "@brainiac/core";
@@ -108,6 +108,7 @@ async function serveApi(
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
+  if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
   if (pathname === "/api/schema" && !post) return json({ manifest: await record.manifest() });
   if (pathname === "/api/deleted" && !post) {
     const deleted = await record.deleted(PERSON);
@@ -217,6 +218,12 @@ async function serveApi(
     const view = await record.handoff(handoffOf, PERSON);
     return "status" in view || "error" in view ? refusal(view) : json(view);
   }
+  const [, citedId, revision] = /^\/api\/notes\/([^/]+)\/revisions\/([1-9]\d*)$/.exec(pathname) ?? [];
+  if (!post && citedId && revision) {
+    if (!ULID.test(citedId) || !Number.isSafeInteger(Number(revision))) return failed(404, "Not found");
+    const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
+    return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
+  }
   // Why a note is sensitive, and which other sensitive notes quote it (so the person sees what loosening touches).
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
   if (privacyOf !== undefined && !post) {
@@ -225,20 +232,43 @@ async function serveApi(
     if ("status" in view) return refusal(view);
     return "error" in view ? failed(404, view.error) : json(view);
   }
-  // The person lets a connection see sensitive notes, a scope grant that needs their passkey check for the
-  // `challenge` a first call answers (contract §4), or stops it, which needs none.
-  const sensitiveFor = /^\/api\/connections\/([\w-]{1,64})\/sensitive$/.exec(pathname)?.[1];
-  if (sensitiveFor !== undefined && post) {
+  if (pathname === "/api/selection" && !post) return json(await record.selectionOptions());
+  const selectionFor = /^\/api\/connections\/([\w-]{1,64})\/selection$/.exec(pathname)?.[1];
+  if (selectionFor) {
+    if (!post) {
+      const options = await record.selectionOptions(selectionFor);
+      return options ? json(options) : failed(404, "No such connection.");
+    }
+    const selection = field(body, "selection");
+    const rev = field(body, "rev");
+    if (typeof rev !== "number" || !validSelection(selection))
+      return failed(400, "Choose which notes to include.");
+    const signed = await signedFor(field(body, "challenge"));
+    if (signed === "refused") return refused();
+    const result = await record.selectNotes(selectionFor, rev, selection, signed);
+    if ("status" in result) return json(result, 409);
+    if ("error" in result) return refusal(result);
+    return json({ saved: true });
+  }
+  const revoke = /^\/api\/connections\/([\w-]{1,64})\/disconnect$/.exec(pathname)?.[1];
+  if (revoke && post) {
+    if (!(await record.disconnectLaptop(revoke))) return failed(404, "No such laptop.");
+    return json({ disconnected: true });
+  }
+  // Only the person's session can change a scope. Each expansion signs the resulting grant (contract §4).
+  const [, connectionId, scope] =
+    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads)$/.exec(pathname) ?? [];
+  if (connectionId && (scope === "sensitive" || scope === "directReads") && post) {
     const on = field(body, "on");
-    if (typeof on !== "boolean") return failed(400, "Say whether it may see sensitive notes.");
+    if (typeof on !== "boolean") return failed(400, "Say whether to allow this access.");
     // Stopping it needs no passkey, so it never uses up a check made for something else.
     const signed = on ? await signedFor(field(body, "challenge")) : undefined;
     if (signed === "refused") return refused();
-    const granted = await record.allowSensitive(sensitiveFor, on, PERSON, signed);
+    const granted = await record.allowScope(connectionId, scope, on, PERSON, signed);
     if ("status" in granted && granted.status === "needsApproval")
       return json({ needsApproval: true, challenge: granted.challenge }, 409);
     if ("status" in granted || "error" in granted) return refusal(granted);
-    return json({ sensitive: granted.connection.sensitive });
+    return json({ [scope]: granted.connection[scope] });
   }
   // "Help improve search" (packages/base sharing.ts): off holds at once and deletes what was shared; on again lets the
   // record's searches out, a privacy loosening that needs the person's passkey over the `challenge` a first call

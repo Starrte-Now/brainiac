@@ -95,6 +95,24 @@ export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): Ar
       );
 }
 
+/** File authority follows selected, live Document sidecars only. Other links never grant file access. */
+export function selectedFiles(sql: Sql, reader: Principal): Set<string> {
+  const paths = new Set<string>();
+  for (const note of listNotes(sql, { type: "Document" })) {
+    if (!project(note, reader)) continue;
+    const path = attachmentPath(note);
+    if (path) paths.add(pathKey(path));
+  }
+  return new Set(
+    sql
+      .all<{ path: string; sha256: string }>(
+        "SELECT path, sha256 FROM files WHERE deletedBy IS NULL AND path IS NOT NULL",
+      )
+      .filter((file) => paths.has(pathKey(file.path)))
+      .map((file) => file.sha256),
+  );
+}
+
 /** Only the summary is needed to pick a tombstone. Its markdown stays in the record until restored. */
 export function listDeleted(sql: Sql, reader: Principal, now: number): Array<DeletedNote> {
   return sql
@@ -105,7 +123,11 @@ export function listDeleted(sql: Sql, reader: Principal, now: number): Array<Del
       now - TOMBSTONE_MS,
     )
     .filter((note) => project(note, reader) !== undefined)
-    .map((note) => ({ ...note, expiresAt: note.deletedAt + TOMBSTONE_MS }));
+    .map((note) => ({
+      ...note,
+      ...(reader.selection && { file: null }),
+      expiresAt: note.deletedAt + TOMBSTONE_MS,
+    }));
 }
 
 // Split, not trimmed with `-+$`, which runs in quadratic time on a name of many dashes.

@@ -256,12 +256,15 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
           : `Last used ${DAY.format(connection.lastUsed)}.`}
       </p>
       {checklist}
+      {connection.selected === false && <a href="/account#connection-permissions">Choose notes</a>}
       {/* Only while the grant is still the step to take: another tab may have granted it, or the file left reach. */}
       {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
         <div className="approval" role="status" ref={grant}>
           <p>
-            This lets {labels.get(connection.id)} see every sensitive note, {SENSITIVE_EXAMPLES}, and read
-            your saved secrets, with identity numbers masked. It needs your passkey.
+            This lets {labels.get(connection.id)} see{" "}
+            {connection.selected
+              ? "sensitive notes and eligible file text within its selection. Saved secrets stay private."
+              : `every sensitive note, ${SENSITIVE_EXAMPLES}, eligible file text and saved secret names. Direct reads of secret values stay off. A fill by name still requires you to press Fill on the saved domain.`}
           </p>
           <ApproveButton approve={approve} />
         </div>

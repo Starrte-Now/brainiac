@@ -6,7 +6,7 @@ import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 import { ulid } from "@brainiac/core";
 
 import {
-  allowSensitive,
+  allowScope,
   callTool,
   classifyFile,
   connect,
@@ -28,6 +28,9 @@ import {
   mutate,
   photoFor,
   readText,
+  restrict,
+  search,
+  principalOf,
   recordUpload,
   retryFile,
   SCHEMA_VERSION,
@@ -119,6 +122,35 @@ function shown(sql: Sql, noteId: string) {
 }
 
 export const handoffCases: Record<string, Case> = {
+  "selected documents gate attached text and later uploads even with sensitive access": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const add = (text: string) => {
+      const file = upload(sql, key, Buffer.from(text), "text/plain");
+      ok("file" in classifyFile(sql, file.sha256, "test-report", human));
+      equal(installFile(sql, key, fileJob(sql, file.sha256), { text, pages: [text] }, [], T0), "installed");
+      return file;
+    };
+    const first = add(CERTIFICATE);
+    const agent = connect(sql, { kind: "cli" }, T0);
+    const asked = allowScope(sql, agent.id, "sensitive", true);
+    ok("challenge" in asked);
+    ok(
+      "connection" in
+        allowScope(sql, agent.id, "sensitive", true, { challenge: asked.challenge, signature: signed() }),
+    );
+    const selected = restrict(sql, agent.id, {
+      selection: { notes: [first.sidecar], folders: [], types: [] },
+    });
+    ok("connection" in selected);
+    ok("error" in allowScope(sql, agent.id, "directReads", true));
+    const ctx = via(selected.connection);
+    const second = add("Northvale HiddenCanary");
+    equal(getFileOf(sql, ctx, second.sidecar), "missing");
+    ok(JSON.stringify(getFileOf(sql, ctx, first.sidecar)).includes("Northvale"));
+    const hits = search(sql, principalOf(selected.connection), "Northvale").hits;
+    ok(JSON.stringify(hits).includes(first.sha256));
+    ok(!JSON.stringify(hits).includes(second.sha256));
+  },
   "a default connection reaches an upload only once the person grants it with their passkey, then reads its text by the note's id":
     (sql, fixtures) => {
       const key = record(sql, fixtures);
@@ -150,17 +182,20 @@ export const handoffCases: Record<string, Case> = {
       ok(!before.prompt?.includes("Nadia") && !before.prompt?.includes("7.5"), before.prompt);
 
       // Granting is a scope grant: it waits for a passkey over exactly this grant, and an agent can't make it.
-      const asked = allowSensitive(sql, agent.id, true);
+      const asked = allowScope(sql, agent.id, "sensitive", true);
       ok("status" in asked && asked.status === "needsApproval", JSON.stringify(asked));
       equal(
         asked.challenge,
         grantHash({ connectionId: agent.id, rev: agent.rev, level: "propose", sensitive: true, holdDays: 3 }),
       );
-      same(allowSensitive(sql, agent.id, true, { challenge: "another grant", signature: signed() }), {
-        error: "This connection changed since you signed. Sign again.",
-      });
+      same(
+        allowScope(sql, agent.id, "sensitive", true, { challenge: "another grant", signature: signed() }),
+        {
+          error: "This connection changed since you signed. Sign again.",
+        },
+      );
       same(handoff(sql, sidecar, via(agent)), { status: "forbidden", reason: "Only you see this." });
-      const granted = allowSensitive(sql, agent.id, true, {
+      const granted = allowScope(sql, agent.id, "sensitive", true, {
         challenge: asked.challenge,
         signature: signed(),
       });
@@ -229,7 +264,7 @@ export const handoffCases: Record<string, Case> = {
       equal(getFileOf(sql, agentCtx, sidecar, { body: false }), undefined);
 
       // Turning it off needs no passkey and holds on the next call.
-      const stopped = allowSensitive(sql, agent.id, false);
+      const stopped = allowScope(sql, agent.id, "sensitive", false);
       ok("connection" in stopped && !stopped.connection.sensitive);
       equal(getFileOf(sql, via(stopped.connection), sidecar), "missing");
       equal(shown(sql, sidecar).connections[0]?.sees, false);
@@ -241,9 +276,12 @@ export const handoffCases: Record<string, Case> = {
   ) => {
     const key = record(sql, fixtures);
     const agent = connect(sql, { kind: "cli" }, T0);
-    const asked = allowSensitive(sql, agent.id, true);
+    const asked = allowScope(sql, agent.id, "sensitive", true);
     ok("challenge" in asked);
-    const granted = allowSensitive(sql, agent.id, true, { challenge: asked.challenge, signature: signed() });
+    const granted = allowScope(sql, agent.id, "sensitive", true, {
+      challenge: asked.challenge,
+      signature: signed(),
+    });
     ok("connection" in granted);
     const read = (ids: Array<string>) => {
       const answer = callTool(sql, "get", { ids }, via(granted.connection));
@@ -341,9 +379,9 @@ export const handoffCases: Record<string, Case> = {
     (sql, fixtures) => {
       const key = record(sql, fixtures);
       const agent = connect(sql, { kind: "cli" }, T0);
-      const asked = allowSensitive(sql, agent.id, true);
+      const asked = allowScope(sql, agent.id, "sensitive", true);
       ok("challenge" in asked);
-      const granted = allowSensitive(sql, agent.id, true, {
+      const granted = allowScope(sql, agent.id, "sensitive", true, {
         challenge: asked.challenge,
         signature: signed(),
       });
@@ -571,9 +609,9 @@ export const handoffCases: Record<string, Case> = {
     (sql, fixtures) => {
       const key = record(sql, fixtures);
       const agent = connect(sql, { kind: "cli" }, T0);
-      const asked = allowSensitive(sql, agent.id, true);
+      const asked = allowScope(sql, agent.id, "sensitive", true);
       ok("challenge" in asked);
-      const granted = allowSensitive(sql, agent.id, true, {
+      const granted = allowScope(sql, agent.id, "sensitive", true, {
         challenge: asked.challenge,
         signature: signed(),
       });
@@ -687,8 +725,13 @@ export const handoffCases: Record<string, Case> = {
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
       sql.all("ALTER TABLE audit DROP COLUMN searched");
       sql.all("DROP TABLE last_searches");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
-      same(migrate(sql), { from: SCHEMA_VERSION - 4, to: SCHEMA_VERSION });
+      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
+      sql.all("ALTER TABLE connections DROP COLUMN directReads");
+      sql.all("DROP INDEX audit_created");
+      sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+      sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
+      same(migrate(sql), { from: SCHEMA_VERSION - 7, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

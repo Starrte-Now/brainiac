@@ -4,7 +4,19 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { getFile, PERSON, search } from "../../packages/base/src/index.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
-import { addFiles, CASES, FILES, gates, K, measure, RECORD, retrieve, ROUTES, score } from "./cases.ts";
+import {
+  addFiles,
+  CASES,
+  FILES,
+  gates,
+  K,
+  measure,
+  RECORD,
+  replay,
+  retrieve,
+  ROUTES,
+  score,
+} from "./cases.ts";
 import type { Case, Retrieved } from "./cases.ts";
 
 const keyword = () => {
@@ -39,6 +51,23 @@ describe("retrieval scorers", () => {
     expect(score(["a", "x"], top)).toEqual({ found: 1, of: 2, cited: K });
     expect(score(["b"], ["b"])).toEqual({ found: 1, of: 1, cited: 1 });
     expect(score(["b"], [])).toEqual({ found: 0, of: 1, cited: 0 });
+  });
+
+  it("pairs the same note questions, separating uploads and counting every answer for completeness", () => {
+    const subset = CASES.filter((c) => ["every-role", "monitoring", "cv-hobbies"].includes(c.id));
+    const rows = subset.flatMap((c) =>
+      ROUTES.map((route) => ({
+        case: c.id,
+        route,
+        mode: "keyword" as const,
+        paths: route === "query" ? c.answers : c.answers.slice(0, 1),
+        chars: route === "query" ? 1 : 2,
+      })),
+    );
+    const { search: onlySearch, supplied, uploads } = replay(subset, rows);
+    expect(onlySearch).toMatchObject({ questions: 2, of: 6, found: 2, complete: 1, chars: 4 });
+    expect(supplied).toMatchObject({ queries: 1, searches: 1, found: 6, complete: 2, chars: 3 });
+    expect(uploads).toMatchObject({ questions: 1, of: 1, chars: 2 });
   });
 
   it("sums a route's cases and leaves out the other routes", () => {

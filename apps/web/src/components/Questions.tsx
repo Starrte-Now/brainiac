@@ -1,6 +1,6 @@
 import { askNow, show } from "@brainiac/core";
 import type { Question, YamlValue } from "@brainiac/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { answer, questionsOf } from "../questions.ts";
@@ -84,7 +84,7 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
     );
 
   return (
-    <li className="question" data-sensitive={question.sensitive || undefined}>
+    <li id={question.id} className="question" data-sensitive={question.sensitive || undefined}>
       <label htmlFor={id}>{question.text}</label>
       <p className="muted small">
         {question.why}
@@ -143,13 +143,14 @@ function WeeklyEmail() {
 /** Your questions: what the record is missing, a few at a time, each answered in place. */
 export function Questions() {
   const { client, manifest, status, schemaLoaded } = useRecord();
+  const hash = useLocation({ select: (location) => location.hash });
   const [all, setAll] = useState(false);
   // An answered card leaves the list, so the page says where the answer went: agents read it only when asked.
   const [saved, setSaved] = useState(false);
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
   const now = Date.now();
   const open = questionsOf(client, manifest, now);
-  const asked = all ? open : askNow(open, now);
+  const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
   return (
     <section className="questions">
       <header className="pane-head">

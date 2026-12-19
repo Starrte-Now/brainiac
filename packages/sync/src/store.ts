@@ -29,7 +29,8 @@ export interface Write {
 export interface Store {
   /** The stored state, or undefined for a client that has never written one. */
   load(): Promise<State | undefined>;
-  write(write: Write): Promise<void>;
+  /** SQLite can commit the daemon's offline grants in the same transaction as the received rows. */
+  write(write: Write, onSync?: () => void): Promise<void>;
 }
 
 export const toSaved = (state: State): Saved => ({
@@ -80,7 +81,7 @@ export function sqlStore(sql: Sql): Store {
         );
       });
     },
-    async write({ saved, clear, remote }) {
+    async write({ saved, clear, remote }, onSync) {
       sql.transaction(() => {
         sql.all(
           "INSERT INTO sync_client (id, saved) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET saved = excluded.saved",
@@ -99,6 +100,7 @@ export function sqlStore(sql: Sql): Store {
               note.class,
             );
         }
+        onSync?.();
       });
     },
   };

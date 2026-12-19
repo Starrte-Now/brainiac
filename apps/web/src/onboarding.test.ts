@@ -1,25 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { save, savedFor, stepsOf, tick } from "./onboarding.ts";
+import { save, savedFor, stepsOf } from "./onboarding.ts";
 
 const done = (input: Parameters<typeof stepsOf>[0]) =>
   stepsOf(input)
     .filter((step) => step.done)
     .map((step) => step.id);
 
-describe("stepsOf", () => {
-  it("is done only from the record's counts, the finished tour and the person's ticks", () => {
-    expect(done({ items: 0, files: 0, checked: 0, saved: { ticked: [] } })).toEqual([]);
-    expect(done({ items: 0, files: 1, checked: 0, saved: { ticked: [] } })).toEqual(["add"]);
-    expect(done({ items: 3, files: 0, checked: 1, saved: { tour: "skipped", ticked: [] } })).toEqual([
-      "add",
-      "check",
-    ]);
-    expect(done({ items: 0, files: 0, checked: 0, saved: { tour: "done", ticked: ["connect"] } })).toEqual([
-      "tour",
-      "connect",
-    ]);
-  });
+it("requires a checked project and the person's judgment on that revision", () => {
+  const activity = { connected: true, project: { id: "project", rev: 2 }, observed: true };
+  const saved = { confirmed: "project@2" };
+  expect(done({ activity, checked: true, saved: {} })).toEqual(["connect", "add", "check"]);
+  expect(done({ activity, checked: true, saved })).toContain("reuse");
+  expect(done({ activity: { ...activity, observed: false }, checked: true, saved })).not.toContain("reuse");
+  expect(done({ activity, checked: false, saved })).not.toContain("reuse");
+  expect(done({ activity: { ...activity, connected: false }, checked: true, saved })).not.toContain("reuse");
+  expect(
+    done({ activity: { ...activity, project: { id: "project", rev: 3 } }, checked: true, saved }),
+  ).not.toContain("reuse");
 });
 
 const storage = () => {
@@ -37,20 +35,20 @@ const fail = () => {
 describe("the per-device store", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("keeps each signed-in person's onboarding apart, and unticks", () => {
-    vi.stubGlobal("localStorage", storage());
-    tick("connect", true, "ada");
-    save((saved) => ({ ...saved, hidden: true }), "ada");
-    expect(savedFor("ada")).toEqual({ hidden: true, dismissed: false, ticked: ["connect"] });
-    expect(savedFor("grace")).toEqual({ ticked: [] });
-    tick("connect", false, "ada");
-    expect(savedFor("ada").ticked).toEqual([]);
+  it("ignores old connection ticks and separates accounts", () => {
+    const store = storage();
+    vi.stubGlobal("localStorage", store);
+    store.setItem("brainiac:onboarding:ada", JSON.stringify({ ticked: ["connect"] }));
+    const connect = stepsOf({ saved: savedFor("ada"), checked: false }).find((step) => step.id === "connect");
+    expect(connect).toMatchObject({ done: false, tickable: false });
+    save((s) => ({ ...s, hidden: true }), "ada");
+    expect(savedFor("ada").hidden).toBe(true);
+    expect(savedFor("grace")).toEqual({});
   });
 
   it("still works for this visit when storage throws", () => {
     vi.stubGlobal("localStorage", { getItem: fail, setItem: fail });
-    expect(savedFor("lin")).toEqual({ ticked: [] });
-    tick("connect", true, "lin");
-    expect(savedFor("lin").ticked).toEqual(["connect"]);
+    save((s) => ({ ...s, confirmed: "project@2" }), "lin");
+    expect(savedFor("lin").confirmed).toBe("project@2");
   });
 });

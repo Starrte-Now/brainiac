@@ -1,8 +1,8 @@
-import { fieldsText, splitNote } from "@brainiac/core";
+import { fieldsText, nextFence, sectionsOf, splitNote } from "@brainiac/core";
 
 import { meetsRelations } from "./applications.ts";
 import { relationResolver } from "./approvals.ts";
-import { getNote, listNotes } from "./notes.ts";
+import { getNote, listNotes, selectedFiles } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
@@ -335,6 +335,19 @@ const SPREAD_NOTES = 8;
  * class is the vault's (`viewFile`): only a cleared file is in a family, and a file has no type, so a type-scoped
  * principal sees none. Takes the family and the type scope twice as parameters.
  */
+// Resolve the connection once per ranking. Never reuse this list across calls or grant revisions.
+function selectedOwners(sql: Sql, reader: Principal) {
+  if (!reader.selection) return undefined;
+  const ids = sql
+    .all<Pick<NoteRow, "id" | "class" | "type" | "path">>(
+      "SELECT id,class,type,path FROM notes WHERE deletedAt IS NULL",
+    )
+    .filter((n) => project(n, reader))
+    .map((n) => n.id);
+  if (!reader.types) for (const sha of selectedFiles(sql, reader)) ids.push(fileOwner(sha));
+  return new Set(ids);
+}
+
 const visible = (id: string) => `
   JOIN chunks ON chunks.id = ${id}
   LEFT JOIN notes ON notes.id = chunks.noteId AND notes.deletedAt IS NULL
@@ -725,48 +738,65 @@ function keywordRanking(
   asked: ReadonlyArray<ReadonlyArray<string>>,
 ) {
   // A type scope hides chunks of the reader's own families; without one, a family's table is what it sees.
-  const scoped = types !== null;
+  const owners = selectedOwners(sql, principal);
+  const selected = JSON.stringify([...(owners ?? [])]);
+  const scoped = types !== null || !!owners;
   /**
    * How many chunks of a family hold a query, or how many it has: of the whole table, which FTS5 counts without
    * reading a row, or of what a type scope `sees`, which takes a row read for each chunk. A file has no type, so a
    * scope sees none.
    */
   const count = (family: Family, match: string | undefined, sees: boolean) =>
-    sql.all<{ n: number }>(
-      !sees
-        ? `SELECT count(*) AS n FROM ${FTS[family]}${match === undefined ? "" : ` WHERE ${FTS[family]} MATCH ?`}`
-        : match === undefined
-          ? `SELECT count(*) AS n FROM notes JOIN chunks ON chunks.noteId = notes.id
+    owners
+      ? (sql.all<{ n: number }>(
+          `SELECT count(*) AS n FROM chunks
+    ${match === undefined ? "" : `JOIN ${FTS[family]} ON ${FTS[family]}.rowid=chunks.id`}
+    LEFT JOIN notes ON notes.id=chunks.noteId
+    LEFT JOIN files ON files.sha256=chunks.fileSha AND 'file:'||chunks.fileSha=chunks.noteId
+    WHERE chunks.family=? AND chunks.noteId IN (SELECT value FROM json_each(?))
+    AND coalesce(notes.class,${FILE_CLASS})=chunks.family AND (notes.rev IS NULL OR notes.rev=chunks.rev)
+    ${match === undefined ? "" : `AND ${FTS[family]} MATCH ?`}`,
+          family,
+          selected,
+          ...(match === undefined ? [] : [match]),
+        )[0]?.n ?? 0)
+      : (sql.all<{ n: number }>(
+          !sees
+            ? `SELECT count(*) AS n FROM ${FTS[family]}${match === undefined ? "" : ` WHERE ${FTS[family]} MATCH ?`}`
+            : match === undefined
+              ? `SELECT count(*) AS n FROM notes JOIN chunks ON chunks.noteId = notes.id
              WHERE chunks.family = ? AND notes.deletedAt IS NULL AND notes.class = ?
                AND notes.type IN (SELECT value FROM json_each(?))`
-          : // Counted a note at a time: a row to look up for each note, not for each of its chunks.
-            `SELECT coalesce(sum(held.n), 0) AS n
+              : // Counted a note at a time: a row to look up for each note, not for each of its chunks.
+                `SELECT coalesce(sum(held.n), 0) AS n
              FROM (SELECT chunks.noteId AS owner, count(*) AS n
                    FROM ${FTS[family]} JOIN chunks ON chunks.id = ${FTS[family]}.rowid
                    WHERE ${FTS[family]} MATCH ? AND chunks.family = ? GROUP BY chunks.noteId) AS held
              JOIN notes ON notes.id = held.owner AND notes.deletedAt IS NULL
              WHERE notes.class = ? AND notes.type IN (SELECT value FROM json_each(?))`,
-      ...(match === undefined ? [] : [match]),
-      ...(sees ? [family, family, types] : []),
-    )[0]?.n ?? 0;
+          ...(match === undefined ? [] : [match]),
+          ...(sees ? [family, family, types] : []),
+        )[0]?.n ?? 0);
   const tables = families.map((family) => ({ family, size: count(family, undefined, false) }));
-  const size = scoped
-    ? families.reduce((sum, family) => sum + count(family, undefined, true), 0)
-    : tables.reduce((sum, table) => sum + table.size, 0);
+  const size =
+    scoped && !owners
+      ? families.reduce((sum, family) => sum + count(family, undefined, true), 0)
+      : tables.reduce((sum, table) => sum + table.size, 0);
   /**
    * A query's holders: per table, as FTS5's own `bm25` counted them, and over what the reader sees, with the
    * weight that makes it there: BM25's IDF, never negative.
    */
   const weigh = (match: string) => {
     const own = families.map((family) => count(family, match, false));
-    const seen = scoped
-      ? families.reduce((sum, family) => sum + count(family, match, true), 0)
-      : own.reduce((sum, n) => sum + n, 0);
+    const seen =
+      scoped && !owners
+        ? families.reduce((sum, family) => sum + count(family, match, true), 0)
+        : own.reduce((sum, n) => sum + n, 0);
     return { match, own, seen, idf: Math.log(1 + (size - seen + 0.5) / (seen + 0.5)) };
   };
   // The slots read: the first sixteen, or under a type scope as many as `MAX_SCOPED_PHRASES` covers, a glossary
   // term by as many of its spellings as are left.
-  let left = scoped ? MAX_SCOPED_PHRASES : Number.POSITIVE_INFINITY;
+  let left = scoped && !owners ? MAX_SCOPED_PHRASES : Number.POSITIVE_INFINITY;
   const read = asked.slice(0, MAX_SLOTS).flatMap((slot) => {
     const spellings = slot.slice(0, left);
     left -= spellings.length;
@@ -843,8 +873,14 @@ function keywordRanking(
            FROM json_each(?)),
          hits AS MATERIALIZED (
            SELECT ${FTS[family]}.rowid AS id, terms.slot AS slot, terms.weight AS weight,
-             CAST(bm25(${FTS[family]}) * terms.scale * 1e9 AS INTEGER) / 1e9 AS part
-           FROM terms JOIN ${FTS[family]} ON ${FTS[family]} MATCH terms.phrase),
+             ${owners ? "terms.weight" : `CAST(bm25(${FTS[family]}) * terms.scale * 1e9 AS INTEGER) / 1e9`} AS part
+           FROM terms JOIN ${FTS[family]} ON ${FTS[family]} MATCH terms.phrase
+           ${
+             owners
+               ? `JOIN chunks AS chosen ON chosen.id=${FTS[family]}.rowid LEFT JOIN notes AS live ON live.id=chosen.noteId
+             WHERE chosen.noteId IN (SELECT value FROM json_each(?)) AND (live.rev IS NULL OR live.rev=chosen.rev)`
+               : ""
+           }),
          scored AS (${
            // One phrase names a chunk once, and grouping them costs a quarter of the statement.
            terms.length === 1
@@ -865,13 +901,14 @@ function keywordRanking(
          WHERE coalesce(notes.class, ${FILE_CLASS}) = ? AND (? IS NULL OR notes.type IN (SELECT value FROM json_each(?)))
          ORDER BY best.best DESC`,
         JSON.stringify(terms),
+        ...(owners ? [selected] : []),
         family,
         family,
         types,
         types,
       )
       .flatMap(({ slots: bits, score, ...candidate }): Array<Ranked> =>
-        project(candidate, principal)
+        (owners ? owners.has(candidate.owner) : project(candidate, principal))
           ? [{ candidate, ...holding(slots.filter((_, at) => bits & (1 << at))), score }]
           : [],
       );
@@ -976,6 +1013,9 @@ function nearestChunks(
   vector: ReadonlyArray<number>,
   model: string,
 ): Nearest & { readonly vectors: Trace["vectors"] } {
+  // The shared vector cache covers the whole record. A selected search uses only current chunks.
+  if (principal.selection)
+    return { ...nearestStreamed(sql, principal, families, types, vector, model), vectors: "streamed" };
   const had = HELD.get(sql);
   const held = heldVectors(sql, model);
   return held
@@ -990,6 +1030,20 @@ function nearestChunks(
 export function completeVectors(sql: Sql, principal: Principal, model: string): boolean {
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  const owners = selectedOwners(sql, principal);
+  if (owners) {
+    const rows = families.flatMap((family) =>
+      sql.all<{ present: number }>(
+        `SELECT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId=chunks.id AND vectors.model=?) AS present FROM chunks AS embedded ${visible("embedded.id")} AND chunks.noteId IN (SELECT value FROM json_each(?)) AND (notes.rev IS NULL OR notes.rev=chunks.rev)`,
+        model,
+        family,
+        types,
+        types,
+        JSON.stringify([...owners]),
+      ),
+    );
+    return rows.length > 0 && rows.every((row) => row.present);
+  }
   return (
     !families.some((family) => unembedded(sql, family, types, model)) &&
     families.some(
@@ -1069,17 +1123,20 @@ export function nearestStreamed(
   vector: ReadonlyArray<number>,
   model: string = EMBED_MODEL,
 ): Nearest {
+  const owners = selectedOwners(sql, principal);
   const compared = families
     .flatMap((family) =>
       sql.all<Candidate & { readonly q: ArrayBuffer | Uint8Array }>(
-        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?`,
+        `SELECT ${CANDIDATE}, vectors.q AS q FROM vectors ${visible("vectors.chunkId")} AND vectors.model = ?
+          ${owners ? "AND chunks.noteId IN (SELECT value FROM json_each(?)) AND (notes.rev IS NULL OR notes.rev=chunks.rev)" : ""}`,
         family,
         types,
         types,
         model,
+        ...(owners ? [JSON.stringify([...owners])] : []),
       ),
     )
-    .filter((row) => project(row, principal))
+    .filter((row) => (owners ? owners.has(row.owner) && !row.stale : project(row, principal)))
     .flatMap(({ q, ...candidate }) => {
       const similarity = cosine(vector, dequantize(q));
       return similarity === undefined ? [] : [{ candidate, similarity }];
@@ -1184,6 +1241,7 @@ export function nearestHeld(
   model: string = EMBED_MODEL,
   held: Held | undefined = heldVectors(sql, model),
 ): Nearest {
+  if (principal.selection) return nearestStreamed(sql, principal, families, types, vector, model);
   const numbers = held?.numbers;
   if (!held || !numbers) return nearestStreamed(sql, principal, families, types, vector, model);
   const question = Float64Array.from(vector);
@@ -1682,57 +1740,6 @@ export function chunkNote(
     chunk([fields, lead].filter(Boolean).join("\n\n")),
     ...sections.map((s) => chunk(s.text, s.heading)),
   ].filter((c) => c.text.length > 0 || c.header !== header);
-}
-
-/** CommonMark fenced code block state transition for one line (matches `patch.ts`). */
-function nextFence(
-  line: string,
-  fence: { readonly char: string; readonly length: number } | undefined,
-): { readonly char: string; readonly length: number } | undefined {
-  const match = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
-  if (!match) return fence;
-  const mark = match[1]!;
-  const rest = match[2] ?? "";
-  if (fence) {
-    return mark[0] === fence.char && mark.length >= fence.length && rest.trim() === "" ? undefined : fence;
-  }
-  // A backtick fence's info string cannot contain backticks (otherwise it's inline code like ```foo```).
-  if (mark[0] === "`" && rest.includes("`")) return undefined;
-  return { char: mark[0]!, length: mark.length };
-}
-
-/** A body cut at its H2 headings: the text before the first, then each section. A heading in a code fence is text. */
-export function sectionsOf(body: string): {
-  readonly lead: string;
-  readonly sections: ReadonlyArray<{ readonly heading: string; readonly text: string }>;
-} {
-  const lead: Array<string> = [];
-  const sections: Array<{ heading: string; lines: Array<string> }> = [];
-  let fence: { readonly char: string; readonly length: number } | undefined;
-  for (const line of body.split("\n")) {
-    fence = nextFence(line, fence);
-    const heading = fence ? undefined : h2(line);
-    if (heading) sections.push({ heading, lines: [] });
-    else (sections.at(-1)?.lines ?? lead).push(line);
-  }
-  return {
-    lead: lead.join("\n").trim(),
-    sections: sections.map((s) => ({ heading: s.heading, text: s.lines.join("\n").trim() })),
-  };
-}
-
-/**
- * An H2 heading's text (`## Plan ##` is `Plan`), or `undefined` for any other line. Plain string steps, not a
- * regex, so a long line of spaces or `#` costs linear time.
- */
-function h2(line: string): string | undefined {
-  if (!line.startsWith("## ") && !line.startsWith("##\t")) return undefined;
-  let text = line.slice(3).trim();
-  // A closing run of `#` goes only after a space, as in CommonMark: `## C#` stays `C#`.
-  let end = text.length;
-  while (end > 0 && text[end - 1] === "#") end--;
-  if (end === 0 || /\s/.test(text[end - 1] ?? "")) text = text.slice(0, end).trim();
-  return text || undefined;
 }
 
 /**

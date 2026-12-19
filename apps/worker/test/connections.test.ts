@@ -97,6 +97,7 @@ const claude = (id: string, createdAt: number) => ({
     oauthClientId: "https://claude.ai/oauth/brainiac",
     level: "propose",
     sensitive: false,
+    directReads: false,
     createdAt,
   } as const,
   calls: [],
@@ -134,7 +135,7 @@ describe("connections", () => {
     expect(await base.grant(moved, signedFor(moved))).toEqual(stale);
     expect(await seen()).toEqual([tum]);
     // A check made for this plan grants no other: not write access, not another rev.
-    for (const other of [{ ...plan, level: "write" as const }, moved])
+    for (const other of [{ ...plan, level: "write" as const }, { ...plan, directReads: true }, moved])
       expect(await base.grant(other, signedFor(plan))).toEqual({
         error: "This isn't the grant you approved. Approve it again.",
       });
@@ -210,7 +211,11 @@ describe("connections", () => {
     // Until the person lets it back in, when it starts again from the floor.
     expect(await base.allowApp(app.oauthClientId)).toBe(true);
     expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
-    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({ level: "propose", sensitive: false });
+    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({
+      level: "propose",
+      sensitive: false,
+      selection: { notes: [], folders: [], types: [] },
+    });
     expect(await base.blockedApps()).toEqual([]);
     expect(await base.allowApp(app.oauthClientId)).toBe(false);
 

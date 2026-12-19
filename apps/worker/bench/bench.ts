@@ -213,6 +213,8 @@ const percentile = (samples: ReadonlyArray<number>, p: number) =>
 
 /** Fills both records, then times every case warm and cold. */
 async function measure() {
+  // Time the established full-record grant. A new OAuth app starts with no notes.
+  for (const name of [FIXTURE, BIG, BUSY]) await record(name).addConnection({ kind: "oauth", ...VIA });
   // As /dev/seed fills a new account (apps/worker/src/dev.ts).
   const seeded = await record(FIXTURE).seedIfEmpty(
     fixtureNotes().map((note) => ({ op: "create" as const, ...note })),

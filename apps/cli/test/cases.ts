@@ -1377,15 +1377,26 @@ const cases: Record<string, () => Promise<void>> = {
   },
 
   async "a new note the record refused is created once the file is fixed"() {
-    const v = await vault();
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    const { id: connection } = record.asConnection();
+    record.restrict(connection, { selection: { folders: ["notes"], types: [], notes: [] } });
+    const v = await open(record, folder("brainiac-vault-"));
     v.record.requireTitles();
     v.write("notes/new.md", "---\ntype: Note\n---\nno title yet\n");
     await v.until(() => /\nid: 01/.test(v.read("notes/new.md") ?? ""), "an id in the file");
     const id = /\nid: (\w+)/.exec(v.read("notes/new.md")!)![1]!;
     await v.until(() => v.daemon.client.state.blocked.has(id), "the refused create");
-    v.write("notes/new.md", v.read("notes/new.md")!.replace("type: Note", "type: Note\ntitle: Fixed"));
-    await v.until(() => v.record.note(id)?.raw.includes("title: Fixed") ?? false, "the create");
     v.daemon.stop();
+    const again = await open(record, v.root);
+    ok(again.read("notes/new.md")?.includes("no title yet"));
+    again.write(
+      "notes/new.md",
+      again.read("notes/new.md")!.replace("type: Note", "type: Note\ntitle: Fixed"),
+    );
+    await again.until(() => record.note(id)?.raw.includes("title: Fixed") ?? false, "the create");
+    again.daemon.stop();
   },
 
   async "remote changes that missed the disk are written on the next start"() {
@@ -1579,6 +1590,7 @@ const cases: Record<string, () => Promise<void>> = {
         ["request_info", { question: "Which school?" }],
         // A read the copy can't answer is refused the same way.
         ["ask", { mode: "context", question: "Which school?" }],
+        ["get", { secrets: ["portal.tum"] }],
         // Photos stay in the cloud: a laptop copy never holds one to hand over.
         ["photos", {}],
       ] as const;
@@ -1685,7 +1697,7 @@ const cases: Record<string, () => Promise<void>> = {
         equal(answer.result.isError, true, `${name} refuses offline, ${what}`);
         ok(/can't be reached/.test(text), text);
         // A read is refused as a read, never told it "changed nothing".
-        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos", text);
+        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos" && name !== "get", text);
       }
       // Nothing changed or queued: the record, the file, and the sync client's pending changes.
       equal(record.note(A)?.raw.includes("offline edit"), false);
@@ -1712,6 +1724,19 @@ const cases: Record<string, () => Promise<void>> = {
     const root = folder("brainiac-vault-");
     const before = await open(record, root, options);
     await before.until(() => before.read("notes/c.md") !== undefined, "the sensitive note");
+    // A save racing a move can leave two tracked paths for one note.
+    const text = before.read("notes/b.md")!;
+    before.write("notes/old-b.md", text);
+    before.daemon.state.setKnown({ path: "notes/old-b.md", noteId: B, text });
+    // A crash after storing the snapshot can leave a tracked file absent from remote and history.
+    const stranded = "01M6AAAAAAAAAAAAAAAAAAAAA4";
+    const strandedText = text.replace(B, stranded);
+    before.write("notes/stranded.md", strandedText);
+    before.daemon.state.setKnown({ path: "notes/stranded.md", noteId: stranded, text: strandedText });
+    before.daemon.state.displace("notes/b.md", "earlier occupant", Date.now(), A);
+    before.daemon.state.displace("unmapped.md", "orphan history", Date.now());
+    before.daemon.state.displace("", "kept aside", Date.now(), A);
+    before.daemon.state.displace("deleted.md", "prior secret", Date.now(), "deleted");
     before.daemon.stop();
     const ask = async (name: string, args: unknown) => {
       const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: true });
@@ -1724,12 +1749,47 @@ const cases: Record<string, () => Promise<void>> = {
       };
     };
     same((await ask("get", { ids: [C] })).missing, [], "held, with the scope");
-    record.restrict(id, { sensitive: false });
+    record.restrict(id, { sensitive: false, selection: { notes: [A], types: [], folders: [] } });
+    same((await ask("get", { ids: [B] })).missing, [], "disconnected copy still answers at last sync");
     const after = await open(record, root, options);
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
+    equal(after.read("notes/b.md"), undefined);
+    equal(after.read("notes/old-b.md"), undefined);
+    equal(after.read("notes/stranded.md"), undefined);
+    ok(after.daemon.client.withheld(stranded));
+    ok(after.daemon.state.displaced("notes/a.md", Date.now(), A).some((v) => v.text === "earlier occupant"));
+    same(after.daemon.state.displaced("deleted.md", Date.now()), []);
+    same(after.daemon.state.displaced("unmapped.md", Date.now()), []);
+    ok(after.daemon.state.displaced("notes/a.md", Date.now(), A).some((v) => v.text === "kept aside"));
     after.daemon.stop();
-    same((await ask("get", { ids: [C] })).missing, [C]);
+    const scoped = await ask("get", { ids: [A, B, C] });
+    same(scoped.missing, [B, C]);
+    ok(scoped["syncedAt"] && scoped["access"]);
     equal((await ask("describe", {})).you.sensitive, false, "the grants as the record last said");
+  },
+
+  async "a failed selected snapshot never authorizes the old remote rows for offline MCP"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    const { id } = record.asConnection();
+    const token = "brn_e0a1_failed_snapshot";
+    const root = folder("brainiac-vault-");
+    const options = { tokenKey: tokenKey(token) };
+    const before = await open(record, root, options);
+    await before.until(() => before.daemon.client.state.remote.has(B), "the broad snapshot");
+    before.daemon.state.sql.all(
+      "CREATE TRIGGER fail_snapshot BEFORE INSERT ON sync_remote BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    before.daemon.stop();
+    record.restrict(id, { selection: { notes: [A], folders: [], types: [] } });
+    const after = await open(record, root, options);
+    await after.until(() => after.daemon.client.withheld(B), "withholding despite failed storage");
+    after.daemon.stop();
+    const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: false });
+    const answer = await copy.call("get", { ids: [B] });
+    copy.close();
+    ok(!answer.ok && answer.error.includes("hasn't synced"), JSON.stringify(answer));
   },
 
   async "a manifest changed online reaches the offline copy over the open socket, without reconnecting"() {
@@ -2339,7 +2399,12 @@ const cases: Record<string, () => Promise<void>> = {
       index.sql.all("ALTER TABLE files DROP COLUMN pageImages");
       index.sql.all("ALTER TABLE audit DROP COLUMN searched");
       index.sql.all("DROP TABLE last_searches");
-      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
+      index.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
+      index.sql.all("ALTER TABLE connections DROP COLUMN directReads");
+      index.sql.all("DROP INDEX audit_created");
+      index.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+      index.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+      index.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
       index.close();
       const again = openIndex(path).index;
       same(

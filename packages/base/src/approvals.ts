@@ -145,10 +145,19 @@ const loosens = ({ before, after }: Effect) =>
 
 /** The verified notes an effect adds, moves or removes a `supersedes` edge into. */
 function edgesMoved(sql: Sql, { before, after }: Effect): Array<string> {
-  const was = liveData(before)?.["supersedes"];
-  const is = liveData(after)?.["supersedes"];
+  const previous = liveData(before);
+  const current = liveData(after);
+  const was = previous?.["supersedes"];
+  const is = current?.["supersedes"];
+  const from = previous?.["supersedes_rev"];
+  const to = current?.["supersedes_rev"];
   // A relative relation reads from its note's path, so the same text on a moved note can point elsewhere.
-  if (deepEqual(was, is) && before?.path === after.path) return [];
+  if (deepEqual(was, is) && deepEqual(from, to) && before?.path === after.path) return [];
+  // A review decision signs both revisions, even when neither claim was previously checked.
+  if (typeof from === "number" || typeof to === "number")
+    return [relationTarget(sql, before, was)?.id, relationTarget(sql, after, is)?.id].filter(
+      (id) => id !== undefined,
+    );
   return [verifiedTarget(sql, before, was), verifiedTarget(sql, after, is)].filter((id) => id !== undefined);
 }
 
@@ -161,6 +170,7 @@ function edgesMoved(sql: Sql, { before, after }: Effect): Array<string> {
 function needsApproval(sql: Sql, { before, after }: Effect): boolean {
   const was = liveData(before);
   const is = liveData(after);
+  if (!deepEqual(was?.["supersedes_rev"], is?.["supersedes_rev"])) return true;
   // Adding, moving or removing an edge into a verified note changes which verified value is current.
   if (edgesMoved(sql, { before, after }).length > 0) return true;
   if (!was || !Object.hasOwn(was, "verified")) return is !== undefined && Object.hasOwn(is, "verified");
@@ -182,6 +192,7 @@ interface ApprovalRow {
   /** Empty while the plan waits for the person: nobody signed it yet. */
   readonly assertion: string;
   readonly actor: string;
+  readonly requesters: string;
   readonly at: number;
   readonly usedAt: number | null;
 }
@@ -359,7 +370,21 @@ export type Opened = { readonly review: string } | { readonly error: string };
  */
 export function pend(sql: Sql, plan: Unsigned, actor: string, now: number): NeedsApproval {
   const [given] = sql.all<ApprovalRow>("SELECT * FROM approvals WHERE planHash = ?", plan.planHash);
-  if (given) return { ...plan, approvalId: given.id };
+  if (given) {
+    // Another laptop can be waiting for the same exact plan. It needs the approval push too.
+    if (
+      given.usedAt === null &&
+      given.actor !== actor &&
+      actor.startsWith("connection:") &&
+      !alsoRequested(given, actor)
+    )
+      sql.all(
+        "UPDATE approvals SET requesters = json_insert(requesters, '$[#]', ?) WHERE id = ?",
+        actor,
+        given.id,
+      );
+    return { ...plan, approvalId: given.id };
+  }
   const approvalId = randomBytes(16).toString("base64url");
   sql.all(
     "INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, actor) VALUES (?, ?, ?, '', '', ?, ?)",
@@ -445,13 +470,23 @@ export function decline(sql: Sql, approvalId: string): boolean {
   return sql.all("DELETE FROM approvals WHERE id = ? AND assertion = '' RETURNING id", approvalId).length > 0;
 }
 
+export const alsoRequested = (row: ApprovalRow, actor: string): boolean =>
+  (JSON.parse(row.requesters) as Array<string>).includes(actor);
+
 /** Approved plans no change has cited yet, newest first: what a sync client resends its blocked edits with. */
-export function unused(sql: Sql): Array<{ readonly planHash: string; readonly approvalId: string }> {
-  return sql
-    .all<ApprovalRow>(
-      "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL ORDER BY at DESC LIMIT ?",
-      PENDING_LIMIT,
-    )
+export function unused(
+  sql: Sql,
+  permits?: (row: ApprovalRow) => boolean,
+  hash?: string,
+): Array<{ readonly planHash: string; readonly approvalId: string }> {
+  const signed = "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL";
+  const rows =
+    hash === undefined
+      ? sql.all<ApprovalRow>(signed + " ORDER BY at DESC LIMIT ?", permits ? -1 : PENDING_LIMIT)
+      : sql.all<ApprovalRow>(signed + " AND planHash = ?", hash);
+  return rows
+    .filter((row) => !permits || permits(row))
+    .slice(0, PENDING_LIMIT)
     .map((row) => ({ planHash: row.planHash, approvalId: row.id }));
 }
 

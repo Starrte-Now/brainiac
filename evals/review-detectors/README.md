@@ -26,15 +26,12 @@ isn't its sections' band, a TOEFL band of 7.5, a GRE on the old scale), a note a
 score still counted for the open application, the same item filed twice, one name spelled two ways, facts with
 nothing behind them, a check over a year old, and LinkedIn out of date.
 
-## Known gaps
+## Regression cases
 
-The cases the detectors get wrong today, which `cases.test.ts` pins so the numbers move only on purpose:
-
-| Case                           | What happens                                                                  |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| `test-date-in-the-future`      | missed: no detector looks for a taken test's date after today                 |
-| `toefl-total-off-its-sections` | missed: only IELTS checks its overall against its sections                    |
-| `stamford-and-stanford`        | false alarm: two real universities a letter apart are flagged as one misspelt |
+The original suite includes future scores, inconsistent TOEFL totals and separate universities a letter apart.
+Its previous baseline was 23/25 seeded errors and 39/41 flags. The same gates run separately on everyday
+decisions, history, similar projects, a pending Progress change, an older preference and new evidence.
+These measurements describe only the seeded cases.
 
 ## Running it
 
@@ -50,5 +47,4 @@ It needs nothing signed in and costs nothing.
 
 A case goes in `CASES` in `cases.ts` with its source: write it from a mistake people make, before looking at
 what the detectors can see. A `bad` case names every flag it should raise as `<path> <detector> <field>`,
-including true flags that follow from the change (a copied note has no document behind it either). A new gap
-goes in the table above and in `cases.test.ts`; when a detector closes one, take it out of both.
+including true flags that follow from the change (a copied note has no document behind it either). Keep everyday cases in `EVERYDAY` so the original denominators stay comparable.

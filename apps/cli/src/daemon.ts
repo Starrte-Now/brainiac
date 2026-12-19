@@ -40,7 +40,7 @@ import { openIndex } from "./index-db.ts";
 import type { Index } from "./index-db.ts";
 import { LOCAL_MODEL } from "./model.ts";
 import { openState } from "./state.ts";
-import type { Known, State } from "./state.ts";
+import type { Access, Known, State } from "./state.ts";
 
 /** One socket to the record. */
 export interface Link {
@@ -49,7 +49,11 @@ export interface Link {
 }
 
 /** Opens a socket that reports `open` on each (re)connect and `close` when it drops. */
-export type Connect = (on: { open(): void; message(message: ServerMessage): void; close(): void }) => Link;
+export type Connect = (on: {
+  open(): void;
+  message(message: ServerMessage): void;
+  close(code?: number): void;
+}) => Link;
 
 export interface DaemonOptions {
   /** The vault folder. */
@@ -306,6 +310,7 @@ export class Daemon {
   #clientOptions() {
     return {
       store: this.#state.store,
+      cachedIds: () => (this.#gone ? [] : this.#state.cachedIds()),
       send: (message: ClientMessage) => this.#link?.send(message),
       newClientId: ulid,
       schemaVersion: SCHEMA_VERSION,
@@ -328,26 +333,52 @@ export class Daemon {
   }
 
   #connect(): void {
+    let access: Access | undefined;
+    let welcomed = false;
     this.#link = this.#options.connect({
       open: () => this.#client.connect(),
-      close: () => this.#client.disconnect(),
+      close: (code) => {
+        welcomed = false;
+        access = undefined;
+        this.#client.disconnect();
+        if (!this.#gone && (code === 4001 || code === 4002)) this.#state.setAccess(undefined);
+      },
       message: (message) => {
         const { tokenKey } = this.#options;
         // Grants changed online close the socket, so every connect brings the current ones.
-        if (message.type === "welcome" && !this.#gone)
-          this.#state.setAccess(
+        if (message.type === "welcome" && !this.#gone) {
+          // Never combine a new grant or token with a previous connection's stored snapshot.
+          if (!welcomed) this.#state.setAccess(undefined);
+          welcomed = true;
+          access =
             message.connection && tokenKey !== undefined
               ? { token: tokenKey, grants: message.connection, manifest: message.manifest ?? null }
-              : undefined,
-          );
+              : undefined;
+        }
         // The manifest changed online (organize): a hello on the same socket brings it in the next welcome, so the
         // copy answers offline with the new types.
         if (message.type === "manifest") return this.#client.connect();
-        this.#client.receive(message);
+        // Fail closed if a withdrawal cannot be persisted. Only publish access with the new rows.
+        if (
+          !this.#gone &&
+          ((message.type === "snapshot" && message.selected) ||
+            (message.type === "changes" && message.items.some((item) => item.deleted && item.withheld)))
+        )
+          this.#state.setAccess(undefined);
+        this.#client.receive(message, () => {
+          if (this.#gone) return;
+          if (access) this.#state.setAccess(access);
+          this.#state.synced(this.#now());
+        });
         if (message.type !== "snapshot" && message.type !== "changes") return;
         if (this.#client.state.cursor === null) return;
-        // Only what arrived counts: a socket that died unnoticed must not make the copy look fresher.
-        if (!this.#gone) this.#state.synced(this.#now());
+        // Previously deleted notes can still have history. Without a note id we cannot check its selection.
+        if (!this.#gone && message.type === "snapshot" && message.selected) {
+          this.#atomically(() => {
+            this.#state.purgeUnmapped();
+            this.#purged = true;
+          });
+        }
         // The first catch-up after a repair starts: now there is something to compare the files with.
         const first = !this.#caughtUp;
         this.#caughtUp = true; // before writing: writes wait for this
@@ -904,10 +935,10 @@ export class Daemon {
     // Saves already in its kept files are sent before those files go; then all its history goes, by note id,
     // whether or not it still has a file here.
     this.#checkAsides(id);
-    const path = this.#state.pathOf(id);
+    const paths = this.#state.pathsOf(id);
     // Files left beside it by an earlier write that had nowhere to keep them, judged while its history still
     // says which versions are no saves: a save in one is still sent.
-    if (path !== undefined) {
+    for (const path of paths) {
       for (const name of this.#files(dirname(path))) {
         if (tempTarget(name) !== path) continue;
         const text = readPlain(join(this.root, name));
@@ -923,11 +954,15 @@ export class Daemon {
       .filter((aside) => aside.noteId === id && folder !== undefined && existsSync(join(folder, aside.file!)))
       .filter((aside) => readPlain(join(folder!, aside.file!)) === undefined)
       .map((aside) => aside.id);
-    for (const name of this.#state.purgeDisplaced(path ?? "", id, unreadable)) {
+    for (const name of this.#state.purgeDisplaced(id, unreadable)) {
       if (folder && ASIDE_NAME.test(name)) rmSync(join(folder, name), { force: true });
     }
     this.#purged = true; // and out of the write-ahead log, once this transaction commits
-    if (path === undefined) return;
+    // A save racing a move can leave both paths tracked. Purge history once before either grace watch.
+    for (const path of paths) this.#removeWithheld(id, path);
+  }
+
+  #removeWithheld(id: string, path: string): void {
     // The file removed now is watched only briefly for an editor still writing into it.
     let expected = this.#state.known(path)?.text;
     for (let tries = 0; expected !== undefined && tries < 5; tries++) {

@@ -26,6 +26,7 @@ import {
   K,
   modeOf,
   RECORD,
+  replay,
   retrieve,
   ROUTES,
 } from "./cases.ts";
@@ -115,6 +116,7 @@ const asSent = cases.flatMap((c) =>
 );
 const sent = DEFAULT_ROUTES.map((route) => whole(cases, asSent, route));
 
+const paired = replay(cases, retrieved);
 const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
 // A run of some cases only (`--case`) measures them, and is held to no gate.
 const gates = values.case ? [] : gatesOf(cases, retrieved, run, asSent);
@@ -140,6 +142,19 @@ writeFileSync(
       : run === "local"
         ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, with offline coverage enforced and upload pages absent. Ask runs only as a keyword comparator.`
         : "- Keyword-only, as a laptop's copy answers offline before its notes are embedded: no model is called.",
+    "",
+    "## Paired replay",
+    "",
+    "One call per question on the same read connection with sensitive access. The supplied route uses the fixture query where available. No agent chose it.",
+    "",
+    "| route | queries | searches | distinct hits@8 | complete@8 | total reply chars |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...Object.entries(paired).map(
+      ([name, r]) =>
+        `| ${name} | ${r.queries} | ${r.searches} | ${rate(r.found, r.of)} | ${rate(r.complete, r.questions)} | ${r.chars} |`,
+    ),
+    "",
+    "Uploads are scored separately by search. The original release gates below retain their own denominators.",
     "",
     "Recall@8, over all the cases a route ran and by how a case's words relate to its notes:",
     "",

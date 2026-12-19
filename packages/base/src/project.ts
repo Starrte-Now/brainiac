@@ -1,3 +1,5 @@
+import { pathKey } from "@brainiac/core";
+import type { Selection } from "@brainiac/core";
 import type { NoteRow } from "./notes.ts";
 
 /**
@@ -6,6 +8,8 @@ import type { NoteRow } from "./notes.ts";
  * returns them.
  */
 export interface Principal {
+  /** The owner’s selection. An empty selection permits nothing. */
+  readonly selection?: Selection;
   /** May see sensitive notes: the person, or a connection granted the sensitive scope (off by default). */
   readonly sensitive: boolean;
   /** A token's type scope ("Education and Roles only"): notes of these types only. Absent means every type. */
@@ -23,7 +27,7 @@ export const PERSON: Principal = { sensitive: true };
  * shortcut: a note is seen whole or not at all, since the manifest marks no field sensitive on its own; a field
  * class there would need chunk families per field too.
  */
-export function project<N extends Pick<NoteRow, "class" | "type">>(
+export function project<N extends Pick<NoteRow, "class" | "type"> & Partial<Pick<NoteRow, "id" | "path">>>(
   note: N | undefined,
   principal: Principal,
 ): N | undefined {
@@ -31,5 +35,16 @@ export function project<N extends Pick<NoteRow, "class" | "type">>(
   // Any class but normal needs the scope, so a class added later starts hidden.
   if (note.class !== "normal" && !principal.sensitive) return undefined;
   if (principal.types && !principal.types.includes(note.type ?? "")) return undefined;
+  const selection = principal.selection;
+  if (
+    selection &&
+    !(note.id && selection.notes.includes(note.id)) &&
+    !(note.type && selection.types.includes(note.type)) &&
+    !(
+      note.path &&
+      selection.folders.some((folder) => pathKey(note.path ?? "").startsWith(pathKey(folder) + "/"))
+    )
+  )
+    return undefined;
   return note;
 }

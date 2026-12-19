@@ -4,6 +4,7 @@
 import { connectionName } from "@brainiac/base";
 import type { AuditCall, Connection, PlanView } from "@brainiac/base";
 
+import { picker, choose, editSelection } from "./selection.ts";
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
 const escape = (text: string) => text.replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -47,6 +48,8 @@ h1{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em;margin
 h2{font-size:15px;font-weight:600;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form,section{margin:0 0 1.5rem}label{display:block;font-size:12px;font-weight:500;color:var(--muted)}
 input{display:block;width:100%;height:44px;margin:6px 0 10px;padding:0 14px;font:inherit;font-size:15px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:6px}
+.scope li{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}.scope button{justify-self:start;max-width:100%;height:auto;min-height:40px}
+.picker{overflow-wrap:anywhere;margin:10px 0}.picker label{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px;color:var(--fg)}.picker input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--accent)}[data-choices],[data-groups],[data-preview]{max-height:14rem;overflow:auto;padding:6px 10px;background:var(--raised);border:1px solid var(--line);border-radius:6px}[data-count]{font-weight:500;margin:12px 0 4px}
 input[name=otp]{font:500 20px var(--mono);letter-spacing:.4em}
 button{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 16px;font:inherit;font-weight:500;color:#fff;background:var(--accent);border:1px solid var(--accent);border-radius:6px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
 button:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
@@ -55,7 +58,7 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
+ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}#connection-permissions li{flex-direction:column;align-items:stretch;gap:.5rem}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
 .agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:10px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
 .agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
@@ -150,7 +153,7 @@ document.getElementById("older-passkey").onclick = run(async () => {
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Reads your record</b>, except sensitive notes such as grades, test scores, IDs and health records.",
+    "<b>Starts with no notes.</b> After its first call, choose notes in Connection permissions on your account page.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -253,9 +256,23 @@ export function accountPage(
   // Granting is a passkey check over the exact grant; stopping needs none (contract §4), as on a file's page.
   const scopeRows = connections
     .map(({ connection }) => {
-      const grants = `Can ${connection.level}${connection.sensitive ? ", sees sensitive notes" : ", no sensitive notes"}`;
-      return `<li><span>${named(connection)}<br><span class="note">${grants}</span></span>
-<button type="button" class="quiet" data-sensitive="${escape(connection.id)}" data-on="${!connection.sensitive}">${connection.sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button></li>`;
+      const { sensitive, directReads, level } = connection;
+      const id = escape(connection.id);
+      const fills =
+        level === "write" && !connection.selection ? "Can request fills by name" : "Cannot request fills";
+      const reach = connection.selection
+        ? Object.values(connection.selection).some((values) => values.length)
+          ? "Selected notes only"
+          : "No notes"
+        : "All notes";
+      return `<li><strong>${named(connection)}</strong>
+<span class="note">Can ${level} · ${reach} · ${fills}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}</span>
+<button type="button" class="quiet" data-select="${escape(connection.id)}">Choose notes</button>${picker}
+<button type="button" data-save hidden>Save access</button>
+${connection.kind === "cli" ? `<button type="button" class="quiet" data-laptop="${escape(connection.id)}">Disconnect laptop</button>` : ""}
+<button type="button" class="quiet" data-limited-grant="${!!connection.selection}" data-sensitive="${id}" data-on="${!sensitive}">${sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button>
+${sensitive && !connection.selection ? `<button type="button" class="quiet" data-direct="${id}" data-on="${!directReads}">${directReads ? "Stop direct reads" : "Allow direct reads"}</button>` : ""}
+</li>`;
     })
     .join("");
   const activityRows = connections
@@ -329,7 +346,9 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
-<p>Choose an agent to start setup. Sign in to Brainiac when prompted and review the access you grant.</p>
+<p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
+<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing.</p>
+<p>Choose an agent and authorize Brainiac. Laptop setup is optional.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
 <a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
@@ -339,7 +358,7 @@ ${
 <p id="copy-status" class="note" role="status"></p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<p class="note">Once connected, ask your agent to describe your record. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call.</p>
+<p class="note">Ask your agent to run Brainiac describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/">return to Overview</a>.</p>
 <details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Brainiac. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
 <details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Brainiac in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
@@ -369,8 +388,12 @@ ${planSection}
 ${sharingSection}
 ${
   activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul class="scope">${scopeRows}</ul><p class="note">Sensitive notes are ones such as your grades, test scores and IDs. A connection that sees them can also read your saved secrets, with identity numbers masked. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
-<section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>`
+    ? `<section id="connection-permissions"><h2>What your connections can see</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
+<p class="note">Selections turn off direct reads and named fills. Widening needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
+<ul class="scope">${scopeRows}</ul>
+<p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
+<p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
+<section><h2>What your connections did</h2>${activityRows}<p class="note">The last 50 entries show calls, direct read decisions and secrets read by name. Background filing is marked.</p></section>`
     : ""
 }
 <button type="button" class="quiet" id="sign-out">Sign out</button>`,
@@ -450,12 +473,18 @@ for (const button of document.querySelectorAll("[data-disconnect]")) {
   });
 }
 ${LABELS}
-for (const button of document.querySelectorAll("[data-sensitive]")) {
+${editSelection}
+for (const button of document.querySelectorAll("[data-sensitive], [data-direct]")) {
   button.onclick = run(async () => {
     const on = button.dataset.on === "true";
     const name = button.closest("li").querySelector("[data-connection]").textContent;
-    if (on && !confirm("Let " + name + ", see every sensitive note, such as your grades, test scores and IDs? It needs your passkey.")) return;
-    const send = (challenge) => fetch("/api/connections/" + encodeURIComponent(button.dataset.sensitive) + "/sensitive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
+    const direct = button.dataset.direct;
+    const effect = direct
+      ? "read saved secrets directly? Its model can receive passwords, including those set to ask before filling, without another prompt or a domain check. Identity numbers stay masked and Never entries stay private. File access and named fills stay the same."
+      : button.dataset.limitedGrant==="true" ? "see sensitive notes and eligible file text within this selection? Secrets stay private." : "see all sensitive notes, including grades, test scores, IDs and eligible file text, and list secret names? This keeps direct reads off. Named fills stay the same.";
+    if (on && !confirm("Let " + name + " " + effect)) return;
+    const path = "/api/connections/" + encodeURIComponent(direct ?? button.dataset.sensitive) + (direct ? "/directReads" : "/sensitive");
+    const send = (challenge) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
     let res = await send();
     // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
     if (res.status === 409) {
@@ -598,7 +627,7 @@ export interface GithubSection {
 export interface Activity {
   readonly connection: Pick<
     Connection,
-    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "createdAt"
+    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "directReads" | "createdAt" | "selection"
   >;
   readonly calls: ReadonlyArray<AuditCall>;
 }
@@ -630,8 +659,14 @@ export function cliLoginPage({ email, device, port, state }: CliLoginOptions): R
     `<p>The <strong>brainiac</strong> command on <strong>${escape(device)}</strong> wants to sync your Brainiac record.</p>
 <p class="note">Continue only if you just ran <code>brainiac login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
 <form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
-<button>Connect</button></form>`,
-    "",
+<input type="hidden" name="selection">${picker}<button disabled>Connect</button></form>`,
+    `${choose}
+run(async()=>{
+  const form=document.querySelector("form");
+  const {value}=await choose(form.querySelector(".picker"),"/api/selection");
+  form.onsubmit=()=>{form.elements.selection.value=JSON.stringify(value());};
+  form.querySelector("button").disabled=false;
+})();`,
   );
 }
 

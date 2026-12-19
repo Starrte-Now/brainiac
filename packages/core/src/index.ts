@@ -7,6 +7,7 @@ export {
   areaClass,
   CATALOG,
   folderIssue,
+  trimFolder,
   GRADE_FIELDS,
   gradeFields,
   gradeOccurrences,
@@ -38,6 +39,7 @@ export {
   type Change,
   type Diff,
   type Grants,
+  type Selection,
   type Hello,
   type Mutate,
   type NoteState,
@@ -105,8 +107,10 @@ export {
   type QuestionNote,
   type Reply,
 } from "./questions.ts";
+export { nextFence, sectionsOf } from "./sections.ts";
 export {
   bodyVerified,
+  reviewEvidence,
   detect,
   expiresIn,
   headline,
@@ -122,6 +126,8 @@ export {
   reviewsBody,
   show,
   verifiedFields,
+  verifiedPaths,
+  sourceReference,
   verifyOps,
   type Check,
   type Item,

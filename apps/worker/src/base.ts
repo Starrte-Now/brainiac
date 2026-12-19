@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import {
   activity,
+  selectNotes,
+  onboardingActivity,
   allowApp,
   authenticate,
   blockApp,
@@ -64,7 +67,7 @@ import {
   filesRev,
   disconnect,
   getConnection,
-  allowSensitive,
+  allowScope,
   grant,
   grantHash,
   handoff,
@@ -88,6 +91,7 @@ import {
   startReview,
   blobGone,
   blobsDue,
+  approvalsFor,
   currentSeq,
   doSql,
   dueJobs,
@@ -162,6 +166,7 @@ import type {
   PlanState,
   PlanView,
   Principal,
+  Disclosed,
   Results,
   Sql,
   ProfileSeen,
@@ -171,7 +176,8 @@ import type {
   Signature,
 } from "@brainiac/base";
 import { decodeClientMessage } from "@brainiac/core";
-import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
+import { DEV_CLIENT } from "./mcp/resource.ts";
+import type { Selection, DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
@@ -212,6 +218,9 @@ interface Socket {
   readonly actor: string;
   /** Set by the socket's hello; a mutate under another id is refused. */
   readonly clientId: string | null;
+  readonly attempt?: number;
+  readonly supportsSelection?: boolean;
+  readonly disclosed?: { readonly digest: string; readonly seq: number };
 }
 
 /**
@@ -281,6 +290,8 @@ export class Base extends DurableObject<Env> {
   #heard: Record<"proposals" | "files", number>;
   /** The manifest version every socket last heard about (`manifestVersion`). */
   #manifest: number;
+  // Scoped sockets have a private sequence. After hibernation the next push replaces their snapshot.
+  readonly #disclosed = new WeakMap<WebSocket, Disclosed>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -393,16 +404,22 @@ export class Base extends DurableObject<Env> {
       };
     const found =
       "oauthClientId" in via
-        ? this.addConnection({ kind: "oauth", oauthClientId: via.oauthClientId })
+        ? this.addConnection(
+            { kind: "oauth", oauthClientId: via.oauthClientId },
+            this.env.STAGE !== "prod" && via.oauthClientId === DEV_CLIENT
+              ? undefined
+              : { notes: [], folders: [], types: [] },
+          )
         : getConnection(this.sql, via.connectionId);
     if (!found) return { ok: false, error: "This connection was disconnected." };
     const question = questionOf(name, args);
     const embedded = question === undefined ? undefined : await this.#embed(question);
     const vector = embedded?.vector;
     // Only a call that reads secrets has the record's data key, so no other call can unseal one.
-    const key = readsSecrets(name, args) ? await this.dataKey() : undefined;
-    // Read again after any async I/O (embedding or vault key load), by id: a grant narrowed meanwhile applies,
-    // and an app disconnected meanwhile stays disconnected (`connect` would make it a new connection).
+    const key =
+      found.directReads && !via.background && readsSecrets(name, args) ? await this.dataKey() : undefined;
+    // Read again after embedding or loading the key, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
+    // stays disconnected (`connect` would make it a new connection).
     const now = Date.now();
     const connection =
       question === undefined && key === undefined ? found : getConnection(this.sql, found.id);
@@ -489,12 +506,12 @@ export class Base extends DurableObject<Env> {
       return { ok: false, error: still && "error" in still ? still.error : "That photo is gone." };
     const shown = photoImages(still.view.mime, bytes);
     if ("error" in shown) return { ok: false, error: shown.error };
-    const { value } = rest;
-    const said =
-      shown.left !== undefined && typeof value === "object" && value !== null
-        ? { ...value, left: shown.left }
-        : value;
-    return { ...rest, value: said, images: shown.images };
+    const value = {
+      photo: still.view,
+      untrusted: true,
+      ...(shown.left !== undefined && { left: shown.left }),
+    };
+    return { ...rest, value, images: shown.images };
   }
 
   /**
@@ -769,12 +786,32 @@ export class Base extends DurableObject<Env> {
 
   /** A new connection at the floor (propose, no sensitive notes, a 3-day hold), or an MCP client's existing one. */
   // Not `connect`: a Durable Object's `connect` is its TCP socket handler.
-  addConnection(input: Parameters<typeof connect>[1]): Connection {
+  addConnection(input: Parameters<typeof connect>[1], selection?: Selection): Connection {
     const now = Date.now();
-    const connection = connect(this.sql, input, now);
+    const connection = connect(this.sql, input, now, selection);
     // A new one shows on every open file's page, as one more agent the file could reach.
     if (connection.createdAt === now) this.#toPerson("files");
     return connection;
+  }
+
+  /** Owner session only. Send just what the picker shows, never the notes’ bodies. */
+  selectionOptions(id?: string) {
+    const connection = id ? getConnection(this.sql, id) : undefined;
+    if (id && !connection) return null;
+    return {
+      selection: connection?.selection ?? null,
+      rev: connection?.rev,
+      sensitive: connection?.sensitive ?? false,
+      notes: this.sql.all<Pick<NoteRow, "id" | "path" | "title" | "type" | "class">>(
+        "SELECT id,path,title,type,class FROM notes WHERE deletedAt IS NULL ORDER BY path",
+      ),
+    };
+  }
+
+  selectNotes(id: string, rev: number, selection: Selection | null, signed?: Signed): Signable {
+    const result = selectNotes(this.sql, id, rev, selection, signed);
+    if ("connection" in result) this.resync(id);
+    return result;
   }
 
   /** A new token for a CLI connection, naming this record. Shown once. */
@@ -787,8 +824,8 @@ export class Base extends DurableObject<Env> {
   }
 
   /** `brainiac login`: a new CLI connection at the floor and its token, for the person's session route. Shown once. */
-  login(): string {
-    return this.mintToken(this.addConnection({ kind: "cli" }).id);
+  login(selection?: Selection): string {
+    return this.mintToken(this.addConnection({ kind: "cli" }, selection).id);
   }
 
   /** `brainiac logout`: ends the connection a CLI token belongs to, closing its sockets. False if the token is no good here. */
@@ -821,15 +858,21 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * The person lets a connection see sensitive notes from the site, or stops it (`allowSensitive`). Only the
+   * The person changes a connection's access to sensitive notes or direct reads. Only the
    * site's session route may call this. Letting it needs their passkey over the `challenge` a first call returns.
    */
-  allowSensitive(connectionId: string, on: boolean, caller: Caller, signed?: Signed): Signable | Forbidden {
+  allowScope(
+    connectionId: string,
+    scope: "sensitive" | "directReads",
+    on: boolean,
+    caller: Caller,
+    signed?: Signed,
+  ): Signable | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can grant that." };
     const before = getConnection(this.sql, connectionId)?.sensitive;
-    const result = allowSensitive(this.sql, connectionId, on, signed);
+    const result = allowScope(this.sql, connectionId, scope, on, signed);
     // Its sockets close only when what it may see changed, so they sync again with the new grant.
     if ("connection" in result && result.connection.sensitive !== before) {
       this.wake();
@@ -844,15 +887,39 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : handoff(this.sql, noteId, ctx);
   }
 
+  /** Only the owner can inspect old text. A connection's current scopes cannot authorize past content. */
+  citedRevision(noteId: string, rev: number, caller: Caller) {
+    if (caller.connectionId !== undefined) return null;
+    const note = getNote(this.sql, noteId);
+    if (!note || note.deletedAt !== null || !canSee(undefined, note)) return null;
+    return (
+      this.sql.all<{ raw: string }>(
+        "SELECT raw FROM revisions WHERE noteId = ? AND rev = ?",
+        noteId,
+        rev,
+      )[0] ?? null
+    );
+  }
+
   /** Why a note is sensitive, and which other sensitive notes quote it (`notePrivacy`). */
   notePrivacy(noteId: string, caller: Caller): NotePrivacy | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : notePrivacy(this.sql, noteId, ctx);
   }
 
+  onboardingActivity(): ReturnType<typeof onboardingActivity> {
+    return onboardingActivity(this.sql);
+  }
+
   /** Each connection and its most recent tool calls (the audit log), for the person's account page. */
   activity(): ReturnType<typeof activity> {
     return activity(this.sql);
+  }
+
+  disconnectLaptop(id: string): boolean {
+    if (getConnection(this.sql, id)?.kind !== "cli") return false;
+    this.disconnect(id);
+    return true;
   }
 
   disconnect(connectionId: string): void {
@@ -1049,7 +1116,7 @@ export class Base extends DurableObject<Env> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const file = getFile(this.sql, sha256);
-    return file && viewFile(ctx.connection, file);
+    return file && viewFile(ctx.connection, file, this.sql);
   }
 
   /**
@@ -1222,8 +1289,20 @@ export class Base extends DurableObject<Env> {
     const socket: Socket = ws.deserializeAttachment();
     const sender = this.sender(socket.actor);
     if (!sender) return ws.close(4001, "This connection was disconnected.");
+    // An older laptop treats omissions as ordinary deletes and keeps recoverable history.
+    const supportsSelection =
+      message.type === "hello" ? !!message.supportsSelection : socket.supportsSelection;
+    if (sender.reader.selection && !supportsSelection) {
+      send({ type: "error", message: "Update Brainiac before syncing selected notes." });
+      return ws.close(4002, "Update Brainiac before syncing selected notes.");
+    }
     if (message.type === "hello")
-      ws.serializeAttachment({ ...socket, clientId: message.clientId } satisfies Socket);
+      ws.serializeAttachment({
+        ...socket,
+        clientId: message.clientId,
+        attempt: message.attempt,
+        supportsSelection: !!message.supportsSelection,
+      } satisfies Socket);
     else if (message.clientId !== socket.clientId)
       return send({ type: "error", message: "Say hello first." });
     let served;
@@ -1236,7 +1315,10 @@ export class Base extends DurableObject<Env> {
       console.error("sync message failed", error);
       return send({ type: "error", message: "The record could not apply that message." });
     }
-    for (const reply of served.replies) send(reply);
+    for (const reply of served.replies) {
+      if (reply.type === "snapshot" && reply.selected) this.remember(ws, reply);
+      send(reply);
+    }
     if (served.push) this.push(served.push);
     this.wake();
   }
@@ -1254,7 +1336,35 @@ export class Base extends DurableObject<Env> {
   /** After a change from anywhere: re-arm the alarm and push what changed to every sync socket. */
   private changed(before: number): void {
     this.wake();
-    if (currentSeq(this.sql) > before) this.push((reader) => changesSince(this.sql, before, reader));
+    if (currentSeq(this.sql) > before)
+      this.push((reader, disclosed) => changesSince(this.sql, before, reader, null, disclosed));
+  }
+
+  // Hibernation discards the in-memory map. Keep only a bounded fingerprint in the socket
+  // attachment so an edit outside this selection never causes a visible refresh on wake.
+  private remember(
+    ws: WebSocket,
+    message: Extract<ServerMessage, { type: "snapshot" }> | Disclosed,
+  ): boolean {
+    const socket: Socket = ws.deserializeAttachment();
+    const state =
+      "notes" in message
+        ? {
+            seq: 0,
+            revisions: new Map(message.notes.flatMap((n) => (n.deleted ? [] : [[n.noteId, n.rev] as const]))),
+          }
+        : message;
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify([...state.revisions].toSorted(([a], [b]) => a.localeCompare(b))))
+      .digest("base64url");
+    const unchanged = socket.disclosed?.digest === fingerprint;
+    if (unchanged && "notes" in message && message.attempt === null) state.seq = socket.disclosed?.seq ?? 0;
+    this.#disclosed.set(ws, state);
+    ws.serializeAttachment({
+      ...socket,
+      disclosed: { digest: fingerprint, seq: state.seq },
+    } satisfies Socket);
+    return !unchanged;
   }
 
   /** Sends `text` to one socket; a closed or broken socket never stops fan-out to others or `wake()`. */
@@ -1269,7 +1379,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /** Sends each socket that said hello what changed, as its principal may see it now. */
-  private push(feed: (reader: Principal) => ServerMessage): void {
+  private push(feed: (reader: Principal, disclosed?: Disclosed) => ServerMessage): void {
     // Most sockets of a record read as the person, so each distinct principal's message is built once.
     const built = new Map<string, string>();
     for (const ws of this.ctx.getWebSockets()) {
@@ -1280,6 +1390,27 @@ export class Base extends DurableObject<Env> {
         try {
           ws.close(4001, "This connection was disconnected.");
         } catch {}
+        continue;
+      }
+      if (reader.selection) {
+        if (!socket.supportsSelection) {
+          ws.close(4002, "Update Brainiac before syncing selected notes.");
+          continue;
+        }
+        const disclosed = this.#disclosed.get(ws);
+        const message = feed(reader, disclosed);
+        if (message.type === "snapshot") {
+          if (this.remember(ws, message)) ws.send(JSON.stringify({ ...message, attempt: socket.attempt }));
+        } else if (message.type === "changes" && message.items.length && disclosed) {
+          this.remember(ws, disclosed);
+          ws.send(JSON.stringify(message));
+        } else if (message.type === "approved") {
+          const allowed = approvalsFor(this.sql, socket.actor, reader);
+          const approvals = message.approvals.filter((a) =>
+            allowed.some((b) => b.approvalId === a.approvalId),
+          );
+          if (approvals.length) ws.send(JSON.stringify({ type: "approved", approvals }));
+        }
         continue;
       }
       const key = JSON.stringify(reader);
@@ -1459,7 +1590,8 @@ export class Base extends DurableObject<Env> {
     purge(this.sql, now);
     const seq = currentSeq(this.sql);
     releaseDue(this.sql, now);
-    if (currentSeq(this.sql) > seq) this.push((reader) => changesSince(this.sql, seq, reader));
+    if (currentSeq(this.sql) > seq)
+      this.push((reader, disclosed) => changesSince(this.sql, seq, reader, null, disclosed));
     // Re-armed with the purge, no await between: a crash before the blobs below are deleted leaves the alarm on them.
     this.wake();
     const due = dueJobs(this.sql, now);
@@ -1531,6 +1663,9 @@ export class Base extends DurableObject<Env> {
     if (version === this.#manifest) return;
     this.#manifest = version;
     const text = JSON.stringify({ type: "manifest" } satisfies ServerMessage);
-    for (const ws of this.ctx.getWebSockets()) this.#send(ws, text);
+    for (const ws of this.ctx.getWebSockets()) {
+      const socket: Socket | null = ws.deserializeAttachment();
+      if (socket && !this.sender(socket.actor)?.reader.selection) this.#send(ws, text);
+    }
   }
 }

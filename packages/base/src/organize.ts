@@ -7,6 +7,7 @@ import {
   CATALOG,
   deepEqual,
   folderIssue,
+  trimFolder,
   mergeType,
   newTypeIssues,
   NO_MANIFEST,
@@ -147,7 +148,7 @@ export function changeTypes(
     } else
       draft = {
         ...change.draft,
-        ...(change.draft.folder !== undefined && { folder: change.draft.folder.replace(/\/+$/, "") }),
+        ...(change.draft.folder !== undefined && { folder: trimFolder(change.draft.folder) }),
       };
     if (!current && Object.hasOwn(BUILT_IN_TYPES, name) && !("catalog" in change)) {
       fail(`${name} is built into Brainiac, so organize doesn't change it.`);

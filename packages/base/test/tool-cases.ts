@@ -163,6 +163,25 @@ const idsIn = (list: unknown) => (list as Array<{ id: string }>).map((item) => i
 const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data;
 
 export const toolCases: Record<string, Case> = {
+  "project evidence follows ids but a restricted reader gets no source details": (sql, fixtures) => {
+    const { ielts } = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
+    const floor = as(connection(sql));
+    const project = call(sql, writer, "create", { type: "Project", fields: { title: "BusKoi" } })["id"];
+    const claim = call(sql, writer, "create", {
+      type: "ProjectClaim",
+      fields: { title: "BusKoi map", claim: "Built the map", attribution: "personal" },
+      link: { project, source: ielts },
+    })["id"];
+    ok(typeof project === "string" && typeof claim === "string");
+    same(ids(sql, floor, { type: "ProjectClaim", where: { project: { eq: project } } }), [claim]);
+    const read = (ctx: Context) => JSON.stringify(call(sql, ctx, "get", { ids: [claim] }));
+    match(read(writer), /"evidence":"linked"/);
+    match(read(floor), /"evidence":"unsupported"/);
+    ok(!read(floor).includes(PATHS.ielts));
+    match(JSON.stringify(call(sql, floor, "related", { id: project })), new RegExp(claim));
+    ok(!JSON.stringify(call(sql, floor, "related", { id: claim })).includes(ielts));
+  },
   "query filters front-matter with eq, in, gte, lte, exists, has and text": (sql, fixtures) => {
     const n = record(sql, fixtures);
     // The Education note and its transcript hold grades, so the filters are read with the sensitive scope.
@@ -328,7 +347,7 @@ export const toolCases: Record<string, Case> = {
 
     // describe counts only what the caller sees.
     const described = call(sql, floor, "describe");
-    same(described["you"], { level: "propose", sensitive: false, holdDays: 3 });
+    same(described["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
     // The BSc and its transcript hold grades.
     same((described["counts"] as Record<string, unknown>)["byType"], {
       Application: 1,
@@ -468,6 +487,50 @@ export const toolCases: Record<string, Case> = {
       );
     },
 
+  "a hidden decision and a waiting proposal stay separate from the saved project": (sql) => {
+    migrate(sql);
+    const id = "01M6ADBH80DEGPEVAAVR2625V2";
+    const other = "01M6ADBH80DEGPEVAAVR2625V3";
+    for (const [key, decision, cls] of [
+      [id, "GPS", "normal"],
+      [other, "Private feed", "sensitive"],
+    ] as const) {
+      const raw = `---\nid: ${key}\ntype: Project\ntitle: BusKoi\n---\n## Progress\n${decision}\n`;
+      equal(
+        mutate(sql, { op: "create", path: `facts/projects/${key}.md`, raw, class: cls }, PERSON_CTX).status,
+        "applied",
+      );
+    }
+    indexed(sql);
+    const floor = as(connection(sql));
+    const scoped = as(connection(sql, { sensitive: true }));
+    const get = (ctx: ToolContext) => JSON.stringify(call(sql, ctx, "get", { ids: [id] }));
+    ok(!get(floor).includes('"review"'));
+    const seen = () => auditOf(sql, scoped.connection?.id ?? "")[0]?.notes.map((n) => n.id);
+    match(get(scoped), /Private feed/);
+    ok(seen()?.includes(other));
+    const work = { type: "Work", where: { note: { eq: id } } };
+    rows(sql, scoped, { ...work, fields: ["title"] });
+    same(seen(), [id]);
+    rows(sql, scoped, { ...work, fields: ["review.0.detector"] });
+    same(seen(), [id]);
+    rows(sql, scoped, { ...work, fields: ["reasons"] });
+    ok(seen()?.includes(other));
+    const proposal = call(sql, floor, "update", {
+      id,
+      rev: 1,
+      propose: true,
+      section: [{ heading: "Progress", content: "Use riders" }],
+    });
+    match(get(floor), /Waiting proposal/);
+    const withoutBody = JSON.stringify(call(sql, scoped, "get", { ids: [id], body: false }));
+    ok(!/Private feed|Use riders|GPS/.test(withoutBody));
+    const answer = JSON.stringify(call(sql, floor, "ask", { mode: "context", question: "BusKoi" }));
+    ok(answer.includes(String(proposal["proposal"])) && answer.includes(`${id}#body@1`));
+    ok(!answer.includes("Private feed") && !answer.includes(other));
+    ok(!get({ ...floor, offline: { syncedAt: T0, holdsSensitive: false } }).includes("Use riders"));
+  },
+
   "checks list what the detectors flag, only from notes the connection may see": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const floor = as(connection(sql));
@@ -506,12 +569,19 @@ export const toolCases: Record<string, Case> = {
     const [row] = rows(sql, scoped, {
       type: "Check",
       where: { detector: { eq: "conflict" } },
-      fields: ["evidence", "fix"],
+      fields: ["citations", "fix"],
     });
     same(row?.fields, {
-      evidence: "IELTS Academic, November 2026 says 8",
+      citations: [`${id}#overall@1`, `${n.ielts}#overall@1`],
       fix: { field: "overall", value: 8 },
     });
+    const work = { type: "Work", where: { note: { eq: id } } };
+    const labels = rows(sql, scoped, { ...work, fields: ["review.0.fix.field", "fixes.0.field"] });
+    same(labels[0]?.fields, { "review.0.fix.field": "overall", "fixes.0.field": "overall" });
+    const seen = () => auditOf(sql, scoped.connection?.id ?? "")[0]?.notes.map((note) => note.id);
+    same(seen(), [id]);
+    rows(sql, scoped, { ...work, fields: ["review.0.fix.value"] });
+    ok(seen()?.includes(n.ielts));
     match(refused(sql, scoped, "update", { type: "Check", set: { status: "done" } }), /not Checks/);
   },
 
@@ -2334,6 +2404,8 @@ export const toolCases: Record<string, Case> = {
         callTool(sql, "update", { id: cv, rev: revOf(sql, cv), set: { title: "CV for TUM, v2b" } }, who);
       match(JSON.stringify(edit(writer)), /version sent with its application.*preparing/);
       match(JSON.stringify(edit(PERSON_CTX)), /stays as it was/);
+      const selected = as({ ...writer.connection!, selection: { notes: [cv], types: [], folders: [] } });
+      match(JSON.stringify(edit(selected)), /Cannot change this draft/);
       // Making a sent draft sensitive changes no word the portal has, so it goes through (the grades migration does).
       const hidden = mutate(
         sql,
@@ -3346,7 +3418,12 @@ export const toolCases: Record<string, Case> = {
     const before = listNotes(sql).map((note) => [note.id, note.rev]);
     const [personRun] = sql.all<{ runId: string }>("SELECT runId FROM revisions WHERE noteId = ?", n.role);
 
-    same(call(sql, bg, "describe")["you"], { level: "propose", sensitive: false, holdDays: 0 });
+    same(call(sql, bg, "describe")["you"], {
+      level: "propose",
+      sensitive: false,
+      directReads: false,
+      holdDays: 0,
+    });
     const lease = call(sql, bg, "inbox", {});
     same(taken(lease), [injected]);
     same(ids(sql, bg, { type: "TestScore" }), []);

@@ -133,9 +133,17 @@ async function main() {
     await passkey.getByRole("button", { name: "Approve with your passkey" }).waitFor();
     if ((await portal.locator('[name="password"]').inputValue()) !== "")
       throw new Error("the password was filled before she approved");
-    done("she approves with her passkey, and the login is filled");
-
-    await passkey.getByRole("button", { name: "Approve with your passkey" }).click();
+    done("closing the approval leaves the form empty and the fill available");
+    await passkey.close();
+    if (
+      (await portal.locator('[name="password"]').inputValue()) !== "" ||
+      !JSON.stringify(await ask({ kind: "fills" })).includes(fillId)
+    )
+      throw new Error("canceling the approval released or consumed the fill");
+    done("she presses Fill again, approves with her passkey, and the login is filled");
+    const reopened = context.waitForEvent("page");
+    await ask({ kind: "fill", fillId });
+    await (await reopened).getByRole("button", { name: "Approve with your passkey" }).click();
     await portal.waitForFunction(
       `document.querySelector('[name="password"]').value === ${JSON.stringify(PASSWORD)}`,
     );

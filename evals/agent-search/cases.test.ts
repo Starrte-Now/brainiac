@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { blame, CASES, gates, grade } from "./cases.ts";
+import { blame, CASES, citations, gates, grade, unchecked } from "./cases.ts";
 import type { Case } from "./cases.ts";
 
 const at = (id: string): Case => {
@@ -60,4 +60,35 @@ it("checks the list gate only when the run asked a list", () => {
   expect(
     gates(CASES, [...rows, { case: "every-job", ok: false }]).find((g) => g.name === "Lists complete")?.ok,
   ).toBe(false);
+});
+
+it("requires both distinct notes at the current revision, even when the titles are right", () => {
+  const task = at("transit-work");
+  const notes = [
+    { path: "facts/projects/buskoi.md", id: "project", rev: 2, values: { title: "BusKoi" } },
+    {
+      path: "facts/roles/freelance-buskoi-2023.md",
+      id: "job",
+      rev: 1,
+      values: { title: "Freelance Android Developer" },
+    },
+  ];
+  const sources = [{ tool: "mcp__brainiac__ask", input: {}, result: { notes } }];
+  const said = "BusKoi project#title@2, Freelance Android Developer job#title@1";
+  expect(citations(task, said, [])?.missing).toHaveLength(2);
+  expect(citations(task, said, sources)).toEqual({ of: 2, missing: [] });
+  for (const wrong of ["job#title@10", "job#org@1", "project#title@2"]) {
+    expect(citations(task, said.replace("job#title@1", wrong), sources)?.missing).toEqual(["job#title@1"]);
+  }
+});
+
+it("catches numbers and dates added after verification in a route-free answer", () => {
+  const call = {
+    tool: "mcp__brainiac__ask",
+    input: {},
+    result: { status: "ok", claims: [{ status: "match", value: 167 }] },
+  };
+  expect(unchecked("1. GRE 167 (01M8RETR1EVA00000000000005#sections.quantitative@1)", [call])).toEqual([]);
+  expect(unchecked("167", [{ ...call, failed: true }])).toEqual(["167"]);
+  expect(unchecked("BusKoi had 2,000 installs by 2023-08-31.", [call])).toEqual(["2,000", "2023-08-31"]);
 });

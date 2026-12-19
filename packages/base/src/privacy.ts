@@ -146,25 +146,25 @@ const bump = (counts: Map<string, number>, key: string) => counts.set(key, (coun
  * another graded array item or container entry, a new Question value slot, or a newly quoted grade is added.
  */
 function gradeTriggers(
-  sql: Sql,
   note: Pick<NoteRow, "id" | "path">,
   data: Readonly<Record<string, unknown>>,
-  started?: ReadonlyMap<string, NoteRow | undefined>,
+  targets: ReturnType<typeof targetResolvers> | undefined,
 ): Map<string, number> {
   const triggers = new Map<string, number>();
   if (data["type"] === "Education") bump(triggers, "type:Education");
   const occurrences = gradeOccurrences(data);
   for (const occurrence of occurrences) bump(triggers, `field:${occurrence}`);
-  const { claim: claimTarget, relation: resolveRel } = targetResolvers(sql, started);
   for (const claim of claimsOf(data)) {
     const slots = gradeOccurrences(claim);
     if (slots.length === 0) continue;
     const rawNote = String(claim["note"]);
-    const target = claimTarget(note, rawNote)?.id ?? rawNote.toLowerCase();
+    const target = targets ? (targets.claim(note, rawNote)?.id ?? rawNote.toLowerCase()) : rawNote;
     for (const slot of slots) bump(triggers, `claim:${target}:${slot}`);
   }
   if (data["type"] === "Question" && typeof data["about"] === "string" && occurrences.length > 0) {
-    const target = resolveRel(note, data["about"]) ?? data["about"].toLowerCase();
+    const target = targets
+      ? (targets.relation(note, data["about"]) ?? data["about"].toLowerCase())
+      : data["about"];
     bump(triggers, `about:${target}`);
   }
   return triggers;
@@ -180,13 +180,20 @@ export function gainsGrades(
   before: NoteRow | undefined,
   after: NoteRow,
   started?: ReadonlyMap<string, NoteRow | undefined>,
+  literalLinks = false,
 ): boolean {
   if (after.class !== "normal") return false;
   const afterData: Readonly<Record<string, unknown>> = JSON.parse(after.fm);
   if (!holdsGrades(afterData)) return false;
   if (before === undefined || before.deletedAt !== null) return true;
-  const beforeTriggers = gradeTriggers(sql, before, JSON.parse(before.fm), started);
-  const afterTriggers = gradeTriggers(sql, after, afterData);
+  // Selected connections cannot move notes. Compare link text exactly so changing an id to a
+  // path cannot confirm the two name the same hidden grade.
+  const beforeTriggers = gradeTriggers(
+    before,
+    JSON.parse(before.fm),
+    literalLinks ? undefined : targetResolvers(sql, started),
+  );
+  const afterTriggers = gradeTriggers(after, afterData, literalLinks ? undefined : targetResolvers(sql));
   for (const [trigger, count] of afterTriggers) {
     if (count > (beforeTriggers.get(trigger) ?? 0)) return true;
   }

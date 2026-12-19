@@ -49,7 +49,7 @@ export type Checks = ReturnType<typeof checksOf>;
 export function checksOf(sql: Sql, reader: Principal, application: NoteRow, now: number) {
   const note = asReview(application);
   const judged = requirementsOf(note, checkedNotes(sql, reader, [note]), now);
-  const partial = !reader.sensitive || reader.types !== undefined;
+  const partial = !reader.sensitive || reader.types !== undefined || !!reader.selection;
   const items = [note.data["requirements"]].flat();
   const missing = judged.flatMap((requirement, i) => {
     if (requirement.status === "met") return [];

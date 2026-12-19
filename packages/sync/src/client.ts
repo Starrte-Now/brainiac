@@ -76,6 +76,8 @@ export interface Options {
    * record's counters run ahead of the stored ones, and the next `welcome` repairs (see `receive`).
    */
   readonly store?: Store;
+  /** Tracked files and displaced history may outlive the remote layer across a crash. */
+  readonly cachedIds?: () => ReadonlyArray<string>;
   /**
    * The person chose "keep sensitive notes on this device" for a device they marked as theirs (contract §5).
    * Otherwise sensitive notes are never written to the store, and a restart takes a snapshot to get them
@@ -120,6 +122,7 @@ export class SyncClient {
    * is null, so a restart takes a snapshot, which names them again.
    */
   readonly #withheld = new Set<string>();
+  #selected = false;
 
   constructor(state: State, options: Options) {
     this.state = state;
@@ -194,6 +197,7 @@ export class SyncClient {
       ackedUpTo,
       schemaVersion: this.#options.schemaVersion,
       appVersion: this.#options.appVersion,
+      supportsSelection: true,
       attempt: ++this.#attempt,
     });
   }
@@ -266,13 +270,13 @@ export class SyncClient {
    * Writes what changed to the store, then tells the listeners. The write starts now, not after the one
    * before it, so an edit is on its way to disk before a closing tab can stop it (both stores keep order).
    */
-  #commit(): void {
-    if (!this.#dirty) return;
+  #commit(onSync?: () => void): void {
+    if (!this.#dirty && !onSync) return;
     this.#dirty = false;
     const { store } = this.#options;
     if (store) {
       const write = this.#write();
-      const done = store.write(write);
+      const done = store.write(write, onSync);
       this.#saved = done;
       const settle = (failed: boolean) => {
         if (failed) this.#broken = this.#clear = this.#dirty = true;
@@ -367,6 +371,39 @@ export class SyncClient {
     for (const pending of this.state.pending) if (pending.clientSeq > highWater) this.#send(pending);
   }
 
+  /** Keep unsent work, without an excluded note's old text, errors or multi-note approval plan. */
+  #trimBlocked(): void {
+    const { blocked, remote } = this.state;
+    for (const [id, entries] of blocked) {
+      const excluded = !remote.has(id);
+      const stale = (entry: Blocked) =>
+        excluded ||
+        entry.restoreFailure !== undefined ||
+        entry.needsApproval?.items.some((item) => !remote.has(item.noteId));
+      if (!entries.some(stale)) continue;
+      blocked.set(
+        id,
+        entries.map((entry) => {
+          if (!stale(entry)) return entry;
+          const { change, needsApproval } = entry;
+          // Creates and restores awaiting approval have no live row. Only the hash is needed
+          // to resume, and the record rechecks every item before announcing a signature.
+          if (needsApproval && (change.kind === "create" || change.kind === "restore"))
+            return {
+              change,
+              reason: "Approval is needed.",
+              needsApproval: { planHash: needsApproval.planHash, items: [] },
+            };
+          return {
+            change: excluded && "base" in change ? { ...change, base: "" } : change,
+            reason: "Access changed. Review this edit.",
+          };
+        }),
+      );
+      this.#touch(id);
+    }
+  }
+
   #take(items: ReadonlyArray<NoteState>): void {
     for (const item of items) {
       this.#touch(item.noteId);
@@ -409,12 +446,13 @@ export class SyncClient {
     this.#touch(noteId);
   }
 
-  receive(message: ServerMessage): void {
-    this.#receive(message);
-    this.#commit();
+  /** Only an accepted snapshot or catch-up can publish the laptop's offline access. */
+  receive(message: ServerMessage, onSync?: () => void): void {
+    const received = this.#receive(message);
+    this.#commit(received ? onSync : undefined);
   }
 
-  #receive(message: ServerMessage): void {
+  #receive(message: ServerMessage): true | void {
     const { state } = this;
     if ("clientId" in message && message.clientId !== state.clientId) return; // meant for an id we left
     switch (message.type) {
@@ -432,30 +470,49 @@ export class SyncClient {
       case "snapshot":
         // Only the answer to this client's latest hello counts; an older one has been overtaken.
         if (message.attempt !== this.#attempt) return;
-        for (const noteId of state.remote.keys()) this.#touch(noteId);
+        // A selected snapshot cannot name unrelated notes. Only this device knows which copies to erase.
+        this.#selected = !!message.selected;
+        if (!message.selected) this.#withheld.clear();
+        else if (this.#options.cachedIds) {
+          // Giving a new local file an id displaces its original before the record ever sees it.
+          const creating = new Set(
+            state.pending.filter((p) => p.change.kind === "create").map((p) => p.noteId),
+          );
+          for (const id of this.#options.cachedIds()) {
+            if (creating.has(id) || state.blocked.get(id)?.some((b) => b.change.kind === "create")) continue;
+            this.#touch(id);
+            this.#withheld.add(id);
+          }
+        }
+        for (const noteId of state.remote.keys()) {
+          this.#touch(noteId);
+          if (message.selected) this.#withheld.add(noteId);
+        }
         state.remote.clear();
-        this.#withheld.clear(); // the snapshot names every withheld note again
         this.#dropLanded(() => true); // the snapshot is the record as a whole
         this.#caughtUpWater = Math.max(this.#caughtUpWater, this.#welcomeWater);
         this.#remoteChanged.clear();
         this.#clear = true;
         this.#dirty = true;
         this.#take(message.notes);
+        if (this.#selected) this.#trimBlocked();
         state.cursor = message.seq;
-        return;
+        return true;
       case "changes":
         // A push that starts after our cursor means we missed one: catch up through hello.
         if (state.cursor === null || message.from > state.cursor) return this.connect();
         if (message.to < state.cursor) return;
         // Even a no-op catch-up (`to === cursor`) proves we have seen every change up to `welcome.highWater`.
         this.#caughtUpWater = Math.max(this.#caughtUpWater, this.#welcomeWater);
-        if (message.to === state.cursor) return;
+        if (message.to === state.cursor)
+          return message.from === state.cursor && !message.items.length ? true : undefined;
         // The record pushes an applied change right after its result. A landed change whose note isn't in the
         // next push was never applied (a no-op, say against a deleted note), so it stops showing.
         this.#dropLanded((l) => !message.items.some((item) => item.noteId === l.noteId));
         this.#take(message.items);
+        if (this.#selected && message.items.some((item) => item.deleted)) this.#trimBlocked();
         state.cursor = message.to;
-        return;
+        return true;
       case "result": {
         if (message.clientSeq <= state.ackedUpTo || state.answered.has(message.clientSeq)) return;
         const pending = state.pending.find((p) => p.clientSeq === message.clientSeq);
@@ -513,6 +570,9 @@ export class SyncClient {
               ...(message.restoreFailure && { restoreFailure: message.restoreFailure }),
             },
           ]);
+          // A fresh refusal was already filtered by the record. Only local merge bases may be stale.
+          if (this.#selected && "base" in pending.change && !state.remote.has(pending.noteId))
+            this.#trimBlocked();
         }
         state.answered.add(message.clientSeq);
         while (state.answered.delete(state.ackedUpTo + 1)) state.ackedUpTo++;

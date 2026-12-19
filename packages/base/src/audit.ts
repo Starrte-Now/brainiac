@@ -1,11 +1,16 @@
 // The audit log (docs/internals/security.md): one row per tool call, written in the call's own transaction, naming
 // the notes it showed or changed and the approval it cited. The person reads it per connection on their account
 // page; no tool reads it, so an agent can't learn what another connection did.
-import { listConnections } from "./connections.ts";
+import { project as visible } from "./project.ts";
+import { listConnections, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import type { Sql } from "./sql.ts";
 
 export interface AuditEntry {
+  /** Which record version a successful call saw. Revision history expires after 30 days. */
+  readonly successSeq?: number;
+  /** A create that actually wrote a note, excluding proposals, dry runs and duplicates. */
+  readonly createdNote?: string;
   readonly actor: string;
   readonly tool: string;
   readonly noteIds: ReadonlyArray<string>;
@@ -21,7 +26,7 @@ export interface AuditEntry {
 /** Writes one row; the caller's transaction holds it, so a call that rolls back leaves none. */
 export function recordAudit(sql: Sql, entry: AuditEntry): void {
   sql.all(
-    "INSERT INTO audit (at, actor, tool, noteIds, secretName, approvalId, background, searched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO audit (at, actor, tool, noteIds, secretName, approvalId, background, searched, successSeq, createdNote) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     entry.at,
     entry.actor,
     entry.tool,
@@ -30,6 +35,8 @@ export function recordAudit(sql: Sql, entry: AuditEntry): void {
     entry.approvalId ?? null,
     entry.background ? 1 : 0,
     entry.searched ? 1 : 0,
+    entry.successSeq ?? null,
+    entry.createdNote ?? null,
   );
 }
 
@@ -105,7 +112,7 @@ export interface AuditCall {
 /** How many calls the account page shows per connection. */
 const AUDIT_PAGE = 50;
 
-/** A connection's most recent calls, newest first, for the person only. */
+/** The connection's calls and the person's decisions about direct reads, newest first. */
 export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Array<AuditCall> {
   const rows = sql.all<{
     at: number;
@@ -115,8 +122,9 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Arr
     secretName: string | null;
     background: number;
   }>(
-    "SELECT at, tool, noteIds, approvalId, secretName, background FROM audit WHERE actor = ? ORDER BY id DESC LIMIT ?",
+    "SELECT at, tool, noteIds, approvalId, secretName, background FROM audit WHERE actor IN (?, ?) ORDER BY id DESC LIMIT ?",
     `connection:${connectionId}`,
+    `permission:${connectionId}`,
     limit,
   );
   return rows.map((row) => {
@@ -146,4 +154,53 @@ export function activity(
   sql: Sql,
 ): Array<{ readonly connection: Connection; readonly calls: Array<AuditCall> }> {
   return listConnections(sql).map((connection) => ({ connection, calls: auditOf(sql, connection.id) }));
+}
+
+/** Owner only. A later get can prove delivery of this revision, never which chat or what the answer said. */
+export function onboardingActivity(sql: Sql) {
+  const [project] = sql.all<{
+    id: string;
+    rev: number;
+    seq: number;
+    author: string;
+    path: string;
+    type: string;
+    class: "normal";
+  }>(
+    `SELECT n.id, n.rev, n.seq,n.path,n.type,n.class, COALESCE(
+       (SELECT actor FROM proposals WHERE noteId=n.id AND status='applied' AND json_extract(patch,'$[0].baseRev')=0 LIMIT 1),
+       (SELECT actor FROM audit WHERE createdNote=n.id AND background=0 LIMIT 1)) AS author
+     FROM notes n
+     WHERE n.type='Project' AND n.deletedAt IS NULL AND n.class='normal'
+       AND author IN (SELECT 'connection:' || id FROM connections)
+     ORDER BY n.seq DESC LIMIT 1`,
+  );
+  let connected = false;
+  let observed = false;
+  for (const connection of listConnections(sql)) {
+    const actor = `connection:${connection.id}`;
+    const reads = sql.all<{ successSeq: number; tool: string; noteIds: string }>(
+      `SELECT successSeq, tool, noteIds FROM (
+        SELECT * FROM audit WHERE actor=? ORDER BY id DESC LIMIT ?
+      ) WHERE successSeq IS NOT NULL AND background=0
+        AND (tool='describe' OR (tool IN ('query','get','search','ask') AND noteIds!='[]')) ORDER BY id`,
+      actor,
+      AUDIT_PAGE,
+    );
+    if (reads.length) connected = true;
+    if (
+      project?.author === actor &&
+      visible(project, principalOf(connection)) &&
+      reads
+        .slice(1)
+        .some(
+          (read) =>
+            read.tool === "get" &&
+            read.successSeq >= project.seq &&
+            JSON.parse(read.noteIds).includes(project.id),
+        )
+    )
+      observed = true;
+  }
+  return { connected, observed, project: project ? { id: project.id, rev: project.rev } : null };
 }

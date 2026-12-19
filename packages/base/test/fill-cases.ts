@@ -6,6 +6,7 @@ import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 import {
+  allowScope,
   auditOf,
   callTool,
   connect,
@@ -18,6 +19,7 @@ import {
   mutate,
   pendingFills,
   releaseFill,
+  restrict,
   saveSecret,
   unused,
 } from "../src/index.ts";
@@ -386,14 +388,18 @@ export const fillCases: Record<string, Case> = {
     const later: Context = { ...human, now: T0 + FILL_MS };
     match((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error, /ran out/);
     same(pendingFills(sql, PAGE, later), []);
+    const limited = connect(sql, { kind: "cli" }, T0);
+    const writer = grant(sql, { ...limited, connectionId: limited.id, level: "write" }, signature());
+    ok("connection" in writer);
+    const queued = waiting(sql, writer.connection);
+    ok("connection" in restrict(sql, limited.id, { selection: { notes: [], folders: [], types: [] } }));
+    ok("error" in releaseFill(sql, key, queued, PAGE, human));
     const kept = waiting(sql, agent);
     sql.all("DELETE FROM connections WHERE id = ?", agent.id);
     match((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error, /disconnected/);
   },
 
-  "a connection with the sensitive scope reads secrets; an identity number comes masked and never stays in": (
-    sql,
-  ) => {
+  "direct reads need a separate approval; an identity number comes masked and never stays in": (sql) => {
     const { key, agent } = setUp(sql, "read");
     saveSecret(sql, key, { name: "passport.uto", value: "A1234567" }, human);
     saveSecret(sql, key, { name: "bank.pin", value: "pin-NEVER-8093", policy: "never" }, human);
@@ -427,7 +433,15 @@ export const fillCases: Record<string, Case> = {
       signature(),
     );
     ok("connection" in granted, JSON.stringify(granted));
-    const answer = read(granted.connection);
+    equal(read(granted.connection).ok, false, "sensitive notes alone must not unlock the vault");
+    const requested = allowScope(sql, agent.id, "directReads", true);
+    ok("challenge" in requested);
+    equal(read(granted.connection).ok, false, "an unsigned request changes nothing");
+    const signed = { challenge: requested.challenge, signature: signature() };
+    const direct = allowScope(sql, agent.id, "directReads", true, signed);
+    ok("connection" in direct);
+    equal(read(direct.connection, { key, background: true }).ok, false);
+    const answer = read(direct.connection);
     ok(answer.ok, JSON.stringify(answer));
     const { secrets, missing } = answer.value as {
       secrets: Array<Record<string, unknown>>;
@@ -450,9 +464,9 @@ export const fillCases: Record<string, Case> = {
       ["secret:portal.tum", "secret:passport.uto"],
     );
     // Offline, a laptop's copy holds no secrets, and without the record's key nothing unseals.
-    const offline = read(granted.connection, { key, offline: { syncedAt: T0, holdsSensitive: true } });
+    const offline = read(direct.connection, { key, offline: { syncedAt: T0, holdsSensitive: true } });
     ok(!offline.ok && /laptop/.test(offline.error), JSON.stringify(offline));
-    const keyless = read(granted.connection, {});
+    const keyless = read(direct.connection, {});
     ok(!keyless.ok, JSON.stringify(keyless));
     // describe lists their names, never a value, and only when asked.
     const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
@@ -463,6 +477,16 @@ export const fillCases: Record<string, Case> = {
     );
     const plain = callTool(sql, "describe", {}, via(granted.connection));
     ok(plain.ok && !("secrets" in (plain.value as object)));
+    const revoked = allowScope(sql, agent.id, "directReads", false);
+    ok("connection" in revoked && revoked.connection.sensitive);
+    equal(read(direct.connection).ok, false, "even a previously loaded grant is stale");
+    ok("error" in allowScope(sql, agent.id, "directReads", true, signed));
+    const log = auditOf(sql, agent.id);
+    same(
+      log.filter((c) => c.tool.startsWith("Direct reads")).map((c) => c.tool),
+      ["Direct reads stopped", "Direct reads allowed"],
+    );
+    ok(!JSON.stringify(log).includes(PASSWORD));
   },
 
   "a secret with no saved domain fills nowhere, and a new secret needs its value": (sql) => {

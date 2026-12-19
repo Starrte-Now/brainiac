@@ -50,6 +50,15 @@ reads. Before search's floor on meaning (`NEAR_Z` in `packages/base/src/search.t
 call and 5% of them answered: the meaning's ranking orders every note, so each call filled its limit with the nearest
 of the rest, which agents took for answers. The summary's "As an agent sends it" table and `as-sent.ndjson` hold it.
 
+## Paired replay
+
+Each summary splits out the four upload-only questions. On the same remaining 62 questions, compare
+`search` with the supplied route (25 fixture queries and 37 searches). Both use the same record and reader.
+The local run is the 52-note reference. Other runs also hold the two upload notes. A complete question has
+every expected source in its first eight distinct results. Characters count the entire serialized reply,
+including related notes. This measures one call with a known route. See [agent-search](../agent-search/README.md)
+for what agents actually choose and what all their calls cost.
+
 ## Gates
 
 Recall@8 at the quality bar's floor (`shared/gates.ts`, 0.95):

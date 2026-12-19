@@ -1,8 +1,11 @@
 // The agent-search eval's cases (README.md): questions a person asks their own Claude about their record, each with
 // what a right and complete answer names. The record is the retrieval eval's (the fixture student after a year of
 // use), so a question has near misses beside its answer.
+import { uncited } from "../../packages/base/src/answers.ts";
+import { valueAt } from "../../packages/core/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
+import type { Call } from "../shared/runners.ts";
 
 export interface Case {
   readonly id: string;
@@ -17,6 +20,8 @@ export interface Case {
   readonly question: string;
   /** Each item a right and complete answer names, as a pattern; every one must match. */
   readonly must: ReadonlyArray<RegExp>;
+  /** Required citations on route-free tasks, independent of how the model retrieves them. */
+  readonly evidence?: ReadonlyArray<readonly [path: string, field: string]>;
   /** What a right answer never says: a superseded value, a near miss given as the answer. */
   readonly mustNot?: ReadonlyArray<RegExp>;
 }
@@ -26,7 +31,49 @@ const COMPLAINT = "agents' answers from search were garbage or incomplete";
 /** A retrieval eval case, asked end to end: what the person reads, not only what search ranks. */
 const RETRIEVAL = "evals/retrieval, end to end";
 
+// The prompt withholds the route, even when a fact overlaps the replay. Ask for the same evidence with either skill.
+const cite = " Cite each answer as id#field@rev.";
 export const CASES: ReadonlyArray<Case> = [
+  {
+    id: "project-register",
+    source: "#284 complete list",
+    kind: "list",
+    question: "Give me the titles of all my projects, including course work." + cite,
+    must: [/\bbuskoi\b/i, /\bminic\b/i, /\btagline\b/i],
+    evidence: [
+      ["facts/projects/buskoi.md", "title"],
+      ["facts/projects/minic.md", "title"],
+      ["facts/projects/tagline.md", "title"],
+    ],
+  },
+  {
+    id: "compiler-bn",
+    source: "#284 cross-language paraphrase",
+    kind: "paraphrase",
+    question: "সি ভাষার কিছু অংশকে অ্যাসেম্বলিতে রূপান্তর করত যে প্রজেক্টটা, সেটার নাম কী?" + cite,
+    must: [/\bminic\b/i],
+    evidence: [["facts/projects/minic.md", "title"]],
+  },
+  {
+    id: "gre-quant",
+    source: "#284 exact field",
+    kind: "fact",
+    question: "Give just my GRE quantitative section score and its verification status." + cite,
+    must: [/\b167\b(?!\.\d)/, /\bunverified\b/i],
+    mustNot: [/\b(?!167\b)1[3-7]\d\b/],
+    evidence: [["facts/tests/gre-2026-06.md", "sections.quantitative"]],
+  },
+  {
+    id: "transit-work",
+    source: "#284 distinguish a role from the project",
+    kind: "paraphrase",
+    question: "What were the project title and my job title for the live bus arrivals app?" + cite,
+    must: [/\bbuskoi\b/i, /freelance android developer/i],
+    evidence: [
+      ["facts/projects/buskoi.md", "title"],
+      ["facts/roles/freelance-buskoi-2023.md", "title"],
+    ],
+  },
   {
     id: "every-job",
     source: COMPLAINT,
@@ -201,4 +248,53 @@ export function gates(
     atLeast("Answered right and complete", FLOORS.toolUse, all.passed, all.of),
     ...(lists.of > 0 ? [atLeast("Lists complete", FLOORS.toolUse, lists.passed, lists.of)] : []),
   ];
+}
+
+/** Only query, get and ask context return notes with revisions. A search snippet alone cannot support a cite. */
+export function citations(c: Case, said: string, calls: ReadonlyArray<Call>) {
+  if (!c.evidence) return undefined;
+  const read = new Map<string, string>();
+  for (const { result, failed } of calls) {
+    if (failed || !result || typeof result !== "object") continue;
+    const notes = "rows" in result ? result.rows : "notes" in result ? result.notes : undefined;
+    if (!Array.isArray(notes)) continue;
+    for (const note of notes) {
+      if (typeof note?.id !== "string" || typeof note.rev !== "number") continue;
+      const fields = note.fields ?? note.values;
+      if (!fields || typeof fields !== "object") continue;
+      for (const [path, field] of c.evidence) {
+        // Query and ask can send dotted keys. Get returns nested fields.
+        if (note.path === path && (Object.hasOwn(fields, field) || valueAt(fields, field) !== undefined))
+          read.set(`${path}#${field}`, `${note.id}#${field}@${note.rev}`);
+      }
+    }
+  }
+  const missing = c.evidence.flatMap(([path, field]) => {
+    const key = `${path}#${field}`;
+    const ref = read.get(key);
+    if (!ref) return [key];
+    return new RegExp(String.raw`\b${RegExp.escape(ref)}\b`).test(said) ? [] : [ref];
+  });
+  return { missing, of: c.evidence.length };
+}
+
+/** Verify the final answer too: a model can add dates after checking a shorter draft. */
+export function unchecked(said: string, calls: ReadonlyArray<Call>) {
+  const claims = calls.flatMap(({ tool, result, failed }) => {
+    if (
+      failed ||
+      tool !== "mcp__brainiac__ask" ||
+      !result ||
+      typeof result !== "object" ||
+      !("status" in result) ||
+      result.status !== "ok" ||
+      !("claims" in result) ||
+      !Array.isArray(result.claims)
+    )
+      return [];
+    return result.claims.flatMap((claim) => (claim?.status === "match" ? [[claim.value]] : []));
+  });
+  // Ignore Markdown list markers and architecture names like x86-64.
+  const text = said.replaceAll(/^\s*\d+[.)]\s+/gm, "").replaceAll(/\b[A-Za-z]+\d+-\d+\b/g, "");
+  return uncited(text, claims).map((item) => item.text);
 }

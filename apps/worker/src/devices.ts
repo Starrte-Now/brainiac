@@ -1,7 +1,7 @@
 // How a tab or a laptop reaches its own record, and only its own: `/sync` (one WebSocket per client),
 // `/cli/login` (the site hands `brainiac login` a token) and `/cli/logout`. A record comes from the session, through
 // the registry, or from the id inside a CLI token, which the record itself then checks; never from the URL.
-import { tokenBase } from "@brainiac/base";
+import { tokenBase, validSelection } from "@brainiac/base";
 
 import { cliLoginDone, cliLoginInvalid, cliLoginPage } from "./auth/pages.ts";
 import { ACTOR_HEADER } from "./base.ts";
@@ -103,7 +103,14 @@ export async function cliLogin(
   if (!post) return cliLoginPage({ email: await person.email(), device, port, state });
   const record = recordOf(env, person.baseId);
   if (!record) throw new Error(`The registry names a record that isn't one: ${person.baseId}`);
-  return cliLoginDone({ port, state, token: await record.login() });
+  let selection: unknown;
+  try {
+    selection = JSON.parse(params.get("selection") ?? "");
+  } catch {
+    return cliLoginInvalid();
+  }
+  if (!validSelection(selection)) return cliLoginInvalid();
+  return cliLoginDone({ port, state, token: await record.login(selection ?? undefined) });
 }
 
 /** `/cli/logout`: a CLI token ends its own connection, so its open sockets close and the token works nowhere. */

@@ -3,6 +3,7 @@
 // site, the record's tools and a laptop copy find the same ones. An answer is an ordinary edit to the note it's
 // about, so it spreads like any edit, and the question is gone everywhere once the gap is: nothing stores
 // whether a found question is open.
+import { empty, sameValue, valueAt } from "./question-value.ts";
 import { deepEqual } from "./patch.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
 import { fieldOf, resolver, show, usedBy } from "./review.ts";
@@ -67,21 +68,9 @@ const DAY_MS = 24 * 60 * 60_000;
 const NOT_APPLICABLE = "not_applicable";
 
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
-const empty = (value: unknown) => value === undefined || value === null || value === "";
+export { sameValue, valueAt };
 const words = (field: string) => field.replaceAll("_", " ");
 const labelOf = (note: ReviewNote) => str(note.data["title"]) ?? note.path;
-/** A field's value; `sections.writing` reaches into a mapping. */
-export const valueAt = (data: Readonly<Record<string, unknown>>, field: string): unknown =>
-  field
-    .split(".")
-    .reduce<unknown>(
-      (at, key) =>
-        typeof at === "object" && at !== null && Object.hasOwn(at, key)
-          ? (at as Readonly<Record<string, unknown>>)[key]
-          : undefined,
-      data,
-    );
-
 /** A field's `ask` text with `{field}` filled from the note; a blank part falls back to plain words. */
 function fill(template: string, note: ReviewNote, field: string): string {
   let missing = false;
@@ -273,10 +262,6 @@ function letterOwed(
     names: [application.id, ...(referee ? [referee.id] : [])],
   };
 }
-
-/** Exactly equal, absent and empty as one: a field empty when asked and still empty hasn't changed, a new case has. */
-export const sameValue = (a: unknown, b: unknown) =>
-  empty(a) || empty(b) ? empty(a) && empty(b) : deepEqual(a, b);
 
 /** Soonest deadline first, then what an agent asked, then in the record's order. */
 function rank(questions: ReadonlyArray<Question>): Array<Question> {

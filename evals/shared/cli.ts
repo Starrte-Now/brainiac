@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { TOOLS } from "../../packages/base/src/index.ts";
+import { INSTRUCTIONS } from "../../packages/base/src/mcp.ts";
 import { gateTable } from "./gates.ts";
 import type { Gate } from "./gates.ts";
 import { command } from "./runners.ts";
@@ -12,7 +13,7 @@ import type { Ask, Usage } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
 /** The flags every eval takes, and the cases they select from `all`. */
-export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>) {
+export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, defaults = all) {
   const { values } = parseArgs({
     options: {
       out: { type: "string" },
@@ -35,7 +36,7 @@ export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>) 
   return {
     out: values.out,
     model: values.model,
-    cases: values.case ? all.filter((c) => values.case?.includes(c.id)) : all,
+    cases: values.case ? all.filter((c) => values.case?.includes(c.id)) : defaults,
     samples,
     baseline: values.baseline,
     dryRun: values["dry-run"],
@@ -59,6 +60,10 @@ export interface Row {
   readonly calls?: number;
   readonly rounds?: number;
   readonly bytes?: number;
+  /** End-to-end time and, on route-free questions, answer and source coverage separately. */
+  readonly elapsedMs?: number;
+  readonly complete?: boolean;
+  readonly cites?: { readonly of: number; readonly missing: ReadonlyArray<string> };
   /** Items a failed answer left out that no tool answer held: search never reached them (agent-search). */
   readonly unseen?: ReadonlyArray<string>;
   /** Items a failed answer left out that a tool answer held: the agent read them and dropped them (agent-search). */
@@ -82,13 +87,15 @@ export function readBaseline(file: string): Map<string, number> {
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
 
 /** Each tool's description and input schema, as every agent's tool list carries them, by `tool <name>`. */
-export const toolTexts = () =>
-  Object.fromEntries(
+export const toolTexts = () => ({
+  "MCP instructions": INSTRUCTIONS,
+  ...Object.fromEntries(
     Object.entries(TOOLS).map(([name, tool]) => [
       `tool ${name}`,
       tool.description + JSON.stringify(tool.input.toJsonSchema()),
     ]),
-  );
+  ),
+});
 
 /**
  * `--context`: how much of what the model sees is Brainiac's, by part, so a wording change shows its cost. Tokens

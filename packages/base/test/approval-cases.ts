@@ -9,6 +9,7 @@ import type { ClientMessage, Hello, PatchOp, YamlValue } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
+  approvalsFor,
   currentSeq,
   decline,
   getNote,
@@ -185,6 +186,40 @@ const hello = (attempt: number): Hello => ({
 });
 
 export const approvalCases: Record<string, Case> = {
+  "a laptop changing a checked project result or unlinking its source needs approval and retires the check": (
+    sql,
+  ) => {
+    migrate(sql);
+    const id = ulid();
+    const text = `---
+id: ${id}
+type: ProjectClaim
+project: ${ulid()}
+attribution: team
+claim: Stale marker reports
+value: 12
+unit: reports per week
+source: ${ulid()}
+verified: {by: human, rev: 1, fields: [value]}
+---
+`;
+    withApproval(
+      sql,
+      { op: "create", path: "facts/projects/claims/reports.md", class: "normal", raw: text },
+      human(),
+    );
+    held(mutate(sql, { op: "patch", noteId: id, baseRev: 1, ops: [unset("source")] }, human()));
+    equal(getNote(sql, id)?.raw, text);
+    withApproval(
+      sql,
+      { op: "put", noteId: id, baseRev: 1, raw: text.replace("value: 12", "value: 10") },
+      human(),
+    );
+    const saved = getNote(sql, id);
+    ok(saved);
+    equal(parseNote(saved.raw).data["verified"], undefined);
+    equal(parseNote(saved.raw).data["value"], 10);
+  },
   "a change that sets verification is held, and lands with an approval for its exact plan": (
     sql,
     fixtures,
@@ -391,12 +426,51 @@ export const approvalCases: Record<string, Case> = {
     ok(result?.type === "result" && result.needsApproval, JSON.stringify(result));
     equal(result.ok, false);
     equal(first.push, undefined);
+    // A second laptop requests the same plan. The signature reaches both requesters only.
+    const selected = { sensitive: true, selection: { notes: [ielts], folders: [], types: [] } };
+    const other = { ...ctx, actor: "connection:second" };
+    const duplicate = { ...mutateMessage(1, "duplicate"), clientId: "second" };
+    const [waiting] = serve(sql, duplicate, other, selected).replies;
+    ok(waiting?.type === "result" && waiting.needsApproval);
     const approvalId = approve(sql, result.needsApproval);
+    same(approvalsFor(sql, other.actor, selected), [{ approvalId, planHash: result.needsApproval.planHash }]);
+    same(approvalsFor(sql, "connection:unrelated", selected), []);
+    // A laptop that asks after signing missed the push. It can still resume without reconnecting.
+    const late = serve(
+      sql,
+      { ...mutateMessage(1, "third"), clientId: "third" },
+      { ...ctx, actor: "connection:third" },
+      selected,
+    ).replies;
+    same(
+      late.map((reply) => reply.type),
+      ["result", "approved"],
+    );
+    same(late[1], { type: "approved", approvals: [{ approvalId, planHash: result.needsApproval.planHash }] });
     const second = serve(sql, mutateMessage(2, "c2", approvalId), ctx, PERSON);
     same(
       second.replies.map((r) => r.type === "result" && [r.ok, r.rev]),
       [[true, note.rev + 1]],
     );
+    // A create awaiting approval has no row yet. Its plan must still reach a selected laptop.
+    const draft = superseding("ielts-2026-11.md");
+    const reader = { sensitive: true, selection: { folders: ["facts/tests"], notes: [], types: [] } };
+    const [created] = serve(
+      sql,
+      {
+        type: "mutate",
+        clientId: "laptop",
+        clientSeq: 3,
+        changeId: "c3",
+        ackedUpTo: 2,
+        noteId: String(parseNote(draft).data["id"]),
+        baseRev: 0,
+        change: { kind: "create", path: "facts/tests/ielts-2027.md", raw: draft, class: "sensitive" },
+      },
+      ctx,
+      reader,
+    ).replies;
+    ok(created?.type === "result" && created.needsApproval, JSON.stringify(created));
   },
 
   "a held change's plan waits in the record under one id, lets nothing through until signed, then lands once":
@@ -795,6 +869,18 @@ export const approvalCases: Record<string, Case> = {
     const both = startReview(sql, [draft.noteId, old.id], "human", T0);
     ok("review" in openReview(sql, both, "human", signed(), T0));
     applied(point(both));
+    const confirm = patchOf(sql, draft.noteId, [set("supersedes_rev", old.rev)]);
+    untouched(sql, () => mutate(sql, confirm, human()));
+    untouched(sql, () => mutate(sql, confirm, { ...human(), review: only }));
+    applied(mutate(sql, confirm, { ...human(), review: both }));
+    // A second device chose the other direction at the old revision. Never install both edges.
+    const reverse = mutate(
+      sql,
+      patchOf(sql, old.id, [set("supersedes", draft.noteId), set("supersedes_rev", 1)]),
+      { ...human(), review: both },
+    );
+    equal(reverse.status, "invalid");
+    equal(getNote(sql, old.id)?.rev, old.rev);
   },
 
   "only whoever started a review session can open it": (sql, fixtures) => {
