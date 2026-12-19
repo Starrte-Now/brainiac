@@ -19,7 +19,7 @@ Durable Objects locally, but the Neon branch is real, so local runs talk to Post
 The Neon free plan allows 10 branches per project. Run `vp run destroy --stage dev_$USER` (or `live_$USER`)
 when you are done with a personal stage.
 
-## Secrets (Doppler project `braniac`)
+## Secrets (Doppler project `keepkipi`)
 
 | Secret                  | What                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

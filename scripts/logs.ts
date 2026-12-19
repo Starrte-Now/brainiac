@@ -130,7 +130,7 @@ export function secret(name: string, config: string): string | undefined {
   if (process.env[name]) return process.env[name];
   const out = spawnSync(
     "doppler",
-    ["secrets", "get", name, "--plain", "--project", "braniac", "--config", config],
+    ["secrets", "get", name, "--plain", "--project", "keepkipi", "--config", config],
     { cwd: ROOT, encoding: "utf8" },
   );
   return out.status === 0 ? out.stdout.trim() || undefined : undefined;
