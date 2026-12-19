@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { compare } from "./compare.ts";
 import { readBaseline, report } from "./cli.ts";
 import { checkModel, codexModel, command, fromClaude, fromCodex, refreshedAfter } from "./runners.ts";
 import { another, passes, sampled } from "./sampling.ts";
@@ -268,4 +269,27 @@ describe("report", () => {
       rmSync(out, { recursive: true, force: true });
     }
   });
+});
+
+it("compares the same tasks and model, weighting a disputed task once", () => {
+  const row = {
+    case: "a",
+    sample: 1,
+    model: "v1",
+    usage: NO_USAGE,
+    calls: 2,
+    bytes: 100,
+    elapsedMs: 40,
+    ok: true,
+  };
+  const other = { ...row, case: "b" };
+  const smaller = { ...row, bytes: 50 };
+  expect(() => compare([row], [other])).toThrow(/Unpaired/);
+  expect(() => compare([row], [{ ...row, model: "v2" }])).toThrow(/same model/);
+  const comparison = compare(
+    [row, other],
+    [smaller, { ...smaller, sample: 2, ok: false }, { ...smaller, sample: 3 }, other],
+  );
+  expect(comparison).toContain("25.0%");
+  expect(comparison).toContain("Lower pass rate: a.");
 });

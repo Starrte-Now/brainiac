@@ -13,9 +13,13 @@ import { cloud, embedRecord } from "../shared/embed.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
-import { blame, CASES, gates, grade } from "./cases.ts";
+import { blame, citations, CASES, gates, grade, unchecked } from "./cases.ts";
 
-const options = flags(CASES);
+// Keep the original release suite stable. Request route-free comparisons explicitly with --case.
+const options = flags(
+  CASES,
+  CASES.filter((c) => !c.evidence),
+);
 
 if (options.context) {
   context({
@@ -31,7 +35,7 @@ if (options.dryRun) {
       prompt: c.question,
       model: options.model,
       mcp: { url: "http://127.0.0.1:<port>/mcp", token: "<token>" },
-      system: SKILL,
+      system: options.noSkill ? "" : SKILL,
     });
   }
   console.log(`${options.samples} samples each, a 3rd when they disagree.`);
@@ -79,19 +83,31 @@ const rows: Array<Row> = [];
 try {
   for (const c of options.cases)
     rows.push(
-      ...(await sampled(options.samples, false, async (sample) => {
+      ...(await sampled(options.samples, c.kind === "fact" && !!c.evidence, async (sample) => {
         traced.length = 0;
         // The person's own Claude: it may read everything, sensitive notes included. A connection per sample, so one
         // sample's calls never read as following up another's search.
         const reader = connection(sql, "read", true);
+        const start = performance.now();
         const done = await run({
           prompt: c.question,
           model: options.model,
           mcp: { url: mcp.url, token: reader.token },
           system: options.noSkill ? "" : SKILL,
         });
-        const failed = grade(c, done.text);
+        const elapsedMs = Math.round(performance.now() - start);
+        const incomplete = grade(c, done.text);
         const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
+        const cites = citations(c, done.text, brainiac);
+        const loose = cites && unchecked(done.text, brainiac);
+        const failed =
+          [
+            incomplete,
+            cites?.missing.length ? `missing citations ${cites.missing.join(", ")}` : undefined,
+            loose?.length ? `unchecked numbers or dates ${loose.join(", ")}` : undefined,
+          ]
+            .filter(Boolean)
+            .join("; ") || undefined;
         const lost = blame(
           c,
           done.text,
@@ -113,11 +129,13 @@ try {
           case: c.id,
           sample,
           ok: failed === undefined,
+          ...(cites && { cites, complete: incomplete === undefined }),
           ...(failed && { why: failed }),
           model: done.model,
           usage: done.usage,
           ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
           calls: brainiac.length,
+          elapsedMs,
           ...(lost.unseen.length > 0 && { unseen: lost.unseen }),
           ...(lost.dropped.length > 0 && { dropped: lost.dropped }),
           bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
@@ -132,7 +150,7 @@ const passed = report(options.out, {
   name: "agent-search",
   model: options.model,
   samples: options.samples,
-  cases: options.cases.map((c) => ({ ...c, strict: false })),
+  cases: options.cases.map((c) => ({ ...c, strict: c.kind === "fact" && !!c.evidence })),
   rows,
   gates: gates(options.cases, rows),
   ...(options.baseline && { baseline: readBaseline(options.baseline) }),
