@@ -1,6 +1,8 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { Pip } from "../components/Pip.tsx";
+import { Shell as AppShell } from "../components/Shell.tsx";
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -19,6 +21,15 @@ export const Route = createRootRoute({
   }),
   shellComponent: Shell,
   component: Outlet,
+  // A path that isn't a page still gets the bar and the record beside it, so there's always a way back.
+  notFoundComponent: () => (
+    <AppShell>
+      <div className="empty">
+        <Pip sticker="detective" say="No such page." />
+        <Link to="/">Back to your record</Link>
+      </div>
+    </AppShell>
+  ),
 });
 
 function Shell({ children }: { children: ReactNode }) {

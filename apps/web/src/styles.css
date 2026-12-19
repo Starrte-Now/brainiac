@@ -23,6 +23,8 @@
   --font-sans: var(--font);
   --font-mono: var(--mono);
   --ease-out: var(--ease);
+  /* The root is 13px, so Tailwind's rem-based text-xs would compute to 9.75px. */
+  --text-xs: var(--small);
 }
 :root {
   /* The public site's palette (apps/marketing/src/styles/site.css). Every text colour is at least 4.5:1 on every
@@ -235,8 +237,7 @@ kbd,
   display: inline-block;
   font: 11px / 16px var(--mono);
   color: inherit;
-  opacity: 0.7;
-  border: 1px solid currentColor;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
   border-radius: 4px;
   padding: 0 4px;
   min-width: 16px;
@@ -599,6 +600,9 @@ kbd,
 .note-side > .fields:not(:last-child) {
   min-height: 0;
 }
+.note-side > .fields + .fields {
+  border-top: 1px solid var(--border);
+}
 /* An application's requirements: dense rows, each met (ok) or missing (faint), with the notes or the why under it. */
 .requirements {
   padding: 12px;
@@ -651,6 +655,25 @@ kbd,
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.file-facts p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.file-facts a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pane-head h1 {
+  overflow-wrap: anywhere;
+}
+/* The rail's last panel: Delete, apart from the note's data, with the save state on the far side. */
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .fields {
   border-left: 1px solid var(--border);
@@ -731,7 +754,10 @@ kbd,
 }
 .preview {
   min-width: 0;
-  padding: 4px 18px;
+  padding: 10px 18px;
+}
+.preview .markdown > :first-child {
+  margin-top: 0;
 }
 
 /* Rendered markdown. */
@@ -817,6 +843,7 @@ kbd,
 .file-view {
   padding: var(--gap);
   display: grid;
+  align-content: start;
   gap: var(--gap);
   background: var(--bg-raised);
   min-height: 60vh;
@@ -1082,7 +1109,10 @@ a.button:active {
 .approvals > ul {
   list-style: none;
   margin: 0;
-  padding: 0 var(--gap);
+  padding: 0 16px;
+}
+.approvals > ul > .approval > p:first-child {
+  margin-top: 0;
 }
 .question,
 .approvals > ul > .approval {
@@ -1123,7 +1153,7 @@ a.button:active {
 .approvals .more,
 .questions .weekly {
   display: block;
-  padding: 0 var(--gap) var(--gap);
+  padding: 0 16px var(--gap);
 }
 .item .ask {
   color: var(--accent);
@@ -1169,10 +1199,10 @@ a.button:active {
 }
 .secrets > ul {
   list-style: none;
-  margin: var(--gap);
+  margin: var(--gap) 16px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
   background: var(--bg-raised);
 }
 .secret {
@@ -1213,10 +1243,11 @@ button.danger {
   color: var(--danger);
 }
 .new-secret {
-  margin: var(--gap);
+  margin: var(--gap) 16px;
   padding: var(--gap);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
+  background: var(--bg-raised);
 }
 .new-secret h2 {
   grid-column: 1 / -1;
@@ -1272,7 +1303,7 @@ button.danger {
 .proposals > ul {
   list-style: none;
   margin: 0;
-  padding: 0 var(--gap);
+  padding: 0 16px;
 }
 .proposal {
   border: 1px solid var(--border-strong);
@@ -1284,6 +1315,12 @@ button.danger {
 }
 .proposal p {
   margin: 4px 0;
+}
+.recently-deleted .path,
+.approval .plan .path {
+  font: 11.5px var(--mono);
+  color: var(--fg-faint);
+  overflow-wrap: anywhere;
 }
 .proposal .who {
   display: flex;
@@ -1323,6 +1360,24 @@ button.danger {
   }
   .editor .cm-editor {
     min-height: 30vh;
+  }
+}
+/* A narrow laptop or tablet: search shrinks to its icon first, then the nav drops its words, so the bar never
+   runs past the window. */
+@media (max-width: 1100px) {
+  .bar .find {
+    min-width: 0;
+    padding: 4px 8px;
+  }
+  .bar .find .find-label,
+  .bar .find kbd {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .bar nav a span:not(.nav-pill),
+  .bar .status-more {
+    display: none;
   }
 }
 /* Phones: the side becomes a drawer, fields go above the body. */
@@ -1369,6 +1424,9 @@ button.danger {
   }
   .note-side {
     order: -1;
+  }
+  .note-side > .fields + .fields {
+    border-top: 0;
   }
   .item {
     grid-template-columns: 1.5em minmax(0, 1fr);
@@ -1538,6 +1596,7 @@ audio.media {
 }
 .pip-sticker {
   display: inline-flex;
+  flex: none;
   filter: drop-shadow(0 4px 0 var(--shadow));
   cursor: default;
 }
@@ -1898,7 +1957,13 @@ audio.media {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    background: var(--bg);
+  }
+  /* A phone's header wraps to a varying height; sticky there would hide the field being typed in. */
+  @media (max-width: 760px) {
+    .note > .pane-head {
+      position: static;
+    }
   }
   .note > .pane-head h1 {
     transform-origin: left center;
@@ -1975,6 +2040,11 @@ h2 {
   }
   .keys button {
     white-space: nowrap;
+  }
+  /* Nor in search: titles get the row, and the keys' legend goes. */
+  .palette-keys,
+  .palette [cmdk-item] .path {
+    display: none;
   }
 }
 
@@ -2451,14 +2521,16 @@ h2 {
 .questions > .empty,
 .approvals > .empty,
 .proposals > .empty,
-.secrets > .empty {
+.secrets > .empty,
+.recently-deleted > .empty {
   justify-items: start;
   padding: 12px 16px 24px;
 }
 .questions > .empty .pip,
 .approvals > .empty .pip,
 .proposals > .empty .pip,
-.secrets > .empty .pip {
+.secrets > .empty .pip,
+.recently-deleted > .empty .pip {
   justify-content: flex-start;
 }
 
@@ -2492,6 +2564,9 @@ h2 {
 }
 .delete-dialog h2 {
   margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .delete-dialog-actions {
   display: flex;
@@ -2499,22 +2574,34 @@ h2 {
   gap: 8px;
   margin-top: 16px;
 }
-.delete-confirm {
-  color: var(--danger);
+.side-links {
+  display: grid;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
 }
 .deleted-link {
-  display: block;
-  padding: 8px var(--gap);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
   color: var(--fg-muted);
+  text-decoration: none;
+  transition:
+    color var(--fast) var(--ease),
+    background-color var(--fast) var(--ease);
+}
+.deleted-link:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
 }
 .recently-deleted {
   max-width: 760px;
   margin: 0 auto;
-  padding: var(--gap);
 }
 .recently-deleted ul:not(.plan) {
   margin: 0;
-  padding: 0;
+  padding: 0 16px;
   list-style: none;
 }
 .recently-deleted li:not(.plan li) {

@@ -64,7 +64,7 @@ export function DeleteNote({
             <AlertDialog.Close ref={cancel}>Cancel</AlertDialog.Close>
             <button
               type="button"
-              className="delete-confirm"
+              className="danger"
               disabled={disabled}
               onClick={() => {
                 if (!confirmation) return;

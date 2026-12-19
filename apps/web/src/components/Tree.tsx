@@ -28,7 +28,7 @@ export function Tree({
     // One quiet glyph for every file: colour on this screen is for marks and the accent, not file types.
     icons: { set: "minimal", colored: false },
     initialExpansion: "open",
-    flattenEmptyDirectories: true,
+    flattenEmptyDirectories: false,
     onSelectionChange: (paths) => {
       const id = byPath.current.get(paths.at(-1) ?? "");
       if (!id || id === open.current) return;

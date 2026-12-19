@@ -9,6 +9,7 @@ import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
+import { Pip } from "./Pip.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 const PdfViewer = lazy(() => import("@brainiac/render/pdf").then((m) => ({ default: m.PdfViewer })));
@@ -382,7 +383,7 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   if (!file && filesLoaded)
     return (
       <div className="empty">
-        <p>This file is no longer in the record.</p>
+        <Pip sticker="detective" say="This file is no longer in the record." />
         <DeletedLink />
       </div>
     );
@@ -430,19 +431,21 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
                   </select>
                 </label>
               )}
-              <DeleteNote
-                key={sidecar.id}
-                client={client}
-                noteId={sidecar.id}
-                title={shared ? sidecar.path : fileLabel(file)}
-                label={shared ? "Delete note" : "Delete"}
-                details={{
-                  linkedFile: fileLabel(file),
-                  ...(!shared && { alsoDeletes: `the note at ${sidecar.path}` }),
-                }}
-                online={status === "live"}
-              />
-              <SyncState client={client} noteId={sidecar.id} />
+              <section className="fields note-actions" aria-label="Delete">
+                <DeleteNote
+                  key={sidecar.id}
+                  client={client}
+                  noteId={sidecar.id}
+                  title={shared ? sidecar.path : fileLabel(file)}
+                  label={shared ? "Delete note" : "Delete"}
+                  details={{
+                    linkedFile: fileLabel(file),
+                    ...(!shared && { alsoDeletes: `the note at ${sidecar.path}` }),
+                  }}
+                  online={status === "live"}
+                />
+                <SyncState client={client} noteId={sidecar.id} />
+              </section>
             </>
           )}
         </div>

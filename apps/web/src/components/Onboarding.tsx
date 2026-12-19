@@ -87,9 +87,7 @@ function Panel({ step }: { readonly step: Step }) {
             item shows as checked.
           </p>
           <div className="task-acts">
-            <Link to="/review" className="button">
-              Open Review
-            </Link>
+            <Link to="/review">Open Review</Link>
           </div>
         </>
       );
@@ -243,6 +241,7 @@ const STOPS = [
     target: "review",
     title: "Start with the shakiest fact",
     body: "Review goes worst first. Confirm it, correct it or flag it, one key each.",
+    phone: "Review goes worst first. Confirm it, correct it or flag it, one tap each.",
   },
   {
     target: "nav",
@@ -253,6 +252,7 @@ const STOPS = [
     target: "find",
     title: "Jump to any note",
     body: "⌘K finds any note by its title.",
+    phone: "The magnifying glass finds any note by its title.",
   },
   {
     target: "checklist",
@@ -318,6 +318,15 @@ const finish = () => {
   setLive({ tour: undefined, row: undefined });
 };
 
+/** The ring around a stop, 6px outside it but never past the window's edge (the sidebar sits flush against it). */
+function spotOf(box: DOMRect) {
+  const left = Math.max(2, box.left - 6);
+  const top = Math.max(2, box.top - 6);
+  const right = Math.min(innerWidth - 2, box.right + 6);
+  const bottom = Math.min(innerHeight - 2, box.bottom + 6);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
   // Measured when the tour leaves the intro, so parts of the overview that render late still count.
   const [stops, setStops] = useState<ReadonlyArray<(typeof STOPS)[number]>>([]);
@@ -329,9 +338,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   const primary = useRef<HTMLButtonElement>(null);
   const stop = stops[at];
   const box = useBox(stop?.target);
-  const spot = box
-    ? { left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 }
-    : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+  const spot = box ? spotOf(box) : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   const pos = phone ? { x: 0, y: 0 } : place(box, height);
 
   // Focus goes back where it was when the tour ends, or to the tour's row if that place is gone or inert.
@@ -427,7 +434,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
   const title = stop?.title ?? "Welcome. I'm Pip.";
   const body =
-    stop?.body ??
+    (stop && phone && "phone" in stop ? stop.phone : stop?.body) ??
     `Want a 30-second look at where everything lives?${shown("checklist") ? " It'll wait in your checklist if not." : ""}`;
   return (
     <div className="tour">

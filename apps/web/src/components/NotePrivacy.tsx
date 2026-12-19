@@ -203,12 +203,7 @@ export function NotePrivacy({
   if (noteClass === "normal") {
     return (
       <section className="fields" aria-label="Privacy">
-        <button
-          type="button"
-          className="ghost"
-          disabled={!online || busy}
-          onClick={() => void classify("sensitive")}
-        >
+        <button type="button" disabled={!online || busy} onClick={() => void classify("sensitive")}>
           Make sensitive
         </button>
         {message && <p role="alert">{message}</p>}
