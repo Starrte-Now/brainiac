@@ -41,3 +41,26 @@ it("keeps what the person is typing when another tab's change lands, and saves i
   await userEvent.tab();
   expect(overallOf()).toBe(8.5);
 });
+
+it("saves a date only once the person leaves it, never the wrong years it passes through while typed", async () => {
+  const { client } = tab(IELTS_2026);
+  const expiresOf = () => String(parseNote(client.working(IELTS_2026.id) ?? "").data["expires"]);
+  await using screen = await render(
+    <FieldForm
+      fields={fieldsOf(parseNote(client.working(IELTS_2026.id) ?? "").data, manifest)}
+      client={client}
+      noteId={IELTS_2026.id}
+      manifest={manifest}
+      schema
+      disabled={false}
+    />,
+  );
+  const expires = screen.getByLabelText(/^expires/);
+  await userEvent.click(expires);
+  // What Chromium reports after the first digit of a new year, as the person types it over the old one.
+  await userEvent.fill(expires, "0002-11-02");
+  expect(expiresOf()).toBe("2028-11-02");
+  await userEvent.fill(expires, "2029-11-02");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(expiresOf()).toBe("2029-11-02"));
+});

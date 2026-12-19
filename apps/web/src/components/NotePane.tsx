@@ -1,7 +1,7 @@
 import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
 import { Link } from "@tanstack/react-router";
 
-import { fieldsOf, typeSpec } from "../fields.ts";
+import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
 import { notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
@@ -29,6 +29,18 @@ function fileOf(files: ReadonlyArray<FileItem>, path: string, file: unknown): Fi
     throw error;
   }
   return files.find((f) => f.path !== null && pathKey(f.path) === key);
+}
+
+/** Keeps the pane's scroll padding at the sticky header's height, so a field reached by Tab is never under it. */
+function stickyHead(head: HTMLElement | null) {
+  const pane = head?.closest<HTMLElement>(".main");
+  if (!head || !pane) return;
+  const sized = new ResizeObserver(() => pane.style.setProperty("--note-head", `${head.offsetHeight}px`));
+  sized.observe(head);
+  return () => {
+    sized.disconnect();
+    pane.style.removeProperty("--note-head");
+  };
 }
 
 /** One note: its type and title, its fields beside its body (and its file, for a sidecar), editable. */
@@ -63,10 +75,12 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const application = data["type"] === "Application";
   return (
     <article className="note">
-      <header className="pane-head">
+      <header className="pane-head" ref={stickyHead}>
         <div className="path">{remote.path}</div>
         <h1 style={titleTransition(noteId)}>{title}</h1>
-        <span className="badge">{typeof data["type"] === "string" ? data["type"] : "No type"}</span>
+        <span className="badge">
+          {typeof data["type"] === "string" ? typeLabel(data["type"]) : "No type"}
+        </span>
         {remote.class === "sensitive" && <span className="badge sensitive">sensitive</span>}
         <SyncState client={client} noteId={noteId} />
         {readOnly && <p className="sync-state warn">{OFFLINE_SENSITIVE}</p>}

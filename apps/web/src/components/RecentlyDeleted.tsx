@@ -99,9 +99,21 @@ export function RecentlyDeleted() {
         <h1>Recently deleted</h1>
         <p className="muted">Deleted notes and their files can be restored for 30 days.</p>
       </header>
-      {status === "offline" && <p role="status">Go online to restore deleted notes.</p>}
-      {error && <p role="alert">Recently deleted notes couldn't be loaded.</p>}
-      {!error && status === "live" && !visible && <p role="status">Loading…</p>}
+      {status === "offline" && (
+        <p className="empty" role="status">
+          Go online to restore deleted notes.
+        </p>
+      )}
+      {error && (
+        <p className="empty" role="alert">
+          Recently deleted notes couldn't be loaded.
+        </p>
+      )}
+      {!error && status === "live" && !visible && (
+        <p className="empty" role="status">
+          Loading…
+        </p>
+      )}
       {visible?.length === 0 && (
         <div className="empty">
           <Pip sticker="coffee" say="Nothing to restore." />

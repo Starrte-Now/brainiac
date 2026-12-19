@@ -37,7 +37,7 @@ const PAGES = [
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
-const summaryOf = (raw: string, path: string) => {
+export const summaryOf = (raw: string, path: string) => {
   try {
     const { title, type } = parseNote(raw).data;
     return { title: typeof title === "string" ? title : path, type: typeof type === "string" ? type : "" };
@@ -68,7 +68,18 @@ function Row({
   );
 }
 
-/** What ⌘K lists: the pages, then every note this tab holds, by title. Mounted only while the palette is open. */
+/** A row matches when every word typed appears in it, so "ielts" lists the IELTS notes and nothing else. */
+const matches = (value: string, search: string) => {
+  const row = value.toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => row.includes(word))
+    ? 1
+    : 0;
+};
+
+/** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
 function Results({ close }: { readonly close: () => void }) {
   const { client } = useRecord();
   const navigate = useNavigate();
@@ -79,17 +90,40 @@ function Results({ close }: { readonly close: () => void }) {
     [client],
   );
   return (
-    <Command label="Go to" loop value={value} onValueChange={setValue}>
+    <Command label="Go to" loop value={value} onValueChange={setValue} filter={matches}>
       {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into. */}
       <Command.Input placeholder="Go to a note or page" autoFocus />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>
+        {/* Notes first: the bar already shows the main pages, and the palette is named for notes. */}
+        <Command.Group heading="Notes">
+          {notes.map((note, index) => {
+            const NoteIcon = typeIcon(note.type);
+            const rowValue = `${note.title} ${note.path}`;
+            return (
+              <Row
+                key={note.id}
+                value={rowValue}
+                index={index}
+                selected={value === rowValue}
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                }}
+              >
+                <NoteIcon size={15} weight="duotone" />
+                <span>{note.title}</span>
+                <span className="path">{note.path}</span>
+              </Row>
+            );
+          })}
+        </Command.Group>
         <Command.Group heading="Pages">
           {PAGES.map((page, index) => (
             <Row
               key={page.to}
               value={page.label}
-              index={index}
+              index={notes.length + index}
               selected={value === page.label}
               onSelect={() => {
                 close();
@@ -102,7 +136,7 @@ function Results({ close }: { readonly close: () => void }) {
           ))}
           <Row
             value="Take the tour"
-            index={PAGES.length}
+            index={notes.length + PAGES.length}
             selected={value === "Take the tour"}
             onSelect={() => {
               close();
@@ -114,7 +148,7 @@ function Results({ close }: { readonly close: () => void }) {
           </Row>
           <Row
             value="Getting started"
-            index={PAGES.length + 1}
+            index={notes.length + PAGES.length + 1}
             selected={value === "Getting started"}
             onSelect={() => {
               close();
@@ -132,7 +166,7 @@ function Results({ close }: { readonly close: () => void }) {
           {/* The account page is the Worker's own, outside the app's router. */}
           <Row
             value="Account"
-            index={PAGES.length + 2}
+            index={notes.length + PAGES.length + 2}
             selected={value === "Account"}
             onSelect={() => {
               close();
@@ -142,28 +176,6 @@ function Results({ close }: { readonly close: () => void }) {
             <UserCircle size={15} />
             <span>Account</span>
           </Row>
-        </Command.Group>
-        <Command.Group heading="Notes">
-          {notes.map((note, index) => {
-            const NoteIcon = typeIcon(note.type);
-            const rowValue = `${note.title} ${note.path}`;
-            return (
-              <Row
-                key={note.id}
-                value={rowValue}
-                index={index + PAGES.length + 2}
-                selected={value === rowValue}
-                onSelect={() => {
-                  close();
-                  void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
-                }}
-              >
-                <NoteIcon size={15} weight="duotone" />
-                <span>{note.title}</span>
-                <span className="path">{note.path}</span>
-              </Row>
-            );
-          })}
         </Command.Group>
       </Command.List>
       <footer className="palette-keys">

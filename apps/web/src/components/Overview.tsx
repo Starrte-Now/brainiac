@@ -17,10 +17,11 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
-import { waitingPlans } from "../approve.ts";
+import { useWaitingPlans } from "../approve.ts";
+import { typeLabel } from "../fields.ts";
 import { typeIcon } from "../icons.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
@@ -205,8 +206,7 @@ function Group({
   return (
     <section className="group">
       <h2>
-        {/* TestScore reads as TEST SCORE once upper-cased */}
-        {type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ")}
+        {typeLabel(type)}
         <span className="count">{items.length}</span>
         {type === "Profile" && (
           <span className="group-action">
@@ -246,10 +246,8 @@ export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const waiting = proposals?.length ?? 0;
   // Changes held for the passkey live only on the record, so they're asked for once the record is live.
-  const [approvals, setApprovals] = useState(0);
-  useEffect(() => {
-    if (status === "live") void waitingPlans().then((plans) => setApprovals(plans?.length ?? 0));
-  }, [status]);
+  const plans = useWaitingPlans(status === "live");
+  const approvals = Array.isArray(plans) ? plans.length : 0;
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const now = Date.now();
   const health = overviewOf(client, manifest, now);
@@ -320,7 +318,7 @@ export function Overview() {
             )}
             {questions.length > 0 && (
               <Link to="/questions">
-                <ChatCircleDots size={13} aria-hidden />
+                <ChatCircleDots size={13} weight="fill" aria-hidden />
                 {plural(questions.length, "question", "questions")}
               </Link>
             )}

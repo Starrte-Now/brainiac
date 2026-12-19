@@ -8,6 +8,7 @@ import { LIST } from "../motion.ts";
 import { api, loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
+import { summaryOf } from "./Palette.tsx";
 import { Pip } from "./Pip.tsx";
 
 type Answer =
@@ -34,15 +35,15 @@ async function decide(id: string, decision: "accept" | "reject", approvalId?: st
   return res.ok ? { done: true } : { error: body?.error ?? "That didn't go through." };
 }
 
-const nameOf = (item: PlanItem) => item.path.split("/").at(-1) ?? item.path;
-
-/** What a proposal would do, said plainly: what Accept means for this one, naming the note it touches. */
+/** What a proposal would do, said plainly: what Accept means for this one, naming the note it touches by title. */
 function Headline({ proposal }: { readonly proposal: ProposalItem }) {
+  const { client } = useRecord();
   const [first] = proposal.items;
   if (!first) return "A change";
+  const raw = client?.working(first.noteId);
   const open = first.baseRev > 0 && (
     <Link to="/n/$noteId" params={{ noteId: first.noteId }}>
-      {nameOf(first)}
+      {raw === undefined ? (first.path.split("/").at(-1) ?? first.path) : summaryOf(raw, first.path).title}
     </Link>
   );
   if (proposal.kind === "conflict")
@@ -184,7 +185,11 @@ export function Proposals() {
         <p className="muted">
           {proposals.length === 0
             ? "Nothing waits for you."
-            : `${proposals.length === 1 ? "1 change waits" : `${proposals.length} changes wait`} for you, oldest first. Nothing here is in your record until you accept it.`}
+            : `${proposals.length === 1 ? "1 change waits" : `${proposals.length} changes wait`} for you, oldest first. ${
+                proposals.some((proposal) => proposal.autoApplyAt !== null)
+                  ? "A held change applies on the date shown unless you reject it; the rest wait for you."
+                  : "Nothing here is in your record until you accept it."
+              }`}
         </p>
         {!online && <p className="warn small">You're offline: deciding needs the record.</p>}
       </header>

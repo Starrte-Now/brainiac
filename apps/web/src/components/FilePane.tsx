@@ -163,6 +163,12 @@ function Viewer({ file, url }: { readonly file: FileItem; readonly url: string }
 /** What the person says a file is. */
 export function KindForm({ file }: { readonly file: FileItem }) {
   const [kind, setKind] = useState(file.kind ?? "");
+  // A kind set elsewhere (another tab, the phone, an agent) shows here, unless the person has typed one of their own.
+  const [stored, setStored] = useState(file.kind ?? "");
+  if ((file.kind ?? "") !== stored) {
+    setStored(file.kind ?? "");
+    if (kind === stored) setKind(file.kind ?? "");
+  }
   const [message, setMessage] = useState<string>();
   /** The kind change waiting for the person's passkey, and the challenge the record gave for it. */
   const [asked, setAsked] = useState<{ readonly kind: string; readonly challenge: string }>();

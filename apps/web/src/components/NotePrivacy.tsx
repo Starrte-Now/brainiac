@@ -259,7 +259,7 @@ export function NotePrivacy({
       {activePlan && view && (
         <div className="approval" role="status">
           <p>
-            Making this note normal lets any connected agent read it, so it needs your passkey.
+            Making this note normal needs your passkey.
             {quotedBy.length > 0
               ? " Sensitive notes that quote it stay sensitive until you loosen them too."
               : ""}

@@ -211,7 +211,13 @@ export function Shell({
             {NAV.map(({ to, label, icon: Nav }) => {
               const here = pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
               return (
-                <Link key={to} to={to} aria-current={here ? "page" : undefined} aria-label={label}>
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={here ? "page" : undefined}
+                  aria-label={label}
+                  title={label}
+                >
                   {here && <motion.span layoutId="nav-pill" className="nav-pill" transition={SPRING} />}
                   <Nav size={15} weight={here ? "fill" : "regular"} />
                   <span>{label}</span>

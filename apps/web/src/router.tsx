@@ -6,7 +6,13 @@ import { routeTree } from "./routeTree.gen.ts";
 export function getRouter() {
   // Page changes run as view transitions: the pane cross-fades with a short rise, and a note's title morphs between
   // the overview row, the review card and the note (styles.css, ::view-transition).
-  return createRouter({ routeTree, scrollRestoration: true, defaultViewTransition: true });
+  // The pane scrolls, not the window, so a new page starts at its top there; Back still restores where it was.
+  return createRouter({
+    routeTree,
+    scrollRestoration: true,
+    scrollToTopSelectors: ["window", ".main"],
+    defaultViewTransition: true,
+  });
 }
 
 declare module "@tanstack/react-router" {

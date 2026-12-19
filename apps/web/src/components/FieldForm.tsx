@@ -107,6 +107,20 @@ function FieldInput({
     if (!problem) timer.current = setTimeout(() => commit(input), TYPING_MS);
   };
 
+  // A date typed digit by digit passes through wrong years and blanks ("0002-09-30", then ""), so it saves only
+  // when the person leaves the field or presses Enter, never while it's half typed.
+  const dated = (input: string) => {
+    editing.current = true;
+    setText(input);
+    setIssue(undefined);
+  };
+  const settle = (input: HTMLInputElement) => {
+    if (issue) return;
+    if (!input.validity.badInput) return commit(text);
+    editing.current = false;
+    setText(seen.current);
+  };
+
   const id = `field-${field.name}`;
   const { spec } = field;
   let control;
@@ -146,10 +160,10 @@ function FieldInput({
         aria-describedby={issue ? `${id}-issue` : undefined}
         placeholder={spec.example === undefined ? undefined : `e.g. ${String(spec.example)}`}
         onChange={(event) =>
-          spec.kind === "date" ? commit(event.currentTarget.value) : typed(event.currentTarget.value)
+          spec.kind === "date" ? dated(event.currentTarget.value) : typed(event.currentTarget.value)
         }
-        onBlur={() => editing.current && !issue && commit(text)}
-        onKeyDown={(event) => event.key === "Enter" && !issue && commit(text)}
+        onBlur={(event) => editing.current && settle(event.currentTarget)}
+        onKeyDown={(event) => event.key === "Enter" && settle(event.currentTarget)}
       />
     );
   const release = () => {
