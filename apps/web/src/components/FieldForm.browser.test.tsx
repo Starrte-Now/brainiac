@@ -3,7 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
-import { IELTS_2026, manifest, tab } from "../../test/tab.ts";
+import { IELTS_2025, IELTS_2026, manifest, tab } from "../../test/tab.ts";
 import { fieldsOf } from "../fields.ts";
 import { FieldForm } from "./FieldForm.tsx";
 
@@ -81,6 +81,55 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   input.blur();
   await expect.element(expires).toBeValid();
   await expect.element(expires).toHaveValue("");
+});
+
+it("opens a source from the keyboard and returns focus to the same field", async () => {
+  const { client } = tab(IELTS_2026, { ...IELTS_2025, path: "documents/ielts-trf-2026.md" });
+  await using screen = await render(
+    <FieldForm
+      fields={fieldsOf(parseNote(IELTS_2026.raw).data, manifest)}
+      client={client}
+      noteId={IELTS_2026.id}
+      manifest={manifest}
+      schema
+      disabled={false}
+    />,
+  );
+  const source = screen.getByRole("button", { name: /ielts-trf-2026.md, page 1/i });
+  const button = source.element();
+  if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a button");
+  button.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByRole("dialog").getByText(/Current revision 3/)).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(source).toHaveFocus();
+});
+
+it("keeps the opened citation across a reorder and does not mark a sibling field checked", async () => {
+  const { client } = tab(
+    { ...IELTS_2026, raw: IELTS_2026.raw.replace("[overall, sections]", "[sections.reading]") },
+    IELTS_2025,
+  );
+  const cite = IELTS_2026.id + "#sections.writing@3";
+  const other = IELTS_2025.id + "#body@3";
+  const first = { id: "first", resource: cite };
+  const second = { id: "second", resource: cite };
+  const form = (...sources: Array<string | typeof first>) => (
+    <FieldForm
+      fields={fieldsOf({ sources }, manifest)}
+      client={client}
+      noteId={IELTS_2025.id}
+      manifest={manifest}
+      schema
+      disabled={false}
+    />
+  );
+  await using screen = await render(form(first, second, other));
+  await userEvent.click(screen.getByRole("button", { name: cite }).first());
+  await screen.rerender(form(other, second, first));
+  await expect.element(screen.getByText("sections.writing · Unchecked")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("button", { name: cite }).last()).toHaveFocus();
 });
 
 it("links and removes a project source by path without copying the path into the claim", async () => {

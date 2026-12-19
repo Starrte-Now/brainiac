@@ -37,6 +37,7 @@ import { Burst } from "./Burst.tsx";
 import { Paste } from "./Drift.tsx";
 import { MarkIcon, titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
+import { Sources } from "./Sources.tsx";
 
 type Base = { readonly rev: number; readonly raw: string };
 
@@ -360,6 +361,7 @@ export function Review() {
   latest.current = act;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (
         event.target instanceof HTMLElement &&
@@ -493,6 +495,9 @@ export function Review() {
                   </li>
                 ))}
               </ul>
+            )}
+            {Array.isArray(data["sources"]) && (
+              <Sources client={client} noteId={item.noteId} sources={data["sources"]} />
             )}
             {fields.length > 0 && (
               <dl className="values">

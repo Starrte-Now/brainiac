@@ -122,6 +122,8 @@ export {
   reviewsBody,
   show,
   verifiedFields,
+  verifiedPaths,
+  sourceReference,
   verifyOps,
   type Check,
   type Item,

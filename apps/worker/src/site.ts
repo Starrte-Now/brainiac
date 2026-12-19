@@ -217,6 +217,12 @@ async function serveApi(
     const view = await record.handoff(handoffOf, PERSON);
     return "status" in view || "error" in view ? refusal(view) : json(view);
   }
+  const [, citedId, revision] = /^\/api\/notes\/([^/]+)\/revisions\/([1-9]\d*)$/.exec(pathname) ?? [];
+  if (!post && citedId && revision) {
+    if (!ULID.test(citedId) || !Number.isSafeInteger(Number(revision))) return failed(404, "Not found");
+    const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
+    return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
+  }
   // Why a note is sensitive, and which other sensitive notes quote it (so the person sees what loosening touches).
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
   if (privacyOf !== undefined && !post) {
