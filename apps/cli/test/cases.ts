@@ -1728,6 +1728,11 @@ const cases: Record<string, () => Promise<void>> = {
     const text = before.read("notes/b.md")!;
     before.write("notes/old-b.md", text);
     before.daemon.state.setKnown({ path: "notes/old-b.md", noteId: B, text });
+    // A crash after storing the snapshot can leave a tracked file absent from remote and history.
+    const stranded = "01M6AAAAAAAAAAAAAAAAAAAAA4";
+    const strandedText = text.replace(B, stranded);
+    before.write("notes/stranded.md", strandedText);
+    before.daemon.state.setKnown({ path: "notes/stranded.md", noteId: stranded, text: strandedText });
     before.daemon.state.displace("notes/b.md", "earlier occupant", Date.now(), A);
     before.daemon.state.displace("unmapped.md", "orphan history", Date.now());
     before.daemon.state.displace("", "kept aside", Date.now(), A);
@@ -1750,6 +1755,8 @@ const cases: Record<string, () => Promise<void>> = {
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
     equal(after.read("notes/b.md"), undefined);
     equal(after.read("notes/old-b.md"), undefined);
+    equal(after.read("notes/stranded.md"), undefined);
+    ok(after.daemon.client.withheld(stranded));
     ok(after.daemon.state.displaced("notes/a.md", Date.now(), A).some((v) => v.text === "earlier occupant"));
     same(after.daemon.state.displaced("deleted.md", Date.now()), []);
     same(after.daemon.state.displaced("unmapped.md", Date.now()), []);

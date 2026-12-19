@@ -288,6 +288,8 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
   const before = getConnection(sql, id);
   if (!before) throw new Error(`no connection ${id}`);
   const selection = grants.selection === undefined ? before.selection : grants.selection;
+  // A queued fill must not outlive the authority that requested it, even after widening again.
+  if (selection || grants.level !== "write") sql.all("DELETE FROM fills WHERE connectionId = ?", id);
   sql.all("DELETE FROM last_searches WHERE actor = ?", `connection:${id}`);
   sql.all(
     `UPDATE proposals SET autoApplyAt = CASE WHEN ? THEN NULL ELSE autoApplyAt + ? END

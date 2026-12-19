@@ -68,13 +68,14 @@ export interface State {
   /** Displaced versions whose file is still kept aside, oldest first. */
   asides(): Array<Displaced>;
   purgeUnmapped(): void;
-  historyIds(): Array<string>;
+  cachedIds(): Array<string>;
+  pathsOf(noteId: string): Array<string>;
   /** The kept-aside file has been checked and removed. */
   checked(id: number): void;
   /** Forgets one displaced version outright (a sensitive note's, once its short watch is over). */
   drop(id: number): void;
   /** Forgets every displaced version of the note or the file (it became sensitive); returns their kept files. */
-  purgeDisplaced(path: string | undefined, noteId: string, except?: ReadonlyArray<number>): Array<string>;
+  purgeDisplaced(noteId: string, except?: ReadonlyArray<number>): Array<string>;
   /** The device whose pending queue this is; another device's copy of the vault must not replay it. */
   owner(): string | undefined;
   setOwner(deviceId: string): void;
@@ -165,18 +166,25 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       });
     },
     purgeUnmapped: () => void sql.all("DELETE FROM displaced WHERE noteId IS NULL AND file IS NULL"),
-    historyIds: () =>
+    pathsOf: (noteId) =>
       sql
-        .all<{ noteId: string }>("SELECT DISTINCT noteId FROM displaced WHERE noteId IS NOT NULL")
+        .all<{ path: string }>("SELECT path FROM files WHERE noteId = ?", noteId)
+        .filter((row) => safe(row.path, noteId))
+        .map((row) => row.path),
+    cachedIds: () =>
+      sql
+        .all<{ noteId: string }>(
+          "SELECT noteId FROM files UNION SELECT noteId FROM displaced WHERE noteId IS NOT NULL",
+        )
         .map((row) => row.noteId),
     asides: () => sql.all<Displaced>("SELECT * FROM displaced WHERE file IS NOT NULL ORDER BY id"),
     checked: (id) => void sql.all("UPDATE displaced SET file = NULL WHERE id = ?", id),
     drop: (id) => void sql.all("DELETE FROM displaced WHERE id = ?", id),
-    purgeDisplaced: (p, noteId, except = []) =>
+    purgeDisplaced: (noteId, except = []) =>
       sql
         .all<{ file: string | null }>(
-          "DELETE FROM displaced WHERE ((noteId IS NULL AND path = ?) OR noteId = ?) AND id NOT IN (SELECT value FROM json_each(?)) RETURNING file",
-          p ?? null,
+          "DELETE FROM displaced WHERE ((noteId IS NULL AND path IN (SELECT path FROM files WHERE noteId = ?)) OR noteId = ?) AND id NOT IN (SELECT value FROM json_each(?)) RETURNING file",
+          noteId,
           noteId,
           JSON.stringify(except),
         )

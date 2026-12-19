@@ -280,7 +280,8 @@ function judged<T extends { readonly status: string }>(
           (scope !== "change" ||
             effects.some(
               ({ before, after }) =>
-                (before && !project(before, reader)) ||
+                // Reclassification can implicitly rewrite Questions outside the selection.
+                (before && (before.class !== after.class || !project(before, reader))) ||
                 !project(after, reader) ||
                 (before && attachmentPath(before)) !== attachmentPath(after) ||
                 (attachmentPath(after) && before?.type !== after.type),
@@ -883,13 +884,19 @@ function applyOne(
     const id = String(data["id"]);
     if (reader.selection && !project({ id, path, class: mutation.class, type: String(data["type"]) }, reader))
       return invalid("note", "This change is outside the connection’s selection.");
-    if (getNote(sql, id)) return invalid("id", `A note with id ${id} already exists.`);
+    if (getNote(sql, id))
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : invalid("id", `A note with id ${id} already exists.`);
     const live = sql.all<{ path: string; class: NoteClass }>(
       "SELECT path, class FROM notes WHERE deletedAt IS NULL",
     );
     const clash = live.find((row) => findClash([row.path], path) !== undefined);
     // Never names the other note: it may be one the caller can't see, and a sync edit carries no connection.
-    if (clash !== undefined) return invalid("path", `${path} is taken.`);
+    if (clash !== undefined)
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : invalid("path", `${path} is taken.`);
     const full = mutation.existingUpload ? undefined : overLimit(sql, ctx.now, { notes: 1 });
     if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
     return write(
@@ -965,7 +972,9 @@ function applyOne(
   const path = mutation.op === "put" && deleted ? (mutation.path ?? note.path) : note.path;
   const paths = deleted ? livePaths(sql) : [];
   if (deleted && findClash(paths, path) !== undefined)
-    return invalid("path", `${path} is taken since this note was deleted.`);
+    return reader.selection
+      ? invalid("note", "Cannot restore this note.")
+      : invalid("path", `${path} is taken since this note was deleted.`);
   if (path !== note.path) {
     // The old path may now be another note's. Only the restored note's own links move with it.
     raw = movedText(raw, note.path, path, new Set(paths.map(pathKey)));

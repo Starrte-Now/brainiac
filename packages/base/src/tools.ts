@@ -1565,13 +1565,9 @@ const create = tool(
       else if (args.type === "Me") path = "me.md";
       else {
         const base = `${spec?.folder ?? slug(args.type)}/${slug(title ?? "") || id.toLowerCase()}`;
-        const live = reader.selection
-          ? listNotes(sql, { type: args.type })
-              .filter((n) => project(n, reader))
-              .map((n) => n.path)
-          : livePaths(sql);
+        // Use an independent suffix for selected creates so the generated name never reports a clash.
         path =
-          findClash(live, `${base}.md`) === undefined
+          !reader.selection && findClash(livePaths(sql), `${base}.md`) === undefined
             ? `${base}.md`
             : `${base}-${id.slice(-6).toLowerCase()}.md`;
       }

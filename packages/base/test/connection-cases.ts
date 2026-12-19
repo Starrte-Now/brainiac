@@ -185,19 +185,15 @@ export const connectionCases: Record<string, Case> = {
     const snapshot = changesSince(sql, null, reader);
     ok(snapshot.type === "snapshot");
     same(snapshot.notes.map((n) => n.noteId).toSorted(), [role, bus].toSorted());
-    // Relocating a relative link must not reveal which targets exist outside the selection.
-    const relocate = () =>
-      mutate(sql, { op: "move", noteId: bus, baseRev: 1, path: "facts/bus/new/project.md" }, ctx);
-    const blockedMove = relocate();
-    equal(blockedMove.status, "invalid");
-    applied(mutate(sql, { op: "delete", noteId: other, baseRev: 1 }, human()));
-    same(relocate(), blockedMove);
-    applied(
-      mutate(sql, { op: "put", noteId: other, baseRev: 2, raw: getNote(sql, other)?.raw ?? "" }, human()),
+    equal(
+      mutate(sql, { op: "move", noteId: bus, baseRev: 1, path: "facts/bus/new/project.md" }, ctx).status,
+      "invalid",
     );
     equal(mutate(sql, patchOf(sql, other, [set("title", "No")]), ctx).status, "invalid");
+    // Adding a grade can implicitly reclassify other notes, even with the sensitive grant.
     equal(
-      mutate(sql, { op: "move", noteId: role, baseRev: 1, path: "facts/roles2/out.md" }, ctx).status,
+      mutate(sql, patchOf(sql, role, [set("gpa", 3.91)]), via({ ...narrowed.connection, sensitive: true }))
+        .status,
       "invalid",
     );
     equal(mutate(sql, patchOf(sql, role, [set("title", "Changed")]), ctx).status, "applied");

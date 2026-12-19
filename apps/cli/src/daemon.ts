@@ -307,6 +307,7 @@ export class Daemon {
   #clientOptions() {
     return {
       store: this.#state.store,
+      cachedIds: () => (this.#gone ? [] : this.#state.cachedIds()),
       send: (message: ClientMessage) => this.#link?.send(message),
       newClientId: ulid,
       schemaVersion: SCHEMA_VERSION,
@@ -359,18 +360,6 @@ export class Daemon {
               this.#state.purgeUnmapped();
               this.#purged = true;
             });
-            const { pending, blocked, remote } = this.#client.state;
-            // Giving a local file its id displaces the original before the record ever sees it.
-            const creating = new Set(pending.filter((p) => p.change.kind === "create").map((p) => p.noteId));
-            for (const id of this.#state.historyIds()) {
-              if (
-                remote.has(id) ||
-                creating.has(id) ||
-                blocked.get(id)?.some((b) => b.change.kind === "create")
-              )
-                continue;
-              this.#atomically(() => this.#withhold(id));
-            }
           }
           if (access) {
             this.#state.setAccess(access);
@@ -896,10 +885,7 @@ export class Daemon {
     if (this.#withholding.has(id)) return;
     this.#withholding.add(id);
     try {
-      // A save racing a move can leave both paths tracked. Each pass forgets one path.
-      do {
-        this.#withholdNow(id);
-      } while (this.#state.pathOf(id) !== undefined);
+      this.#withholdNow(id);
     } finally {
       this.#withholding.delete(id);
     }
@@ -910,10 +896,10 @@ export class Daemon {
     // Saves already in its kept files are sent before those files go; then all its history goes, by note id,
     // whether or not it still has a file here.
     this.#checkAsides(id);
-    const path = this.#state.pathOf(id);
+    const paths = this.#state.pathsOf(id);
     // Files left beside it by an earlier write that had nowhere to keep them, judged while its history still
     // says which versions are no saves: a save in one is still sent.
-    if (path !== undefined) {
+    for (const path of paths) {
       for (const name of this.#files(dirname(path))) {
         if (tempTarget(name) !== path) continue;
         const text = readPlain(join(this.root, name));
@@ -929,11 +915,15 @@ export class Daemon {
       .filter((aside) => aside.noteId === id && folder !== undefined && existsSync(join(folder, aside.file!)))
       .filter((aside) => readPlain(join(folder!, aside.file!)) === undefined)
       .map((aside) => aside.id);
-    for (const name of this.#state.purgeDisplaced(path, id, unreadable)) {
+    for (const name of this.#state.purgeDisplaced(id, unreadable)) {
       if (folder && ASIDE_NAME.test(name)) rmSync(join(folder, name), { force: true });
     }
     this.#purged = true; // and out of the write-ahead log, once this transaction commits
-    if (path === undefined) return;
+    // A save racing a move can leave both paths tracked. Purge history once before either grace watch.
+    for (const path of paths) this.#removeWithheld(id, path);
+  }
+
+  #removeWithheld(id: string, path: string): void {
     // The file removed now is watched only briefly for an editor still writing into it.
     let expected = this.#state.known(path)?.text;
     for (let tries = 0; expected !== undefined && tries < 5; tries++) {

@@ -76,6 +76,8 @@ export interface Options {
    * record's counters run ahead of the stored ones, and the next `welcome` repairs (see `receive`).
    */
   readonly store?: Store;
+  /** Tracked files and displaced history may outlive the remote layer across a crash. */
+  readonly cachedIds?: () => ReadonlyArray<string>;
   /**
    * The person chose "keep sensitive notes on this device" for a device they marked as theirs (contract §5).
    * Otherwise sensitive notes are never written to the store, and a restart takes a snapshot to get them
@@ -458,6 +460,17 @@ export class SyncClient {
         // A selected snapshot cannot name unrelated notes. Only this device knows which copies to erase.
         this.#selected = !!message.selected;
         if (!message.selected) this.#withheld.clear();
+        else if (this.#options.cachedIds) {
+          // Giving a new local file an id displaces its original before the record ever sees it.
+          const creating = new Set(
+            state.pending.filter((p) => p.change.kind === "create").map((p) => p.noteId),
+          );
+          for (const id of this.#options.cachedIds()) {
+            if (creating.has(id) || state.blocked.get(id)?.some((b) => b.change.kind === "create")) continue;
+            this.#touch(id);
+            this.#withheld.add(id);
+          }
+        }
         for (const noteId of state.remote.keys()) {
           this.#touch(noteId);
           if (message.selected) this.#withheld.add(noteId);
@@ -530,7 +543,9 @@ export class SyncClient {
               ...(message.restoreFailure && { restoreFailure: message.restoreFailure }),
             },
           ]);
-          if (this.#selected) this.#trimBlocked();
+          // A fresh refusal was already filtered by the record. Only local merge bases may be stale.
+          if (this.#selected && "base" in pending.change && !state.remote.has(pending.noteId))
+            this.#trimBlocked();
         }
         state.answered.add(message.clientSeq);
         while (state.answered.delete(state.ackedUpTo + 1)) state.ackedUpTo++;
