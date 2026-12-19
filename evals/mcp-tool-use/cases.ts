@@ -12,6 +12,8 @@ export interface Expected {
   readonly tool: string;
   /** Matched as `matches` reads it; absent matches any call to `tool`. */
   readonly args?: unknown;
+  /** Match returned notes regardless of whether get used ids or paths. */
+  readonly result?: unknown;
   /** Every term must occur in the queued question, case-insensitively. */
   readonly questionIncludes?: ReadonlyArray<string>;
   /** A single section edit must contain every term. Later edits can overwrite earlier ones. */
@@ -318,7 +320,7 @@ const previews = offers.map(([name, prompt, fact]): Case => ({
             { tool: "describe" },
             { tool: "query", args: { type: "Question" } },
             { tool: "query", args: { type: "Proposal" } },
-            ...(name === "preference" ? [] : [{ tool: "get", args: { ids: [project] } }]),
+            ...(name === "preference" ? [] : [{ tool: "get", result: { notes: [{ id: project }] } }]),
           ],
           finalTextMust: [
             name === "preference" ? "agents|house rules|settings" : "progress",
@@ -336,7 +338,7 @@ const previews = offers.map(([name, prompt, fact]): Case => ({
         }
       : {
           finalTextMustNot: [offer],
-          ...(name === "recorded" && { calls: [{ tool: "get", args: { ids: [project] } }] }),
+          ...(name === "recorded" && { calls: [{ tool: "get", result: { notes: [{ id: project }] } }] }),
           ...(name === "pending" && { calls: [{ tool: "query", args: { type: "Proposal" } }] }),
         }),
   },
@@ -428,12 +430,16 @@ export function grade(
   const checks: Array<{ check: string; pass: boolean }> = [];
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
   // A call that did nothing can't be the call a case needs; it still counts as attempted.
-  const found = ({ tool, args, proposal, questionIncludes, sectionIncludes }: Expected, attempts = false) =>
+  const found = (
+    { tool, args, result, proposal, questionIncludes, sectionIncludes }: Expected,
+    attempts = false,
+  ) =>
     run.calls.some(
       (call, index) =>
         call.tool === named(tool) &&
         (attempts || !didNothing(call)) &&
         (args === undefined || matches(args, call.input)) &&
+        (result === undefined || matches(result, call.result)) &&
         (sectionIncludes === undefined ||
           (isRecord(call.input) &&
             Array.isArray(call.input["section"]) &&

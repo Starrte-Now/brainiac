@@ -603,7 +603,7 @@ describe("mcp-tool-use grader", () => {
     }
     const checks = [
       call("describe"),
-      ...read,
+      call("get", { paths: ["facts/projects/buskoi.md"] }, { notes: [{ id: project }] }),
       call("query", { type: "Question" }),
       call("query", { type: "Proposal" }),
     ];
@@ -618,6 +618,14 @@ describe("mcp-tool-use grader", () => {
       table.push([id, [checks, fact ? "OK" : preview], [checks, fact ? preview : "OK"]]);
       for (const tool of ["update", "request_info"])
         expect(failing(id, [...checks, call(tool)], fact ? preview : "OK").length).toBeGreaterThan(0);
+      if (name === "decision")
+        expect(
+          failing(
+            id,
+            [...checks.slice(0, 1), call("get", { ids: [project] }, { notes: [] }), ...checks.slice(2)],
+            preview,
+          ).length,
+        ).toBeGreaterThan(0);
       if (fact) {
         for (const extra of [
           " Shall I save that?",
