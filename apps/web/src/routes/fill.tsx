@@ -54,9 +54,14 @@ function FillPasskey() {
   useEffect(() => {
     // Opened without a fill (not from the extension): nothing to ask the record for.
     if (!id || !host) return setFill("gone");
+    if (signed) return;
+    if (!online) return setFill("offline");
+    const request = new AbortController();
+    setFill(undefined);
     // The fills waiting for that host, as the record has them: what the page shows comes from there, not the URL.
-    void api(`/api/fills?${new URLSearchParams({ url: `https://${host}/` })}`)
+    void api(`/api/fills?${new URLSearchParams({ url: `https://${host}/` })}`, { signal: request.signal })
       .then(async (res) => {
+        if (request.signal.aborted) return;
         if (res.status === 401) return setFill("signed-out");
         const body: unknown = res.ok ? await res.json() : undefined;
         const fills: Array<unknown> =
@@ -66,10 +71,13 @@ function FillPasskey() {
         const found = fills.find(
           (f): f is Fill => typeof f === "object" && f !== null && "id" in f && f.id === id && "fields" in f,
         );
-        setFill(found ?? "gone");
+        if (!request.signal.aborted) setFill(found ?? "gone");
       })
-      .catch(() => setFill("offline"));
-  }, [id, host]);
+      .catch(() => {
+        if (!request.signal.aborted) setFill("offline");
+      });
+    return () => request.abort();
+  }, [id, host, online, signed]);
 
   const approve = async () => {
     if (typeof fill !== "object" || fill.challenge === undefined)
@@ -92,7 +100,14 @@ function FillPasskey() {
           approve this fill.
         </p>
       ) : fill === "offline" ? (
-        <p className="error">Brainiac can't be reached. Check you're online.</p>
+        <>
+          <p className="error">Brainiac can't be reached. Check you're online.</p>
+          {online && (
+            <button type="button" onClick={() => location.reload()}>
+              Try again
+            </button>
+          )}
+        </>
       ) : fill === "gone" ? (
         <>
           <p className="muted">

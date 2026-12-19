@@ -1,5 +1,5 @@
 import { parseNote } from "@brainiac/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
 import { fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
@@ -32,11 +32,12 @@ function stickyHead(head: HTMLElement | null) {
 /** One note: its type and title, its fields beside its body (and its file, for a sidecar), editable. */
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
+  const returning = useLocation({ select: (location) => location.pathname === "/" });
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
-  // The delete result can land before the change feed removes the remote copy.
+  // The outgoing pane can still be mounted after sync removes the note and navigation starts.
   if (
-    (remote && raw === undefined) ||
+    (raw === undefined && (remote || returning)) ||
     client?.state.pending.some((p) => p.noteId === noteId && p.change.kind === "delete")
   )
     return (

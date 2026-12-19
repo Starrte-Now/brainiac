@@ -88,9 +88,13 @@ it("a shared upload lets the person choose which linked note to delete", async (
   await using screen = await render(<FilePane fileId={sha256} />);
   const unlock = screen.getByRole("button", { name: "Check with your passkey" });
   await expect.element(unlock).toBeEnabled();
+  await userEvent.fill(screen.getByLabelText("What is this file?"), "certificate");
+  const confirm = screen.getByRole("button", { name: "Confirm kind" });
+  await expect.element(confirm).toBeEnabled();
   vi.mocked(useRecord).mockReturnValue({ ...record, status: "offline" });
   await screen.rerender(<FilePane fileId={sha256} />);
   await expect.element(unlock).toBeDisabled();
+  await expect.element(confirm).toBeDisabled();
   vi.mocked(useRecord).mockReturnValue(record);
   await screen.rerender(<FilePane fileId={sha256} />);
   await expect.element(unlock).toBeEnabled();

@@ -163,6 +163,7 @@ function Viewer({ file, url }: { readonly file: FileItem; readonly url: string }
 
 /** What the person says a file is. */
 export function KindForm({ file }: { readonly file: FileItem }) {
+  const { status } = useRecord();
   const [kind, setKind] = useState(file.kind ?? "");
   // A kind set elsewhere (another tab, the phone, an agent) shows here, unless the person has typed one of their own.
   const [stored, setStored] = useState(file.kind ?? "");
@@ -205,7 +206,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
       className="fields"
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (status === "live" && kind) void save();
       }}
     >
       <label>
@@ -218,7 +219,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
           ))}
         </datalist>
       </label>
-      <button type="submit" disabled={!kind}>
+      <button type="submit" disabled={!kind || status !== "live"}>
         {file.confirmed && file.text !== "waiting" ? "Change kind" : "Confirm kind"}
       </button>
       {file.mime === "application/pdf" && file.class === "unclassified" && file.text !== "searched" && (
@@ -255,6 +256,7 @@ export const showable = (file: FileItem) =>
   (file.mime === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
 
 export function ShareForm({ file }: { readonly file: FileItem }) {
+  const { status } = useRecord();
   const what = file.mime === "application/pdf" ? "scan" : "photo";
   const [message, setMessage] = useState<string>();
   const [challenge, setChallenge] = useState<string>();
@@ -295,7 +297,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
             ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
             : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
       </p>
-      <button type="button" onClick={() => void toggle()}>
+      <button type="button" disabled={status !== "live"} onClick={() => void toggle()}>
         {file.shared ? "Stop your Claude seeing it" : "Let your Claude see it"}
       </button>
       {message && <p role="alert">{message}</p>}
