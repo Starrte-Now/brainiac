@@ -90,6 +90,25 @@ each case's mean: what a change to tool text or results costs or saves an agent,
 `--out` gets each sample's events (`<case>-<n>.ndjson`), its answer and tool calls (`<case>-<n>-said.txt`),
 `results.ndjson` and `summary.md`.
 
+## Project handoffs
+
+The ten `resume-*` cases in [cases.ts](cases.ts) each add the fictional BusKoi project with its checked GPS
+summary, save a distinct decision and task, then leave a conflicting suggestion pending. A fresh client must
+read the project and proposals, cite the current summary and body with their respective verification labels,
+and recover the decision, rationale and next action within a minute. `save-progress` exercises a write client
+with no hold asking for review. The site decisions run separately in the `project-proposal` scenario.
+
+```sh
+vp run eval:mcp-tool-use --out evals/runs/handoffs --model sonnet --samples 1 --no-skill \
+  --case resume-cache --case resume-alerts --case resume-map --case resume-clock --case resume-battery \
+  --case resume-privacy --case resume-labels --case resume-routes --case resume-stops --case resume-export
+```
+
+Omit `--no-skill` for the plugin guidance. Each row in `results.ndjson` records the client, model, elapsed
+milliseconds from launching the prompt through completion, and any failure reason. For #283 require at least
+nine of ten within a minute. Inspect the answers for invented metrics and unsupported verification claims
+(the grader screens common forms). Neither is allowed, even on the missed case.
+
 ## Full runs
 
 Full runs before this eval shipped, 2 samples a case (a 3rd on disagreement), on 2026-11-16:

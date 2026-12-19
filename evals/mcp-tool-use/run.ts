@@ -24,7 +24,7 @@ import {
   uploadCertificate,
   uploadCv,
 } from "../shared/world.ts";
-import { CASES, grade } from "./cases.ts";
+import { CASES, grade, HANDOFFS } from "./cases.ts";
 import type { State } from "./cases.ts";
 
 const options = flags(CASES);
@@ -120,7 +120,9 @@ for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, c.exact === true, async (sample) => {
       // A fresh record each sample, since cases change it: the person's own Claude, which may write and see it all.
-      const { sql } = fixtureRecord();
+      const { sql } = HANDOFFS.includes(c)
+        ? fixtureRecord(join(import.meta.dirname, "record"))
+        : fixtureRecord();
       const { token, connection: reader } = connection(sql, c.level ?? "write", c.sensitive ?? true);
       // Each step at the time it runs, as real calls are: whether an answer came after a proposal depends on it.
       const as = (step: { readonly as?: "agent" }) =>
@@ -172,14 +174,18 @@ for (const c of options.cases)
       const facts = factsFor(sql, reader);
       const mcp = await serve(sql);
       let done;
+      const start = performance.now();
       try {
         done = await run(ask(prompt, c.native, mcp.url, token));
       } finally {
         mcp.close();
       }
+      const elapsedMs = Math.round(performance.now() - start);
       const failed = grade(c.expect, { ...done, facts, states: statesOf(sql) }).filter(
         (check) => !check.pass,
       );
+      if (c.id.startsWith("resume-") && elapsedMs > 60_000)
+        failed.push({ check: "over 60 seconds", pass: false });
       const why = failed.map((check) => check.check).join("; ");
       console.log(
         `${failed.length === 0 ? "pass" : "FAIL"} ${c.id} (sample ${sample})${why ? `: ${why}` : ""}`,
@@ -191,6 +197,8 @@ for (const c of options.cases)
       const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
       return {
         case: c.id,
+        elapsedMs,
+        client: bin,
         sample,
         ok: failed.length === 0,
         ...(why && { why }),

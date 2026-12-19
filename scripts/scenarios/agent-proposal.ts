@@ -1,3 +1,5 @@
+import { deepStrictEqual, equal, ok, partialDeepStrictEqual } from "node:assert/strict";
+
 import type { Agent } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
@@ -71,3 +73,119 @@ const isWaiting = (value: unknown) =>
   value.status === "proposed" &&
   "autoApplyAt" in value &&
   value.autoApplyAt === null;
+
+const summary = "Arrival times come from the operator's GPS feed.";
+const original = "Public repository under the MIT licence.\n";
+const progress = (next: string) =>
+  `Decision: Cache timetables\nWhy: Tunnels lose signal\nNext: ${next}\nOpen: unknown\nLinks: unknown`;
+
+async function busKoi(agent: Agent) {
+  const listed = await agent.call("query", { type: "Project", where: { title: { eq: "BusKoi" } } });
+  ok(listed.ok && listed.value && typeof listed.value === "object" && "rows" in listed.value);
+  const rows = listed.value.rows;
+  ok(Array.isArray(rows) && rows.length === 1);
+  const row: unknown = rows[0];
+  ok(row && typeof row === "object" && "id" in row && typeof row.id === "string");
+  const got = await agent.call("get", { ids: [row.id] });
+  ok(
+    got.ok &&
+      got.value &&
+      typeof got.value === "object" &&
+      "notes" in got.value &&
+      Array.isArray(got.value.notes),
+  );
+  const note: unknown = got.value.notes[0];
+  ok(note && typeof note === "object" && "rev" in note && typeof note.rev === "number");
+  partialDeepStrictEqual(note, {
+    id: row.id,
+    fields: { summary },
+    verified: ["summary"],
+    bodyVerified: false,
+  });
+  ok("progress" in note && typeof note.progress === "string");
+  ok(note.progress.includes(`${row.id}#summary@${note.rev} (checked)`));
+  ok(note.progress.includes(`${row.id}#body@${note.rev} (unverified)`));
+  ok("body" in note && typeof note.body === "string");
+  return { id: row.id, rev: note.rev, body: note.body };
+}
+
+const save = (agent: Agent, { id, rev }: { id: string; rev: number }, next: string) =>
+  agent.call("update", {
+    id,
+    rev,
+    propose: true,
+    section: [{ heading: "Progress", content: progress(next) }],
+  });
+
+// Even on a connection that can write immediately, a handoff waits for the person.
+export const projectProposal = {
+  empty: true,
+  agent: { level: "write", hold: "0" },
+  steps: [
+    {
+      name: "she checks the GPS summary on BusKoi",
+      run: async (page, { agent }) => {
+        const made = await agent.call("create", {
+          type: "Project",
+          fields: { title: "BusKoi", summary, tags: ["android"] },
+          body: original,
+        });
+        partialDeepStrictEqual(made, { ok: true, value: { status: "applied" } });
+        await page.goto(new URL("/review", page.url()).href);
+        await page.getByText(summary).waitFor();
+        await page.getByRole("button", { name: /^Correct/ }).click();
+        await page.getByText("All 1 reviewed.").waitFor();
+        await page.goto(new URL("/proposals", page.url()).href);
+      },
+    },
+    {
+      name: "a retry waits once, and a fresh client reads only saved progress",
+      run: async (page, { agent, freshAgent }) => {
+        const before = await busKoi(agent);
+        const first = await save(agent, before, "Test the fallback");
+        ok(
+          first.ok &&
+            first.value &&
+            typeof first.value === "object" &&
+            "proposal" in first.value &&
+            isWaiting(first.value),
+          JSON.stringify(first),
+        );
+        partialDeepStrictEqual(await save(agent, before, "Test the fallback"), {
+          ok: true,
+          value: { already: true, proposal: first.value.proposal },
+        });
+        await page.getByText(/Next: Test the fallback/).waitFor();
+        deepStrictEqual(await busKoi(freshAgent()), before);
+        await page.getByRole("button", { name: "Accept" }).click();
+        await page.getByText("Nothing waits for you.").waitFor();
+        deepStrictEqual(await busKoi(freshAgent()), {
+          id: before.id,
+          rev: before.rev + 1,
+          body: original + "\n## Progress\n\n" + progress("Test the fallback") + "\n",
+        });
+      },
+    },
+    {
+      name: "rejection keeps the old step, then a correction replaces it",
+      run: async (page, { agent, freshAgent }) => {
+        const before = await busKoi(agent);
+        await save(agent, before, "Launch nationwide");
+        await page.getByRole("button", { name: "Reject" }).click();
+        await page.getByText("Nothing waits for you.").waitFor();
+        deepStrictEqual(await busKoi(freshAgent()), before);
+        await save(agent, before, "Replay the tunnel trace");
+        await page.getByRole("button", { name: "Accept" }).click();
+        await page.getByText("Nothing waits for you.").waitFor();
+        const after = await busKoi(freshAgent());
+        equal(after.id, before.id);
+        equal(after.rev, before.rev + 1);
+        equal(after.body, before.body.replace("Test the fallback", "Replay the tunnel trace"));
+        partialDeepStrictEqual(await save(agent, before, "Stale edit"), {
+          ok: true,
+          value: { status: "conflict" },
+        });
+      },
+    },
+  ],
+} satisfies Scenario;

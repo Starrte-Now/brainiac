@@ -1082,11 +1082,32 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed,
   },
 );
 
+const RESUME =
+  'For project progress, first query Project by title (clarify ties), then get by id for the complete current note and citations. Never answer from snippets. Check pending changes separately with query {type:"Proposal",where:{status:{eq:"open"},notes:{has:id}},fields:["changes","yours","autoApplyAt"]}. Follow next pages. Pending suggestions are not saved. Offline report syncedAt and missing evidence. Reconnect for proposals and writes.';
+
+const SAVE_PROGRESS =
+  'Only on request, save progress with one update {id, rev, propose:true, section:[{heading:"Progress", content}]} after get. Merge decision, why, next, open questions and supporting links into that section. Preserve unrelated text and linked, tagged facts. Reuse matching proposals. Ask the person to reject a conflicting proposal before correcting it. On revision conflict reread and clarify competing edits.';
+
+function progressGuide(
+  note: NoteRow,
+  fields: Record<string, unknown>,
+  checked: ReadonlyArray<string>,
+  proseChecked: boolean,
+) {
+  const cite = (key: string, verified: boolean) =>
+    `${note.id}#${key}@${note.rev} (${verified ? "checked" : "unverified"})`;
+  const summary =
+    fields["summary"] === undefined ? "" : `summary ${cite("summary", isVerified(checked, "summary"))}, `;
+  return `When resuming, quote the summary, decision, rationale and recorded next action. Include these citations and labels verbatim: ${summary}prose ${cite("body", proseChecked)}. Leave unknowns explicit. Separate pending suggestions from saved progress.`;
+}
+
 /**
  * The routing every client gets with describe, whether or not it has the agent skill: the few rules that save the
  * most calls and keep facts exact.
  */
 const GUIDE = [
+  RESUME,
+  SAVE_PROGRESS,
   'Exact fields: query; its rows carry rev, so update what you read without get. Open questions: ask {mode: "context"}. Check every number and date you give with ask {mode: "verify"}. CVs, SOPs and letters start with draft.',
   'What is left, unchecked or waiting: query {type: "Work"}. Pending changes and their values: query {type: "Proposal"}; proposed is not applied.',
   "Several notes: one update {edits: [{id, rev, set...}]} applies all or nothing. Sending the same change again returns the same proposal.",
@@ -1221,7 +1242,7 @@ function atPath(sql: Sql, ctx: Context, live: ReadonlyArray<string>, path: strin
 }
 
 const get = tool(
-  `One or more notes by id or path, with their fields, body and rev (send rev back with update). verified lists the fields the person checked; treat every other value as unverified and say so when you quote it. history: the last 20 revisions. An Application comes with checks: each requirement passing, failing or unsure, as query gives them. Notes you can't see are listed in missing, like notes that don't exist. secrets: names (secret:portal.tum is portal.tum) gives values, with the sensitive scope; ID numbers masked.`,
+  `Read notes by id or path with fields, body and rev. Cite id#field@rev or id#body@rev. Label values unverified unless in verified (bodyVerified for prose). history: the last 20 revisions. An Application comes with checks: each requirement passing, failing or unsure, as query gives them. Notes you can't see are listed in missing, like notes that don't exist. secrets: names (secret:portal.tum is portal.tum) gives values, with the sensitive scope; ID numbers masked.`,
   type({
     "+": "reject",
     "ids?": "string[] | null",
@@ -1261,14 +1282,20 @@ const get = tool(
           ctx.shown.add(pageOf({ fileSha: file.sha256, page }));
           room -= text.length;
         }
+      const verified = verifiedOf(fields);
+      const proseChecked = bodyVerified(fields);
       found.push({
         id: note.id,
         path: note.path,
         rev: note.rev,
         class: note.class,
         fields,
-        verified: verifiedOf(fields),
-        bodyVerified: bodyVerified(fields),
+        verified,
+        bodyVerified: proseChecked,
+        ...(note.type === "Project" &&
+          args.body !== false && {
+            progress: progressGuide(note, fields, verified, proseChecked),
+          }),
         ...(checks && { checks }),
         ...(args.body !== false && { body: splitNote(note.raw).body }),
         ...(file && { file }),
@@ -1695,8 +1722,8 @@ const confirmOf = (mutations: ReadonlyArray<Mutation>) =>
   createHash("sha256").update(JSON.stringify(mutations)).digest("base64url").slice(0, 22);
 
 const update = tool(
-  `Change one note (id and rev, from query or get); several (edits: [{id, rev, set...}], distinct notes, all applied or none); or every note a filter matches (type, where, text, as in query). set and append take {"<field>": value} with dotted paths; unset takes field names; section replaces the body under a heading (added at the end if missing); link and unlink take {"<field>": "<note id>" or [ids]}. Or delete, restore a deleted note by id, or move one note (move: "<new path>"): its links, links to it and a photo's file follow. withdraw takes the id of one of your own proposals.
-A filter change applies only with the confirm its dry_run gave, and only if the same notes at the same revs would change the same way. Over 20 notes or 5 deletes needs the person's passkey. Changes to held facts (scores, grades, roles...) may wait as proposals; the same change sent again returns the waiting one (already). Only the person decides proposals and conflicts.`,
+  `Change one note (id and rev from query or get); several (edits: [{id, rev, set...}], distinct notes, all applied or none); or every note a filter matches (type, where, text, as in query). set and append take {"<field>": value} with dotted paths; unset takes field names; section replaces the body under a heading (added at the end if missing); link and unlink take {"<field>": "<note id>" or [ids]}. Or delete, restore a deleted note by id, or move one note (move: "<new path>"): its links, links to it and a photo's file follow. withdraw takes the id of one of your own proposals.
+Filters require dry_run's confirm at unchanged revs. Over 20 notes or 5 deletes needs a passkey. Held facts may wait. Only the person decides proposals and conflicts. Retries return the waiting proposal. To save project progress, get the existing Project first and propose:true even with write access. Merge decision, why, next, open questions and links in one Progress section, preserving other text. Mark unknowns.`,
   type({
     "+": "reject",
     "id?": "string | null",
@@ -1709,6 +1736,7 @@ A filter change applies only with the confirm its dry_run gave, and only if the 
     "restore?": "boolean | null",
     "move?": "string | null",
     "withdraw?": "string | null",
+    "propose?": "boolean | null",
     "dry_run?": "boolean | null",
     "approval_id?": "string | null",
   }),
@@ -1717,6 +1745,7 @@ A filter change applies only with the confirm its dry_run gave, and only if the 
     const edits = editing(args);
     if (args.withdraw !== undefined) {
       if (
+        args.propose ||
         many ||
         edits ||
         args.id !== undefined ||
@@ -1732,7 +1761,14 @@ A filter change applies only with the confirm its dry_run gave, and only if the 
       return ok(outcome(withdraw(sql, args.withdraw, ctx), ctx));
     }
     if (readOnly(ctx)) return ok(READ_ONLY);
-    const withApproval = { ...ctx, ...(args.approval_id !== undefined && { approvalId: args.approval_id }) };
+    if (args.propose && args.approval_id !== undefined)
+      return fail("Send propose or approval_id separately.");
+    if (args.propose && !ctx.connection) return fail("A proposal needs a connection.");
+    const withApproval: Context = {
+      ...ctx,
+      ...(args.propose && ctx.connection && { connection: { ...ctx.connection, level: "propose" } }),
+      ...(args.approval_id !== undefined && { approvalId: args.approval_id }),
+    };
     if (args.edits !== undefined) {
       if (
         many ||
@@ -2460,6 +2496,7 @@ const searchTool = tool(
       hits,
       related,
       ...(every.length > 0 && { every }),
+      ...(hits.some((hit) => hit["type"] === "Project") && { progress: RESUME }),
       ...(results.mode === "keyword" && { message: KEYWORD_ONLY }),
     };
     if (ctx.observe) {
@@ -2767,6 +2804,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     pages,
     linked,
     ...(left > 0 && { left }),
+    ...(notes.some((note) => note["type"] === "Project") && { progress: RESUME }),
     message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest, and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say it isn't in the person's record; never fill it from memory. Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
   };
   if (ctx.observe) {
@@ -2847,7 +2885,7 @@ function verifyDraft(sql: Sql, ctx: Call, text: string, claims: ReadonlyArray<ty
 }
 
 const ask = tool(
-  `What an answer about the person's record needs, and a check of it, so every value you give is the record's own.
+  `Answer from the record. For project progress use get and check open proposals separately.
 mode "context" with question (the person's words): the notes that answer it, best first (values, the unchecked ones in unverified, body and sources; a long note as its matching section), and linked notes by name. Quote values exactly, cite each as id#field@rev, and say "unverified" by any value in unverified. If the notes don't answer the question, say it isn't in their record; never answer from memory.
 mode "verify" with text (your draft answer) and claims: one {note, field, value} for each value the draft states (note is an id or path). Each claim is checked against the note's current value: a mismatch gives the record's value to use instead, and uncited lists numbers and dates in text that no matching claim covers. A value read from a file's page (a file:<sha256>#p<n> cite) can't be claimed: say which file and page it comes from instead. A claim covers one mention of its number, wherever the text says it, so a value the draft states twice (two sections both 7.0) takes a claim each, and saying it of the right field is yours to get right. Verify before you give the person numbers or dates.`,
   type({

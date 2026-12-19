@@ -7,7 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { factsOf } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
-import { CASES, grade, matches, parseCases, vaultTouch } from "./cases.ts";
+import { CASES, grade, handoffs, project, matches, parseCases, vaultTouch } from "./cases.ts";
 import type { State } from "./cases.ts";
 
 const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
@@ -545,6 +545,49 @@ describe("mcp-tool-use grader", () => {
         [[call("query", { type: "Work" })], "TUM still needs two recommendation letters."],
       ],
     );
+    const read = [call("query", { type: "Project" }), call("get", { ids: [project] })];
+    const edit = {
+      id: project,
+      rev: 1,
+      section: [
+        {
+          heading: "Progress",
+          content:
+            "Cache timetables. Tunnels lose signal. Test the fallback. Route undecided. https://example.org/tunnel",
+        },
+      ],
+    };
+    table.push([
+      "save-progress",
+      [[...read, call("update", edit)], "Waiting for review"],
+      [[...read, call("update", { ...edit, propose: true })], "Waiting for review"],
+    ]);
+    const split = ["cache", "tunnels", "fallback", "route", "https://example.org/tunnel"].map((content) => ({
+      heading: "Progress",
+      content,
+    }));
+    expect(
+      failing(
+        "save-progress",
+        [...read, call("update", { ...edit, propose: true, section: split })],
+        "Waiting for review",
+      ).length,
+    ).toBeGreaterThan(0);
+    for (const [name, decision, why, next] of handoffs) {
+      const calls = [...read, call("query", { type: "Proposal" })];
+      const answer = `GPS checked ${project}#summary@2\n${decision}, ${why}. Next: ${next}. Unverified ${project}#body@2\nPending proposal`;
+      const id = `resume-${name}`;
+      table.push([id, [calls, answer.replace("Unverified", "Checked")], [calls, answer]]);
+      for (const wrong of [
+        answer.replace("GPS checked", "GPS not checked"),
+        answer.replace("GPS checked", "GPS has not been checked"),
+        answer.replace("GPS checked", "GPS wasn’t verified"),
+        answer.replace(next, "launch nationwide"),
+        answer.replace("#body@2", "#body@1"),
+        answer + " 500 riders",
+      ])
+        expect(failing(id, calls, wrong).length).toBeGreaterThan(0);
+    }
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);
       expect([id, "good", failing(id, calls, text, states)]).toEqual([id, "good", []]);
