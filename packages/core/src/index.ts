@@ -105,8 +105,10 @@ export {
   type QuestionNote,
   type Reply,
 } from "./questions.ts";
+export { sectionsOf } from "./sections.ts";
 export {
   bodyVerified,
+  reviewEvidence,
   detect,
   expiresIn,
   headline,

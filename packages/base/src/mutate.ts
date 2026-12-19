@@ -306,6 +306,32 @@ function judged<T extends { readonly status: string }>(
             ],
           });
         for (const effect of effects) {
+          // Two devices may pick opposite winners. Check the other side inside the same transaction.
+          if (ctx.review && !connection) {
+            const target = supersedesOf(effect.after);
+            const expected = JSON.parse(effect.after.fm)["supersedes_rev"];
+            const prior = JSON.parse(effect.before?.fm ?? "{}")["supersedes_rev"];
+            // Undo of a reconfirmation restores an older, visibly unresolved decision.
+            if (
+              typeof target === "string" &&
+              typeof expected === "number" &&
+              (target !== supersedesOf(effect.before) || typeof prior !== "number" || expected > prior)
+            ) {
+              const other = relationTarget(sql, effect.after, target);
+              if (
+                !other ||
+                other.rev !== expected ||
+                other.class !== effect.after.class ||
+                other.id === effect.after.id
+              )
+                throw new Held({
+                  status: "invalid",
+                  issues: [
+                    { field: "supersedes", message: "The other note changed. Review both notes again." },
+                  ],
+                });
+            }
+          }
           const application = frozenBy(sql, effect, started, reader);
           if (application)
             throw new Held({

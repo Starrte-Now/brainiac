@@ -250,7 +250,7 @@ export function Overview() {
   const approvals = Array.isArray(plans) ? plans.length : 0;
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const now = Date.now();
-  const health = overviewOf(client, manifest, now);
+  const health = overviewOf(client, manifest, now, proposals);
   const questions = questionsOf(client, manifest, now);
   const asks = Map.groupBy(questions, (q) => q.about ?? q.noteId);
   if (health.items.length === 0)

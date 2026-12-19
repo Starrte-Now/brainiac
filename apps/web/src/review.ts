@@ -1,11 +1,12 @@
 // Review mode's session (contract §4): one passkey signature over a nonce covers verify, fix and undo on the items
 // it was opened over, for 10 minutes. The record checks every edit against it; this tab only remembers which
 // nonce to send and when to ask for a new signature.
-import { overview, parseNote } from "@brainiac/core";
+import { overview, parseNote, splitNote } from "@brainiac/core";
 import type { Manifest, Overview, QuestionNote, ReviewNote } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 
 import { sign } from "./approve.ts";
+import type { ProposalItem } from "./record.ts";
 import { api } from "./record.ts";
 
 /** How long a session lasts after its signature (REVIEW_MS in packages/base), less a margin for the clock. */
@@ -51,7 +52,10 @@ export async function openSession(
 const parsed = new Map<string, { readonly raw: string; readonly data: ReviewNote["data"] }>();
 
 /** Every note the person can see in this tab's copy, parsed, in path order, as the detectors and questions read it. */
-export function parsedNotes(client: SyncClient | undefined): Array<QuestionNote> {
+export function parsedNotes(
+  client: SyncClient | undefined,
+  proposals?: ReadonlyArray<ProposalItem> | null,
+): Array<QuestionNote> {
   const notes: Array<QuestionNote> = [];
   const seen = new Set<string>();
   for (const [id, remote] of client?.state.remote ?? []) {
@@ -68,13 +72,36 @@ export function parsedNotes(client: SyncClient | undefined): Array<QuestionNote>
       }
       parsed.set(id, entry);
     }
-    notes.push({ id, path: remote.path, data: entry.data, class: remote.class });
+    notes.push({
+      id,
+      path: remote.path,
+      rev: remote.rev,
+      data: entry.data,
+      class: remote.class,
+      ...(entry.data["type"] === "Project" && {
+        body: splitNote(raw).body,
+        pending: (proposals ?? []).flatMap((proposal) =>
+          proposal.kind === "change"
+            ? proposal.items.flatMap((item) =>
+                item.noteId === id && item.baseRev === remote.rev && item.patch.body?.after !== undefined
+                  ? [{ id: proposal.id, after: item.patch.body.after }]
+                  : [],
+              )
+            : [],
+        ),
+      }),
+    });
   }
   for (const id of parsed.keys()) if (!seen.has(id)) parsed.delete(id);
   return notes.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The record's overview from this tab's copy: every note the person can see, as the detectors read it. */
-export function overviewOf(client: SyncClient | undefined, manifest: Manifest | null, now: number): Overview {
-  return overview(parsedNotes(client), manifest, now);
+export function overviewOf(
+  client: SyncClient | undefined,
+  manifest: Manifest | null,
+  now: number,
+  proposals?: ReadonlyArray<ProposalItem> | null,
+): Overview {
+  return overview(parsedNotes(client, proposals), manifest, now);
 }

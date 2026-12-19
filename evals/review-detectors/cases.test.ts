@@ -2,7 +2,7 @@
 // gates (docs/operations/quality-bar.md#release-gates) here, not in a paid run.
 import { describe, expect, it } from "vite-plus/test";
 
-import { CASES, DETECT, measure } from "./cases.ts";
+import { CASES, DETECT, EVERYDAY, measure } from "./cases.ts";
 import type { Detect } from "./cases.ts";
 
 /** Detectors gone quiet: nothing flags a value that can't be. */
@@ -32,19 +32,14 @@ describe("review detectors eval", () => {
 
   it("holds recall and precision at the quality bar's floors", () => {
     expect(gates.map((g) => [g.name, g.measured, g.ok])).toEqual([
-      ["Recall: seeded errors flagged", "0.92 (23/25)", true],
-      ["Precision: new flags that name a seeded error", "0.95 (39/41)", true],
+      ["Recall: seeded errors flagged", "1.00 (25/25)", true],
+      ["Precision: new flags that name a seeded error", "1.00 (41/41)", true],
     ]);
   });
 
-  it("gets wrong only the cases the README lists as gaps", () => {
-    // A detector that closes a gap takes it out of this list and the README's; one that loses a case adds it.
-    // The fixture's own flags (its role and paper have no document) are no case's false alarm.
-    expect(results.filter((r) => !r.ok).map((r) => [r.id, r.missed, r.falseAlarms])).toEqual([
-      ["test-date-in-the-future", ["facts/tests/ielts-2026-11.md impossible date"], []],
-      ["toefl-total-off-its-sections", ["facts/tests/toefl-2026-09.md impossible overall"], []],
-      ["stamford-and-stanford", [], ["people/r-haque.md spelling org", "people/l-chen.md spelling org"]],
-    ]);
+  it("keeps the baseline and everyday cases independently clean", () => {
+    expect(results.filter((r) => !r.ok)).toEqual([]);
+    expect(measure(EVERYDAY).results.filter((r) => !r.ok)).toEqual([]);
   });
 
   it("fails under the recall floor when the detectors go quiet", () => {

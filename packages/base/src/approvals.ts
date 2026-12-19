@@ -145,10 +145,19 @@ const loosens = ({ before, after }: Effect) =>
 
 /** The verified notes an effect adds, moves or removes a `supersedes` edge into. */
 function edgesMoved(sql: Sql, { before, after }: Effect): Array<string> {
-  const was = liveData(before)?.["supersedes"];
-  const is = liveData(after)?.["supersedes"];
+  const previous = liveData(before);
+  const current = liveData(after);
+  const was = previous?.["supersedes"];
+  const is = current?.["supersedes"];
+  const from = previous?.["supersedes_rev"];
+  const to = current?.["supersedes_rev"];
   // A relative relation reads from its note's path, so the same text on a moved note can point elsewhere.
-  if (deepEqual(was, is) && before?.path === after.path) return [];
+  if (deepEqual(was, is) && deepEqual(from, to) && before?.path === after.path) return [];
+  // A review decision signs both revisions, even when neither claim was previously checked.
+  if (typeof from === "number" || typeof to === "number")
+    return [relationTarget(sql, before, was)?.id, relationTarget(sql, after, is)?.id].filter(
+      (id) => id !== undefined,
+    );
   return [verifiedTarget(sql, before, was), verifiedTarget(sql, after, is)].filter((id) => id !== undefined);
 }
 
@@ -161,6 +170,7 @@ function edgesMoved(sql: Sql, { before, after }: Effect): Array<string> {
 function needsApproval(sql: Sql, { before, after }: Effect): boolean {
   const was = liveData(before);
   const is = liveData(after);
+  if (!deepEqual(was?.["supersedes_rev"], is?.["supersedes_rev"])) return true;
   // Adding, moving or removing an edge into a verified note changes which verified value is current.
   if (edgesMoved(sql, { before, after }).length > 0) return true;
   if (!was || !Object.hasOwn(was, "verified")) return is !== undefined && Object.hasOwn(is, "verified");

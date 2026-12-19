@@ -1,3 +1,4 @@
+import reviewConflict from "./review-conflict.ts";
 import agentApproval from "./agent-approval.ts";
 import agentProposal, { firstProject, projectProposal } from "./agent-proposal.ts";
 import connectAgent from "./connect-agent.ts";
@@ -25,6 +26,7 @@ export const SCENARIOS = {
   "passkey-approval": passkeyApproval,
   "questions-hidden": questionsHidden,
   "review-body": reviewBody,
+  "review-conflict": reviewConflict,
   "review-checked": reviewChecked,
   "review-unchecked": reviewUnchecked,
   "seeded-record": seededRecord,

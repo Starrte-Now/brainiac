@@ -869,6 +869,18 @@ verified: {by: human, rev: 1, fields: [value]}
     const both = startReview(sql, [draft.noteId, old.id], "human", T0);
     ok("review" in openReview(sql, both, "human", signed(), T0));
     applied(point(both));
+    const confirm = patchOf(sql, draft.noteId, [set("supersedes_rev", old.rev)]);
+    untouched(sql, () => mutate(sql, confirm, human()));
+    untouched(sql, () => mutate(sql, confirm, { ...human(), review: only }));
+    applied(mutate(sql, confirm, { ...human(), review: both }));
+    // A second device chose the other direction at the old revision. Never install both edges.
+    const reverse = mutate(
+      sql,
+      patchOf(sql, old.id, [set("supersedes", draft.noteId), set("supersedes_rev", 1)]),
+      { ...human(), review: both },
+    );
+    equal(reverse.status, "invalid");
+    equal(getNote(sql, old.id)?.rev, old.rev);
   },
 
   "only whoever started a review session can open it": (sql, fixtures) => {

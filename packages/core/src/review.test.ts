@@ -144,6 +144,36 @@ describe("detectors", () => {
     expect(flags([edited(ROLE, { sources: [`file:${"a".repeat(64)}#p2`] })])).toHaveLength(1);
   });
 
+  it("reopens changed evidence and reuses the question only while the field still matches", () => {
+    const a = { ...note("a.md", { type: "Project", title: "BusKoi", summary: "Decision: GPS" }), rev: 1 };
+    const b = { ...note("b.md", { type: "Project", title: "BusKoi", summary: "Decision: Riders" }), rev: 1 };
+    const q = note("question.md", {
+      type: "Question",
+      status: "open",
+      about: a.id,
+      field: "summary",
+      was: "Decision: GPS",
+    });
+    const flags = (notes: Array<ReviewNote>) =>
+      detect(notes, null, NOW).filter((c) => c.detector === "conflict" && c.noteId === a.id);
+    expect(flags([a, b, q])[0]?.question).toBe(q.id);
+    expect(
+      flags([{ ...a, data: { ...a.data, summary: "Decision: gps" } }, b, q])[0]?.question,
+    ).toBeUndefined();
+    const keep = { ...a, rev: 2, data: { ...a.data, supersedes: b.id, supersedes_rev: b.rev } };
+    expect(flags([keep, b])).toEqual([]);
+    const latest = note("latest.md", {
+      type: "Project",
+      title: "BusKoi",
+      supersedes: a.id,
+      supersedes_rev: keep.rev,
+    });
+    expect(detect([keep, { ...b, rev: 2 }, latest], null, NOW)).toMatchObject([
+      { noteId: latest.id, decision: a.id, related: [b.id, a.id] },
+    ]);
+    expect(flags([keep, { ...b, rev: 2 }])[0]?.field).toBe("supersedes");
+    expect(flags([keep, b, { ...b, id: ulid(), path: "third.md" }])[0]?.field).toBe("summary");
+  });
   it("note vs its document: a cited field that differs from what the document says, with the document's value as the fix", () => {
     const notes = replace(fixture, edited(BSC, { cgpa: 3.71 }));
     const [check] = detect(notes, manifest, NOW).filter((c) => c.detector === "document");
@@ -586,10 +616,10 @@ const SEEDS: Array<Seed> = [
   {
     why: "control: a retake that supersedes",
     notes: add(
-      score("facts/tests/ielts-2027.md", {
+      score("facts/tests/ielts-2026-retake.md", {
         test: "ielts-academic",
         overall: 8.5,
-        date: "2027-01-10",
+        date: "2026-11-14",
         sections: { listening: 9, reading: 8.5, writing: 8, speaking: 8 },
         supersedes: "ielts-2026-11.md",
       }),

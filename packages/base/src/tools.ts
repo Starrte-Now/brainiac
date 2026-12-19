@@ -18,6 +18,8 @@ import {
   overview,
   parseNote,
   reviewQueue,
+  reviewEvidence,
+  sectionsOf,
   patch,
   PathError,
   relationTo,
@@ -27,7 +29,7 @@ import {
   ulid,
   ulidTime,
 } from "@brainiac/core";
-import type { Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
+import type { Check, Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
 import { type } from "arktype";
 import type { Type } from "arktype";
 
@@ -67,7 +69,7 @@ import { proposalNotes, withdraw } from "./proposals.ts";
 import type { Decided } from "./proposals.ts";
 import { readSecrets, requestFill, secretNames } from "./secrets.ts";
 import type { FillField } from "./secrets.ts";
-import { completeVectors, fileOwner, LONG_BODY, neighbors, search, sectionsOf, whyKey } from "./search.ts";
+import { completeVectors, fileOwner, LONG_BODY, neighbors, search, whyKey } from "./search.ts";
 import type { Missed, Results } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
@@ -364,7 +366,12 @@ function changeOf(before: NoteRow, raw: string | null) {
 
 // Read surfaces. Notes the caller can't see are left out before anything else looks at them.
 
-function liveVisible(sql: Sql, ctx: Context, noteType?: string): Array<NoteRow> | string {
+function liveVisible(
+  sql: Sql,
+  ctx: Context,
+  noteType?: string,
+  evidenceTypes?: ReadonlyArray<string>,
+): Array<NoteRow> | string {
   const reader = principal(ctx);
   if (noteType !== undefined)
     return listNotes(sql, { type: noteType }).filter((note) => project(note, reader));
@@ -377,12 +384,26 @@ function liveVisible(sql: Sql, ctx: Context, noteType?: string): Array<NoteRow> 
   }
   // The scopes narrow the scan itself, so notes the caller can't see never count toward its limit: hidden notes
   // must not decide whether an otherwise identical query is refused.
+  const visibleWhere = `deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""}`;
+  // Plain unkeyed notes cannot disagree on a structured field. Avoid loading a whole library of
+  // prose for get/ask. A supersession can name any path, so keep the full visible map in that case.
+  const scopes = reader.types ?? [];
+  const narrow =
+    evidenceTypes &&
+    !sql.all(
+      `SELECT 1 FROM notes WHERE ${visibleWhere} AND json_type(fm,'$.supersedes')='text' LIMIT 1`,
+      ...scopes,
+    ).length;
+  const candidates = narrow
+    ? ` AND (type IN (${evidenceTypes.map(() => "?").join(",")}) OR expires IS NOT NULL
+    OR json_type(fm,'$.verified') IS NOT NULL OR json_type(fm,'$.sources') IS NOT NULL
+    OR json_type(fm,'$.extracted') IS NOT NULL OR json_type(fm,'$.proves') IS NOT NULL)`
+    : "";
   const rows = sql.all<NoteRow>(
-    `SELECT id, path, raw, fm, rev, hash, seq, class, deletedAt, deletedFile, type, title, kind, status, date, deadline,
-       expires FROM notes WHERE deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${
-         reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""
-       } LIMIT ?`,
-    ...(reader.types ?? []),
+    `SELECT id, path, ${evidenceTypes ? "CASE WHEN type = 'Project' THEN raw ELSE '' END AS raw" : "raw"}, fm, rev, hash, seq, class, deletedAt, deletedFile, type, title, kind, status, date, deadline,
+       expires FROM notes WHERE ${visibleWhere}${candidates} LIMIT ?`,
+    ...scopes,
+    ...(narrow ? evidenceTypes : []),
     SCAN_LIMIT + 1,
   );
   if (rows.length > SCAN_LIMIT)
@@ -394,7 +415,11 @@ function liveVisible(sql: Sql, ctx: Context, noteType?: string): Array<NoteRow> 
 const VIRTUAL: ReadonlySet<string> = new Set(["Deleted", "Proposal", "Question", "Check", "Work"]);
 
 /** A row `query` pages through; a note's carries the note, for its path and rev, and an application's its checks. */
-type QueryRow = Row & { readonly note?: NoteRow; readonly checks?: Checks };
+type QueryRow = Row & {
+  readonly note?: NoteRow;
+  readonly checks?: Checks;
+  readonly review?: ReadonlyArray<Check>;
+};
 
 const noteRow = (note: NoteRow): QueryRow => ({ id: note.id, data: fieldsOf(note), text: note.raw, note });
 
@@ -409,6 +434,33 @@ function withChecks(sql: Sql, ctx: Context, row: QueryRow): QueryRow {
 const showChecks = (ctx: Call, checks: Checks | undefined) => {
   for (const { by } of checks?.passing ?? []) for (const id of by) ctx.shown.add(id);
 };
+
+/** Work may return just a detector name. Only audit source notes whose evidence or references made the page. */
+function showReview(ctx: Call, checks: ReadonlyArray<Check>, shown: Readonly<Record<string, unknown>>) {
+  const lists = {
+    review: checks.filter((c) => c.citations),
+    reasons: checks,
+    fixes: checks.filter((c) => c.fix),
+  };
+  for (const [path, value] of Object.entries(shown)) {
+    const [list, index, key, part] = path.split(".");
+    if (list !== "reasons" && list !== "review" && list !== "fixes") continue;
+    const fixPart = list === "fixes" ? key : list === "review" && key === "fix" ? part : undefined;
+    if (fixPart !== undefined && fixPart !== "value") continue;
+    if (list === "review" && key !== undefined && key !== "evidence" && key !== "paste" && key !== "fix") {
+      if (["related", "question", "decision", "citations"].includes(key))
+        for (const ref of [value].flat())
+          if (typeof ref === "string") ctx.shown.add(ref.split("#")[0] ?? ref);
+      continue;
+    }
+    const sources = lists[list];
+    for (const c of index === undefined ? sources : [sources[Number(index)]]) {
+      if (!c) continue;
+      for (const id of c.related) ctx.shown.add(id);
+      if (list === "review" && key === undefined && c.question) ctx.shown.add(c.question);
+    }
+  }
+}
 
 interface ProposalRow {
   readonly id: string;
@@ -569,8 +621,55 @@ function proposalRows(
 }
 
 /** The notes the caller can see as questions and checks read them: front-matter and class. */
-const readable = (notes: ReadonlyArray<NoteRow>) =>
-  notes.map((note) => ({ id: note.id, path: note.path, data: fieldsOf(note), class: note.class }));
+function readable(notes: ReadonlyArray<NoteRow>, open: ReadonlyArray<Row> = []) {
+  const pending = new Map<string, Array<{ id: string; after: string }>>();
+  for (const proposal of open) {
+    for (const change of proposal.data["changes"] as ReadonlyArray<ProposedChange>) {
+      if (change.body?.after === undefined) continue;
+      const list = pending.get(change.id) ?? [];
+      list.push({ id: proposal.id, after: change.body.after });
+      pending.set(change.id, list);
+    }
+  }
+  return notes.map((note) => ({
+    id: note.id,
+    path: note.path,
+    rev: note.rev,
+    data: fieldsOf(note),
+    class: note.class,
+    ...(note.type === "Project" && { body: splitNote(note.raw).body, pending: pending.get(note.id) ?? [] }),
+  }));
+}
+
+const openProposals = (sql: Sql, ctx: ToolContext) =>
+  ctx.offline ? [] : proposalRows(sql, ctx, { open: true });
+
+function evidenceFor(sql: Sql, ctx: ToolContext, includeBody = true) {
+  const manifest = manifestOf(sql) ?? null;
+  const keyed = Object.entries(manifest?.types ?? {}).flatMap(([name, spec]) =>
+    spec.key?.length ? [name] : [],
+  );
+  const notes = liveVisible(sql, ctx, undefined, ["Project", "Settings", "Preference", "Question", ...keyed]);
+  if (typeof notes === "string") return () => ({ fields: { reviewUnavailable: true }, related: [] });
+  const { checks, supersededBy } = reviewEvidence(
+    readable(notes, includeBody && notes.some((n) => n.type === "Project") ? openProposals(sql, ctx) : []),
+    manifest,
+    ctx.now,
+  );
+  return (id: string) => {
+    const review = checks.filter(
+      (c) => c.noteId === id && c.detector !== "duplicate" && (includeBody || c.field !== "body"),
+    );
+    const history = supersededBy.get(id);
+    return {
+      fields: { ...(history && { supersededBy: history }), ...(review.length && { review }) },
+      related: [
+        ...(history ? [history] : []),
+        ...review.flatMap((c) => [...c.related, ...(c.question ? [c.question] : [])]),
+      ],
+    };
+  };
+}
 
 /**
  * The questions for the person, as rows, over the notes the caller can see (packages/core/src/questions.ts): each
@@ -639,23 +738,28 @@ function questionRows(sql: Sql, ctx: Context, visibleNotes?: ReadonlyArray<NoteR
 function checkRows(sql: Sql, ctx: Context): Array<Row> | string {
   const notes = liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
-  return detect(readable(notes), visibleManifest(sql, principal(ctx)), ctx.now).map((check, i) => {
-    const data = {
-      type: "Check",
-      note: check.noteId,
-      detector: check.detector,
-      ...(check.field !== undefined && { field: check.field }),
-      evidence: check.evidence,
-      notes: [check.noteId, ...check.related],
-      ...(check.fix && { fix: check.fix }),
-      ...(check.paste !== undefined && { paste: check.paste }),
-    };
-    return {
-      id: `${check.noteId}.${check.detector}.${check.field ?? ""}.${i}`,
-      data,
-      text: JSON.stringify(data),
-    };
-  });
+  return detect(readable(notes, openProposals(sql, ctx)), visibleManifest(sql, principal(ctx)), ctx.now).map(
+    (check, i) => {
+      const data = {
+        type: "Check",
+        note: check.noteId,
+        detector: check.detector,
+        ...(check.field !== undefined && { field: check.field }),
+        evidence: check.evidence,
+        ...(check.citations && { citations: check.citations }),
+        ...(check.proposal && { proposal: check.proposal }),
+        ...(check.question && { question: check.question }),
+        notes: [check.noteId, ...check.related, ...(check.question ? [check.question] : [])],
+        ...(check.fix && { fix: check.fix }),
+        ...(check.paste !== undefined && { paste: check.paste }),
+      };
+      return {
+        id: `${check.noteId}.${check.detector}.${check.field ?? ""}.${i}`,
+        data,
+        text: JSON.stringify(data),
+      };
+    },
+  );
 }
 
 /** An application still being prepared: past submission its requirements no longer wait on anyone. */
@@ -711,17 +815,25 @@ const NEXT = {
  * next step it is. `unavailable` names the parts this answer couldn't read (proposals offline), so an empty
  * list never reads as a finished record.
  */
-function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: Array<string> } | string {
+function workRows(
+  sql: Sql,
+  ctx: ToolContext,
+): { rows: Array<QueryRow>; unavailable: Array<string> } | string {
   const notes = liveVisible(sql, ctx);
   if (typeof notes === "string") return notes;
-  const read = readable(notes);
+  const open = openProposals(sql, ctx);
+  const read = readable(notes, open);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const reader = principal(ctx);
-  const rows: Array<Row> = [];
+  const rows: Array<QueryRow> = [];
   // urgent: a conflict or a value that looks wrong, which comes first whatever its deadline.
-  const add = (id: string, data: Record<string, unknown> & { readonly priority: number }) => {
+  const add = (
+    id: string,
+    data: Record<string, unknown> & { readonly priority: number },
+    review?: ReadonlyArray<Check>,
+  ) => {
     const row = { type: "Work", ...data, urgent: data.priority <= PRIORITY.wrong };
-    rows.push({ id, data: row, text: JSON.stringify(row) });
+    rows.push({ id, data: row, text: JSON.stringify(row), ...(review && { review }) });
   };
   const deadlineOf = (ids: ReadonlyArray<string>) =>
     ids
@@ -732,19 +844,24 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: 
   // What the site's review walks: not history, not what the person already checked.
   for (const item of reviewQueue(overview(read, visibleManifest(sql, principal(ctx)), ctx.now).items)) {
     const deadline = deadlineOf(item.usedBy);
-    add(`review:${item.noteId}`, {
-      kind: "review",
-      state: item.mark,
-      priority: PRIORITY[item.mark],
-      note: item.noteId,
-      title: item.headline,
-      reasons: item.checks.length > 0 ? item.checks.map((check) => check.evidence) : [UNVERIFIED],
-      ...(item.checks.some((check) => check.fix) && {
-        fixes: item.checks.flatMap((check) => (check.fix ? [check.fix] : [])),
-      }),
-      ...(deadline !== undefined && { deadline }),
-      ...NEXT.review,
-    });
+    add(
+      `review:${item.noteId}`,
+      {
+        kind: "review",
+        state: item.mark,
+        priority: PRIORITY[item.mark],
+        note: item.noteId,
+        title: item.headline,
+        ...(item.checks.some((c) => c.citations) && { review: item.checks.filter((c) => c.citations) }),
+        reasons: item.checks.length > 0 ? item.checks.map((check) => check.evidence) : [UNVERIFIED],
+        ...(item.checks.some((check) => check.fix) && {
+          fixes: item.checks.flatMap((check) => (check.fix ? [check.fix] : [])),
+        }),
+        ...(deadline !== undefined && { deadline }),
+        ...NEXT.review,
+      },
+      item.checks,
+    );
   }
   const questions = questionRows(sql, ctx, notes);
   if (typeof questions === "string") return questions;
@@ -776,7 +893,7 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: 
   }
   // Proposals stay in the record, so a laptop's copy can't list them, nor the answers they wait on.
   const unavailable = ctx.offline ? ["proposals"] : [];
-  const open = ctx.offline ? [] : proposalRows(sql, ctx, { open: true });
+
   for (const { id, data } of open) {
     const changes = data["changes"] as ReadonlyArray<{ readonly path: string }>;
     const rest = changes.length - 3;
@@ -1054,10 +1171,13 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed,
     });
     if ("error" in page) return fail(page.error);
     // A proposal or question row names the notes it is about, which the caller may see (checked above).
-    for (const { id, data, note, checks } of page.rows) {
+    for (const { id, data, note, checks, review } of page.rows) {
       showChecks(ctx, checks);
       if (note || deleted) ctx.shown.add(id);
-      else
+      else if (review) {
+        if (typeof data["note"] === "string") ctx.shown.add(data["note"]);
+        showReview(ctx, review, args.fields ? pick(data, args.fields) : data);
+      } else
         for (const ref of [data["note"], data["about"], data["notes"], noteOf(data["close"])].flat())
           if (typeof ref === "string") ctx.shown.add(ref);
     }
@@ -1296,6 +1416,7 @@ const get = tool(
     if (args.history && ctx.offline) return fail(offlineLacks("Revision history isn't"));
     const live = livePaths(sql);
     const found: Array<Record<string, unknown>> = [];
+    const evidence = evidenceFor(sql, ctx, args.body !== false);
     const missing: Array<string> = [];
     // Files' text shares one answer's room, however many notes name a file.
     let room = FILE_TEXT_CHARS;
@@ -1318,6 +1439,8 @@ const get = tool(
         }
       const verified = verifiedOf(fields);
       const proseChecked = bodyVerified(fields);
+      const info = evidence(note.id);
+      for (const id of info.related) ctx.shown.add(id);
       found.push({
         id: note.id,
         path: note.path,
@@ -1334,6 +1457,7 @@ const get = tool(
               ? "linked"
               : "unsupported",
         }),
+        ...info.fields,
         ...(note.type === "Project" &&
           args.body !== false && {
             progress: progressGuide(note, fields, verified, proseChecked),
@@ -2811,6 +2935,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     ...found.map((hit) => ({ id: hit.noteId, why: { matched: hit.matched } })),
   ];
   const notes: Array<Record<string, unknown>> = [];
+  const evidence = evidenceFor(sql, ctx);
   const taken = new Set<string>();
   let chars = 0;
   let left = 0;
@@ -2826,7 +2951,8 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     taken.add(id);
     const note = project(getNote(sql, id), reader);
     if (!note || note.deletedAt !== null) continue;
-    const entry = { ...contextOf(note, { section: sections.get(id) }), why };
+    const info = evidence(id);
+    const entry = { ...contextOf(note, { section: sections.get(id) }), ...info.fields, why };
     const size = JSON.stringify(entry).length;
     if (notes.length > 0 && chars + size > CONTEXT_CHARS) {
       left++;
@@ -2834,6 +2960,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
       continue;
     }
     ctx.shown.add(note.id);
+    for (const ref of info.related) ctx.shown.add(ref);
     chars += size;
     spent.set(note.id, size);
     part["me" in why ? "me" : "kind" in why ? "kinds" : "hits"] += size;

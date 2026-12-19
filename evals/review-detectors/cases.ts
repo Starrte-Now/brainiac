@@ -641,3 +641,67 @@ export function measure(cases: ReadonlyArray<Case>, run: Detect = DETECT) {
   ];
   return { results, gates };
 }
+
+const bus = { type: "Project", title: "BusKoi", summary: "Decision: Use operator GPS." };
+const riders = { ...bus, summary: "Decision: Use rider reports." };
+export const EVERYDAY: ReadonlyArray<Case> = [
+  {
+    id: "project-decisions",
+    source: "Two imports disagree about the location feed",
+    kind: "bad",
+    record: all(add("bus.md", bus), add("riders.md", riders)),
+    flags: ["bus.md conflict summary", "riders.md conflict summary"],
+  },
+  {
+    id: "decision-history",
+    source: "The rider plan explicitly replaced GPS",
+    kind: "control",
+    record: all(add("bus.md", bus), add("riders.md", { ...riders, supersedes: "bus.md" })),
+    flags: [],
+  },
+  {
+    id: "similar-projects",
+    source: "A second project has a similar name",
+    kind: "control",
+    record: all(add("bus.md", bus), add("riders.md", { ...riders, title: "BusKoi Pro" })),
+    flags: [],
+  },
+  {
+    id: "waiting-progress",
+    source: "A pending proposal changes the checked decision",
+    kind: "bad",
+    record: (notes) => [
+      ...notes,
+      {
+        id: "bus",
+        path: "bus.md",
+        data: { ...bus, verified: { body: true, fields: [] } },
+        body: "## Progress\nUse GPS",
+        pending: [{ id: "proposal", after: "## Progress\nUse rider reports" }],
+      },
+    ],
+    flags: ["bus.md conflict body"],
+  },
+  {
+    id: "old-preference",
+    source: "An output preference last dated two years ago",
+    kind: "bad",
+    record: add("settings/outputs.md", {
+      type: "Settings",
+      kind: "outputs",
+      date: "2024-11-01",
+      language: "English",
+    }),
+    flags: ["settings/outputs.md stale date"],
+  },
+  {
+    id: "new-source",
+    source: "A new report gives another project role",
+    kind: "bad",
+    record: all(
+      add("bus.md", { ...bus, role: "Lead", sources: [{ resource: "report.md", fields: ["role"] }] }),
+      add("report.md", { type: "Document", issued: "2026-11-01", extracted: { role: "Contributor" } }),
+    ),
+    flags: ["bus.md document role"],
+  },
+];
