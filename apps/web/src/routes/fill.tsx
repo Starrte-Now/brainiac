@@ -79,11 +79,16 @@ function FillPasskey() {
       ) : fill === "offline" ? (
         <p className="error">Brainiac can't be reached. Check you're online.</p>
       ) : fill === "gone" ? (
-        <p className="muted">
-          {id && host
-            ? "This fill ran out or was used. Ask your agent to start it again."
-            : "There's no fill here. Press Fill in the Brainiac extension on the form's page."}
-        </p>
+        <>
+          <p className="muted">
+            {id && host
+              ? "This fill ran out or was used. Ask your agent to start it again."
+              : "There's no fill here. Press Fill in the Brainiac extension on the form's page."}
+          </p>
+          <p>
+            <a href="/">Back to your record</a>
+          </p>
+        </>
       ) : signed ? (
         <p className="ok">
           Approved. The extension is filling the page now; check it, then submit it yourself.

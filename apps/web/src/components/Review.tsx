@@ -29,6 +29,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
+import { typeLabel } from "../fields.ts";
 import { typeIcon } from "../icons.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
@@ -248,6 +249,11 @@ export function Review() {
     const queue = reviewQueue(health.items);
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
+  // A note deleted since the order was fixed (from the card's Edit, or elsewhere) is passed over, not taken as the end.
+  if (order && ready && at < order.length && !items.has(order[at] ?? "")) {
+    const next = order.findIndex((id, index) => index > at && items.has(id));
+    setAt(next === -1 ? order.length : next);
+  }
   const noteId = order?.[at];
   const item = noteId === undefined ? undefined : items.get(noteId);
 
@@ -457,7 +463,7 @@ export function Review() {
               <MarkIcon mark={item.mark} />
               <span className="badge">
                 {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
-                <TypeIcon size={12} weight="duotone" /> {item.type}
+                <TypeIcon size={12} weight="duotone" /> {typeLabel(item.type)}
               </span>
               {item.usedBy.length > 0 && (
                 <span className="badge used">

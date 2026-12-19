@@ -3,6 +3,7 @@
 // that check through for that change once; its own record of the ceremony, never anything sent from here, says the
 // passkey was checked.
 import type { PlanItem } from "@brainiac/core";
+import { useEffect, useState } from "react";
 
 import { passkey } from "./auth.ts";
 import { api } from "./record.ts";
@@ -64,6 +65,27 @@ export async function waitingPlans(approvalId?: string): Promise<ReadonlyArray<W
   const res = await api(`/api/approvals${query}`).catch(() => undefined);
   const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
   return Array.isArray(body?.approvals) ? body.approvals : undefined;
+}
+
+/**
+ * The waiting plans while `enabled`, asked again whenever the tab comes back into view: nothing pushes them, so a
+ * plan decided in another tab or on the phone leaves this one the next time the person looks at it.
+ */
+export function useWaitingPlans(enabled: boolean, approvalId?: string) {
+  const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "offline">();
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    const ask = () => void waitingPlans(approvalId).then((list) => current && setPlans(list ?? "offline"));
+    const shown = () => document.visibilityState === "visible" && ask();
+    ask();
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      current = false;
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [enabled, approvalId]);
+  return plans;
 }
 
 /**

@@ -8,7 +8,7 @@ const EMAILS = [
   {
     email: "reminders",
     title: "Expiry reminders",
-    what: "60, 30 and 7 days before a passport, score or other item in your record expires, and on the day. Private items are only counted, never named.",
+    what: "60, 30 and 7 days before a passport, score or other item in your record expires, and on the day. Sensitive items are only counted, never named.",
   },
   {
     email: "questions",

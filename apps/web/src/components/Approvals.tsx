@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { approveWaiting, declineWaiting, waitingPlans } from "../approve.ts";
+import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
+import { Headline } from "./Proposals.tsx";
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -26,6 +27,9 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
         {plan.from} asked on {when(plan.at)}
         {sensitive && <span className="badge sensitive">sensitive</span>}
       </p>
+      <p className="what">
+        <Headline items={plan.items} />
+      </p>
       <Plan items={plan.items} />
       {plan.stale ? (
         <p className="warn small">
@@ -45,7 +49,6 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
       )}{" "}
       <button
         type="button"
-        className="ghost"
         onClick={() =>
           void declineWaiting(plan.approvalId).then((failed) =>
             failed ? setError(failed.error) : onDone("Rejected. Nothing changed."),
@@ -68,11 +71,8 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
  * plan the record keeps and your passkey signs. With `approvalId` (an agent's link), just that one.
  */
 export function Approvals({ approvalId }: { readonly approvalId?: string }) {
-  const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "offline">();
+  const plans = useWaitingPlans(true, approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
-  useEffect(() => {
-    void waitingPlans(approvalId).then((list) => setPlans(list ?? "offline"));
-  }, [approvalId]);
   if (plans === undefined) return <p className="empty">Loading…</p>;
   if (plans === "offline")
     return <p className="empty">Approvals load only while you're online on this device.</p>;

@@ -382,6 +382,7 @@ kbd,
 .tree {
   flex: 1;
   min-height: 0;
+  padding-top: 8px;
   /* The tree's shadow root says `light dark`; the app is light whatever the OS says. */
   color-scheme: light;
   --trees-bg-override: var(--bg);
@@ -588,17 +589,21 @@ kbd,
   font-size: var(--small);
   margin: 0 0 0 4px;
 }
+.sync-state.waits {
+  margin-left: 10px;
+}
 .note-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--meta);
-  align-items: start;
+}
+.note-side {
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .note-main {
   min-width: 0;
-}
-/* Only the last panel in the side column (the note's fields) runs to the bottom; the ones above it keep their size. */
-.note-side > .fields:not(:last-child) {
-  min-height: 0;
 }
 .note-side > .fields + .fields {
   border-top: 1px solid var(--border);
@@ -655,6 +660,7 @@ kbd,
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  margin-top: 6px;
 }
 .file-facts p {
   margin: 0;
@@ -668,7 +674,7 @@ kbd,
   overflow-wrap: anywhere;
 }
 /* The rail's last panel: Delete, apart from the note's data, with the save state on the far side. */
-.note-actions {
+.fields.note-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -676,12 +682,10 @@ kbd,
   gap: 8px;
 }
 .fields {
-  border-left: 1px solid var(--border);
   padding: 12px;
   display: grid;
   align-content: start;
   gap: 2px;
-  min-height: 100%;
 }
 /* Move sits under the folder at its own size, so it reads as a button, not as an empty field. */
 .fields > button {
@@ -852,6 +856,11 @@ kbd,
   gap: var(--gap);
   background: var(--bg-raised);
   min-height: 60vh;
+}
+/* Above a note's source the file takes only its own height, with a hairline before the source starts. */
+.note-main > .file-view {
+  min-height: 0;
+  border-bottom: 1px solid var(--border);
 }
 /* A file's stand-in while it opens (FilePane.tsx): a page of text, or one block for pictures and video. */
 .file-sample {
@@ -1121,6 +1130,7 @@ a.button:active {
 }
 .question,
 .approvals > ul > .approval {
+  overflow-wrap: anywhere;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--bg-raised);
@@ -1338,7 +1348,8 @@ button.danger {
 .proposal .who .badge {
   margin: 0;
 }
-.proposal .what {
+.proposal .what,
+.approvals .what {
   font-size: 14px;
   font-weight: 500;
 }
@@ -1422,13 +1433,12 @@ button.danger {
     grid-template-columns: 1fr;
   }
   .fields {
-    border-left: 0;
     border-bottom: 1px solid var(--border);
     order: -1;
-    min-height: 0;
   }
   .note-side {
     order: -1;
+    border-left: 0;
   }
   .note-side > .fields + .fields {
     border-top: 0;
@@ -1539,8 +1549,9 @@ audio.media {
 }
 .approval .plan dl > div {
   display: flex;
-  gap: 8px;
+  gap: 2px 8px;
   flex-wrap: wrap;
+  padding: 2px 0;
 }
 .approval .plan dt {
   font-family: var(--mono);
@@ -1557,10 +1568,22 @@ audio.media {
   font-weight: 600;
 }
 .approval .plan pre {
+  font: var(--small) / 1.5 var(--mono);
   white-space: pre-wrap;
   max-height: 12em;
   overflow: auto;
   margin: 4px 0;
+}
+/* Toasts (ding) in the app's own surface, colours and corners, not the library's white pill. */
+.tst-viewport {
+  --tst-bg: var(--bg-raised);
+  --tst-fg: var(--fg);
+  --tst-ring: var(--border-strong);
+  --tst-success: var(--ok);
+  --tst-error: var(--danger);
+  --tst-warning: var(--warn);
+  --tst-info: var(--accent);
+  --tst-radius: 10px;
 }
 /* ---------- Character and motion (DESIGN.md: tactile, Pip, Max motion) ---------- */
 
@@ -1957,6 +1980,7 @@ audio.media {
 @supports (animation-timeline: scroll()) {
   .main {
     scroll-timeline: --pane y;
+    scroll-padding-top: var(--note-head, 0px);
   }
   .note > .pane-head {
     position: sticky;
@@ -1968,6 +1992,9 @@ audio.media {
   @media (max-width: 760px) {
     .note > .pane-head {
       position: static;
+    }
+    .main {
+      scroll-padding-top: 0;
     }
   }
   .note > .pane-head h1 {
@@ -2160,8 +2187,8 @@ h2 {
 .values dd {
   overflow-wrap: break-word;
 }
-/* The note fills the pane: source, preview and fields run to the bottom. */
-.note {
+/* A note or file fills the pane: source, preview and the rail's hairline run to the bottom, adding no scroll. */
+.main > article {
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -2224,8 +2251,14 @@ h2 {
 /* Stat tiles on a fixed grid, so rows line up on a phone (Supabase). */
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  /* Six tiles: one row of six, or two of three, never a row with one or two left over. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   max-width: 820px;
+}
+@media (max-width: 1100px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Onboarding: a getting-started checklist under the overview's health, a chip in the sidebar while it's hidden,
@@ -2613,7 +2646,8 @@ h2 {
     color var(--fast) var(--ease),
     background-color var(--fast) var(--ease);
 }
-.deleted-link:hover {
+.deleted-link:hover,
+.deleted-link[aria-current="page"] {
   color: var(--fg);
   background: var(--bg-hover);
 }
@@ -2633,5 +2667,7 @@ h2 {
   align-items: start;
   gap: var(--gap);
   padding: var(--gap) 0;
+}
+.recently-deleted li:not(.plan li) + li:not(.plan li) {
   border-top: 1px solid var(--border);
 }

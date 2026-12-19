@@ -59,10 +59,10 @@ ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:spa
 .agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:10px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
 .agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
-details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer}
+details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
-@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button{transition:none}}
+@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
 </style></head><body><header><a href="/">${MARK}Brainiac</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/arkieforge/brainiac">GitHub</a></footer>

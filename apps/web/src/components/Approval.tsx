@@ -42,9 +42,11 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
               <div>
                 <dt>body</dt>
                 <dd>
-                  <pre>
-                    <del>{item.patch.body.before}</del>
-                  </pre>
+                  {item.baseRev > 0 && item.patch.body.before !== "" && (
+                    <pre>
+                      <del>{item.patch.body.before}</del>
+                    </pre>
+                  )}
                   <pre>
                     <ins>{item.patch.body.after}</ins>
                   </pre>

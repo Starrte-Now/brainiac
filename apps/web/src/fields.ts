@@ -249,3 +249,6 @@ export const withBody = (raw: string, body: string): string => raw.slice(0, spli
 
 /** The note's body, as the editor edits it. */
 export const bodyOf = (raw: string): string => splitNote(raw).body;
+
+/** A type's name as people read it: TestScore reads as Test Score. */
+export const typeLabel = (type: string) => type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ");
