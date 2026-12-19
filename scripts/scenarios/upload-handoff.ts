@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 
 import type { Agent, ToolAnswer } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
@@ -40,6 +40,21 @@ async function fileFor(agent: Agent, id: string): Promise<unknown> {
 /** The rail's "Your Claude" section on the upload's page. */
 const yourClaude = (page: Page) => page.getByRole("region", { name: "Your Claude" });
 
+// A workers.dev preview without a separate file origin must refuse even a confirmed original.
+// Local and custom-domain runs must exercise the viewer itself.
+async function expectOriginal(page: Page, expected: Locator) {
+  const dialog = page.getByRole("dialog");
+  const unavailable = dialog.getByRole("alert").filter({ hasText: "This stage has no usercontent domain" });
+  if (new URL(page.url()).hostname.endsWith(".workers.dev")) {
+    await expected.or(unavailable).waitFor();
+    if (await unavailable.isVisible()) {
+      if (await dialog.getByText(/overall band/).count()) throw new Error("file shown without a file origin");
+      return;
+    }
+  }
+  await expected.waitFor();
+}
+
 export default {
   next: "/",
   steps: [
@@ -73,7 +88,7 @@ export default {
       },
     },
     {
-      name: "a citation to the unconfirmed original still requires her passkey",
+      name: "a citation cannot reveal an unconfirmed original without a passkey",
       run: async (page) => {
         if (!noteId) throw new Error("no uploaded note");
         const url = new URL(`/api/notes/${ROLE}`, page.url());
@@ -89,7 +104,7 @@ export default {
         await page.goto(new URL(`/n/${ROLE}`, url).href);
         await page.getByRole("button", { name: noteId }).click();
         const dialog = page.getByRole("dialog");
-        await dialog.getByRole("button", { name: "Check with your passkey" }).waitFor();
+        await expectOriginal(page, dialog.getByRole("button", { name: "Check with your passkey" }));
         if (await dialog.getByText(/overall band/).count())
           throw new Error("protected text shown before passkey");
         await page.keyboard.press("Escape");
@@ -143,13 +158,13 @@ export default {
       },
     },
     {
-      name: "the citation opens the accessible original and compares a retained revision",
+      name: "the citation respects file availability and compares a retained revision",
       run: async (page) => {
         if (!noteId) throw new Error("no uploaded note");
         await page.goto(new URL(`/n/${ROLE}`, page.url()).href);
         await page.getByRole("button", { name: noteId }).click();
         const dialog = page.getByRole("dialog");
-        await dialog.getByText(/overall band 7.5/).waitFor();
+        await expectOriginal(page, dialog.getByText(/overall band 7.5/));
         await dialog.getByRole("button", { name: "Back" }).click();
         await page.getByRole("button", { name: /#title_short@1/ }).click();
         await dialog.getByText("SWE intern", { exact: true }).waitFor();

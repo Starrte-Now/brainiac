@@ -155,7 +155,8 @@ jobs:
     name: Deploy preview
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 5
+    # Deployed browser scenarios run serially, followed by the extension flow.
+    timeout-minutes: 7
     permissions:
       contents: read
       pull-requests: write
