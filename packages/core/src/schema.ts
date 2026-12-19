@@ -17,6 +17,8 @@ export const FieldSpec = type({
 });
 type FieldSpec = typeof FieldSpec.infer;
 
+const ID: FieldSpec = { kind: "text", required: true, example: "01JD7QA1ZK8M3V5X6Y7Z8A9BCD" };
+
 const ManifestSpec = type({
   schema_version: "number.integer >= 1",
   types: {
@@ -241,6 +243,23 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       synced: { kind: "mapping", example: "{repo_id: R_kgDOJx, stars: 214}" },
     },
   },
+  // One checkable statement per note. Opaque ids survive moves and never copy a private source's path.
+  ProjectClaim: {
+    version: 1,
+    held: true,
+    folder: "facts/projects/claims",
+    headline: "{attribution} · {claim} · {value} {unit} · {period}",
+    fields: {
+      project: ID,
+      attribution: { values: ["personal", "team", "unknown"], required: true },
+      claim: { kind: "text", required: true, example: "Built the map view" },
+      value: { kind: "number" },
+      unit: { kind: "text", example: "reports per week" },
+      denominator: { kind: "text", example: "all trips in the sample" },
+      period: { kind: "text", example: "March 2026" },
+      source: { ...ID, required: false },
+    },
+  },
   // A paper, which the ORCID connector proposes from the person's works (packages/base/src/orcid.ts). The DOI
   // connector owns `synced` (packages/base/src/papers.ts), with the author position when the person's linked ORCID
   // iD names them; `position` is the person's own, and wins.
@@ -350,7 +369,6 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
 };
 
 // Every note has these, whatever its type.
-const ID: FieldSpec = { kind: "text", required: true, example: "01JD7QA1ZK8M3V5X6Y7Z8A9BCD" };
 const ULID = type("string").narrow(isUlid).describe("a ULID (26 characters, 0-9 and A-Z without I, L, O, U)");
 
 export interface Issue {
@@ -389,7 +407,15 @@ export function validate(
     return issues.filter((issue) => issue !== undefined);
   }
   for (const [field, fieldSpec] of Object.entries(spec.fields)) {
-    issues.push(check(field, fieldSpec, data[field]));
+    const reference = spec === BUILT_IN_TYPES["ProjectClaim"] && (field === "project" || field === "source");
+    issues.push(check(field, fieldSpec, data[field], reference ? ULID : undefined));
+  }
+  if (spec === BUILT_IN_TYPES["ProjectClaim"]) {
+    const unit = String(data["unit"] ?? "").trim();
+    if (typeof data["value"] === "number" && !unit)
+      issues.push({ field: "unit", message: "Give the unit for this result." });
+    if (/percent|%/i.test(unit) && !String(data["denominator"] ?? "").trim())
+      issues.push({ field: "denominator", message: "What is this percentage of?" });
   }
   return issues.filter((issue) => issue !== undefined);
 }

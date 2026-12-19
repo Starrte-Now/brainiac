@@ -19,6 +19,22 @@ sources: [{id: analytics, resource: ../../documents/seat-analytics-2025.md, fiel
 synced: {repo_id: R_kgDOJx..., repo: nadia-karim/library-seat-finder, url: "https://github.com/nadia-karim/library-seat-finder", stars: 214, language: TypeScript, archived: false, private: false, pushed: 2026-11-14}
 ```
 
+### Personal contributions and results
+
+Keep decisions and reasons in the Project's `## Progress`. For each contribution or outcome, use one
+held `ProjectClaim` in `facts/projects/claims/`. Link `project` to that Project and `source` to the dated
+note behind this claim. Both store note IDs so a move keeps the link and a private filename stays private.
+On the site choose the notes by path. In Markdown use their IDs. An agent can use `link` on create and
+query ProjectClaim by project ID, then get the claim and its source. A link alone does not verify a claim.
+
+For example, “The team shipped BusKoi” belongs in the summary. “I built the map view” is a personal claim.
+The team's March figure is a separate claim, cited as `<claim-id>#value@<rev>`. Include the unit and period
+and, for a percentage, what it is a percentage of. Leave a missing source empty and use `unknown` when
+attribution is unclear. Review flags both gaps. Correct checks just that claim. Changing its evidence or
+values retires its check through the usual approval flow.
+
+### Connectors
+
 - **GitHub** (`apps/worker/src/connectors/github.ts` reads GitHub; `packages/base/src/github.ts` decides): you
   install the App from the account page and pick repos on GitHub's own page. The installation is linked to your
   record only after your GitHub sign-in shows you can reach it. One on your own account reads in whole. On an

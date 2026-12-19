@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   areaClass,
+  BUILT_IN_TYPES,
   deepEqual,
   findClash,
   GRADE_FIELDS,
@@ -986,6 +987,17 @@ function applyOne(
       return reader.selection
         ? invalid("note", "Cannot change this note.")
         : { status: "invalid", issues: data };
+    // A claim's magnitude, units, attribution and evidence make one assertion. A laptop can edit any
+    // of them while leaving the old check in the file. Removing it here also puts it in the approval plan.
+    if (note.type === "ProjectClaim" && data["verified"] !== undefined) {
+      const before = JSON.parse(note.fm);
+      if (
+        before.verified &&
+        deepEqual(before.verified, data["verified"]) &&
+        Object.keys(BUILT_IN_TYPES["ProjectClaim"]!.fields).some((key) => !deepEqual(before[key], data[key]))
+      )
+        raw = patch(raw, [{ op: "unset", path: ["verified"] }]);
+    }
   }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);

@@ -1119,6 +1119,7 @@ function progressGuide(
 const GUIDE = [
   RESUME,
   SAVE_PROGRESS,
+  "One contribution or outcome per ProjectClaim. Link project and source by note id. Query ProjectClaim by project id and get each claim and available source. Keep team and unknown attribution separate from personal work. Never infer a percentage.",
   'Exact fields: query; its rows carry rev, so update what you read without get. Open questions: ask {mode: "context"}. Check every number and date you give with ask {mode: "verify"}. CVs, SOPs and letters start with draft.',
   'What is left, unchecked or waiting: query {type: "Work"}. Pending changes and their values: query {type: "Proposal"}; proposed is not applied.',
   "Several notes: one update {edits: [{id, rev, set...}]} applies all or nothing. Sending the same change again returns the same proposal.",
@@ -1323,6 +1324,14 @@ const get = tool(
         fields,
         verified,
         bodyVerified: proseChecked,
+        ...(note.type === "ProjectClaim" && {
+          evidence:
+            typeof fields["source"] === "string" &&
+            fields["source"] !== note.id &&
+            visible(sql, ctx, fields["source"])
+              ? "linked"
+              : "unsupported",
+        }),
         ...(note.type === "Project" &&
           args.body !== false && {
             progress: progressGuide(note, fields, verified, proseChecked),
@@ -1400,7 +1409,9 @@ function linkOps(
     for (const id of Array.isArray(to) ? to : [to]) {
       const rel = relation(sql, ctx, note.path, id);
       if (typeof rel !== "string") return rel;
-      if (!many) ops.push({ op: "set", path: [field], value: rel });
+      if (note.type === "ProjectClaim" && (field === "project" || field === "source"))
+        ops.push({ op: "set", path: [field], value: id });
+      else if (!many) ops.push({ op: "set", path: [field], value: rel });
       else if (
         !(
           Array.isArray(current) && current.some((item) => sameNote(sql, principal(ctx), note.path, item, id))

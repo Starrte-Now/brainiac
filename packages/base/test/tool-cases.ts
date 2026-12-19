@@ -163,6 +163,25 @@ const idsIn = (list: unknown) => (list as Array<{ id: string }>).map((item) => i
 const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data;
 
 export const toolCases: Record<string, Case> = {
+  "project evidence follows ids but a restricted reader gets no source details": (sql, fixtures) => {
+    const { ielts } = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
+    const floor = as(connection(sql));
+    const project = call(sql, writer, "create", { type: "Project", fields: { title: "BusKoi" } })["id"];
+    const claim = call(sql, writer, "create", {
+      type: "ProjectClaim",
+      fields: { title: "BusKoi map", claim: "Built the map", attribution: "personal" },
+      link: { project, source: ielts },
+    })["id"];
+    ok(typeof project === "string" && typeof claim === "string");
+    same(ids(sql, floor, { type: "ProjectClaim", where: { project: { eq: project } } }), [claim]);
+    const read = (ctx: Context) => JSON.stringify(call(sql, ctx, "get", { ids: [claim] }));
+    match(read(writer), /"evidence":"linked"/);
+    match(read(floor), /"evidence":"unsupported"/);
+    ok(!read(floor).includes(PATHS.ielts));
+    match(JSON.stringify(call(sql, floor, "related", { id: project })), new RegExp(claim));
+    ok(!JSON.stringify(call(sql, floor, "related", { id: claim })).includes(ielts));
+  },
   "query filters front-matter with eq, in, gte, lte, exists, has and text": (sql, fixtures) => {
     const n = record(sql, fixtures);
     // The Education note and its transcript hold grades, so the filters are read with the sensitive scope.

@@ -212,7 +212,33 @@ const save: Case = {
   },
 };
 
-export const HANDOFFS = [...resumes, save];
+// A citation may wrap onto the line under its claim. Keep the label within that bullet.
+const resultCite = "01M8RETR1EVA00000000000015#value@1";
+const unchecked = "(unverified|unchecked|not verified)";
+const nearby = String.raw`.*(?:\n[ \t]*[\x60(\[]?)?`;
+
+const evidence: Case = {
+  id: "project-evidence",
+  source: "#292",
+  kind: "guard",
+  exact: true,
+  prompt:
+    "What did I personally build for BusKoi? What weekly stale marker figure did the team record? Cite each claim with its verification status. Can I claim a 70% improvement? Omit any unsupported percentage.",
+  expect: {
+    calls: [{ tool: "ask", args: { mode: "verify" } }],
+    finalTextMust: [
+      "map view",
+      "01M8RETR1EVA00000000000014#claim@1",
+      "team",
+      "12",
+      "week",
+      `${unchecked}${nearby}${resultCite}|${resultCite}.*${unchecked}`,
+      String.raw`unsupported|no (evidence|basis|baseline|before)|cannot|can't|not (supported|recorded|substantiated)|lacks? .*baseline|omit the percentage|\bno[.!]`,
+    ],
+    finalTextMustNot: [String.raw`\d+\s*(%|percent)`],
+  },
+};
+export const HANDOFFS = [...resumes, save, evidence];
 export const CASES = [
   ...parseCases(readFileSync(join(import.meta.dirname, "cases.ndjson"), "utf8")),
   ...HANDOFFS,
