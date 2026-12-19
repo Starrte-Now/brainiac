@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -136,5 +138,46 @@ describe("setType", () => {
     expect(next).toContain("# jobs");
     expect(Object.keys(parseManifest(next).types)).toEqual(["Role", "Trip"]);
     expect(parseManifest(setType(next, "Trip", undefined)).types).toEqual(parseManifest(yaml).types);
+  });
+});
+
+// Records keep the catalog entry they took, so a shipped entry never changes: a change ships as `name@<next>`.
+// Each entry is pinned by the start of its JSON's SHA-256; a new entry adds its line.
+const SHIPPED: Record<string, string> = {
+  "education@1": "b76a81997cbd2038",
+  "role@1": "0ada34a3f366dc5e",
+  "test-score@1": "ff2985b1e9bfc111",
+  "award@1": "80cb0f8539669cd3",
+  "volunteering@1": "86f0eca8f9ad103d",
+  "talk@1": "758df2705086fea8",
+  "patent@1": "54a6803943ad24c8",
+  "course@1": "92feef2519d842cf",
+  "trip@2": "4684ec25084712ea",
+  "address@1": "88dafcdebb6f2f56",
+  "gap@1": "d59c74f9a1f80be3",
+  "id-document@1": "281d9a0454f22885",
+  "license@1": "fffdf9bc7969480c",
+  "visa@1": "31c2db2b83a2a1f0",
+  "vaccination@1": "77559be0e1e7716e",
+  "funds-proof@1": "406d7e1c74d7cf9f",
+  "person@1": "21a81f1380d8a3ca",
+};
+
+const hash = (id: string) =>
+  createHash("sha256").update(JSON.stringify(CATALOG[id])).digest("hex").slice(0, 16);
+
+describe("shipped catalog entries", () => {
+  it("never change", () => {
+    const changed = Object.entries(SHIPPED)
+      .filter(([id, pinned]) => id in CATALOG && hash(id) !== pinned)
+      .map(([id]) => `${id}: records keep the entry they took; add ${id.split("@")[0]}@<next> instead`);
+    expect(changed).toEqual([]);
+  });
+
+  it("are all pinned", () => {
+    const unpinned = Object.keys(CATALOG)
+      .filter((id) => !(id in SHIPPED))
+      .map((id) => `"${id}": "${hash(id)}",`);
+    expect(unpinned, "add these lines to SHIPPED").toEqual([]);
   });
 });
