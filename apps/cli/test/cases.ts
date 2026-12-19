@@ -1768,6 +1768,30 @@ const cases: Record<string, () => Promise<void>> = {
     equal((await ask("describe", {})).you.sensitive, false, "the grants as the record last said");
   },
 
+  async "a failed selected snapshot never authorizes the old remote rows for offline MCP"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    const { id } = record.asConnection();
+    const token = "brn_e0a1_failed_snapshot";
+    const root = folder("brainiac-vault-");
+    const options = { tokenKey: tokenKey(token) };
+    const before = await open(record, root, options);
+    await before.until(() => before.daemon.client.state.remote.has(B), "the broad snapshot");
+    before.daemon.state.sql.all(
+      "CREATE TRIGGER fail_snapshot BEFORE INSERT ON sync_remote BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    before.daemon.stop();
+    record.restrict(id, { selection: { notes: [A], folders: [], types: [] } });
+    const after = await open(record, root, options);
+    await after.until(() => after.daemon.client.withheld(B), "withholding despite failed storage");
+    after.daemon.stop();
+    const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: false });
+    const answer = await copy.call("get", { ids: [B] });
+    copy.close();
+    ok(!answer.ok && answer.error.includes("hasn't synced"), JSON.stringify(answer));
+  },
+
   async "a manifest changed online reaches the offline copy over the open socket, without reconnecting"() {
     const record = new TestRecord();
     record.seed(A, "notes/a.md");

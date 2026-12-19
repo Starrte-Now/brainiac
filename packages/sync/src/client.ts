@@ -265,13 +265,13 @@ export class SyncClient {
    * Writes what changed to the store, then tells the listeners. The write starts now, not after the one
    * before it, so an edit is on its way to disk before a closing tab can stop it (both stores keep order).
    */
-  #commit(): void {
-    if (!this.#dirty) return;
+  #commit(onSync?: () => void): void {
+    if (!this.#dirty && !onSync) return;
     this.#dirty = false;
     const { store } = this.#options;
     if (store) {
       const write = this.#write();
-      const done = store.write(write);
+      const done = store.write(write, onSync);
       this.#saved = done;
       const settle = (failed: boolean) => {
         if (failed) this.#broken = this.#clear = this.#dirty = true;
@@ -438,12 +438,13 @@ export class SyncClient {
     this.#touch(noteId);
   }
 
-  receive(message: ServerMessage): void {
-    this.#receive(message);
-    this.#commit();
+  /** Only an accepted snapshot or catch-up can publish the laptop's offline access. */
+  receive(message: ServerMessage, onSync?: () => void): void {
+    const received = this.#receive(message);
+    this.#commit(received ? onSync : undefined);
   }
 
-  #receive(message: ServerMessage): void {
+  #receive(message: ServerMessage): true | void {
     const { state } = this;
     if ("clientId" in message && message.clientId !== state.clientId) return; // meant for an id we left
     switch (message.type) {
@@ -486,10 +487,13 @@ export class SyncClient {
         this.#take(message.notes);
         if (this.#selected) this.#trimBlocked();
         state.cursor = message.seq;
-        return;
+        return true;
       case "changes":
         // A push that starts after our cursor means we missed one: catch up through hello.
         if (state.cursor === null || message.from > state.cursor) return this.connect();
+        // A hello can confirm a current copy with an empty catch-up.
+        if (message.to === state.cursor && message.from === state.cursor && !message.items.length)
+          return true;
         if (message.to <= state.cursor) return;
         // The record pushes an applied change right after its result. A landed change whose note isn't in the
         // next push was never applied (a no-op, say against a deleted note), so it stops showing.
@@ -497,7 +501,7 @@ export class SyncClient {
         this.#take(message.items);
         if (this.#selected && message.items.some((item) => item.deleted)) this.#trimBlocked();
         state.cursor = message.to;
-        return;
+        return true;
       case "result": {
         if (message.clientSeq <= state.ackedUpTo || state.answered.has(message.clientSeq)) return;
         const pending = state.pending.find((p) => p.clientSeq === message.clientSeq);

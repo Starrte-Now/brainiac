@@ -467,12 +467,14 @@ export const alsoRequested = (row: ApprovalRow, actor: string): boolean =>
 export function unused(
   sql: Sql,
   permits?: (row: ApprovalRow) => boolean,
+  hash?: string,
 ): Array<{ readonly planHash: string; readonly approvalId: string }> {
-  return sql
-    .all<ApprovalRow>(
-      "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL ORDER BY at DESC LIMIT ?",
-      permits ? -1 : PENDING_LIMIT,
-    )
+  const signed = "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL";
+  const rows =
+    hash === undefined
+      ? sql.all<ApprovalRow>(signed + " ORDER BY at DESC LIMIT ?", permits ? -1 : PENDING_LIMIT)
+      : sql.all<ApprovalRow>(signed + " AND planHash = ?", hash);
+  return rows
     .filter((row) => !permits || permits(row))
     .slice(0, PENDING_LIMIT)
     .map((row) => ({ planHash: row.planHash, approvalId: row.id }));

@@ -330,6 +330,7 @@ export class Daemon {
       open: () => this.#client.connect(),
       close: (code) => {
         welcomed = false;
+        access = undefined;
         this.#client.disconnect();
         if (!this.#gone && (code === 4001 || code === 4002)) this.#state.setAccess(undefined);
       },
@@ -348,24 +349,26 @@ export class Daemon {
         // The manifest changed online (organize): a hello on the same socket brings it in the next welcome, so the
         // copy answers offline with the new types.
         if (message.type === "manifest") return this.#client.connect();
-        this.#client.receive(message);
+        // Fail closed if a withdrawal cannot be persisted. Only publish access with the new rows.
+        if (
+          !this.#gone &&
+          ((message.type === "snapshot" && message.selected) ||
+            (message.type === "changes" && message.items.some((item) => item.deleted && item.withheld)))
+        )
+          this.#state.setAccess(undefined);
+        this.#client.receive(message, () => {
+          if (this.#gone) return;
+          if (access) this.#state.setAccess(access);
+          this.#state.synced(this.#now());
+        });
         if (message.type !== "snapshot" && message.type !== "changes") return;
         if (this.#client.state.cursor === null) return;
-        // Only what arrived counts: a socket that died unnoticed must not make the copy look fresher.
-        if (!this.#gone) {
-          // Previously deleted notes can still have history even after leaving the live cache.
-          if (message.type === "snapshot" && message.selected) {
-            // History without a note id cannot be attributed to a selected note.
-            this.#atomically(() => {
-              this.#state.purgeUnmapped();
-              this.#purged = true;
-            });
-          }
-          if (access) {
-            this.#state.setAccess(access);
-            access = undefined;
-          }
-          this.#state.synced(this.#now());
+        // Previously deleted notes can still have history. Without a note id we cannot check its selection.
+        if (!this.#gone && message.type === "snapshot" && message.selected) {
+          this.#atomically(() => {
+            this.#state.purgeUnmapped();
+            this.#purged = true;
+          });
         }
         // The first catch-up after a repair starts: now there is something to compare the files with.
         const first = !this.#caughtUp;

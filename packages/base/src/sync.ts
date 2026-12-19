@@ -167,7 +167,7 @@ function asSeen(sql: Sql, result: Result, about: string | null, reader: Principa
 }
 
 /** A selected client may resume only its own plans whose entire change remains visible. */
-export function approvalsFor(sql: Sql, actor: string, reader: Principal) {
+export function approvalsFor(sql: Sql, actor: string, reader: Principal, hash?: string) {
   return unused(
     sql,
     reader.selection
@@ -175,6 +175,7 @@ export function approvalsFor(sql: Sql, actor: string, reader: Principal) {
           (row.actor === actor || alsoRequested(row, actor)) &&
           !!proposalNotes(sql, { kind: "change", patch: row.items, noteId: null }, reader)
       : undefined,
+    hash,
   );
 }
 
@@ -545,8 +546,16 @@ export function serve(sql: Sql, message: ClientMessage, ctx: Context, reader: Pr
   if (message.type === "hello") return { replies: hello(sql, message, ctx, reader) };
   const before = currentSeq(sql);
   const reply = receive(sql, message, ctx, reader);
+  const replies: Array<ServerMessage> = [reply];
+  // An identical request may have been signed before this laptop asked. Block first so the
+  // approval reaches the same resend path as an approval pushed while the laptop was waiting.
+  if (reply.type === "result" && reply.needsApproval) {
+    const approvals = approvalsFor(sql, ctx.actor, reader, reply.needsApproval.planHash);
+    if (approvals.length && approvals[0]?.approvalId !== message.approvalId)
+      replies.push({ type: "approved", approvals });
+  }
   return {
-    replies: [reply],
+    replies,
     ...(currentSeq(sql) > before && {
       push: (other: Principal, disclosed?: Disclosed) => changesSince(sql, before, other, null, disclosed),
     }),
