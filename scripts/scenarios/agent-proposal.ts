@@ -234,6 +234,7 @@ export const firstProject = {
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
         await page.goto(new URL("/", page.url()).href);
+        await page.getByRole("button", { name: "Copy question" }).waitFor();
         await page.getByText(/No matching second read/).waitFor();
         await busKoi(freshAgent());
         await page.getByRole("button", { name: "Check activity" }).click();
