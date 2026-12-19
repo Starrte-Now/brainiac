@@ -51,8 +51,7 @@ Each person's record lives in **its own Durable Object with its own SQLite datab
 
 ## Infrastructure
 
-Every resource, per stage, is declared in [`alchemy.run.ts`](../../alchemy.run.ts); the code map is in
-[AGENTS.md](../../AGENTS.md#where-code-lives).
+Every resource, per stage, is declared in [`alchemy.run.ts`](../../alchemy.run.ts).
 
 The Worker's top-level code (everything its entry imports statically, the `Base` DO included) must finish in
 1 s of CPU, or Cloudflare refuses the deploy with `ScriptStartupError`. Cloudflare's own `startup_time_ms` for a

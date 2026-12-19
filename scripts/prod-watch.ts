@@ -53,7 +53,7 @@ ${saw}
 Find the cause and fix it. If it's expected, say why and close this as not planned; the watch won't file it again.
 
 ## Where to start
-The \`doctor\` skill. Reading prod's logs needs Doppler \`prd\` access.
+\`vp run doctor --stage prod\`, then \`vp run logs --stage prod --ray <ref>\` for each ref above. Reading prod's logs needs Doppler \`prd\` access.
 
 ${RULES}
 

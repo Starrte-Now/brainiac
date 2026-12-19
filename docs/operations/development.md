@@ -59,7 +59,6 @@ Each script's flags are in its header comment.
 | `infra/`                 | Infrastructure notes and the Neon migrations                                     |
 | `scripts/`               | Doctor, logs, prod watch, worktree setup, reference-repo sync                    |
 | `assets/`                | Brand and icon sources                                                           |
-| `.agents/skills`         | Skills for agents working on this repo (`.claude/skills` links here)             |
 | `.repos/`                | Read-only reference checkouts, gitignored                                        |
 
 Some folders T3 Code has don't exist here yet, on purpose: `native/` (no native code planned),
