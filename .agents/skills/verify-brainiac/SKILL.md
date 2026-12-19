@@ -101,7 +101,8 @@ BRAINIAC_PORT=1361 .agents/skills/verify-brainiac/call.sh search '{"text":"IELTS
 or `ERROR: ...` with exit 1. Tool names and arguments are in `packages/base/src/tools.ts`; a wrong argument answers
 with the validation error, which names the right one. Every account's agent starts at the floor any MCP client gets:
 `propose`, no sensitive notes. Raise it with `--level write`, `--sensitive`, `--hold 0` (what a passkey grants a
-real person).
+real person). No flag grants direct secret reads: every dev token's `describe` shows `"directReads": false`, so
+`get {secrets}` withholds values even with `--sensitive`.
 
 ### Laptop daemon
 

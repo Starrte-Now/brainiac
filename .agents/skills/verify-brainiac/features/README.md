@@ -45,7 +45,7 @@ implementation out; name user paths, stable handles, state, commands and observa
   a field edit saves and reaches her agent.
 - [Review](./review.md): checking what her Claude filed, undo, the overview's Checked mark, the empty state.
 - [Agent proposals](./agent-proposals.md): a propose-level agent's change waits on `/proposals` until she accepts
-  or rejects it.
+  or rejects it, and an agent's saved project progress waits the same way at any level.
 - [Agent over MCP](./agent-mcp.md): the Connect an agent page, the tools an agent calls, and the permission floor
   hiding sensitive notes.
 - [Laptop sync](./laptop-sync.md): the daemon mirrors her record into a folder, and a file edit there reaches the

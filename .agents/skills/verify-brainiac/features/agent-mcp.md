@@ -38,6 +38,9 @@ Preconditions:
 
 - Grants stick to the account: once a tag was minted `--sensitive`, later calls without the flag still see
   sensitive notes. Never reuse a granted tag for a floor check.
+- Sensitive access no longer includes secret values. A `--sensitive` tag's `describe` reports `"directReads": false`,
+  and no dev flag turns it on. A proof that an agent receives a secret's value is unverified here, so say so rather
+  than passing it on the secret's name.
 - Standalone search is keyword only (`"mode": "keyword"`): a miss on a paraphrase proves nothing about meaning
   search.
 - OAuth sign-in for a real MCP client needs Clerk (`doppler run -- vp run dev:standalone`); without it, only the
