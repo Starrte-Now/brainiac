@@ -1725,11 +1725,15 @@ const cases: Record<string, () => Promise<void>> = {
       };
     };
     same((await ask("get", { ids: [C] })).missing, [], "held, with the scope");
-    record.restrict(id, { sensitive: false });
+    record.restrict(id, { sensitive: false, selection: { notes: [A], types: [], folders: [] } });
+    same((await ask("get", { ids: [B] })).missing, [], "disconnected copy still answers at last sync");
     const after = await open(record, root, options);
     await after.until(() => after.read("notes/c.md") === undefined, "the sensitive note to leave");
+    equal(after.read("notes/b.md"), undefined);
     after.daemon.stop();
-    same((await ask("get", { ids: [C] })).missing, [C]);
+    const scoped = await ask("get", { ids: [A, B, C] });
+    same(scoped.missing, [B, C]);
+    ok(scoped["syncedAt"] && scoped["access"]);
     equal((await ask("describe", {})).you.sensitive, false, "the grants as the record last said");
   },
 

@@ -40,6 +40,8 @@ export {
   oauthConnection,
   grantHash,
   restrict,
+  selectNotes,
+  validSelection,
   tokenBase,
   type Connection,
   type GrantPlan,
@@ -215,7 +217,16 @@ export {
   type SecretInput,
   type SecretView,
 } from "./secrets.ts";
-export { changesSince, currentSeq, hello, receive, serve, type Served } from "./sync.ts";
+export {
+  approvalsFor,
+  changesSince,
+  currentSeq,
+  hello,
+  receive,
+  serve,
+  type Disclosed,
+  type Served,
+} from "./sync.ts";
 export { doSql, type DurableObjectSql, type Sql, type SqlValue } from "./sql.ts";
 export {
   classifyFile,

@@ -211,7 +211,11 @@ describe("connections", () => {
     // Until the person lets it back in, when it starts again from the floor.
     expect(await base.allowApp(app.oauthClientId)).toBe(true);
     expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
-    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({ level: "propose", sensitive: false });
+    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({
+      level: "propose",
+      sensitive: false,
+      selection: { notes: [], folders: [], types: [] },
+    });
     expect(await base.blockedApps()).toEqual([]);
     expect(await base.allowApp(app.oauthClientId)).toBe(false);
 

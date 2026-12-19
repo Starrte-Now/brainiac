@@ -30,6 +30,7 @@ export interface Access {
   readonly sensitive: boolean;
   /** It can see the note and reach the file: without that, nothing of the file reaches it. */
   readonly sees: boolean;
+  readonly selected?: boolean;
 }
 
 /** `GET /api/notes/<id>/handoff`. */
@@ -177,12 +178,22 @@ export const unreachable = (reach: Reach) =>
  */
 export function stepsFor(reach: Reach, connection: Access | undefined): Array<Step> {
   if (connection === undefined || unreachable(reach)) return fileSteps(reach);
+  if (connection.selected === false)
+    return [
+      {
+        done: false,
+        title: "Outside this connection’s selection",
+        detail: "Include the document note in connection permissions first.",
+      },
+    ];
   const reaches: Step = connection.sees
     ? { done: true, title: "Can reach this file", detail: "Background filing runs don't." }
     : {
         done: false,
         title: "Can't see sensitive notes",
-        detail: `This file is sensitive. Letting it see sensitive notes also shows it others, ${SENSITIVE_EXAMPLES}.`,
+        detail: connection.selected
+          ? "This also includes other sensitive notes in the selection."
+          : `This file is sensitive. Letting it see sensitive notes also shows it others, ${SENSITIVE_EXAMPLES}.`,
         action: "grant",
       };
   return [reaches, ...fileSteps(reach)];

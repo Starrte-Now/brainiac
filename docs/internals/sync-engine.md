@@ -80,8 +80,11 @@ clears it.
   Brainiac's tools, not the folder.
 - **Each socket reads as its principal**: what a connection may read comes from its own row in the record, read
   again for every message and push. Changing a connection's grants closes its open sockets, so its client says
-  hello again and gets a snapshot that names every note it may no longer hold as withheld; a disconnected one
-  can't reconnect. `snapshot`, `changes` and every push pass through the read projection
+  hello again. A revoked token cannot reconnect. A selected connection always gets a complete snapshot of
+  allowed live notes, with a socket-local sequence starting at zero. A missing previous note counts as
+  withheld. Only IDs already sent on this socket can appear in removals. After hibernation a fresh snapshot
+  replaces that set. The laptop learns that its copy is selected, without the selection rules or the record's
+  manifest. Other connections keep the existing feed described below. `snapshot`, `changes` and every push pass through the read projection
   (`project` in `packages/base`), so a socket without the sensitive scope never gets a sensitive note. A
   note it may not see, or one that just turned sensitive, comes as deleted and `withheld`, in snapshots too:
   the device drops it the way it drops a note that turned sensitive, file, index and history, even while

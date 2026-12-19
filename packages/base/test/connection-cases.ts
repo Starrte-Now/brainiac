@@ -8,8 +8,16 @@ import type { ClientMessage, PatchOp, YamlValue } from "@brainiac/core";
 
 import {
   authenticate,
+  callTool,
+  chunkNote,
+  listNotes,
+  putChunks,
+  search,
+  selectNotes,
+  changesSince,
   connect,
   principalOf,
+  project,
   serve,
   currentSeq,
   DAY_MS,
@@ -123,6 +131,103 @@ const proposal = (sql: Sql, id: string) =>
   )[0];
 
 export const connectionCases: Record<string, Case> = {
+  "selection follows project identity, current folder and type without following a link": (sql, fixtures) => {
+    const { role, ielts, tum } = record(sql, fixtures);
+    const add = (title: string, path: string, body = "") => {
+      const id = ulid(T0);
+      applied(
+        mutate(
+          sql,
+          {
+            op: "create",
+            path,
+            class: "normal",
+            raw: `---\nid: ${id}\ntype: Project\ntitle: ${title}\n---\n${body}`,
+          },
+          human(),
+        ),
+      );
+      return id;
+    };
+    const other = add("HiddenCanary", "facts/buses/other.md");
+    const bus = add("BusKoi", "facts/bus/project.md", "[Other](../buses/other.md)");
+    for (const note of listNotes(sql))
+      putChunks(
+        sql,
+        note.id,
+        note.rev,
+        chunkNote(note).map((c) => ({ ...c, vector: new Uint8Array([42, 12]) })),
+      );
+    const agent = granted(sql, { level: "write", holdDays: 0 });
+    const selection = { notes: [bus], folders: ["facts/roles"], types: ["TestScore"] };
+    const narrowed = restrict(sql, agent.id, { selection });
+    ok("connection" in narrowed);
+    const ctx = via(narrowed.connection);
+    const reader = principalOf(narrowed.connection);
+    const read = (name: string, args: object) => {
+      const answer = callTool(sql, name, args, ctx);
+      ok(answer.ok, JSON.stringify(answer));
+      const text = JSON.stringify(answer.value);
+      ok(!text.includes("HiddenCanary") && !text.includes(tum) && !text.includes(other), text);
+      return text;
+    };
+    match(read("describe", {}), /"notes":2/);
+    match(read("query", {}), /BusKoi/);
+    match(read("get", { ids: [bus, role] }), /BusKoi/);
+    read("related", { id: bus });
+    read("search", { text: "HiddenCanary" });
+    match(read("search", { text: "BusKoi" }), /BusKoi/);
+    match(read("draft", { kind: "cv" }), /BusKoi/);
+    const ranked = search(sql, reader, "BusKoi", { vector: [42, 12] });
+    equal(ranked.trace.compared, 2);
+    ok(!JSON.stringify(ranked).includes(other));
+    equal(search(sql, { ...reader, types: ["Application"] }, "Informatics").hits.length, 0);
+    const snapshot = changesSince(sql, null, reader);
+    ok(snapshot.type === "snapshot");
+    same(snapshot.notes.map((n) => n.noteId).toSorted(), [role, bus].toSorted());
+    equal(mutate(sql, patchOf(sql, other, [set("title", "No")]), ctx).status, "invalid");
+    equal(
+      mutate(sql, { op: "move", noteId: role, baseRev: 1, path: "facts/roles2/out.md" }, ctx).status,
+      "invalid",
+    );
+    equal(mutate(sql, patchOf(sql, role, [set("title", "Changed")]), ctx).status, "applied");
+    applied(mutate(sql, patchOf(sql, bus, [set("title", "Renamed")]), ctx));
+    applied(
+      mutate(
+        sql,
+        { op: "move", noteId: role, baseRev: getNote(sql, role)?.rev ?? 0, path: "facts/roles2/out.md" },
+        human(),
+      ),
+    );
+    match(read("describe", {}), /"notes":1/);
+    ok("error" in restrict(sql, agent.id, { selection: null }));
+    applied(mutate(sql, { op: "delete", noteId: bus, baseRev: 2 }, human()));
+    match(read("describe", {}), /"notes":0/);
+    applied(mutate(sql, { op: "put", noteId: bus, baseRev: 3, raw: getNote(sql, bus)?.raw ?? "" }, human()));
+    match(read("describe", {}), /"notes":1/);
+    const projects = restrict(sql, granted(sql, { level: "read" }).id, {
+      selection: { notes: [], folders: [], types: ["Project"] },
+    });
+    ok("connection" in projects);
+    const projectsOnly = principalOf(projects.connection);
+    applied(mutate(sql, patchOf(sql, role, [set("type", "Project")]), human()));
+    ok(project(getNote(sql, role), projectsOnly));
+    applied(mutate(sql, patchOf(sql, role, [set("type", "Role")]), human()));
+    equal(project(getNote(sql, role), projectsOnly), undefined);
+    const empty = restrict(sql, agent.id, { selection: { notes: [], types: [], folders: [] } });
+    ok("connection" in empty);
+    const none = changesSince(sql, null, principalOf(empty.connection));
+    ok(none.type === "snapshot");
+    same(none.notes, []);
+    const plan = { ...empty.connection, connectionId: agent.id, selection };
+    const challenge = grantHash(plan);
+    const approval = { challenge, signature: signed() };
+    same(selectNotes(sql, agent.id, plan.rev, selection), { status: "needsApproval", challenge });
+    ok("error" in selectNotes(sql, agent.id, plan.rev, { ...selection, notes: [ielts] }, approval));
+    ok("connection" in selectNotes(sql, agent.id, plan.rev, selection, approval));
+    ok("error" in selectNotes(sql, agent.id, plan.rev, selection, approval));
+  },
+
   "a new connection starts at propose, without the sensitive scope, with a 3-day hold": (sql) => {
     migrate(sql);
     const cli = connect(sql, { kind: "cli" }, T0);

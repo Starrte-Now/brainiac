@@ -190,6 +190,45 @@ describe("sync over the Base DO's sockets", () => {
     expect(await garbled).toEqual({ type: "error", message: "Not JSON." });
   });
 
+  it("replaces a narrowed laptop copy without sending hidden ids or interrupting the owner", async () => {
+    const user = "selected";
+    const base = await record(user);
+    const role = readFileSync(join(FIXTURES, ROLE), "utf8");
+    const [hidden = "", included = ""] = await base.seed([
+      { path: TUM, raw, class: "normal" },
+      { path: ROLE, raw: role, class: "normal" },
+    ]);
+    const { token, id } = await cliToken(base);
+    const tab = await online("owner", session(user));
+    const laptop = await online("limited", bearer(token));
+    expect(laptop.client.state.remote.has(hidden)).toBe(true);
+    const closed = closeCode(laptop);
+    const selection = { notes: [], folders: ["facts/roles"], types: [] };
+    const path = `/api/connections/${id}/selection`;
+    expect((await siteCall(user, path, { selection, rev: 0 })).status).toBe(200);
+    expect(await closed).toBe(4002);
+    const again = await device("limited", bearer(token), structuredClone(laptop.client.state));
+    const ready = again.next((m) => m.type === "snapshot");
+    again.client.connect();
+    await ready;
+    expect(again.received.join("")).not.toContain(hidden);
+    expect(again.client.withheld(hidden)).toBe(true);
+    expect([...again.client.state.remote.keys()]).toEqual([included]);
+    expect((await siteCall(user, path, { selection: null, rev: 1 })).status).toBe(409);
+    const revoked = again.next((m) => m.type === "changes");
+    const owner = tab.next((m) => m.type === "changes");
+    expect(
+      await base.mutate(
+        { op: "move", noteId: included, baseRev: 1, path: "facts/roles2/out.md" },
+        { actor: "human" },
+      ),
+    ).toMatchObject({ status: "applied" });
+    await Promise.all([revoked, owner]);
+    expect(again.client.state.remote.size).toBe(0);
+    expect(again.received.join("")).not.toContain("out.md");
+    expect(tab.client.state.remote.get(included)?.path).toBe("facts/roles2/out.md");
+  });
+
   it("never sends a sensitive note to a socket without the scope, and takes back one that turns sensitive", async () => {
     const base = await record();
     // A new connection starts at the floor: no sensitive scope.
@@ -380,6 +419,8 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
     expect((await confirm({ cookie: "user=login" })).status).toBe(403);
     expect((await confirm({ origin: ORIGIN })).status).toBe(401);
 
+    expect((await confirm(session("login"))).status).toBe(400);
+    form.set("selection", JSON.stringify({ notes: [], types: [], folders: [] }));
     const done = await confirm(session("login"));
     expect(done.status).toBe(200);
     const html = await done.text();
@@ -392,6 +433,8 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
       level: "propose",
       sensitive: false,
     });
+    const connected = await (await record("login")).authenticate(token);
+    expect(connected?.selection).toEqual({ notes: [], types: [], folders: [] });
     await online("logged-in", bearer(token));
   });
 

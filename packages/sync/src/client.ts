@@ -423,9 +423,13 @@ export class SyncClient {
       case "snapshot":
         // Only the answer to this client's latest hello counts; an older one has been overtaken.
         if (message.attempt !== this.#attempt) return;
-        for (const noteId of state.remote.keys()) this.#touch(noteId);
+        // A selected snapshot cannot name unrelated notes. Only this device knows which copies to erase.
+        if (!message.selected) this.#withheld.clear();
+        for (const noteId of state.remote.keys()) {
+          this.#touch(noteId);
+          if (message.selected) this.#withheld.add(noteId);
+        }
         state.remote.clear();
-        this.#withheld.clear(); // the snapshot names every withheld note again
         this.#dropLanded(() => true); // the snapshot is the record as a whole
         this.#remoteChanged.clear();
         this.#clear = true;

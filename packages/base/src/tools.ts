@@ -369,6 +369,12 @@ function liveVisible(sql: Sql, ctx: Context, noteType?: string): Array<NoteRow> 
   if (noteType !== undefined)
     return listNotes(sql, { type: noteType }).filter((note) => project(note, reader));
   if (reader.types?.length === 0) return [];
+  if (reader.selection) {
+    const seen = listNotes(sql).filter((note) => project(note, reader));
+    return seen.length > SCAN_LIMIT
+      ? `This query would read more than ${SCAN_LIMIT} notes. Add a type.`
+      : seen;
+  }
   // The scopes narrow the scan itself, so notes the caller can't see never count toward its limit: hidden notes
   // must not decide whether an otherwise identical query is refused.
   const rows = sql.all<NoteRow>(
@@ -896,7 +902,7 @@ function answersToReconcile(sql: Sql, notes: ReadonlyArray<NoteRow>, open: Reado
         state,
         question: question.id,
         proposal: id,
-        ...(about !== undefined && { note: about }),
+        ...(about !== undefined && notes.some((n) => n.id === about) && { note: about }),
         ...(!quiet && {
           title: fields["title"],
           ...(fields["answer"] !== undefined && { answer: fields["answer"] }),
@@ -1057,7 +1063,12 @@ type "Application" rows also carry checks (ask for fields ["checks"]), computed,
     }
     const reader = principal(ctx);
     // What this answer couldn't see: work on hidden notes, or a part the laptop's copy doesn't hold.
-    const complete = work && work.unavailable.length === 0 && reader.sensitive && reader.types === undefined;
+    const complete =
+      work &&
+      work.unavailable.length === 0 &&
+      reader.sensitive &&
+      reader.types === undefined &&
+      !reader.selection;
     return ok({
       rows: page.rows.map(({ id, data, note }) => {
         // Named in fields, a proposal's changes come whole: the way to read one large proposal through.
@@ -1130,6 +1141,8 @@ const describe = tool(
   }),
   (sql, args, ctx) => {
     const wanted = new Set(args.sections ?? DEFAULT_SECTIONS);
+    if (wanted.has("secrets") && ctx.connection?.selection)
+      return fail("Selected connections cannot access saved secrets.");
     if (wanted.has("secrets") && !principal(ctx).sensitive) return fail(SECRETS_NEED_SCOPE);
     if (wanted.has("secrets") && ctx.offline) return fail(offlineLacks("Secrets aren't"));
     // Each section is read only when asked for: me, counts and work read every note the caller may see.
@@ -1145,6 +1158,9 @@ const describe = tool(
             sensitive: connection.sensitive,
             directReads: connection.directReads,
             holdDays: connection.holdDays,
+            ...(connection.selection && {
+              access: "Selected notes only. Manage access on the account page.",
+            }),
           }
         : { level: "person" },
       guide: GUIDE,
@@ -1156,7 +1172,7 @@ const describe = tool(
         body: splitNote(note.raw).body,
       })),
       ...(wanted.has("me") && { me: meOf(sql, ctx, notes) }),
-      ...(wanted.has("types") && { types: typesOf(sql) }),
+      ...(wanted.has("types") && { types: connection?.selection ? BUILT_IN_TYPES : typesOf(sql) }),
       ...(wanted.has("catalog") && {
         catalog: Object.entries(CATALOG).map(([id, entry]) => ({
           id,
@@ -1260,6 +1276,8 @@ const get = tool(
     const refs = [...(args.ids ?? []).map((id) => ({ id })), ...(args.paths ?? []).map((path) => ({ path }))];
     const names = args.secrets ?? [];
     if (refs.length === 0 && names.length === 0) return fail("Name the notes to get with ids or paths.");
+    if (names.length && ctx.connection?.selection)
+      return fail("Selected connections cannot access saved secrets.");
     if (names.length > 0 && ctx.offline) return fail(offlineLacks("Secrets aren't"));
     if (names.length > 0 && !principal(ctx).sensitive) return fail(SECRETS_NEED_SCOPE);
     // Loading the key can yield to a revocation. Require both the calling grant and the live row.
@@ -1312,23 +1330,24 @@ const get = tool(
         ...(checks && { checks }),
         ...(args.body !== false && { body: splitNote(note.raw).body }),
         ...(file && { file }),
-        ...(args.history && {
-          history: sql
-            .all<{ rev: number; actor: string; at: number }>(
-              "SELECT rev, actor, at FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 20",
-              note.id,
-            )
-            .map((r) => ({
-              rev: r.rev,
-              at: iso(r.at),
-              by:
-                r.actor === ctx.actor
-                  ? "you"
-                  : r.actor.startsWith("connection:")
-                    ? "another connection"
-                    : "the person",
-            })),
-        }),
+        ...(args.history &&
+          !ctx.connection?.selection && {
+            history: sql
+              .all<{ rev: number; actor: string; at: number }>(
+                "SELECT rev, actor, at FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 20",
+                note.id,
+              )
+              .map((r) => ({
+                rev: r.rev,
+                at: iso(r.at),
+                by:
+                  r.actor === ctx.actor
+                    ? "you"
+                    : r.actor.startsWith("connection:")
+                      ? "another connection"
+                      : "the person",
+              })),
+          }),
       });
     }
     const read = names.length > 0 && ctx.key ? readSecrets(sql, ctx.key, names, ctx.shown) : undefined;
@@ -1468,7 +1487,8 @@ function approvedCreate(sql: Sql, ctx: Context, approvalId: string, noteType: st
   const created = items.filter((item) => item.baseRev === 0 && item.patch.live?.after === true);
   const [item] = created;
   if (created.length !== 1 || !item || item.patch.fields["type"]?.after !== noteType) return undefined;
-  if (!project({ class: item.class, type: noteType }, principal(ctx))) return undefined;
+  if (!project({ id: item.noteId, path: item.path, class: item.class, type: noteType }, principal(ctx)))
+    return undefined;
   // A note made at that id since and hidden from the caller must answer as if there were none.
   const existing = getNote(sql, item.noteId);
   return existing && !project(existing, principal(ctx)) ? undefined : item.noteId;
@@ -2092,7 +2112,7 @@ const requestInfo = tool(
         : (visible(sql, ctx, args.note) ?? atPath(sql, ctx, livePaths(sql), args.note));
     if (args.note !== undefined && !note) {
       // Agents filing a note and asking about it at once named the note their own proposal would create.
-      const pending = proposingIt(sql, ctx, args.note);
+      const pending = ctx.connection?.selection ? undefined : proposingIt(sql, ctx, args.note);
       return fail(
         pending
           ? `${args.note} is the note your proposal ${pending} would create: it isn't in the record until the person accepts it. Ask without note and field, and name the proposal in why.`
@@ -3161,15 +3181,19 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       }),
       shown: new Set(),
     };
-    const answer = !isTool(name)
-      ? fail(`No tool named ${name}.`)
-      : ctx.offline && !OFFLINE_READS.has(name)
-        ? fail(
-            ONLINE_READS.has(name)
-              ? `Your Brainiac record can't be reached, and ${name} needs it: offline, this laptop's copy answers describe, query, get and search. Try again once the record is back online.`
-              : `Your Brainiac record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers describe, query, get and search; try again once the record is back online.`,
-          )
-        : TOOLS[name].call(sql, args, call);
+    // These operations act on the record as a whole or on the secrets vault.
+    const answer =
+      call.connection?.selection && ["organize", "undo", "import", "fill_form"].includes(name)
+        ? fail("This operation needs access beyond the selected notes.")
+        : !isTool(name)
+          ? fail(`No tool named ${name}.`)
+          : ctx.offline && !OFFLINE_READS.has(name)
+            ? fail(
+                ONLINE_READS.has(name)
+                  ? `Your Brainiac record can't be reached, and ${name} needs it: offline, this laptop's copy answers describe, query, get and search. Try again once the record is back online.`
+                  : `Your Brainiac record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers describe, query, get and search; try again once the record is back online.`,
+              )
+            : TOOLS[name].call(sql, args, call);
     for (const { noteId } of sql.all<{ noteId: string }>(
       "SELECT DISTINCT noteId FROM changes WHERE seq > ?",
       before,
@@ -3210,6 +3234,10 @@ function offlineAnswer(answer: Answer, ctx: Context, offline: NonNullable<ToolCo
     ...answer.value,
     offline: true,
     syncedAt: iso(offline.syncedAt),
+    ...(ctx.connection?.selection && {
+      access:
+        "Only notes in this device’s selection at last sync. Changes to access take effect when it reconnects.",
+    }),
     ...(principal(ctx).sensitive &&
       !offline.holdsSensitive && {
         cloudOnly:

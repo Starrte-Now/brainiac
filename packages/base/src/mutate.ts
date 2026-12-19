@@ -180,7 +180,9 @@ function blindEdge(sql: Sql, reader: Principal, { before, after }: Effect): bool
     if (relation === undefined) return false;
     const target = relationTarget(sql, from, relation);
     // A reader that can't see every note can't tell a hidden target from a missing one, so both are blind to it.
-    return target ? !project(target, reader) : !reader.sensitive || reader.types !== undefined;
+    return target
+      ? !project(target, reader)
+      : !reader.sensitive || reader.types !== undefined || !!reader.selection;
   };
   return blind(before, was) || blind(after, is);
 }
@@ -262,6 +264,24 @@ function judged<T extends { readonly status: string }>(
           const after = getNote(sql, id);
           return after ? [{ before, after }] : [];
         });
+        const reader = connection ? principalOf(connection) : (ctx.reader ?? PERSON);
+        // Check the whole effect, including link rewrites, implicit classifications and restores.
+        // A client must never turn a guessed file path into an authorized sidecar.
+        if (
+          reader.selection &&
+          (scope !== "change" ||
+            effects.some(
+              ({ before, after }) =>
+                (before && !project(before, reader)) ||
+                !project(after, reader) ||
+                (before && attachmentPath(before)) !== attachmentPath(after) ||
+                (attachmentPath(after) && before?.type !== after.type),
+            ))
+        )
+          throw new Held({
+            status: "invalid",
+            issues: [{ field: "note", message: "This change is outside the connection’s selection." }],
+          });
         // The record moved under a held change so that it would now do something else (an undo with fewer
         // conflicts than it had): the person looks again rather than the release doing what nobody saw.
         if (released && !deepEqual(effectOf(planOf(effects)), effectOf(released)))
@@ -289,7 +309,6 @@ function judged<T extends { readonly status: string }>(
               ],
             });
         }
-        const reader = connection ? principalOf(connection) : (ctx.reader ?? PERSON);
         if (reader !== PERSON && effects.some((effect) => blindEdge(sql, reader, effect)))
           throw new Held({
             status: "invalid",
@@ -850,6 +869,9 @@ function applyOne(
     const data = check(sql, mutation.raw, undefined, mutation.existingUpload ? null : undefined);
     if (Array.isArray(data)) return { status: "invalid", issues: data };
     const id = String(data["id"]);
+    const reader = ctx.reader ?? principalOf(ctx.connection);
+    if (reader.selection && !project({ id, path, class: mutation.class, type: String(data["type"]) }, reader))
+      return invalid("note", "This change is outside the connection’s selection.");
     if (getNote(sql, id)) return invalid("id", `A note with id ${id} already exists.`);
     const live = sql.all<{ path: string; class: NoteClass }>(
       "SELECT path, class FROM notes WHERE deletedAt IS NULL",
@@ -858,7 +880,7 @@ function applyOne(
     // Never names the other note: it may be one the caller can't see, and a sync edit carries no connection.
     if (clash !== undefined) return invalid("path", `${path} is taken.`);
     const full = mutation.existingUpload ? undefined : overLimit(sql, ctx.now, { notes: 1 });
-    if (full !== undefined) return invalid("plan", full);
+    if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
     return write(
       sql,
       started,
@@ -886,7 +908,8 @@ function applyOne(
     (note.deletedAt !== null &&
       !(mutation.op === "classify" && mutation.class === "sensitive") &&
       (mutation.op !== "put" || note.deletedAt + TOMBSTONE_MS <= ctx.now)) ||
-    !canSee(ctx.connection, note)
+    !canSee(ctx.connection, note) ||
+    !project(note, ctx.reader ?? PERSON)
   ) {
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
   }
@@ -928,8 +951,9 @@ function applyOne(
     const data = check(sql, raw, note);
     if (Array.isArray(data)) return { status: "invalid", issues: data };
   }
+  const reader = ctx.reader ?? principalOf(ctx.connection);
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
-  if (full !== undefined) return invalid("plan", full);
+  if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
   const result = write(
     sql,
     started,

@@ -11,10 +11,10 @@ import type { Finding, Passport } from "@brainiac/core";
 
 import { canonical, recordCheck } from "./approvals.ts";
 import type { Signature } from "./approvals.ts";
-import { canSee, connectionOf } from "./connections.ts";
+import { canSee, connectionOf, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
-import { attachmentPath, freeAt, getNote } from "./notes.ts";
+import { attachmentPath, freeAt, getNote, selectedFiles } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden, MutationResult } from "./mutate.ts";
@@ -175,6 +175,7 @@ export function refuseUpload(
   ctx: Context,
   kind: string | undefined,
 ): Forbidden | { readonly error: string } | undefined {
+  if (ctx.connection?.selection) return { status: "forbidden", reason: "Upload files on the site." };
   if (ctx.connection?.level === "read")
     return { status: "forbidden", reason: "This connection can only read." };
   if (kind !== undefined && !KIND.test(kind))
@@ -253,7 +254,7 @@ export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
 export const listFiles = (sql: Sql, connection: Connection | undefined): Array<FileView> =>
   sql
     .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL ORDER BY rowid`)
-    .map((file) => viewFile(connection, file))
+    .map((file) => viewFile(connection, file, sql))
     .filter((file) => file !== undefined);
 
 /** Where a file belongs, from what the checks found and what the person confirmed. */
@@ -323,7 +324,8 @@ const PASSPORT_NOTE = { class: "sensitive", type: "IdDocument" } as const;
  * gets more than a summary of a file that isn't cleared, and nothing of a cleared one `canSee` would hide (a
  * file has no type, so a type-scoped connection sees none).
  */
-export function viewFile(connection: Connection | undefined, file: FileRow): FileView | undefined {
+export function viewFile(connection: Connection | undefined, file: FileRow, sql?: Sql): FileView | undefined {
+  if (connection?.selection && (!sql || !fileReaches(connection, file, sql))) return undefined;
   if (file.deletedBy !== null) return undefined;
   const { sha256 } = file;
   if (connection === undefined) {
@@ -355,11 +357,11 @@ export function viewFile(connection: Connection | undefined, file: FileRow): Fil
   if (file.class === "unclassified")
     return { sha256, class: file.class, summary: textClass(file) ? TEXT_SEARCHED : UNCLASSIFIED };
   if (file.class === "vault") {
-    return canSee(connection, PASSPORT_NOTE)
+    return !connection.selection && canSee(connection, PASSPORT_NOTE)
       ? { sha256, class: file.class, summary: VAULTED, kind: file.kind, noteId: file.noteId }
       : { sha256, class: file.class, summary: VAULTED };
   }
-  if (!canSee(connection, { class: file.class, type: null })) return undefined;
+  if (!connection.selection && !canSee(connection, { class: file.class, type: null })) return undefined;
   return { sha256, class: file.class, kind: file.kind, mime: file.mime, bytes: file.bytes };
 }
 
@@ -942,11 +944,11 @@ export function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImag
 /** The photo a sidecar note names, if the note is a live sidecar of a stored photo that `connection` can see. */
 function photoOf(sql: Sql, connection: Connection, noteId: string) {
   // Every upload's sidecar is sensitive; any other note naming the photo needs the same scope to reach it.
-  if (!canSee(connection, SIDECAR)) return undefined;
+  if (!connection.sensitive) return undefined;
   const note = getNote(sql, noteId);
   if (!note || note.deletedAt !== null || !canSee(connection, note)) return undefined;
   const file = fileOf(sql, note);
-  return file && showable(file) ? { note, file } : undefined;
+  return file && showable(file) && fileReaches(connection, file, sql) ? { note, file } : undefined;
 }
 
 /** The stored file a sidecar note's `file:` names, if any. */
@@ -1435,8 +1437,10 @@ export function agentReach(sql: Sql, file: FileRow): AgentReach {
  * (unclassified, a vault document, a photo), the sensitive class every upload's sidecar starts in. A note that names
  * the file never lends it more, so a normal note naming an upload tells a connection without the scope nothing.
  */
-export const fileReaches = (connection: Connection | undefined, file: FileRow): boolean =>
-  file.deletedBy === null && canSee(connection, { class: textClass(file) ?? "sensitive", type: null });
+export const fileReaches = (connection: Connection | undefined, file: FileRow, sql?: Sql): boolean =>
+  file.deletedBy === null &&
+  (!connection || connection.sensitive || textClass(file) === "normal") &&
+  (!connection?.selection || (!!sql && selectedFiles(sql, principalOf(connection)).has(file.sha256)));
 
 /** The most of files' text one answer holds: a transcript's or a CV's pages, not a thesis's. */
 export const FILE_TEXT_CHARS = 40_000;
@@ -1469,7 +1473,7 @@ export function fileText(
   file: FileRow,
   room: number = FILE_TEXT_CHARS,
 ): { readonly pages: ReadonlyArray<FilePage>; readonly left: number } | undefined {
-  if (!cleared(file) || !fileReaches(connection, file)) return undefined;
+  if (!cleared(file) || !fileReaches(connection, file, sql)) return undefined;
   const owner = fileOwner(file.sha256);
   // Page numbers first, and each page's text only while there is room: a long file's later pages are never read.
   const numbers = sql.all<{ id: number; page: number }>(

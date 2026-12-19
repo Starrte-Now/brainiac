@@ -39,7 +39,7 @@ import { openIndex } from "./index-db.ts";
 import type { Index } from "./index-db.ts";
 import { LOCAL_MODEL } from "./model.ts";
 import { openState } from "./state.ts";
-import type { Known, State } from "./state.ts";
+import type { Access, Known, State } from "./state.ts";
 
 /** One socket to the record. */
 export interface Link {
@@ -48,7 +48,11 @@ export interface Link {
 }
 
 /** Opens a socket that reports `open` on each (re)connect and `close` when it drops. */
-export type Connect = (on: { open(): void; message(message: ServerMessage): void; close(): void }) => Link;
+export type Connect = (on: {
+  open(): void;
+  message(message: ServerMessage): void;
+  close(code?: number): void;
+}) => Link;
 
 export interface DaemonOptions {
   /** The vault folder. */
@@ -319,18 +323,27 @@ export class Daemon {
   }
 
   #connect(): void {
+    let access: Access | undefined;
+    let welcomed = false;
     this.#link = this.#options.connect({
       open: () => this.#client.connect(),
-      close: () => this.#client.disconnect(),
+      close: (code) => {
+        welcomed = false;
+        this.#client.disconnect();
+        if (!this.#gone && (code === 4001 || code === 4002)) this.#state.setAccess(undefined);
+      },
       message: (message) => {
         const { tokenKey } = this.#options;
         // Grants changed online close the socket, so every connect brings the current ones.
-        if (message.type === "welcome" && !this.#gone)
-          this.#state.setAccess(
+        if (message.type === "welcome" && !this.#gone) {
+          // Never combine a new grant or token with a previous connection's stored snapshot.
+          if (!welcomed) this.#state.setAccess(undefined);
+          welcomed = true;
+          access =
             message.connection && tokenKey !== undefined
               ? { token: tokenKey, grants: message.connection, manifest: message.manifest ?? null }
-              : undefined,
-          );
+              : undefined;
+        }
         // The manifest changed online (organize): a hello on the same socket brings it in the next welcome, so the
         // copy answers offline with the new types.
         if (message.type === "manifest") return this.#client.connect();
@@ -338,7 +351,13 @@ export class Daemon {
         if (message.type !== "snapshot" && message.type !== "changes") return;
         if (this.#client.state.cursor === null) return;
         // Only what arrived counts: a socket that died unnoticed must not make the copy look fresher.
-        if (!this.#gone) this.#state.synced(this.#now());
+        if (!this.#gone) {
+          if (access) {
+            this.#state.setAccess(access);
+            access = undefined;
+          }
+          this.#state.synced(this.#now());
+        }
         // The first catch-up after a repair starts: now there is something to compare the files with.
         const first = !this.#caughtUp;
         this.#caughtUp = true; // before writing: writes wait for this

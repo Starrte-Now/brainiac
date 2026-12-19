@@ -446,12 +446,17 @@ export function decline(sql: Sql, approvalId: string): boolean {
 }
 
 /** Approved plans no change has cited yet, newest first: what a sync client resends its blocked edits with. */
-export function unused(sql: Sql): Array<{ readonly planHash: string; readonly approvalId: string }> {
+export function unused(
+  sql: Sql,
+  permits?: (row: ApprovalRow) => boolean,
+): Array<{ readonly planHash: string; readonly approvalId: string }> {
   return sql
     .all<ApprovalRow>(
       "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL ORDER BY at DESC LIMIT ?",
-      PENDING_LIMIT,
+      permits ? -1 : PENDING_LIMIT,
     )
+    .filter((row) => !permits || permits(row))
+    .slice(0, PENDING_LIMIT)
     .map((row) => ({ planHash: row.planHash, approvalId: row.id }));
 }
 
