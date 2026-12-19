@@ -1,14 +1,14 @@
-# Brainiac verification map
+# Kipi verification map
 
-The maintained source for verifying what a person and their agent can do in Brainiac. Read this index, then the
+The maintained source for verifying what a person and their agent can do in Kipi. Read this index, then the
 feature file that matches the change, and drive every entry point that file lists. Launch, doctor, evidence and
 cleanup are in [the skill](../SKILL.md).
 
 ## Baseline preconditions
 
-- A standalone server you started (`BRAINIAC_PORT=<port> vp run dev:standalone`) that passes
-  `vp run doctor --stage standalone` with the same `BRAINIAC_PORT`.
-- Every command in a recipe runs with that `BRAINIAC_PORT` exported.
+- A standalone server you started (`KIPI_PORT=<port> vp run dev:standalone`) that passes
+  `vp run doctor --stage standalone` with the same `KIPI_PORT`.
+- Every command in a recipe runs with that `KIPI_PORT` exported.
 - A fresh account per run: `--as verify-<feature>-<n>` (40 characters at most). It is seeded with the fixture
   student, Nadia Karim, from `fixtures/nadia` unless the recipe says `--empty`.
 - Fixture ids the recipes use: her role `01M6AGSCW0VCVQ4638KZVD05RK` (`facts/roles/acme-intern-2025.md`, titled
@@ -19,7 +19,7 @@ cleanup are in [the skill](../SKILL.md).
 
 - Site steps use Playwright roles and accessible names (`getByRole("button", { name: "Accept" })`), in a scenario
   or through the preview browser's snapshot refs. Never coordinates or CSS position.
-- Agent steps use `.agents/skills/verify-brainiac/call.sh <tool> '<json>' --as <tag>`.
+- Agent steps use `.agents/skills/verify-kipi/call.sh <tool> '<json>' --as <tag>`.
 - Laptop steps run the daemon with its own `HOME`, as in the skill.
 - An account's agent grants stick once set: a recipe that needs `--level write` or `--sensitive` uses its own tag,
   never one a floor-level recipe uses.

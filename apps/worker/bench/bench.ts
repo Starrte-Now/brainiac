@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import type { Answer } from "@brainiac/base";
-import { ulid } from "@brainiac/core";
+import type { Answer } from "@kipi/base";
+import { ulid } from "@kipi/core";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";

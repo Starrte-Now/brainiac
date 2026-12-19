@@ -1,4 +1,4 @@
--- Brainiac's own passkeys for approvals (apps/worker/src/auth/approval-passkeys.ts, contract §4). Clerk's passkeys
+-- Kipi's own passkeys for approvals (apps/worker/src/auth/approval-passkeys.ts, contract §4). Clerk's passkeys
 -- sign people in, but Clerk counts one as a first factor, like an email code, so its session token can't say a
 -- passkey was checked. The Worker checks a WebAuthn signature itself, against the public keys kept here; their wait
 -- stays in "passkey_waits", by credential id.

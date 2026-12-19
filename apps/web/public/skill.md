@@ -1,1 +1,1 @@
-../../cli/plugin/skills/brainiac/SKILL.md
+../../cli/plugin/skills/kipi/SKILL.md

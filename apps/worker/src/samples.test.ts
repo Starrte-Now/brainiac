@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Sample } from "@brainiac/base";
+import type { Sample } from "@kipi/base";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, expect, it } from "vite-plus/test";
 

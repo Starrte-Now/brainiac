@@ -1,6 +1,6 @@
 ---
 name: add-note-type
-description: Add a Brainiac note type or a field, or change the record's SQLite schema with a migration, reaching every place the change has to and proving it on both engines. Use when packages/core's types or catalog, a manifest, or packages/base/src/schema.ts changes.
+description: Add a Kipi note type or a field, or change the record's SQLite schema with a migration, reaching every place the change has to and proving it on both engines. Use when packages/core's types or catalog, a manifest, or packages/base/src/schema.ts changes.
 ---
 
 # Add a note type, a field or a migration
@@ -12,7 +12,7 @@ migration is for the record's own tables. Read [record format](../../../docs/int
 ## A type or a field
 
 1. **Pick where it lives.** `BUILT_IN_TYPES` in `packages/core/src/schema.ts` is for types every record has because
-   Brainiac's own code needs them (Draft, Question, Application), and `STARTER_TYPES` there for the catalog types
+   Kipi's own code needs them (Draft, Question, Application), and `STARTER_TYPES` there for the catalog types
    every record starts with because its own importers write them (Education, Role, TestScore); those stay the
    person's to change through `organize`. `CATALOG` in `packages/core/src/growth.ts` is for
    vetted types a record takes through `organize`; never edit a shipped entry, add `name@<next>`, because records
@@ -60,7 +60,7 @@ vp test run apps/cli apps/web/src/fields.test.ts            # daemon, offline co
 - The previous Worker runs on the migrated record after a rollback. A new `NOT NULL` column needs a `DEFAULT`, or
   its inserts fail.
 - A DO migrates on the first request after a deploy, inside that request. A backfill over every note is paid by it.
-- The laptop runs the same `migrate` on `.brainiac/index.db` (`apps/cli/src/index-db.ts`) and the offline copy
+- The laptop runs the same `migrate` on `.kipi/index.db` (`apps/cli/src/index-db.ts`) and the offline copy
   (`apps/cli/src/offline.ts`). An index whose migration throws is rebuilt empty, so every laptop re-indexes.
 - An older CLI knows only the built-in types it shipped with. Manifest types reach it in `welcome`, and an
   `organize` change live through the `manifest` message.

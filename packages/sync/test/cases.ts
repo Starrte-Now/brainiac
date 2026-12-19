@@ -3,8 +3,8 @@
 // Cases throw on failure, with node:assert, which both runtimes provide.
 import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
 
-import { answerEdits, findQuestions, parseNote, patch } from "@brainiac/core";
-import type { Manifest } from "@brainiac/core";
+import { answerEdits, findQuestions, parseNote, patch } from "@kipi/core";
+import type { Manifest } from "@kipi/core";
 
 import { SyncClient } from "../src/index.ts";
 import type { Store } from "../src/index.ts";

@@ -203,9 +203,9 @@ export function Shell({
               </motion.span>
             </AnimatePresence>
           </button>
-          <Link to="/" className="brand" aria-label="Brainiac, your record">
+          <Link to="/" className="brand" aria-label="Kipi, your record">
             <PipDetectiveSticker size={26} aria-hidden className="brand-pip" />
-            <span className="brand-name">Brainiac</span>
+            <span className="brand-name">Kipi</span>
           </Link>
           <nav data-tour="nav">
             {NAV.map(({ to, label, icon: Nav }) => {

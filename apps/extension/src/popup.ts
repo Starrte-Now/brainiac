@@ -64,7 +64,7 @@ async function start() {
   if (!main) return;
   const site = await siteOrigin();
   if (!site) {
-    const open = el("button", "Set your Brainiac address", "primary");
+    const open = el("button", "Set your Kipi address", "primary");
     open.addEventListener("click", () => void chrome.runtime.openOptionsPage());
     main.replaceChildren(el("p", "Connect the extension to your record first.", "muted"), open);
     return;

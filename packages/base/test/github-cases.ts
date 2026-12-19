@@ -2,7 +2,7 @@
 // to projects and proposals. cases.ts runs them on both engines; apps/worker/test/github.test.ts covers GitHub.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { patch, splitNote } from "@brainiac/core";
+import { patch, splitNote } from "@kipi/core";
 
 import {
   canSee,

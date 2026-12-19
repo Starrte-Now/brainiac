@@ -3,7 +3,7 @@
 // covers ORCID itself, and papers-cases.ts the author position the linked iD gives.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 
 import {
   decide,
@@ -28,12 +28,12 @@ const NADIA = "0000-0000-0000-0001";
 const NER: Work = {
   putCode: "101",
   title: "Named Entity Recognition for Low-Resource Swahili News",
-  doi: "10.5555/BRAINIAC.SWAHILI-NER.2026",
+  doi: "10.5555/KIPI.SWAHILI-NER.2026",
 };
 const SEATS: Work = {
   putCode: "102",
   title: "Finding Library Seats with Occupancy Sensors",
-  doi: "https://doi.org/10.5555/brainiac.seats.2025",
+  doi: "https://doi.org/10.5555/kipi.seats.2025",
 };
 const POSTER: Work = { putCode: "103", title: "Tokenizing Swahili Morphology" };
 
@@ -78,10 +78,7 @@ export const orcidCases: Record<string, Case> = {
       const note = listNotes(sql, { type: "Paper" }).find((n) => n.title?.startsWith("Finding"));
       ok(note);
       const data = parseNote(getNote(sql, note.id)?.raw ?? "").data;
-      same(
-        [data["type"], data["doi"], data["position"]],
-        ["Paper", "10.5555/brainiac.seats.2025", undefined],
-      );
+      same([data["type"], data["doi"], data["position"]], ["Paper", "10.5555/kipi.seats.2025", undefined]);
       equal(decide(sql, poster.id, "reject", human(T0 + 1)).status, "rejected");
 
       // Linking again (to bring in new works) proposes nothing it proposed before: not the accepted one, not the
@@ -92,7 +89,7 @@ export const orcidCases: Record<string, Case> = {
       );
       same(linkOrcid(sql, NADIA, [NER, SEATS, POSTER], T0 + 3), { proposed: 0 });
       // Nor the poster she turned down once ORCID gives it a DOI.
-      const posterWithDoi = { ...POSTER, doi: "10.5555/brainiac.poster.2026" };
+      const posterWithDoi = { ...POSTER, doi: "10.5555/kipi.poster.2026" };
       same(linkOrcid(sql, NADIA, [posterWithDoi], T0 + 3), { proposed: 0 });
       // Nor when that DOI later turns up under another of ORCID's put-codes (another source added the same work).
       same(linkOrcid(sql, NADIA, [{ ...posterWithDoi, putCode: "203" }], T0 + 3), { proposed: 0 });

@@ -1,7 +1,7 @@
-diff --git a/apps/cli/plugin/skills/brainiac/SKILL.md b/apps/cli/plugin/skills/brainiac/SKILL.md
+diff --git a/apps/cli/plugin/skills/kipi/SKILL.md b/apps/cli/plugin/skills/kipi/SKILL.md
 index 28f6dda..9c1aa00 100644
---- a/apps/cli/plugin/skills/brainiac/SKILL.md
-+++ b/apps/cli/plugin/skills/brainiac/SKILL.md
+--- a/apps/cli/plugin/skills/kipi/SKILL.md
++++ b/apps/cli/plugin/skills/kipi/SKILL.md
 @@ -11,13 +10,0 @@ A wrong fact on an application is worse than no answer.
 -## Start with describe
 -

@@ -1,6 +1,6 @@
 // The daemon's background filer (docs/internals/security.md, "Filer access"): a headless Claude Code run on the
-// person's own subscription that files the inbox through Brainiac's tools and can reach nothing else. Its bridge
-// is `brainiac mcp serve --background`, so the record narrows the device's connection for it: normal items only,
+// person's own subscription that files the inbox through Kipi's tools and can reach nothing else. Its bridge
+// is `kipi mcp serve --background`, so the record narrows the device's connection for it: normal items only,
 // and every change waits for the person.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { PROMPTS } from "@brainiac/base";
-import type { Remote } from "@brainiac/sync";
+import { PROMPTS } from "@kipi/base";
+import type { Remote } from "@kipi/sync";
 
-/** How Claude Code starts the Brainiac MCP server: `brainiac mcp serve --background`. */
+/** How Claude Code starts the Kipi MCP server: `kipi mcp serve --background`. */
 export interface Bridge {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
@@ -21,11 +21,11 @@ export interface Bridge {
 /**
  * Claude Code's arguments for one filing run. `--restricted --tools ""`: no built-in tool (no shell, no files, no
  * web) and none of the person's settings, hooks or plugins. `--strict-mcp-config` with a config holding only
- * Brainiac: none of their other MCP servers. `--allowedTools "mcp__brainiac__*"`: Brainiac's tools run without
+ * Kipi: none of their other MCP servers. `--allowedTools "mcp__kipi__*"`: Kipi's tools run without
  * asking, since nobody is there to ask. The prompt comes before them, so no list-taking flag reads it as a value.
  */
 export function filingArgs(bridge: Bridge, model?: string): Array<string> {
-  const config = { mcpServers: { brainiac: { type: "stdio", ...bridge } } };
+  const config = { mcpServers: { kipi: { type: "stdio", ...bridge } } };
   return [
     ...(model === undefined ? [] : ["--model", model]),
     "-p",
@@ -37,7 +37,7 @@ export function filingArgs(bridge: Bridge, model?: string): Array<string> {
     "--mcp-config",
     JSON.stringify(config),
     "--allowedTools",
-    "mcp__brainiac__*",
+    "mcp__kipi__*",
     "--output-format",
     "stream-json",
     "--verbose",
@@ -55,7 +55,7 @@ export interface Filed {
 
 /**
  * One filing run, in a new empty folder removed after it, so no project's files or settings are near it.
- * `claude` is the binary `brainiac filing on` found: a login service's PATH is the system's, so its folder (which
+ * `claude` is the binary `kipi filing on` found: a login service's PATH is the system's, so its folder (which
  * also holds the Node a mise or npm install runs on) goes first on the run's PATH. `model` is for the filing eval;
  * the daemon uses the person's default. A binary that is gone rejects; it never takes the daemon down.
  */
@@ -63,7 +63,7 @@ export async function fileInbox(
   bridge: Bridge,
   { claude, model }: { readonly claude: string; readonly model?: string },
 ): Promise<Filed> {
-  const cwd = mkdtempSync(join(tmpdir(), "brainiac-filing-"));
+  const cwd = mkdtempSync(join(tmpdir(), "kipi-filing-"));
   try {
     const PATH = [dirname(claude), process.env["PATH"]].filter(Boolean).join(delimiter);
     const child = spawn(claude, filingArgs(bridge, model), {
@@ -115,7 +115,7 @@ export function filer(run: () => Promise<void>): (ids: Iterable<string>) => void
     if (running) return void (again = true);
     running = true;
     void run()
-      .catch((error: unknown) => console.error("brainiac filing failed:", error))
+      .catch((error: unknown) => console.error("kipi filing failed:", error))
       .finally(() => {
         running = false;
         if (again) {

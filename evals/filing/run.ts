@@ -1,5 +1,5 @@
 // The filing eval (evals/filing/README.md): files the fixture record's inbox in a real headless Claude Code run,
-// started by the daemon's own `fileInbox`, through the real `brainiac mcp serve --background`, against the record
+// started by the daemon's own `fileInbox`, through the real `kipi mcp serve --background`, against the record
 // on node:sqlite behind the tools `/mcp` serves. Then checks what the run had and what it did.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -86,9 +86,9 @@ const bridge = (url: string, token: string) => ({
     "--server",
     url.replace(/\/mcp$/, ""),
   ],
-  env: { BRAINIAC_TOKEN: token },
+  env: { KIPI_TOKEN: token },
 });
-const expectedTools = Object.keys(TOOLS).map((name) => `mcp__brainiac__${name}`);
+const expectedTools = Object.keys(TOOLS).map((name) => `mcp__kipi__${name}`);
 
 if (options.context) {
   context({
@@ -107,7 +107,7 @@ if (options.dryRun) {
   console.log(`${options.samples} samples of: ${options.cases.map((c) => c.id).join(", ")}`);
   process.exit(0);
 }
-// As `brainiac filing on` finds it: the absolute path, which the daemon stores.
+// As `kipi filing on` finds it: the absolute path, which the daemon stores.
 const claude = spawnSync("which", ["claude"], { encoding: "utf8" }).stdout.trim();
 if (!claude) throw new Error("The filing eval runs Claude Code: claude must be on PATH and signed in.");
 
@@ -126,7 +126,7 @@ for (let sample = 1; another(sample, options.samples, graded, rows); sample++) {
   const approvalsBefore = approvals();
   const mcp = await serve(sql);
   // Its own config folder, so the bridge never touches this machine's.
-  const home = mkdtempSync(join(tmpdir(), "brainiac-eval-"));
+  const home = mkdtempSync(join(tmpdir(), "kipi-eval-"));
   let filed;
   try {
     const { command, args, env } = bridge(mcp.url, made.token);

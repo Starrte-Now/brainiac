@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
-import type { Repo } from "@brainiac/base";
+import type { Repo } from "@kipi/base";
 import { importSPKI, jwtVerify } from "jose";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -28,7 +28,7 @@ const keys = generateKeyPairSync("rsa", {
 });
 const publicKey = keys.publicKey;
 const app: GithubApp = {
-  slug: "brainiac-test",
+  slug: "kipi-test",
   clientId: "Iv23liTestClient",
   clientSecret: "client-secret",
   privateKey: keys.privateKey,
@@ -172,7 +172,7 @@ async function link(installationId = INSTALLATION, baseId = BASE) {
 }
 
 const setupUrl = async (params: Record<string, string>) => {
-  const url = new URL("https://brainiac.test/connectors/github/setup");
+  const url = new URL("https://kipi.test/connectors/github/setup");
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return url;
 };
@@ -291,7 +291,7 @@ const sign = async (body: string, secret: string) => {
 const deliver = async (event: string, payload: object, secret = app.webhookSecret) => {
   const body = JSON.stringify(payload);
   return webhook(
-    new Request("https://brainiac.test/connectors/github/webhook", {
+    new Request("https://kipi.test/connectors/github/webhook", {
       method: "POST",
       headers: { "x-github-event": event, "x-hub-signature-256": await sign(body, secret) },
       body,

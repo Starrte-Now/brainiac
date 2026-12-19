@@ -3,7 +3,7 @@
 // this file keeps the iD and decides what the works do, with no I/O. Like every connector (contract §3), it only
 // proposes: each work the record doesn't have yet becomes a proposed Paper, once. The iD itself only ever comes
 // from ORCID's answer, so a paper's author position (papers.ts) is matched against an iD the person proved.
-import { patch, ulid } from "@brainiac/core";
+import { patch, ulid } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
 import { mutate } from "./mutate.ts";

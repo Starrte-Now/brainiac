@@ -69,7 +69,7 @@ function fileSteps(reach: Reach): Array<Step> {
       if (reach.reading === "pending")
         return [
           ...confirm,
-          { done: false, title: "Reading its text", detail: "Brainiac is reading it. This takes a minute." },
+          { done: false, title: "Reading its text", detail: "Kipi is reading it. This takes a minute." },
         ];
       if (reach.reading === "failed")
         return [...confirm, { done: false, title: "Couldn't read it", action: "retry" }];
@@ -111,7 +111,7 @@ function fileSteps(reach: Reach): Array<Step> {
             return [
               {
                 done: false,
-                title: "No page images Brainiac can hand over",
+                title: "No page images Kipi can hand over",
                 detail: "Tell your Claude what it shows, or upload its pages as JPEGs or PNGs.",
               },
             ];
@@ -126,7 +126,7 @@ function fileSteps(reach: Reach): Array<Step> {
           {
             done: false,
             title: "Checking its pages",
-            detail: "Brainiac is reading it. This takes a minute.",
+            detail: "Kipi is reading it. This takes a minute.",
           },
         ];
       if (reach.reading === "failed") return [{ done: false, title: "Couldn't read it", action: "retry" }];
@@ -154,7 +154,7 @@ function fileSteps(reach: Reach): Array<Step> {
             }
           : {
               done: false,
-              title: "Brainiac can't read this kind of file",
+              title: "Kipi can't read this kind of file",
               detail: "Tell your Claude what it says, or upload it as a PDF.",
             },
       ];

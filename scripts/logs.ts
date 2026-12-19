@@ -139,8 +139,8 @@ export function secret(name: string, config: string): string | undefined {
 /** Prod's secrets live in Doppler's prd config, so only people with prd access read them; every other stage uses dev. */
 export const dopplerConfig = (stage: string) => (stage === "prod" ? "prd" : "dev");
 
-/** Worker names follow alchemy.run.ts: brainiac-<id>-<stage>, underscores as dashes. */
-export const workerName = (stage: string) => `brainiac-worker-${stage.replaceAll("_", "-")}`;
+/** Worker names follow alchemy.run.ts: kipi-<id>-<stage>, underscores as dashes. */
+export const workerName = (stage: string) => `kipi-worker-${stage.replaceAll("_", "-")}`;
 
 export async function cloudflare(path: string, token: string, init: RequestInit = {}) {
   const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
@@ -212,7 +212,7 @@ export async function stored(
     const result = (await cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, token, {
       method: "POST",
       body: JSON.stringify({
-        queryId: "brainiac-logs",
+        queryId: "kipi-logs",
         view: "events",
         timeframe: { from, to: now },
         limit,

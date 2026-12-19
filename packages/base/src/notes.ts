@@ -1,5 +1,5 @@
-import { BUILT_IN_TYPES, findClash, parseNote, PathError, pathKey, resolveFile } from "@brainiac/core";
-import type { DeletedNote, PlanItem } from "@brainiac/core";
+import { BUILT_IN_TYPES, findClash, parseNote, PathError, pathKey, resolveFile } from "@kipi/core";
+import type { DeletedNote, PlanItem } from "@kipi/core";
 
 import { manifestOf } from "./hold.ts";
 import { project } from "./project.ts";

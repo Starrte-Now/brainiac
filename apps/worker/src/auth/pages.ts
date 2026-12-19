@@ -1,8 +1,8 @@
 // The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
-// inline script. `/auth.js` (below) wraps sign-in and passkeys as `brainiacAuth`, for these pages and the web app
-// alike: Brainiac's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
-import { connectionName } from "@brainiac/base";
-import type { AuditCall, Connection, PlanView } from "@brainiac/base";
+// inline script. `/auth.js` (below) wraps sign-in and passkeys as `kipiAuth`, for these pages and the web app
+// alike: Kipi's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
+import { connectionName } from "@kipi/base";
+import type { AuditCall, Connection, PlanView } from "@kipi/base";
 
 import { picker, choose, editSelection } from "./selection.ts";
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
@@ -34,7 +34,7 @@ const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="eve
 const page = (title: string, body: string, script: string, head = "", heading = title, back = false) =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Brainiac</title>${head}
+<title>${title} · Kipi</title>${head}
 <style>
 :root{--bg:#f5f1e8;--raised:#fbf9f3;--hover:#ebe4d5;--line:#e0d8c7;--line-2:#d2c8b3;--fg:#1c1a16;--muted:#57514a;--faint:#6a6357;--accent:#ad411b;--danger:#b42318;--ink:#16140f;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
@@ -66,7 +66,7 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:point
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
-</style></head><body><header><a href="/">${MARK}Brainiac</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
+</style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/arkieforge/brainiac">GitHub</a></footer>
 <script src="/auth.js"></script>
@@ -89,7 +89,7 @@ ${script}
   );
 
 /**
- * Sign in or up. A Brainiac passkey signs in first (approval-passkeys.ts `signInPasskey`, which hands back a Clerk
+ * Sign in or up. A Kipi passkey signs in first (approval-passkeys.ts `signInPasskey`, which hands back a Clerk
  * ticket); an older Clerk passkey and Clerk's own email form stay below it. `landsOn` is where it lands, from
  * `landing`: the account page, or the page that sent the person here. A stage without Clerk's keys has only dev
  * sign-in, and says so.
@@ -129,16 +129,16 @@ const cleanAgain = () => { if (clean()) { document.body.inert = true; location.r
 addEventListener("hashchange", cleanAgain, true);
 addEventListener("popstate", cleanAgain, true);
 run(async () => {
-  await brainiacAuth.ready;
-  if (await brainiacAuth.signedIn()) brainiacAuth.go(landsOn);
-  else if (!brainiacAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
+  await kipiAuth.ready;
+  if (await kipiAuth.signedIn()) kipiAuth.go(landsOn);
+  else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
 document.getElementById("passkey").onclick = run(async () => {
-  if (await brainiacAuth.passkeySignIn()) brainiacAuth.go(landsOn);
+  if (await kipiAuth.passkeySignIn()) kipiAuth.go(landsOn);
 });
 document.getElementById("older-passkey").onclick = run(async () => {
-  if (await brainiacAuth.olderPasskeySignIn()) brainiacAuth.go(landsOn);
+  if (await kipiAuth.olderPasskeySignIn()) kipiAuth.go(landsOn);
 });`,
     "",
     "Sign in <span>to your record.</span>",
@@ -177,9 +177,9 @@ export function consentPage(): Response {
     `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
 <div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there, when it starts over as a new agent.</p><p class="note" id="no-clerk" hidden>A dev session can't connect an agent through sign-in. Use <code>vp run dev:token</code>.</p>`,
     `run(async () => {
-  await brainiacAuth.ready;
-  if (!(await brainiacAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
-  else if (!brainiacAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
+  await kipiAuth.ready;
+  if (!(await kipiAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
+  else if (!kipiAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
 })();`,
     `<meta name="referrer" content="strict-origin-when-cross-origin">`,
     "Connect an agent <span>to your record.</span>",
@@ -340,7 +340,7 @@ ${
           : `<span>Off<br><span class="note">Your agents' searches stay in your record. Turning it on needs your passkey.</span></span>
 <button type="button" class="quiet" data-sharing="true">Turn on</button>`
       }</li></ul>
-<details><summary>What gets shared</summary><p>After each search or ask your agent makes, the Brainiac team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p class="note">Never files, note text, field values or secrets. Each sample is kept 30 days, and deleting your account deletes them too.</p></details></section>`
+<details><summary>What gets shared</summary><p>After each search or ask your agent makes, the Kipi team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p class="note">Never files, note text, field values or secrets. Each sample is kept 30 days, and deleting your account deletes them too.</p></details></section>`
     : "";
   return page(
     "Your account",
@@ -348,7 +348,7 @@ ${
 <section id="connect-agent"><h2>Connect an agent</h2>
 <p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
 <p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing.</p>
-<p>Choose an agent and authorize Brainiac. Laptop setup is optional.</p>
+<p>Choose an agent and authorize Kipi. Laptop setup is optional.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
 <a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
@@ -358,16 +358,16 @@ ${
 <p id="copy-status" class="note" role="status"></p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<p class="note">Ask your agent to run Brainiac describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/">return to Overview</a>.</p>
-<details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Brainiac. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
-<details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Brainiac in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
+<p class="note">Ask your agent to run Kipi describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/">return to Overview</a>.</p>
+<details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Kipi. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
+<details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Kipi in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
-<details id="antigravity-setup"><summary>Antigravity</summary><p>Run this in your terminal:</p><pre><code id="antigravity-command"></code></pre><p>Then open <code>/mcp</code> in the Antigravity CLI, choose brainiac, choose Authenticate, sign in to Brainiac in the browser, and paste the code it shows back into Antigravity. In the Antigravity app or IDE (2.6.0 or later), add <code>"brainiac": { "serverUrl": "&lt;the URL above&gt;" }</code> under <code>mcpServers</code> in its MCP config file (app: Customizations → Installed → MCP Servers → Copy Config File Path; IDE: Manage MCP Servers → View raw config), then sign in when Antigravity asks (in the app: Authenticate next to brainiac, then paste the code). Remote Agents can't sign in to Brainiac; use Antigravity on your own computer.</p><a href="https://antigravity.google/docs/mcp">Antigravity MCP guide</a></details>
-<details><summary>Grok and Grok Bot</summary><p>On Grok web, choose Add a custom connector, name it Brainiac and paste the remote MCP URL.</p><p>In Grok Bot, add a custom remote MCP server using the URL above and complete OAuth sign-in. Grok Bot documents support for Streamable HTTP and OAuth with a client metadata URL (CIMD), which Brainiac uses. Availability depends on your Grok client; other bots may need an MCP-capable client or bridge.</p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a></details>
-<details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Brainiac requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Brainiac CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>brainiac</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
-<p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Brainiac site.</p>
+<details id="antigravity-setup"><summary>Antigravity</summary><p>Run this in your terminal:</p><pre><code id="antigravity-command"></code></pre><p>Then open <code>/mcp</code> in the Antigravity CLI, choose kipi, choose Authenticate, sign in to Kipi in the browser, and paste the code it shows back into Antigravity. In the Antigravity app or IDE (2.6.0 or later), add <code>"kipi": { "serverUrl": "&lt;the URL above&gt;" }</code> under <code>mcpServers</code> in its MCP config file (app: Customizations → Installed → MCP Servers → Copy Config File Path; IDE: Manage MCP Servers → View raw config), then sign in when Antigravity asks (in the app: Authenticate next to kipi, then paste the code). Remote Agents can't sign in to Kipi; use Antigravity on your own computer.</p><a href="https://antigravity.google/docs/mcp">Antigravity MCP guide</a></details>
+<details><summary>Grok and Grok Bot</summary><p>On Grok web, choose Add a custom connector, name it Kipi and paste the remote MCP URL.</p><p>In Grok Bot, add a custom remote MCP server using the URL above and complete OAuth sign-in. Grok Bot documents support for Streamable HTTP and OAuth with a client metadata URL (CIMD), which Kipi uses. Availability depends on your Grok client; other bots may need an MCP-capable client or bridge.</p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a></details>
+<details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Kipi requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Kipi CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>kipi</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
+<p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Kipi site.</p>
 </section>
-<section><h2>Passkeys</h2><p class="note">Use your Brainiac passkeys to sign in and approve changes.</p>${
+<section><h2>Passkeys</h2><p class="note">Use your Kipi passkeys to sign in and approve changes.</p>${
       passkeys.length
         ? `<ul>${passkeys
             .map(
@@ -376,9 +376,9 @@ ${
 <button type="button" class="quiet" data-passkey="${escape(passkey.credentialId)}">Remove</button></li>`,
             )
             .join("")}</ul>`
-        : `<p role="status">You have no Brainiac passkey yet. Add one here, or your first approval makes one.</p>`
+        : `<p role="status">You have no Kipi passkey yet. Add one here, or your first approval makes one.</p>`
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
-<p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Brainiac passkey. After that, use your Brainiac passkey for both.</p></section>
+<p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Kipi passkey. After that, use your Kipi passkey for both.</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
 <section id="emails"><h2>Emails</h2><p>Expiry reminders and the weekly questions email each have a switch. <a href="/emails">Change your emails</a></p></section>
 <section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
@@ -404,16 +404,16 @@ ${
 };
 const mcpUrl = location.origin + "/mcp";
 document.getElementById("mcp-url").value = mcpUrl;
-document.getElementById("claude-command").textContent = "claude mcp add --transport http brainiac " + mcpUrl;
-const codexCommand = "codex mcp add brainiac --url " + mcpUrl;
-const agyCommand = "agy mcp add brainiac " + mcpUrl;
-document.getElementById("codex-command").textContent = codexCommand + "\\ncodex mcp login brainiac";
+document.getElementById("claude-command").textContent = "claude mcp add --transport http kipi " + mcpUrl;
+const codexCommand = "codex mcp add kipi --url " + mcpUrl;
+const agyCommand = "agy mcp add kipi " + mcpUrl;
+document.getElementById("codex-command").textContent = codexCommand + "\\ncodex mcp login kipi";
 document.getElementById("antigravity-command").textContent = agyCommand;
-document.getElementById("login-command").textContent = "brainiac login --server " + location.origin;
+document.getElementById("login-command").textContent = "kipi login --server " + location.origin;
 document.getElementById("connect-claude").href = "https://claude.ai/customize/connectors?" +
-  new URLSearchParams({ modal: "add-custom-connector", connectorName: "Brainiac", connectorUrl: mcpUrl });
+  new URLSearchParams({ modal: "add-custom-connector", connectorName: "Kipi", connectorUrl: mcpUrl });
 document.getElementById("connect-codex").href = "codex://new?" + new URLSearchParams({
-  prompt: "Help me connect Brainiac to Codex. If brainiac is not configured, run " + codexCommand +
+  prompt: "Help me connect Kipi to Codex. If kipi is not configured, run " + codexCommand +
     " and guide me through browser sign-in. Do not replace an existing connection."
 });
 const copyStatus = document.getElementById("copy-status");
@@ -441,12 +441,12 @@ document.getElementById("connect-antigravity").onclick = async () => {
   }
 };
 document.getElementById("manage").onclick = run(async () => {
-  await brainiacAuth.ready;
-  if (!brainiacAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
+  await kipiAuth.ready;
+  if (!kipiAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
 });
 document.getElementById("add-passkey").onclick = run(async () => {
-  await brainiacAuth.ready;
-  if (!(await brainiacAuth.addPasskey())) throw new Error("No passkey was added.");
+  await kipiAuth.ready;
+  if (!(await kipiAuth.addPasskey())) throw new Error("No passkey was added.");
   location.reload();
 });
 for (const button of document.querySelectorAll("[data-passkey]")) {
@@ -456,8 +456,8 @@ for (const button of document.querySelectorAll("[data-passkey]")) {
     let res = await remove();
     // One that can approve goes only with a passkey check just now.
     if (res.status === 403 && (await res.clone().json().catch(() => ({}))).needsPasskey) {
-      await brainiacAuth.ready;
-      if (!(await brainiacAuth.passkey())) throw new Error("No passkey answered, so it wasn't removed.");
+      await kipiAuth.ready;
+      if (!(await kipiAuth.passkey())) throw new Error("No passkey answered, so it wasn't removed.");
       res = await remove();
     }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't remove it. Try again.");
@@ -489,8 +489,8 @@ for (const button of document.querySelectorAll("[data-sensitive], [data-direct]"
     // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
     if (res.status === 409) {
       const { challenge } = await res.json();
-      await brainiacAuth.ready;
-      if (!(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
+      await kipiAuth.ready;
+      if (!(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
       res = await send(challenge);
     }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
@@ -506,8 +506,8 @@ for (const button of document.querySelectorAll("[data-sharing]")) {
     // Turning it on lets the record's searches out: the record names that change, and the person's passkey signs it.
     if (res.status === 409) {
       const { challenge } = await res.json();
-      await brainiacAuth.ready;
-      if (!(await brainiacAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
+      await kipiAuth.ready;
+      if (!(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
       res = await send(challenge);
     }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
@@ -545,14 +545,14 @@ if (orcidUnlink) orcidUnlink.onclick = run(async () => {
   location.href = "/account";
 });
 document.getElementById("sign-out").onclick = run(async () => {
-  await brainiacAuth.ready;
-  await brainiacAuth.signOut();
+  await kipiAuth.ready;
+  await kipiAuth.signOut();
   // The site's copy of the record (apps/web/src/record.ts) leaves with the session. Every open tab of the site
   // closes its socket and its connection to the copy first; one that doesn't answer in a few seconds (an old
   // build) keeps it until it closes, when the deletion still queued here goes through.
-  try { new BroadcastChannel("brainiac:session").postMessage("signed-out"); } catch {}
-  try { localStorage.removeItem("brainiac:user"); } catch {}
-  const names = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("brainiac:"));
+  try { new BroadcastChannel("kipi:session").postMessage("signed-out"); } catch {}
+  try { localStorage.removeItem("kipi:user"); } catch {}
+  const names = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("kipi:"));
   await Promise.all(names.map((name) => new Promise((done) => {
     const deleting = indexedDB.deleteDatabase(name);
     deleting.onsuccess = deleting.onerror = done;
@@ -652,12 +652,12 @@ export interface CliLoginOptions {
   state: string;
 }
 
-/** `brainiac login`: whether the CLI in a terminal on this machine may sync this account's record. */
+/** `kipi login`: whether the CLI in a terminal on this machine may sync this account's record. */
 export function cliLoginPage({ email, device, port, state }: CliLoginOptions): Response {
   return page(
     "Connect a laptop",
-    `<p>The <strong>brainiac</strong> command on <strong>${escape(device)}</strong> wants to sync your Brainiac record.</p>
-<p class="note">Continue only if you just ran <code>brainiac login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
+    `<p>The <strong>kipi</strong> command on <strong>${escape(device)}</strong> wants to sync your Kipi record.</p>
+<p class="note">Continue only if you just ran <code>kipi login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
 <form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
 <input type="hidden" name="selection">${picker}<button disabled>Connect</button></form>`,
     `${choose}
@@ -688,9 +688,9 @@ export function cliLoginDone({
   );
 }
 
-/** The login page when its link isn't one `brainiac login` made. */
+/** The login page when its link isn't one `kipi login` made. */
 export const cliLoginInvalid = () =>
-  new Response("This link isn't one brainiac login made. Run brainiac login again in your terminal.", {
+  new Response("This link isn't one kipi login made. Run kipi login again in your terminal.", {
     status: 400,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
@@ -700,16 +700,16 @@ const CLERK_JS = "6.48.1";
 const CLERK_UI = "1.46.0";
 
 /**
- * `/auth.js`: `brainiacAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
+ * `/auth.js`: `kipiAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
  * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
- * it. `passkey(action)` has the person sign with one of their Brainiac passkeys for the one change `action` names (a
+ * it. `passkey(action)` has the person sign with one of their Kipi passkeys for the one change `action` names (a
  * plan's hash, a review's nonce, or the record's challenge), which approving that change needs (contract §4), and says
  * whether they did; with no `action`, the check opens originals and lets a passkey be removed. With none yet, the
  * device makes one over that same challenge, and making it is the check: one prompt. `addPasskey()` adds one, from the
  * account page. `passkeySignIn()` signs in with one: the Worker checks it and hands back a Clerk sign-in ticket, which
  * Clerk turns into the session. All of these are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never
  * Clerk's prompt: Clerk can't say which passkey answered which challenge. `olderPasskeySignIn()` is Clerk's own
- * passkey sign-in, for people who made one before Brainiac's signed in. `signIn(element, landsOn)`, `consent(element)`
+ * passkey sign-in, for people who made one before Kipi's signed in. `signIn(element, landsOn)`, `consent(element)`
  * and `manage()` show Clerk's own components, and say false where there are none. `go(url)` leaves for `url` (from
  * `landing`) through Clerk, which carries a development instance's session along to its own pages. A dev session
  * (dev.ts) gets stand-ins that ask the stage instead; a stage with neither gets ones that refuse.
@@ -852,7 +852,7 @@ export function authScript(mode: {
       signIn: (element, landsOn) => {
         // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
-        // Brainiac passkey to the right button.
+        // Kipi passkey to the right button.
         form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: { elements: { footerAction__usePasskey: { display: "none" } } } } };
         showForm();
         return true;
@@ -873,8 +873,8 @@ export function authScript(mode: {
       olderPasskeySignIn: () => withoutForm(async () => {
         const signIn = await window.Clerk.client.signIn.authenticateWithPasskey({ flow: "discoverable" }).catch((error) => {
           if (error?.code === "passkey_retrieval_cancelled") return null;
-          // Most likely a Brainiac passkey for the same site, which the device offers here too.
-          throw new Error("That passkey couldn't sign you in this way. If it's a Brainiac passkey, press \\"Sign in with your passkey\\".");
+          // Most likely a Kipi passkey for the same site, which the device offers here too.
+          throw new Error("That passkey couldn't sign you in this way. If it's a Kipi passkey, press \\"Sign in with your passkey\\".");
         });
         return signIn ? finish(signIn) : false;
       }),
@@ -887,7 +887,7 @@ export function authScript(mode: {
       manage: () => { window.Clerk.openUserProfile({ appearance: { elements: { profileSectionPrimaryButton__passkeys: { display: "none" } } } }); return true; },
     };
   })()`;
-  return new Response(`window.brainiacAuth = ${mode.dev || !clerk ? none : clerk};\n`, {
+  return new Response(`window.kipiAuth = ${mode.dev || !clerk ? none : clerk};\n`, {
     headers: {
       "content-type": "text/javascript; charset=utf-8",
       // It depends on the request's cookie (a dev session or not), so nothing may keep it.

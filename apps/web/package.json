@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/web",
+  "name": "@kipi/web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,14 +9,14 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
-    "@brainiac/core": "workspace:*",
-    "@brainiac/render": "workspace:*",
-    "@brainiac/sync": "workspace:*",
     "@codemirror/commands": "6.11.1",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@formkit/auto-animate": "0.10.2",
+    "@kipi/core": "workspace:*",
+    "@kipi/render": "workspace:*",
+    "@kipi/sync": "workspace:*",
     "@number-flow/react": "0.6.2",
     "@phosphor-icons/react": "2.1.10",
     "@pierre/trees": "1.0.0-beta.6",

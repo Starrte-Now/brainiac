@@ -1,4 +1,4 @@
-// `brainiac hook`: the Claude Code PreToolUse hook the plugin installs (apps/cli/plugin). Agents change the record
+// `kipi hook`: the Claude Code PreToolUse hook the plugin installs (apps/cli/plugin). Agents change the record
 // through the MCP tools, where every change is attributed, held and checked, so this refuses file edits and shell
 // commands on the vault folder, and file reads of the folders that hold sensitive notes, vault documents and raw
 // inbox input. It is advisory (docs/internals/contract.md): other programs can still read and write the folder.
@@ -112,11 +112,11 @@ export function refusal(call: ToolCall, configured: string, home = homedir()): s
         return isAbsolute(expanded) ? expanded : `${path}${sep}${expanded}`;
       }, call.cwd),
     );
-  const tools = "Use the brainiac MCP tools instead (describe, query, get, create, update)";
+  const tools = "Use the kipi MCP tools instead (describe, query, get, create, update)";
 
   const file = text(input["file_path"]) ?? text(input["notebook_path"]);
   if (EDITS.has(call.tool_name) && file !== undefined && within(at(file), vault))
-    return `${at(file)} is in the person's Brainiac record, which changes only through Brainiac. ${tools}, so the change is attributed and checked.`;
+    return `${at(file)} is in the person's Kipi record, which changes only through Kipi. ${tools}, so the change is attributed and checked.`;
 
   if (call.tool_name === "Bash") {
     // Every word read as a path from the working folder, and the vault's path anywhere in the text (`-o/vault/x`,
@@ -136,7 +136,7 @@ export function refusal(call: ToolCall, configured: string, home = homedir()): s
       ["-c", "eval"].includes(words[i - 1] ?? "") ? shellWords(word) : [],
     );
     if (named || [".", ...words, ...nested].some((word) => within(at(word), vault)))
-      return `This command touches ${vault}, the person's Brainiac record. Don't read or change it from the shell. ${tools}.`;
+      return `This command touches ${vault}, the person's Kipi record. Don't read or change it from the shell. ${tools}.`;
   }
 
   if (READS.has(call.tool_name)) {

@@ -14,7 +14,7 @@ export function compare(before: ReadonlyArray<Row>, after: ReadonlyArray<Row>) {
   const lines = [
     `# Live comparison (${model})`,
     "",
-    "| case | run | Brainiac calls | Brainiac reply chars | ms | complete | citations | passing |",
+    "| case | run | Kipi calls | Kipi reply chars | ms | complete | citations | passing |",
     "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   let oldChars = 0,
@@ -66,7 +66,7 @@ export function compare(before: ReadonlyArray<Row>, after: ReadonlyArray<Row>) {
   }
   lines.push(
     "",
-    `Brainiac reply characters saved (mean per sample across tasks): ${oldChars ? ((1 - newChars / oldChars) * 100).toFixed(1) + "%" : "unavailable"}.`,
+    `Kipi reply characters saved (mean per sample across tasks): ${oldChars ? ((1 - newChars / oldChars) * 100).toFixed(1) + "%" : "unavailable"}.`,
     `Lower pass rate: ${regressions.join(", ") || "none"}.`,
   );
   if (misses.length) lines.push("", "## Misses", "", ...misses);

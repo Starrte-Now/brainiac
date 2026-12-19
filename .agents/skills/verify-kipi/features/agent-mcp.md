@@ -1,6 +1,6 @@
 # Agent over MCP
 
-A person connects their own Claude (or Codex) to `<origin>/mcp` and it works on their record through Brainiac's
+A person connects their own Claude (or Codex) to `<origin>/mcp` and it works on their record through Kipi's
 tools. The site's Connect an agent page gives the URL and client commands; once an agent has used the record it
 appears there with a Disconnect button. Every new connection starts at the floor: it can read and propose, and it
 can't see sensitive notes.
@@ -17,7 +17,7 @@ can't see sensitive notes.
 ## How to get to it (user POV)
 
 - On the overview, `Hide getting started`, then the `Connect an agent` link.
-- In a terminal, `claude mcp add --transport http brainiac <origin>/mcp` (the page's command), then ask Claude.
+- In a terminal, `claude mcp add --transport http kipi <origin>/mcp` (the page's command), then ask Claude.
 
 ## Driving it with Playwright scenarios and call.sh
 

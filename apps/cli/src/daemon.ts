@@ -16,10 +16,10 @@ import {
 import type { FSWatcher } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
-import { SCHEMA_VERSION } from "@brainiac/base";
-import { isUlid, normalizePath, parseNote, patch, pathKey, ulid } from "@brainiac/core";
-import type { ClientMessage, ServerMessage } from "@brainiac/core";
-import { SyncClient } from "@brainiac/sync";
+import { SCHEMA_VERSION } from "@kipi/base";
+import { isUlid, normalizePath, parseNote, patch, pathKey, ulid } from "@kipi/core";
+import type { ClientMessage, ServerMessage } from "@kipi/core";
+import { SyncClient } from "@kipi/sync";
 
 import {
   ASIDE_NAME,
@@ -65,13 +65,13 @@ export interface DaemonOptions {
   readonly keepSensitive?: boolean;
   /**
    * `tokenKey` of the token `connect` syncs with. The record's grants for it are kept with the copy, so
-   * `brainiac mcp serve` with the same token can answer reads offline as that connection, never more.
+   * `kipi mcp serve` with the same token can answer reads offline as that connection, never more.
    */
   readonly tokenKey?: string;
   /** Bring the vault back from the record: files are diffed against it, nothing local is assumed. */
   readonly repair?: boolean;
   /**
-   * The laptop's own model, for offline search by meaning (`brainiac search --offline-model on`, the default):
+   * The laptop's own model, for offline search by meaning (`kipi search --offline-model on`, the default):
    * the notes are embedded in the background. Without it the model is off, and index.db's vectors are forgotten.
    */
   readonly embedder?: BackgroundEmbedder;
@@ -157,7 +157,7 @@ export class Daemon {
     this.#state = state;
     this.#index = index;
     this.#repairing = repairing;
-    this.#disk = { root: options.root, aside: join(options.root, ".brainiac", "displaced"), ...options.disk };
+    this.#disk = { root: options.root, aside: join(options.root, ".kipi", "displaced"), ...options.disk };
     this.#inICloud = inICloud(options.root);
     this.#rememberFolder();
   }
@@ -165,21 +165,19 @@ export class Daemon {
   static async start(options: DaemonOptions): Promise<Daemon> {
     if (!existsSync(options.root)) {
       if (!options.repair) {
-        throw new Error(
-          `The vault folder ${options.root} is gone. Run \`brainiac repair\` to bring it back.`,
-        );
+        throw new Error(`The vault folder ${options.root} is gone. Run \`kipi repair\` to bring it back.`);
       }
       mkdirSync(options.root, { recursive: true });
     }
-    mkdirSync(join(options.root, ".brainiac"), { recursive: true });
+    mkdirSync(join(options.root, ".kipi"), { recursive: true });
     // Its files are written without further checks, so it must be the vault's own folder.
-    if (lstatSync(join(options.root, ".brainiac")).isSymbolicLink()) {
-      throw new Error(`${join(options.root, ".brainiac")} is a symlink; Brainiac won't write through it.`);
+    if (lstatSync(join(options.root, ".kipi")).isSymbolicLink()) {
+      throw new Error(`${join(options.root, ".kipi")} is a symlink; Kipi won't write through it.`);
     }
     const icloud = inICloud(options.root);
     // state.db sits in the vault: a path in it is used only if it is one the daemon could have written.
     const state = openState(
-      join(options.root, ".brainiac", "state.db"),
+      join(options.root, ".kipi", "state.db"),
       (path) => isNote(path, icloud) && inVault({ root: options.root }, path),
     );
     const owner = state.owner();
@@ -189,14 +187,14 @@ export class Daemon {
     const copied = owner !== options.deviceId && (owner !== undefined || used);
     if (copied) state.reset();
     state.setOwner(options.deviceId);
-    // `brainiac repair` with no daemon running starts one this way: it ends a pause, and rebuilds the index
+    // `kipi repair` with no daemon running starts one this way: it ends a pause, and rebuilds the index
     // (deleted before it is opened: SQLite can't write to a database whose files went while it was open).
     if (options.repair) {
       state.setPause(undefined);
       for (const suffix of ["", "-wal", "-shm"])
-        rmSync(join(options.root, ".brainiac", `index.db${suffix}`), { force: true });
+        rmSync(join(options.root, ".kipi", `index.db${suffix}`), { force: true });
     }
-    const { index, fresh } = openIndex(join(options.root, ".brainiac", "index.db"));
+    const { index, fresh } = openIndex(join(options.root, ".kipi", "index.db"));
     const repairing = Boolean(options.repair) || copied || state.allKnown().length === 0;
     const daemon = new Daemon(options, state, index, repairing);
     // The other machine's kept files: their text is in the history rows already, and they must not replay here.
@@ -232,7 +230,7 @@ export class Daemon {
       try {
         this.#index.forgetVectors();
       } catch (error) {
-        console.error("brainiac: couldn't clear offline search vectors:", error);
+        console.error("kipi: couldn't clear offline search vectors:", error);
       }
       return;
     }
@@ -292,7 +290,7 @@ export class Daemon {
   /** Why the daemon isn't taking changes from disk, if it isn't. */
   paused(): string | undefined {
     if (this.#isGone())
-      return "The vault folder is gone. Nothing was deleted from your record; `brainiac repair` brings it back.";
+      return "The vault folder is gone. Nothing was deleted from your record; `kipi repair` brings it back.";
     return this.#state.pause()?.reason;
   }
 
@@ -543,7 +541,7 @@ export class Daemon {
     if (guard && isMassChange(notes.size, total)) {
       return this.#pause(
         `${notes.size} notes changed on disk at once, which looks like a bad checkout or a script gone wrong. ` +
-          "Nothing was synced. `brainiac resume` syncs them; `brainiac resume --undo` puts the record's versions back.",
+          "Nothing was synced. `kipi resume` syncs them; `kipi resume --undo` puts the record's versions back.",
       );
     }
     // Saves before deletes, so a note moved to another path is seen at its new path before its old one is gone.
@@ -751,7 +749,7 @@ export class Daemon {
     if (pathKey(from) === pathKey(to)) {
       const fromFull = join(this.root, from);
       const toFull = join(this.root, to);
-      const tmp = join(dirname(toFull), `.~brainiac-case-${id}-${process.pid}-${Date.now()}.tmp`);
+      const tmp = join(dirname(toFull), `.~kipi-case-${id}-${process.pid}-${Date.now()}.tmp`);
       renameSync(fromFull, tmp);
       try {
         renameSync(tmp, toFull);
@@ -848,7 +846,7 @@ export class Daemon {
       // is in the history, which recovery then knows is no save.
       if (file !== undefined && done) rmSync(file, { force: true });
       if (emptied)
-        this.held.set(aside.path, "An empty save was replaced by a sync write; `brainiac restore` has it.");
+        this.held.set(aside.path, "An empty save was replaced by a sync write; `kipi restore` has it.");
     }
   }
 
@@ -870,7 +868,7 @@ export class Daemon {
         this.#state.displace(path ?? "", text, this.#now(), noteId);
       if (text === "") {
         if (path !== undefined)
-          this.held.set(path, "An empty save was replaced by a sync write; `brainiac restore` has it.");
+          this.held.set(path, "An empty save was replaced by a sync write; `kipi restore` has it.");
       } else if (noteId !== undefined) this.#late(noteId, text, base);
     });
   }
@@ -900,9 +898,9 @@ export class Daemon {
    */
   #recover(): void {
     for (const name of this.#files()) {
-      if (name.startsWith(".brainiac/")) continue;
+      if (name.startsWith(".kipi/")) continue;
       const target = tempTarget(name);
-      if (target === undefined && !name.split("/").at(-1)!.startsWith(".~brainiac-")) continue;
+      if (target === undefined && !name.split("/").at(-1)!.startsWith(".~kipi-")) continue;
       const file = join(this.root, name);
       const text = readPlain(file);
       if (text === undefined) continue;
@@ -1019,7 +1017,7 @@ export class Daemon {
 
   /**
    * Ends a pause. The changes found on disk are synced, or with `undo` the record's versions are written back
-   * over them (each version taken off disk is kept for `brainiac restore`). A vault folder that is gone is
+   * over them (each version taken off disk is kept for `kipi restore`). A vault folder that is gone is
    * made again first, from the state still in this process.
    */
   async resume(options: { readonly undo?: boolean } = {}): Promise<void> {
@@ -1047,17 +1045,17 @@ export class Daemon {
   }
 
   /**
-   * `brainiac repair`: rebuilds index.db, makes a deleted vault folder again, and compares every file with
+   * `kipi repair`: rebuilds index.db, makes a deleted vault folder again, and compares every file with
    * the record once it has caught up. Pending changes are kept; differences with no known base become
    * conflicts, never overwrites.
    */
-  /** The vault's own .brainiac folder, never a symlink put in its place after start. */
+  /** The vault's own .kipi folder, never a symlink put in its place after start. */
   #checkMeta(): void {
-    const meta = join(this.root, ".brainiac");
+    const meta = join(this.root, ".kipi");
     const stat = lstatSync(meta);
-    const own = realpathSync(meta) === join(realpathSync(this.root), ".brainiac");
+    const own = realpathSync(meta) === join(realpathSync(this.root), ".kipi");
     if (!stat.isDirectory() || stat.isSymbolicLink() || !own) {
-      throw new Error(`${meta} isn't the vault's own folder (a symlink?); Brainiac won't write through it.`);
+      throw new Error(`${meta} isn't the vault's own folder (a symlink?); Kipi won't write through it.`);
     }
   }
 
@@ -1067,7 +1065,7 @@ export class Daemon {
     this.#checkMeta();
     this.#state.setPause(undefined);
     this.#index.close();
-    const path = join(this.root, ".brainiac", "index.db");
+    const path = join(this.root, ".kipi", "index.db");
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
     this.#index = openIndex(path).index;
     this.#index.built();
@@ -1081,16 +1079,16 @@ export class Daemon {
    * pending changes included, so it goes into a new state.db; the files are written again from the record.
    */
   #recreate(): void {
-    mkdirSync(join(this.root, ".brainiac"), { recursive: true });
+    mkdirSync(join(this.root, ".kipi"), { recursive: true });
     this.#checkMeta();
     this.#index.close();
     this.#state.close();
     this.#state = openState(
-      join(this.root, ".brainiac", "state.db"),
+      join(this.root, ".kipi", "state.db"),
       (path) => isNote(path, this.#inICloud) && inVault(this.#disk, path),
     );
     this.#state.setOwner(this.#options.deviceId);
-    this.#index = openIndex(join(this.root, ".brainiac", "index.db")).index;
+    this.#index = openIndex(join(this.root, ".kipi", "index.db")).index;
     this.#index.built();
     this.#client = new SyncClient(this.#client.state, this.#clientOptions());
     this.#embedding?.touch(this.#client.state.remote.keys());

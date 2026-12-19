@@ -1,7 +1,7 @@
 // How a tab or a laptop reaches its own record, and only its own: `/sync` (one WebSocket per client),
-// `/cli/login` (the site hands `brainiac login` a token) and `/cli/logout`. A record comes from the session, through
+// `/cli/login` (the site hands `kipi login` a token) and `/cli/logout`. A record comes from the session, through
 // the registry, or from the id inside a CLI token, which the record itself then checks; never from the URL.
-import { tokenBase, validSelection } from "@brainiac/base";
+import { tokenBase, validSelection } from "@kipi/base";
 
 import { cliLoginDone, cliLoginInvalid, cliLoginPage } from "./auth/pages.ts";
 import { ACTOR_HEADER } from "./base.ts";
@@ -68,7 +68,7 @@ export async function openSync(
   return record.fetch(request.url, { headers });
 }
 
-/** The loopback port `brainiac login` listens on: a user port, never a privileged one. */
+/** The loopback port `kipi login` listens on: a user port, never a privileged one. */
 const portOf = (text: string | null) => {
   const port = Number(text);
   return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : undefined;

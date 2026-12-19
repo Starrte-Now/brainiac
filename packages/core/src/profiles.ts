@@ -23,7 +23,7 @@ const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, ReadonlyArray<Profi
  * What the person puts anywhere in their LinkedIn or X bio to show the profile is theirs. Tied to the note, so
  * nobody can make someone else's profile count in their own record: its owner would have to post the code.
  */
-export const ownershipCode = (noteId: string) => `brainiac-${noteId.slice(-8).toLowerCase()}`;
+export const ownershipCode = (noteId: string) => `kipi-${noteId.slice(-8).toLowerCase()}`;
 
 /** What Google Scholar showed for one paper's title: the year it lists, listed without a year, or not found. */
 export type ScholarSays = number | "listed" | "missing" | "unchecked";

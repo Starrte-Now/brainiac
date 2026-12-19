@@ -1,9 +1,9 @@
 ---
-name: test-brainiac
-description: Prove a Brainiac change works: pick the right checks for the files you touched, run them, and capture the evidence for the PR. Use before calling work done or when asked to verify, test or prove a change.
+name: test-kipi
+description: Prove a Kipi change works: pick the right checks for the files you touched, run them, and capture the evidence for the PR. Use before calling work done or when asked to verify, test or prove a change.
 ---
 
-# Test Brainiac
+# Test Kipi
 
 Proof is output you saw yourself in this session. Match the proof to the change:
 
@@ -22,14 +22,14 @@ Proof is output you saw yourself in this session. Match the proof to the change:
 | Model-facing text (MCP tools, skill, prompts) | The eval cases that cover it (`evals/README.md`)                                                                                                          | The run's `summary.md`                        |
 | A UI, static                                  | Run it and look: screenshots before and after, same viewport                                                                                              | Both images inline in the PR                  |
 | Motion, a flow, or any visible behaviour      | Run it and record before and after                                                                                                                        | Both videos inline in the PR                  |
-| Lint rules                                    | `vp test run oxlint-plugin-brainiac`                                                                                                                      | Output                                        |
+| Lint rules                                    | `vp test run oxlint-plugin-kipi`                                                                                                                          | Output                                        |
 | `alchemy.run.ts`                              | `vp run plan --stage <stage>`, then the PR stage deploy in CI                                                                                             | The plan, the CI job summary                  |
 | Sign-in, the account page, anything behind it | `vp run e2e --stage pr-<n>` (CI runs it on every preview); for a look yourself, `vp run dev:sign-in --stage pr-<n>` in the browser                        | The e2e output; screenshots with `--evidence` |
 | A bug a person sees on the site               | A scenario in `scripts/scenarios`, then `vp run scenarios:prove <scenario> --at "<step>" --stage pr-<n>`: fails on `main` at that step, passes on the fix | The prove output                              |
 | Anything a signed-out visitor reaches         | After the preview deploys: `vp run doctor --stage pr-<n>`, then use it, then `vp run logs --stage pr-<n> --since 30m`                                     | Doctor output; no failed requests             |
 
 To run the app and drive a feature yourself (site, `/mcp`, laptop daemon) on a local standalone server, follow
-[`verify-brainiac`](../verify-brainiac/SKILL.md) and its feature map.
+[`verify-kipi`](../verify-kipi/SKILL.md) and its feature map.
 
 The browser extension (`apps/extension`): `vp run e2e:extension --stage <stage|standalone>` loads the built
 extension in Chromium and runs a fill end to end. Evidence: its output.

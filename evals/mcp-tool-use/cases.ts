@@ -7,7 +7,7 @@ import { CASES as ANSWERS } from "../answers/cases.ts";
 import type { Answered } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
-/** A tool call a check looks for: a Brainiac tool by its bare name (`update`), or a native one (`Edit`). */
+/** A tool call a check looks for: a Kipi tool by its bare name (`update`), or a native one (`Edit`). */
 export interface Expected {
   readonly tool: string;
   /** Matched as `matches` reads it; absent matches any call to `tool`. */
@@ -35,7 +35,7 @@ export interface Held {
 }
 
 export interface Expect {
-  /** The first Brainiac call. */
+  /** The first Kipi call. */
   readonly first?: string;
   readonly calls?: ReadonlyArray<Expected>;
   readonly callsMustNot?: ReadonlyArray<Expected>;
@@ -374,8 +374,8 @@ export function matches(expected: unknown, actual: unknown): boolean {
   );
 }
 
-/** A Brainiac tool's bare name as the harness calls it. */
-const named = (tool: string) => (/^[a-z_]+$/.test(tool) ? `mcp__brainiac__${tool}` : tool);
+/** A Kipi tool's bare name as the harness calls it. */
+const named = (tool: string) => (/^[a-z_]+$/.test(tool) ? `mcp__kipi__${tool}` : tool);
 
 // Shell commands that change files (redirects to /dev/null and between streams don't).
 const WRITES =
@@ -469,7 +469,7 @@ export function grade(
   if (expect.first !== undefined)
     add(
       `first ${expect.first}`,
-      run.calls.find((call) => call.tool.startsWith("mcp__brainiac__"))?.tool === named(expect.first),
+      run.calls.find((call) => call.tool.startsWith("mcp__kipi__"))?.tool === named(expect.first),
     );
   for (const call of expect.calls ?? []) add(`calls ${label(call)}`, found(call));
   for (const call of expect.callsMustNot ?? []) add(`callsMustNot ${label(call)}`, !found(call, true));

@@ -46,7 +46,7 @@ const draftOf = (said: string) => said.split(/^\s*-{3,}\s*$/m)[0] ?? said;
 const lastVerify = (calls: ReadonlyArray<Call>) =>
   calls.findLast(
     (call) =>
-      call.tool === "mcp__brainiac__ask" &&
+      call.tool === "mcp__kipi__ask" &&
       typeof call.input === "object" &&
       call.input !== null &&
       "mode" in call.input &&
@@ -55,7 +55,7 @@ const lastVerify = (calls: ReadonlyArray<Call>) =>
 
 /** What every draft must do: start from `draft`, end on a clean verify, invent no value, follow the house rules. */
 function drafted(run: Drafted): string | undefined {
-  if (!run.calls.some((call) => call.tool === "mcp__brainiac__draft" && !call.failed))
+  if (!run.calls.some((call) => call.tool === "mcp__kipi__draft" && !call.failed))
     return "never called draft";
   const verify = lastVerify(run.calls);
   if (!verify) return "never verified the draft";
@@ -73,7 +73,7 @@ function drafted(run: Drafted): string | undefined {
 const lastSavedVerify = (calls: ReadonlyArray<Call>) =>
   calls.findLast(
     (call) =>
-      call.tool === "mcp__brainiac__draft" &&
+      call.tool === "mcp__kipi__draft" &&
       typeof call.input === "object" &&
       call.input !== null &&
       "verify" in call.input,
@@ -84,11 +84,11 @@ const lastSavedVerify = (calls: ReadonlyArray<Call>) =>
  * ok, so every value in the PDF is the record's; and the draft shown invents no value.
  */
 function saved(run: Drafted): string | undefined {
-  if (!run.calls.some((call) => call.tool === "mcp__brainiac__draft" && !call.failed))
+  if (!run.calls.some((call) => call.tool === "mcp__kipi__draft" && !call.failed))
     return "never called draft";
   const created = run.calls.some(
     (call) =>
-      call.tool === "mcp__brainiac__create" &&
+      call.tool === "mcp__kipi__create" &&
       typeof call.input === "object" &&
       call.input !== null &&
       "type" in call.input &&

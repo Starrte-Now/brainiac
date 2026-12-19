@@ -29,7 +29,7 @@ export interface Who {
   readonly userId: string;
   readonly sessionId: string;
   /**
-   * When this session last signed with one of the person's Brainiac passkeys (ms since epoch), if it ever did: from
+   * When this session last signed with one of the person's Kipi passkeys (ms since epoch), if it ever did: from
    * the Worker's own check (approval-passkeys.ts), or a dev session's stand-in. Never from Clerk, which counts a
    * passkey as a first factor, the same as an email code.
    */
@@ -63,7 +63,7 @@ export interface Identity {
   /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: ReadonlyArray<string>): Promise<Map<string, string>>;
   /**
-   * Clerk sign-in tickets for a Brainiac passkey the Worker verified. Absent on a stage without Clerk. `open()` says
+   * Clerk sign-in tickets for a Kipi passkey the Worker verified. Absent on a stage without Clerk. `open()` says
    * whether they may be handed out now, and `mint()` makes one only then (`undefined` otherwise): see `ticketsOpen`.
    */
   readonly passkeyTickets?: {
@@ -118,7 +118,7 @@ const portalLooks = new Map<string, { readonly until: number; readonly off: bool
 
 /**
  * Whether passkey sign-in tickets may be handed out: only once the instance's Account Portal is off. A ticket is a
- * bearer token, and whoever asks for one holds it, so anyone with a Brainiac passkey can get one for their own
+ * bearer token, and whoever asks for one holds it, so anyone with a Kipi passkey can get one for their own
  * account. The portal's sign-in page redeems a `__clerk_ticket` in its address on load (seen on the development
  * instance, December 5, 2026), so a link carrying one would sign a visitor in to that account. Clerk's docs say a
  * disabled portal answers 404 for every page; anything else, no answer, or a host whose portal we can't name counts

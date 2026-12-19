@@ -55,7 +55,7 @@ Each person's record lives in **its own Durable Object with its own SQLite datab
 ## Repo layout and infrastructure
 
 ```
-brainiac/
+kipi/
 ├── alchemy.run.ts           every Cloudflare + Neon resource, per stage
 ├── packages/
 │   ├── core/                schema (ArkType), OKF parse/patch (yaml Document API), merge rules, filter compiler, chunker, masking
@@ -68,7 +68,7 @@ brainiac/
 │   ├── typst/               Drafts' PDFs: its own Worker, reached only over RPC, so the compiler's 28 MB of wasm stays out of the main one's cold starts
 │   ├── web/                 the site: TanStack Start in SPA mode, built to static files
 │   ├── marketing/           the public Astro site
-│   ├── cli/                 brainiac CLI, daemon, stdio MCP, Claude Code hook (bun build --compile)
+│   ├── cli/                 kipi CLI, daemon, stdio MCP, Claude Code hook (bun build --compile)
 │   └── extension/           browser extension (Chrome MV3): fills a form an agent asked for; save link later
 ├── evals/                   model evals, T3 Code's layout
 └── fixtures/                the fictional student's record + golden questions
@@ -77,7 +77,7 @@ brainiac/
 ```
 // alchemy.run.ts (sketch of where it is heading; Alchemy 2.0, inside the Stack's Effect.gen)
 const { stage } = yield* Alchemy.Stack;                                  // dev_<you> | pr-123 | prod
-// brainiac-dev (dev and PR stages) and brainiac-prod are made once by hand; a branch per stage
+// kipi-dev (dev and PR stages) and kipi-prod are made once by hand; a branch per stage
 const db     = yield* Neon.Branch("db", { project: { projectId }, name: stage });
 const pg     = yield* Cloudflare.Hyperdrive.Connection("hyperdrive", { origin: db.origin });
 const blobs  = yield* Cloudflare.R2.Bucket("blobs");

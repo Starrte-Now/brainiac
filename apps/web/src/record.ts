@@ -3,10 +3,10 @@
 // through the client's mutate path; nothing here names a record, the session does. The store is keyed by the
 // signed-in account, so two people sharing a browser never share a copy.
 import { fresh } from "./auth.ts";
-import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
-import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
-import { SyncClient } from "@brainiac/sync";
-import { openTabStore } from "@brainiac/sync/browser";
+import { parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
+import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@kipi/core";
+import { SyncClient } from "@kipi/sync";
+import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
 import type { Saved, SaveOnline } from "./fields.ts";
@@ -56,14 +56,14 @@ export interface ProposalItem {
   readonly autoApplyAt: number | null;
 }
 
-const LAST_USER = "brainiac:user";
+const LAST_USER = "kipi:user";
 /** IndexedDB names start with this, so signing out can clear them all (apps/worker/src/auth/pages.ts). */
-const STORE_PREFIX = "brainiac:";
+const STORE_PREFIX = "kipi:";
 /**
  * Where the account page says the person signed out (apps/worker/src/auth/pages.ts): every open tab lets go of
  * its copy, so the page can delete it.
  */
-const SIGN_OUT_CHANNEL = "brainiac:session";
+const SIGN_OUT_CHANNEL = "kipi:session";
 
 const listeners = new Set<() => void>();
 let version = 0;

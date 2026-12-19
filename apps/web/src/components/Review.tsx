@@ -7,8 +7,8 @@ import {
   show,
   splitNote,
   verifyOps,
-} from "@brainiac/core";
-import type { Check, Item, PatchOp } from "@brainiac/core";
+} from "@kipi/core";
+import type { Check, Item, PatchOp } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
 import {

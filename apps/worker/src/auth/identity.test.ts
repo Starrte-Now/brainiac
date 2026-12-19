@@ -11,7 +11,7 @@ import { serveDev } from "../dev.ts";
 import { accountPortal, checkedOf, frontendApi, identityOf, vouched } from "./identity.ts";
 import type { Who } from "./identity.ts";
 
-const ORIGIN = "https://brainiac.test";
+const ORIGIN = "https://kipi.test";
 const FRONTEND_API = "https://example-1.clerk.accounts.dev";
 const DEV_TOKEN = "a-dev-sign-in-token-for-tests";
 
@@ -299,7 +299,7 @@ describe("a passkey sign-in ticket", () => {
   it("is never minted for a Frontend API whose portal it can't name, which would look at the wrong host", async () => {
     // A Frontend API answers 404 at /sign-in itself, which must not read as a portal that's off.
     const { tickets, requests } = await ticketsFor(
-      "auth.brainiac.example",
+      "auth.kipi.example",
       async () => new Response(null, { status: 404 }),
     );
     expect(await tickets?.open()).toBe(false);
@@ -342,9 +342,9 @@ describe("a passkey sign-in ticket", () => {
   });
 
   it("looks for the portal beside Clerk's Frontend API, on production and development instances", () => {
-    expect(accountPortal("https://clerk.brainiac.example")).toBe("https://accounts.brainiac.example");
+    expect(accountPortal("https://clerk.kipi.example")).toBe("https://accounts.kipi.example");
     expect(accountPortal("https://example-1.clerk.accounts.dev")).toBe("https://example-1.accounts.dev");
-    expect(accountPortal("https://auth.brainiac.example")).toBeUndefined();
+    expect(accountPortal("https://auth.kipi.example")).toBeUndefined();
   });
 
   it("has no tickets on a stage without Clerk", async () => {

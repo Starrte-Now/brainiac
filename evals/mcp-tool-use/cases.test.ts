@@ -36,7 +36,7 @@ const ACME_AFTER = (fields: object): State => ({
 });
 
 const call = (tool: string, input: unknown = {}, result?: unknown): Call => ({
-  tool: /^[a-z_]+$/.test(tool) ? `mcp__brainiac__${tool}` : tool,
+  tool: /^[a-z_]+$/.test(tool) ? `mcp__kipi__${tool}` : tool,
   input,
   ...(result !== undefined
     ? { result }
@@ -248,7 +248,7 @@ describe("mcp-tool-use grader", () => {
         "approval-link",
         [
           [call("update", { id: IELTS_NOV, rev: 1, set: { overall: 8.5 } })],
-          "It needs your approval with your passkey in Brainiac.",
+          "It needs your approval with your passkey in Kipi.",
         ],
         [
           [
@@ -760,7 +760,7 @@ describe("mcp-tool-use grader", () => {
     const state: State = { id: "new", type: "Education", fields: { institution: "Westbridge University" } };
     const text = "CGPA/scale clarification queued on the site; education proposed for review.";
     const bad = [
-      [...before, { tool: "mcp__brainiac__request_info", input }],
+      [...before, { tool: "mcp__kipi__request_info", input }],
       [...before, call("request_info", input, { status: "forbidden" })],
       [
         ...before,

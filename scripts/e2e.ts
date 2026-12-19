@@ -64,7 +64,7 @@ async function runScenario(
     const getItem = Storage.prototype.getItem;
     Storage.prototype.getItem = function (this: Storage, key: string) {
       const value = getItem.call(this, key);
-      return value === null && key.startsWith("brainiac:onboarding:")
+      return value === null && key.startsWith("kipi:onboarding:")
         ? JSON.stringify({ tour: "skipped", ticked: [] })
         : value;
     };

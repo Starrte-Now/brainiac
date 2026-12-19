@@ -1,9 +1,9 @@
 // Review mode's session (contract §4): one passkey signature over a nonce covers verify, fix and undo on the items
 // it was opened over, for 10 minutes. The record checks every edit against it; this tab only remembers which
 // nonce to send and when to ask for a new signature.
-import { overview, parseNote, splitNote } from "@brainiac/core";
-import type { Manifest, Overview, QuestionNote, ReviewNote } from "@brainiac/core";
-import type { SyncClient } from "@brainiac/sync";
+import { overview, parseNote, splitNote } from "@kipi/core";
+import type { Manifest, Overview, QuestionNote, ReviewNote } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
 
 import { sign } from "./approve.ts";
 import type { ProposalItem } from "./record.ts";

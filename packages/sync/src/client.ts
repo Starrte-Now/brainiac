@@ -1,5 +1,5 @@
-import { merge } from "@brainiac/core";
-import type { Change, ClientMessage, NoteState, PlanItem, Result, ServerMessage } from "@brainiac/core";
+import { merge } from "@kipi/core";
+import type { Change, ClientMessage, NoteState, PlanItem, Result, ServerMessage } from "@kipi/core";
 
 import { toSaved } from "./store.ts";
 import type { Store, Write } from "./store.ts";

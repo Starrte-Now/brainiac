@@ -4,14 +4,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Digest } from "@brainiac/base";
+import type { Digest } from "@kipi/base";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
 import { digestEmail, sendDigests } from "./digest.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
-const ORIGIN = "https://brainiac.example";
+const ORIGIN = "https://kipi.example";
 /** Who has a verified address, as the identity layer answers: everyone asked about but one. */
 const emailsOf = async (userIds: ReadonlyArray<string>) =>
   new Map(userIds.filter((id) => id !== "ada+unverified").map((id) => [id, `${id}@example.edu`]));
@@ -65,7 +65,7 @@ it("names only normal questions, and its subject says only how many", () => {
     },
     ORIGIN,
   );
-  expect(email.subject).toBe("4 questions about your Brainiac record");
+  expect(email.subject).toBe("4 questions about your Kipi record");
   expect(email.text).toContain("- When did your role at Acme Robotics end?");
   expect(email.text).toContain("2 private questions, shown only when you sign in.");
   expect(email.text).toContain("1 question from background filing, shown only when you sign in.");

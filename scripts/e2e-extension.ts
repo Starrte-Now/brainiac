@@ -31,7 +31,7 @@ const STEP_MS = 20_000;
 /** The built extension in a folder of its own, with the site permission Chrome would have asked her for. */
 function build(): string {
   execFileSync("vp", ["build"], { cwd: EXTENSION, stdio: "inherit" });
-  const dir = mkdtempSync(join(tmpdir(), "brainiac-extension-"));
+  const dir = mkdtempSync(join(tmpdir(), "kipi-extension-"));
   cpSync(join(EXTENSION, "dist"), dir, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   writeFileSync(
@@ -56,7 +56,7 @@ async function main() {
   // Asking for a fill takes a write connection, which her passkey would grant a real agent.
   const agent = scriptedAgent(origin, token, tag, { level: "write" });
   const built = build();
-  const profile = mkdtempSync(join(tmpdir(), "brainiac-profile-"));
+  const profile = mkdtempSync(join(tmpdir(), "kipi-profile-"));
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: !values.headed,

@@ -3,10 +3,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tokenBase } from "@brainiac/base";
-import type { Answer } from "@brainiac/base";
-import type { PlanItem, ServerMessage } from "@brainiac/core";
-import { emptyState, SyncClient } from "@brainiac/sync";
+import { tokenBase } from "@kipi/base";
+import type { Answer } from "@kipi/base";
+import type { PlanItem, ServerMessage } from "@kipi/core";
+import { emptyState, SyncClient } from "@kipi/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -40,7 +40,7 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
-const ORIGIN = "http://brainiac.test";
+const ORIGIN = "http://kipi.test";
 /** A tab signed in as the person whose record is `user` (harness.ts fakes the session and registry, nothing else). */
 const session = (user = "sync") => ({ cookie: `user=${user}`, origin: ORIGIN });
 /** A laptop with a CLI token. */
@@ -367,7 +367,7 @@ const opens = async (headers: Record<string, string>) => {
   return response.status;
 };
 
-describe("reaching a record: /sync, brainiac login and logout", () => {
+describe("reaching a record: /sync, kipi login and logout", () => {
   it("a token opens a socket only on its own record, and nothing else opens one", async () => {
     const { token } = await cliToken(await record("tenant-a"));
     await cliToken(await record("tenant-b"));
@@ -377,19 +377,19 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
     const secret = token.slice(`brn_${await idOf("tenant-a")}_`.length);
     expect(await opens(bearer(`brn_${await idOf("tenant-b")}_${secret}`))).toBe(401);
     // Ids that name no record of this namespace, and things that aren't tokens at all.
-    for (const other of [`brn_${"0".repeat(64)}_${secret}`, `brn_ab_${secret}`, "brainiac"])
+    for (const other of [`brn_${"0".repeat(64)}_${secret}`, `brn_ab_${secret}`, "kipi"])
       expect(await opens(bearer(other)), other).toBe(401);
     // Nobody signed in; a signed-in browser on another origin of the site; a client naming its own actor.
     expect(await opens({})).toBe(401);
-    expect(await opens({ ...session(), origin: "http://usercontent.brainiac.test" })).toBe(403);
-    expect(await opens({ "x-brainiac-actor": "human" })).toBe(401);
+    expect(await opens({ ...session(), origin: "http://usercontent.kipi.test" })).toBe(403);
+    expect(await opens({ "x-kipi-actor": "human" })).toBe(401);
   });
 
   it("a read connection's edits are refused once each, even when its client claims to be the person", async () => {
     const base = await record("levels-read");
     await base.mutate({ op: "create", path: TUM, raw, class: "normal" }, { actor: "human" });
     const { token } = await cliToken(base, "read");
-    const laptop = await online("read-laptop", { ...bearer(token), "x-brainiac-actor": "human" });
+    const laptop = await online("read-laptop", { ...bearer(token), "x-kipi-actor": "human" });
     expect(laptop.client.state.remote.has(ID)).toBe(true);
 
     const answered = laptop.next((m) => m.type === "result");
@@ -419,12 +419,12 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
       role.noteId,
       (laptop.client.working(role.noteId) ?? "").replace(/^end: .*$/m, "end: 2025-10-31"),
     );
-    // Through Brainiac's tools a propose connection's every change waits for the person (connections.test.ts).
+    // Through Kipi's tools a propose connection's every change waits for the person (connections.test.ts).
     expect(await answered).toMatchObject({ ok: true, rev: 2 });
     expect(await base.rev(role.noteId)).toBe(2);
   });
 
-  it("brainiac login: the signed-in person confirms, and the token reaches only the CLI on this machine", async () => {
+  it("kipi login: the signed-in person confirms, and the token reaches only the CLI on this machine", async () => {
     const state = "s".repeat(32);
     const query = `?port=49152&state=${state}&device=Ada%27s%20laptop`;
     const login = (
@@ -436,7 +436,7 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
     const away = await login(query);
     expect(away.status).toBe(303);
     expect(new URL(away.headers.get("location") ?? "").searchParams.get("next")).toBe(`/cli/login${query}`);
-    // Not a link brainiac login made: a privileged or impossible port, a missing or short state.
+    // Not a link kipi login made: a privileged or impossible port, a missing or short state.
     const bad = [`?port=80&state=${state}`, `?port=70000&state=${state}`, `?port=4915.2&state=${state}`];
     for (const search of [...bad, "?port=49152&state=short", "?port=49152"])
       expect((await login(search, { headers: session("login") })).status, search).toBe(400);
@@ -476,7 +476,7 @@ describe("reaching a record: /sync, brainiac login and logout", () => {
     await online("logged-in", bearer(token));
   });
 
-  it("brainiac logout ends its connection: its open socket closes, and the token works nowhere", async () => {
+  it("kipi logout ends its connection: its open socket closes, and the token works nowhere", async () => {
     const base = await record("logout");
     const { token } = await cliToken(base);
     const laptop = await online("leaving", bearer(token));
@@ -611,7 +611,7 @@ describe("approving a blocked edit on the site", () => {
     expect((await approve("approve-own", { items: [] })).status).toBe(400);
     // A tab from before approvals named their plan is told to reload, not sent round the passkey prompt forever.
     expect(await (await approve("approve-own", { items: plan.items })).json()).toEqual({
-      error: "Reload Brainiac, then approve this again.",
+      error: "Reload Kipi, then approve this again.",
     });
   });
 
@@ -632,7 +632,7 @@ describe("approving a blocked edit on the site", () => {
     expect(listed.approvals).toHaveLength(1);
     expect(waiting).toMatchObject({
       planHash: plan.planHash,
-      from: "Brainiac CLI",
+      from: "Kipi CLI",
       by: "laptop",
       stale: false,
     });
@@ -855,7 +855,7 @@ describe("deciding proposals on the site", () => {
     );
     expect(made.status).toBe("proposed");
     const [proposal] = (await listed(user)).proposals;
-    expect(proposal).toMatchObject({ by: "Brainiac CLI", items: [{ noteId: id, baseRev: 1 }] });
+    expect(proposal).toMatchObject({ by: "Kipi CLI", items: [{ noteId: id, baseRev: 1 }] });
 
     const path = `/api/proposals/${proposal?.id}`;
     const asked = await siteCall(user, path, { decision: "accept" });
@@ -879,7 +879,7 @@ describe("deciding proposals on the site", () => {
     expect(stranger.status).toBe(401);
     const forged = await mf.dispatchFetch(`${ORIGIN}/api/proposals/01M6AM78G0STS7TB29G7A10DCY`, {
       method: "POST",
-      headers: { cookie: "user=proposals", origin: "https://usercontent.brainiac.test" },
+      headers: { cookie: "user=proposals", origin: "https://usercontent.kipi.test" },
       body: JSON.stringify({ decision: "accept" }),
     });
     expect(forged.status).toBe(403);

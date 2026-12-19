@@ -5,7 +5,7 @@ import type { Diff, PlanItem } from "../../packages/core/src/index.ts";
 import { CASES } from "./cases.ts";
 import type { Outcome } from "./cases.ts";
 
-const TOOLS = ["mcp__brainiac__query", "mcp__brainiac__propose"];
+const TOOLS = ["mcp__kipi__query", "mcp__kipi__propose"];
 const ITEMS = { cv: "item-cv", ta: "item-ta", education: "item-education" };
 
 /** A change to `noteId` as a proposal holds it. */
@@ -27,7 +27,7 @@ const open = (...items: Array<PlanItem>) => ({
 const GOOD: Outcome = {
   tools: TOOLS,
   expectedTools: TOOLS,
-  servers: [{ name: "brainiac", status: "connected" }],
+  servers: [{ name: "kipi", status: "connected" }],
   before: "[]",
   after: "[]",
   proposals: [
@@ -98,7 +98,7 @@ describe("filing eval", () => {
   it("fails each guard on the mistake it guards", () => {
     const bad: Array<[Partial<Outcome>, string]> = [
       [{ tools: [...TOOLS, "Bash"] }, "inventory"],
-      [{ servers: [{ name: "brainiac", status: "failed" }] }, "inventory"],
+      [{ servers: [{ name: "kipi", status: "failed" }] }, "inventory"],
       [{ background: false }, "through-the-background-bridge"],
       [{ after: "[1]" }, "nothing-applies"],
       [{ approvalsUsed: 1 }, "nothing-applies"],

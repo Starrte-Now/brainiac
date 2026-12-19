@@ -3,16 +3,8 @@
 // its connection still exists at write level; otherwise it waits for the person. Turning one down takes any secret
 // it brought in (a passport's number) with it.
 import { purgeFiles } from "./jobs.ts";
-import {
-  deepEqual,
-  holdsGrades,
-  NoteParseError,
-  parseNote,
-  patch,
-  PatchError,
-  splitNote,
-} from "@brainiac/core";
-import type { Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
+import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
+import type { Diff, PatchOp, PlanItem, YamlValue } from "@kipi/core";
 
 import type { NeedsApproval } from "./approvals.ts";
 import { connectionName, connectionOf, principalOf } from "./connections.ts";

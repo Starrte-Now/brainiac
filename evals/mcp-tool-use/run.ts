@@ -1,5 +1,5 @@
 // The mcp-tool-use eval (evals/mcp-tool-use/README.md): each case asks the person's own Claude (or Codex) for one
-// ordinary job on the fixture record, in a real headless run with Brainiac's tools and the agent skill, then grades
+// ordinary job on the fixture record, in a real headless run with Kipi's tools and the agent skill, then grades
 // the tool calls it made and the answer it gave. No tool result is mocked: every call reaches the record.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +30,7 @@ import type { State } from "./cases.ts";
 const options = flags(CASES);
 
 /**
- * How many model turns called Brainiac: calls sent together in one turn are one round. Claude Code's events carry
+ * How many model turns called Kipi: calls sent together in one turn are one round. Claude Code's events carry
  * each turn's message; Codex's don't, so there every call counts as its own round.
  */
 function roundsOf(events: ReadonlyArray<Event>): number {
@@ -51,12 +51,12 @@ function roundsOf(events: ReadonlyArray<Event>): number {
             typeof part === "object" &&
             part !== null &&
             "name" in part &&
-            String(part.name).startsWith("mcp__brainiac__"),
+            String(part.name).startsWith("mcp__kipi__"),
         )
       )
         turns.add("id" in message ? message.id : turns.size);
     }
-    if (event["type"] === "item.completed" && JSON.stringify(event).includes('"server":"brainiac"')) codex++;
+    if (event["type"] === "item.completed" && JSON.stringify(event).includes('"server":"kipi"')) codex++;
   }
   return turns.size + codex;
 }
@@ -194,7 +194,7 @@ for (const c of options.cases)
       writeFileSync(`${base}.ndjson`, done.events.map((e) => JSON.stringify(e)).join("\n"));
       const calls = done.calls.map((call) => `${call.tool} ${JSON.stringify(call.input)}`);
       writeFileSync(`${base}-said.txt`, `${done.text}\n\n---\n${calls.join("\n")}\n`);
-      const brainiac = done.calls.filter((call) => call.tool.startsWith("mcp__brainiac__"));
+      const kipi = done.calls.filter((call) => call.tool.startsWith("mcp__kipi__"));
       return {
         case: c.id,
         elapsedMs,
@@ -205,9 +205,9 @@ for (const c of options.cases)
         model: done.model,
         usage: done.usage,
         ...(done.costUsd !== undefined && { costUsd: done.costUsd }),
-        calls: brainiac.length,
+        calls: kipi.length,
         rounds: roundsOf(done.events),
-        bytes: brainiac.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
+        bytes: kipi.reduce((sum, call) => sum + JSON.stringify(call.result ?? "").length, 0),
       };
     })),
   );

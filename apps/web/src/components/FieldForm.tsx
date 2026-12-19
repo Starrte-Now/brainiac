@@ -1,6 +1,6 @@
-import { parseNote } from "@brainiac/core";
-import type { Manifest } from "@brainiac/core";
-import type { SyncClient } from "@brainiac/sync";
+import { parseNote } from "@kipi/core";
+import type { Manifest } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
 import { SealCheck } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 

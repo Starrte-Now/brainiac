@@ -3,8 +3,8 @@
 // does, with no I/O. Like every connector (contract §3), it proposes new notes and refreshes only its own
 // `synced:` block directly. A repo is known by GitHub's node id (`repo_id`), so a rename changes the block, never
 // which note it belongs to.
-import { deepEqual, patch, ulid } from "@brainiac/core";
-import type { YamlValue } from "@brainiac/core";
+import { deepEqual, patch, ulid } from "@kipi/core";
+import type { YamlValue } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
 import { mutate } from "./mutate.ts";

@@ -1,14 +1,14 @@
 // Form filling through the real Base DO and site routes in workerd, with a real Secrets Store vault key; harness.ts
 // fakes only the session. An agent's fill_form answer never holds a secret's value, and the value leaves only to the
 // person's own session, on the saved domain, after their passkey check for that fill when the secret is `ask`.
-import { EXTENSION_ORIGIN } from "@brainiac/core";
+import { EXTENSION_ORIGIN } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
+const SITE = "https://kipi.test";
 const PAGE = "https://campus.tum.de/apply";
 // The fixture student's portal password: fictional.
 const PASSWORD = "nadia-PORTAL-canary-4471";

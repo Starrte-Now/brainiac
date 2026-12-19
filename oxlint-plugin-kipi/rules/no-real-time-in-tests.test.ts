@@ -6,7 +6,7 @@ const rule = ruleHarness("no-real-time-in-tests");
 // A folder per rule: the rule test files run at once, and each case writes its file.
 const TEST = "no-real-time-in-tests/sync.test.ts";
 
-describe("brainiac/no-real-time-in-tests", () => {
+describe("kipi/no-real-time-in-tests", () => {
   rule.valid("awaiting the event", `it("syncs", async () => { await synced; });`, TEST);
   rule.valid("fake timers", `it("ticks", () => { vi.advanceTimersByTime(1000); });`, TEST);
   rule.invalid("a sleep", `it("syncs", async () => { await new Promise((r) => setTimeout(r, 50)); });`, TEST);

@@ -9,8 +9,8 @@ import {
   deepEqual,
   verifiedPaths,
   sourceReference,
-} from "@brainiac/core";
-import type { SyncClient } from "@brainiac/sync";
+} from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 

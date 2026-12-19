@@ -1,4 +1,4 @@
-import type { ServerMessage } from "@brainiac/core";
+import type { ServerMessage } from "@kipi/core";
 
 import type { Connect } from "./daemon.ts";
 
@@ -9,7 +9,7 @@ const RETRY_MS = [1_000, 30_000] as const;
 export function mustBeEncrypted(url: URL): void {
   if (url.protocol === "wss:" || url.protocol === "https:") return;
   if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return;
-  throw new Error(`${url.origin} isn't https: Brainiac sends its token only over an encrypted connection.`);
+  throw new Error(`${url.origin} isn't https: Kipi sends its token only over an encrypted connection.`);
 }
 
 /**

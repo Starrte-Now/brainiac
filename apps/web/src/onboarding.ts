@@ -50,7 +50,7 @@ export function stepsOf({
 export type Step = ReturnType<typeof stepsOf>[number];
 
 const EMPTY: Saved = {};
-const keyOf = (user: string | undefined) => `brainiac:onboarding:${user ?? ""}`;
+const keyOf = (user: string | undefined) => `kipi:onboarding:${user ?? ""}`;
 // Where it lives when localStorage throws (private windows, blocked storage): this visit only.
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();

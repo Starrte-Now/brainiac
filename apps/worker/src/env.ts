@@ -6,7 +6,7 @@ export interface Env {
   /** The web app's build (apps/web): its shell and static assets. */
   ASSETS: Fetcher;
   /**
-   * Workers AI: document-to-text and embeddings for search (jobs.ts). Brainiac runs no generation model. Only
+   * Workers AI: document-to-text and embeddings for search (jobs.ts). Kipi runs no generation model. Only
    * `vp run dev:standalone` has none, so its search is keyword only and its PDFs stay unread.
    */
   AI?: Ai;

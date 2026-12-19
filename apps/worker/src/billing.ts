@@ -2,7 +2,7 @@
 // on Polar's checkout as themselves: our user id is Polar's external customer id. Polar's signed
 // `customer.state_changed` webhook then says whether they hold the Pro product, and their record keeps that
 // (packages/base/src/plan.ts), where the limits are enforced. This file only talks to Polar.
-import type { PlanState } from "@brainiac/base";
+import type { PlanState } from "@kipi/base";
 import { type } from "arktype";
 
 import type { Env } from "./env.ts";

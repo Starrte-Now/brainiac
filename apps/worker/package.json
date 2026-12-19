@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/worker",
+  "name": "@kipi/worker",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,18 +7,18 @@
     "test": "vp test run --dir ."
   },
   "dependencies": {
-    "@brainiac/base": "workspace:*",
-    "@brainiac/core": "workspace:*",
     "@clerk/backend": "3.34.0",
+    "@kipi/base": "workspace:*",
+    "@kipi/core": "workspace:*",
     "@simplewebauthn/server": "14.1.0",
     "arktype": "2.2.9",
     "jose": "6.2.17",
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "@brainiac/sync": "workspace:*",
     "@cloudflare/workers-types": "5.20261114.1",
     "@electric-sql/pglite": "0.5.16",
+    "@kipi/sync": "workspace:*",
     "@types/pg": "8.23.1",
     "bun": "1.4.4",
     "fast-check": "4.10.2"

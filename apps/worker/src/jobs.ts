@@ -13,10 +13,10 @@ import {
   mediaType,
   readText,
   splitPages,
-} from "@brainiac/base";
-import type { ChunkInput, Extracted, OcrReading } from "@brainiac/base";
+} from "@kipi/base";
+import type { ChunkInput, Extracted, OcrReading } from "@kipi/base";
 
-import { scan } from "@brainiac/core";
+import { scan } from "@kipi/core";
 
 import type { JobMessage, JobWork } from "./base.ts";
 import { lookupDoi } from "./connectors/doi.ts";

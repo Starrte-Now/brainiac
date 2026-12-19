@@ -8,11 +8,11 @@
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
-import { bunSql } from "@brainiac/base/bun";
-import { chunkNote, getNote, migrate, putNote, quantize } from "@brainiac/base";
-import type { ChunkInput, Sql } from "@brainiac/base";
-import { NoteParseError } from "@brainiac/core";
-import type { Remote } from "@brainiac/sync";
+import { bunSql } from "@kipi/base/bun";
+import { chunkNote, getNote, migrate, putNote, quantize } from "@kipi/base";
+import type { ChunkInput, Sql } from "@kipi/base";
+import { NoteParseError } from "@kipi/core";
+import type { Remote } from "@kipi/sync";
 
 import type { Index } from "./index-db.ts";
 import { documentOf, keyOf, ModelUnsupported } from "./model.ts";
@@ -119,7 +119,7 @@ export function embedInBackground(options: {
     check?.();
     unsupported ||= error instanceof ModelUnsupported;
     saveFailure(unsupported ? "unsupported" : "error");
-    console.error("brainiac: offline search can't embed notes yet:", error);
+    console.error("kipi: offline search can't embed notes yet:", error);
     if (error instanceof ModelUnsupported || retry !== undefined) return;
     retry = schedule(
       () => {

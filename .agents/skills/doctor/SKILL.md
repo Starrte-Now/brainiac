@@ -15,7 +15,7 @@ description: Diagnose what's broken, from evidence. A dev environment (missing t
    - `git config core.hooksPath` points at `.vite-hooks` (`vp config --no-agent` sets it).
    - Typecheck errors in files you didn't touch: run `vp run typecheck` on a clean `main` to see if they
      predate you. If so, say so; don't fix unrelated code in your PR.
-   - Lint errors from `brainiac/*` rules: read the rule in `oxlint-plugin-brainiac/rules/`; its test shows
+   - Lint errors from `kipi/*` rules: read the rule in `oxlint-plugin-kipi/rules/`; its test shows
      what passes.
 3. Report what was wrong and what fixed it. If the fix is a repo change (a missing `allowBuilds` entry, a
    doctor check that should exist), open an issue or include it in your PR.

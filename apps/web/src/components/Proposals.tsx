@@ -1,4 +1,4 @@
-import type { PlanItem } from "@brainiac/core";
+import type { PlanItem } from "@kipi/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { toast } from "@yusufceng1z/ding-react";
 import { Link } from "@tanstack/react-router";

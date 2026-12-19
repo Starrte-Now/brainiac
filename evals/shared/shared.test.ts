@@ -61,23 +61,23 @@ describe("sampling", () => {
 });
 
 describe("runners", () => {
-  it("keeps the token out of the command, and Codex to Brainiac's server alone", () => {
+  it("keeps the token out of the command, and Codex to Kipi's server alone", () => {
     for (const model of [undefined, "opus", "gpt-6.1-sol"]) {
       const { args, env } = command({ ...ASK, model });
       expect(JSON.stringify(args)).not.toContain("secret-token");
-      expect(env.BRAINIAC_TOKEN).toBe("secret-token");
+      expect(env.KIPI_TOKEN).toBe("secret-token");
     }
     const codex = command({ ...ASK, model: "gpt-6.1-sol" }).args;
     expect(codex.filter((arg) => arg.startsWith("mcp_servers.")).map((arg) => arg.split(".")[1])).toEqual([
-      "brainiac",
-      "brainiac",
-      "brainiac",
+      "kipi",
+      "kipi",
+      "kipi",
     ]);
     expect(codex).toContain("shell_tool");
   });
 
   it("hands back only a Codex sign-in refreshed after the real one", () => {
-    const dir = mkdtempSync(join(tmpdir(), "brainiac-eval-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "kipi-eval-test-"));
     try {
       const auth = (name: string, value: unknown) => {
         writeFileSync(join(dir, name), JSON.stringify(value));
@@ -116,16 +116,16 @@ describe("runners", () => {
   it("reads Codex's events as Claude Code names them: apply_patch is an Edit, a command is Bash", () => {
     const run = fromCodex(
       [
-        item({ type: "mcp_tool_call", server: "brainiac", tool: "describe", arguments: {} }),
+        item({ type: "mcp_tool_call", server: "kipi", tool: "describe", arguments: {} }),
         item({
           type: "mcp_tool_call",
-          server: "brainiac",
+          server: "kipi",
           tool: "update",
           result: { isError: true, content: [{ type: "text", text: "No note with id x." }] },
         }),
         item({
           type: "mcp_tool_call",
-          server: "brainiac",
+          server: "kipi",
           tool: "create",
           result: { content: [{ type: "text", text: '{"status":"duplicate"}' }] },
         }),
@@ -144,13 +144,13 @@ describe("runners", () => {
       /didn't finish/,
     );
     expect(run.calls.map((call) => `${call.tool}${call.failed ? " (failed)" : ""}`)).toEqual([
-      "mcp__brainiac__describe",
-      "mcp__brainiac__update (failed)",
-      "mcp__brainiac__create",
+      "mcp__kipi__describe",
+      "mcp__kipi__update (failed)",
+      "mcp__kipi__create",
       "Bash",
       "Edit",
     ]);
-    expect(run.calls.find((call) => call.tool === "mcp__brainiac__create")?.result).toEqual({
+    expect(run.calls.find((call) => call.tool === "mcp__kipi__create")?.result).toEqual({
       status: "duplicate",
     });
     expect([run.text, run.model, run.usage]).toEqual([
@@ -167,8 +167,8 @@ describe("runners", () => {
         type: "assistant",
         message: {
           content: [
-            { type: "tool_use", id: "t1", name: "mcp__brainiac__ask", input: { q: 1 } },
-            { type: "tool_use", id: "t2", name: "mcp__brainiac__update", input: {} },
+            { type: "tool_use", id: "t1", name: "mcp__kipi__ask", input: { q: 1 } },
+            { type: "tool_use", id: "t2", name: "mcp__kipi__update", input: {} },
           ],
         },
       },
@@ -191,8 +191,8 @@ describe("runners", () => {
     ]);
     expect(run).toEqual({
       calls: [
-        { tool: "mcp__brainiac__ask", input: { q: 1 }, result: { notes: [] } },
-        { tool: "mcp__brainiac__update", input: {}, failed: true, result: "No note with id x." },
+        { tool: "mcp__kipi__ask", input: { q: 1 }, result: { notes: [] } },
+        { tool: "mcp__kipi__update", input: {}, failed: true, result: "No note with id x." },
       ],
       text: "Northvale.",
       model: "claude-opus-5-5",
@@ -206,7 +206,7 @@ describe("runners", () => {
   });
 
   it("reads the model Codex sent each turn to from the session it wrote", () => {
-    const home = mkdtempSync(join(tmpdir(), "brainiac-eval-test-"));
+    const home = mkdtempSync(join(tmpdir(), "kipi-eval-test-"));
     try {
       expect(codexModel(home)).toBe("");
       const day = join(home, "sessions/2026/11/16");
@@ -235,7 +235,7 @@ describe("runners", () => {
 
 describe("report", () => {
   it("marks a case that passed every baseline sample and now fails one as a regression", () => {
-    const out = mkdtempSync(join(tmpdir(), "brainiac-eval-test-"));
+    const out = mkdtempSync(join(tmpdir(), "kipi-eval-test-"));
     try {
       const row = (id: string, ok: boolean) => ({ case: id, sample: 1, ok, model: "m", usage: NO_USAGE });
       writeFileSync(

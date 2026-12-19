@@ -1,4 +1,4 @@
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";

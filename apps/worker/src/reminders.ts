@@ -1,7 +1,7 @@
 // Expiry reminders, the Worker's half (packages/base/src/reminders.ts): the record says what the email may say, and
 // this sends it to the record's owner. A sensitive item's words never reach it; the email counts it and links to
 // the site, where the flag beside it says what runs out.
-import type { Reminder } from "@brainiac/base";
+import type { Reminder } from "@kipi/base";
 
 import type { Mailer } from "./auth/email.ts";
 import type { Db } from "./registry.ts";
@@ -12,9 +12,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function reminderEmail(to: string, reminder: Reminder, origin: string) {
   return {
     to,
-    subject: "Something in your Brainiac record expires soon",
+    subject: "Something in your Kipi record expires soon",
     text: [
-      "Brainiac reminds you 60, 30 and 7 days before something in your record expires, and on the day.",
+      "Kipi reminds you 60, 30 and 7 days before something in your record expires, and on the day.",
       reminder.lines.map((line) => `- ${line}`).join("\n"),
       reminder.private > 0
         ? `${plural(reminder.private, "private item", "private items")} too, shown only when you sign in.`

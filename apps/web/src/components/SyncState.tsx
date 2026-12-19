@@ -1,4 +1,4 @@
-import type { SyncClient } from "@brainiac/sync";
+import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
 import { TextMorph } from "torph/react";
 

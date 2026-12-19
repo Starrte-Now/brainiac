@@ -1,11 +1,11 @@
-// `brainiac scan` and `brainiac import` (docs/product/onboarding.md): read a LinkedIn export, an OKF vault or a CV on
+// `kipi scan` and `kipi import` (docs/product/onboarding.md): read a LinkedIn export, an OKF vault or a CV on
 // this laptop, show what each becomes without sending anything, then send it to the record, which files every note
 // as a proposal for the person (packages/base/src/imports.ts). What each file becomes is packages/core's.
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
-import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote } from "@brainiac/core";
-import type { Plan } from "@brainiac/core";
+import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote } from "@kipi/core";
+import type { Plan } from "@kipi/core";
 import { type } from "arktype";
 import JSZip from "jszip";
 
@@ -18,7 +18,7 @@ export interface Source {
 }
 
 const WHAT_WE_READ =
-  "Brainiac reads a LinkedIn export (its .zip or folder), an OKF vault folder, or a CV (.pdf, .txt or .md).";
+  "Kipi reads a LinkedIn export (its .zip or folder), an OKF vault folder, or a CV (.pdf, .txt or .md).";
 
 /** Every file under `dir` by its path from `dir`, with `/`: no hidden files or folders, and no symlinks. */
 function walk(dir: string): Array<string> {
@@ -69,7 +69,7 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
 
 /**
  * Reads what `path` names, on this laptop only. `synced` is the folder the daemon syncs, which is the record
- * already and is refused. Throws with what Brainiac can read when it is none of them.
+ * already and is refused. Throws with what Kipi can read when it is none of them.
  */
 export async function readSource(path: string, synced?: string): Promise<Source> {
   const stat = lstatSync(path);
@@ -114,7 +114,7 @@ export async function readSource(path: string, synced?: string): Promise<Source>
 
 const pad = (text: string, width: number) => text.padEnd(width);
 
-/** What `brainiac scan` prints for one source. */
+/** What `kipi scan` prints for one source. */
 export function scanReport(source: Source): Array<string> {
   const lines = [`${source.path}: ${source.as}`];
   const rows = source.plan.notes.map((note) => {
@@ -179,9 +179,7 @@ export async function importSources(
     if (answer instanceof type.errors) {
       // A refusal of the whole call (a read-level connection) answers a status instead of results.
       const why = Refusal(raw);
-      throw new Error(
-        why instanceof type.errors ? "Brainiac's answer had no results. Try again." : why.message,
-      );
+      throw new Error(why instanceof type.errors ? "Kipi's answer had no results. Try again." : why.message);
     }
     results.push(...answer.results);
   }
@@ -195,7 +193,7 @@ export async function importSources(
     lines.push(`Proposed ${count(proposed.length, "note")}: each waits for you to accept or reject it.`);
   if (added.length > 0)
     lines.push(
-      `Added ${count(added.length, "inbox item")}: say "file my inbox" to your Claude, or run brainiac filing now.`,
+      `Added ${count(added.length, "inbox item")}: say "file my inbox" to your Claude, or run kipi filing now.`,
     );
   if (duplicate.length > 0) {
     lines.push(`Already in your record: ${count(duplicate.length, "item")}.`);

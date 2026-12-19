@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { landing } from "./pages.ts";
 
-const ORIGIN = "https://brainiac.test";
+const ORIGIN = "https://kipi.test";
 const CLERK = "https://example-1.clerk.accounts.dev";
 
 describe("landing after sign-in", () => {

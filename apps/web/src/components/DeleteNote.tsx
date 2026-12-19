@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import type { SyncClient } from "@brainiac/sync";
+import type { SyncClient } from "@kipi/sync";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useRef, useState } from "react";

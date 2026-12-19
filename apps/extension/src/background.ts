@@ -23,7 +23,7 @@ interface Signing {
   readonly url: string;
 }
 
-const NO_SITE = "Set your Brainiac address in the extension's options first.";
+const NO_SITE = "Set your Kipi address in the extension's options first.";
 
 async function call(
   path: string,
@@ -39,12 +39,12 @@ async function call(
       body: JSON.stringify(body),
     }),
   }).catch(() => undefined);
-  if (!res) return { status: 0, body: { error: "Brainiac can't be reached. Check you're online." } };
+  if (!res) return { status: 0, body: { error: "Kipi can't be reached. Check you're online." } };
   // Clerk's session cookie lives a minute and only an open tab of the site renews it, so signed in or not, the fix
   // is the same.
-  // shortcut: needs a Brainiac tab open; upgrade to Clerk's extension session sync when that gets in people's way.
+  // shortcut: needs a Kipi tab open; upgrade to Clerk's extension session sync when that gets in people's way.
   if (res.status === 401)
-    return { status: 401, body: { error: `Open Brainiac at ${site} in a tab and sign in, then try again.` } };
+    return { status: 401, body: { error: `Open Kipi at ${site} in a tab and sign in, then try again.` } };
   const answer: unknown = await res.json().catch(() => ({}));
   return { status: res.status, body: typeof answer === "object" && answer !== null ? { ...answer } : {} };
 }
@@ -67,7 +67,7 @@ async function fills(tabId: number): Promise<Answer> {
     : errorOf(body, "Your fills didn't load.");
 }
 
-const MOVED = "The page changed. Open Brainiac on it again and press Fill.";
+const MOVED = "The page changed. Open Kipi on it again and press Fill.";
 const page = (url: string) => url.split("#")[0];
 
 /**
@@ -97,7 +97,7 @@ async function fill(
     .executeScript({ target: { tabId }, func: fillPage, args: [fields, url] })
     .catch(() => []);
   const filled: Filled | undefined = ran?.result;
-  if (!filled) return { error: "Chrome didn't let Brainiac into this page, so nothing was filled." };
+  if (!filled) return { error: "Chrome didn't let Kipi into this page, so nothing was filled." };
   return "refused" in filled ? { error: filled.refused } : filled;
 }
 
@@ -141,12 +141,12 @@ async function signing(): Promise<Signing | undefined> {
 function relay(fillId: string) {
   // Chrome can report the page loaded more than once, and each report injects this again: one listener per page,
   // and one signature passed on, since a second press of Fill finds the fill already used.
-  if ("brainiacRelay" in globalThis) return;
-  Object.assign(globalThis, { brainiacRelay: true });
+  if ("kipiRelay" in globalThis) return;
+  Object.assign(globalThis, { kipiRelay: true });
   const onMessage = (event: MessageEvent) => {
     const data: unknown = event.data;
     if (event.source !== window || typeof data !== "object" || data === null) return;
-    if (!("type" in data) || data.type !== "brainiac:fill-signed") return;
+    if (!("type" in data) || data.type !== "kipi:fill-signed") return;
     if (!("fill" in data) || data.fill !== fillId) return;
     if (!("challenge" in data) || typeof data.challenge !== "string") return;
     removeEventListener("message", onMessage);

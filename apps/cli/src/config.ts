@@ -10,21 +10,21 @@ export interface Config {
   readonly deviceId: string;
   readonly vault?: string;
   readonly server?: string;
-  /** This computer's connection token, from `brainiac login`; BRAINIAC_TOKEN stands in for it while set. */
+  /** This computer's connection token, from `kipi login`; KIPI_TOKEN stands in for it while set. */
   readonly token?: string;
   /** "Keep sensitive notes on this laptop", for a device the person marked as theirs. */
   readonly keepSensitive?: boolean;
-  /** `brainiac filing on`: the daemon files new inbox items with a headless run of this Claude Code binary. */
+  /** `kipi filing on`: the daemon files new inbox items with a headless run of this Claude Code binary. */
   readonly filing?: { readonly claude: string };
-  /** `brainiac search --offline-model off`: offline search stays keyword-only, with no model on this computer. */
+  /** `kipi search --offline-model off`: offline search stays keyword-only, with no model on this computer. */
   readonly offlineModel?: false;
 }
 
 export function configDir(env = process.env, platform = process.platform, home = homedir()): string {
-  if (platform === "darwin") return posix.join(home, "Library", "Application Support", "brainiac");
+  if (platform === "darwin") return posix.join(home, "Library", "Application Support", "kipi");
   if (platform === "win32")
-    return win32.join(env["APPDATA"] || win32.join(home, "AppData", "Roaming"), "brainiac");
-  return posix.join(env["XDG_CONFIG_HOME"] || posix.join(home, ".config"), "brainiac");
+    return win32.join(env["APPDATA"] || win32.join(home, "AppData", "Roaming"), "kipi");
+  return posix.join(env["XDG_CONFIG_HOME"] || posix.join(home, ".config"), "kipi");
 }
 
 /** The config in `dir`, made on first use with a new device id. */

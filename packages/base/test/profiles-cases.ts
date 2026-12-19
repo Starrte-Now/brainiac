@@ -3,7 +3,7 @@
 // unchecked; nothing loops. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ownershipCode, parseNote, titleHash, ulid } from "@brainiac/core";
+import { ownershipCode, parseNote, titleHash, ulid } from "@kipi/core";
 
 import {
   CHECK_CACHE_MS,
@@ -26,7 +26,7 @@ import type { Case, Fixture } from "./cases.ts";
 const T0 = Date.UTC(2026, 10, 15);
 const PROFILE = "profiles/linkedin.md";
 const PAPER = "facts/papers/swahili-ner-2026.md";
-const URL = "https://www.linkedin.com/in/brainiac-fixture-nadia";
+const URL = "https://www.linkedin.com/in/kipi-fixture-nadia";
 const human = (now = T0): Context => ({ actor: "human", now });
 const iso = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -126,13 +126,7 @@ export const profilesCases: Record<string, Case> = {
     equal((synced(sql, profile.id) as Record<string, unknown>)["owned"], true);
 
     // A new link is a new profile: read at once, and shown to be theirs again.
-    edit(
-      sql,
-      profile.id,
-      "url",
-      "https://www.linkedin.com/in/brainiac-fixture-nadia-2",
-      T0 + CHECK_CACHE_MS + 2,
-    );
+    edit(sql, profile.id, "url", "https://www.linkedin.com/in/kipi-fixture-nadia-2", T0 + CHECK_CACHE_MS + 2);
     const moved = read(sql, profile.id, T0 + CHECK_CACHE_MS + 3);
     equal(
       installProfile(sql, moved.id, { says: { name: "Nadia Karim" } }, T0 + CHECK_CACHE_MS + 3),

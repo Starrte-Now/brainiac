@@ -1,4 +1,4 @@
-// Every cloud resource Brainiac runs on, per stage: `vp run deploy --stage pr-123` (laptops default to
+// Every cloud resource Kipi runs on, per stage: `vp run deploy --stage pr-123` (laptops default to
 // `live_$USER`, `vp run dev` to `dev_$USER`; `prod` deploys only from CI). Alchemy 2.0, pinned to one beta.
 // Secrets come from Doppler (`doppler run`); see infra/README.md for what each one is.
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -25,23 +25,22 @@ const dopplerMatchesStage = Layer.effectDiscard(
 );
 
 export default Alchemy.Stack(
-  "brainiac",
+  "kipi",
   {
     providers: Neon.providers().pipe(
       Layer.provideMerge(Cloudflare.providers()),
       Layer.provideMerge(dopplerMatchesStage),
     ),
     // Shared by laptops, worktrees and CI. Its own Worker, because the account hosts other apps' stores.
-    state: Cloudflare.state({ workerName: "brainiac-state" }),
+    state: Cloudflare.state({ workerName: "kipi-state" }),
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
     const { dev } = yield* Alchemy.AlchemyContext;
     const prod = stage === "prod";
 
-    // The names Alchemy 0.94 gave (`brainiac-<id>-<stage>`), so 2.0 adopted prod in place and every stage
-    // keeps a readable workers.dev URL. R2 names allow no underscores, and 2.0 stages have them (`dev_sam`).
-    const name = (id: string) => `brainiac-${id}-${stage.replaceAll("_", "-")}`;
+    // Pinned names (`kipi-<id>-<stage>`), so every stage keeps a readable workers.dev URL. R2 names allow no underscores, and 2.0 stages have them (`dev_sam`).
+    const name = (id: string) => `kipi-${id}-${stage.replaceAll("_", "-")}`;
     const projectId = yield* Config.String("NEON_PROJECT_ID");
 
     const stack = Effect.gen(function* () {
@@ -50,7 +49,7 @@ export default Alchemy.Stack(
       const jobs = yield* Cloudflare.Queues.Queue("jobs", { name: name("jobs") });
 
       // Accounts and the base registry. Each stage gets its own branch of the Doppler
-      // config's Neon project (brainiac-dev, or brainiac-prod for prod), so a preview never sees prod
+      // config's Neon project (kipi-dev, or kipi-prod for prod), so a preview never sees prod
       // data. The projects are made once outside Alchemy (infra/README.md), so no stage can delete one.
       // Better Auth's tables come from infra/migrations, applied (forward only) before the Worker updates. That
       // order rides on Hyperdrive: it waits for the branch's origin, and the Worker waits for Hyperdrive.
@@ -73,10 +72,10 @@ export default Alchemy.Stack(
       const optional = Effect.fn(function* (key: string) {
         return Option.getOrUndefined(yield* Config.option(Config.String(key))) || undefined;
       });
-      // `vp run dev` listens here and on the three ports after it (OCR, Typst, the usercontent Worker). BRAINIAC_PORT
+      // `vp run dev` listens here and on the three ports after it (OCR, Typst, the usercontent Worker). KIPI_PORT
       // moves all four, so a second checkout runs beside the first: give it its own `--stage` too, or the two share
       // one Neon branch and one set of records.
-      const devPort = Number((yield* optional("BRAINIAC_PORT")) ?? 1337);
+      const devPort = Number((yield* optional("KIPI_PORT")) ?? 1337);
       const secretIf = Effect.fn(function* (key: string) {
         const value = yield* optional(key);
         return value ? { [key]: Redacted.make(value) } : {};
@@ -92,7 +91,7 @@ export default Alchemy.Stack(
         const id = generation === 1 ? "" : `-${generation}`;
         return yield* Cloudflare.SecretsStore.Secret(`vault-key${id}`, {
           store: secrets,
-          name: `brainiac_vault_key_${stage.replaceAll(/\W/g, "_")}${generation === 1 ? "" : `__g${generation}`}`,
+          name: `kipi_vault_key_${stage.replaceAll(/\W/g, "_")}${generation === 1 ? "" : `__g${generation}`}`,
           value: yield* Alchemy.makeRandom(`vault-key-value${id}`),
         });
       });
@@ -194,7 +193,7 @@ export default Alchemy.Stack(
         ...(domain && usercontent && { domain: { name: domain, aliases: [usercontent] } }),
         main: "apps/worker/src/index.ts",
         // The site's own port under `vp run dev`: the dev scripts, usercontent.localhost and the docs all say 1337,
-        // or BRAINIAC_PORT where a second checkout runs beside the first,
+        // or KIPI_PORT where a second checkout runs beside the first,
         // so the helper Workers above, which start first, keep off it and this one fails rather than drift.
         dev: { port: devPort, strictPort: true },
         // A path that is a built file is served straight from the edge; every other one runs the Worker, which
@@ -266,8 +265,9 @@ export default Alchemy.Stack(
         scriptName: worker.workerName,
         settings: { batchSize: 10, maxWaitTimeMs: 100 },
       });
-      // The public site (apps/marketing): static pages on an assets-only Worker, linking to the app's origin. It has
-      // its workers.dev URL until the domain decision (#47) gives it one of its own.
+      // The public site (apps/marketing): static pages on an assets-only Worker, linking to the app's origin. On
+      // SITE_DOMAIN where Doppler sets one (prod: the apex, beside the app's subdomain), else its workers.dev URL.
+      const siteDomain = yield* optional("SITE_DOMAIN");
       const marketing = yield* Command.Build("marketing-pages", {
         command: "npx astro build",
         cwd: "apps/marketing",
@@ -276,6 +276,7 @@ export default Alchemy.Stack(
       });
       const site = yield* Cloudflare.Worker("marketing", {
         name: name("marketing"),
+        ...(siteDomain && { domain: siteDomain }),
         dev: { port: devPort + 3 },
         assets: { directory: marketing.outdir, hash: marketing.hash.output.as<string>() },
       });

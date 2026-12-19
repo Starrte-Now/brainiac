@@ -939,7 +939,7 @@ describe("requirements", () => {
     // The words say 9.0; the check says 6.5, and only the check counts.
     const words = withRequirements([{ need: "IELTS 9.0 overall", check: IELTS_CHECK }]);
     expect(judged(fixture, words)).toEqual([{ need: "IELTS 9.0 overall", status: "met", why: undefined }]);
-    // A need with no typed check is no requirement Brainiac can judge: it says so instead of reading the text.
+    // A need with no typed check is no requirement Kipi can judge: it says so instead of reading the text.
     const untyped = withRequirements([{ need: "IELTS 6.5 or higher", check: "IELTS 6.5 or higher" }]);
     const [only] = judged(fixture, untyped);
     expect(only?.status).toBe("missing");

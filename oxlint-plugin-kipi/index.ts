@@ -9,7 +9,7 @@ import noUnreasonedSkip from "./rules/no-unreasoned-skip.ts";
 
 // Repo-specific rules. Each one encodes a mistake we don't want to review by hand twice.
 export default definePlugin({
-  meta: { name: "brainiac" },
+  meta: { name: "kipi" },
   rules: {
     "no-cross-app-import": noCrossAppImport,
     "no-em-dash-copy": noEmDashCopy,

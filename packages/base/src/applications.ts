@@ -1,7 +1,7 @@
 // Applications' requirement checks over the record's SQL (docs/product/features/applications.md): the notes a
-// check reads, as one reader may see them, judged by `requirementsOf` in @brainiac/core so every surface agrees.
-import { meetsEdges, requirementsOf } from "@brainiac/core";
-import type { ReviewNote } from "@brainiac/core";
+// check reads, as one reader may see them, judged by `requirementsOf` in @kipi/core so every surface agrees.
+import { meetsEdges, requirementsOf } from "@kipi/core";
+import type { ReviewNote } from "@kipi/core";
 
 import { listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";

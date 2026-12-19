@@ -1,4 +1,4 @@
-import type { DeletedNote } from "@brainiac/core";
+import type { DeletedNote } from "@kipi/core";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

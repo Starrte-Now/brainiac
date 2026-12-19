@@ -231,8 +231,8 @@ export function Secrets() {
       <header className="pane-head">
         <h1>Secrets</h1>
         <p className="muted">
-          Portal logins and numbers, kept in their own vault. The Brainiac extension fills each one only into
-          a page on the saved domain when you press Fill. Your agent can read values directly only if you
+          Portal logins and numbers, kept in their own vault. The Kipi extension fills each one only into a
+          page on the saved domain when you press Fill. Your agent can read values directly only if you
           separately approve direct reads in{" "}
           <a href="/account#connection-permissions">connection permissions</a>. Identity numbers stay masked
           and Never fill entries stay private.

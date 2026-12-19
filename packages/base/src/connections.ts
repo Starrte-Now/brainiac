@@ -3,8 +3,8 @@
 // needs the person's passkey over the exact grant (contract §4). Tightening never does.
 import { createHash, randomBytes } from "node:crypto";
 
-import type { Selection } from "@brainiac/core";
-import { pathKey, ulid } from "@brainiac/core";
+import type { Selection } from "@kipi/core";
+import { pathKey, ulid } from "@kipi/core";
 
 import { recordAudit } from "./audit.ts";
 import { canonical, recordCheck } from "./approvals.ts";
@@ -466,7 +466,7 @@ export function selectNotes(
 /** What the person calls a connection: the app's host for an MCP client, else the CLI. */
 export function connectionName(connection: Pick<Connection, "kind" | "oauthClientId">): string {
   const id = connection.kind === "oauth" ? connection.oauthClientId : null;
-  if (id === null) return "Brainiac CLI";
+  if (id === null) return "Kipi CLI";
   // A hostless URI (a urn:) has no host to show, so it shows whole.
   return (URL.canParse(id) && new URL(id).host) || id;
 }

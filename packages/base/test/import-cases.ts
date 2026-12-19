@@ -1,11 +1,11 @@
-// Conformance cases for imports (imports.ts, through the `import` tool): what `brainiac import` sends waits as
+// Conformance cases for imports (imports.ts, through the `import` tool): what `kipi import` sends waits as
 // proposals whatever the connection's level, what the record has is left out, and a vault's notes keep their bytes.
 // cases.ts runs them on both engines; packages/core/src/imports.test.ts covers reading the files.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import fc from "fast-check";
 
-import { fromLinkedIn, fromVault, parseNote } from "@brainiac/core";
+import { fromLinkedIn, fromVault, parseNote } from "@kipi/core";
 
 import {
   callTool,
@@ -379,7 +379,7 @@ export const importCases: Record<string, Case> = {
   ) => {
     record(sql, fixtures);
     const ctx = as(connection(sql, "write"));
-    const cv = { inbox: [{ text: "A CV the person sent with brainiac import.\n\nNadia Karim\n" }] };
+    const cv = { inbox: [{ text: "A CV the person sent with kipi import.\n\nNadia Karim\n" }] };
     equal(importing(sql, ctx, cv)[0]?.status, "applied");
     // Her Claude files it: the item is gone from the inbox, as `done` leaves it.
     const taken = callTool(sql, "inbox", {}, ctx);

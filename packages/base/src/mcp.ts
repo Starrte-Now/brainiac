@@ -1,5 +1,5 @@
 // The MCP server every transport answers with: every tool and prompt in this package, each tool call answered by
-// `call`. The Worker's `/mcp` serves it in front of the record, `brainiac mcp serve` in front of the local copy
+// `call`. The Worker's `/mcp` serves it in front of the record, `kipi mcp serve` in front of the local copy
 // when the record can't be reached, and the filing eval in front of its fixture record, so all three advertise
 // exactly the same tools.
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -13,7 +13,7 @@ import type { Answer } from "./tools.ts";
 export const INSTRUCTIONS =
   "For preferences, decisions or outcomes call describe first. Query Proposal and Question before offering. No implicit saves.";
 
-const UNAVAILABLE = "Brainiac couldn't finish that call. Get the note again before you retry a change.";
+const UNAVAILABLE = "Kipi couldn't finish that call. Get the note again before you retry a change.";
 
 /** A prompt's text as the one user message prompts/get returns. */
 const say = (text: string) => ({
@@ -22,7 +22,7 @@ const say = (text: string) => ({
 
 /** An MCP server with every tool and prompt, each tool call answered by `call`. Stateless: one per request. */
 function toolServer(call: (name: string, args: unknown) => Promise<Answer>): McpServer {
-  const server = new McpServer({ name: "brainiac", version: "0.0.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "kipi", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
     // The SDK advertises this schema in tools/list and checks each call against it; the record checks again.
     const inputSchema: StandardSchemaWithJSON = tool.input;

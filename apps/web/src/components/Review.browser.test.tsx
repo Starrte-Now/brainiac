@@ -1,4 +1,4 @@
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

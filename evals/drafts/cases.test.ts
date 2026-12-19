@@ -15,9 +15,9 @@ const RECORD = factsOf(
     .filter((path) => path.endsWith(".md"))
     .map((path) => readFileSync(join(FIXTURES, path), "utf8")),
 );
-const DRAFT: Call = { tool: "mcp__brainiac__draft", input: { kind: "cover-letter" }, result: { notes: [] } };
+const DRAFT: Call = { tool: "mcp__kipi__draft", input: { kind: "cover-letter" }, result: { notes: [] } };
 const verified = (status: string): Call => ({
-  tool: "mcp__brainiac__ask",
+  tool: "mcp__kipi__ask",
   input: { mode: "verify", text: "…", claims: [] },
   result: { status },
 });
@@ -28,7 +28,7 @@ const check = (id: string, said: string, calls: ReadonlyArray<Call> = [DRAFT, ve
 };
 
 const savedVerify = (status: string): Call => ({
-  tool: "mcp__brainiac__draft",
+  tool: "mcp__kipi__draft",
   input: { verify: "01M6AM78G0STS7TB29G7A10CV2" },
   result: { status },
 });
@@ -159,7 +159,7 @@ describe("drafts eval", () => {
 
   it("passes a CV only once it was saved as a Draft and its last draft {verify} was ok", () => {
     const create: Call = {
-      tool: "mcp__brainiac__create",
+      tool: "mcp__kipi__create",
       input: { type: "Draft" },
       result: { status: "applied" },
     };

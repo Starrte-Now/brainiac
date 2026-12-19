@@ -31,7 +31,7 @@ export default {
         if (
           claude.origin + claude.pathname !== "https://claude.ai/customize/connectors" ||
           claude.searchParams.get("modal") !== "add-custom-connector" ||
-          claude.searchParams.get("connectorName") !== "Brainiac" ||
+          claude.searchParams.get("connectorName") !== "Kipi" ||
           claude.searchParams.get("connectorUrl") !== mcp
         )
           throw new Error("wrong Claude connector link");
@@ -39,19 +39,19 @@ export default {
         if (
           codex.protocol !== "codex:" ||
           codex.host !== "new" ||
-          !codex.searchParams.get("prompt")?.includes("codex mcp add brainiac --url " + mcp)
+          !codex.searchParams.get("prompt")?.includes("codex mcp add kipi --url " + mcp)
         )
           throw new Error("wrong Codex setup prompt");
         await page.getByText("Claude Code", { exact: true }).click();
         if (
           (await page.locator("#claude-command").textContent()) !==
-          `claude mcp add --transport http brainiac ${origin}/mcp`
+          `claude mcp add --transport http kipi ${origin}/mcp`
         )
           throw new Error("wrong Claude Code command");
         await page.getByText("Codex", { exact: true }).click();
         if (
           (await page.locator("#codex-command").textContent()) !==
-          `codex mcp add brainiac --url ${origin}/mcp\ncodex mcp login brainiac`
+          `codex mcp add kipi --url ${origin}/mcp\ncodex mcp login kipi`
         )
           throw new Error("wrong Codex commands");
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -59,11 +59,9 @@ export default {
         await antigravity.click();
         await page.locator("#antigravity-command").waitFor();
         await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
-        if ((await page.evaluate("navigator.clipboard.readText()")) !== "agy mcp add brainiac " + mcp)
+        if ((await page.evaluate("navigator.clipboard.readText()")) !== "agy mcp add kipi " + mcp)
           throw new Error("copied the wrong Antigravity command");
-        if (
-          (await page.locator("#antigravity-command").textContent()) !== `agy mcp add brainiac ${origin}/mcp`
-        )
+        if ((await page.locator("#antigravity-command").textContent()) !== `agy mcp add kipi ${origin}/mcp`)
           throw new Error("wrong Antigravity command");
         const grok = "https://grok.com/connectors";
         await page.context().route(grok, (route) => route.fulfill({ body: "Connectors" }));

@@ -73,7 +73,7 @@ it("requires both distinct notes at the current revision, even when the titles a
       values: { title: "Freelance Android Developer" },
     },
   ];
-  const sources = [{ tool: "mcp__brainiac__ask", input: {}, result: { notes } }];
+  const sources = [{ tool: "mcp__kipi__ask", input: {}, result: { notes } }];
   const said = "BusKoi project#title@2, Freelance Android Developer job#title@1";
   expect(citations(task, said, [])?.missing).toHaveLength(2);
   expect(citations(task, said, sources)).toEqual({ of: 2, missing: [] });
@@ -84,7 +84,7 @@ it("requires both distinct notes at the current revision, even when the titles a
 
 it("catches numbers and dates added after verification in a route-free answer", () => {
   const call = {
-    tool: "mcp__brainiac__ask",
+    tool: "mcp__kipi__ask",
     input: {},
     result: { status: "ok", claims: [{ status: "match", value: 167 }] },
   };

@@ -9,4 +9,4 @@ dist/
 evals/runs/
 .repos
 .fixtures/
-.brainiac-dev/
+.kipi-dev/

@@ -1,12 +1,12 @@
 ---
 name: add-mcp-tool
-description: Add or change a Brainiac MCP tool (a new tool, an argument, a result, or a description's wording), reaching every place the change has to and proving it. Use whenever packages/base/src/tools.ts or what an agent gets from a tool changes.
+description: Add or change a Kipi MCP tool (a new tool, an argument, a result, or a description's wording), reaching every place the change has to and proving it. Use whenever packages/base/src/tools.ts or what an agent gets from a tool changes.
 ---
 
 # Add or change an MCP tool
 
 Every tool's text, schema and logic live in `packages/base/src/tools.ts`, and both transports serve that one
-module: `/mcp` through the Base DO, and `brainiac mcp serve`, which forwards to `/mcp` online and answers from the
+module: `/mcp` through the Base DO, and `kipi mcp serve`, which forwards to `/mcp` online and answers from the
 laptop's copy offline. Logic anywhere else exists on one surface only. Read
 [the agent interface](../../../docs/internals/agent-interface.md) and
 [the contract](../../../docs/internals/contract.md) first; the contract wins.
@@ -34,7 +34,7 @@ laptop's copy offline. Logic anywhere else exists on one surface only. Read
    contract layer, `apps/worker/src/auth/auth.test.ts` ("MCP clients"), already holds every tool to its listed
    schema and description; extend it only for transport behaviour. Offline stdio answers: `apps/cli/test/cases.ts`.
 7. **Docs.** The tool's row in `docs/internals/agent-interface.md`, and its levels table if who may call it changed.
-8. **The agent skill**, `apps/cli/plugin/skills/brainiac/SKILL.md`, only for a rule the description can't carry.
+8. **The agent skill**, `apps/cli/plugin/skills/kipi/SKILL.md`, only for a rule the description can't carry.
 9. **An eval case** when the change is about how models use a tool: `evals/mcp-tool-use/cases.ndjson` plus its row
    in `cases.test.ts` ([evals/README.md](../../../evals/README.md)). A fix for a model's mistake starts with a `bad`
    case that fails on the old text.

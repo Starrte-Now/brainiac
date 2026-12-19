@@ -95,7 +95,7 @@ describe("Miniflare wrapper", () => {
   });
 
   it("does not delete a caller-supplied defaultPersistRoot on dispose()", async () => {
-    const root = mkdtempSync(join(tmpdir(), "brainiac-mf-explicit-"));
+    const root = mkdtempSync(join(tmpdir(), "kipi-mf-explicit-"));
     try {
       const mf = new Miniflare(counterOptions({ defaultPersistRoot: root }));
       try {

@@ -7,16 +7,8 @@
 // cloud and local judge alike.
 import { createHash, randomBytes } from "node:crypto";
 
-import {
-  bodyVerified,
-  deepEqual,
-  isUlid,
-  PathError,
-  pathKey,
-  resolveRelation,
-  splitNote,
-} from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { bodyVerified, deepEqual, isUlid, PathError, pathKey, resolveRelation, splitNote } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import { connectionName, connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
@@ -422,7 +414,7 @@ function askedBy(sql: Sql, actor: string): Pick<WaitingPlan, "from" | "by"> {
   if (!actor.startsWith("connection:")) return { from: "You, on the site", by: "site" };
   const connection = connectionOf(sql, actor);
   if (!connection) return { from: "A connection you've since disconnected", by: "agent" };
-  // A CLI token speaks for the laptop's daemon and for `brainiac mcp serve` alike.
+  // A CLI token speaks for the laptop's daemon and for `kipi mcp serve` alike.
   const laptop = connection.kind !== "oauth" || connection.oauthClientId === null;
   return { from: connectionName(connection), by: laptop ? "laptop" : "agent" };
 }

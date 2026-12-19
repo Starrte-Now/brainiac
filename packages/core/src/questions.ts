@@ -60,7 +60,7 @@ export interface Edit {
   readonly ops: ReadonlyArray<PatchOp>;
 }
 
-/** How many questions Brainiac puts in front of the person at once, unless one is due within `SOON_DAYS`. */
+/** How many questions Kipi puts in front of the person at once, unless one is due within `SOON_DAYS`. */
 export const QUESTION_CAP = 5;
 const SOON_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
@@ -219,7 +219,7 @@ export function findQuestions(
   return rank([...asked, ...found]);
 }
 
-/** What Brainiac asks about a letter at each status before it's received: the reminder to the person. */
+/** What Kipi asks about a letter at each status before it's received: the reminder to the person. */
 const LETTER_ASKS: Readonly<Record<string, (who: string, app: string) => string>> = {
   "to-ask": (who, app) => `Have you asked ${who} for your letter for ${app}?`,
   requested: (who, app) => `Has ${who} sent your letter for ${app}?`,
@@ -277,7 +277,7 @@ function rank(questions: ReadonlyArray<Question>): Array<Question> {
 }
 
 /**
- * What Brainiac asks now: the first `cap` of the ranked questions, and every one due within a week beyond it.
+ * What Kipi asks now: the first `cap` of the ranked questions, and every one due within a week beyond it.
  * The rest wait until these are answered, or until the person asks to see them all.
  */
 export function askNow<T extends Pick<Question, "deadline">>(

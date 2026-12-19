@@ -41,7 +41,7 @@ const READ_BY_PATH = /^(fixtures\/|apps\/cli\/plugin\/|infra\/migrations\/)/;
 /** The site, the packages it bundles, and the fixture notes its browser tests import. */
 const REACHES_THE_SITE = /^(apps\/web\/|packages\/|fixtures\/)/;
 /** The lint rules, their config and the linter's own version, which judge files nobody changed. */
-const LINTS_EVERYTHING = /^(oxlint-plugin-brainiac\/|vite\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
+const LINTS_EVERYTHING = /^(oxlint-plugin-kipi\/|vite\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
 
 /** Test files that load a Worker into workerd from a bundle (scripts/bundle-worker.ts), found by what they import. */
 function bundledSuites(): Array<string> {
