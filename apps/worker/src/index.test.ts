@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Env } from "./index.ts";
@@ -349,7 +352,72 @@ describe("no route takes a base id from the request", () => {
     "/sign-in",
     "/sync",
     "/base",
+    "/health/vault",
+    "/oauth-consent",
+    "/sign-in/passkey/options",
+    "/sign-in/passkey/check",
+    "/account/passkeys/options",
+    "/account/passkeys/add",
+    "/account/passkeys/check",
+    "/account/passkeys/remove",
+    "/cli/login",
+    "/cli/logout",
+    "/connectors/github/webhook",
+    "/connectors/github/install",
+    "/connectors/github/setup",
+    "/connectors/github/disconnect",
+    "/connectors/orcid/link",
+    "/connectors/orcid/callback",
+    "/connectors/orcid/unlink",
+    "/billing/webhook",
+    "/billing/checkout",
+    "/billing/portal",
+    "/f",
+    "/api/schema",
+    "/api/deleted",
+    "/api/emails",
+    "/api/apps/allow",
+    "/api/profiles/check",
+    "/api/proposals",
+    "/api/review",
+    "/api/review/open",
+    "/api/approvals",
+    "/api/approvals/decline",
+    "/api/approve",
+    "/api/search-sharing",
+    "/api/secrets",
+    "/api/fills",
+    "/api/files",
+    `/api/files/${VICTIM}/token`,
+    `/api/drafts/${VICTIM}/pdf`,
+    `/api/applications/${VICTIM}/packet`,
+    "/api/notes",
+    `/api/notes/${VICTIM}/move`,
+    `/api/notes/${VICTIM}/handoff`,
+    `/api/notes/${VICTIM}/privacy`,
+    "/api/connections/claude/sensitive",
   ];
+
+  // The list is kept by hand, so this holds it to the routes the code serves: every path index.ts and site.ts
+  // compare against, and every prefix they match with startsWith or a regex, needs a route here.
+  it("lists every route index.ts and site.ts serve", () => {
+    const served = ["index.ts", "site.ts"].flatMap((name) => {
+      const source = readFileSync(fileURLToPath(new URL(name, import.meta.url).href), "utf8");
+      const exact = [...source.matchAll(/(?:pathname === |case )"(\/[^"]*)"/g)].map((match) => match[1]);
+      const prefixes = [
+        ...[...source.matchAll(/startsWith\("(\/[^"]*\/)"\)/g)].map((match) => match[1]),
+        ...[...source.matchAll(/\/\^((?:\\\/[\w.-]+)+\\\/)/g)].map((match) =>
+          match[1]?.replaceAll(String.raw`\/`, "/"),
+        ),
+      ];
+      return [
+        ...exact.filter((path) => !ROUTES.includes(path ?? "")),
+        // Each route is also sent as `<route>/<id>`, so "/api/notes" covers the prefix "/api/notes/".
+        ...prefixes.filter((prefix) => !ROUTES.some((route) => `${route}/`.startsWith(prefix ?? ""))),
+      ];
+    });
+    expect(served).toEqual([]);
+  });
 
   it.each(ROUTES)("%s", async (route) => {
     const calls: Array<Array<unknown>> = [];
