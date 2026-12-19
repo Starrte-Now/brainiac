@@ -1103,3 +1103,38 @@ describe("review", () => {
     expect(verifyOps(dated, manifest, 3, NOW)[0]).toMatchObject({ value: { fields: ["date"], body: true } });
   });
 });
+
+it("checks a project result independently and flags missing evidence without naming a hidden source", () => {
+  const project = note("facts/projects/buskoi.md", { type: "Project", summary: "The team shipped BusKoi" });
+  const source = note("documents/log.md", { type: "Document", issued: "2026-03-31" });
+  const result = note("facts/projects/reports.md", {
+    type: "ProjectClaim",
+    project: project.id,
+    attribution: "team",
+    claim: "Stale markers",
+    value: 12,
+    unit: "reports per week",
+    period: "March 2026",
+    source: source.id,
+  });
+  expect(validate(manifest, result.data)).toEqual([]);
+  const raw =
+    "---\nid: " +
+    project.id +
+    "\ntype: Project\nsummary: 'The team shipped BusKoi' # team\n---\n## Progress\nHide stale markers.\n";
+  expect(validate(manifest, parseNote(raw).data)).toEqual([]);
+  expect(patch(raw, [{ op: "set", path: ["summary"], value: "The team shipped BusKoi" }])).toBe(raw);
+  expect(verifyOps(result.data, manifest, 1, NOW)[0]).toEqual({
+    op: "set",
+    path: ["verified"],
+    value: {
+      by: "human",
+      at: "2026-11-15",
+      rev: 1,
+      fields: ["project", "attribution", "claim", "value", "unit", "period", "source"],
+    },
+  });
+  expect(found([project, result, source])).not.toContain(result.id + ":proof:source");
+  expect(found([project, result])).toContain(result.id + ":proof:source");
+  expect(validate(manifest, { ...result.data, unit: "%" })).toMatchObject([{ field: "denominator" }]);
+});

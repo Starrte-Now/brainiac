@@ -82,3 +82,38 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   await expect.element(expires).toBeValid();
   await expect.element(expires).toHaveValue("");
 });
+
+it("links and removes a project source by path without copying the path into the claim", async () => {
+  const id = "01M8RETR1EVA00000000000014";
+  const raw = `---
+id: ${id}
+type: ProjectClaim
+project: 01M8RETR1EVA00000000000013
+attribution: personal
+claim: Built the map view
+---
+`;
+  const log = {
+    id: "01M8RETR1EVA00000000000016",
+    path: "documents/support.md",
+    raw: "---\nid: 01M8RETR1EVA00000000000016\ntype: Document\n---\n",
+  };
+  const { client } = tab({ id, path: "facts/projects/claims/map.md", raw }, log);
+  const form = () => (
+    <FieldForm
+      fields={fieldsOf(parseNote(client.working(id) ?? "").data, manifest)}
+      client={client}
+      noteId={id}
+      manifest={manifest}
+      schema
+      disabled={false}
+    />
+  );
+  await using screen = await render(form());
+  const source = screen.getByRole("combobox", { name: /^source/ });
+  await userEvent.selectOptions(source, log.id);
+  expect(client.working(id)).toContain("source: " + log.id);
+  await screen.rerender(form());
+  await userEvent.selectOptions(source, "");
+  expect(client.working(id)).not.toContain("source:");
+});

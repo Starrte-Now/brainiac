@@ -519,6 +519,17 @@ function proof(
   manifest: Manifest | null,
   add: Add,
 ) {
+  if (note.data["type"] === "ProjectClaim") {
+    const missing = (field: string, evidence: string) =>
+      add({ noteId: note.id, detector: "proof", field, evidence, related: [] });
+    if (resolve(note, note.data["project"])?.data["type"] !== "Project")
+      missing("project", "Project unavailable");
+    if (note.data["attribution"] === "unknown")
+      missing("attribution", "Whose contribution or result was this?");
+    const source = resolve(note, note.data["source"]);
+    if (!source || source.id === note.id) missing("source", "No available source backs this claim");
+    return;
+  }
   if (!specOf(manifest, note.data)?.held || note.data["file"] !== undefined) return;
   const sources = listOf(note.data["sources"]).filter(isRecord);
   const broken = sources.find((source) => !resolve(note, source["resource"]));
@@ -1133,6 +1144,10 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
 }
 
 function proofOf(note: ReviewNote, resolve: Resolve): string {
+  if (note.data["type"] === "ProjectClaim") {
+    const source = resolve(note, note.data["source"]);
+    return source && source.id !== note.id ? "proof: " + labelOf(source) : "";
+  }
   const [source] = listOf(note.data["sources"]).filter(isRecord);
   const doc = source && resolve(note, source["resource"]);
   if (!source || !doc) return "";

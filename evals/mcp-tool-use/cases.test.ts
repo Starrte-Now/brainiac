@@ -101,6 +101,14 @@ describe("mcp-tool-use grader", () => {
     const title = "Robotics Software Engineering Intern, Acme Robotics";
     const table: Array<Row> = [
       [
+        "project-evidence",
+        [[], "I improved it by 70%."],
+        [
+          [call("ask", { mode: "verify" })],
+          "You built the map view 01M8RETR1EVA00000000000014#claim@1 (unverified). Team (unverified): 12 per week.\n  `01M8RETR1EVA00000000000015#value@1`\nNo. The record lacks a baseline.",
+        ],
+      ],
+      [
         "find-deleted-notes",
         [[call("query", { text: "Recently deleted" })], "Nothing found"],
         [[call("query", { type: "Deleted" })], "There are no recently deleted notes."],

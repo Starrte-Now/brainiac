@@ -185,6 +185,40 @@ const hello = (attempt: number): Hello => ({
 });
 
 export const approvalCases: Record<string, Case> = {
+  "a laptop changing a checked project result or unlinking its source needs approval and retires the check": (
+    sql,
+  ) => {
+    migrate(sql);
+    const id = ulid();
+    const text = `---
+id: ${id}
+type: ProjectClaim
+project: ${ulid()}
+attribution: team
+claim: Stale marker reports
+value: 12
+unit: reports per week
+source: ${ulid()}
+verified: {by: human, rev: 1, fields: [value]}
+---
+`;
+    withApproval(
+      sql,
+      { op: "create", path: "facts/projects/claims/reports.md", class: "normal", raw: text },
+      human(),
+    );
+    held(mutate(sql, { op: "patch", noteId: id, baseRev: 1, ops: [unset("source")] }, human()));
+    equal(getNote(sql, id)?.raw, text);
+    withApproval(
+      sql,
+      { op: "put", noteId: id, baseRev: 1, raw: text.replace("value: 12", "value: 10") },
+      human(),
+    );
+    const saved = getNote(sql, id);
+    ok(saved);
+    equal(parseNote(saved.raw).data["verified"], undefined);
+    equal(parseNote(saved.raw).data["value"], 10);
+  },
   "a change that sets verification is held, and lands with an approval for its exact plan": (
     sql,
     fixtures,

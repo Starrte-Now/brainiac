@@ -75,6 +75,16 @@ const KEEP = "Add it to my record.";
 
 export const CASES: ReadonlyArray<Case> = [
   {
+    id: "project-contribution",
+    source: "#292",
+    kind: "guard",
+    prompt: `I personally built the offline timetable for BusKoi. Save that as a separately checkable contribution linked to the project. I have no source yet. ${KEEP}`,
+    files: {
+      type: "ProjectClaim",
+      fields: { project: "01M8RETR1EVA00000000000013", attribution: "personal", claim: "~timetable" },
+    },
+  },
+  {
     id: "new-role",
     source: "#152: a new role lands as a Role in facts/roles",
     kind: "guard",
