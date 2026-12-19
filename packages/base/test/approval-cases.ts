@@ -9,6 +9,7 @@ import type { ClientMessage, Hello, PatchOp, YamlValue } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
+  approvalsFor,
   currentSeq,
   decline,
   getNote,
@@ -391,7 +392,15 @@ export const approvalCases: Record<string, Case> = {
     ok(result?.type === "result" && result.needsApproval, JSON.stringify(result));
     equal(result.ok, false);
     equal(first.push, undefined);
+    // A second laptop requests the same plan. The signature reaches both requesters only.
+    const selected = { sensitive: true, selection: { notes: [ielts], folders: [], types: [] } };
+    const other = { ...ctx, actor: "connection:second" };
+    const duplicate = { ...mutateMessage(1, "duplicate"), clientId: "second" };
+    const [waiting] = serve(sql, duplicate, other, selected).replies;
+    ok(waiting?.type === "result" && waiting.needsApproval);
     const approvalId = approve(sql, result.needsApproval);
+    same(approvalsFor(sql, other.actor, selected), [{ approvalId, planHash: result.needsApproval.planHash }]);
+    same(approvalsFor(sql, "connection:unrelated", selected), []);
     const second = serve(sql, mutateMessage(2, "c2", approvalId), ctx, PERSON);
     same(
       second.replies.map((r) => r.type === "result" && [r.ok, r.rev]),

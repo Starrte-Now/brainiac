@@ -192,6 +192,7 @@ export class SyncClient {
       ackedUpTo,
       schemaVersion: this.#options.schemaVersion,
       appVersion: this.#options.appVersion,
+      supportsSelection: true,
       attempt: ++this.#attempt,
     });
   }

@@ -218,6 +218,7 @@ interface Socket {
   /** Set by the socket's hello; a mutate under another id is refused. */
   readonly clientId: string | null;
   readonly attempt?: number;
+  readonly supportsSelection?: boolean;
   readonly disclosed?: { readonly digest: string; readonly seq: number };
 }
 
@@ -1259,11 +1260,19 @@ export class Base extends DurableObject<Env> {
     const socket: Socket = ws.deserializeAttachment();
     const sender = this.sender(socket.actor);
     if (!sender) return ws.close(4001, "This connection was disconnected.");
+    // An older laptop treats omissions as ordinary deletes and keeps recoverable history.
+    const supportsSelection =
+      message.type === "hello" ? !!message.supportsSelection : socket.supportsSelection;
+    if (sender.reader.selection && !supportsSelection) {
+      send({ type: "error", message: "Update Brainiac before syncing selected notes." });
+      return ws.close(4002, "Update Brainiac before syncing selected notes.");
+    }
     if (message.type === "hello")
       ws.serializeAttachment({
         ...socket,
         clientId: message.clientId,
         attempt: message.attempt,
+        supportsSelection: !!message.supportsSelection,
       } satisfies Socket);
     else if (message.clientId !== socket.clientId)
       return send({ type: "error", message: "Say hello first." });
@@ -1342,6 +1351,10 @@ export class Base extends DurableObject<Env> {
         continue;
       }
       if (reader.selection) {
+        if (!socket.supportsSelection) {
+          ws.close(4002, "Update Brainiac before syncing selected notes.");
+          continue;
+        }
         const disclosed = this.#disclosed.get(ws);
         const message = feed(reader, disclosed);
         if (message.type === "snapshot") {

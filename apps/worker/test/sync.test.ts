@@ -207,6 +207,22 @@ describe("sync over the Base DO's sockets", () => {
     const path = `/api/connections/${id}/selection`;
     expect((await siteCall(user, path, { selection, rev: 0 })).status).toBe(200);
     expect(await closed).toBe(4002);
+    // An old laptop interprets omissions as ordinary deletes, leaving recoverable history.
+    const legacy = await device("legacy", bearer(token));
+    const reply = legacy.next(() => true);
+    legacy.ws.send(
+      JSON.stringify({
+        type: "hello",
+        clientId: "legacy",
+        cursor: null,
+        lastAssigned: 0,
+        ackedUpTo: 0,
+        schemaVersion: 3,
+        appVersion: "old",
+        attempt: 1,
+      }),
+    );
+    expect((await reply).type).toBe("error");
     const copy = structuredClone(laptop.client.state);
     copy.blocked.set(hidden, [
       {

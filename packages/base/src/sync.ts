@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { pathKey, merge, NoteParseError, parseNote } from "@brainiac/core";
 import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@brainiac/core";
 
-import { unused } from "./approvals.ts";
+import { alsoRequested, unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
 import { mutate, propose } from "./mutate.ts";
 import type { Context, MutationResult } from "./mutate.ts";
@@ -144,9 +144,13 @@ function asSeen(sql: Sql, result: Result, about: string | null, reader: Principa
           reader,
         )
       : // Even a retained note's old error can name a restore path derived from excluded notes.
-        (replay && !result.ok && !result.conflict) || about === null || !project(getNote(sql, about), reader))
+        (replay && (!result.ok || result.conflict)) ||
+        about === null ||
+        !project(getNote(sql, about), reader))
   ) {
-    const { type, clientId, clientSeq, changeId, ok } = result;
+    // A partial merge still has unsent work. Keep it blocked without replaying historical conflict details.
+    const { type, clientId, clientSeq, changeId } = result;
+    const ok = result.ok && !result.conflict;
     return { type, clientId, clientSeq, changeId, ok, ...(!ok && { error: "This change is unavailable." }) };
   }
   if (about === null || project(getNote(sql, about), reader)) return result;
@@ -168,7 +172,7 @@ export function approvalsFor(sql: Sql, actor: string, reader: Principal) {
     sql,
     reader.selection
       ? (row) =>
-          row.actor === actor &&
+          (row.actor === actor || alsoRequested(row, actor)) &&
           !!proposalNotes(sql, { kind: "change", patch: row.items, noteId: null }, reader)
       : undefined,
   );

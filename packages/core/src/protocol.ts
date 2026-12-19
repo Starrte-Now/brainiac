@@ -55,6 +55,8 @@ export const ClientMessage = type({
   ackedUpTo: seq,
   schemaVersion: seq,
   appVersion: "string",
+  /** Understands that a selected snapshot must evict omitted notes and their history. */
+  "supportsSelection?": "true",
   /** Counts this client's hellos; the snapshot names the one it answers, so an overtaken answer is ignored. */
   attempt: seq,
 }).or({

@@ -262,8 +262,9 @@ export const connectionCases: Record<string, Case> = {
     migrate(sql);
     const cli = granted(sql, { sensitive: true });
     const token = mintToken(sql, BASE_ID, cli.id, T0);
+    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
     sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 1));
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
     migrate(sql);
     same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
   },

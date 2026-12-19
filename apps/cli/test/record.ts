@@ -104,8 +104,9 @@ export class TestRecord {
     this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
     this.sql.all("ALTER TABLE audit DROP COLUMN searched");
     this.sql.all("DROP TABLE last_searches");
+    this.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
     this.sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
     migrate(this.sql);
     const pushed = changesSince(this.sql, before, this.reader);
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));

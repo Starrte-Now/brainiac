@@ -81,7 +81,10 @@ clears it.
 - **Each socket reads as its principal**: what a connection may read comes from its own row in the record, read
   again for every message and push. Changing a connection's grants closes its open sockets, so its client says
   hello again. A revoked token cannot reconnect. A selected connection always gets a complete snapshot of
-  allowed live notes, with a socket-local sequence starting at zero. A missing previous note counts as
+  allowed live notes, with a socket-local sequence starting at zero. The Worker accepts selected sync
+  only from clients advertising `supportsSelection` on hello. Older laptops must upgrade before syncing.
+  A blocked edit may share an exact plan with another device. Both requesters can learn that it was signed
+  while all affected notes remain visible. Only one can consume the signature. A missing previous note counts as
   withheld. Only IDs already sent on this socket can appear in removals. After hibernation the socket compares a digest of visible IDs and revisions,
   sending a new snapshot only if that view changed. The laptop learns that its copy is selected, without the selection rules or the record's
   manifest. It keeps unsent edits, clearing old base text and approval details for blocked edits that

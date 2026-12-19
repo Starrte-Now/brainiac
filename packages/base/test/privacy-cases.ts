@@ -618,13 +618,14 @@ export const privacyCases: Record<string, Case> = {
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
       sql.all("ALTER TABLE audit DROP COLUMN searched");
       sql.all("DROP TABLE last_searches");
+      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
       sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
       const cursor = currentSeq(sql);
       // As a delete of the transcript with its upload stored would leave it.
       sql.all("UPDATE notes SET deletedFile = 'f00d' WHERE id = ?", transcript);
 
-      same(migrate(sql), { from: SCHEMA_VERSION - 6, to: SCHEMA_VERSION });
+      same(migrate(sql), { from: SCHEMA_VERSION - 7, to: SCHEMA_VERSION });
       // Still in the trash with its upload, for a restore to follow.
       equal(getNote(sql, transcript)?.deletedFile, "f00d");
       same([getNote(sql, bsc)?.class, getNote(sql, role)?.class], ["sensitive", "normal"]);
@@ -1024,6 +1025,16 @@ export const privacyCases: Record<string, Case> = {
     ok(!JSON.stringify(replays).includes("CANARY"), JSON.stringify(replays));
     // The person still gets the whole answer.
     ok(JSON.stringify(serve(sql, broken, ctx, PERSON).replies).includes("CANARY-PRIVATE"));
+    const deletion: ClientMessage = {
+      ...broken,
+      clientId: "conflict",
+      changeId: "conflict",
+      change: { kind: "delete", base: 1 },
+    };
+    const [conflict] = serve(sql, deletion, ctx, PERSON).replies;
+    ok(conflict?.type === "result" && conflict.conflict);
+    const [replay] = serve(sql, deletion, ctx, { ...selected, sensitive: true }).replies;
+    ok(replay?.type === "result" && !replay.ok && !replay.conflict);
 
     // The same change id on another change (here a note that doesn't exist) gets neither that answer nor an apply.
     const other = { ...broken, clientSeq: 2, noteId: "01M6ZZZZZZZZZZZZZZZZZZZZZZ" };
