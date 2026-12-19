@@ -4,7 +4,7 @@
 // is offered only when the record itself says what the value should be.
 import type { PatchOp, YamlValue } from "./patch.ts";
 import { PathError, pathKey, resolveRelation } from "./paths.ts";
-import { BOUNDS as BOUND_KEYS, parseRequirement } from "./schema.ts";
+import { BOUNDS as BOUND_KEYS, BUILT_IN_TYPES, parseRequirement } from "./schema.ts";
 import type { Manifest } from "./schema.ts";
 import { isUlid } from "./ids.ts";
 import { driftChecks } from "./profiles.ts";
@@ -188,9 +188,22 @@ export function show(value: unknown): string {
   return String(value);
 }
 
+/** A finite number or a numeric string like `"8.0"`, never `null`, booleans, arrays or empty strings. */
+const numeric = (value: unknown): number | undefined =>
+  typeof value === "number"
+    ? Number.isFinite(value)
+      ? value
+      : undefined
+    : typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value.trim())
+      ? Number(value)
+      : undefined;
+
 /** Equal as values: numbers as numbers, text ignoring case and spacing, collections item by item. */
 function same(a: unknown, b: unknown): boolean {
-  if (typeof a === "number" || typeof b === "number") return Number(a) === Number(b);
+  if (typeof a === "number" || typeof b === "number") {
+    const [na, nb] = [numeric(a), numeric(b)];
+    return na !== undefined && nb !== undefined && na === nb;
+  }
   if (typeof a === "string" && typeof b === "string")
     return a.trim().replaceAll(/\s+/g, " ").toLowerCase() === b.trim().replaceAll(/\s+/g, " ").toLowerCase();
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => same(v, b[i]));
@@ -265,9 +278,9 @@ export function verifyOps(
 
 const specOf = (manifest: Manifest | null, data: Readonly<Record<string, unknown>>) => {
   const type = str(data["type"]);
-  return manifest && type !== undefined && Object.hasOwn(manifest.types, type)
-    ? manifest.types[type]
-    : undefined;
+  if (type === undefined) return undefined;
+  if (manifest && Object.hasOwn(manifest.types, type)) return manifest.types[type];
+  return Object.hasOwn(BUILT_IN_TYPES, type) ? BUILT_IN_TYPES[type] : undefined;
 };
 
 /**
@@ -288,7 +301,7 @@ export function fieldOf(data: Readonly<Record<string, unknown>>, field: string):
 }
 
 export function headline(note: ReviewNote, manifest: Manifest | null): string {
-  const title = str(note.data["title"]) ?? note.path;
+  const title = str(fieldOf(note.data, "title")) ?? note.path;
   const template = specOf(manifest, note.data)?.headline;
   if (template === undefined) return title;
   const parts = template.split(" · ").flatMap((part) => {
@@ -533,6 +546,9 @@ function proof(
     return;
   }
   if (sources.length > 0) return;
+  // Built-in `Fact` is the catch-all for miscellaneous notes with no `sources` field; require a backing
+  // document only when the person's manifest explicitly declares `Fact`.
+  if (note.data["type"] === "Fact" && !(manifest && Object.hasOwn(manifest.types, "Fact"))) return;
   const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
   if (!proven)
     add({ noteId: note.id, detector: "proof", evidence: "No document or source backs it", related: [] });

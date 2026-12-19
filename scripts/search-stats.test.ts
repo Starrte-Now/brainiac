@@ -54,6 +54,7 @@ describe("search-stats", () => {
           results: {
             mode: "hybrid",
             hits: [{ noteId: "n1", score: 1, snippet: "", matched: "meaning" }],
+            totalHits: 1,
             neighbors: [],
             trace,
             whys: [],

@@ -741,4 +741,59 @@ export const organizeCases: Record<string, Case> = {
       Object.values(CATALOG).filter(({ name }) => !Object.hasOwn(BUILT_IN_TYPES, name)).length,
     );
   },
+
+  "organize validates duplicate names, base 0 on existing types, trailing-slash folders, and selfTest sees fresh chunks after conversion":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      indexed(sql);
+      // Trailing slash on custom type folder succeeds (normalized) and reserved folder returns invalid (never throws).
+      const reserved = call(sql, PERSON_CTX, "organize", {
+        types: [
+          {
+            name: "MusicExam",
+            base: 0,
+            folder: "inbox/music/",
+            fields: {
+              instrument: { kind: "text" },
+              board: { kind: "text" },
+              level: { kind: "number" },
+            },
+          },
+        ],
+      });
+      equal(reserved["status"], "invalid");
+
+      // Duplicate type name in one organize call is refused.
+      const dup = call(sql, PERSON_CTX, "organize", {
+        types: [
+          { name: "Trip", base: 0, catalog: "trip@2" },
+          { name: "Trip", base: 0, catalog: "trip@2" },
+        ],
+      });
+      equal(dup["status"], "invalid");
+
+      // base: 0 against an existing starter type is refused rather than silently merging.
+      const existingBase0 = call(sql, PERSON_CTX, "organize", {
+        types: [{ name: "Role", base: 0, folder: "facts/roles", fields: { extra: { kind: "text" } } }],
+      });
+      equal(existingBase0["status"], "invalid");
+
+      // An already-indexed Fact converted & retitled in organize immediately passes selfTest on the new chunks.
+      const jp = fact(sql, JP, "facts/japan-2024.md", "Old Note");
+      indexed(sql);
+      const { done } = signed(sql, PERSON_CTX, {
+        types: [{ name: "Trip", base: 0, catalog: "trip@2" }],
+        notes: [
+          {
+            id: jp,
+            rev: 1,
+            type: "Trip",
+            set: { title: "Kyoto ACL Trip", country: "Japan", start: "2024-03-10" },
+            move: "facts/kyoto-trip.md",
+          },
+        ],
+      });
+      equal(done["status"], "applied", JSON.stringify(done));
+      same(done["selfTest"], { asked: 1, missed: [] });
+    },
 };

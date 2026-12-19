@@ -2527,9 +2527,12 @@ const cases: Record<string, () => Promise<void>> = {
   async "an index built with older chunking is rebuilt from the files"() {
     const v = await vault();
     v.daemon.stop();
-    const stale = openIndex(join(v.root, ".brainiac", "index.db")).index;
+    const opened = openIndex(join(v.root, ".brainiac", "index.db"));
+    // A normal restart after edits must not look stale (`putChunks` uses its own meta key).
+    equal(opened.fresh, false);
+    const stale = opened.index;
     // As an older release left it: other chunks, under another index version.
-    stale.sql.all("UPDATE meta SET value = 'chunks-0' WHERE key = 'chunks'");
+    stale.sql.all("UPDATE meta SET value = 'chunks-0' WHERE key = 'chunks_version'");
     for (const id of stale.sql.all<{ id: string }>("SELECT id FROM notes").map((row) => row.id))
       putChunks(stale.sql, id, 0, []);
     equal(search(stale.sql, PERSON, "start").hits.length, 0);
@@ -2664,6 +2667,46 @@ for (const [name, save] of Object.entries(SAVES)) {
       };
   }
 }
+
+cases["a remote case-only rename lands on disk and later remote edits still apply"] = async () => {
+  const v = await vault();
+  const site = v.record.client();
+  await v.until(() => site.working(A) !== undefined, "the site to load");
+  site.move(A, "notes/A.md");
+  await v.until(() => v.daemon.state.pathOf(A) === "notes/A.md", "case-only move to land on disk");
+  site.edit(A, setField(site.working(A)!, "status", "after-case-rename"));
+  await v.until(
+    () => v.read("notes/A.md")?.includes("after-case-rename") ?? false,
+    "later edit after case-only rename",
+  );
+  v.daemon.stop();
+};
+
+cases["remote classify with keepSensitive updates index.db privacy family"] = async () => {
+  const v = await vault({ keepSensitive: true });
+  const raw = v.read("notes/a.md")!;
+  feed(v, { noteId: A, seq: 9, deleted: false, rev: 2, path: "notes/a.md", raw, class: "sensitive" });
+  const { index } = openIndex(join(v.root, ".brainiac", "index.db"));
+  try {
+    equal(index.classOf(A), "sensitive");
+    // No longer matches non-sensitive searches, matches sensitive searches.
+    same(
+      search(index.sql, { sensitive: false }, "start")
+        .hits.map((h) => ("noteId" in h ? h.noteId : ""))
+        .includes(A),
+      false,
+    );
+    same(
+      search(index.sql, { sensitive: true }, "start")
+        .hits.map((h) => ("noteId" in h ? h.noteId : ""))
+        .includes(A),
+      true,
+    );
+  } finally {
+    index.close();
+  }
+  v.daemon.stop();
+};
 
 export { cases };
 

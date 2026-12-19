@@ -150,14 +150,21 @@ async function extract(
     // Metadata (title, keywords) comes before `## Contents`: the checks read it, search never holds it.
     { conversionOptions: { pdf: { metadata: true } } },
   );
-  // A PDF it can't convert (encrypted, corrupt) stays unread for good, which the person sees; a failed call throws.
-  if (result.format === "error") return { text: undefined, pages: undefined, pageImages: jpegs.length > 0 };
-  // Its JPEGs (a scan's pages, a photo of a passport) are read one at a time: each holds the OCR Worker's memory.
+  // Its JPEGs (a scan's pages, a photo of a passport) are read one at a time even if `toMarkdown` fails,
+  // so a scan that fails text conversion still has its images checked for secrets and passport MRZs.
   const readings: Array<OcrReading> = [];
   for (const jpeg of jpegs) {
     const reading = await ocr.read(jpeg);
     if (reading) readings.push(reading);
   }
+  // A PDF it can't convert (encrypted, corrupt) stays unread for good, which the person sees; a failed call throws.
+  if (result.format === "error")
+    return {
+      text: undefined,
+      pages: undefined,
+      pageImages: jpegs.length > 0,
+      ...(readings.length > 0 && { ocr: readings }),
+    };
   // A PDF that may show more than its text layer: all of the text is checked, and the file is never all read. One
   // whose text layer isn't what its pages show gets no pages, picture or not.
   const more = pdfHidesText(file.bytes);

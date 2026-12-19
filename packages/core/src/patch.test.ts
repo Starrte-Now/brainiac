@@ -189,4 +189,27 @@ describe("patch sections", () => {
     const out = patch(body, [{ op: "section", heading: "Prep", content: "new" }]);
     expect(out).toBe(body.replace("\nold\n", "\nnew\n"));
   });
+
+  it("handles hyphenated comments in block lists, explicit null front-matter, inline triple backticks, and EOF headings", () => {
+    const listNote = "---\ntags:\n  - # first-item\n    english\n  - german\n---\n";
+    expect(parseNote(patch(listNote, [{ op: "unset", path: ["tags", 0] }])).data["tags"]).toEqual(["german"]);
+    expect(
+      parseNote(patch(listNote, [{ op: "append", path: ["tags"], value: "french" }])).data["tags"],
+    ).toEqual(["english", "german", "french"]);
+
+    const nullFm = "---\nnull\n---\nbody\n";
+    expect(parseNote(patch(nullFm, [{ op: "set", path: ["type"], value: "Fact" }])).data).toEqual({
+      type: "Fact",
+    });
+
+    const inlineTicks = "```foo``` is inline code\n\n## Prep\n\nold\n";
+    expect(patch(inlineTicks, [{ op: "section", heading: "Prep", content: "new" }])).toBe(
+      "```foo``` is inline code\n\n## Prep\n\nnew\n",
+    );
+
+    const eofHeading = "## Notes";
+    const once = patch(eofHeading, [{ op: "section", heading: "Notes", content: "\r\nhello\r\n" }]);
+    expect(once).toBe("## Notes\n\nhello\n");
+    expect(patch(once, [{ op: "section", heading: "Notes", content: "hello" }])).toBe(once);
+  });
 });

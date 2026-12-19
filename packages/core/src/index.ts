@@ -6,6 +6,7 @@ export { EXTENSION_ORIGIN } from "./extension.ts";
 export {
   areaClass,
   CATALOG,
+  folderIssue,
   GRADE_FIELDS,
   gradeFields,
   gradeOccurrences,

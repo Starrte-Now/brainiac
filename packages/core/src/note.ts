@@ -121,7 +121,8 @@ export function fieldsText(yaml: string): string {
   const render = (node: unknown, depth = 0): string => {
     if (isAlias(node)) return depth > 16 ? "" : render(node.resolve(doc), depth + 1);
     if (isScalar(node)) {
-      const text = String(node.source ?? node.value ?? "");
+      if (node.value === null || node.value === undefined) return "";
+      const text = String(node.source ?? node.value);
       return text.startsWith("secret:") ? "" : text;
     }
     if (isSeq(node))

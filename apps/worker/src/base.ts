@@ -401,10 +401,11 @@ export class Base extends DurableObject<Env> {
     const vector = embedded?.vector;
     // Only a call that reads secrets has the record's data key, so no other call can unseal one.
     const key = readsSecrets(name, args) ? await this.dataKey() : undefined;
-    // Read again after the model call, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
-    // stays disconnected (`connect` would make it a new connection).
+    // Read again after any async I/O (embedding or vault key load), by id: a grant narrowed meanwhile applies,
+    // and an app disconnected meanwhile stays disconnected (`connect` would make it a new connection).
     const now = Date.now();
-    const connection = question === undefined ? found : getConnection(this.sql, found.id);
+    const connection =
+      question === undefined && key === undefined ? found : getConnection(this.sql, found.id);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
     const observed: Array<Observed> = [];
@@ -717,14 +718,24 @@ export class Base extends DurableObject<Env> {
     const embedded = this.sql.all("SELECT 1 FROM vectors WHERE model = ? LIMIT 1", EMBED_MODEL);
     if (embedded.length === 0) return { embed: "skipped", ms: 0 };
     const start = Date.now();
+    const models = this.models();
+    if (!models) return { embed: "failed", ms: 0 };
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const answer = await this.models()?.run(EMBED_MODEL, { input: [embedText("query", text)] });
+      const answer = await Promise.race([
+        models.run(EMBED_MODEL, { input: [embedText("query", text)] }),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), 5_000);
+        }),
+      ]);
       const vector = answer?.data?.[0]?.embedding;
       const ms = Date.now() - start;
       return vector ? { vector, embed: "ok", ms } : { embed: "failed", ms };
     } catch (error) {
       console.error("question embedding failed", error);
       return { embed: "failed", ms: Date.now() - start };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -1194,7 +1205,7 @@ export class Base extends DurableObject<Env> {
 
   /** Accepts a sync socket (hibernatable, so idle connections cost nothing). */
   override async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("upgrade") !== "websocket")
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected a WebSocket", { status: 426 });
     const actor = request.headers.get(ACTOR_HEADER);
     if (!actor || !this.sender(actor)) return new Response("Unauthorized", { status: 401 });
@@ -1246,6 +1257,17 @@ export class Base extends DurableObject<Env> {
     if (currentSeq(this.sql) > before) this.push((reader) => changesSince(this.sql, before, reader));
   }
 
+  /** Sends `text` to one socket; a closed or broken socket never stops fan-out to others or `wake()`. */
+  #send(ws: WebSocket, text: string): void {
+    try {
+      ws.send(text);
+    } catch {
+      try {
+        ws.close(1011, "Socket closed.");
+      } catch {}
+    }
+  }
+
   /** Sends each socket that said hello what changed, as its principal may see it now. */
   private push(feed: (reader: Principal) => ServerMessage): void {
     // Most sockets of a record read as the person, so each distinct principal's message is built once.
@@ -1255,13 +1277,15 @@ export class Base extends DurableObject<Env> {
       if (!socket?.clientId) continue;
       const reader = this.sender(socket.actor)?.reader;
       if (!reader) {
-        ws.close(4001, "This connection was disconnected.");
+        try {
+          ws.close(4001, "This connection was disconnected.");
+        } catch {}
         continue;
       }
       const key = JSON.stringify(reader);
       let text = built.get(key);
       if (text === undefined) built.set(key, (text = JSON.stringify(feed(reader))));
-      ws.send(text);
+      this.#send(ws, text);
     }
   }
 
@@ -1492,7 +1516,7 @@ export class Base extends DurableObject<Env> {
     const text = JSON.stringify({ type } satisfies ServerMessage);
     for (const ws of this.ctx.getWebSockets()) {
       const socket: Socket | null = ws.deserializeAttachment();
-      if (socket?.clientId && !socket.actor.startsWith("connection:")) ws.send(text);
+      if (socket?.clientId && !socket.actor.startsWith("connection:")) this.#send(ws, text);
     }
   }
 
@@ -1507,6 +1531,6 @@ export class Base extends DurableObject<Env> {
     if (version === this.#manifest) return;
     this.#manifest = version;
     const text = JSON.stringify({ type: "manifest" } satisfies ServerMessage);
-    for (const ws of this.ctx.getWebSockets()) ws.send(text);
+    for (const ws of this.ctx.getWebSockets()) this.#send(ws, text);
   }
 }

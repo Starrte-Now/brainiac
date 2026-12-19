@@ -96,6 +96,9 @@ export class SyncClient {
   readonly #options: Options;
   #welcomed = false;
   #attempt = 0;
+  /** `highWater` reported by the latest `welcome`, and how far catch-up (`snapshot`/`changes`) has already reflected. */
+  #welcomeWater = 0;
+  #caughtUpWater = 0;
   /** Notes whose remote, pending or blocked layer changed since the last commit. */
   readonly #touched = new Set<string>();
   readonly #remoteChanged = new Set<string>();
@@ -180,6 +183,8 @@ export class SyncClient {
 
   connect(): void {
     this.#welcomed = false;
+    this.#welcomeWater = 0;
+    this.#caughtUpWater = 0;
     const { clientId, cursor, lastAssigned, ackedUpTo } = this.state;
     this.#options.send({
       type: "hello",
@@ -371,8 +376,11 @@ export class SyncClient {
       );
       if (item.deleted && item.withheld) this.#withheld.add(item.noteId);
       else this.#withheld.delete(item.noteId);
-      if (item.deleted) this.state.remote.delete(item.noteId);
-      else {
+      if (item.deleted) {
+        this.state.remote.delete(item.noteId);
+        // Once the record has deleted the note, a blocked delete for it is resolved.
+        this.#unblock(item.noteId, (b) => b.change.kind === "delete");
+      } else {
         const rev = item.rev;
         this.#unblock(item.noteId, (b) => b.rev !== undefined && b.rev < rev);
         this.state.remote.set(item.noteId, {
@@ -415,6 +423,7 @@ export class SyncClient {
         if (message.highWater > state.lastAssigned || message.ackedUpTo > state.ackedUpTo)
           return this.#repair();
         this.#welcomed = true;
+        this.#welcomeWater = message.highWater;
         this.#resend(message.highWater);
         return;
       case "gap":
@@ -427,6 +436,7 @@ export class SyncClient {
         state.remote.clear();
         this.#withheld.clear(); // the snapshot names every withheld note again
         this.#dropLanded(() => true); // the snapshot is the record as a whole
+        this.#caughtUpWater = Math.max(this.#caughtUpWater, this.#welcomeWater);
         this.#remoteChanged.clear();
         this.#clear = true;
         this.#dirty = true;
@@ -436,7 +446,10 @@ export class SyncClient {
       case "changes":
         // A push that starts after our cursor means we missed one: catch up through hello.
         if (state.cursor === null || message.from > state.cursor) return this.connect();
-        if (message.to <= state.cursor) return;
+        if (message.to < state.cursor) return;
+        // Even a no-op catch-up (`to === cursor`) proves we have seen every change up to `welcome.highWater`.
+        this.#caughtUpWater = Math.max(this.#caughtUpWater, this.#welcomeWater);
+        if (message.to === state.cursor) return;
         // The record pushes an applied change right after its result. A landed change whose note isn't in the
         // next push was never applied (a no-op, say against a deleted note), so it stops showing.
         this.#dropLanded((l) => !message.items.some((item) => item.noteId === l.noteId));
@@ -454,7 +467,16 @@ export class SyncClient {
         this.#dirty = true;
         if (pending) this.#touch(pending.noteId);
         const { rev } = message;
-        if (pending && message.ok && !message.conflict && rev !== undefined) {
+        // Only track live mutations in `#landed`: a replayed result (`clientSeq <= #caughtUpWater`) is already
+        // reflected in (or superseded by) the catch-up `snapshot`/`changes`, so adding it would resurrect deleted notes.
+        if (
+          pending &&
+          message.ok &&
+          !message.conflict &&
+          rev !== undefined &&
+          message.clientSeq > this.#caughtUpWater &&
+          !this.#withheld.has(pending.noteId)
+        ) {
           if ((state.remote.get(pending.noteId)?.rev ?? 0) < rev) this.#landed.push({ ...pending, rev });
         }
         // An edit made on refused text landed whole: the person fixed it, and every refused edit it grew from.

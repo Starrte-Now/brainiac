@@ -84,4 +84,9 @@ describe("merge3 (body)", () => {
     // Touching edits with no kept line between them conflict too.
     expect(merge3("a\nb\nc\n", "A\nb\nc\n", "a\nB\nc\n")).toBeUndefined();
   });
+
+  it("merges cleanly when one side adds a trailing newline and another edits an earlier line", () => {
+    expect(merge3("alpha\nbeta", "ALPHA\nbeta", "alpha\nbeta\ngamma")).toBe("ALPHA\nbeta\ngamma");
+    expect(merge3("alpha\nbeta", "ALPHA\nbeta\n", "alpha\nbeta\ngamma\n")).toBe("ALPHA\nbeta\ngamma\n");
+  });
 });

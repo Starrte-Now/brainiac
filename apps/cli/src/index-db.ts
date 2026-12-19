@@ -13,6 +13,8 @@ import { NoteParseError } from "@brainiac/core";
 import { refuseSymlinks } from "./state.ts";
 
 export const EMBEDDING_FAILURE = "offline-model-failure";
+/** Distinct from `search.ts`'s `meta['chunks']` cache invalidation UUID so edits don't force a rebuild on restart. */
+const CHUNKS_VERSION_KEY = "chunks_version";
 
 export interface Index {
   readonly sql: Sql;
@@ -22,6 +24,8 @@ export interface Index {
     readonly raw: string;
     readonly class: NoteClass;
   }): void;
+  /** The privacy class currently indexed for `id`, or undefined if not indexed. */
+  classOf(id: string): NoteClass | undefined;
   drop(id: string): void;
   /** Forgets only the synced note's vectors, even if the daemon has paused changes to the files. */
   dropVectors(id: string): void;
@@ -96,7 +100,7 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
     } catch {} // a reader holds it: the next drop or close clears it
   };
   // Recorded only once a rebuild is done (`built`), so one cut short starts over.
-  const [built] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'chunks'");
+  const [built] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", CHUNKS_VERSION_KEY);
   if (built?.value !== CHUNKS) fresh = true;
   return {
     fresh,
@@ -113,6 +117,9 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
           // Front-matter that doesn't parse keeps its last good entry; the record says what is wrong with it.
           if (!(error instanceof NoteParseError)) throw error;
         }
+      },
+      classOf(id) {
+        return sql.all<{ class: NoteClass }>("SELECT class FROM notes WHERE id = ?", id)[0]?.class;
       },
       drop(id) {
         sql.transaction(() => {
@@ -163,11 +170,13 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
         return sql.all<{ noteId: string }>("SELECT DISTINCT noteId FROM embeddings").map((row) => row.noteId);
       },
       forgetVectors(keep) {
-        sql.all("DELETE FROM embeddings WHERE model IS NOT ?", keep ?? null);
+        const { changes } = db.query("DELETE FROM embeddings WHERE model IS NOT ?").run(keep ?? null);
+        if (changes > 0) truncateLog();
       },
       built() {
         sql.all(
-          "INSERT INTO meta (key, value) VALUES ('chunks', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          CHUNKS_VERSION_KEY,
           CHUNKS,
         );
       },

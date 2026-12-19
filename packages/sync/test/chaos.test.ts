@@ -606,4 +606,28 @@ describe("sync chaos", () => {
     expect(world.reverts()).toEqual([]);
     expectConverged(world, laptop, phone);
   });
+
+  it("an unacknowledged edit whose note was deleted before reconnect never resurrects on hello replay", () => {
+    const world = new World();
+    world.seed(A, "notes/a.md");
+    const laptop = world.device("laptop");
+    const phone = world.device("phone");
+    world.settle();
+
+    // Laptop sends an edit, record applies it (rev 2), but laptop disconnects before receiving the result.
+    setField(laptop, A, "status", "rev2");
+    world.up(laptop);
+    world.disconnect(laptop);
+    // Phone catches up to rev 2 and deletes A (rev 3).
+    world.settle();
+    phone.client.delete(A);
+    world.settle();
+    expect(world.note(A)?.deletedAt).not.toBeNull();
+
+    // Laptop reconnects: hello delivers changesSince (deleted) followed by the stored result (ok: true, rev: 2).
+    world.connect(laptop);
+    world.settle();
+    expect(laptop.client.working(A)).toBeUndefined();
+    expectConverged(world, laptop, phone);
+  });
 });

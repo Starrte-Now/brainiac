@@ -75,6 +75,7 @@ export function agentFile(
   ctx: { readonly connection?: Connection | undefined; readonly offline?: object | undefined },
   note: NoteRow,
   room: number,
+  range?: { readonly from?: number; readonly to?: number },
 ): AgentFile | undefined {
   if (attachmentPath(note) === undefined) return undefined;
   if (ctx.offline)
@@ -85,9 +86,9 @@ export function agentFile(
   const file = fileOf(sql, note);
   const view = file && fileReaches(ctx.connection, file) ? viewFile(ctx.connection, file) : undefined;
   if (!file || !view) return { message: NO_FILE };
-  const text = fileText(sql, ctx.connection, file, room);
+  const text = fileText(sql, ctx.connection, file, room, range);
   // No pages yet (a cleared file still being read) says why, as for a file whose text isn't handed out.
-  if (!text || (text.pages.length === 0 && text.left === 0))
+  if (!text || (text.pages.length === 0 && text.left === 0 && range === undefined))
     return { ...view, message: waiting(agentReach(sql, file), file, note.id) };
   const more =
     text.left === 0

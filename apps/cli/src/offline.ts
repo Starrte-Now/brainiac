@@ -221,17 +221,25 @@ const MODEL_RETRY_MS = 10 * 60_000;
 export function localCopy(options: LocalCopyOptions) {
   const file = options.vault && join(options.vault, ".brainiac", "state.db");
   let state: Database | undefined;
+  let stateIno: number | undefined;
   let seen = -1;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
   let failedAt = Number.NEGATIVE_INFINITY;
 
-  /** The copy as of now: loaded again when the record's notes changed, given any vectors made since. */
+  /** The copy as of now: loaded again when the record's notes changed, or when state.db was recreated. */
   const current = (path: string): Loaded | string => {
+    const ino = statSync(path).ino;
+    if (state && stateIno !== ino) {
+      state.close();
+      state = undefined;
+      seen = -1;
+    }
     if (!state) {
       refuseSymlinks(path);
       state = new Database(path, { readonly: true, strict: true });
+      stateIno = ino;
     }
     const stateVersion = version(state);
     if (copy === undefined || stateVersion !== seen) {

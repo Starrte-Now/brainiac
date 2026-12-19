@@ -44,6 +44,9 @@ export function mcpUrl(server: string): URL {
   return url;
 }
 
+/** Online MCP requests time out so flaky Wi-Fi fails over to the offline copy instead of stalling forever. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export const post = (url: URL, token: string, body: string, version?: string, background?: boolean) =>
   fetch(url, {
     method: "POST",
@@ -55,6 +58,7 @@ export const post = (url: URL, token: string, body: string, version?: string, ba
       ...(background && { [BACKGROUND_HEADER]: "1" }),
     },
     body,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
 export interface Bridge {
@@ -80,17 +84,42 @@ export async function serveStdio({
 }: Bridge): Promise<void> {
   const url = mcpUrl(server);
   let version: string | undefined;
-  const answer = async (response: Response) => {
+  const answer = async (response: Response): Promise<boolean> => {
     const body = await response.text();
-    for (const message of messagesIn(body, response.headers.get("content-type") ?? "")) {
+    const messages = messagesIn(body, response.headers.get("content-type") ?? "");
+    const parsed: Array<{ raw: string; value: unknown }> = [];
+    for (const raw of messages) {
+      try {
+        parsed.push({ raw, value: JSON.parse(raw) });
+      } catch {
+        // Non-JSON 200 (e.g. a captive portal HTML page): never crash the stdio process.
+        return false;
+      }
+    }
+    for (const { raw, value } of parsed) {
       // Later requests name the version initialize agreed on.
-      const parsed: unknown = JSON.parse(message);
       const result =
-        typeof parsed === "object" && parsed !== null && "result" in parsed ? parsed.result : undefined;
+        typeof value === "object" && value !== null && "result" in value ? value.result : undefined;
       if (typeof result === "object" && result !== null && "protocolVersion" in result)
         version = String(result.protocolVersion);
-      write(message);
+      write(raw);
     }
+    return true;
+  };
+  const answerOffline = async (line: string) => {
+    if (!offline) return false;
+    const { serveTools } = await import("@brainiac/base/mcp");
+    const local = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(version && { "mcp-protocol-version": version }),
+      },
+      body: line,
+    });
+    await answer(await serveTools(local, async (name, args) => offline(name, args)));
+    return true;
   };
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
     if (line.trim() === "") continue;
@@ -106,23 +135,12 @@ export async function serveStdio({
     try {
       response = await post(url, token, line, version, background);
     } catch {
-      if (offline) {
-        const { serveTools } = await import("@brainiac/base/mcp");
-        const local = new Request("http://localhost/mcp", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-            ...(version && { "mcp-protocol-version": version }),
-          },
-          body: line,
-        });
-        await answer(await serveTools(local, async (name, args) => offline(name, args)));
-      } else if (id !== undefined)
+      if (!(await answerOffline(line)) && id !== undefined)
         write(failure(id, `Can't reach your Brainiac record at ${url.origin}. Nothing was read or changed.`));
       continue;
     }
     if (!response.ok && response.status !== 202) {
+      if (response.status >= 500 && (await answerOffline(line))) continue;
       if (id === undefined) continue;
       const refused = response.status === 401 || response.status === 403;
       write(
@@ -135,6 +153,9 @@ export async function serveStdio({
       );
       continue;
     }
-    await answer(response);
+    if (!(await answer(response))) {
+      if (!(await answerOffline(line)) && id !== undefined)
+        write(failure(id, `Brainiac answered with unreadable data from ${url.origin}. Try again.`));
+    }
   }
 }
