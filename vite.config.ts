@@ -47,8 +47,11 @@ export default defineConfig({
       "brainiac/no-em-dash-copy": "error",
       "brainiac/no-polling-loop-in-tests": "error",
       "brainiac/no-real-time-in-tests": "error",
+      "brainiac/no-reference-repo-import": "error",
       "brainiac/no-test-timeout-or-retry": "error",
       "brainiac/no-unreasoned-skip": "error",
+      "brainiac/session-only-record-methods": "error",
+      "brainiac/sync-transaction": "error",
       // A catch that has nothing to do says why beside it: `} catch {} // a reader holds it`.
       "no-empty": ["error", { allowEmptyCatch: true }],
       // `cause` is the name where `error` is already taken, such as a component's error state.
