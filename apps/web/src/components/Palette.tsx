@@ -24,7 +24,7 @@ import type { ReactNode } from "react";
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
 import { save, setLive } from "../onboarding.ts";
-import { notesOf, useRecord } from "../record.ts";
+import { fileOf, notesOf, useRecord } from "../record.ts";
 
 const PAGES = [
   { to: "/", label: "Overview", icon: House },
@@ -40,8 +40,12 @@ const PAGES = [
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
 const summaryOf = (raw: string, path: string) => {
   try {
-    const { title, type } = parseNote(raw).data;
-    return { title: typeof title === "string" ? title : path, type: typeof type === "string" ? type : "" };
+    const { title, type, file } = parseNote(raw).data;
+    return {
+      file,
+      title: typeof title === "string" ? title : path,
+      type: typeof type === "string" ? type : "",
+    };
   } catch {
     return { title: path, type: "" };
   }
@@ -90,13 +94,18 @@ const matches = (value: string, search: string) => {
 
 /** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
 function Results({ close }: { readonly close: () => void }) {
-  const { client } = useRecord();
+  const { client, files } = useRecord();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
   // Read once per opening: the palette is short-lived, and parsing every note on each key press is wasted work.
   const notes = useMemo(
-    () => notesOf(client).map((note) => ({ ...note, ...summaryOf(note.raw, note.path) })),
-    [client],
+    () =>
+      notesOf(client).map((note) => {
+        const summary = summaryOf(note.raw, note.path);
+        const name = fileOf(files, note.path, summary.file)?.name;
+        return { ...note, ...summary, name };
+      }),
+    [client, files],
   );
   return (
     <Command label="Go to" loop value={value} onValueChange={setValue} filter={matches}>
@@ -108,7 +117,7 @@ function Results({ close }: { readonly close: () => void }) {
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
             const NoteIcon = typeIcon(note.type);
-            const rowValue = `${note.title} ${note.path}`;
+            const rowValue = `${note.title} ${note.path} ${note.name ?? ""}`.trim();
             return (
               <Row
                 key={note.id}
@@ -122,7 +131,9 @@ function Results({ close }: { readonly close: () => void }) {
               >
                 <NoteIcon size={15} weight="duotone" />
                 <span>{note.title}</span>
-                <span className="path">{note.path}</span>
+                <span className="path" title={note.path}>
+                  {note.name && note.name !== note.title ? note.name : note.path}
+                </span>
               </Row>
             );
           })}

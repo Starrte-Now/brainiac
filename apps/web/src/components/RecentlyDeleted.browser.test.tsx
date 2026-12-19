@@ -1,4 +1,5 @@
 import type { DeletedNote } from "@brainiac/core";
+import { Toaster } from "@yusufceng1z/ding-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -95,6 +96,13 @@ it("a shared upload lets the person choose which linked note to delete", async (
   expect(client.working(first.id)).toBe(first.raw);
 });
 
+const deletedView = () => (
+  <>
+    <RecentlyDeleted />
+    <Toaster />
+  </>
+);
+
 it("offers a new name after a path conflict and removes the row once the note is live", async () => {
   const { client, push } = tab();
   const note: DeletedNote = {
@@ -118,7 +126,7 @@ it("offers a new name after a path conflict and removes the row once the note is
     proposals: [],
   });
   vi.mocked(loadDeleted).mockResolvedValue([note]);
-  await using screen = await render(<RecentlyDeleted />);
+  await using screen = await render(deletedView());
   await userEvent.click(screen.getByRole("button", { name: "Restore", exact: true }));
   const first = client.state.pending[0]!;
   expect(first.change).toEqual({ kind: "restore", rev: 3 });
@@ -131,12 +139,23 @@ it("offers a new name after a path conflict and removes the row once the note is
     ok: false,
     restoreFailure: { path, rename: 1 },
   });
-  await screen.rerender(<RecentlyDeleted />);
+  await screen.rerender(deletedView());
   await expect.element(screen.getByText(path, { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Restored IELTS", { exact: true }).first()).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Restore with new name" }));
   expect(client.state.pending[0]?.change).toEqual({ kind: "restore", rev: 3, rename: 1 });
 
+  const retry = client.state.pending[0]!;
+  client.receive({
+    type: "result",
+    clientId: client.state.clientId,
+    clientSeq: retry.clientSeq,
+    changeId: retry.changeId,
+    ok: true,
+    rev: 4,
+  });
   push({ ...IELTS_2026, path }, IELTS_2026.raw);
-  await screen.rerender(<RecentlyDeleted />);
+  await screen.rerender(deletedView());
+  await expect.element(page.getByText("Restored IELTS", { exact: true }).first()).toBeInTheDocument();
   await expect.element(screen.getByText("Nothing to restore.")).toBeVisible();
 });

@@ -1,9 +1,8 @@
-import { parseNote, pathKey, PathError, resolveFile } from "@brainiac/core";
+import { parseNote } from "@brainiac/core";
 import { Link } from "@tanstack/react-router";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
-import { notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
-import type { FileItem } from "../record.ts";
+import { fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
@@ -17,19 +16,6 @@ import { titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
 import { Requirements } from "./Requirements.tsx";
 import { SyncState } from "./SyncState.tsx";
-
-/** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
-function fileOf(files: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
-  if (typeof file !== "string") return undefined;
-  let key: string;
-  try {
-    key = pathKey(resolveFile(path, file));
-  } catch (error) {
-    if (error instanceof PathError) return undefined;
-    throw error;
-  }
-  return files.find((f) => f.path !== null && pathKey(f.path) === key);
-}
 
 /** Keeps the pane's scroll padding at the sticky header's height, so a field reached by Tab is never under it. */
 function stickyHead(head: HTMLElement | null) {
@@ -48,6 +34,12 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
+  if (client?.state.pending.some((p) => p.noteId === noteId && p.change.kind === "delete"))
+    return (
+      <p className="empty" role="status">
+        {status === "live" ? "Deleting…" : "Waiting to delete when online."}
+      </p>
+    );
   if (!client || raw === undefined || !remote)
     return (
       <div className="empty">
@@ -106,6 +98,15 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         )}
       </header>
       <div className="note-grid">
+        {/* The note's own values first, so a phone opens on them; where it lives and how to remove it come after. */}
+        <FieldForm
+          fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
+          client={client}
+          noteId={noteId}
+          manifest={manifest}
+          schema={typeSpec(manifest, data["type"]) !== undefined}
+          disabled={readOnly}
+        />
         <div className="note-main">
           {application && (
             <Requirements
@@ -136,15 +137,6 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             <ShareForm file={file} />
           )}
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
-          {/* The note's own values first, so a phone opens on them; where it lives and how to remove it come after. */}
-          <FieldForm
-            fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
-            client={client}
-            noteId={noteId}
-            manifest={manifest}
-            schema={typeSpec(manifest, data["type"]) !== undefined}
-            disabled={readOnly}
-          />
           <MoveForm
             key={`${noteId} ${remote.path}`}
             noteId={noteId}

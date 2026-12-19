@@ -74,7 +74,10 @@ export async function waitingPlans(approvalId?: string): Promise<ReadonlyArray<W
 export function useWaitingPlans(enabled: boolean, approvalId?: string) {
   const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "offline">();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setPlans(undefined);
+      return;
+    }
     let current = true;
     const ask = () => void waitingPlans(approvalId).then((list) => current && setPlans(list ?? "offline"));
     const shown = () => document.visibilityState === "visible" && ask();
@@ -85,7 +88,7 @@ export function useWaitingPlans(enabled: boolean, approvalId?: string) {
       document.removeEventListener("visibilitychange", shown);
     };
   }, [enabled, approvalId]);
-  return plans;
+  return enabled ? plans : undefined;
 }
 
 /**

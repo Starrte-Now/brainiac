@@ -403,6 +403,19 @@ export function useRecord() {
   return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
 }
 
+/** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
+export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
+  if (typeof file !== "string") return undefined;
+  let key: string;
+  try {
+    key = pathKey(resolveFile(path, file));
+  } catch (error) {
+    if (error instanceof PathError) return undefined;
+    throw error;
+  }
+  return uploads.find((f) => f.path !== null && pathKey(f.path) === key);
+}
+
 /** Live sidecars whose relative file path resolves to this upload. */
 export function sidecarsOf(
   sync: SyncClient | undefined,
@@ -424,10 +437,18 @@ export function sidecarsOf(
   return sidecars.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
-export const deleteNote = (sync: SyncClient, id: string, rev: number) => sync.delete(id, rev);
-
-export const restoreNote = (sync: SyncClient, { id, rev }: DeletedNote, rename?: number) =>
-  sync.restore(id, rev, rename);
+/** The local edit is optimistic. Wait for both the result and the record's copy before offering a link. */
+export function afterNoteChange(sync: SyncClient, id: string, kind: "delete" | "restore", done: () => void) {
+  const unsubscribe = sync.subscribe((ids) => {
+    if (!ids.has(id)) return;
+    const { pending, blocked, remote } = sync.state;
+    if (pending.some((p) => p.noteId === id && p.change.kind === kind)) return;
+    if (blocked.get(id)?.some((b) => b.change.kind === kind) || sync.withheld(id)) return unsubscribe();
+    if (remote.has(id) !== (kind === "restore")) return;
+    unsubscribe();
+    done();
+  });
+}
 
 export async function loadDeleted(signal: AbortSignal): Promise<ReadonlyArray<DeletedNote>> {
   const response = await api("/api/deleted", { signal });

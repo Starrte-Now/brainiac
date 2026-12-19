@@ -30,6 +30,7 @@ function FieldInput({
 }) {
   const stored = inputOf(field.value);
   const [text, setText] = useState(stored);
+  const [reverted, setReverted] = useState(false);
   const [issue, setIssue] = useState<string>();
   /** The last edit, held by the record for the person's passkey, with its place in `queue`. Component state only. */
   const [held, setHeld] = useState<{
@@ -110,6 +111,7 @@ function FieldInput({
   // A date typed digit by digit passes through wrong years and blanks ("0002-09-30", then ""), so it saves only
   // when the person leaves the field or presses Enter, never while it's half typed.
   const dated = (input: string) => {
+    setReverted(false);
     editing.current = true;
     setText(input);
     setIssue(undefined);
@@ -121,8 +123,10 @@ function FieldInput({
       input.validity.badInput || (input.type === "date" && text !== "" && Number(text.slice(0, 4)) < 1000);
     if (!partial) return commit(text);
     editing.current = false;
+    // Chromium can hold individual date segments even when its value is already empty.
+    input.value = seen.current;
     setText(seen.current);
-    if (text !== "") setIssue("that date wasn't finished, so the old one stays");
+    setReverted(true);
   };
 
   const id = `field-${field.name}`;
@@ -161,12 +165,14 @@ function FieldInput({
         inputMode={spec.kind === "number" ? "decimal" : undefined}
         value={text}
         aria-invalid={issue ? true : undefined}
-        aria-describedby={issue ? `${id}-issue` : undefined}
+        aria-describedby={issue || reverted ? `${id}-issue` : undefined}
         placeholder={spec.example === undefined ? undefined : `e.g. ${String(spec.example)}`}
         onChange={(event) =>
           spec.kind === "date" ? dated(event.currentTarget.value) : typed(event.currentTarget.value)
         }
-        onBlur={(event) => editing.current && settle(event.currentTarget)}
+        onBlur={(event) =>
+          (editing.current || event.currentTarget.validity.badInput) && settle(event.currentTarget)
+        }
         onKeyDown={(event) => event.key === "Enter" && settle(event.currentTarget)}
       />
     );
@@ -184,6 +190,11 @@ function FieldInput({
         )}
       </span>
       {control}
+      {reverted && !issue && (
+        <span className="muted small" id={`${id}-issue`} role="status">
+          {stored ? "Incomplete date. The saved date is unchanged." : "Incomplete date. Nothing was saved."}
+        </span>
+      )}
       {issue && (
         <span className="error" id={`${id}-issue`} role="alert">
           {/* Invalid input is never sent, so the note's "Saved" is about the record's copy, not this field. */}

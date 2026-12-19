@@ -98,6 +98,10 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
     if ("error" in approved) return approved;
     const answer = await decide(proposal.id, "accept", approved.approvalId);
     if ("error" in answer) return answer;
+    if ("plan" in answer) {
+      setPlan(answer.plan);
+      return { error: "Review the plan again before approving." };
+    }
     setPlan(undefined);
     toast.success("Accepted");
     return undefined;

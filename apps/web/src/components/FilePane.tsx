@@ -426,16 +426,21 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
           {client && sidecar && (
             <>
               {shared && (
-                <label>
-                  Linked note
-                  <select value={sidecar.id} onChange={(event) => setSelectedNote(event.currentTarget.value)}>
-                    {sidecars.map((note) => (
-                      <option key={note.id} value={note.id}>
-                        {note.path}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="fields">
+                  <label>
+                    Linked note
+                    <select
+                      value={sidecar.id}
+                      onChange={(event) => setSelectedNote(event.currentTarget.value)}
+                    >
+                      {sidecars.map((note) => (
+                        <option key={note.id} value={note.id}>
+                          {note.path}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               )}
               <section className="fields note-actions" aria-label="Delete">
                 <DeleteNote
