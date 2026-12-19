@@ -1,7 +1,8 @@
 // The audit log (docs/internals/security.md): one row per tool call, written in the call's own transaction, naming
 // the notes it showed or changed and the approval it cited. The person reads it per connection on their account
 // page; no tool reads it, so an agent can't learn what another connection did.
-import { listConnections } from "./connections.ts";
+import { project as visible } from "./project.ts";
+import { listConnections, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import type { Sql } from "./sql.ts";
 
@@ -157,8 +158,16 @@ export function activity(
 
 /** Owner only. A later get can prove delivery of this revision, never which chat or what the answer said. */
 export function onboardingActivity(sql: Sql) {
-  const [project] = sql.all<{ id: string; rev: number; seq: number; author: string }>(
-    `SELECT n.id, n.rev, n.seq, COALESCE(
+  const [project] = sql.all<{
+    id: string;
+    rev: number;
+    seq: number;
+    author: string;
+    path: string;
+    type: string;
+    class: "normal";
+  }>(
+    `SELECT n.id, n.rev, n.seq,n.path,n.type,n.class, COALESCE(
        (SELECT actor FROM proposals WHERE noteId=n.id AND status='applied' AND json_extract(patch,'$[0].baseRev')=0 LIMIT 1),
        (SELECT actor FROM audit WHERE createdNote=n.id AND background=0 LIMIT 1)) AS author
      FROM notes n
@@ -181,6 +190,7 @@ export function onboardingActivity(sql: Sql) {
     if (reads.length) connected = true;
     if (
       project?.author === actor &&
+      visible(project, principalOf(connection)) &&
       reads
         .slice(1)
         .some(

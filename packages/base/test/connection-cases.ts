@@ -280,6 +280,8 @@ export const connectionCases: Record<string, Case> = {
     equal(onboardingActivity(sql).observed, false);
     ok(get(author).ok);
     equal(onboardingActivity(sql).observed, true);
+    ok("connection" in restrict(sql, author.id, { selection: { notes: [], folders: [], types: [] } }));
+    equal(onboardingActivity(sql).observed, false);
     disconnect(sql, author.id);
     same(onboardingActivity(sql), { connected: true, observed: false, project: null });
   },
