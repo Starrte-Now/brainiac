@@ -1,5 +1,5 @@
 // The jobs consumer on a stage without Workers AI (`vp run dev:standalone`): its jobs still finish, keyword only.
-import type { ChunkInput, Extracted, NoteRow } from "@brainiac/base";
+import type { ChunkInput, Extracted, NoteRow } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
 import type { JobMessage, JobWork } from "./base.ts";

@@ -1,6 +1,6 @@
 # Laptop sync
 
-`brainiac daemon run` keeps a folder on the person's laptop in sync with their record: notes arrive as markdown
+`kipi daemon run` keeps a folder on the person's laptop in sync with their record: notes arrive as markdown
 files at their record paths, and a file edited in the folder reaches the record, where the site and their agent see
 it. Sensitive notes stay off a device the person hasn't marked as theirs.
 
@@ -12,7 +12,7 @@ it. Sensitive notes stay off a device the person hasn't marked as theirs.
 
 ## How to get to it (user POV)
 
-- `brainiac login --server <origin>`, then `brainiac daemon run --vault <dir>` (or `daemon install` for a login
+- `kipi login --server <origin>`, then `kipi daemon run --vault <dir>` (or `daemon install` for a login
   service).
 - Edit a note's file in that folder with any editor.
 
@@ -35,9 +35,9 @@ Preconditions:
 
 ## Gotchas
 
-- The vault folder must exist: a missing one fails with `The vault folder ... is gone. Run brainiac repair`.
+- The vault folder must exist: a missing one fails with `The vault folder ... is gone. Run kipi repair`.
 - Without `search --offline-model off` first, the daemon downloads a 218 MB model into the scratch `HOME`.
-- `BRAINIAC_TOKEN` needs a `--cli` token (`brn_...`). With the `/mcp` token (`brd_...`) the daemon still prints
+- `KIPI_TOKEN` needs a `--cli` token (`brn_...`). With the `/mcp` token (`brd_...`) the daemon still prints
   `Syncing <vault>.` but writes no file and logs no error, so an empty folder after a few seconds means the wrong
   token, not slow sync.
 - Each `dev:token --cli` call makes a new laptop connection; mint one per daemon.

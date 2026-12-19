@@ -17,7 +17,7 @@ runs:
           node_modules
           apps/*/node_modules
           packages/*/node_modules
-          oxlint-plugin-brainiac/node_modules
+          oxlint-plugin-kipi/node_modules
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
     - if: steps.modules.outputs.cache-hit != 'true'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -33,7 +33,7 @@ runs:
           node_modules
           apps/*/node_modules
           packages/*/node_modules
-          oxlint-plugin-brainiac/node_modules
+          oxlint-plugin-kipi/node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}
     # A fixed path inside the checkout; no outside input reaches GITHUB_PATH.
     - run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH" # zizmor: ignore[github-env]

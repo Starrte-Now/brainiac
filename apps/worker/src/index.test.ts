@@ -45,7 +45,7 @@ vi.mock("pg", () => ({ Pool: FakePool, Client: FakeClient }));
 const { default: worker } = await import("./index.ts");
 // Routing never touches bindings; /health/db is proved against a real stage instead.
 const get = (path: string) =>
-  worker.fetch(new Request(`https://brainiac.test${path}`), {} as Env, {} as ExecutionContext);
+  worker.fetch(new Request(`https://kipi.test${path}`), {} as Env, {} as ExecutionContext);
 
 describe("worker", () => {
   it("answers /health", async () => {
@@ -70,7 +70,7 @@ describe("worker", () => {
     const env = { CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example-1.clerk.accounts.dev$")}` } as Env;
     const landsOn = async (query: string) => {
       const res = await worker.fetch(
-        new Request(`https://brainiac.test/sign-in?${query}`),
+        new Request(`https://kipi.test/sign-in?${query}`),
         env,
         {} as ExecutionContext,
       );
@@ -82,10 +82,10 @@ describe("worker", () => {
     );
     expect(
       await landsOn(new URLSearchParams({ redirect_url: `${clerk}/v1/tickets/accept?ticket=t1` }).toString()),
-    ).toBe(JSON.stringify("https://brainiac.test/account"));
+    ).toBe(JSON.stringify("https://kipi.test/account"));
     expect(
       await landsOn(new URLSearchParams({ next: "/approvals", redirect_url: authorize }).toString()),
-    ).toBe(JSON.stringify("https://brainiac.test/approvals"));
+    ).toBe(JSON.stringify("https://kipi.test/approvals"));
   });
 
   it("404s unknown paths", async () => {
@@ -100,32 +100,32 @@ describe("worker", () => {
     } as Env;
     const page = (path: string, accept: string) =>
       worker.fetch(
-        new Request(`https://brainiac.test${path}`, { headers: { accept } }),
+        new Request(`https://kipi.test${path}`, { headers: { accept } }),
         env,
         {} as ExecutionContext,
       );
 
     const res = await page("/notes/abc?x=1", "text/html,application/xhtml+xml");
     expect(await res.text()).toBe("shell");
-    expect(asked).toEqual(["https://brainiac.test/"]);
+    expect(asked).toEqual(["https://kipi.test/"]);
     expect((await page("/assets/gone.js", "*/*")).status).toBe(404);
   });
 
   it("sends plain HTTP to HTTPS before auth runs, keeping the method, path and query", async () => {
     // Passkeys and Secure cookies need HTTPS, so nothing is answered over http.
     const res = await worker.fetch(
-      new Request("http://brainiac.test/api/apps/disconnect?x=1", { method: "POST" }),
+      new Request("http://kipi.test/api/apps/disconnect?x=1", { method: "POST" }),
       {} as Env,
       {} as ExecutionContext,
     );
     expect(res.status).toBe(308);
-    expect(res.headers.get("location")).toBe("https://brainiac.test/api/apps/disconnect?x=1");
+    expect(res.headers.get("location")).toBe("https://kipi.test/api/apps/disconnect?x=1");
   });
 
   it("has no dev sign-in on prod, even with a token bound", async () => {
     const env = { STAGE: "prod", DEV_SIGN_IN_TOKEN: "t" } as Env;
     const res = await worker.fetch(
-      new Request("https://brainiac.test/dev/sign-in", {
+      new Request("https://kipi.test/dev/sign-in", {
         method: "POST",
         headers: { authorization: "Bearer t" },
       }),
@@ -188,9 +188,9 @@ describe("for any request", () => {
   /** Names that are not this machine, some made to look like it. */
   const elsewhere = fc.oneof(
     fc.constantFrom(
-      "brainiac.test",
-      "brainiac-pr-12.example.workers.dev",
-      "usercontent.brainiac.test",
+      "kipi.test",
+      "kipi-pr-12.example.workers.dev",
+      "usercontent.kipi.test",
       "localhost.evil.example",
       "notlocalhost",
       "127.0.0.1.evil.example",
@@ -251,9 +251,9 @@ describe("for any request", () => {
           async (under, asked, how, authorization) => {
             calls.length = 0;
             const res = await worker.fetch(
-              new Request(`https://brainiac.test/dev/${under}${asked}`, {
+              new Request(`https://kipi.test/dev/${under}${asked}`, {
                 method: how,
-                headers: { ...(authorization && { authorization }), origin: "https://brainiac.test" },
+                headers: { ...(authorization && { authorization }), origin: "https://kipi.test" },
               }),
               prod,
               {} as ExecutionContext,
@@ -368,13 +368,13 @@ describe("no route takes a base id from the request", () => {
       upgrade: "websocket",
       authorization: `Bearer ${VICTIM}`,
       cookie: `base=${VICTIM}`,
-      "x-brainiac-base": VICTIM,
+      "x-kipi-base": VICTIM,
       // The DO's own header: a client sending it must not be believed either.
-      "x-brainiac-actor": `connection:${VICTIM}`,
+      "x-kipi-actor": `connection:${VICTIM}`,
     };
     const urls = [
-      `https://brainiac.test${route}?base=${VICTIM}&baseId=${VICTIM}&record=${VICTIM}`,
-      `https://brainiac.test${route}/${VICTIM}`,
+      `https://kipi.test${route}?base=${VICTIM}&baseId=${VICTIM}&record=${VICTIM}`,
+      `https://kipi.test${route}/${VICTIM}`,
     ];
     FakePool.openAtOnce = true;
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

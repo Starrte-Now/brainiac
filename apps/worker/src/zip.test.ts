@@ -14,7 +14,7 @@ z = zipfile.ZipFile(sys.argv[1])
 print(json.dumps({"bad": z.testzip(), "files": {n: list(z.read(n)) for n in z.namelist()}}))`;
 
 it("holds each file under its name, byte for byte, with a CRC zipfile accepts", () => {
-  const dir = mkdtempSync(join(tmpdir(), "brainiac-zip-"));
+  const dir = mkdtempSync(join(tmpdir(), "kipi-zip-"));
   const cv = new TextEncoder().encode("%PDF-1.7 the CV");
   const transcript = new Uint8Array(Array.from({ length: 70_000 }, (_, i) => i % 251));
   const file = join(dir, "packet.zip");

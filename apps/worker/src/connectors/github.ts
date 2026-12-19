@@ -6,7 +6,7 @@
 // after the signed-in person proves through GitHub that they can reach the installation. Nothing in a webhook or
 // URL names a record. On an organization's installation a member may not see every repo, so their link reads only
 // the repos their own GitHub sign-in can see there (0006_github_organizations.sql), checked again on every sweep.
-import type { Repo } from "@brainiac/base";
+import type { Repo } from "@kipi/base";
 import { importPKCS8, SignJWT } from "jose";
 
 import type { Env } from "../env.ts";
@@ -75,7 +75,7 @@ async function github(
     headers: {
       accept: "application/vnd.github+json",
       authorization: `Bearer ${token}`,
-      "user-agent": "brainiac",
+      "user-agent": "kipi",
       "x-github-api-version": "2022-11-28",
       ...init.headers,
     },
@@ -268,7 +268,7 @@ async function signIn(
 ): Promise<{ readonly token: string; readonly grant: Grant } | undefined> {
   const response = await deps.fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
-    headers: { accept: "application/json", "content-type": "application/json", "user-agent": "brainiac" },
+    headers: { accept: "application/json", "content-type": "application/json", "user-agent": "kipi" },
     body: JSON.stringify({ client_id: deps.app.clientId, client_secret: deps.app.clientSecret, ...params }),
   });
   if (!response.ok) throw new Error(`GitHub ${response.status} on its token endpoint`);

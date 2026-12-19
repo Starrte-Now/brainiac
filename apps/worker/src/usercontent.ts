@@ -2,7 +2,7 @@
 // can be HTML or SVG that someone else wrote, so it must never run as the site: this origin shares no cookies with
 // it, reads none, sets none, and every response forbids scripts. The single-use token in the path is the only
 // credential, and it names its record, so routing needs no lookup.
-import { fileTokenBase } from "@brainiac/base";
+import { fileTokenBase } from "@kipi/base";
 
 import type { Env } from "./env.ts";
 

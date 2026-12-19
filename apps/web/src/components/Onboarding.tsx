@@ -1,4 +1,4 @@
-import type { Item } from "@brainiac/core";
+import type { Item } from "@kipi/core";
 import NumberFlow from "@number-flow/react";
 import {
   CaretRight,
@@ -89,7 +89,7 @@ function Panel({ step, progress }: { readonly step: Step; readonly progress: Pro
             permission and direct vault reads need a separate grant.
           </p>
           <p>
-            Account explains search samples and how to stop sharing. Run Brainiac describe, then choose which
+            Account explains search samples and how to stop sharing. Run Kipi describe, then choose which
             notes to share in Account.
           </p>
           <p role="status">
@@ -116,7 +116,7 @@ function Panel({ step, progress }: { readonly step: Step; readonly progress: Pro
           <p>Edit this example in your chat first. Use a real project and one decision.</p>
           <Prompt
             label="Copy example"
-            text="Use Brainiac to create a Project titled BusKoi with summary “I chose offline timetables for tunnels.” Tell me if it’s pending or saved."
+            text="Use Kipi to create a Project titled BusKoi with summary “I chose offline timetables for tunnels.” Tell me if it’s pending or saved."
           />
           <p>
             {pending ? "A project proposal is pending. " : ""}In Proposals, accept only if correct. If you
@@ -146,7 +146,7 @@ function Panel({ step, progress }: { readonly step: Step; readonly progress: Pro
           <p>Start a new chat with the same agent. Replace BusKoi with your project name.</p>
           <Prompt
             label="Copy question"
-            text="Where did I leave off on BusKoi? Use Brainiac get to read the project, tell me my decision and cite the summary with its note ID and revision."
+            text="Where did I leave off on BusKoi? Use Kipi get to read the project, tell me my decision and cite the summary with its note ID and revision."
           />
           <p role="status">
             {activity?.observed

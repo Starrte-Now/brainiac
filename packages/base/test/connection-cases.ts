@@ -3,8 +3,8 @@
 // (apps/worker/test/connections.test.ts checks real ones).
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { parseNote, splitNote, ulid } from "@brainiac/core";
-import type { ClientMessage, PatchOp, YamlValue } from "@brainiac/core";
+import { parseNote, splitNote, ulid } from "@kipi/core";
+import type { ClientMessage, PatchOp, YamlValue } from "@kipi/core";
 
 import {
   authenticate,
@@ -709,8 +709,8 @@ export const connectionCases: Record<string, Case> = {
       same(
         pending(sql, PERSON).map((p) => [p.id, p.kind, p.by, p.autoApplyAt, p.items.map((i) => i.path)]),
         [
-          [held.proposalId, "change", "Brainiac CLI", held.autoApplyAt, [ROLE]],
-          [secret.proposalId, "change", "Brainiac CLI", secret.autoApplyAt, [IELTS_OLD]],
+          [held.proposalId, "change", "Kipi CLI", held.autoApplyAt, [ROLE]],
+          [secret.proposalId, "change", "Kipi CLI", secret.autoApplyAt, [IELTS_OLD]],
         ],
       );
       same(pending(sql, PERSON)[0]?.items[0]?.patch.fields["end"], {

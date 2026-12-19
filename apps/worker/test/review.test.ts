@@ -4,14 +4,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseNote, patch, verifyOps } from "@brainiac/core";
+import { parseNote, patch, verifyOps } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
+const SITE = "https://kipi.test";
 const FIXTURE = join(import.meta.dirname, "../../../fixtures/nadia");
 const ROLE = readFileSync(join(FIXTURE, "facts/roles/acme-intern-2025.md"), "utf8");
 const BSC = readFileSync(join(FIXTURE, "facts/education/bsc-northvale.md"), "utf8");

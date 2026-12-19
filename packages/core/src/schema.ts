@@ -107,7 +107,7 @@ const Requirement = type({
     }),
 );
 
-/** One requirement as written in a note, or why it isn't one Brainiac can check. */
+/** One requirement as written in a note, or why it isn't one Kipi can check. */
 export function parseRequirement(item: unknown): typeof Requirement.infer | { readonly invalid: string } {
   const requirement = Requirement(item);
   return requirement instanceof type.errors ? { invalid: requirement.summary } : requirement;
@@ -177,7 +177,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       date: { kind: "date" },
     },
   },
-  // `me.md`: who the person is, in their own words. Brainiac never writes it; describe puts a summary from the record
+  // `me.md`: who the person is, in their own words. Kipi never writes it; describe puts a summary from the record
   // before it (core me.ts `aboutYou`).
   Me: { version: 1, fields: {} },
   // The person's preferences (docs/product/features/customization.md), one note per kind in `settings/`. They never

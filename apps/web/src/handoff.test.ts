@@ -87,7 +87,7 @@ describe("the Your Claude checklist", () => {
     for (const [unreadable, title] of [
       ["type", "Models don't read this kind of picture"],
       ["size", "Too large for a model"],
-      ["pages", "No page images Brainiac can hand over"],
+      ["pages", "No page images Kipi can hand over"],
     ] as const) {
       expect(shown(photo({ scan: unreadable === "pages", unreadable }), false)).toEqual({
         steps: [[false, title, null]],
@@ -134,7 +134,7 @@ describe("the Your Claude checklist", () => {
       [false, "Its text never reaches agents", null],
     ]);
     expect(shown({ via: "none", why: "unsupported" }, false).steps).toEqual([
-      [false, "Brainiac can't read this kind of file", null],
+      [false, "Kipi can't read this kind of file", null],
     ]);
   });
 });

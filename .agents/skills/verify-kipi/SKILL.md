@@ -1,12 +1,12 @@
 ---
-name: verify-brainiac
-description: Drive the real Brainiac app on this machine and capture proof that a feature works for a person: the site in a browser, an agent over /mcp, and the laptop daemon, all against one local standalone server seeded with the fixture student. Use when you need to see a change working end to end (not just tests), reproduce a bug a person sees, or record before/after evidence for a PR.
+name: verify-kipi
+description: Drive the real Kipi app on this machine and capture proof that a feature works for a person: the site in a browser, an agent over /mcp, and the laptop daemon, all against one local standalone server seeded with the fixture student. Use when you need to see a change working end to end (not just tests), reproduce a bug a person sees, or record before/after evidence for a PR.
 ---
 
-# Verify Brainiac
+# Verify Kipi
 
 Proof here means driving the app the way a person or their agent does and saving what you saw. Unit tests and
-`vp run check:changed` are [`test-brainiac`](../test-brainiac/SKILL.md); this skill is the running app. Its
+`vp run check:changed` are [`test-kipi`](../test-kipi/SKILL.md); this skill is the running app. Its
 [feature map](features/README.md) lists each user-facing feature, how to reach it, and what end state proves it.
 Read the map's index before driving, then the matching feature file.
 
@@ -22,10 +22,10 @@ belong to `vp run dev`). One checkout serves one server: both dev commands build
 a second server from the same checkout breaks the first. Use a worktree per server.
 
 ```sh
-export BRAINIAC_PORT=1361                  # every command below reads it
-RUN_LOG=$(mktemp -t brainiac-standalone)   # the server's output: ready line, emails, errors
-EVIDENCE=~/.t3/evidence/brainiac/<feature>-$(date +%Y%m%d-%H%M); mkdir -p "$EVIDENCE"
-lsof -nP -iTCP:$BRAINIAC_PORT -sTCP:LISTEN   # must print nothing
+export KIPI_PORT=1361                  # every command below reads it
+RUN_LOG=$(mktemp -t kipi-standalone)   # the server's output: ready line, emails, errors
+EVIDENCE=~/.t3/evidence/kipi/<feature>-$(date +%Y%m%d-%H%M); mkdir -p "$EVIDENCE"
+lsof -nP -iTCP:$KIPI_PORT -sTCP:LISTEN   # must print nothing
 vp run dev:standalone > "$RUN_LOG" 2>&1      # as a background task
 ```
 
@@ -33,10 +33,10 @@ Run it from your own shell as a background task (not `nohup`/`tmux`), and wait f
 after the site build (about 20 s), the migrations and Miniflare's start:
 
 ```sh
-until grep -qE 'Brainiac \(standalone\) on|Error|EADDRINUSE' "$RUN_LOG"; do sleep 1; done; tail -5 "$RUN_LOG"
+until grep -qE 'Kipi \(standalone\) on|Error|EADDRINUSE' "$RUN_LOG"; do sleep 1; done; tail -5 "$RUN_LOG"
 ```
 
-Ready is `Brainiac (standalone) on http://localhost:1361`. Every later command needs the same `BRAINIAC_PORT` in
+Ready is `Kipi (standalone) on http://localhost:1361`. Every later command needs the same `KIPI_PORT` in
 its environment, or it talks to 1341; an agent whose shell resets between tool calls repeats the `export` (and
 the paths) in each call. An empty server has no accounts: each `--as <tag>` below creates its own
 fixture account on first use and seeds it with the fixture student, Nadia Karim (`fixtures/nadia`), unless
@@ -47,7 +47,7 @@ fixture account on first use and seeds it with the fixture student, Nadia Karim 
 Run first, and whenever anything looks off:
 
 ```sh
-BRAINIAC_PORT=1361 vp run doctor --stage standalone
+KIPI_PORT=1361 vp run doctor --stage standalone
 lsof -nP -iTCP:1361 -sTCP:LISTEN          # a workerd you started owns it
 ```
 
@@ -67,7 +67,7 @@ characters.
 the first-visit tour pre-dismissed, and a scripted agent (`account.agent.call(tool, args)`) for the agent's side.
 
 ```sh
-BRAINIAC_PORT=1361 vp run e2e --stage standalone --scenario seeded-record --evidence "$EVIDENCE"
+KIPI_PORT=1361 vp run e2e --stage standalone --scenario seeded-record --evidence "$EVIDENCE"
 ```
 
 `--scenario` repeats; without it every scenario in `scripts/scenarios/index.ts` runs at once. `--headed` shows the
@@ -78,7 +78,7 @@ roles and accessible names, as the existing ones do. A bug fix proves itself wit
 ### Site, by hand
 
 ```sh
-BRAINIAC_PORT=1361 vp run dev:sign-in --stage standalone --as verify-1 --next /review
+KIPI_PORT=1361 vp run dev:sign-in --stage standalone --as verify-1 --next /review
 ```
 
 prints a link that signs a browser in as that account. In T3 Code, open it in the preview browser
@@ -93,8 +93,8 @@ other stage's link is a password, never paste it anywhere.
 ### Agent over /mcp
 
 ```sh
-BRAINIAC_PORT=1361 .agents/skills/verify-brainiac/call.sh describe '{"sections":["me"]}' --as verify-1
-BRAINIAC_PORT=1361 .agents/skills/verify-brainiac/call.sh search '{"text":"IELTS"}' --as verify-1
+KIPI_PORT=1361 .agents/skills/verify-kipi/call.sh describe '{"sections":["me"]}' --as verify-1
+KIPI_PORT=1361 .agents/skills/verify-kipi/call.sh search '{"text":"IELTS"}' --as verify-1
 ```
 
 `call.sh` mints the account's `/mcp` token (`vp run dev:token`) and sends one `tools/call`, printing the tool's JSON
@@ -108,8 +108,8 @@ real person).
 ```sh
 R=$(mktemp -d); mkdir -p "$R/vault"
 HOME=$R apps/cli/node_modules/.bin/bun apps/cli/src/main.ts search --offline-model off
-BRAINIAC_TOKEN=$(BRAINIAC_PORT=1361 node scripts/dev-auth.ts token --stage standalone --as verify-1 --cli 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).access_token))')
-HOME=$R BRAINIAC_TOKEN=$BRAINIAC_TOKEN apps/cli/node_modules/.bin/bun apps/cli/src/main.ts daemon run --vault "$R/vault" --server http://localhost:1361 > "$R/daemon.log" 2>&1 &
+KIPI_TOKEN=$(KIPI_PORT=1361 node scripts/dev-auth.ts token --stage standalone --as verify-1 --cli 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).access_token))')
+HOME=$R KIPI_TOKEN=$KIPI_TOKEN apps/cli/node_modules/.bin/bun apps/cli/src/main.ts daemon run --vault "$R/vault" --server http://localhost:1361 > "$R/daemon.log" 2>&1 &
 ```
 
 Its own `HOME` keeps it off your real config; turning the offline model off first skips a 218 MB download. The
@@ -117,13 +117,13 @@ vault folder must exist first. Other commands: `bun apps/cli/src/main.ts` with n
 
 ### Browser extension
 
-`BRAINIAC_PORT=1361 vp run e2e:extension --stage standalone` builds and loads `apps/extension` in Playwright's
+`KIPI_PORT=1361 vp run e2e:extension --stage standalone` builds and loads `apps/extension` in Playwright's
 Chromium and fills a portal login after a passkey approval. Not in the feature map yet.
 
 ## Evidence
 
 Save proof outside the checkout and outside `/tmp` (macOS clears it; T3 deletes worktrees). In T3 Code use
-`~/.t3/evidence/brainiac/<feature>-<date>/` and embed images in the reply as `![alt](/abs/path)`.
+`~/.t3/evidence/kipi/<feature>-<date>/` and embed images in the reply as `![alt](/abs/path)`.
 
 - Exercise the real path: the site's buttons, `/mcp` tools, the daemon's folder. Not `/dev/*` routes beyond sign-in,
   token and seed, and never a direct DO or storage write.
@@ -151,8 +151,8 @@ After any failed attempt, run this cleanup before the next.
 
 ## Helpers
 
-- `.agents/skills/verify-brainiac/call.sh <tool> '<json>' [--as tag] [--level read|propose|write] [--sensitive]
-  [--hold days]`: one MCP tool call as that account's agent. `BRAINIAC_PORT` picks the server; `STAGE=local` targets
+- `.agents/skills/verify-kipi/call.sh <tool> '<json>' [--as tag] [--level read|propose|write] [--sensitive]
+  [--hold days]`: one MCP tool call as that account's agent. `KIPI_PORT` picks the server; `STAGE=local` targets
   `vp run dev`.
 - `scripts/e2e.ts`, `scripts/dev-auth.ts`, `scripts/doctor.ts`: the repo's own harness, through `vp run e2e`,
   `dev:sign-in`, `dev:token`, `doctor`.

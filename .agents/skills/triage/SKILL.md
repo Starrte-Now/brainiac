@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Triage Brainiac's GitHub issues and PRs: label by area and type, set the milestone, link to the right epic, merge duplicates, and ask for what's missing. Use for "triage the issues", "triage new PRs", or a single issue or PR number. Not for writing code or reviewing a diff in depth.
+description: Triage Kipi's GitHub issues and PRs: label by area and type, set the milestone, link to the right epic, merge duplicates, and ask for what's missing. Use for "triage the issues", "triage new PRs", or a single issue or PR number. Not for writing code or reviewing a diff in depth.
 ---
 
 # Triage

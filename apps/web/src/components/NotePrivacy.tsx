@@ -1,7 +1,7 @@
 // A note's privacy in its side rail (#242): why a sensitive note is sensitive (its folder, its type, its grade
 // fields, or sensitive notes it quotes), which other sensitive notes quote it (and stay sensitive if this one is
 // loosened), and the control to make it normal with a passkey or sensitive again without one.
-import type { PlanItem } from "@brainiac/core";
+import type { PlanItem } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 

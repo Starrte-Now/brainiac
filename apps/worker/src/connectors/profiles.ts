@@ -2,9 +2,9 @@
 // public profiles shows, through treg (docs/operations/services.md), which holds the providers' keys and picks the
 // one that answers. LinkedIn and X are read by the profile's link; Google Scholar is searched for the record's own
 // paper titles. A read that fails in any way comes back `unchecked` with why, never as an empty profile.
-import type { ProfileSeen, ProfileWork } from "@brainiac/base";
-import { titleKey } from "@brainiac/core";
-import type { ScholarSays } from "@brainiac/core";
+import type { ProfileSeen, ProfileWork } from "@kipi/base";
+import { titleKey } from "@kipi/core";
+import type { ScholarSays } from "@kipi/core";
 import { type } from "arktype";
 
 import type { Web } from "./doi.ts";

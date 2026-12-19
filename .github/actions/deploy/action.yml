@@ -24,8 +24,8 @@ runs:
     - uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4
     # The summary is the plan Alchemy prints before applying. Replaced or deleted resources also become
     # warnings, since that is how a rename shows up; in prod, RemovalPolicy.protect fails those plans.
-    # --adopt takes over resources under our own pinned names (brainiac-<id>-<stage>) that state doesn't
-    # know yet, such as those Alchemy 0.94 made; nothing else on the account uses those names.
+    # --adopt takes over resources under our own pinned names (kipi-<id>-<stage>) that state doesn't know
+    # yet, such as those a deploy made before it failed; nothing else on the account uses those names.
     - id: deploy
       shell: bash
       env:

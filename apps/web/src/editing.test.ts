@@ -1,8 +1,8 @@
 import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import type { Transaction } from "@codemirror/state";
-import type { ClientMessage } from "@brainiac/core";
-import { emptyState, SyncClient } from "@brainiac/sync";
+import type { ClientMessage } from "@kipi/core";
+import { emptyState, SyncClient } from "@kipi/sync";
 import { describe, expect, it } from "vite-plus/test";
 
 import { BodyDraft, fromRecord, recordChange } from "./editing.ts";

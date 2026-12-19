@@ -1095,7 +1095,7 @@ async function wordExpansion(
   return { costs, truncated, omitted };
 }
 
-// Brainiac: a VBA project, its signatures and its data are the macros. No engine needs them to draw a file, so they
+// Kipi: a VBA project, its signatures and its data are the macros. No engine needs them to draw a file, so they
 // never leave this worker, whatever the file calls itself.
 const MACRO_PART = /(?:^|\/)(?:vbaProject\.bin|vbaProjectSignature\w*\.bin|vbaData\.xml)$/i;
 

@@ -1,4 +1,4 @@
-// `brainiac mcp serve`: MCP over stdio for Claude Code, Codex and T3 Code. Each message goes to the record's own
+// `kipi mcp serve`: MCP over stdio for Claude Code, Codex and T3 Code. Each message goes to the record's own
 // `/mcp` with this device's token, so the tools, their answers and the connection's grants are exactly the
 // record's, as over remote MCP, and a narrowed grant applies to the next call. When the record can't be reached,
 // the same MCP server answers here instead, each call from the local copy (offline.ts): reads only, marked offline.
@@ -6,8 +6,8 @@
 // the local copy load on the first call the record can't answer.
 import { createInterface } from "node:readline";
 
-import type { Answer } from "@brainiac/base";
-import { BACKGROUND_HEADER } from "@brainiac/base/headers";
+import type { Answer } from "@kipi/base";
+import { BACKGROUND_HEADER } from "@kipi/base/headers";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -62,7 +62,7 @@ export const post = (url: URL, token: string, body: string, version?: string, ba
   });
 
 export interface Bridge {
-  /** The record's server, like https://brainiac.example. Plain http only on this machine. */
+  /** The record's server, like https://kipi.example. Plain http only on this machine. */
   readonly server: string;
   readonly token: string;
   readonly input: NodeJS.ReadableStream;
@@ -108,7 +108,7 @@ export async function serveStdio({
   };
   const answerOffline = async (line: string) => {
     if (!offline) return false;
-    const { serveTools } = await import("@brainiac/base/mcp");
+    const { serveTools } = await import("@kipi/base/mcp");
     const local = new Request("http://localhost/mcp", {
       method: "POST",
       headers: {
@@ -136,7 +136,7 @@ export async function serveStdio({
       response = await post(url, token, line, version, background);
     } catch {
       if (!(await answerOffline(line)) && id !== undefined)
-        write(failure(id, `Can't reach your Brainiac record at ${url.origin}. Nothing was read or changed.`));
+        write(failure(id, `Can't reach your Kipi record at ${url.origin}. Nothing was read or changed.`));
       continue;
     }
     if (!response.ok && response.status !== 202) {
@@ -147,15 +147,15 @@ export async function serveStdio({
         failure(
           id,
           refused
-            ? "Brainiac refused this device's token. Run brainiac login again."
-            : `Brainiac answered ${response.status}. Try again.`,
+            ? "Kipi refused this device's token. Run kipi login again."
+            : `Kipi answered ${response.status}. Try again.`,
         ),
       );
       continue;
     }
     if (!(await answer(response))) {
       if (!(await answerOffline(line)) && id !== undefined)
-        write(failure(id, `Brainiac answered with unreadable data from ${url.origin}. Try again.`));
+        write(failure(id, `Kipi answered with unreadable data from ${url.origin}. Try again.`));
     }
   }
 }

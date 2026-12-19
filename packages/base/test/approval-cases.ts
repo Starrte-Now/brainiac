@@ -4,8 +4,8 @@
 // one the DO has already checked.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { findClash, parseNote, resolveRelation, ulid } from "@brainiac/core";
-import type { ClientMessage, Hello, PatchOp, YamlValue } from "@brainiac/core";
+import { findClash, parseNote, resolveRelation, ulid } from "@kipi/core";
+import type { ClientMessage, Hello, PatchOp, YamlValue } from "@kipi/core";
 import fc from "fast-check";
 
 import {

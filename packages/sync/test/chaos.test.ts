@@ -1,6 +1,6 @@
 // The protocol's named failure cases, each played out against the record's real `serve`.
-import { DAY_MS, mutate } from "@brainiac/base";
-import { parseNote, patch } from "@brainiac/core";
+import { DAY_MS, mutate } from "@kipi/base";
+import { parseNote, patch } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
 
 import { addLine, setField, World } from "./sim.ts";
@@ -212,7 +212,7 @@ describe("sync chaos", () => {
     const oldId = laptop.client.state.clientId;
     world.disconnect(laptop);
     setField(laptop, A, "status", "offline");
-    // `brainiac logout` and `login` again: the same vault now speaks for a new connection.
+    // `kipi logout` and `login` again: the same vault now speaks for a new connection.
     laptop.actor = "connection:reissued";
     world.settle();
     expect(laptop.client.state.clientId).not.toBe(oldId);

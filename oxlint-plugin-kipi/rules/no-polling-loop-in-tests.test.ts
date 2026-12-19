@@ -6,7 +6,7 @@ const rule = ruleHarness("no-polling-loop-in-tests");
 // A folder per rule: the rule test files run at once, and each case writes its file.
 const TEST = "no-polling-loop-in-tests/sync.test.ts";
 
-describe("brainiac/no-polling-loop-in-tests", () => {
+describe("kipi/no-polling-loop-in-tests", () => {
   rule.invalid("awaiting until true", `it("syncs", async () => { while (!done()) await tick(); });`, TEST);
   rule.invalid("awaiting in the condition", `it("syncs", async () => { while (!(await done())) {} });`, TEST);
   rule.invalid("do ... while", `it("syncs", async () => { do { await tick(); } while (!done()); });`, TEST);

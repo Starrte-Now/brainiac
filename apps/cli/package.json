@@ -1,20 +1,20 @@
 {
-  "name": "@brainiac/cli",
+  "name": "@kipi/cli",
   "private": true,
   "bin": {
-    "brainiac": "./src/main.ts"
+    "kipi": "./src/main.ts"
   },
   "type": "module",
   "scripts": {
-    "build": "bun build --compile src/main.ts src/embed-worker.ts --outfile dist/brainiac",
+    "build": "bun build --compile src/main.ts src/embed-worker.ts --outfile dist/kipi",
     "typecheck": "effect-tsgo tsc -p .",
     "test": "vp test run --dir ."
   },
   "dependencies": {
-    "@brainiac/base": "workspace:*",
-    "@brainiac/core": "workspace:*",
-    "@brainiac/sync": "workspace:*",
     "@huggingface/tokenizers": "0.2.0",
+    "@kipi/base": "workspace:*",
+    "@kipi/core": "workspace:*",
+    "@kipi/sync": "workspace:*",
     "arktype": "2.2.9",
     "jszip": "3.10.1",
     "onnxruntime-web": "1.31.1",

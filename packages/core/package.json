@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/core",
+  "name": "@kipi/core",
   "private": true,
   "type": "module",
   "exports": {

@@ -12,7 +12,7 @@ sensitive notes included, as the person's own Claude would. Each sample is a fre
 harness's runner (`claude -p <question>`, or `codex exec` for a `gpt-*` model; see [the harness](../README.md#the-shared-harness))
 with the record's `/mcp`, served by the Worker's own tool server (`packages/base/src/mcp.ts`), as its only MCP
 server, no built-in tools, none of this machine's settings, and the agent skill
-(`apps/cli/plugin/skills/brainiac/SKILL.md`) given as the plugin would load it. The case then checks the final
+(`apps/cli/plugin/skills/kipi/SKILL.md`) given as the plugin would load it. The case then checks the final
 answer.
 
 | Case                      | Kind    | Exact | Fails when the answer                                                                        |

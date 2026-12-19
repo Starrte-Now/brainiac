@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-// Each app (`@brainiac/<dir>`) is worked on alone, so it shares code only through packages/*.
+// Each app (`@kipi/<dir>`) is worked on alone, so it shares code only through packages/*.
 const APPS = new Set(readdirSync(join(import.meta.dirname, "..", "..", "apps")));
 
 /** The app or package a path lies in, by its last `apps/<name>/` or `packages/<name>/` segment. */
@@ -15,7 +15,7 @@ function owner(path: string): { kind: string; name: string } | undefined {
 
 /** The app a specifier imports from, if any. */
 function targetApp(specifier: string, filename: string): string | undefined {
-  const pkg = /^@brainiac\/([^/]+)/.exec(specifier)?.[1];
+  const pkg = /^@kipi\/([^/]+)/.exec(specifier)?.[1];
   if (pkg) return APPS.has(pkg) ? pkg : undefined;
   if (!specifier.startsWith(".")) return undefined;
   const found = owner(resolve(dirname(filename), specifier) + "/");

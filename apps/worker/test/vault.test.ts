@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { EMBED_MODEL, grantHash, TOMBSTONE_MS, unseal } from "@brainiac/base";
-import type { Classified, Forbidden, GrantPlan, Results, Uploaded } from "@brainiac/base";
+import { EMBED_MODEL, grantHash, TOMBSTONE_MS, unseal } from "@kipi/base";
+import type { Classified, Forbidden, GrantPlan, Results, Uploaded } from "@kipi/base";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Calls one Brainiac MCP tool on a local server as a fixture account's agent, the way a connected Claude would, and
+# Calls one Kipi MCP tool on a local server as a fixture account's agent, the way a connected Claude would, and
 # prints the tool's answer (its JSON text, or "ERROR: <text>" with exit 1 when the tool refused).
 #
-#   .agents/skills/verify-brainiac/call.sh <tool> '<json arguments>' [dev:token flags]
-#   .agents/skills/verify-brainiac/call.sh search '{"text":"IELTS"}' --as verify-1
-#   .agents/skills/verify-brainiac/call.sh update '{"id":"...","rev":3,"set":{"title_short":"x"}}' --as verify-1 --level write --hold 0
+#   .agents/skills/verify-kipi/call.sh <tool> '<json arguments>' [dev:token flags]
+#   .agents/skills/verify-kipi/call.sh search '{"text":"IELTS"}' --as verify-1
+#   .agents/skills/verify-kipi/call.sh update '{"id":"...","rev":3,"set":{"title_short":"x"}}' --as verify-1 --level write --hold 0
 #
 # Flags after the arguments go to `vp run dev:token` (--as, --level, --sensitive, --hold). Without --as it is the
-# default fixture account, shared with anyone else using this server. BRAINIAC_PORT picks the server (default 1341);
+# default fixture account, shared with anyone else using this server. KIPI_PORT picks the server (default 1341);
 # STAGE picks `standalone` (default) or `local` (`vp run dev`). The first call for an account seeds its record.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -16,7 +16,7 @@ tool=${1:?usage: call.sh <tool> '<json arguments>' [--as tag] [--level ...]}
 args=${2:-'{}'}
 shift $(($# < 2 ? $# : 2))
 stage=${STAGE:-standalone}
-if [[ $stage == local ]]; then port=${BRAINIAC_PORT:-1337}; else port=${BRAINIAC_PORT:-1341}; fi
+if [[ $stage == local ]]; then port=${KIPI_PORT:-1337}; else port=${KIPI_PORT:-1341}; fi
 
 token=$(node scripts/dev-auth.ts token --stage "$stage" "$@" 2>/dev/null |
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).access_token))')

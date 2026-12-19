@@ -2,10 +2,10 @@
 
 ## Structure: an open knowledge bundle
 
-Each record is an **OKF bundle** (Open Knowledge Format v0.2): markdown files, front-matter as typed data, a manifest declaring the types. Any agent, Obsidian or `okflint` can read it without Brainiac. Examples use a fictional student, Nadia, applying to TUM.
+Each record is an **OKF bundle** (Open Knowledge Format v0.2): markdown files, front-matter as typed data, a manifest declaring the types. Any agent, Obsidian or `okflint` can read it without Kipi. Examples use a fictional student, Nadia, applying to TUM.
 
 ```
-~/brainiac/                                one record = one OKF bundle
+~/kipi/                                one record = one OKF bundle
 ├── okf-base.yaml                      manifest: schema_version, types (versioned), relations, headlines
 ├── me.md                              who you are in your own words; describe puts a summary from the record before it
 ├── profile.md
@@ -24,7 +24,7 @@ Each record is an **OKF bundle** (Open Knowledge Format v0.2): markdown files, f
 ├── history/  identity/  health/  finance/                  grown on demand
 ├── decisions/  signals/  settings/
 ├── inbox/                                                  raw input for the filer
-└── .brainiac/           state.db  index.db                    never synced: pending changes with their base text (keep) · search index (rebuildable)
+└── .kipi/           state.db  index.db                    never synced: pending changes with their base text (keep) · search index (rebuildable)
 ```
 
 `index.md` per folder and `log.md` are generated on each machine and never synced, so they can't conflict between devices. The tree shows the whole record as the site sees it; a laptop copy leaves out sensitive folders unless you opt in for that device, and never holds vault-document files.
@@ -125,7 +125,7 @@ Notes are nodes. Edges come from relations in the front-matter (`proves`, `for`,
 
 ## Structure that grows: new kinds of info get the right place
 
-When something worth keeping fits no type (travel history for a visa, a patent, a driving license, music grade exams), Brainiac picks or designs the right type and folder, shows the plan, and creates it once you approve.
+When something worth keeping fits no type (travel history for a visa, a patent, a driving license, music grade exams), Kipi picks or designs the right type and folder, shows the plan, and creates it once you approve.
 
 | Area                             | Holds                                                                           | Default class                     |
 | -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------- |
@@ -139,14 +139,14 @@ When something worth keeping fits no type (travel history for a visa, a patent, 
 
 The record applies this on every write. A note holding grades is created sensitive whatever the writer asked. A normal one that comes to hold them, or is restored holding them (by `put` on a tombstone or by undo), or is deleted in the batch that gave it them, gets revisions of its own in the same transaction that make it, and the questions about it, sensitive. They are class changes apart from the edit, so undoing the edit takes the grade away without a passkey and keeps those classes; only loosening them needs one, and no undo loosens a note holding grades, nor the questions about it: the person does that with `classify` and their passkey. A batch and `organize` make the check once every edit has landed, since a note made sensitive early would refuse a later edit of a question about it or a move's rewrite of its links. A held change that gives a note grades and then conflicts is sensitive itself: it shows the grade, which never landed. One that already held them and stays live keeps its class through edits that add no new grade field or quoted grade, so a note the person loosened with their passkey stays loosened while a newly added grade turns it sensitive again.
 
-Records from before this were reclassified by a migration (`classifyGrades`) through the mutation path: one `classify` per note that holds grades or held them in any revision (undo and conflicts show a reader its history), questions first, tombstones too (keeping the upload their restore follows). An open held change on a note the migration classified moves onto the note's new rev, it and each later step on that note by the same amount, since only the class changed. One that would give a note grades is rewritten to plan the classes its release will set, the questions' included, so it still lists for the right connections and lands; other plans are left as they are. A laptop's index migrates its schema only (`migrate(sql, { data: false })`), and its offline copy reads any cached normal note holding grades, and the questions about it, as sensitive, leaving it out where the laptop keeps no sensitive notes: that covers a copy from before, and is stricter than the record for a note the person loosened. The `brainiac hook` keeps Claude Code's file reads out of `facts/education` with the sensitive areas; a graded note in another folder, on a laptop that keeps sensitive notes, is as readable on disk as any note the person classified. A draft quoting a grade must be sensitive too (`draft` checks it); a sent draft can still be made sensitive, since that changes no word the portal has. An upload's sidecar starts sensitive, and a transcript note that records what it prints (`extracted: {cgpa: 3.82}`) holds grades itself.
+Records from before this were reclassified by a migration (`classifyGrades`) through the mutation path: one `classify` per note that holds grades or held them in any revision (undo and conflicts show a reader its history), questions first, tombstones too (keeping the upload their restore follows). An open held change on a note the migration classified moves onto the note's new rev, it and each later step on that note by the same amount, since only the class changed. One that would give a note grades is rewritten to plan the classes its release will set, the questions' included, so it still lists for the right connections and lands; other plans are left as they are. A laptop's index migrates its schema only (`migrate(sql, { data: false })`), and its offline copy reads any cached normal note holding grades, and the questions about it, as sensitive, leaving it out where the laptop keeps no sensitive notes: that covers a copy from before, and is stricter than the record for a note the person loosened. The `kipi hook` keeps Claude Code's file reads out of `facts/education` with the sensitive areas; a graded note in another folder, on a laptop that keeps sensitive notes, is as readable on disk as any note the person classified. A draft quoting a grade must be sensitive too (`draft` checks it); a sent draft can still be made sensitive, since that changes no word the portal has. An upload's sidecar starts sensitive, and a transcript note that records what it prints (`extracted: {cgpa: 3.82}`) holds grades itself.
 
 Every record starts with three catalog types, Education, Role and TestScore (`packages/core/src/schema.ts`, `STARTER_TYPES`): what a LinkedIn export, a CV and a first conversation are made of. A note of one is checked from the record's first write, and unlike the other built-in types they are the person's to change with `organize`, from version 1. A type the record doesn't have is checked against nothing: such a note is kept while the record has no manifest (a vault with types of its own) and stays editable after, but once the record has a manifest no write makes another, and new types come through `organize`.
 
 1. **Fits an existing type?** Use it.
 1. **A variant?** Add a `kind` value or one optional field, not a new type.
 1. **In the shared catalog?** Reuse it (`catalog: trip@2`): vetted fields, relations and a headline template (`packages/core/src/growth.ts`, `CATALOG`; an entry changes only by adding the next version).
-1. **Truly new?** Only with 3+ fields of its own (title, tags, sources and the like don't count), or its own dates and a status, and a folder outside what Brainiac keeps (`inbox/`, `questions/`, `unorganized/`, `settings/`). Otherwise it stays a `Fact` with tags, a built-in type. A name the catalog has must come from the catalog.
+1. **Truly new?** Only with 3+ fields of its own (title, tags, sources and the like don't count), or its own dates and a status, and a folder outside what Kipi keeps (`inbox/`, `questions/`, `unorganized/`, `settings/`). Otherwise it stays a `Fact` with tags, a built-in type. A name the catalog has must come from the catalog.
 1. **Place it** in the matching area with that area's privacy class: a note `organize` places in a sensitive area becomes sensitive in the same run.
 
 ```

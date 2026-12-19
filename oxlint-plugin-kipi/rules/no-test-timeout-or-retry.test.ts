@@ -6,7 +6,7 @@ const rule = ruleHarness("no-test-timeout-or-retry");
 // A folder per rule: the rule test files run at once, and each case writes its file.
 const TEST = "no-test-timeout-or-retry/sync.test.ts";
 
-describe("brainiac/no-test-timeout-or-retry", () => {
+describe("kipi/no-test-timeout-or-retry", () => {
   rule.valid("plain test", `it("syncs", async () => {});`, TEST);
   rule.invalid("timeout as the last argument", `it("syncs", async () => {}, 30_000);`, TEST);
   rule.invalid("timeout in options", `test("syncs", { timeout: 30_000 }, async () => {});`, TEST);

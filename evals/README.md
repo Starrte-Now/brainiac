@@ -1,6 +1,6 @@
 # Evals
 
-An eval runs a real model against Brainiac's real model-facing text and scores what it does. Use one where
+An eval runs a real model against Kipi's real model-facing text and scores what it does. Use one where
 a unit test can't help: model output changes from run to run, and a small wording change can move it.
 
 Write or run an eval when a change affects what a model sees: MCP tool descriptions and schemas, tool
@@ -32,10 +32,10 @@ Every eval builds on [`shared/`](shared/), so a new one writes only its cases an
 - `world.ts`: the fixture record in `packages/base` on node:sqlite, a connection at any level, inbox items, and
   the record's `/mcp` on a local port, served by the Worker's own tool server.
 - `runners.ts`: the models users bring, on the runner's own sign-in. `--model gpt-*` runs `codex exec`, anything
-  else (or none) `claude -p`. Each run has Brainiac's `/mcp` as its only MCP server and the agent skill, and none
+  else (or none) `claude -p`. Each run has Kipi's `/mcp` as its only MCP server and the agent skill, and none
   of the machine's settings, instructions, hooks, plugins or skills: Claude Code through `--restricted
   --strict-mcp-config`, Codex through a throwaway `CODEX_HOME` that shares only the sign-in, with its plugins,
-  apps, web search and shell turned off. Both report tool calls under Claude Code's names (`mcp__brainiac__ask`,
+  apps, web search and shell turned off. Both report tool calls under Claude Code's names (`mcp__kipi__ask`,
   `Bash`, `Edit` for Codex's `apply_patch`). A run whose harness reports a model other than the one asked for
   throws rather than grading a cheaper model's answer.
 - `sampling.ts`: the verdict rule and the 3rd sample on disagreement.

@@ -1,6 +1,6 @@
 # Security
 
-Brainiac will hold people's grades, IDs and documents, so we take reports seriously.
+Kipi will hold people's grades, IDs and documents, so we take reports seriously.
 
 ## Reporting
 
@@ -23,7 +23,7 @@ We reply within a week, keep you updated in the advisory until it is fixed, and 
 
 - Denial of service, load testing, spam and social engineering.
 - Bugs in Cloudflare, Neon, GitHub or other providers. Report those to them.
-- Scanner output without a working impact on Brainiac.
+- Scanner output without a working impact on Kipi.
 
 ## Testing rules
 

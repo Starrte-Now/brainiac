@@ -39,7 +39,7 @@ const connection = {
 };
 const view = (reading: "pending" | "done"): HandoffView => ({
   reach: { via: "text", confirmed: true, reading, pages: reading === "done" ? 1 : 0, whole: true },
-  prompt: `In Brainiac, get note ${NOTE} and read its file's text: it's a file I uploaded.`,
+  prompt: `In Kipi, get note ${NOTE} and read its file's text: it's a file I uploaded.`,
   connections: [connection],
 });
 

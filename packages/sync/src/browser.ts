@@ -1,4 +1,4 @@
-// Its own entry point (`@brainiac/sync/browser`), so the Worker and the CLI never type-check against the DOM.
+// Its own entry point (`@kipi/sync/browser`), so the Worker and the CLI never type-check against the DOM.
 import type { Remote } from "./client.ts";
 import { fromSaved } from "./store.ts";
 import type { Saved, Store } from "./store.ts";

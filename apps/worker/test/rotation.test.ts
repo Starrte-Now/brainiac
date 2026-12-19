@@ -1,7 +1,7 @@
 // Rotating the stage's vault key (infra/README.md#rotating-the-vault-key) through the real site, usercontent
 // route and Base DO in workerd, with a real R2 bucket and Secrets Store whose bindings change between steps the
 // way a deploy changes them.
-import { vaultKeyId } from "@brainiac/base";
+import { vaultKeyId } from "@kipi/base";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -9,8 +9,8 @@ import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { MiniflareOptions } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
-const USERCONTENT = "https://usercontent.brainiac.test";
+const SITE = "https://kipi.test";
+const USERCONTENT = "https://usercontent.kipi.test";
 const TRANSCRIPT = new TextEncoder().encode("Northvale University\nCGPA 3.82 on a scale of 4\n");
 
 let script: string;

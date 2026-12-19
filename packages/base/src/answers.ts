@@ -1,5 +1,5 @@
 // The safety net under `ask {mode: "verify"}` (docs/internals/retrieval.md): numbers and dates a draft states that
-// no checked claim covers. Prose around them isn't checked; Brainiac doesn't claim it is.
+// no checked claim covers. Prose around them isn't checked; Kipi doesn't claim it is.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?`;

@@ -4,7 +4,7 @@ import type { Scenario } from "./scenario.ts";
 // She disconnects an app on her account page. Whoever signs people in may go on honouring the app's token, so the
 // record itself keeps it out: its calls are refused until she allows it again, when it starts from the floor.
 // The app is the account's scripted agent (agent.ts), which the account page lists by the dev token's client id.
-const APP = "brainiac-dev";
+const APP = "kipi-dev";
 const secret = "portal.northvale";
 const password = "fictional-portal-password";
 

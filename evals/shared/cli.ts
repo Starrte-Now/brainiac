@@ -56,7 +56,7 @@ export interface Row {
   readonly model: string;
   readonly usage: Usage;
   readonly costUsd?: number;
-  /** Brainiac tool calls the run made, the rounds they took (a model turn with calls in it) and their answers' size. */
+  /** Kipi tool calls the run made, the rounds they took (a model turn with calls in it) and their answers' size. */
   readonly calls?: number;
   readonly rounds?: number;
   readonly bytes?: number;
@@ -98,7 +98,7 @@ export const toolTexts = () => ({
 });
 
 /**
- * `--context`: how much of what the model sees is Brainiac's, by part, so a wording change shows its cost. Tokens
+ * `--context`: how much of what the model sees is Kipi's, by part, so a wording change shows its cost. Tokens
  * are estimated at 4 characters each; no model is called to count them.
  */
 export function context(parts: Readonly<Record<string, string>>) {
@@ -170,7 +170,7 @@ export function report(
       "",
       ...(effort
         ? [
-            `- Per sample: ${mean(run.rows, "calls")} Brainiac calls in ${mean(run.rows, "rounds")} rounds, ${mean(run.rows, "bytes")} characters of answers.`,
+            `- Per sample: ${mean(run.rows, "calls")} Kipi calls in ${mean(run.rows, "rounds")} rounds, ${mean(run.rows, "bytes")} characters of answers.`,
           ]
         : []),
       "",

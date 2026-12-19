@@ -1,7 +1,7 @@
 // What the Worker and the CLI load before they do anything, read from their source: every module a chain of static
 // imports reaches from the entry point. Two fixed bugs are rules about that set. Cloudflare refuses a deploy whose
 // startup takes over a second of CPU, so the Worker loads the MCP SDK, Clerk and dev sign-in on first use (#171);
-// and `brainiac mcp serve` must answer an agent in milliseconds, so the CLI's entry loads none of its commands
+// and `kipi mcp serve` must answer an agent in milliseconds, so the CLI's entry loads none of its commands
 // (#185). Neither had a check, and the first came back unnoticed when a constant was imported from the MCP handler.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -17,9 +17,9 @@ const IMPORTS = [
   /^export\s+(?!type[\s{])(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s+from\s+["']([^"']+)["']/gm,
 ];
 
-/** The source file a workspace package's entry (`@brainiac/base`, `@brainiac/base/mcp`) names, if it is one. */
+/** The source file a workspace package's entry (`@kipi/base`, `@kipi/base/mcp`) names, if it is one. */
 function workspaceFile(specifier: string): string | undefined {
-  const [, name, sub = ""] = /^@brainiac\/([^/]+)(\/.*)?$/.exec(specifier) ?? [];
+  const [, name, sub = ""] = /^@kipi\/([^/]+)(\/.*)?$/.exec(specifier) ?? [];
   if (!name) return undefined;
   const dir = join(ROOT, "packages", name);
   const pkg: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

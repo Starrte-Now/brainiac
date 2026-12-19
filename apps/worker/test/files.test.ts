@@ -10,8 +10,8 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
-const USERCONTENT = "https://usercontent.brainiac.test";
+const SITE = "https://kipi.test";
+const USERCONTENT = "https://usercontent.kipi.test";
 const HTML = new TextEncoder().encode("<script>document.title='pwned'</script><p>hello</p>");
 const TRANSCRIPT = new TextEncoder().encode("Northvale University\nCGPA 3.82 on a scale of 4\n");
 
@@ -321,7 +321,7 @@ describe("files", () => {
     };
     const before = await handoff();
     expect(before.connections).toMatchObject([
-      { id: agent.id, name: "Brainiac CLI", sensitive: false, sees: false },
+      { id: agent.id, name: "Kipi CLI", sensitive: false, sees: false },
     ]);
     expect(before.prompt).toContain(sidecar);
     expect(before.prompt).not.toContain("Nadia");

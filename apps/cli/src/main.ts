@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
-// `brainiac`: the laptop side. Built into one binary with `bun build --compile`.
+// `kipi`: the laptop side. Built into one binary with `bun build --compile`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import type { Answer } from "@brainiac/base";
+import type { Answer } from "@kipi/base";
 
 import { configDir, loadConfig, saveConfig } from "./config.ts";
 import type { Config } from "./config.ts";
@@ -17,32 +17,32 @@ import { serveStdio } from "./mcp.ts";
 import { service } from "./service.ts";
 
 // Each command loads the rest of what it needs when it runs: the record's code (ArkType's schemas above all) is
-// most of a start, and `brainiac mcp serve` online needs none of it.
+// most of a start, and `kipi mcp serve` online needs none of it.
 
-const USAGE = `brainiac login [--server <url>]
-brainiac logout
-brainiac daemon run [--vault <dir>] [--server <url>] [--repair]
-brainiac daemon install [--vault <dir>] [--server <url>]
-brainiac daemon uninstall
-brainiac mcp serve [--server <url>] [--background]
-brainiac scan <file or folder>...
-brainiac import [<file or folder>...] [--vault <folder>]
-brainiac questions [--all] [--json]
-brainiac photos [--json]
-brainiac filing [on|off|now]
-brainiac search [--offline-model on|off]
-brainiac hook
-brainiac resume [--undo]
-brainiac repair
-brainiac restore <file> [<version>]
-brainiac doctor`;
+const USAGE = `kipi login [--server <url>]
+kipi logout
+kipi daemon run [--vault <dir>] [--server <url>] [--repair]
+kipi daemon install [--vault <dir>] [--server <url>]
+kipi daemon uninstall
+kipi mcp serve [--server <url>] [--background]
+kipi scan <file or folder>...
+kipi import [<file or folder>...] [--vault <folder>]
+kipi questions [--all] [--json]
+kipi photos [--json]
+kipi filing [on|off|now]
+kipi search [--offline-model on|off]
+kipi hook
+kipi resume [--undo]
+kipi repair
+kipi restore <file> [<version>]
+kipi doctor`;
 
 /** The arguments that run this binary again: the compiled binary alone, or Bun and this script. */
 const self = () =>
   // A compiled binary's embedded script: /$bunfs/ on macOS and Linux, B:\~BUN\ on Windows.
   /^(\/\$bunfs\/|[A-Z]:[\\/]~BUN[\\/])/i.test(Bun.main) ? [process.execPath] : [process.execPath, Bun.main];
 
-/** `brainiac mcp serve --background`, as a filing run starts it. */
+/** `kipi mcp serve --background`, as a filing run starts it. */
 const bridge = (): Bridge => {
   const [command = process.execPath, ...args] = self();
   return { command, args: [...args, "mcp", "serve", "--background"] };
@@ -93,12 +93,12 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   let config: Config = loadConfig(dir);
   const [command, sub, ...rest] = positionals;
   // A saved token belongs to the server it was minted on, so the two change only together: a new server is saved
-  // with the token `brainiac login` gets from it, and while a token is saved no other command may point elsewhere.
+  // with the token `kipi login` gets from it, and while a token is saved no other command may point elsewhere.
   const saved = { server: config.server, token: config.token };
   const otherServer = values.server !== undefined && values.server !== config.server;
   if (otherServer && config.token && command !== "login")
     fail(
-      `This computer is logged in to ${config.server}. Run brainiac logout first, or brainiac login --server ${values.server}.`,
+      `This computer is logged in to ${config.server}. Run kipi logout first, or kipi login --server ${values.server}.`,
     );
   // scan and import read --vault as the folder to import from: it's not the vault this computer syncs.
   const source = command === "scan" || command === "import";
@@ -116,13 +116,13 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     };
     saveConfig(dir, config);
   }
-  // For CI and scripts: BRAINIAC_TOKEN stands in for the saved token while it is set, and is never saved.
-  const token = process.env["BRAINIAC_TOKEN"] || config.token;
+  // For CI and scripts: KIPI_TOKEN stands in for the saved token while it is set, and is never saved.
+  const token = process.env["KIPI_TOKEN"] || config.token;
   const vault = config.vault;
 
   if (command === "login") {
     const server = values.server ?? config.server;
-    if (!server) fail("brainiac login needs --server <url> once.");
+    if (!server) fail("kipi login needs --server <url> once.");
     const { logout, openBrowser, startLogin } = await import("./login.ts");
     const login = await startLogin(server, hostname());
     console.log(`Opening your browser to connect this computer. If it doesn't open, go to:\n${login.url}`);
@@ -150,7 +150,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   }
 
   if (command === "daemon" && sub === "run") {
-    if (!vault || !config.server) fail("brainiac daemon run needs --vault <dir> and --server <url> once.");
+    if (!vault || !config.server) fail("kipi daemon run needs --vault <dir> and --server <url> once.");
     const [{ lockVault, watchRequests }, { Daemon }, { fileable, filer }, { tokenKey }, { modelDir }] =
       await Promise.all([
         import("./commands.ts"),
@@ -183,7 +183,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     });
     watchRequests(dir, vault, (what) => {
       // A request that fails is reported, and the daemon keeps running.
-      const report = (error: unknown) => console.error(`brainiac ${what} failed:`, error);
+      const report = (error: unknown) => console.error(`kipi ${what} failed:`, error);
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
@@ -209,8 +209,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "daemon" && sub === "install") {
-    if (!vault || !config.server)
-      fail("brainiac daemon install needs --vault <dir> and --server <url> once.");
+    if (!vault || !config.server) fail("kipi daemon install needs --vault <dir> and --server <url> once.");
     const { path, content, encoding, unload, start } = unit();
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, encoding ?? "utf8");
@@ -232,7 +231,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   if (command === "mcp" && sub === "serve") {
     // stdout carries the protocol, so nothing else may print there.
     if (!config.server || !token)
-      fail("brainiac mcp serve needs --server <url> once, and brainiac login (or BRAINIAC_TOKEN).");
+      fail("kipi mcp serve needs --server <url> once, and kipi login (or KIPI_TOKEN).");
     const local = {
       vault,
       deviceId: config.deviceId,
@@ -271,7 +270,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "scan" || command === "import") {
-    // What scan read is remembered, so `brainiac import` alone sends it.
+    // What scan read is remembered, so `kipi import` alone sends it.
     const last = join(dir, "scan.json");
     const named = [
       ...[sub, ...rest].filter((path) => path !== undefined),
@@ -279,9 +278,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     ];
     const { importSources, readSource, scanReport } = await import("./imports.ts");
     let paths = named.map((path) => resolve(path));
-    if (command === "scan" && paths.length === 0) fail("brainiac scan <file or folder>...");
+    if (command === "scan" && paths.length === 0) fail("kipi scan <file or folder>...");
     if (paths.length === 0) {
-      if (!existsSync(last)) fail("Nothing to import: brainiac scan <file or folder> first, or name them.");
+      if (!existsSync(last)) fail("Nothing to import: kipi scan <file or folder> first, or name them.");
       paths = JSON.parse(readFileSync(last, "utf8")).paths;
     }
     const sources: Array<Source> = [];
@@ -296,10 +295,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       for (const line of sources.flatMap(scanReport)) console.log(line);
       writeFileSync(last, JSON.stringify({ paths }));
       return console.log(
-        "\nNothing has left this computer. brainiac import sends these: each note as a proposal you review, and inbox items for your Claude to file.",
+        "\nNothing has left this computer. kipi import sends these: each note as a proposal you review, and inbox items for your Claude to file.",
       );
     }
-    if (!config.server || !token) fail("brainiac import needs brainiac login first.");
+    if (!config.server || !token) fail("kipi import needs kipi login first.");
     const server = config.server;
     const { callRecord } = await import("./record.ts");
     try {
@@ -314,7 +313,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "questions") {
-    if (!config.server || !token) fail("brainiac questions needs --server <url> once, and brainiac login.");
+    if (!config.server || !token) fail("kipi questions needs --server <url> once, and kipi login.");
     const [{ callRecord }, { QUESTIONS_QUERY, questionsReport }] = await Promise.all([
       import("./record.ts"),
       import("./questions.ts"),
@@ -330,7 +329,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "photos") {
-    if (!config.server || !token) fail("brainiac photos needs --server <url> once, and brainiac login.");
+    if (!config.server || !token) fail("kipi photos needs --server <url> once, and kipi login.");
     const [{ callRecord }, { photosReport }] = await Promise.all([
       import("./record.ts"),
       import("./photos.ts"),
@@ -363,7 +362,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       return console.log("Filing is off: inbox items wait for your Claude. Restart the daemon to stop it.");
     }
     if (sub === "now") {
-      if (!config.server || !token) fail("brainiac filing now needs brainiac login first.");
+      if (!config.server || !token) fail("kipi filing now needs kipi login first.");
       if (!claude) fail(missing);
       if (!(await fileNow(claude))) process.exitCode = 1;
       return;
@@ -372,7 +371,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return console.log(
       config.filing
         ? `Filing is on with ${config.filing.claude}.`
-        : "Filing is off: brainiac filing on turns it on.",
+        : "Filing is off: kipi filing on turns it on.",
     );
   }
   if (command === "search") {
@@ -384,7 +383,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       saveConfig(dir, { ...config, offlineModel: false });
       rmSync(modelDir(dir), { recursive: true, force: true });
       return console.log(
-        "The offline search model is off and deleted. Search is keyword-only. Restart the daemon to clear the stored vectors. `brainiac search --offline-model on` brings it back.",
+        "The offline search model is off and deleted. Search is keyword-only. Restart the daemon to clear the stored vectors. `kipi search --offline-model on` brings it back.",
       );
     }
     if (choice === "on") {
@@ -396,8 +395,8 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     }
     return console.log(
       config.offlineModel === false
-        ? "Offline search is keyword-only: `brainiac search --offline-model on` adds meaning."
-        : `Offline search finds notes by meaning with a model of this computer's own (EmbeddingGemma 300M, ${mb} MB); \`brainiac doctor\` shows how far it got. \`brainiac search --offline-model off\` turns it off.`,
+        ? "Offline search is keyword-only: `kipi search --offline-model on` adds meaning."
+        : `Offline search finds notes by meaning with a model of this computer's own (EmbeddingGemma 300M, ${mb} MB); \`kipi doctor\` shows how far it got. \`kipi search --offline-model off\` turns it off.`,
     );
   }
   if (command === "hook") {
@@ -410,12 +409,11 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     }
     return;
   }
-  if (!vault)
-    fail(`No vault yet: start with \`brainiac daemon run --vault <dir> --server <url>\`.\n\n${USAGE}`);
+  if (!vault) fail(`No vault yet: start with \`kipi daemon run --vault <dir> --server <url>\`.\n\n${USAGE}`);
   const { doctor, request, restore } = await import("./commands.ts");
   if (command === "resume") {
     if (!request(dir, vault, values.undo ? "undo" : "resume"))
-      fail("The daemon isn't running: start it with `brainiac daemon run`, then `brainiac resume`.");
+      fail("The daemon isn't running: start it with `kipi daemon run`, then `kipi resume`.");
     console.log(values.undo ? "Putting the record's versions back." : "Syncing the paused changes.");
     return;
   }
@@ -426,7 +424,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return main(["daemon", "run", "--repair"]);
   }
   if (command === "restore") {
-    if (!sub) fail("brainiac restore <file> [<version>]");
+    if (!sub) fail("kipi restore <file> [<version>]");
     const pick = rest[0] === undefined ? undefined : Number(rest[0]);
     try {
       for (const line of restore(vault, sub, Date.now(), pick)) console.log(line);

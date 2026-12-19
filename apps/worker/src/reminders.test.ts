@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Reminder } from "@brainiac/base";
+import type { Reminder } from "@kipi/base";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
@@ -16,7 +16,7 @@ import type { Models, Ocr } from "./jobs.ts";
 import { remind, reminderEmail } from "./reminders.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
-const ORIGIN = "https://brainiac.example";
+const ORIGIN = "https://kipi.example";
 /** Who has a verified address, as the identity layer answers. */
 const emailOf = async (userId: string) => (userId === "ada+unverified" ? undefined : `${userId}@example.edu`);
 const REMINDER: Reminder = {
@@ -50,7 +50,7 @@ it("emails a live record's owner at their verified address, and nobody else", as
 
 it("names only normal items, and its subject names nothing", () => {
   const email = reminderEmail("ada@example.edu", REMINDER, ORIGIN);
-  expect(email.subject).toBe("Something in your Brainiac record expires soon");
+  expect(email.subject).toBe("Something in your Kipi record expires soon");
   expect(email.text).toContain("- APS certificate expires 2026-12-20, in 30 days");
   expect(email.text).toContain("1 private item too, shown only when you sign in.");
   expect(email.text).toContain(`${ORIGIN}/`);

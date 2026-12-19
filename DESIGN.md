@@ -1,5 +1,5 @@
 ---
-name: Brainiac
+name: Kipi
 description: A person's record as typed notes with sources, kept by their own Claude and checked by them; quiet Workbench chrome with tactile character.
 colors:
   bg: "#f5f1e8"
@@ -61,7 +61,7 @@ motion:
   spring: "linear() spring, 650ms, about 16% overshoot"
 ---
 
-# Design System: Brainiac
+# Design System: Kipi
 
 ## Overview
 

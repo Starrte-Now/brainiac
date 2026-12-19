@@ -49,7 +49,7 @@ const run: Run = values.hybrid ? "hybrid" : values.local ? "local" : "keyword";
 const model = run === "local" ? LOCAL_MODEL : EMBED_MODEL;
 
 /**
- * The laptop's model, downloaded into the CLI's data folder (as `brainiac daemon run` does) if it isn't there yet,
+ * The laptop's model, downloaded into the CLI's data folder (as `kipi daemon run` does) if it isn't there yet,
  * and run as the CLI runs it: ONNX Runtime's WebAssembly build, on one thread.
  */
 async function laptop(): Promise<Embedder> {

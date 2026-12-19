@@ -1,16 +1,16 @@
-// `.brainiac/state.db`: the local copy's authoritative state, on SQLite's write-ahead log. It holds the sync
+// `.kipi/state.db`: the local copy's authoritative state, on SQLite's write-ahead log. It holds the sync
 // client's layers (pending changes with their base text), what the daemon last wrote or read in each file,
-// every version a sync write took off disk (7 days, for `brainiac restore`), the owning device, any pause, and
-// what `brainiac mcp serve` needs to answer offline: the connection's last grants and when the copy last synced.
+// every version a sync write took off disk (7 days, for `kipi restore`), the owning device, any pause, and
+// what `kipi mcp serve` needs to answer offline: the connection's last grants and when the copy last synced.
 import { Database } from "bun:sqlite";
 import { lstatSync } from "node:fs";
 
-import { bunSql } from "@brainiac/base/bun";
-import type { Sql } from "@brainiac/base";
-import { isUlid } from "@brainiac/core";
-import type { Grants } from "@brainiac/core";
-import { sqlStore } from "@brainiac/sync";
-import type { Store } from "@brainiac/sync";
+import { bunSql } from "@kipi/base/bun";
+import type { Sql } from "@kipi/base";
+import { isUlid } from "@kipi/core";
+import type { Grants } from "@kipi/core";
+import { sqlStore } from "@kipi/sync";
+import type { Store } from "@kipi/sync";
 
 /** Versions a sync write displaced are kept this long. */
 export const DISPLACED_MS = 7 * 24 * 60 * 60_000;
@@ -45,7 +45,7 @@ export interface Access {
 /** The meta rows offline.ts reads from another process. */
 export const META = { owner: "owner", access: "access", syncedAt: "syncedAt" } as const;
 
-/** Why the daemon stopped taking changes from disk; it waits for `brainiac resume`. */
+/** Why the daemon stopped taking changes from disk; it waits for `kipi resume`. */
 export interface Pause {
   readonly reason: string;
   readonly at: number;
@@ -102,7 +102,7 @@ export function refuseSymlinks(path: string): void {
     try {
       link = lstatSync(`${path}${suffix}`).isSymbolicLink();
     } catch {}
-    if (link) throw new Error(`${path}${suffix} is a symlink; Brainiac won't open it.`);
+    if (link) throw new Error(`${path}${suffix} is a symlink; Kipi won't open it.`);
   }
 }
 

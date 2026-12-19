@@ -3,7 +3,7 @@
 // another tab's edit back as a revert.
 import { Annotation, Transaction } from "@codemirror/state";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
-import type { SyncClient } from "@brainiac/sync";
+import type { SyncClient } from "@kipi/sync";
 
 import { bodyOf, savesOnline, withBody } from "./fields.ts";
 import type { Approval, Base, Saved } from "./fields.ts";

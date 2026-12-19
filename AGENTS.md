@@ -1,13 +1,13 @@
-# Brainiac
+# Kipi
 
-Brainiac keeps a person's whole record (achievements, projects, papers, grades, test scores, CVs, letters,
+Kipi keeps a person's whole record (achievements, projects, papers, grades, test scores, CVs, letters,
 IDs, profiles, links) as typed markdown notes with sources, for admissions, study abroad, scholarships and
 jobs. It syncs live between the site, phones and laptops, and people run it with the Claude they already
-pay for, through MCP. Brainiac itself runs no model.
+pay for, through MCP. Kipi itself runs no model.
 
-## What makes Brainiac special?
+## What makes Kipi special?
 
-People trust Brainiac with the record that decides their admissions, scholarships and jobs. Here's what we
+People trust Kipi with the record that decides their admissions, scholarships and jobs. Here's what we
 can never compromise on.
 
 ### 1. Correct facts
@@ -28,7 +28,7 @@ Cloudflare or a few lines of code will do, and never downgrade models to save mo
 
 ### 4. Open at the core
 
-Brainiac is built in the open at `arkieforge/brainiac`: the roadmap, the reasoning in `docs/`, and all the
+Kipi is built in the open at `arkieforge/brainiac`: the roadmap, the reasoning in `docs/`, and all the
 code. Work stays public; only personal data never is.
 
 ### 5. Fast, with numbers
@@ -46,9 +46,9 @@ the other is unfinished. See [Two modes](docs/product/overview.md#two-modes-ever
 
 ### 7. Multi-surface
 
-Brainiac has four ways in: the **site** (desktop and phone browsers, live over one WebSocket), the
-**laptop** (`brainiac` CLI and daemon keeping a folder in sync), **agents** (remote MCP at `<domain>/mcp`,
-or `brainiac mcp serve` over stdio), and the **browser extension** (form fill and save link). New features
+Kipi has four ways in: the **site** (desktop and phone browsers, live over one WebSocket), the
+**laptop** (`kipi` CLI and daemon keeping a folder in sync), **agents** (remote MCP at `<domain>/mcp`,
+or `kipi mcp serve` over stdio), and the **browser extension** (form fill and save link). New features
 need a decision for each, even if the decision is "not here".
 
 ## A note from Siam
@@ -65,7 +65,7 @@ The rest of this document is meant to help you navigate the codebase and make ch
 of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be
 able to override anything here.
 
-Of note: most Brainiac contributions come from agents in T3 Code, often controlled remotely from a phone. Be
+Of note: most Kipi contributions come from agents in T3 Code, often controlled remotely from a phone. Be
 careful about accessing data, killing dev servers, and anything else that may damage the machine the
 contributor is working from.
 
@@ -157,7 +157,7 @@ calling work done, walk this list and say which entries applied:
 
 ## Evals
 
-`evals/` checks how real models behave with Brainiac's model-facing text: MCP tool descriptions and
+`evals/` checks how real models behave with Kipi's model-facing text: MCP tool descriptions and
 schemas, the skill, prompts. Read [evals/README.md](evals/README.md) before changing that text, and add a
 case that fails before a fix. What every agent session loads (tool descriptions and schemas, the skill) has a
 budget in `evals/context-budget.json`; CI fails a PR that grows it unless a maintainer adds `context-increase`.
@@ -175,7 +175,7 @@ cp -R tstack/skills/* ~/.codex/skills/    # Codex
 Settings for this repo, which the skills read from here:
 
 - **Proof** (`full-send`, `full-stop`): run the repo's verification skill,
-  [`test-brainiac`](.agents/skills/test-brainiac/SKILL.md). Its table maps each kind of change to the
+  [`test-kipi`](.agents/skills/test-kipi/SKILL.md). Its table maps each kind of change to the
   command and evidence that prove it. Minimum: `vp check && vp run typecheck && vp test run && vp run knip`.
 - **Council**: the newest Claude Opus, GPT Sol and Gemini Pro at high effort. If a provider isn't
   available, report it; don't substitute. Stop at 9.5 from every member. Issues labelled `council` run
@@ -186,7 +186,7 @@ Settings for this repo, which the skills read from here:
 - **Babysitting**: no review bots are installed yet; CI and CodeQL code scanning are the checks.
 
 Repo skills live in `.agents/skills` (Codex reads them there; `.claude/skills` links to the same folder):
-`triage`, `test-brainiac`, `verify-brainiac` (drive the running app and capture proof), `doctor`, and playbooks
+`triage`, `test-kipi`, `verify-kipi` (drive the running app and capture proof), `doctor`, and playbooks
 for the changes most often missed somewhere: `add-mcp-tool`, `add-note-type`, `debug-sync`.
 
 ## Issues are briefs
@@ -237,7 +237,7 @@ files. Details: [Architecture](docs/internals/architecture.md), [Sync engine](do
 - `apps/extension`: the Chrome extension. Its id is pinned by the manifest's `key`; the site trusts that one
   origin (`EXTENSION_ORIGIN`) for the fill routes only.
 - `packages/*`: shared code, added by the issues that need it.
-- `oxlint-plugin-brainiac/`: repo lint rules, each with tests. `scripts/`: doctor, prod watch, setup, repo sync.
+- `oxlint-plugin-kipi/`: repo lint rules, each with tests. `scripts/`: doctor, prod watch, setup, repo sync.
 - `.repos/`: read-only library source for reference (`vp run repos:sync`). Never import from it.
 - [docs/](docs/README.md): product, internals, operations. The tracker is GitHub issues by milestone.
 

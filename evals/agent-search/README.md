@@ -39,7 +39,7 @@ scores required citations and answer patterns independently. It does not assess 
 | Answered right and complete | >= 0.90 |
 | Lists complete              | >= 0.90 |
 
-The summary also gives Brainiac calls and characters of tool answers per sample: what the agent had to read. Each failed item is
+The summary also gives Kipi calls and characters of tool answers per sample: what the agent had to read. Each failed item is
 labelled in `results.ndjson`: `unseen` when no tool answer held it (search never reached it) or `dropped` when one did
 and the agent left it out. Each sample's `<case>-<n>-searches.ndjson` lists every call with what each search did and
 showed, as the record's telemetry counts it ([telemetry](../../docs/operations/telemetry.md)).
@@ -70,7 +70,7 @@ the comparison harness and restores the checkout on exit. A failed gate still wr
 ```bash
 (
 set -e
-paths=(apps/cli/plugin/skills/brainiac/SKILL.md packages/base/src)
+paths=(apps/cli/plugin/skills/kipi/SKILL.md packages/base/src)
 git diff --quiet -- "${paths[@]}"
 git diff --cached --quiet -- "${paths[@]}"
 trap 'git restore --source=HEAD -- "${paths[@]}"' EXIT
@@ -103,9 +103,9 @@ node evals/shared/compare.ts "$dir/base-tools" "$dir/candidate-tools"
 ```
 
 Compare before applying the change. Target 25% less tool reply text across route-free samples without losing a
-supported answer or failing any gate. The table totals Brainiac MCP calls and serialized replies, including
+supported answer or failing any gate. The table totals Kipi MCP calls and serialized replies, including
 follow-ups and verification. Wall time covers the whole task in milliseconds. Count final answers and
-attempts the client rejected before reaching Brainiac separately from the raw fixture traces. Savings
+attempts the client rejected before reaching Kipi separately from the raw fixture traces. Savings
 weight each task equally even when disagreement adds a sample. For tool-use, completion means passing
 the task checks.
 Inspect `why`, `unseen`, `dropped` and `cites.missing` in the fixture results for misses. Dry runs have no traces.

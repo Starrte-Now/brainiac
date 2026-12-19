@@ -1,6 +1,6 @@
-import type { SyncClient } from "@brainiac/sync";
+import type { SyncClient } from "@kipi/sync";
 import { Dialog } from "@base-ui/react/dialog";
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 import {
   Compass,
   EnvelopeSimple,

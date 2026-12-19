@@ -8,7 +8,7 @@ Buy what isn't the product, pay per use where possible, and add a service only w
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Cloudflare** (Workers Paid) | Worker, Durable Objects, R2, Queues, Workflows, Workers AI (`toMarkdown`, embeddings), Images, Browser Rendering, Email Routing, Workers Logs, Analytics Engine | Almost the whole backend on one bill; idle costs nothing; no R2 egress fees                                                                                                                                                                          |
 | **Neon**                      | Accounts and the base registry                                                                                                                                  | Scales to zero; a branch per preview stage                                                                                                                                                                                                           |
-| **Clerk**                     | Sign-up, email and older-passkey sign-in, sessions and the OAuth server for MCP clients. The Worker verifies Brainiac passkeys for sign-in and approvals.       | The maintainer's choice in December 2026 over self-hosted Better Auth, which was $0 and kept approvals as passkey signatures over the change. Clerk bills per active user and gives that up; what else it costs is in "Security and privacy", "Auth" |
+| **Clerk**                     | Sign-up, email and older-passkey sign-in, sessions and the OAuth server for MCP clients. The Worker verifies Kipi passkeys for sign-in and approvals.           | The maintainer's choice in December 2026 over self-hosted Better Auth, which was $0 and kept approvals as passkey signatures over the change. Clerk bills per active user and gives that up; what else it costs is in "Security and privacy", "Auth" |
 | **Polar**                     | Payments as merchant of record                                                                                                                                  | Tax handled in every country for a global student audience; a percentage, no fixed fee                                                                                                                                                               |
 | **Resend**                    | Reminders, weekly digests                                                                                                                                       | Deliverability; the free tier covers early use (or Cloudflare Email Sending if it fits)                                                                                                                                                              |
 | **treg**                      | All paid third-party data (tier 2)                                                                                                                              | One key, per-call prices, providers ranked by measured success, credentials server-side                                                                                                                                                              |
@@ -18,7 +18,7 @@ Not on the bill: an Anthropic account.
 
 ## Tier 2: through treg instead of separate vendors
 
-| Brainiac job                                                      | treg capability                                               | Price per call (catalog, 2026-11-14) |
+| Kipi job                                                          | treg capability                                               | Price per call (catalog, 2026-11-14) |
 | ----------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------ |
 | Drift check of your own LinkedIn (public profile, started by you) | `linkedin.user.profile` (9 providers, 99.7% measured success) | ~$0.001                              |
 | Drift check of X bio and links                                    | `x.user.profile`                                              | ~$0.0002                             |
@@ -26,7 +26,7 @@ Not on the bill: an Anthropic account.
 | Save a link as clean text                                         | `web.extract` (15 providers)                                  | ~$0.004                              |
 | Company details on a Role (domain, logo)                          | `companies.enrich`                                            | from free                            |
 
-Each call is cached for a day and recorded against the record's usage. Brainiac never builds a profile of anyone but the user. treg has no background-removal tool yet, which only matters when photos ship.
+Each call is cached for a day and recorded against the record's usage. Kipi never builds a profile of anyone but the user. treg has no background-removal tool yet, which only matters when photos ship.
 
 ## Tier 3: only when a feature or an eval needs it
 
@@ -40,7 +40,7 @@ Each call is cached for a day and recorded against the record's usage. Brainiac 
 ## Deliberately not used
 
 - **Paid eval and tracing platforms** (Braintrust, Langfuse): in-repo evals and Cloudflare's built-in logs cover it.
-- **Memory products** (Mem0, Supermemory, Zep): Brainiac is the memory.
-- **Agent action hubs** (Composio, Klavis, Pipedream): Claude already connects to Gmail, Calendar and Drive; Brainiac is one more connector.
+- **Memory products** (Mem0, Supermemory, Zep): Kipi is the memory.
+- **Agent action hubs** (Composio, Klavis, Pipedream): Claude already connects to Gmail, Calendar and Drive; Kipi is one more connector.
 - **Session replay** on a site holding passports and transcripts.
 - **A second sync engine** (Convex, Zero, Neon Realtime) next to the DO layer.

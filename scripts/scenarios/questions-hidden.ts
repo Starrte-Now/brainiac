@@ -102,7 +102,7 @@ export default {
         await movedCard.waitFor();
         await movedCard.getByRole("button", { name: "Not applicable" }).click();
         await movedCard.waitFor({ state: "detached" });
-        await page.getByText("Nothing missing that Brainiac can find.").waitFor();
+        await page.getByText("Nothing missing that Kipi can find.").waitFor();
 
         // Wait until the sync client confirms both optimistic answers landed in the record before querying MCP.
         for (const id of [openId, movedId]) {
@@ -110,7 +110,7 @@ export default {
           await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
         }
         await page.goto(new URL("/questions", page.url()).toString());
-        await page.getByText("Nothing missing that Brainiac can find.").waitFor();
+        await page.getByText("Nothing missing that Kipi can find.").waitFor();
       },
     },
     {

@@ -18,8 +18,8 @@ const NO_FILE = "There's no file here you can read.";
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
 const READ_FAILED =
-  "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.";
-const STILL_READING = "Brainiac is still reading this file. Try again in a minute.";
+  "Kipi couldn't read this file. Ask the person to open it on the site and press Read it again.";
+const STILL_READING = "Kipi is still reading this file. Try again in a minute.";
 
 /** Words for an agent that may reach a file but gets no text of it here: why, and what to do next. */
 function waiting(reach: AgentReach, file: FileRow, noteId: string): string {
@@ -30,7 +30,7 @@ function waiting(reach: AgentReach, file: FileRow, noteId: string): string {
         return "Its text reaches you once the person confirms what the file is, on its page on the site. Ask them to.";
       if (reach.reading === "pending") return STILL_READING;
       if (reach.pages === 0) return "This file has no text to read.";
-      return `Brainiac searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${file.sha256}.`;
+      return `Kipi searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${file.sha256}.`;
     case "photo": {
       const what = reach.scan ? "scan" : "photo";
       const unreadable = photoUnreadable(file);
@@ -44,7 +44,7 @@ function waiting(reach: AgentReach, file: FileRow, noteId: string): string {
     case "none":
       return reach.why === "secret"
         ? "It's a vault document: its text never reaches agents. Ask the person for what you need from it."
-        : "Brainiac can't read this kind of file's text. Ask the person what it says.";
+        : "Kipi can't read this kind of file's text. Ask the person what it says.";
     default: {
       const unknown: never = reach;
       return unknown;
@@ -81,7 +81,7 @@ export function agentFile(
   if (ctx.offline)
     return {
       message:
-        "A file's text isn't kept on this laptop, and your Brainiac record can't be reached right now. Ask again once it's back online.",
+        "A file's text isn't kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
     };
   const file = fileOf(sql, note);
   const view =
@@ -128,12 +128,12 @@ function promptFor(reach: AgentReach, noteId: string): string | undefined {
       // Read, and nothing in it: no agent gets anything of it.
       if (reach.confirmed && reach.reading === "done" && reach.pages === 0) return undefined;
       return reach.whole
-        ? `In Brainiac, get note ${noteId} and read its file's text: it's a file I uploaded.`
-        : `In Brainiac, get note ${noteId}, a file I uploaded. Its text is in search: search for what I need and use the hits from that file. What I need: `;
+        ? `In Kipi, get note ${noteId} and read its file's text: it's a file I uploaded.`
+        : `In Kipi, get note ${noteId}, a file I uploaded. Its text is in search: search for what I need and use the hits from that file. What I need: `;
     case "photo":
       return reach.unreadable || reach.reading !== undefined
         ? undefined
-        : `In Brainiac, use photos with id ${noteId} to look at the ${reach.scan ? "scan" : "photo"} I uploaded.`;
+        : `In Kipi, use photos with id ${noteId} to look at the ${reach.scan ? "scan" : "photo"} I uploaded.`;
     case "none":
       return undefined;
     default: {

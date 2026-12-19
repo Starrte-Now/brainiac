@@ -1,8 +1,8 @@
-// Imports (docs/product/onboarding.md): what `brainiac scan` previews and `brainiac import` sends, from files on the
+// Imports (docs/product/onboarding.md): what `kipi scan` previews and `kipi import` sends, from files on the
 // person's laptop. Pure: the CLI reads the files, and the record proposes the notes (packages/base/src/imports.ts).
 // Only formats with a fixed structure become notes here, a LinkedIn export and an OKF vault, and never with a value
 // they don't hold. A CV says what it says in prose, so its text goes to the inbox for the person's own Claude to
-// file: Brainiac runs no model. Text that prints an ID or account number is never sent; it goes through the site's
+// file: Kipi runs no model. Text that prints an ID or account number is never sent; it goes through the site's
 // vault instead (contract §5).
 import { scan } from "./checks.ts";
 import { areaClass, holdsGrades } from "./growth.ts";
@@ -240,7 +240,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         });
       }
     } else if (Object.hasOwn(FILED_BY_CLAUDE, name) && rows.length > 0) {
-      const said = `From the person's LinkedIn export (${baseName(path)}), sent by brainiac import.\n\n${listed(rows)}\n`;
+      const said = `From the person's LinkedIn export (${baseName(path)}), sent by kipi import.\n\n${listed(rows)}\n`;
       const what = `${baseName(path)}, ${rows.length} ${rows.length === 1 ? "row" : "rows"}`;
       if (scan(said).length > 0) left.push({ what, why: SECRET });
       else inbox.push({ label: what, text: said, ...FILED_BY_CLAUDE[name] });
@@ -248,7 +248,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
   }
   if (undated.length > 0) {
     const what = `Positions.csv, ${undated.length} ${undated.length === 1 ? "role" : "roles"} without a start month`;
-    const said = `From the person's LinkedIn export (Positions.csv), sent by brainiac import. LinkedIn has no start month for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
+    const said = `From the person's LinkedIn export (Positions.csv), sent by kipi import. LinkedIn has no start month for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
     if (scan(said).length > 0) left.push({ what, why: SECRET });
     else inbox.push({ label: what, text: said });
   }
@@ -316,7 +316,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
       left.push({ what: path, why: scan(raw).length > 0 ? SECRET : VAULT_AREA });
       continue;
     }
-    // A `verified` mark from elsewhere isn't the person checking it in Brainiac, so the note arrives unverified.
+    // A `verified` mark from elsewhere isn't the person checking it in Kipi, so the note arrives unverified.
     const kept = "verified" in data ? patch(raw, [{ op: "unset", path: ["verified"] }]) : raw;
     notes.push({ raw: kept, path, ...(sensitiveArea(path) && { sensitive: true }) });
   }
@@ -335,7 +335,7 @@ export function fromCv(label: string, text: string): Plan {
   if (scan(trimmed).length > 0) return { notes: [], inbox: [], left: [{ what: label, why: SECRET }] };
   return fitting({
     notes: [],
-    inbox: [{ label, text: `A CV the person sent with brainiac import.\n\n${trimmed}\n` }],
+    inbox: [{ label, text: `A CV the person sent with kipi import.\n\n${trimmed}\n` }],
     left: [],
   });
 }

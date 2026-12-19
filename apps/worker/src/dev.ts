@@ -1,4 +1,4 @@
-// Dev sign-in, Brainiac's version of T3 Code's reusable dev credential. A stage that has DEV_SIGN_IN_TOKEN
+// Dev sign-in, Kipi's version of T3 Code's reusable dev credential. A stage that has DEV_SIGN_IN_TOKEN
 // (Doppler `dev` only) lets whoever holds it be the fictional fixture student, with no Clerk account at all:
 //   /dev/sign-in[?as=<tag>][&next=/path]#token=<t>   a link to open once per browser. The token rides in the
 //     fragment, which browsers never send, so request logs never see it: the page reads it, drops it from the
@@ -24,8 +24,8 @@
 // `vp run dev:sign-in` and `vp run dev:token` build these for a stage. Never on prod: alchemy.run.ts doesn't bind the
 // token there, index.ts refuses /dev/ and dev sessions when STAGE is prod, and the deploy doctor fails if prod's
 // Worker has it bound.
-import { grantHash } from "@brainiac/base";
-import type { GrantPlan, Level, NoteClass, Signature } from "@brainiac/base";
+import { grantHash } from "@kipi/base";
+import type { GrantPlan, Level, NoteClass, Signature } from "@kipi/base";
 import { jwtVerify, SignJWT } from "jose";
 
 import { ACTION_LENGTH, devUserId } from "./auth/identity.ts";
@@ -198,7 +198,7 @@ export async function mcpTokenUser(given: string, devToken: string): Promise<str
 }
 
 /** The dev session's cookie. Not Clerk's `__session`, which Clerk's script rewrites on every page it runs on. */
-const COOKIE = "brainiac_dev";
+const COOKIE = "kipi_dev";
 /** A dev session lasts a week: long enough for a day's testing, and a stolen one opens only fixture data. */
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
@@ -245,7 +245,7 @@ export async function devSession(request: Request, devToken: string): Promise<Wh
 }
 
 // Moves the fragment's token into a header, drops it from the address bar, then follows the answer.
-const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>Dev sign-in · Brainiac</title><p id="status">Signing in…</p>
+const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>Dev sign-in · Kipi</title><p id="status">Signing in…</p>
 <script>
 const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
 history.replaceState(null, "", location.pathname + location.search);

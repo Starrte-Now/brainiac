@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { EXTENSION_ORIGIN } from "@brainiac/core";
+import { EXTENSION_ORIGIN } from "@kipi/core";
 import { expect, it } from "vite-plus/test";
 
 it("the manifest's key gives the extension the origin the site trusts", () => {

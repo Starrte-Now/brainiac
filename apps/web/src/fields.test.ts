@@ -3,10 +3,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseManifest, parseNote, requirementsOf } from "@brainiac/core";
-import type { ClientMessage, Manifest, ReviewNote } from "@brainiac/core";
-import { emptyState, SyncClient } from "@brainiac/sync";
-import type { Store, Write } from "@brainiac/sync";
+import { parseManifest, parseNote, requirementsOf } from "@kipi/core";
+import type { ClientMessage, Manifest, ReviewNote } from "@kipi/core";
+import { emptyState, SyncClient } from "@kipi/sync";
+import type { Store, Write } from "@kipi/sync";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

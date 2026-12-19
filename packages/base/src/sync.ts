@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { pathKey, merge, NoteParseError, parseNote } from "@brainiac/core";
-import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@brainiac/core";
+import { pathKey, merge, NoteParseError, parseNote } from "@kipi/core";
+import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@kipi/core";
 
 import { alsoRequested, unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
@@ -397,7 +397,7 @@ function refused(done: Omit<Result, "ok">, result: Exclude<MutationResult, { sta
       ...done,
       ok: false,
       needsApproval: { planHash, items },
-      error: "This needs your approval with a passkey: approve it in Brainiac, under Approvals.",
+      error: "This needs your approval with a passkey: approve it in Kipi, under Approvals.",
     };
   }
   // Sync carries no connection, so nothing it sends is held or forbidden (a read-level sender is refused before

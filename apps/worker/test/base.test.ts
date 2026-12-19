@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detect, parseManifest, parseNote } from "@brainiac/core";
-import type { ReviewNote } from "@brainiac/core";
+import { detect, parseManifest, parseNote } from "@kipi/core";
+import type { ReviewNote } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -229,7 +229,7 @@ describe("Base DO", () => {
       title: "Named Entity Recognition for Low-Resource Swahili News",
       position: 1,
       synced: {
-        doi: "10.5555/brainiac.swahili-ner.2026",
+        doi: "10.5555/kipi.swahili-ner.2026",
         venue: "Journal of Fictional Linguistics",
         published: "2026-03-14",
         authors: ["Nadia Karim", "Amara Okafor"],
@@ -317,11 +317,11 @@ describe("Base DO", () => {
     ]);
 
     // The site's Check now: read less than a day ago, so nothing is read or paid for again.
-    const asked = await mf.dispatchFetch("https://brainiac.test/api/profiles/check", {
+    const asked = await mf.dispatchFetch("https://kipi.test/api/profiles/check", {
       method: "POST",
       headers: {
         cookie: `user=${name}`,
-        origin: "https://brainiac.test",
+        origin: "https://kipi.test",
         "content-type": "application/json",
       },
       body: "{}",

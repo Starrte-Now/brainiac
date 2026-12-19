@@ -3,7 +3,7 @@
 // Cases throw on failure, with node:assert, which both runtimes provide.
 import { deepStrictEqual as same, equal, ok, throws } from "node:assert/strict";
 
-import { parseNote } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
 
 import {
   chunkNote,

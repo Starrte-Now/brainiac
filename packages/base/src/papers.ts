@@ -3,7 +3,7 @@
 // OpenAlex for its citations), the record writes what came back through the mutation path, and the same happens
 // again a week later so the citation count stays current. Everything else on the note stays the person's. When the
 // person linked their ORCID iD (orcid.ts), the block says which author they are, matched by that iD alone.
-import type { PatchOp, YamlValue } from "@brainiac/core";
+import type { PatchOp, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";

@@ -219,13 +219,13 @@ importers:
 
   apps/cli:
     dependencies:
-      '@brainiac/base':
+      '@kipi/base':
         specifier: workspace:*
         version: link:../../packages/base
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@brainiac/sync':
+      '@kipi/sync':
         specifier: workspace:*
         version: link:../../packages/sync
       '@huggingface/tokenizers':
@@ -253,7 +253,7 @@ importers:
 
   apps/extension:
     devDependencies:
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@types/chrome':
@@ -297,7 +297,7 @@ importers:
         specifier: 0.7.0
         version: 0.7.0(patch_hash=57068b23693cb834d9de2cb3941afd884bd8e768ce6f0c36b995c947a33d0b90)
     devDependencies:
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@cloudflare/workers-types':
@@ -309,13 +309,13 @@ importers:
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@brainiac/render':
+      '@kipi/render':
         specifier: workspace:*
         version: link:../../packages/render
-      '@brainiac/sync':
+      '@kipi/sync':
         specifier: workspace:*
         version: link:../../packages/sync
       '@codemirror/commands':
@@ -412,10 +412,10 @@ importers:
 
   apps/worker:
     dependencies:
-      '@brainiac/base':
+      '@kipi/base':
         specifier: workspace:*
         version: link:../../packages/base
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@clerk/backend':
@@ -434,7 +434,7 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
-      '@brainiac/sync':
+      '@kipi/sync':
         specifier: workspace:*
         version: link:../../packages/sync
       '@cloudflare/workers-types':
@@ -453,11 +453,11 @@ importers:
         specifier: 4.10.2
         version: 4.10.2
 
-  oxlint-plugin-brainiac: {}
+  oxlint-plugin-kipi: {}
 
   packages/base:
     dependencies:
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../core
       '@modelcontextprotocol/server':
@@ -568,10 +568,10 @@ importers:
 
   packages/sync:
     dependencies:
-      '@brainiac/base':
+      '@kipi/base':
         specifier: workspace:*
         version: link:../base
-      '@brainiac/core':
+      '@kipi/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:

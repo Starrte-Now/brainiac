@@ -1,4 +1,4 @@
-// The options page: which Brainiac site the extension talks to.
+// The options page: which Kipi site the extension talks to.
 import { originOf, setSite, siteOrigin } from "./site.ts";
 
 const form = document.querySelector<HTMLFormElement>("#site");
@@ -25,7 +25,7 @@ form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const origin = originOf(address?.value ?? "");
   if (!origin) {
-    status?.replaceChildren("That isn't a site address, like brainiac.example.");
+    status?.replaceChildren("That isn't a site address, like kipi.example.");
     return;
   }
   // Chrome asks the person to let the extension reach this one site.

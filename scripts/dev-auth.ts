@@ -5,8 +5,8 @@
 //   vp run dev:token --stage pr-12 [--as <tag>]                     that account's static token for /mcp
 //     [--level read|propose|write] [--sensitive] [--hold <days>]    and what its connection may do, which for a
 //                                                                   real person takes a passkey
-//   vp run dev:token --stage pr-12 [--as <tag>] --cli               a laptop token for that account, as `brainiac
-//                                                                   login` gets one: BRAINIAC_TOKEN for the CLI
+//   vp run dev:token --stage pr-12 [--as <tag>] --cli               a laptop token for that account, as `kipi
+//                                                                   login` gets one: KIPI_TOKEN for the CLI
 // Both first fill a new account's empty record with the fixture student's notes (fixtures/nadia), so whoever
 // signs in tests against a real record, not an empty one; `--empty` skips that. `--stage local` is `vp run dev`,
 // `--stage standalone` is `vp run dev:standalone` (no Doppler: its token is fixed).
@@ -126,8 +126,8 @@ async function main() {
 }
 
 /**
- * A laptop token (`brn_`) for the fixture account, for what takes no dev token: the sync socket behind `brainiac
- * daemon run`, and `brainiac mcp serve`. It is what `brainiac login` gets, with the dev session confirming in the
+ * A laptop token (`brn_`) for the fixture account, for what takes no dev token: the sync socket behind `kipi
+ * daemon run`, and `kipi mcp serve`. It is what `kipi login` gets, with the dev session confirming in the
  * page's place, so each call makes a new CLI connection, at the floor like any other.
  */
 export async function cliToken(origin: string, token: string, as: string | undefined) {

@@ -1,11 +1,11 @@
 // "Help improve search" (docs/internals/contract.md §5): on unless the person turned it off, each search and ask an
-// agent makes leaves the record as a sample for the Brainiac team, redacted here, before it leaves: the question with
+// agent makes leaves the record as a sample for the Kipi team, redacted here, before it leaves: the question with
 // numbers, links and logins taken out, and what search found as each note's type, with a normal note's title. Never a
 // file, a note's text or values, a secret, or an `ask` verify draft. The cloud alone sends them (apps/worker
 // `samples.ts` keeps them in Neon for 30 days); a laptop offline sends nothing.
 import { createHash } from "node:crypto";
 
-import { redact } from "@brainiac/core";
+import { redact } from "@kipi/core";
 import { type } from "arktype";
 
 import { canonical, recordCheck } from "./approvals.ts";

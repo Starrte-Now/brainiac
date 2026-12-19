@@ -2,7 +2,7 @@
 // rows the projection already let through, in the DO and on bun:sqlite alike, so cloud and local answer the same.
 import { createHash } from "node:crypto";
 
-import { deepEqual } from "@brainiac/core";
+import { deepEqual } from "@kipi/core";
 import { type } from "arktype";
 
 /** What one field must satisfy; every operator given must hold. */

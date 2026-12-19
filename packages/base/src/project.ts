@@ -1,5 +1,5 @@
-import { pathKey } from "@brainiac/core";
-import type { Selection } from "@brainiac/core";
+import { pathKey } from "@kipi/core";
+import type { Selection } from "@kipi/core";
 import type { NoteRow } from "./notes.ts";
 
 /**

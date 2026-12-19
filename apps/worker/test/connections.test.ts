@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { grantHash } from "@brainiac/base";
-import type { Answer, Connection, Forbidden, GrantPlan, MutationResult, Results } from "@brainiac/base";
+import { grantHash } from "@kipi/base";
+import type { Answer, Connection, Forbidden, GrantPlan, MutationResult, Results } from "@kipi/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -13,7 +13,7 @@ import { Miniflare } from "../../../scripts/miniflare.ts";
 import { accountPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
+const SITE = "https://kipi.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const fixture = (path: string) => readFileSync(join(FIXTURES, path), "utf8");
 const IELTS = "facts/tests/ielts-2025-03.md";
@@ -37,7 +37,7 @@ beforeAll(async () => {
     durableObjects: { BASE: { className: "TestBase", useSQLite: true } },
     queueProducers: { JOBS: { queueName: "jobs" } },
     queueConsumers: { jobs: { maxBatchTimeout: 0 } },
-    bindings: { USERCONTENT_ORIGIN: "https://usercontent.brainiac.test" },
+    bindings: { USERCONTENT_ORIGIN: "https://usercontent.kipi.test" },
   });
 });
 afterAll(() => mf.dispose());
@@ -94,7 +94,7 @@ const claude = (id: string, createdAt: number) => ({
   connection: {
     id,
     kind: "oauth",
-    oauthClientId: "https://claude.ai/oauth/brainiac",
+    oauthClientId: "https://claude.ai/oauth/kipi",
     level: "propose",
     sensitive: false,
     directReads: false,
@@ -308,11 +308,11 @@ describe("connections", () => {
     const ielts = await created(base, IELTS, "sensitive");
     const app = await base.addConnection({
       kind: "oauth",
-      oauthClientId: "https://claude.ai/oauth/brainiac",
+      oauthClientId: "https://claude.ai/oauth/kipi",
     });
     const cli = await base.addConnection({ kind: "cli" });
     await base.tool({ connectionId: cli.id }, "get", { ids: [tum, ielts] });
-    await base.tool({ oauthClientId: "https://claude.ai/oauth/brainiac" }, "describe", {});
+    await base.tool({ oauthClientId: "https://claude.ai/oauth/kipi" }, "describe", {});
     await base.tool({ connectionId: cli.id, background: true }, "describe", {});
 
     const activity = await base.activity();
@@ -333,7 +333,7 @@ describe("connections", () => {
     // describe's summary of the person shows the open application, so its row names it too.
     expect(html).toContain(`describe: ${TUM} <span class="note">by background filing</span>`);
     expect(html).toContain("claude.ai");
-    expect(html).toContain("Brainiac CLI");
+    expect(html).toContain("Kipi CLI");
   });
 
   it("the account page lets each connection see sensitive notes with the person's passkey, and stops it without", async () => {
@@ -364,7 +364,7 @@ describe("connections", () => {
 
     const before = await control();
     expect(before).toMatchObject({ on: true, label: "Let it see sensitive notes" });
-    expect(before.name).toBe("Brainiac CLI");
+    expect(before.name).toBe("Kipi CLI");
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
 
     const asked = await send(before.on);

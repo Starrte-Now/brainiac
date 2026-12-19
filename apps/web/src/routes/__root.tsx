@@ -13,10 +13,10 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "color-scheme", content: "light" },
       { name: "theme-color", content: "#f5f1e8" },
-      { title: "Brainiac" },
+      { title: "Kipi" },
     ],
     links: [{ rel: "stylesheet", href: styles }],
-    // `brainiacAuth` (auth.ts), which the Worker serves: before the app, so its first request has a good session.
+    // `kipiAuth` (auth.ts), which the Worker serves: before the app, so its first request has a good session.
     scripts: [{ src: "/auth.js" }],
   }),
   shellComponent: Shell,

@@ -2,8 +2,8 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { Markdown } from "@brainiac/render";
-import type { SyncClient } from "@brainiac/sync";
+import { Markdown } from "@kipi/render";
+import type { SyncClient } from "@kipi/sync";
 import { useEffect, useRef, useState } from "react";
 
 import { BodyDraft, fromRecord, recordChange } from "../editing.ts";

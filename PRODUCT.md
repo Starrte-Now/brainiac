@@ -19,7 +19,7 @@ web (desktop and phone browsers, one PWA on phones)
 
 ## Product Purpose
 
-Brainiac keeps a person's record as typed markdown notes with sources, synced live between the site, phones and
+Kipi keeps a person's record as typed markdown notes with sources, synced live between the site, phones and
 laptops, and run by the Claude they already pay for. The site is where they read the record, edit it, and decide:
 verify values, approve or reject proposals, answer what their Claude asked.
 
@@ -41,7 +41,7 @@ and every risky change approved by you.
 
 - Every number shown comes from a stored field; unchecked values say so.
 - Approvals are passkey signatures; the UI only asks, it never approves for the person.
-- Brainiac runs no model, so there is no chat box and no generated copy in the UI.
+- Kipi runs no model, so there is no chat box and no generated copy in the UI.
 - First screen for a returning user under the p95 in docs/operations/quality-bar.md: no heavy hero, no motion on
   load beyond a short fade.
 

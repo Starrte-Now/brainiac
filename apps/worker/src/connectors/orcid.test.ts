@@ -1,6 +1,6 @@
 // The ORCID connector against a stand-in ORCID (sandbox URLs, as every non-prod stage uses). What the iD and the
 // works do to a record is tested on both engines in packages/base/test/orcid-cases.ts and papers-cases.ts.
-import type { Work } from "@brainiac/base";
+import type { Work } from "@kipi/base";
 import { SignJWT } from "jose";
 import { expect, it } from "vite-plus/test";
 
@@ -12,7 +12,7 @@ const SECRET = "auth-secret-for-tests";
 const NADIA = "user-nadia";
 // The fixture student's iD: outside the ranges ORCID issues, so nobody's.
 const ORCID = "0000-0000-0000-0001";
-const SITE = new URL("https://brainiac.test/account");
+const SITE = new URL("https://kipi.test/account");
 const ISSUER = "https://sandbox.orcid.org";
 
 const app: OrcidApp = {
@@ -40,7 +40,7 @@ const doi = (value: string, relationship = "self") => ({
 const WORKS = {
   group: [
     {
-      "external-ids": { "external-id": [doi("10.5555/brainiac.swahili-ner.2026")] },
+      "external-ids": { "external-id": [doi("10.5555/kipi.swahili-ner.2026")] },
       "work-summary": [
         {
           "put-code": 101,
@@ -51,14 +51,14 @@ const WORKS = {
     },
     {
       // A dataset isn't a paper.
-      "external-ids": { "external-id": [doi("10.5555/brainiac.swahili-corpus")] },
+      "external-ids": { "external-id": [doi("10.5555/kipi.swahili-corpus")] },
       "work-summary": [
         { "put-code": 102, title: { title: { value: "Swahili News Corpus" } }, type: "data-set" },
       ],
     },
     {
       // The DOI of the proceedings it is part of isn't the poster's own.
-      "external-ids": { "external-id": [doi("10.5555/brainiac.proceedings", "part-of")] },
+      "external-ids": { "external-id": [doi("10.5555/kipi.proceedings", "part-of")] },
       "work-summary": [
         {
           "put-code": 103,
@@ -131,7 +131,7 @@ it("links the iD ORCID's own answer names, and brings the person's papers as wor
     client_id: app.clientId,
     response_type: "code",
     scope: "openid",
-    redirect_uri: "https://brainiac.test/connectors/orcid/callback",
+    redirect_uri: "https://kipi.test/connectors/orcid/callback",
   });
 
   const { deps, asked } = orcid();
@@ -146,7 +146,7 @@ it("links the iD ORCID's own answer names, and brings the person's papers as wor
         {
           putCode: "101",
           title: "Named Entity Recognition for Low-Resource Swahili News",
-          doi: "10.5555/brainiac.swahili-ner.2026",
+          doi: "10.5555/kipi.swahili-ner.2026",
         },
         { putCode: "103", title: "Tokenizing Swahili Morphology" },
       ],
@@ -158,7 +158,7 @@ it("links the iD ORCID's own answer names, and brings the person's papers as wor
     client_secret: app.clientSecret,
     grant_type: "authorization_code",
     code: "one-time-code",
-    redirect_uri: "https://brainiac.test/connectors/orcid/callback",
+    redirect_uri: "https://kipi.test/connectors/orcid/callback",
   });
   expect(works).toMatchObject({ url: `${app.api}/${ORCID}/works`, authorization: "Bearer access" });
 });

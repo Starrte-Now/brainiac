@@ -1,5 +1,5 @@
 // The photos eval (evals/photos/README.md): the person asks their own Claude to file their unorganized photos, in a
-// real headless run of the model asked for, with only Brainiac's tools and the agent skill, against the fixture
+// real headless run of the model asked for, with only Kipi's tools and the agent skill, against the fixture
 // record on node:sqlite. One photo (the fixture passport) and one scanned transcript the person shared with their
 // passkey, one photo they didn't.
 // Then checks what the run got and did.

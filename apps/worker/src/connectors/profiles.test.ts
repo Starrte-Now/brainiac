@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { FIXTURE_LINKEDIN, linkedinOutput, treg } from "../../test/treg.ts";
 import { readProfile } from "./profiles.ts";
 
-const CODE = "brainiac-fixture1";
+const CODE = "kipi-fixture1";
 const TOKEN = "treg-test-token";
 /** A network that never answers. */
 const down: Parameters<typeof readProfile>[2] = () => Promise.reject(new Error("offline"));
@@ -15,7 +15,7 @@ it("reads a LinkedIn profile by its link through treg, capped in cost, and keeps
     "treg.linkedin.user.profile": { output: linkedinOutput(CODE), raw: {}, _treg: { served_by: "fixture" } },
   });
   const seen = await readProfile(
-    { site: "linkedin", url: "https://linkedin.com/in/brainiac-fixture-nadia/?trk=share", code: CODE },
+    { site: "linkedin", url: "https://linkedin.com/in/kipi-fixture-nadia/?trk=share", code: CODE },
     TOKEN,
     web,
   );

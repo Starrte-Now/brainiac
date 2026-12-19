@@ -2,7 +2,7 @@
 // is still there, and on the first read at an address, its text through treg `web.extract` and a PDF of it through
 // Browser Rendering. Only a 404 or a 410 says a page is gone; anything else that isn't an answer is unchecked, with
 // why, so a site that turns robots away is never called dead.
-import type { LinkSeen, LinkWork } from "@brainiac/base";
+import type { LinkSeen, LinkWork } from "@kipi/base";
 import { type } from "arktype";
 
 import type { Web } from "./doi.ts";
@@ -11,7 +11,7 @@ const TREG = "https://treg.to/call/treg.web.extract";
 /** The most one extract may cost, in USD: providers that bill a miss are tried in turn, cheapest first. */
 const MAX_COST = "0.02";
 /** A generic client name, never the person's details. */
-const USER_AGENT = "Brainiac link check (https://github.com/arkieforge/brainiac)";
+const USER_AGENT = "Kipi link check (https://github.com/arkieforge/brainiac)";
 /** The largest snapshot kept; a bigger PDF is left out, and the link still checked. */
 const MAX_SNAPSHOT = 10 * 1024 * 1024;
 

@@ -15,8 +15,8 @@ import {
   setType,
   STARTER_TYPES,
   validate,
-} from "@brainiac/core";
-import type { Issue, PlanItem, TypeDraft, TypeSpec } from "@brainiac/core";
+} from "@kipi/core";
+import type { Issue, PlanItem, TypeDraft, TypeSpec } from "@kipi/core";
 
 import { principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
@@ -151,7 +151,7 @@ export function changeTypes(
         ...(change.draft.folder !== undefined && { folder: trimFolder(change.draft.folder) }),
       };
     if (!current && Object.hasOwn(BUILT_IN_TYPES, name) && !("catalog" in change)) {
-      fail(`${name} is built into Brainiac, so organize doesn't change it.`);
+      fail(`${name} is built into Kipi, so organize doesn't change it.`);
       continue;
     }
     if (!current && base !== 0) {

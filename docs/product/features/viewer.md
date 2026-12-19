@@ -1,6 +1,6 @@
 # Viewer
 
-Every note and file opens in one pane with its metadata (type, issuer, expiry, what it proves) beside it. T3 Code (MIT) already renders markdown, code, diffs, PDFs, Office files and tables well. Brainiac depends on the same public libraries and copies T3's small glue files with the MIT notice.
+Every note and file opens in one pane with its metadata (type, issuer, expiry, what it proves) beside it. T3 Code (MIT) already renders markdown, code, diffs, PDFs, Office files and tables well. Kipi depends on the same public libraries and copies T3's small glue files with the MIT notice.
 
 | Kind                                      | Renderer (as in T3 Code)                                                                                                                                                                                           | Safety                                                       |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |

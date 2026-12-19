@@ -1,6 +1,6 @@
-// `brainiac questions`: the person's questions, as the record lists them for this device's connection (the
+// `kipi questions`: the person's questions, as the record lists them for this device's connection (the
 // `query` tool's Question rows), with a link to answer them on the site. Online only for now, like `mcp serve`.
-import { askNow } from "@brainiac/core";
+import { askNow } from "@kipi/core";
 import { type } from "arktype";
 
 const Row = type({
@@ -9,17 +9,15 @@ const Row = type({
 });
 const Page = type({ rows: Row.array() });
 
-/** The lines `brainiac questions` prints: the ones asked now (or all), each with why, then where to answer. */
+/** The lines `kipi questions` prints: the ones asked now (or all), each with why, then where to answer. */
 export function questionsReport(answer: unknown, server: string, now: number, all: boolean): Array<string> {
   const page = Page.assert(answer);
   const open = page.rows.map((row) => ({ ...row.fields, id: row.id }));
-  if (open.length === 0) return ["No questions: nothing missing that Brainiac can find."];
+  if (open.length === 0) return ["No questions: nothing missing that Kipi can find."];
   const asked = all ? open : askNow(open, now);
   return [
     ...asked.map((q) => `? ${q.question}${q.why ? `  (${q.why})` : ""}`),
-    ...(asked.length < open.length
-      ? [`${open.length - asked.length} more wait: brainiac questions --all`]
-      : []),
+    ...(asked.length < open.length ? [`${open.length - asked.length} more wait: kipi questions --all`] : []),
     `Answer them at ${new URL("/questions", server).toString()}`,
   ];
 }

@@ -119,8 +119,8 @@ import {
   undoRun,
   installReminders,
   reminderWork,
-} from "@brainiac/base";
-import type { Sample } from "@brainiac/base";
+} from "@kipi/base";
+import type { Sample } from "@kipi/base";
 import type {
   BlockedApp,
   Work,
@@ -174,10 +174,10 @@ import type {
   Reminder,
   Waiting,
   Signature,
-} from "@brainiac/base";
-import { decodeClientMessage } from "@brainiac/core";
+} from "@kipi/base";
+import { decodeClientMessage } from "@kipi/core";
 import { DEV_CLIENT } from "./mcp/resource.ts";
-import type { Selection, DeletedNote, Manifest, PlanItem, ServerMessage } from "@brainiac/core";
+import type { Selection, DeletedNote, Manifest, PlanItem, ServerMessage } from "@kipi/core";
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
@@ -199,7 +199,7 @@ const RETRY_MS = 60_000;
  * Worker can reach a DO. What the socket may read, and whether it may write, comes from the connection's own row,
  * read again for every message and push, so narrowing a connection reaches its open sockets at once.
  */
-export const ACTOR_HEADER = "x-brainiac-actor";
+export const ACTOR_HEADER = "x-kipi-actor";
 
 /**
  * The person's passkey check for one change: the `challenge` a first call answered (a plan's hash, or the record's
@@ -271,7 +271,7 @@ export interface Caller {
 
 /**
  * One instance per person's record: the authority for its notes, its change feed and its job dispatcher.
- * Every change goes through `mutate`, `undoRun` or a sync client's `mutate` message (`@brainiac/base`), one
+ * Every change goes through `mutate`, `undoRun` or a sync client's `mutate` message (`@kipi/base`), one
  * SQL transaction each with no I/O; each one is pushed to every sync socket, and follow-up work leaves
  * through the jobs outbox, dispatched by the alarm.
  */
@@ -556,7 +556,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * "Help improve search": whether the record's searches go to the Brainiac team as redacted samples, and how many
+   * "Help improve search": whether the record's searches go to the Kipi team as redacted samples, and how many
    * are kept now, after turning it on or off if asked (packages/base sharing.ts). Only the site's session route may
    * call this. Off holds at once and deletes every sample kept; on again needs the person's passkey over the
    * `challenge` a first call returns. Neon is told either way, so asking again mends a change it missed.
@@ -682,7 +682,7 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * Search over the families the caller may see (`search` in @brainiac/base). The question is embedded here, in
+   * Search over the families the caller may see (`search` in @kipi/base). The question is embedded here, in
    * the cloud, so a laptop online gets the same ranking by forwarding its call; when Workers AI can't embed it,
    * the answer is keyword-only and says so.
    */
@@ -823,12 +823,12 @@ export class Base extends DurableObject<Env> {
     return authenticate(this.sql, token, Date.now()) ?? null;
   }
 
-  /** `brainiac login`: a new CLI connection at the floor and its token, for the person's session route. Shown once. */
+  /** `kipi login`: a new CLI connection at the floor and its token, for the person's session route. Shown once. */
   login(selection?: Selection): string {
     return this.mintToken(this.addConnection({ kind: "cli" }, selection).id);
   }
 
-  /** `brainiac logout`: ends the connection a CLI token belongs to, closing its sockets. False if the token is no good here. */
+  /** `kipi logout`: ends the connection a CLI token belongs to, closing its sockets. False if the token is no good here. */
   logout(token: string): boolean {
     const connection = authenticate(this.sql, token, Date.now());
     if (connection) this.disconnect(connection.id);
@@ -1145,7 +1145,7 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** The person asks Brainiac to read a file again after its reading gave up. */
+  /** The person asks Kipi to read a file again after its reading gave up. */
   retryFile(sha256: string, caller: Caller): ReturnType<typeof retryFile> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
@@ -1293,8 +1293,8 @@ export class Base extends DurableObject<Env> {
     const supportsSelection =
       message.type === "hello" ? !!message.supportsSelection : socket.supportsSelection;
     if (sender.reader.selection && !supportsSelection) {
-      send({ type: "error", message: "Update Brainiac before syncing selected notes." });
-      return ws.close(4002, "Update Brainiac before syncing selected notes.");
+      send({ type: "error", message: "Update Kipi before syncing selected notes." });
+      return ws.close(4002, "Update Kipi before syncing selected notes.");
     }
     if (message.type === "hello")
       ws.serializeAttachment({
@@ -1394,7 +1394,7 @@ export class Base extends DurableObject<Env> {
       }
       if (reader.selection) {
         if (!socket.supportsSelection) {
-          ws.close(4002, "Update Brainiac before syncing selected notes.");
+          ws.close(4002, "Update Kipi before syncing selected notes.");
           continue;
         }
         const disclosed = this.#disclosed.get(ws);

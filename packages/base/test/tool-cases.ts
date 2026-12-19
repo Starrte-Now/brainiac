@@ -3,8 +3,8 @@
 // are tested in apps/worker (auth.test.ts).
 import { deepStrictEqual as same, equal, match, ok, throws } from "node:assert/strict";
 
-import { parseNote } from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { parseNote } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -2137,7 +2137,7 @@ export const toolCases: Record<string, Case> = {
       const second = letter("Prof Lee's letter for TUM", String(lee["id"]));
       same([okafor["status"], second["status"]], ["applied", "applied"]);
       const [first, other] = [String(okafor["id"]), String(second["id"])];
-      // A status Brainiac doesn't know is refused, with the ones it does.
+      // A status Kipi doesn't know is refused, with the ones it does.
       const unknown = letter("A third letter", n.okafor, "promised");
       equal(unknown["status"], "invalid");
       match(

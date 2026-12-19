@@ -13,7 +13,7 @@ import { Miniflare } from "../../../scripts/miniflare.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
 import type { TestBase } from "./harness.ts";
 
-const SITE = "https://brainiac.test";
+const SITE = "https://kipi.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const TUM = "applications/tum-msc-informatics-2027/application.md";
 const BSC = "facts/education/bsc-northvale.md";
@@ -135,7 +135,7 @@ describe("drafts", () => {
     const res = await get(`/api/applications/${tum.noteId}/packet`, "packet");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/zip");
-    const dir = mkdtempSync(join(tmpdir(), "brainiac-packet-"));
+    const dir = mkdtempSync(join(tmpdir(), "kipi-packet-"));
     writeFileSync(join(dir, "packet.zip"), new Uint8Array(await res.arrayBuffer()));
     const read = JSON.parse(
       execFileSync(

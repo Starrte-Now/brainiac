@@ -1,6 +1,6 @@
 ---
 name: debug-sync
-description: Reproduce and fix a Brainiac sync bug (a lost or doubled edit, devices that don't converge, a wrong conflict, a tab or laptop stuck), from a failing seed or a report to a focused test that fails on main. Use for bugs in packages/sync, the record's serve, the merge rules, the DO's sockets or the CLI daemon.
+description: Reproduce and fix a Kipi sync bug (a lost or doubled edit, devices that don't converge, a wrong conflict, a tab or laptop stuck), from a failing seed or a report to a focused test that fails on main. Use for bugs in packages/sync, the record's serve, the merge rules, the DO's sockets or the CLI daemon.
 ---
 
 # Debug sync
@@ -49,7 +49,7 @@ vp test run apps/cli/test/daemon.test.ts                    # the daemon on a re
 
 ## Rules and traps
 
-- No sleeps, polling loops, per-test timeouts or retries: `brainiac/no-real-time-in-tests`,
+- No sleeps, polling loops, per-test timeouts or retries: `kipi/no-real-time-in-tests`,
   `no-polling-loop-in-tests` and `no-test-timeout-or-retry` fail lint, and `vite.config.ts` sets `retry: 0`. Move
   time with `World.later` or fake timers; await the message or promise itself.
 - A flaky sync test is a race in the code until proved otherwise. Fix it; quarantine only with

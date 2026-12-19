@@ -1,4 +1,4 @@
-// Brainiac's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
+// Kipi's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
 // answered which challenge: its session token records only a factor's age, and no Backend API hands over a Clerk
 // passkey's public key. So the Worker keeps the keys and checks each WebAuthn signature itself, whatever Clerk says.
 // Signing in (`signInPasskey`) picks the account by the passkey and gets a Clerk ticket for its session, and approves
@@ -8,7 +8,7 @@
 // wait, and the person's address is told (`newPasskeyNotice`).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import type { Signature } from "@brainiac/base";
+import type { Signature } from "@kipi/base";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 import type { Db } from "../registry.ts";
@@ -17,7 +17,7 @@ import type { Checked } from "./identity.ts";
 
 /** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;
-export const SIGN_IN_COOKIE = "__Host-brainiac-passkey";
+export const SIGN_IN_COOKIE = "__Host-kipi-passkey";
 export const SIGN_IN_COOKIE_AGE = CHALLENGE_MS / 1_000;
 /** How long a session's row outlives its last ceremony: past both windows a check can count for. */
 const KEEP_MS = 24 * 60 * 60_000;
@@ -35,7 +35,7 @@ export interface Bound {
   readonly action: string;
 }
 
-/** One of the person's Brainiac passkeys, as the account page lists it. */
+/** One of the person's Kipi passkeys, as the account page lists it. */
 export interface ApprovalPasskey {
   readonly credentialId: string;
   readonly addedAt: number;
@@ -109,7 +109,7 @@ const rows = (db: Db, userId: string) =>
 
 const transportsOf = (row: Row) => (row.transports ? row.transports.split(",") : []);
 
-/** The person's Brainiac passkeys, oldest first. */
+/** The person's Kipi passkeys, oldest first. */
 export const approvalPasskeys = async (db: Db, userId: string): Promise<Array<ApprovalPasskey>> =>
   (await rows(db, userId)).map((row) => ({
     credentialId: row.credentialId,
@@ -304,7 +304,7 @@ const checked = (db: Db, asker: Asker, credentialId: string, now: number) =>
  * Clerk passkey on their device. Unchanged since these only approved, so the ones made then sign in too.
  */
 const userHandle = (userId: string) =>
-  new Uint8Array(createHash("sha256").update(`brainiac approvals ${userId}`).digest());
+  new Uint8Array(createHash("sha256").update(`kipi approvals ${userId}`).digest());
 
 /**
  * What the browser needs to make a new passkey on this device. With `bound`, making it is the check for that one
@@ -320,12 +320,12 @@ export async function addOptions(
 ) {
   const { generateRegistrationOptions } = await import("@simplewebauthn/server");
   const options = await generateRegistrationOptions({
-    rpName: "Brainiac",
+    rpName: "Kipi",
     rpID: new URL(origin).hostname,
     userID: userHandle(asker.userId),
-    userName: email ?? "Brainiac",
+    userName: email ?? "Kipi",
     // Where the device's passkey list shows it, this tells it from a Clerk passkey for the same site and address.
-    userDisplayName: `${email ?? "Your record"} (Brainiac)`,
+    userDisplayName: `${email ?? "Your record"} (Kipi)`,
     attestationType: "none",
     excludeCredentials: (await rows(db, asker.userId)).map((row) => ({
       id: row.credentialId,
@@ -430,7 +430,7 @@ export async function checkPasskey(
   const { clientDataJSON } = response.response;
   const bound = await takeBound(db, asker, clientDataJSON, now, "check");
   const challenge = bound ?? (await take(db, asker, clientDataJSON, now));
-  if (!passkey) return { error: "That passkey isn't one of your Brainiac passkeys." };
+  if (!passkey) return { error: "That passkey isn't one of your Kipi passkeys." };
   if (!challenge) return { error: "That took too long. Try again." };
   const next = await authenticationCounter(passkey, response, challenge, origin);
   if (next === undefined) return { error: "Your passkey's answer didn't check out. Try again." };
@@ -494,7 +494,7 @@ export async function signInOptions(origin: string, secret: string, now: number)
 
 /**
  * Whose account a passkey just signed in to: the challenge must be the one sealed in this browser's cookie, still in
- * time, and the passkey one of a person's Brainiac passkeys now. Only a verified answer writes, taking the challenge
+ * time, and the passkey one of a person's Kipi passkeys now. Only a verified answer writes, taking the challenge
  * once (devices that keep no counter included) in the statement that moves the counter, so a replay finds it taken
  * and a removal can't land between the check and the use. Signing in approves nothing and opens nothing.
  */
@@ -532,7 +532,7 @@ export async function signInPasskey(
   // Most likely a Clerk passkey for the same site, which the device offers too: only Clerk can check that one.
   if (!passkey)
     return {
-      error: `That isn't one of your Brainiac passkeys. If you made it before, press "Use an older passkey on this browser"; if you removed it, sign in with email below.`,
+      error: `That isn't one of your Kipi passkeys. If you made it before, press "Use an older passkey on this browser"; if you removed it, sign in with email below.`,
     };
   // Nobody was named before the ceremony, so the device must say whose passkey it is (WebAuthn §7.2 step 6).
   if (response.response.userHandle !== Buffer.from(userHandle(passkey.userId)).toString("base64url"))
@@ -599,9 +599,9 @@ export async function removePasskey(
  */
 export const newPasskeyNotice = (to: string, accountURL: string) => ({
   to,
-  subject: "A passkey was added to your Brainiac account",
+  subject: "A passkey was added to your Kipi account",
   text: [
-    "A passkey was added to your Brainiac account. It can sign in and approve changes to your record now.",
+    "A passkey was added to your Kipi account. It can sign in and approve changes to your record now.",
     "If you added it, there's nothing to do.",
     `If you didn't, someone else is in your account. Sign in, remove the passkey under "Passkeys", sign out your other sessions under "Manage sign-in", and change your email account's password: ${accountURL}`,
   ].join("\n\n"),

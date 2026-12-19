@@ -6,8 +6,8 @@
 // single-use file token for the usercontent origin (`mintFileToken`).
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import { parsePassport, pathKey, relationTo, scan, ulid } from "@brainiac/core";
-import type { Finding, Passport } from "@brainiac/core";
+import { parsePassport, pathKey, relationTo, scan, ulid } from "@kipi/core";
+import type { Finding, Passport } from "@kipi/core";
 
 import { canonical, recordCheck } from "./approvals.ts";
 import type { Signature } from "./approvals.ts";
@@ -58,7 +58,7 @@ export interface VaultKeys {
  * so the id kept beside a data key and in the registry can't stand in for the key.
  */
 export const vaultKeyId = (vaultKey: string): string =>
-  createHash("sha256").update(`brainiac vault key id\0${vaultKey}`).digest("hex").slice(0, 16);
+  createHash("sha256").update(`kipi vault key id\0${vaultKey}`).digest("hex").slice(0, 16);
 
 const wrapping = (vaultKey: string) => createHash("sha256").update(vaultKey).digest();
 
@@ -920,8 +920,7 @@ const unreadableBy = (
         ? "size"
         : undefined;
 
-const NO_PAGE_IMAGES =
-  "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.";
+const NO_PAGE_IMAGES = "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.";
 
 /** `unreadableBy` in words for the agent. */
 export function photoUnreadable(file: Pick<FileRow, "mime" | "bytes" | "pageImages">): string | undefined {
@@ -1525,7 +1524,7 @@ export function fileText(
 }
 
 /**
- * The person asks Brainiac to read a file again after its `file` job gave up (`MAX_ATTEMPTS`). Only the person; a
+ * The person asks Kipi to read a file again after its `file` job gave up (`MAX_ATTEMPTS`). Only the person; a
  * file with no failed job is left as it is. Their open tabs hear of it as they do of any change to a file.
  */
 export function retryFile(

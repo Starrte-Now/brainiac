@@ -2,11 +2,11 @@
 // `serve` the Base DO runs, on node:sqlite; each client is the real SyncClient.
 import { DatabaseSync } from "node:sqlite";
 
-import { patch } from "@brainiac/core";
-import type { ClientMessage, ServerMessage } from "@brainiac/core";
-import { getNote, migrate, mutate, PERSON, purge, serve } from "@brainiac/base";
-import type { NoteRow, Sql } from "@brainiac/base";
-import { nodeSql } from "@brainiac/base/node";
+import { patch } from "@kipi/core";
+import type { ClientMessage, ServerMessage } from "@kipi/core";
+import { getNote, migrate, mutate, PERSON, purge, serve } from "@kipi/base";
+import type { NoteRow, Sql } from "@kipi/base";
+import { nodeSql } from "@kipi/base/node";
 
 import { emptyState, SyncClient } from "../src/index.ts";
 import type { State, Store } from "../src/index.ts";

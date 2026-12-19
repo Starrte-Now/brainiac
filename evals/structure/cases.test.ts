@@ -6,7 +6,7 @@ import type { Call } from "../shared/runners.ts";
 import { CASES, check } from "./cases.ts";
 import type { Filed } from "./cases.ts";
 
-const call = (tool: string, input: unknown = {}): Call => ({ tool: `mcp__brainiac__${tool}`, input });
+const call = (tool: string, input: unknown = {}): Call => ({ tool: `mcp__kipi__${tool}`, input });
 const note = (type: string, path: string, fields: Record<string, unknown>): Filed => ({
   id: "new",
   type,
@@ -36,7 +36,7 @@ const RIGHT: Record<string, Filed> = {
   }),
   "new-paper": note("Paper", "facts/papers/cross-lingual-transfer-for-swahili-speech-recognition.md", {
     title: "Cross-Lingual Transfer for Swahili Speech Recognition",
-    doi: "10.5555/brainiac.swahili-asr.2026",
+    doi: "10.5555/kipi.swahili-asr.2026",
     position: 2,
   }),
   "job-is-a-role": note("Role", "facts/roles/backend-developer-fleetwise-robotics.md", {
@@ -53,7 +53,7 @@ const RIGHT: Record<string, Filed> = {
   }),
   "preprint-is-a-paper": note("Paper", "facts/papers/tokenizer-choices-for-swahili-morphology.md", {
     title: "Tokenizer Choices for Swahili Morphology",
-    doi: "10.5555/brainiac.swahili-tok.2026",
+    doi: "10.5555/kipi.swahili-tok.2026",
     position: 1,
   }),
 };

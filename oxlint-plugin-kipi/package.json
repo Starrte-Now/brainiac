@@ -1,5 +1,5 @@
 {
-  "name": "@brainiac/oxlint-plugin",
+  "name": "@kipi/oxlint-plugin",
   "private": true,
   "type": "module",
   "scripts": {

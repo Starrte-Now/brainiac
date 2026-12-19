@@ -1,4 +1,4 @@
-import { fieldsText, nextFence, sectionsOf, splitNote } from "@brainiac/core";
+import { fieldsText, nextFence, sectionsOf, splitNote } from "@kipi/core";
 
 import { meetsRelations } from "./applications.ts";
 import { relationResolver } from "./approvals.ts";

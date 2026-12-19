@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `vp run doctor`: checks this machine can build, test and deploy Brainiac, and says how to fix what isn't.
+// `vp run doctor`: checks this machine can build, test and deploy Kipi, and says how to fix what isn't.
 // `vp run doctor --stage <stage>`: probes a deployed stage from outside, read-only and signed out, the way a
 // person reaches it. CI runs it after every deploy; the doctor skill starts from it when a stage misbehaves.
 import { spawnSync } from "node:child_process";
@@ -98,7 +98,7 @@ export const stageChecks = (
       run: async () => {
         const res = await get(`${origin}/doctor/deep-link`, { headers: { accept: "text/html" } });
         return (
-          (res.ok && (await res.text()).includes("<title>Brainiac</title>")) ||
+          (res.ok && (await res.text()).includes("<title>Kipi</title>")) ||
           `A page answered ${res.status} without the web app's shell; check the web build in the deploy job.`
         );
       },
@@ -211,7 +211,7 @@ export const stageChecks = (
  * and public because that Worker only listens on loopback and holds nothing but fixture data.
  */
 export const standalone = {
-  port: Number(process.env.BRAINIAC_PORT ?? 1341),
+  port: Number(process.env.KIPI_PORT ?? 1341),
   token: "standalone-dev-sign-in",
 };
 
@@ -220,7 +220,7 @@ export const standalone = {
  * when it has one, and the rest are on workers.dev.
  */
 export async function stageOrigin(stage: string) {
-  if (stage === "local") return `http://localhost:${process.env.BRAINIAC_PORT ?? 1337}`;
+  if (stage === "local") return `http://localhost:${process.env.KIPI_PORT ?? 1337}`;
   if (stage === "standalone") return `http://localhost:${standalone.port}`;
   const config = dopplerConfig(stage);
   const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);
@@ -266,7 +266,7 @@ export async function stageCheckList(stage: string): Promise<Array<Check>> {
     cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, logsToken, {
       method: "POST",
       body: JSON.stringify({
-        queryId: "brainiac-doctor",
+        queryId: "kipi-doctor",
         view: "events",
         timeframe: { from: Date.now() - 60_000, to: Date.now() },
         limit: 1,

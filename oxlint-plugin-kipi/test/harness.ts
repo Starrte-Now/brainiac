@@ -27,7 +27,7 @@ function lint(source: string, name: string, path = `${name.replaceAll(/\W+/g, "-
 
 /** valid/invalid cases for one rule, each a real lint run. */
 export function ruleHarness(rule: string) {
-  const tag = `brainiac(${rule})`;
+  const tag = `kipi(${rule})`;
   return {
     valid: (name: string, source: string, path?: string) =>
       it(`valid: ${name}`, ({ expect }) => expect(lint(source, name, path)).not.toContain(tag)),

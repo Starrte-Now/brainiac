@@ -3,7 +3,7 @@
 // note's id, never by the person's filename. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ulid } from "@brainiac/core";
+import { ulid } from "@kipi/core";
 
 import {
   allowScope,
@@ -236,7 +236,7 @@ export const handoffCases: Record<string, Case> = {
       });
       equal(
         (getFileOf(sql, agentCtx, sidecar) as Record<string, unknown>)["message"],
-        "Brainiac is still reading this file. Try again in a minute.",
+        "Kipi is still reading this file. Try again in a minute.",
       );
       const pages = [CERTIFICATE];
       equal(installFile(sql, key, fileJob(sql, sha256), { text: CERTIFICATE, pages }, [], T0), "installed");
@@ -419,10 +419,7 @@ export const handoffCases: Record<string, Case> = {
       );
       same(shown(sql, docx.sidecar).reach, { via: "none", why: "unsupported" });
       equal(shown(sql, docx.sidecar).prompt, undefined);
-      equal(
-        message(docx.sidecar),
-        "Brainiac can't read this kind of file's text. Ask the person what it says.",
-      );
+      equal(message(docx.sidecar), "Kipi can't read this kind of file's text. Ask the person what it says.");
 
       // What the checks find keeps the text from agents, whatever she confirms.
       const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
@@ -451,7 +448,7 @@ export const handoffCases: Record<string, Case> = {
       ok(filesRev(sql) > rev, "a failed reading tells the site");
       equal(
         message(pdf.sidecar),
-        "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.",
+        "Kipi couldn't read this file. Ask the person to open it on the site and press Read it again.",
       );
       same(retryFile(sql, pdf.sha256, ctx), { status: "forbidden", reason: "Only you can ask for that." });
       const failedRev = filesRev(sql);
@@ -514,7 +511,7 @@ export const handoffCases: Record<string, Case> = {
       ok(cvFile && cvFile !== "missing" && !("pages" in cvFile), JSON.stringify(cvFile));
       equal(
         cvFile["message"],
-        `Brainiac searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${cv.sha256}.`,
+        `Kipi searches this file's text but doesn't hand it out whole, since the file shows more than its text. Search for the words you need: its pages come back with file ${cv.sha256}.`,
       );
       ok(shown(sql, cv.sidecar).prompt?.includes("Its text is in search"));
 
@@ -536,7 +533,7 @@ export const handoffCases: Record<string, Case> = {
       const offline = { ...ctx, offline: { syncedAt: T0, holdsSensitive: true } };
       equal(
         (getFileOf(sql, offline, pdf.sidecar) as Record<string, unknown>)["message"],
-        "A file's text isn't kept on this laptop, and your Brainiac record can't be reached right now. Ask again once it's back online.",
+        "A file's text isn't kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
       );
     },
 
@@ -605,7 +602,7 @@ export const handoffCases: Record<string, Case> = {
     for (const id of Object.values(naming)) equal(shown(sql, id).connections[0]?.sees, false, id);
   },
 
-  "a PDF with no page images Brainiac can hand over is reported unreadable, while a JPEG scan or pre-column PDF stays shareable":
+  "a PDF with no page images Kipi can hand over is reported unreadable, while a JPEG scan or pre-column PDF stays shareable":
     (sql, fixtures) => {
       const key = record(sql, fixtures);
       const agent = connect(sql, { kind: "cli" }, T0);
@@ -654,10 +651,10 @@ export const handoffCases: Record<string, Case> = {
       equal(shown(sql, vaulted.sidecar).prompt, undefined);
       equal(
         message(vaulted.sidecar),
-        "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       );
       same(photoFor(sql, granted.connection, vaulted.sidecar), {
-        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        error: "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       });
       const vaultedRow = getFile(sql, vaulted.sha256);
       ok(vaultedRow);
@@ -688,10 +685,10 @@ export const handoffCases: Record<string, Case> = {
       equal(shown(sql, flate.sidecar).prompt, undefined);
       equal(
         message(flate.sidecar),
-        "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       );
       same(photoFor(sql, granted.connection, flate.sidecar), {
-        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        error: "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       });
 
       // A JPEG scan still reports a shareable scan and gets a prompt.
@@ -757,7 +754,7 @@ export const handoffCases: Record<string, Case> = {
       });
       equal(shown(sql, legacy.sidecar).prompt, undefined);
       same(photoFor(sql, granted.connection, legacy.sidecar), {
-        error: "This scan's pages aren't images Brainiac can hand over. Ask the person what it shows.",
+        error: "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       });
       ok("file" in shareFile(sql, legacy.sha256, false, human));
       equal(getFile(sql, legacy.sha256)?.sharedAt, null);
@@ -772,7 +769,7 @@ export const handoffCases: Record<string, Case> = {
         reading: "pending",
       });
       equal(shown(sql, vaultedEarly.sidecar).prompt, undefined);
-      equal(message(vaultedEarly.sidecar), "Brainiac is still reading this file. Try again in a minute.");
+      equal(message(vaultedEarly.sidecar), "Kipi is still reading this file. Try again in a minute.");
       const earlyJob = fileJob(sql, vaultedEarly.sha256);
       let at = T0;
       for (let i = 0; i < MAX_ATTEMPTS; i++) {
@@ -788,7 +785,7 @@ export const handoffCases: Record<string, Case> = {
       });
       equal(
         message(vaultedEarly.sidecar),
-        "Brainiac couldn't read this file. Ask the person to open it on the site and press Read it again.",
+        "Kipi couldn't read this file. Ask the person to open it on the site and press Read it again.",
       );
       same(retryFile(sql, vaultedEarly.sha256, human), { retried: true });
       same(shown(sql, vaultedEarly.sidecar).reach, {

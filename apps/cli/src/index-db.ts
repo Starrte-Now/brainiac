@@ -1,14 +1,14 @@
-// `.brainiac/index.db`: the local copy's search index, in the record's own schema (packages/base), so local
+// `.kipi/index.db`: the local copy's search index, in the record's own schema (packages/base), so local
 // answers run the same queries as the cloud, and the vectors the laptop's own model made (`embeddings`). Derived
 // from the files and the record's notes, so it is never repaired, only rebuilt.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 
-import { bunSql } from "@brainiac/base/bun";
-import { chunkNote, CHUNKS, getNote, migrate, putChunks, putNote } from "@brainiac/base";
-import type { NoteClass, Sql } from "@brainiac/base";
-import { NoteParseError } from "@brainiac/core";
+import { bunSql } from "@kipi/base/bun";
+import { chunkNote, CHUNKS, getNote, migrate, putChunks, putNote } from "@kipi/base";
+import type { NoteClass, Sql } from "@kipi/base";
+import { NoteParseError } from "@kipi/core";
 
 import { refuseSymlinks } from "./state.ts";
 

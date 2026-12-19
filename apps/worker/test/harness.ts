@@ -9,11 +9,11 @@ import {
   SCHEMA_VERSION,
   search,
   unseal,
-} from "@brainiac/base";
-import type { ChunkInput, Connection, Job, NoteClass, Principal, Sample } from "@brainiac/base";
+} from "@kipi/base";
+import type { ChunkInput, Connection, Job, NoteClass, Principal, Sample } from "@kipi/base";
 
-import { ownershipCode } from "@brainiac/core";
-import type { PlanItem } from "@brainiac/core";
+import { ownershipCode } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import { Base } from "../src/base.ts";
 import type { JobMessage } from "../src/base.ts";
