@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import type { Approval } from "../fields.ts";
+import { useRecord } from "../record.ts";
 
 const value = (side: object, key: "before" | "after") =>
   key in side ? show(Object.entries(side).find(([k]) => k === key)?.[1]) : "not set";
@@ -99,6 +100,7 @@ export function ApproveButton({
   /** The screen's main action (a card in Approvals), so it takes the accent. */
   readonly primary?: boolean;
 }) {
+  const { status } = useRecord();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
@@ -106,7 +108,7 @@ export function ApproveButton({
       <button
         type="button"
         className={primary ? "primary" : undefined}
-        disabled={busy}
+        disabled={busy || status !== "live"}
         onClick={() => {
           setBusy(true);
           setError(undefined);
@@ -117,6 +119,7 @@ export function ApproveButton({
       >
         Approve with your passkey
       </button>
+      {status !== "live" && <span className="small muted"> Go online to approve.</span>}
       {error && <span role="alert"> {error}</span>}
     </>
   );

@@ -53,5 +53,17 @@ export default {
         await page.getByText("Nothing to review. Everything your Claude filed is checked.").waitFor();
       },
     },
+    {
+      name: "deleting the checked fact returns to the overview only after passkey approval",
+      run: async (page) => {
+        await page.goto(new URL("/", page.url()).toString());
+        await page.getByRole("link", { name: TITLE }).click();
+        await page.getByRole("button", { name: "Delete", exact: true }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+        await page.getByRole("button", { name: "Approve with your passkey" }).click();
+        await page.waitForURL((url) => url.pathname === "/");
+        await page.getByRole("button", { name: "Recently deleted", exact: true }).waitFor();
+      },
+    },
   ],
 } satisfies Scenario;

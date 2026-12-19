@@ -439,11 +439,22 @@ export function sidecarsOf(
 
 /** The local edit is optimistic. Wait for both the result and the record's copy before offering a link. */
 export function afterNoteChange(sync: SyncClient, id: string, kind: "delete" | "restore", done: () => void) {
+  // Approval requeues the same change in one notification. Dismissal clears it without a retry.
+  let awaitingApproval = false;
   const unsubscribe = sync.subscribe((ids) => {
     if (!ids.has(id)) return;
     const { pending, blocked, remote } = sync.state;
-    if (pending.some((p) => p.noteId === id && p.change.kind === kind)) return;
-    if (blocked.get(id)?.some((b) => b.change.kind === kind) || sync.withheld(id)) return unsubscribe();
+    if (sync.withheld(id)) return unsubscribe();
+    if (pending.some((p) => p.noteId === id && p.change.kind === kind)) {
+      awaitingApproval = false;
+      return;
+    }
+    const refusal = blocked.get(id)?.findLast((b) => b.change.kind === kind);
+    if (refusal?.needsApproval) {
+      awaitingApproval = true;
+      return;
+    }
+    if (refusal || awaitingApproval) return unsubscribe();
     if (remote.has(id) !== (kind === "restore")) return;
     unsubscribe();
     done();

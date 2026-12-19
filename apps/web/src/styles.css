@@ -1474,6 +1474,9 @@ button.danger {
   .note-side {
     display: contents;
   }
+  .note-grid > .file-view {
+    min-height: 0;
+  }
 
   .note-main,
   .note-grid > .file-view,
