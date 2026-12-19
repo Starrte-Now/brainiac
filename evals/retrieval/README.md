@@ -70,7 +70,7 @@ or with its model off. Offline only `search` answers (`ask` refuses there), so t
 
 ```sh
 vp run eval:retrieval --out evals/runs/retrieval                 # keyword-only, as a laptop's copy offline
-doppler run --project braniac --config dev -- vp run eval:retrieval --out evals/runs/retrieval --hybrid
+doppler run --project keepkipi --config dev -- vp run eval:retrieval --out evals/runs/retrieval --hybrid
 vp run eval:retrieval --out evals/runs/retrieval --local          # the laptop's model, as it searches offline
 vp run eval:retrieval --out evals/runs/retrieval --case english-exam
 ```

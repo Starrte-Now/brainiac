@@ -50,7 +50,7 @@ export const checks: Array<Check> = [
     name: "Doppler set up for this folder",
     optional: true,
     run: () =>
-      sh("doppler", ["configure", "get", "project", "--plain"]).stdout.trim() === "braniac" ||
+      sh("doppler", ["configure", "get", "project", "--plain"]).stdout.trim() === "keepkipi" ||
       "Run `doppler login --scope <this folder>` with the LaunchPad account, then `doppler setup --no-interactive`.",
   },
   {

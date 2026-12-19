@@ -66,7 +66,7 @@ The pre-commit hook (`.vite-hooks/pre-commit`) runs `vp staged`: format, then li
 ## Secrets
 
 Secrets (Cloudflare, Neon, Clerk, the connectors, treg, Polar) live in Doppler: workplace **LaunchPad**, project
-**braniac**, config `dev`. Config `prd` holds CI's prod deploy secrets and the read-only token for prod's logs.
+**keepkipi**, config `dev`. Config `prd` holds CI's prod deploy secrets and the read-only token for prod's logs.
 [infra/README.md](../../infra/README.md) lists each secret, the stages and how prod is protected.
 
 Doppler logins are scoped per folder, so a laptop with several workplaces picks the right one by directory:
@@ -74,7 +74,7 @@ Doppler logins are scoped per folder, so a laptop with several workplaces picks 
 ```sh
 doppler login --scope ~/Work/kipi                 # approve in the browser with the LaunchPad account
 doppler login --scope ~/.t3/worktrees/kipi        # T3 Code worktrees of this repo
-doppler setup --no-interactive                        # reads doppler.yaml: project braniac, config dev
+doppler setup --no-interactive                        # reads doppler.yaml: project keepkipi, config dev
 ```
 
 `vp run dev`, `deploy` and `destroy` run through `doppler run`, so Alchemy gets the secrets. On macOS the Doppler

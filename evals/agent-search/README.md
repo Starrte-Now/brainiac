@@ -26,8 +26,8 @@ record's telemetry counts it ([telemetry](../../docs/operations/telemetry.md)).
 ## Running it
 
 ```sh
-doppler run --project braniac --config dev -- vp run eval:agent-search --out evals/runs/agent-search
-doppler run --project braniac --config dev -- vp run eval:agent-search --out evals/runs/as-haiku --model haiku --no-skill
+doppler run --project keepkipi --config dev -- vp run eval:agent-search --out evals/runs/agent-search
+doppler run --project keepkipi --config dev -- vp run eval:agent-search --out evals/runs/as-haiku --model haiku --no-skill
 vp run eval:agent-search --out evals/runs/agent-search --dry-run     # no model: prints each case's command
 ```
 
@@ -63,7 +63,7 @@ run_pair() {
   if [[ $version == candidate ]]; then
     baseline=(--baseline "$dir/base-search/results.ndjson")
   fi
-  doppler run --project braniac --config dev -- vp run eval:agent-search --model "$model" \
+  doppler run --project keepkipi --config dev -- vp run eval:agent-search --model "$model" \
     --case project-register --case compiler-bn --case gre-quant --case transit-work \
     --out "$dir/$version-search" "${baseline[@]}" || test -s "$dir/$version-search/results.ndjson"
   if [[ $version == candidate ]]; then
