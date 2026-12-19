@@ -250,7 +250,7 @@ export function Overview() {
   const approvals = Array.isArray(plans) ? plans.length : 0;
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const now = Date.now();
-  const health = overviewOf(client, manifest, now);
+  const health = overviewOf(client, manifest, now, proposals);
   const questions = questionsOf(client, manifest, now);
   const asks = Map.groupBy(questions, (q) => q.about ?? q.noteId);
   if (health.items.length === 0)
@@ -272,7 +272,7 @@ export function Overview() {
             say="Nothing in your record yet. Ask your Claude to file something, or add a file."
           />
         )}
-        <Checklist items={0} files={files.length} checked={0} />
+        <Checklist items={health.items} files={files.length} />
       </div>
     ) : (
       <OverviewLoading />
@@ -340,7 +340,7 @@ export function Overview() {
           <Pip sticker="detective" size={44} say={nextStep(counts, questions.length)} />
         </div>
       </header>
-      <Checklist items={counts.items} files={files.length} checked={counts.checked} />
+      <Checklist items={health.items} files={files.length} />
       <Tooltip.Provider delay={450}>
         {[...groups].map(([type, items]) => (
           <Group key={type} type={type} items={items} asks={asks} />

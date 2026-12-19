@@ -15,6 +15,7 @@ import {
   search,
   selectNotes,
   changesSince,
+  onboardingActivity,
   connect,
   principalOf,
   project,
@@ -33,6 +34,7 @@ import {
   mutate,
   nextWake,
   pending,
+  purge,
   PERSON,
   proposalsRev,
   recordApproval,
@@ -242,6 +244,47 @@ export const connectionCases: Record<string, Case> = {
     ok("error" in selectNotes(sql, agent.id, plan.rev, selection, approval));
   },
 
+  "onboarding ignores registration, errors, background calls and revoked clients": (sql) => {
+    migrate(sql);
+    const client = connect(sql, { kind: "cli" }, T0);
+    equal(onboardingActivity(sql).connected, false);
+    ok(!callTool(sql, "get", {}, via(client)).ok);
+    ok(callTool(sql, "get", { ids: [ulid()] }, via(client)).ok);
+    ok(callTool(sql, "describe", {}, { ...via(client), background: true }).ok);
+    equal(onboardingActivity(sql).connected, false);
+    ok(callTool(sql, "describe", {}, via(client)).ok);
+    equal(onboardingActivity(sql).connected, true);
+    disconnect(sql, client.id);
+    equal(onboardingActivity(sql).connected, false);
+  },
+  "only the creating connection can demonstrate reading its saved project again": (sql) => {
+    migrate(sql);
+    const author = granted(sql, { level: "write" });
+    const other = connect(sql, { kind: "cli" }, T0);
+    const read = (client: Connection) => callTool(sql, "describe", {}, via(client));
+    ok(read(author).ok && read(other).ok);
+    ok(
+      callTool(
+        sql,
+        "create",
+        { type: "Project", fields: { title: "BusKoi", summary: "Use offline maps" } },
+        via(author),
+      ).ok,
+    );
+    const project = onboardingActivity(sql).project;
+    ok(project);
+    const later = T0 + 31 * DAY_MS;
+    purge(sql, later);
+    const get = (client: Connection) => callTool(sql, "get", { ids: [project.id] }, via(client, later));
+    ok(get(other).ok);
+    equal(onboardingActivity(sql).observed, false);
+    ok(get(author).ok);
+    equal(onboardingActivity(sql).observed, true);
+    ok("connection" in restrict(sql, author.id, { selection: { notes: [], folders: [], types: [] } }));
+    equal(onboardingActivity(sql).observed, false);
+    disconnect(sql, author.id);
+    same(onboardingActivity(sql), { connected: true, observed: false, project: null });
+  },
   "a new connection starts at propose, without the sensitive scope, with a 3-day hold": (sql) => {
     migrate(sql);
     const cli = connect(sql, { kind: "cli" }, T0);
@@ -264,7 +307,10 @@ export const connectionCases: Record<string, Case> = {
     const token = mintToken(sql, BASE_ID, cli.id, T0);
     sql.all("ALTER TABLE approvals DROP COLUMN requesters");
     sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 2));
+    sql.all("DROP INDEX audit_created");
+    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
     migrate(sql);
     same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
   },

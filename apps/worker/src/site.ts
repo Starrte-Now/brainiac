@@ -108,6 +108,7 @@ async function serveApi(
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
+  if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
   if (pathname === "/api/schema" && !post) return json({ manifest: await record.manifest() });
   if (pathname === "/api/deleted" && !post) {
     const deleted = await record.deleted(PERSON);
@@ -216,6 +217,12 @@ async function serveApi(
     if (!ULID.test(handoffOf)) return failed(404, "Not found");
     const view = await record.handoff(handoffOf, PERSON);
     return "status" in view || "error" in view ? refusal(view) : json(view);
+  }
+  const [, citedId, revision] = /^\/api\/notes\/([^/]+)\/revisions\/([1-9]\d*)$/.exec(pathname) ?? [];
+  if (!post && citedId && revision) {
+    if (!ULID.test(citedId) || !Number.isSafeInteger(Number(revision))) return failed(404, "Not found");
+    const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
+    return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
   }
   // Why a note is sensitive, and which other sensitive notes quote it (so the person sees what loosening touches).
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];

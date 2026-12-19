@@ -7,10 +7,15 @@ import { PathError, pathKey, resolveRelation } from "./paths.ts";
 import { BOUNDS as BOUND_KEYS, parseRequirement } from "./schema.ts";
 import type { Manifest } from "./schema.ts";
 import { isUlid } from "./ids.ts";
+import { sameValue, valueAt } from "./question-value.ts";
+import { sectionsOf } from "./sections.ts";
 import { driftChecks } from "./profiles.ts";
 
-/** A note as the detectors read it: its front-matter, parsed. */
+/** Only visible notes and proposals enter review. */
 export interface ReviewNote {
+  readonly rev?: number;
+  readonly body?: string;
+  readonly pending?: ReadonlyArray<{ readonly id: string; readonly after: string }>;
   readonly id: string;
   readonly path: string;
   readonly data: Readonly<Record<string, unknown>>;
@@ -46,6 +51,11 @@ export type Detector =
   | "unchecked";
 
 export interface Check {
+  /** The note whose supersedes edge needs confirmation, possibly further back in history. */
+  readonly decision?: string;
+  readonly citations?: ReadonlyArray<string>;
+  readonly proposal?: string;
+  readonly question?: string;
   readonly noteId: string;
   readonly detector: Detector;
   readonly field?: string;
@@ -93,6 +103,7 @@ const STRUCTURAL = new Set([
   "verified",
   "sources",
   "supersedes",
+  "supersedes_rev",
   "proves",
   "requirements",
 ]);
@@ -202,13 +213,18 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** The fields a note's `verified` block names; every field when it names none (as approvals read it). */
-export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+export function verifiedPaths(data: Readonly<Record<string, unknown>>): Array<string> {
   const block = data["verified"];
   if (!isRecord(block)) return [];
   const fields = block["fields"];
   return Array.isArray(fields) && fields.every((f) => typeof f === "string")
-    ? fields.map((f: string) => f.split(".")[0] ?? f)
+    ? fields
     : Object.keys(data).filter((key) => key !== "verified");
+}
+
+/** Overview marks roll up to the top-level field. Citations use the exact paths instead. */
+export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+  return verifiedPaths(data).map((f) => f.split(".")[0] ?? f);
 }
 
 /** The fields one review covers: the type's own values, never its structure. */
@@ -351,21 +367,19 @@ export function detect(
   const checks: Array<Check> = [];
   const add = (check: Check) => {
     // A name or value the person checked on this note isn't flagged for disagreeing with another note.
-    if ((check.detector === "spelling" || check.detector === "conflict") && check.field !== undefined)
+    if (check.detector === "spelling" && check.field !== undefined)
       if (verified.get(check.noteId)?.has(check.field)) return;
     checks.push(check);
   };
   const current = notes.filter((note) => !superseded.has(note.id));
 
   for (const note of notes) {
-    documents(note, notes, resolve, add);
-    impossible(note, add);
+    impossible(note, now, add);
   }
   for (const note of current) {
     proof(note, notes, resolve, manifest, add);
-    stale(note, now, add);
   }
-  sameItems(current, manifest, verified, add);
+  checks.push(...reviewEvidence(notes, manifest, now).checks);
   spellings(current, manifest, verified, add);
   expiries(notes, current, resolve, now, add);
   deadLinks(notes, current, resolve, now, add);
@@ -428,7 +442,7 @@ function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: 
 }
 
 /** Values that can't be: dates out of order, a grade above its scale, a score outside what the test gives. */
-function impossible(note: ReviewNote, add: Add) {
+function impossible(note: ReviewNote, now: number, add: Add) {
   const { data } = note;
   for (const [first, second] of DATE_ORDER) {
     const a = data[first];
@@ -453,6 +467,20 @@ function impossible(note: ReviewNote, add: Add) {
         typeof scale === "number" && cgpa > scale
           ? `${cgpa} is above the scale of ${scale}`
           : `${cgpa} is below 0`,
+      related: [],
+    });
+  const date = data["date"];
+  if (
+    data["type"] === "TestScore" &&
+    typeof data["overall"] === "number" &&
+    isDate(date) &&
+    date.slice(0, 10) > today(now)
+  )
+    add({
+      noteId: note.id,
+      detector: "impossible",
+      field: "date",
+      evidence: `This score is dated ${date}, after today (${today(now)}). Check the test date.`,
       related: [],
     });
   const test = str(data["test"]);
@@ -488,6 +516,21 @@ function impossible(note: ReviewNote, add: Add) {
       evidence: `${bad[0]} ${off(Number(bad[1]), scaleOf(bad[0]).bounds, scaleOf(bad[0]).step)}`,
       related: [],
     });
+  // Only the 0–120 scale has an additive total. A 1–6 band is not a sum.
+  if (test === "toefl-ibt" && !bad && typeof overall === "number" && overall > 6 && overall <= 120) {
+    const parts = ["reading", "listening", "speaking", "writing"].map((key) => sections[key]);
+    if (parts.every((v) => typeof v === "number")) {
+      const total = parts.reduce((a, b) => a + b, 0);
+      if (total !== overall)
+        add({
+          noteId: note.id,
+          detector: "impossible",
+          field: "overall",
+          evidence: `The four sections total ${total}, but overall is ${overall}. Check the report.`,
+          related: [],
+        });
+    }
+  }
   // IELTS: the overall band is the mean of the four sections, rounded to the nearest half (a quarter rounds up).
   const values = Object.values(sections);
   if (
@@ -511,6 +554,24 @@ function impossible(note: ReviewNote, add: Add) {
   }
 }
 
+/** Relative document links and the revision or page references returned by agents. */
+export function sourceReference(source: unknown) {
+  const entry = isRecord(source) ? source : undefined;
+  const resource = typeof source === "string" ? source : entry?.["resource"];
+  if (typeof resource !== "string") return;
+  const page = entry?.["page"];
+  const match = /^([^#]+)#([^@]+)@([1-9]\d*)$/.exec(resource);
+  const cite = match?.[1] && isUlid(match[1]) ? match : undefined;
+  const file = /^file:([a-f0-9]{64})#p(\d+)$/.exec(resource);
+  return {
+    target: cite?.[1] ?? resource,
+    field: cite?.[2],
+    rev: cite ? Number(cite[3]) : undefined,
+    sha: file?.[1],
+    page: file ? Number(file[2]) : typeof page === "number" ? page : undefined,
+  };
+}
+
 /** A held fact (an achievement, a score, a role) with nothing behind it. */
 function proof(
   note: ReviewNote,
@@ -519,27 +580,63 @@ function proof(
   manifest: Manifest | null,
   add: Add,
 ) {
+  if (note.data["type"] === "ProjectClaim") {
+    const missing = (field: string, evidence: string) =>
+      add({ noteId: note.id, detector: "proof", field, evidence, related: [] });
+    if (resolve(note, note.data["project"])?.data["type"] !== "Project")
+      missing("project", "Project unavailable");
+    if (note.data["attribution"] === "unknown")
+      missing("attribution", "Whose contribution or result was this?");
+    const source = resolve(note, note.data["source"]);
+    if (!source || source.id === note.id) missing("source", "No available source backs this claim");
+    return;
+  }
   if (!specOf(manifest, note.data)?.held || note.data["file"] !== undefined) return;
-  const sources = listOf(note.data["sources"]).filter(isRecord);
-  const broken = sources.find((source) => !resolve(note, source["resource"]));
+  const sources = listOf(note.data["sources"])
+    .map(sourceReference)
+    .filter((source) => source !== undefined);
+  const broken = sources.find((source) => !source.sha && !resolve(note, source.target));
   if (broken) {
     add({
       noteId: note.id,
       detector: "proof",
       field: "sources",
-      evidence: `Its source ${show(broken["resource"])} isn't in the record`,
+      evidence: `Its source ${show(broken.target)} isn't in the record`,
       related: [],
     });
     return;
   }
-  if (sources.length > 0) return;
+  // Review notes alone cannot establish that a file hash still resolves in the vault.
+  if (sources.some((source) => !source.sha)) return;
   const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
   if (!proven)
-    add({ noteId: note.id, detector: "proof", evidence: "No document or source backs it", related: [] });
+    add({
+      noteId: note.id,
+      detector: "proof",
+      evidence: sources.length
+        ? "Open the cited file to check that it is available"
+        : "No document or source backs it",
+      related: [],
+    });
 }
 
 function stale(note: ReviewNote, now: number, add: Add) {
   const block = note.data["verified"];
+  const date = note.data["date"];
+  if (
+    !isRecord(block) &&
+    (note.data["type"] === "Settings" || note.data["type"] === "Preference") &&
+    isDate(date) &&
+    now - Date.parse(date) > YEAR_MS
+  ) {
+    add({
+      noteId: note.id,
+      detector: "stale",
+      field: "date",
+      evidence: `Preference dated ${date}, over a year ago. Is it still current?`,
+      related: [],
+    });
+  }
   const at = isRecord(block) ? block["at"] : undefined;
   if (isDate(at) && now - Date.parse(at) > YEAR_MS)
     add({
@@ -632,7 +729,7 @@ const fold = (text: string) =>
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "");
 
-/** Optimal string alignment distance, stopping early past 1. */
+/** Missing, extra or transposed letter. A substitution alone can name another place. */
 function nearlySame(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let prev2: Array<number> = [];
@@ -641,7 +738,7 @@ function nearlySame(a: string, b: string): boolean {
     const row = [i];
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let d = Math.min((prev[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + cost);
+      let d = Math.min((prev[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + cost * 2);
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
         d = Math.min(d, (prev2[j - 2] ?? 0) + 1);
       row.push(d);
@@ -1133,6 +1230,10 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
 }
 
 function proofOf(note: ReviewNote, resolve: Resolve): string {
+  if (note.data["type"] === "ProjectClaim") {
+    const source = resolve(note, note.data["source"]);
+    return source && source.id !== note.id ? "proof: " + labelOf(source) : "";
+  }
   const [source] = listOf(note.data["sources"]).filter(isRecord);
   const doc = source && resolve(note, source["resource"]);
   if (!source || !doc) return "";
@@ -1152,4 +1253,156 @@ export function reviewQueue(items: ReadonlyArray<Item>): Array<Item> {
   return items
     .filter((item) => !item.superseded && item.mark !== "checked")
     .toSorted((a, b) => tier(a) - tier(b) || SEVERITY[a.mark] - SEVERITY[b.mark]);
+}
+
+const progress = (body = "") =>
+  sectionsOf(body).sections.find((section) => section.heading === "Progress")?.text;
+const excerpt = (value: string) => (value.length > 180 ? value.slice(0, 177) + "…" : value);
+function sourceLabel(note: ReviewNote) {
+  const checked = note.data["verified"];
+  const date = note.data["date"] ?? note.data["issued"];
+  return [
+    note.path,
+    note.rev !== undefined && `r${note.rev}`,
+    isDate(date) && date.slice(0, 10),
+    isRecord(checked) && isDate(checked["at"]) && `checked ${checked["at"].slice(0, 10)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Only compare explicit project decisions or Progress, never arbitrary differences in the rest of a body. */
+function projects(notes: ReadonlyArray<ReviewNote>, add: Add) {
+  const groups = new Map<string, Array<ReviewNote>>();
+  for (const note of notes) {
+    if (note.data["type"] !== "Project") continue;
+    const current = progress(note.body);
+    for (const proposal of note.pending ?? []) {
+      const next = progress(proposal.after);
+      if (!current || same(current, next)) continue;
+      add({
+        noteId: note.id,
+        detector: "conflict",
+        field: "body",
+        related: [],
+        proposal: proposal.id,
+        evidence: `Saved Progress (${bodyVerified(note.data) ? "body checked" : "body unverified"}): ${excerpt(current)}. Waiting proposal (not applied): ${next ? excerpt(next) : "removes Progress"}. Check which is current.`,
+      });
+    }
+    const title = str(note.data["title"])?.trim().replaceAll(/\s+/g, " ").toLowerCase();
+    if (!title) continue;
+    const group = groups.get(title) ?? [];
+    group.push(note);
+    groups.set(title, group);
+  }
+  const repo = (n: ReviewNote) => (isRecord(n.data["synced"]) ? n.data["synced"]["repo_id"] : undefined);
+  for (const group of groups.values()) {
+    for (const note of group) {
+      for (const field of ["summary", "body"]) {
+        const claim = (n: ReviewNote) =>
+          field === "body" ? progress(n.body) : str(n.data["summary"])?.match(/^decision:\s*.+/im)?.[0];
+        const mine = claim(note);
+        if (!mine) continue;
+        const other = group.find(
+          (n) =>
+            n !== note &&
+            !(repo(n) && repo(note) && repo(n) !== repo(note)) &&
+            claim(n) &&
+            !same(mine, claim(n)),
+        );
+        if (!other) continue;
+        add({
+          noteId: note.id,
+          detector: "conflict",
+          field,
+          related: [other.id],
+          evidence: `Same project title, different ${field === "body" ? "Progress" : "decisions"}. Check whether they disagree. ${excerpt(mine)} ↔ ${excerpt(claim(other) ?? "")}`,
+        });
+      }
+    }
+  }
+}
+
+/** The evidence a fresh answer needs, without running fuzzy spelling or application checks on each read. */
+export function reviewEvidence(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number) {
+  const resolve = resolver(notes);
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  const supersededBy = new Map<string, string>();
+  const questions = new Map<string, string>();
+  for (const note of notes) {
+    const old = resolve(note, note.data["supersedes"]);
+    if (old) supersededBy.set(old.id, note.id);
+    if (note.data["type"] === "Question" && note.data["status"] === "open") {
+      const about = resolve(note, note.data["about"]);
+      const field = str(note.data["field"]);
+      if (about && (!field || sameValue(valueAt(about.data, field), note.data["was"])))
+        questions.set(`${about.id}.${field ?? ""}`, note.id);
+    }
+  }
+  const current = notes.filter((n) => !supersededBy.has(n.id));
+  const verified = new Map(current.map((n) => [n.id, new Set(verifiedFields(n.data))]));
+  const checks: Array<Check> = [];
+  const add = (check: Check) => {
+    const note = byId.get(check.noteId);
+    if (!note) return;
+    const field = check.field ?? "verified";
+    const sources = [note, ...check.related.flatMap((id) => byId.get(id) ?? [])];
+    const question = questions.get(`${note.id}.${field}`) ?? questions.get(`${note.id}.`);
+    const citations = sources.flatMap((n, i) => {
+      if (n.rev === undefined) return [];
+      let claim = field;
+      if (i && check.decision && n.id !== check.decision) claim = "title";
+      if (
+        i &&
+        check.detector === "document" &&
+        isRecord(n.data["extracted"]) &&
+        Object.hasOwn(n.data["extracted"], field)
+      )
+        claim = `extracted.${field}`;
+      return [`${n.id}#${claim}@${n.rev}`];
+    });
+    const evidence =
+      citations.length && check.detector !== "duplicate"
+        ? `${check.evidence} (${sources.map(sourceLabel).join(" / ")})`
+        : check.evidence;
+    checks.push({
+      ...check,
+      evidence,
+      ...(question && { question }),
+      ...(citations.length && { citations }),
+    });
+  };
+  for (const note of current) {
+    documents(note, notes, resolve, add);
+    stale(note, now, add);
+  }
+  // An edit deep in the history belongs on the surviving decision, not a card hidden from review.
+  for (const note of notes) {
+    const old = resolve(note, note.data["supersedes"]);
+    const expected = note.data["supersedes_rev"];
+    if (!old || old.rev === undefined || typeof expected !== "number" || old.rev === expected) continue;
+    let currentId = note.id;
+    const seen = new Set<string>();
+    while (!seen.has(currentId)) {
+      seen.add(currentId);
+      const next = supersededBy.get(currentId);
+      if (!next) break;
+      currentId = next;
+    }
+    add({
+      noteId: currentId,
+      detector: "conflict",
+      field: "supersedes",
+      decision: note.id,
+      related: currentId === note.id ? [old.id] : [old.id, note.id],
+      evidence:
+        "The superseded note changed after review. Check the latest revision before relying on this decision.",
+    });
+  }
+  sameItems(current, manifest, verified, (check) => {
+    if (check.field && verified.get(check.noteId)?.has(check.field) && !check.fix) return;
+    add(check);
+  });
+  projects(current, add);
+  return { checks, supersededBy };
 }

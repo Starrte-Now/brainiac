@@ -727,8 +727,11 @@ export const handoffCases: Record<string, Case> = {
       sql.all("DROP TABLE last_searches");
       sql.all("ALTER TABLE approvals DROP COLUMN requesters");
       sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
-      same(migrate(sql), { from: SCHEMA_VERSION - 6, to: SCHEMA_VERSION });
+      sql.all("DROP INDEX audit_created");
+      sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+      sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
+      same(migrate(sql), { from: SCHEMA_VERSION - 7, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

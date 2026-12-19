@@ -346,7 +346,9 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
-<p>Choose an agent to start setup. Sign in to Brainiac when prompted and review the access you grant.</p>
+<p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
+<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing.</p>
+<p>Choose an agent and authorize Brainiac. Laptop setup is optional.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
 <a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
@@ -356,7 +358,7 @@ ${
 <p id="copy-status" class="note" role="status"></p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<p class="note">Once connected, ask your agent to describe your record. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. New agents start with no notes. Choose notes below to grant access with your passkey.</p>
+<p class="note">Ask your agent to run Brainiac describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/">return to Overview</a>.</p>
 <details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Brainiac. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
 <details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Brainiac in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>

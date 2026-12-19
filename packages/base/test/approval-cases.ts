@@ -186,6 +186,40 @@ const hello = (attempt: number): Hello => ({
 });
 
 export const approvalCases: Record<string, Case> = {
+  "a laptop changing a checked project result or unlinking its source needs approval and retires the check": (
+    sql,
+  ) => {
+    migrate(sql);
+    const id = ulid();
+    const text = `---
+id: ${id}
+type: ProjectClaim
+project: ${ulid()}
+attribution: team
+claim: Stale marker reports
+value: 12
+unit: reports per week
+source: ${ulid()}
+verified: {by: human, rev: 1, fields: [value]}
+---
+`;
+    withApproval(
+      sql,
+      { op: "create", path: "facts/projects/claims/reports.md", class: "normal", raw: text },
+      human(),
+    );
+    held(mutate(sql, { op: "patch", noteId: id, baseRev: 1, ops: [unset("source")] }, human()));
+    equal(getNote(sql, id)?.raw, text);
+    withApproval(
+      sql,
+      { op: "put", noteId: id, baseRev: 1, raw: text.replace("value: 12", "value: 10") },
+      human(),
+    );
+    const saved = getNote(sql, id);
+    ok(saved);
+    equal(parseNote(saved.raw).data["verified"], undefined);
+    equal(parseNote(saved.raw).data["value"], 10);
+  },
   "a change that sets verification is held, and lands with an approval for its exact plan": (
     sql,
     fixtures,
@@ -835,6 +869,18 @@ export const approvalCases: Record<string, Case> = {
     const both = startReview(sql, [draft.noteId, old.id], "human", T0);
     ok("review" in openReview(sql, both, "human", signed(), T0));
     applied(point(both));
+    const confirm = patchOf(sql, draft.noteId, [set("supersedes_rev", old.rev)]);
+    untouched(sql, () => mutate(sql, confirm, human()));
+    untouched(sql, () => mutate(sql, confirm, { ...human(), review: only }));
+    applied(mutate(sql, confirm, { ...human(), review: both }));
+    // A second device chose the other direction at the old revision. Never install both edges.
+    const reverse = mutate(
+      sql,
+      patchOf(sql, old.id, [set("supersedes", draft.noteId), set("supersedes_rev", 1)]),
+      { ...human(), review: both },
+    );
+    equal(reverse.status, "invalid");
+    equal(getNote(sql, old.id)?.rev, old.rev);
   },
 
   "only whoever started a review session can open it": (sql, fixtures) => {

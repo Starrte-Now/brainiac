@@ -64,7 +64,10 @@ for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, false, async (sample) => {
       // A fresh record each sample, since every case adds to it: the person's own Claude, which may write it all.
-      const { sql } = fixtureRecord();
+      const { sql } =
+        c.id === "project-contribution"
+          ? fixtureRecord(join(import.meta.dirname, "../mcp-tool-use/record"))
+          : fixtureRecord();
       const { token } = connection(sql, "write", true);
       const before = new Set(listNotes(sql).map((note) => note.id));
       const mcp = await serve(sql);

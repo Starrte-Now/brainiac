@@ -57,6 +57,16 @@ const fixture = (path: string, at = path) => ({
 });
 
 describe("Base DO", () => {
+  it("only gives the person retained revisions of live notes", async () => {
+    const base = (await record("cited-revision"))();
+    const { noteId } = await create(base);
+    expect(await base.citedRevision(noteId, 1, human)).toEqual({ raw });
+    expect(await base.citedRevision(noteId, 1, { ...human, connectionId: "reader" })).toBeNull();
+    expect(await base.citedRevision(noteId, 2, human)).toBeNull();
+    await base.mutate({ op: "delete", noteId, baseRev: 1 }, human);
+    expect(await base.citedRevision(noteId, 1, human)).toBeNull();
+  });
+
   it("waits for the exact revision's indexing job, then leaves search to assert the result", async () => {
     const base = (await record("index-barrier"))();
     const { noteId } = await create(base);

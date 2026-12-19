@@ -25,6 +25,7 @@ export interface Field {
   readonly editable: boolean;
   /** The person checked this value (the note's `verified` block names it), as the overview counts it. */
   readonly checked: boolean;
+  readonly reference?: "project" | "source";
 }
 
 /** Front-matter every note has, shown in the pane's header rather than the form; `verified` shows as each field's mark. */
@@ -66,6 +67,8 @@ export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Mani
     const kind = kindOf(spec);
     return {
       name,
+      ...(data["type"] === "ProjectClaim" &&
+        (name === "project" || name === "source") && { reference: name }),
       spec,
       value: data[name],
       editable: kind !== "list" && kind !== "mapping" && kind !== "requirements",

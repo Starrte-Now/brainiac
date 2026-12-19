@@ -502,7 +502,7 @@ function typeOf(
 }
 
 /** Every record note this tab browses (remote + pending), leaving out internal `Question` notes. */
-export function notesOf(sync: SyncClient | undefined): Array<NoteView> {
+export function notesOf(sync: SyncClient | undefined, onlyType?: string): Array<NoteView> {
   if (!sync) return [];
   let cache = noteTypes.get(sync);
   if (!cache) {
@@ -515,7 +515,8 @@ export function notesOf(sync: SyncClient | undefined): Array<NoteView> {
     const raw = sync.working(id);
     if (raw === undefined) continue;
     seen.add(id);
-    if (typeOf(cache, id, raw) === "Question") continue;
+    const type = typeOf(cache, id, raw);
+    if (type === "Question" || (onlyType !== undefined && type !== onlyType)) continue;
     notes.push({ id, path: remote.path, raw, class: remote.class });
   }
   for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);

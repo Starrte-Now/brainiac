@@ -8,7 +8,11 @@ export default {
       name: "agent setup stays reachable after onboarding is dismissed",
       run: async (page) => {
         await page.getByRole("button", { name: "Hide getting started" }).click();
-        await page.getByRole("link", { name: "Connect an agent", exact: true }).click();
+        await page.getByRole("button", { name: "Getting started", exact: true }).waitFor();
+        await page
+          .locator(".deleted-link")
+          .and(page.getByRole("link", { name: "Connect an agent", exact: true }))
+          .click();
         await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();
         await page.getByText("No remote MCP apps connected yet.", { exact: false }).waitFor();
       },
@@ -96,8 +100,16 @@ export default {
     {
       name: "an agent appears only after using the record",
       run: async (page, { agent }) => {
+        const overview = new URL("/", page.url()).href;
+        const account = page.url();
+        await page.goto(overview);
+        await page.getByRole("button", { name: "Getting started", exact: true }).click();
+        await page.getByText("Waiting for a successful read.").waitFor();
         const result = await agent.call("describe", {});
         if (!result.ok) throw new Error(result.error);
+        await page.getByRole("button", { name: "Check activity" }).click();
+        await page.getByRole("button", { name: "Connect an agent (done)" }).waitFor();
+        await page.goto(account);
         await page.getByRole("link", { name: "Reload connections and permissions" }).click();
         await page.getByRole("button", { name: "Disconnect", exact: true }).waitFor();
         await page.getByRole("link", { name: "Connection permissions and recent activity" }).click();

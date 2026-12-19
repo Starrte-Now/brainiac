@@ -16,6 +16,11 @@ const note = (type: string, path: string, fields: Record<string, unknown>): File
 
 /** For each case, the note a run that did it right leaves. */
 const RIGHT: Record<string, Filed> = {
+  "project-contribution": note("ProjectClaim", "facts/projects/claims/timetable.md", {
+    project: "01M8RETR1EVA00000000000013",
+    attribution: "personal",
+    claim: "Built the offline timetable",
+  }),
   "new-role": note("Role", "facts/roles/research-assistant.md", {
     title: "Research Assistant, Northvale NLP Lab",
     org: "Northvale NLP Lab",

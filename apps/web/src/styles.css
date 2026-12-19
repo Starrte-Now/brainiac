@@ -2782,3 +2782,31 @@ h2 {
 .recently-deleted li:not(.plan li) + li:not(.plan li) {
   border-top: 1px solid var(--border);
 }
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sources button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+dialog.evidence {
+  width: min(92vw, 760px);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 16px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.evidence pre {
+  white-space: pre-wrap;
+}
+.evidence::backdrop {
+  background: color-mix(in srgb, var(--fg) 35%, transparent);
+}

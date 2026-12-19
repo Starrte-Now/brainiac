@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   areaClass,
+  BUILT_IN_TYPES,
   deepEqual,
   findClash,
   GRADE_FIELDS,
@@ -305,6 +306,32 @@ function judged<T extends { readonly status: string }>(
             ],
           });
         for (const effect of effects) {
+          // Two devices may pick opposite winners. Check the other side inside the same transaction.
+          if (ctx.review && !connection) {
+            const target = supersedesOf(effect.after);
+            const expected = JSON.parse(effect.after.fm)["supersedes_rev"];
+            const prior = JSON.parse(effect.before?.fm ?? "{}")["supersedes_rev"];
+            // Undo of a reconfirmation restores an older, visibly unresolved decision.
+            if (
+              typeof target === "string" &&
+              typeof expected === "number" &&
+              (target !== supersedesOf(effect.before) || typeof prior !== "number" || expected > prior)
+            ) {
+              const other = relationTarget(sql, effect.after, target);
+              if (
+                !other ||
+                other.rev !== expected ||
+                other.class !== effect.after.class ||
+                other.id === effect.after.id
+              )
+                throw new Held({
+                  status: "invalid",
+                  issues: [
+                    { field: "supersedes", message: "The other note changed. Review both notes again." },
+                  ],
+                });
+            }
+          }
           const application = frozenBy(sql, effect, started, reader);
           if (application)
             throw new Held({
@@ -986,6 +1013,17 @@ function applyOne(
       return reader.selection
         ? invalid("note", "Cannot change this note.")
         : { status: "invalid", issues: data };
+    // A claim's magnitude, units, attribution and evidence make one assertion. A laptop can edit any
+    // of them while leaving the old check in the file. Removing it here also puts it in the approval plan.
+    if (note.type === "ProjectClaim" && data["verified"] !== undefined) {
+      const before = JSON.parse(note.fm);
+      if (
+        before.verified &&
+        deepEqual(before.verified, data["verified"]) &&
+        Object.keys(BUILT_IN_TYPES["ProjectClaim"]!.fields).some((key) => !deepEqual(before[key], data[key]))
+      )
+        raw = patch(raw, [{ op: "unset", path: ["verified"] }]);
+    }
   }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);

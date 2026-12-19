@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import { commitField, editField, inputOf, shownOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
-import { saveOnline } from "../record.ts";
+import { notesOf, saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
+import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
 /** How long typing pauses before a text field's edit is sent. */
@@ -138,7 +139,30 @@ function FieldInput({
         {shownOf(field.value) || <span className="faint">none</span>}
       </div>
     );
-  else if (spec.values)
+  else if (field.reference) {
+    // Save only the id. A source path can change or be private on a different device.
+    const choices = notesOf(client, field.reference === "project" ? "Project" : undefined).filter(
+      (note) => note.id !== noteId,
+    );
+    control = (
+      <select
+        id={id}
+        value={text}
+        disabled={disabled}
+        onChange={(event) => commit(event.currentTarget.value)}
+      >
+        <option value="" disabled={spec.required}>
+          {spec.required ? "Choose a project" : "No source"}
+        </option>
+        {text && !choices.some((note) => note.id === text) && <option value={text}>Unavailable</option>}
+        {choices.map((note) => (
+          <option key={note.id} value={note.id}>
+            {note.path}
+          </option>
+        ))}
+      </select>
+    );
+  } else if (spec.values)
     control = (
       <select
         id={id}
@@ -180,6 +204,13 @@ function FieldInput({
     if (held?.save) drop(held.save);
     setHeld(undefined);
   };
+  if (field.name === "sources" && Array.isArray(field.value) && field.value.length)
+    return (
+      <div>
+        <span className="field-name">sources</span>
+        <Sources client={client} noteId={noteId} sources={field.value} />
+      </div>
+    );
   const label = (
     <label htmlFor={id} ref={row}>
       <span className="field-name">

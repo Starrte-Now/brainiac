@@ -37,6 +37,7 @@ import { Burst } from "./Burst.tsx";
 import { Paste } from "./Drift.tsx";
 import { MarkIcon, titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
+import { Sources } from "./Sources.tsx";
 
 type Base = { readonly rev: number; readonly raw: string };
 
@@ -48,7 +49,12 @@ interface Step {
   readonly at: number;
   /** Which way the card left (Fly), so an undo brings it back from that side. */
   readonly dx: 1 | -1;
-  readonly edit?: { readonly noteId: string; readonly before: string; readonly after: Base };
+  readonly edit?: {
+    readonly noteId: string;
+    readonly before: string;
+    readonly other?: string;
+    readonly after: Base;
+  };
 }
 
 const KEYS = [
@@ -229,10 +235,10 @@ function resumeReview() {
 
 /** Review mode: one item at a time, worst first; each key press is a change the person signed for. */
 export function Review() {
-  const { client, manifest, status, schemaLoaded } = useRecord();
+  const { client, manifest, status, schemaLoaded, proposals } = useRecord();
   const navigate = useNavigate();
   const now = Date.now();
-  const health = overviewOf(client, manifest, now);
+  const health = overviewOf(client, manifest, now, proposals);
   const items = new Map(health.items.map((item) => [item.noteId, item]));
   // The order is fixed when review starts, so an item that changes doesn't jump around under the person.
   const [resumed] = useState(() => resumeReview());
@@ -250,8 +256,13 @@ export function Review() {
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
   // A note deleted since the order was fixed (from the card's Edit, or elsewhere) is passed over, not taken as the end.
-  if (order && ready && at < order.length && !items.has(order[at] ?? "")) {
-    const next = order.findIndex((id, index) => index > at && items.has(id));
+  if (
+    order &&
+    ready &&
+    at < order.length &&
+    (!items.has(order[at] ?? "") || items.get(order[at] ?? "")?.superseded)
+  ) {
+    const next = order.findIndex((id, index) => index > at && items.has(id) && !items.get(id)?.superseded);
     setAt(next === -1 ? order.length : next);
   }
   const noteId = order?.[at];
@@ -261,11 +272,13 @@ export function Review() {
    * Saves an edit to `id` made on `from` inside a review session, asking for a signature when none covers it.
    * Always on `from`: if the note moved on while the passkey prompt was open, the record refuses it.
    */
-  async function save(id: string, edit: (raw: string) => string, from: Base) {
+  async function save(id: string, edit: (raw: string) => string, from: Base, other?: string) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let nonce = sessionFor(id);
-      if (nonce === undefined) {
-        const opened = await openSession([...new Set([id, ...(order ?? []).slice(at, at + SESSION_ITEMS)])]);
+      if (nonce === undefined || (other && sessionFor(other) !== nonce)) {
+        const opened = await openSession([
+          ...new Set([id, ...(other ? [other] : []), ...(order ?? []).slice(at, at + SESSION_ITEMS)]),
+        ]);
         if (typeof opened !== "string") return opened;
         nonce = opened;
       }
@@ -288,7 +301,7 @@ export function Review() {
     setAt(last.at);
   }
 
-  async function act(key: Key) {
+  async function act(key: Key, other?: string, decision?: string) {
     if (busy || !order) return;
     setMessage(undefined);
     if (key === "u") {
@@ -297,7 +310,7 @@ export function Review() {
       if (last.edit) {
         const { noteId: id, before, after } = last.edit;
         setBusy(true);
-        const saved = await save(id, () => before, after);
+        const saved = await save(id, () => before, after, last.edit.other);
         setBusy(false);
         if (saved && "error" in saved) return setMessage(saved.error);
         // The step before left the text this undo restored: it now stands at the undo's revision.
@@ -328,26 +341,40 @@ export function Review() {
       return setAt(at + 1);
     }
     const fix = fixOf(item)?.fix;
-    if (key === "f" && !fix) return setMessage("There's no fix to apply here. Edit it with e.");
+    if (key === "f" && !fix && !other) return setMessage("There's no fix to apply here. Edit it with e.");
     // The text on the card, as the person saw it before any passkey prompt.
-    const shown = reviewBase(item.noteId);
+    const owner = decision ?? item.noteId;
+    const shown = reviewBase(owner);
     if (!shown)
       return setMessage("An edit to this note is still on its way. Check it again once it's saved.");
     if (key === "y" && bare(reviewFields(parseNote(shown.raw).data, manifest), splitNote(shown.raw).body))
       return setMessage(BARE);
+    const target = other ? reviewBase(other) : undefined;
+    if (other && !target) return setMessage("Wait for the other note to finish saving.");
     const ops: Array<PatchOp> =
-      key === "f" && fix
-        ? [{ op: "set", path: [fix.field], value: fix.value }]
-        : verifyOps(parseNote(shown.raw).data, manifest, shown.rev, Date.now());
+      other && target
+        ? [
+            { op: "set", path: ["supersedes"], value: other },
+            { op: "set", path: ["supersedes_rev"], value: target.rev },
+          ]
+        : key === "f" && fix
+          ? [{ op: "set", path: [fix.field], value: fix.value }]
+          : verifyOps(parseNote(shown.raw).data, manifest, shown.rev, Date.now());
     setBusy(true);
-    const saved = await save(item.noteId, (raw) => patch(raw, ops), shown);
+    const saved = await save(owner, (raw) => patch(raw, ops), shown, other);
     setBusy(false);
     if (saved && "error" in saved) return setMessage(saved.error);
     setSteps([
       ...steps,
-      saved ? { at, dx: 1, edit: { noteId: item.noteId, before: shown.raw, after: saved } } : { at, dx: 1 },
+      saved
+        ? {
+            at,
+            dx: 1,
+            edit: { noteId: owner, before: shown.raw, ...(other && { other }), after: saved },
+          }
+        : { at, dx: 1 },
     ]);
-    toast.success(DONE[key]);
+    toast.success(other ? "Other note marked superseded" : DONE[key]);
     // A fix leaves the item here to check again; Correct moves on.
     if (key === "y") {
       setFly({ dx: 1, back: false });
@@ -360,6 +387,7 @@ export function Review() {
   latest.current = act;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (
         event.target instanceof HTMLElement &&
@@ -478,6 +506,46 @@ export function Review() {
                 {item.checks.map((check, i) => (
                   <li key={i}>
                     <strong>{check.field ?? "this item"}</strong>: {check.evidence}
+                    {check.proposal && (
+                      <>
+                        {" "}
+                        <Link to="/proposals">Accept or reject the proposal</Link>
+                      </>
+                    )}
+                    {check.question && (
+                      <>
+                        {" "}
+                        <Link to="/questions" hash={check.question}>
+                          Answer existing question
+                        </Link>
+                      </>
+                    )}
+                    {check.detector === "conflict" &&
+                      check.related.map((id) => {
+                        const other = items.get(id);
+                        const owner = check.decision ?? item.noteId;
+                        if (!other) return null;
+                        return (
+                          <div key={id}>
+                            <Link to="/n/$noteId" params={{ noteId: id }}>
+                              Open {other.path}
+                            </Link>{" "}
+                            {(check.decision ? id !== owner : !data["supersedes"]) &&
+                              client.state.remote.get(id)?.class ===
+                                client.state.remote.get(owner)?.class && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void act("f", id, check.decision)}
+                                >
+                                  {other.superseded
+                                    ? "Confirm superseded revision"
+                                    : "Keep this one and mark the other superseded"}
+                                </button>
+                              )}
+                          </div>
+                        );
+                      })}
                     {check.fix && (
                       <span className="muted">
                         {" "}
@@ -493,6 +561,9 @@ export function Review() {
                   </li>
                 ))}
               </ul>
+            )}
+            {Array.isArray(data["sources"]) && (
+              <Sources client={client} noteId={item.noteId} sources={data["sources"]} />
             )}
             {fields.length > 0 && (
               <dl className="values">
