@@ -371,7 +371,9 @@ export class SyncClient {
     for (const [id, entries] of blocked) {
       const excluded = !remote.has(id);
       const stale = (entry: Blocked) =>
-        excluded || entry.needsApproval?.items.some((item) => !remote.has(item.noteId));
+        excluded ||
+        entry.restoreFailure !== undefined ||
+        entry.needsApproval?.items.some((item) => !remote.has(item.noteId));
       if (!entries.some(stale)) continue;
       blocked.set(
         id,

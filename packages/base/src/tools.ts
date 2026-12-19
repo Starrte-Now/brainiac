@@ -834,7 +834,7 @@ function workRows(sql: Sql, ctx: ToolContext): { rows: Array<Row>; unavailable: 
           typeof fields["url"] === "string"
             ? fields["url"]
             : splitNote(note.raw).body.trim().split("\n")[0]?.slice(0, 120) || note.path,
-        ...(readOnly(ctx)
+        ...(readOnly(ctx) || ctx.connection?.selection
           ? { by: "person", next: "Waiting to be filed, by the person or an agent that may write." }
           : {
               by: "agent",
@@ -3196,9 +3196,11 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       }),
       shown: new Set(),
     };
-    // These operations act on the record as a whole or on the secrets vault.
+    // Filing leases and the background question cap depend on decisions outside the selection.
     const answer =
-      call.connection?.selection && ["organize", "undo", "import", "fill_form"].includes(name)
+      call.connection?.selection &&
+      (["organize", "undo", "import", "fill_form", "inbox"].includes(name) ||
+        (call.background && name === "request_info"))
         ? fail("This operation needs access beyond the selected notes.")
         : !isTool(name)
           ? fail(`No tool named ${name}.`)

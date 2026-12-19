@@ -1002,6 +1002,9 @@ export const privacyCases: Record<string, Case> = {
     const first = serve(sql, broken, ctx, AGENT).replies;
     // While the note is normal the answer says what is wrong, quoting the text: the suite would catch that.
     ok(JSON.stringify(first).includes("CANARY-PRIVATE"), JSON.stringify(first));
+    // Even for a retained note a stored refusal can quote earlier data or suggest a restore path.
+    const selected = { ...AGENT, selection: { notes: [role], folders: [], types: [] } };
+    ok(!JSON.stringify(serve(sql, hello("agent", null), ctx, selected).replies).includes("CANARY-PRIVATE"));
     equal(
       mutate(sql, { op: "classify", noteId: role, baseRev: 1, class: "sensitive" }, ctx).status,
       "applied",
@@ -1324,6 +1327,15 @@ export const privacyCases: Record<string, Case> = {
     equal(getNote(sql, draftId)?.class, "normal");
     const draftBefore = getNote(sql, draftId);
     ok(draftBefore);
+    // Replacing the id with the excluded Role's path must not confirm they refer to the same note.
+    equal(
+      mutate(
+        sql,
+        { op: "put", noteId: draftId, baseRev: draftBefore.rev, raw: draftBefore.raw.replace(role, ROLE) },
+        { ...ctx, reader: { sensitive: true, selection: { notes: [draftId], folders: [], types: [] } } },
+      ).status,
+      "invalid",
+    );
     equal(
       mutate(
         sql,

@@ -133,7 +133,7 @@ export function changesSince(
  * numbers and says no more than a refusal does. `about` is null for an answer about no note (a refused
  * create, a change to a note that doesn't exist), which quotes only the change it answers.
  */
-function asSeen(sql: Sql, result: Result, about: string | null, reader: Principal): Result {
+function asSeen(sql: Sql, result: Result, about: string | null, reader: Principal, replay = true): Result {
   if (
     reader.selection &&
     // A rolled-back create has no live note. Its plan checks both sides, including every new note.
@@ -143,7 +143,8 @@ function asSeen(sql: Sql, result: Result, about: string | null, reader: Principa
           { kind: "change", patch: JSON.stringify(result.needsApproval.items), noteId: about },
           reader,
         )
-      : about === null || !project(getNote(sql, about), reader))
+      : // Even a retained note's old error can name a restore path derived from excluded notes.
+        (replay && !result.ok && !result.conflict) || about === null || !project(getNote(sql, about), reader))
   ) {
     const { type, clientId, clientSeq, changeId, ok } = result;
     return { type, clientId, clientSeq, changeId, ok, ...(!ok && { error: "This change is unavailable." }) };
@@ -353,7 +354,7 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
       JSON.stringify(result),
       about,
     );
-    return asSeen(sql, result, about, reader);
+    return asSeen(sql, result, about, reader, !!landed);
   });
 }
 

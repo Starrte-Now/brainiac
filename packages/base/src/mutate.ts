@@ -373,7 +373,8 @@ function tightenGrades(
   before: NoteRow | undefined,
 ): Extract<MutationResult, { status: "applied" }> | undefined {
   const after = getNote(sql, noteId);
-  if (!after || !gainsGrades(sql, before, after, started)) return undefined;
+  const reader = ctx.reader ?? principalOf(ctx.connection);
+  if (!after || !gainsGrades(sql, before, after, started, !!reader.selection)) return undefined;
   const result = write(sql, started, ctx, runId, after, { ...after, class: "sensitive" }, "classify");
   for (const question of questionsAbout(sql, after))
     write(sql, started, ctx, runId, question, { ...question, class: "sensitive" }, "classify");

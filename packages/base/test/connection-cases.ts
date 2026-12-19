@@ -173,6 +173,7 @@ export const connectionCases: Record<string, Case> = {
     };
     match(read("describe", {}), /"notes":2/);
     match(read("query", {}), /BusKoi/);
+    ok(!callTool(sql, "inbox", {}, ctx).ok);
     match(read("get", { ids: [bus, role] }), /BusKoi/);
     read("related", { id: bus });
     read("search", { text: "HiddenCanary" });
