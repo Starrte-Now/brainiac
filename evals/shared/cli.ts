@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { TOOLS } from "../../packages/base/src/index.ts";
+import { INSTRUCTIONS } from "../../packages/base/src/mcp.ts";
 import { gateTable } from "./gates.ts";
 import type { Gate } from "./gates.ts";
 import { command } from "./runners.ts";
@@ -86,13 +87,15 @@ export function readBaseline(file: string): Map<string, number> {
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
 
 /** Each tool's description and input schema, as every agent's tool list carries them, by `tool <name>`. */
-export const toolTexts = () =>
-  Object.fromEntries(
+export const toolTexts = () => ({
+  "MCP instructions": INSTRUCTIONS,
+  ...Object.fromEntries(
     Object.entries(TOOLS).map(([name, tool]) => [
       `tool ${name}`,
       tool.description + JSON.stringify(tool.input.toJsonSchema()),
     ]),
-  );
+  ),
+});
 
 /**
  * `--context`: how much of what the model sees is Brainiac's, by part, so a wording change shows its cost. Tokens

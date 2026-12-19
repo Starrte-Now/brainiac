@@ -9,6 +9,10 @@ import { PROMPTS } from "./prompts.ts";
 import { TOOLS } from "./tools.ts";
 import type { Answer } from "./tools.ts";
 
+// A client without the skill may otherwise skip describe and miss its consent rules.
+export const INSTRUCTIONS =
+  "For preferences, decisions or outcomes call describe first. Query Proposal and Question before offering. No implicit saves.";
+
 const UNAVAILABLE = "Brainiac couldn't finish that call. Get the note again before you retry a change.";
 
 /** A prompt's text as the one user message prompts/get returns. */
@@ -18,7 +22,7 @@ const say = (text: string) => ({
 
 /** An MCP server with every tool and prompt, each tool call answered by `call`. Stateless: one per request. */
 function toolServer(call: (name: string, args: unknown) => Promise<Answer>): McpServer {
-  const server = new McpServer({ name: "brainiac", version: "0.0.0" });
+  const server = new McpServer({ name: "brainiac", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
     // The SDK advertises this schema in tools/list and checks each call against it; the record checks again.
     const inputSchema: StandardSchemaWithJSON = tool.input;

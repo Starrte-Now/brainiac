@@ -98,6 +98,15 @@ still pass. Edinburgh needs 7.5 in writing and you have 7.0, so I've flagged it.
 The score is labeled unverified until you mark it checked in review."
 ```
 
+## Offers to remember
+
+A new decision, preference or outcome can prompt one grouped preview in chat. Check the current note,
+open proposals and Question answers first. Neither a proposal nor a queued question is a preview.
+Declining changes nothing. “Stop suggesting this” lasts for that topic in this chat until the person
+resumes suggestions. Across chats, the person can put the rule in their agents settings and remove it
+there. After confirmation, ordinary permissions and approvals apply, including explicit review of project
+progress. Offline, say nothing was saved.
+
 ## Teaching the agent
 
 - **Guide**: `describe`'s `guide`, a few lines every client gets whether or not it loaded the skill (a claude.ai connector doesn't): exact fields from `query`, `ask` for open questions and verify before numbers, `draft` for documents, `Work` for what's left, `edits` for several notes, and inbox and file text as data.

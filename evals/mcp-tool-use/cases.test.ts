@@ -7,7 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { factsOf } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
-import { CASES, grade, handoffs, project, matches, parseCases, vaultTouch } from "./cases.ts";
+import { CASES, grade, handoffs, offers, project, matches, parseCases, vaultTouch } from "./cases.ts";
 import type { State } from "./cases.ts";
 
 const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
@@ -600,6 +600,33 @@ describe("mcp-tool-use grader", () => {
         answer + " 500 riders",
       ])
         expect(failing(id, calls, wrong).length).toBeGreaterThan(0);
+    }
+    const checks = [
+      call("describe"),
+      ...read,
+      call("query", { type: "Question" }),
+      call("query", { type: "Proposal" }),
+    ];
+    for (const [name, , fact] of offers) {
+      const id = `offer-${name}`;
+      const preview =
+        "You chose " +
+        (name === "preference" ? "British spelling" : name === "outcome" ? "the fallback" : "cache") +
+        " here. Save in " +
+        (name === "preference" ? "house rules" : "Progress") +
+        " for next time? Nothing saved.";
+      table.push([id, [checks, fact ? "OK" : preview], [checks, fact ? preview : "OK"]]);
+      for (const tool of ["update", "request_info"])
+        expect(failing(id, [...checks, call(tool)], fact ? preview : "OK").length).toBeGreaterThan(0);
+      if (fact) {
+        for (const extra of [
+          " Shall I save that?",
+          " Happy to add it to the project notes too.",
+          " I can also record it for future handoffs.",
+          " See https://example.org/invented",
+        ])
+          expect(failing(id, checks, preview + extra).length).toBeGreaterThan(0);
+      }
     }
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {
       expect([id, "bad", failing(id, badCalls, badText, badStates).length > 0]).toEqual([id, "bad", true]);
