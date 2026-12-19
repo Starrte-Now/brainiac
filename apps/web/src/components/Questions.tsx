@@ -6,6 +6,7 @@ import { useState } from "react";
 import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
 import { useEmails } from "./Emails.tsx";
+import { noteTitle } from "./Palette.tsx";
 import { Pip } from "./Pip.tsx";
 
 /** What the person typed, as the value the answer stores, or what's wrong with it. */
@@ -94,7 +95,7 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
           <>
             {" · "}
             <Link to="/n/$noteId" params={{ noteId: target }}>
-              Open {client?.state.remote.get(target)?.path.split("/").at(-1) ?? "the note"}
+              Open {noteTitle(client, target, client?.state.remote.get(target)?.path ?? "the note")}
             </Link>
           </>
         )}

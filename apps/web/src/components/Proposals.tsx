@@ -1,5 +1,6 @@
 import type { PlanItem } from "@brainiac/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { toast } from "@yusufceng1z/ding-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -8,7 +9,7 @@ import { LIST } from "../motion.ts";
 import { api, loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
-import { summaryOf } from "./Palette.tsx";
+import { noteTitle } from "./Palette.tsx";
 import { Pip } from "./Pip.tsx";
 
 type Answer =
@@ -46,10 +47,9 @@ export function Headline({
   const { client } = useRecord();
   const [first] = items;
   if (!first) return "A change";
-  const raw = client?.working(first.noteId);
   const open = first.baseRev > 0 && (
     <Link to="/n/$noteId" params={{ noteId: first.noteId }}>
-      {raw === undefined ? (first.path.split("/").at(-1) ?? first.path) : summaryOf(raw, first.path).title}
+      {noteTitle(client, first.noteId, first.path)}
     </Link>
   );
   if (conflict) return <>Two versions of {open || "this note"} disagree. Pick the one kept out?</>;
@@ -74,6 +74,7 @@ const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly online: boolean }) {
+  const { client } = useRecord();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: ReadonlyArray<PlanItem> }>();
@@ -88,6 +89,8 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
     setBusy(false);
     if ("plan" in answer) setPlan(answer.plan);
     if ("error" in answer) setError(answer.error);
+    // The card leaves the list, so the toast is what says it went through.
+    if ("done" in answer) toast.success(decision === "accept" ? "Accepted" : "Rejected. Nothing changed.");
   };
   const approve = async () => {
     if (!plan) return undefined;
@@ -96,6 +99,7 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
     const answer = await decide(proposal.id, "accept", approved.approvalId);
     if ("error" in answer) return answer;
     setPlan(undefined);
+    toast.success("Accepted");
     return undefined;
   };
 
@@ -117,7 +121,7 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
             .filter((item) => item.baseRev > 0)
             .map((item) => (
               <Link key={item.noteId} to="/n/$noteId" params={{ noteId: item.noteId }}>
-                Open {item.path.split("/").at(-1)}
+                Open {noteTitle(client, item.noteId, item.path)}
               </Link>
             ))}
         </p>

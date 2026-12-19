@@ -211,6 +211,9 @@ input[aria-invalid="true"] {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.faint {
+  color: var(--fg-faint);
+}
 .muted {
   color: var(--fg-muted);
 }
@@ -517,6 +520,9 @@ kbd,
   letter-spacing: 0.04em;
   color: var(--fg-faint);
   padding: 8px 8px 4px;
+}
+.palette [cmdk-item] svg {
+  flex: none;
 }
 .palette [cmdk-item] {
   display: flex;
@@ -851,11 +857,18 @@ kbd,
 /* Files. */
 .file-view {
   padding: var(--gap);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--gap);
   background: var(--bg-raised);
   min-height: 60vh;
+}
+/* A text file wraps inside its column rather than running under the rail. */
+.file-view pre.value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* Above a note's source the file takes only its own height, with a hairline before the source starts. */
 .note-main > .file-view {
@@ -966,6 +979,8 @@ a.button:active {
 .item .aside {
   font-size: var(--small);
   text-align: right;
+  /* A long aside wraps in its own column instead of squeezing the title. */
+  max-width: 36ch;
 }
 .item[data-superseded] .headline {
   color: var(--fg-faint);
@@ -1125,6 +1140,9 @@ a.button:active {
   margin: 0;
   padding: 0 16px;
 }
+.approvals > ul > .approval > p {
+  margin: 4px 0;
+}
 .approvals > ul > .approval > p:first-child {
   margin-top: 0;
 }
@@ -1145,8 +1163,11 @@ a.button:active {
 .question p {
   margin: 4px 0;
 }
-.question .badge {
-  margin-left: 6px;
+.question > p.small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
 }
 .question .answer {
   display: flex;
@@ -1358,7 +1379,8 @@ button.danger {
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.proposal .decide {
+.proposal .decide,
+.approvals .decide {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1367,8 +1389,10 @@ button.danger {
 
 /* Narrow screens: editor over preview. */
 @media (max-width: 1100px) {
+  /* Editor over preview, each its own height: the pane's spare room goes below, not into an empty editor. */
   .body {
     grid-template-columns: 1fr;
+    align-content: start;
   }
   .editor {
     border-right: 0;
@@ -1429,16 +1453,24 @@ button.danger {
   .side {
     display: none;
   }
+  /* One column on a phone: the values first, then the body or file, then the note's settings, Delete last. */
   .note-grid {
     grid-template-columns: 1fr;
-  }
-  .fields {
-    border-bottom: 1px solid var(--border);
-    order: -1;
+    align-content: start;
   }
   .note-side {
+    display: contents;
+  }
+  .note-side > * {
+    order: 1;
+  }
+  .note-side > [aria-label="Fields"] {
     order: -1;
-    border-left: 0;
+  }
+  .note-main,
+  .note-grid > .file-view,
+  .fields {
+    border-bottom: 1px solid var(--border);
   }
   .note-side > .fields + .fields {
     border-top: 0;
@@ -1547,6 +1579,15 @@ audio.media {
 .approval .plan dl {
   margin: 4px 0 0;
 }
+/* Several notes in one plan: each its own block, with a hairline between. */
+.approval .plan > li + li {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.approval .plan pre:first-child {
+  margin-top: 0;
+}
 .approval .plan dl > div {
   display: flex;
   gap: 2px 8px;
@@ -1574,7 +1615,14 @@ audio.media {
   overflow: auto;
   margin: 4px 0;
 }
-/* Toasts (ding) in the app's own surface, colours and corners, not the library's white pill. */
+/* Toasts (ding) in the app's own surface, colours and corners, not the library's white pill; its action is a button. */
+.tst-viewport .tst-action {
+  background: var(--bg-input);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
 .tst-viewport {
   --tst-bg: var(--bg-raised);
   --tst-fg: var(--fg);
@@ -2073,10 +2121,17 @@ h2 {
   .keys button {
     white-space: nowrap;
   }
-  /* Nor in search: titles get the row, and the keys' legend goes. */
-  .palette-keys,
-  .palette [cmdk-item] .path {
+  /* In search the keys' legend goes, and a note's path drops under its title, so two notes with one title
+     still tell apart. */
+  .palette-keys {
     display: none;
+  }
+  .palette [cmdk-item] {
+    flex-wrap: wrap;
+  }
+  .palette [cmdk-item] .path {
+    flex-basis: 100%;
+    margin-left: 25px;
   }
 }
 
@@ -2204,8 +2259,19 @@ h2 {
 .note-main > .body {
   flex: 1;
 }
+/* The source takes the whole column, so a click anywhere below the last line still lands in it. */
+.editor {
+  display: flex;
+  flex-direction: column;
+}
+.editor-host {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
 .editor .cm-editor {
-  min-height: 100%;
+  flex: 1;
+  min-height: 12em;
 }
 /* Fields: label above a full-width value, so nothing truncates in the rail (Vapi's form). */
 .fields label {
@@ -2577,6 +2643,7 @@ h2 {
 .approvals > .empty,
 .proposals > .empty,
 .secrets > .empty,
+.emails > .empty,
 .recently-deleted > .empty {
   justify-items: start;
   padding: 12px 16px 24px;
@@ -2631,7 +2698,7 @@ h2 {
 }
 .side-links {
   display: grid;
-  padding: 6px 8px;
+  padding: 6px 16px;
   border-top: 1px solid var(--border);
 }
 .deleted-link {
@@ -2639,7 +2706,7 @@ h2 {
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--fg-muted);
   text-decoration: none;
   transition:

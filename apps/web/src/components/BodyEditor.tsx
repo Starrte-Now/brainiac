@@ -105,7 +105,7 @@ export function BodyEditor({
   return (
     <div className="body">
       <div className="editor">
-        <div ref={host} />
+        <div ref={host} className="editor-host" />
         {approval && (
           <HeldEdit
             approval={approval}
