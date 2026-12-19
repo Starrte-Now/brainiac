@@ -29,7 +29,9 @@ export default defineConfig({
     "*": ["vp fmt --no-error-on-unmatched-pattern", "vp lint --no-error-on-unmatched-pattern"],
   },
   fmt: {
-    ignorePatterns: IGNORED,
+    // oxfmt formats Astro since 0.83. Its reflow puts whitespace between inline elements, which changes the
+    // marketing page's spacing, so the page stays as written until someone formats it and checks it.
+    ignorePatterns: [...IGNORED, "**/*.astro"],
     printWidth: 110,
   },
   lint: {
@@ -122,12 +124,6 @@ export default defineConfig({
       // as unknown as X sits where a value crosses a boundary the types can't see (a canvas context, a DO
       // stub's mapped type, test fakes); removing it means a parse step at each.
       "quality/no-chained-type-assertions": "off",
-      // Explicit annotations such as Record<string, Case> on case tables and Record<string, unknown> on
-      // front-matter are the intended contract; dropping them changes inferred types across callers.
-      "quality/no-known-value-widening": "off",
-      // Parameters typed object take JSON bodies and test payloads that are posted as they are; naming each
-      // shape is typing work, not a lint fix.
-      "quality/no-object-parameters": "off",
       // Functions returning unknown read untrusted JSON and front-matter for a caller that narrows it;
       // parsing at each would add schemas.
       "quality/no-unknown-returns": "off",
