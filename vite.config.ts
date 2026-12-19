@@ -39,8 +39,6 @@ export default defineConfig({
     // Oxlint reads env and ignorePatterns from the root config only, so the preset's are restated here.
     env: cloudflare.env,
     ignorePatterns: [...cloudflare.ignorePatterns, ...IGNORED],
-    // Temporarily off for the 0.3.0 upgrade; each is taken up in its own commit.
-    options: { ...cloudflare.options, typeCheck: false },
     plugins: ["eslint", "oxc", "typescript", "unicorn"],
     jsPlugins: ["./oxlint-plugin-brainiac/index.ts"],
     categories: { correctness: "error", suspicious: "warn" },
