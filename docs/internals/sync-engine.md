@@ -27,8 +27,9 @@ stay in memory or on the record. The site loads Recently deleted on demand with 
 
 ## Protocol
 
-The messages and their fields are `ClientMessage` and `ServerMessage` in `packages/core/src/protocol.ts`,
-checked on arrival; the record's side is `hello` and `receive` in `packages/base/src/sync.ts`. A
+The messages and their fields are `ClientMessage` and `ServerMessage` in `packages/core/src/protocol.ts`.
+The record checks each `ClientMessage` on arrival (`hello` and `receive` in `packages/base/src/sync.ts`); the CLI
+and the site trust the record's messages. A
 `needsApproval` plan is kept by the record, so the site's Approvals page lists it whichever device sent it.
 
 A `move` is a note's file renamed or moved on disk, which the daemon sees as its id reappearing at another path.

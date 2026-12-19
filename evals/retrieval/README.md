@@ -17,7 +17,7 @@ Two uploads go in through the record's own upload and install path (`FILES` in `
 
 ## What it measures
 
-Each case is asked through `query`, `search` and `ask` context at a limit of 8 (`ROUTES` and `retrieve` in
+Each case is asked through `search` and `ask` context, and `query` when it supplies one, at a limit of 8 (`ROUTES` and `retrieve` in
 [`cases.ts`](cases.ts)).
 
 - **Recall@8**: of all the answering notes a route was asked for, the share in its first 8.

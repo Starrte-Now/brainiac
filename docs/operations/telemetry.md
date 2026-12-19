@@ -6,9 +6,9 @@ every stage without any record's content leaving it.
 ## What is recorded, and what never is
 
 Every `search` and `ask` for context an agent makes writes a point to the stage's `search` Analytics Engine dataset
-([telemetry.ts](../../apps/worker/src/telemetry.ts)), and so does each call soon after it (`followUp`,
-`FOLLOW_UP_MS` in [audit.ts](../../packages/base/src/audit.ts)): which notes it opened that the search had shown,
-and which it hadn't. An agent that opens a note search never showed reached it another way,
+([telemetry.ts](../../apps/worker/src/telemetry.ts)), and so does each `get`, `query`, `related` or search soon after the
+connection's last search (`followUp`, `FOLLOW_UP_MS` in [audit.ts](../../packages/base/src/audit.ts)): how many notes
+it opened that the search had shown, and how many it hadn't. An agent that opens a note search never showed reached it another way,
 which makes it a miss; a search straight after a search is the agent asking again. `ask` in `verify` mode searches
 nothing and counts as neither.
 
@@ -48,8 +48,8 @@ or restarting between the search and the call after it. Past the meaning's first
 
 Counts say a search went wrong, not what it was asked. For that, each record sends samples, on unless the person
 turned it off on their account page ([sharing.ts](../../packages/base/src/sharing.ts), contract §5): per search,
-the question and each hit's title redacted inside the record ([redact.ts](../../packages/core/src/redact.ts)), with
-each hit's `Why` and cost; per follow-up, the notes search hadn't shown, with their fate. They are sent after the
+the question redacted inside the record ([redact.ts](../../packages/core/src/redact.ts)), and each hit's type,
+`Why` and cost, with a normal note's redacted title (never a sensitive one's); per follow-up, the notes search hadn't shown, with their fate. They are sent after the
 answer, never awaited on a tool call, kept 30 days and deleted the moment the person turns sharing off
 ([samples.ts](../../apps/worker/src/samples.ts)).
 

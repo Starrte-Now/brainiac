@@ -26,7 +26,7 @@ Not on the bill: an Anthropic account.
 | Save a link as clean text                                         | `web.extract` (15 providers)                                  | ~$0.004                              |
 | Not built yet: company details on a Role (domain, logo)           | `companies.enrich`                                            | from free                            |
 
-A profile's answer stands for a day (`CHECK_CACHE_MS` in packages/base/src/profiles.ts) and a link's text is read once per address. Not built yet: recording each call's cost against the record's usage. Brainiac never builds a profile of anyone but the user. treg has no background-removal tool yet, which only matters when photos ship.
+A profile's answer stands for a day (`CHECK_CACHE_MS` in packages/base/src/profiles.ts) and a link's text and snapshot, once read successfully, are reused until the address changes. Not built yet: recording each call's cost against the record's usage. Brainiac never builds a profile of anyone but the user. treg has no background-removal tool yet, which only matters when photos ship.
 
 ## Tier 3: only when a feature or an eval needs it
 

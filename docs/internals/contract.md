@@ -66,7 +66,7 @@ A write connection can request a fill by name without either grant. The extensio
 
 Not built yet: making any note or folder local-only, when a local copy exists. That trades cloud features for that note for never leaving the disk.
 
-**What a laptop copy holds**: by default, normal notes and their files. Sensitive notes stay in the cloud unless you choose "keep sensitive notes on this laptop" for a device you marked as yours. Vault-document files are never written to disk; only their sidecar note is. On disk, the sensitive scope binds only Brainiac's tools, not other programs that read files, and the plan says so. Brainiac's Claude Code hook also blocks agents' file reads of the folders that hold sensitive notes, vault documents and the inbox (`apps/cli/src/hook.ts`).
+**What a laptop copy holds**: by default, normal notes. Not built yet: their files on disk; the daemon syncs markdown only. Sensitive notes stay in the cloud unless you choose "keep sensitive notes on this laptop" for a device you marked as yours. Vault-document files are never written to disk; only their sidecar note is. On disk, the sensitive scope binds only Brainiac's tools, not other programs that read files, and the plan says so. Brainiac's Claude Code hook also blocks agents' file reads of the folders that hold sensitive notes, vault documents and the inbox (`apps/cli/src/hook.ts`).
 
 ## 6. Retention and deletion
 

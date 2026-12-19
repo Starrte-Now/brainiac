@@ -31,7 +31,8 @@ laptop's copy offline. Logic anywhere else exists on one surface only. Read
 5. **Offline.** Put the name in `OFFLINE_READS` (the copy can answer) or `ONLINE_READS` (a read that needs the
    record). Anything in neither is refused offline as a write.
 6. **Tests.** Behaviour as cases in `packages/base/test/tool-cases.ts` (run on bun:sqlite and in a DO). Its
-   "arguments: undeclared ones are refused..." case already holds every tool to its schema. Offline stdio
+   "arguments: undeclared ones are refused..." case checks schema handling on `query`, `undo` and
+   `request_info` only; add your tool there if its arguments need it. Offline stdio
    answers: `apps/cli/test/cases.ts`.
 7. **Docs.** The tool's row in `docs/internals/agent-interface.md`, and its levels table if who may call it changed.
 8. **The agent skill**, `apps/cli/plugin/skills/brainiac/SKILL.md`, only for a rule the description can't carry.

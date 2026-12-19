@@ -22,14 +22,15 @@ Each person's record lives in **its own Durable Object with its own SQLite datab
   the record refuses (it would change a value the person verified) leaves the job failed, and a failed lookup waits
   as long as a successful one, so a DOI is never fetched in a loop.
 - **Profile reads are paid, so the person starts them**: the alarm reads a Profile only once at each link; after
-  that, only the site's Check now (`checkProfiles`) does, and not more often than `CHECK_CACHE_MS` (`profiles.ts`).
+  that, only the site's Check now (`checkProfiles`) does. A read under `CHECK_CACHE_MS` old answers again, unless it came
+  back unchecked, isn't proven owned, or (Scholar) its papers changed; those are read again at once (`profiles.ts`).
   A failed one waits for the person to ask again.
-- **Link checks are free, so they run weekly** (`links.ts`), written as `connector:links`. Only the first read at an
-  address pays for text (treg) and takes a snapshot (Browser Rendering); a snapshot is sealed into R2 before the
+- **Link checks are free, so they run weekly** (`links.ts`), written as `connector:links`. A read pays for text (treg)
+  and a snapshot (Browser Rendering) only while the address has none yet, so a successful one is reused; a snapshot is sealed into R2 before the
   install, its only await, and recorded with its sidecar in the install's transaction.
 - **Expiry reminders are a job too** (`packages/base/src/reminders.ts`): one `remind` job sends every reminder due
-  in one email that names normal notes and only counts sensitive ones. The Worker finds the owner's verified address
-  in Neon. A laptop copy sends nothing: its review shows the same `expiring` flags. The person can turn reminders
+  in one email that names normal notes and only counts sensitive ones. The Worker finds the owner in Neon and their
+  verified address in Clerk. A laptop copy sends nothing: its review shows the same `expiring` flags. The person can turn reminders
   off on `/emails` without touching the weekly questions email; a reminder reached while they're off counts as had,
   so turning them back on brings the next one, not a backlog.
 - **No retrieval holes, no stale text**: until new chunks replace them, old chunks are used only to find candidate notes; what's returned (snippets, context) always comes from the note's current revision. A stale snippet is never shown.
