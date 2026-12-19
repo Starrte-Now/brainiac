@@ -7,6 +7,7 @@ import {
   ArrowsClockwise,
   ArrowsLeftRight,
   ChatCircleDots,
+  Fingerprint,
   Question as QuestionMark,
   SealCheck,
   Stack,
@@ -16,9 +17,10 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
+import { waitingPlans } from "../approve.ts";
 import { typeIcon } from "../icons.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
@@ -243,6 +245,11 @@ function nextStep(counts: ReturnType<typeof overviewOf>["counts"], questions: nu
 export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const waiting = proposals?.length ?? 0;
+  // Changes held for the passkey live only on the record, so they're asked for once the record is live.
+  const [approvals, setApprovals] = useState(0);
+  useEffect(() => {
+    if (status === "live") void waitingPlans().then((plans) => setApprovals(plans?.length ?? 0));
+  }, [status]);
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const now = Date.now();
   const health = overviewOf(client, manifest, now);
@@ -295,36 +302,39 @@ export function Overview() {
               </div>
             );
           })}
-          {waiting > 0 && (
-            <div className="warn">
-              <dt>
-                <Tray size={13} weight="fill" aria-hidden />
-                <Link to="/proposals">proposals</Link>
-              </dt>
-              <dd>
-                <NumberFlow value={waiting} />
-              </dd>
-            </div>
-          )}
-          {questions.length > 0 && (
-            <div>
-              <dt>
-                <ChatCircleDots size={13} aria-hidden />
-                <Link to="/questions">questions</Link>
-              </dt>
-              <dd>
-                <NumberFlow value={questions.length} />
-              </dd>
-            </div>
-          )}
         </dl>
+        {(waiting > 0 || questions.length > 0 || approvals > 0) && (
+          <p className="waiting">
+            Waiting for you:
+            {approvals > 0 && (
+              <Link to="/approvals">
+                <Fingerprint size={13} weight="fill" aria-hidden />
+                {plural(approvals, "approval", "approvals")}
+              </Link>
+            )}
+            {waiting > 0 && (
+              <Link to="/proposals">
+                <Tray size={13} weight="fill" aria-hidden />
+                {plural(waiting, "proposal", "proposals")}
+              </Link>
+            )}
+            {questions.length > 0 && (
+              <Link to="/questions">
+                <ChatCircleDots size={13} aria-hidden />
+                {plural(questions.length, "question", "questions")}
+              </Link>
+            )}
+          </p>
+        )}
         {(status !== "live" || !schemaLoaded) && (
           <p className="warn small">
-            This device's copy: the checks and your sensitive notes come in when you're online.
+            This device's copy: the checks and your sensitive notes come in when you're online, and Review
+            opens then.
           </p>
         )}
         <div className="health-actions">
-          {reviewQueue(health.items).length > 0 && (
+          {/* Review needs the live record, so the stamp waits for it rather than leading to "you're offline". */}
+          {status === "live" && schemaLoaded && reviewQueue(health.items).length > 0 && (
             <Link to="/review" className="stamp" data-tour="review">
               Review, worst first
             </Link>

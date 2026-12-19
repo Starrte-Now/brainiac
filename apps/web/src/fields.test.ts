@@ -15,6 +15,7 @@ import {
   commitField as commit,
   editField,
   fieldsOf,
+  shownOf,
   tickRequirement,
   typeSpec,
   withBody,
@@ -77,6 +78,23 @@ describe("field form", () => {
     // A record with no manifest of its own still has the built-in types' schemas, so the form says it has one.
     expect(typeSpec(null, "Application")?.fields).toHaveProperty("deadline");
     expect(typeSpec(null, "Exam")).toBeUndefined();
+  });
+
+  it("marks the values the person checked and reads structure as text, not JSON", () => {
+    // The fixture's IELTS note has `verified` naming overall and sections.
+    const fields = fieldsOf(parseNote(IELTS).data, manifest);
+    expect(fields.map((f) => f.name)).not.toContain("verified");
+    expect(fields.filter((f) => f.checked).map((f) => f.name)).toEqual(["overall", "sections"]);
+    const unchecked = IELTS.replace(/^verified:.*\n/m, "");
+    expect(fieldsOf(parseNote(unchecked).data, manifest).some((f) => f.checked)).toBe(false);
+    expect(shownOf({ listening: 8.5, reading: 8 })).toBe("listening 8.5, reading 8");
+    expect(shownOf(["robotics", "python"])).toBe("robotics, python");
+    expect(
+      shownOf([
+        { id: "trf", resource: "../../documents/ielts-trf-2026.md", page: 1 },
+        { resource: "a/b.pdf" },
+      ]),
+    ).toBe("ielts-trf-2026.md, page 1\nb.pdf");
   });
 
   it("sends a put that changes only the edited field's node, every other byte as it was", async () => {

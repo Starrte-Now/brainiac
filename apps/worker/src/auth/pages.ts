@@ -357,6 +357,7 @@ ${
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
 <p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Brainiac passkey. After that, use your Brainiac passkey for both.</p></section>
 <section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
+<section id="emails"><h2>Emails</h2><p>Expiry reminders and the weekly questions email each have a switch. <a href="/emails">Change your emails</a></p></section>
 <section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
 ${githubSection}
 ${orcidSection}
@@ -364,7 +365,7 @@ ${planSection}
 ${sharingSection}
 ${
   activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul class="scope">${scopeRows}</ul><p class="note">Sensitive notes are ones such as your grades, test scores and IDs. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
+    ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul class="scope">${scopeRows}</ul><p class="note">Sensitive notes are ones such as your grades, test scores and IDs. A connection that sees them can also read your saved secrets, with identity numbers masked. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
 <section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>`
     : ""
 }

@@ -123,8 +123,8 @@ export default {
       run: async (page, { agent }) => {
         if (!seventh) throw new Error("the step before left no held delete");
         await page.goto(seventh.link);
-        await page.getByRole("button", { name: "Turn down" }).click();
-        await page.getByText("Turned down. Nothing changed.").waitFor();
+        await page.getByRole("button", { name: "Reject" }).click();
+        await page.getByText("Rejected. Nothing changed.").waitFor();
         stillHeld(await remove(agent, seventh, seventh.approvalId), "a delete she turned down got through");
         if (!(await isLive(agent, seventh.id))) throw new Error("the note she kept is gone");
       },

@@ -54,10 +54,10 @@ export default {
         const relocated = await agent.call("update", { id: movedId, rev: movedRev, move: MOVED_PATH });
         if (!relocated.ok) throw new Error(`move question answered ${JSON.stringify(relocated)}`);
 
-        // Wait until the synced record has both ordinary notes and the pending questions badge.
+        // Wait until the synced record has both ordinary notes and the two waiting questions.
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
-        await page.getByRole("link", { name: "questions", exact: true }).waitFor();
+        await page.locator("p.waiting").getByRole("link", { name: "2 questions", exact: true }).waitFor();
 
         runs.set(tag, { openId, movedId });
       },

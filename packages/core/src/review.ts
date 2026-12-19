@@ -202,7 +202,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** The fields a note's `verified` block names; every field when it names none (as approvals read it). */
-function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
   const block = data["verified"];
   if (!isRecord(block)) return [];
   const fields = block["fields"];

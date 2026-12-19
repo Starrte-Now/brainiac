@@ -1,7 +1,15 @@
 // The note form: which fields a note shows, and how one edit becomes the note's next raw text. An edit patches
 // only the YAML node of its field (`patch` in @brainiac/core), so every other byte of the note stays as written,
 // comments and quoting included. Input is checked against the type's schema before anything is sent.
-import { BUILT_IN_TYPES, NO_MANIFEST, parseNote, patch, splitNote, validate } from "@brainiac/core";
+import {
+  BUILT_IN_TYPES,
+  NO_MANIFEST,
+  parseNote,
+  patch,
+  splitNote,
+  validate,
+  verifiedFields,
+} from "@brainiac/core";
 import type { Manifest, PlanItem, YamlValue } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
 
@@ -15,10 +23,12 @@ export interface Field {
   readonly value: unknown;
   /** Lists, mappings and requirements show as text; editing them waits for a form of their own. */
   readonly editable: boolean;
+  /** The person checked this value (the note's `verified` block names it), as the overview counts it. */
+  readonly checked: boolean;
 }
 
-/** Front-matter every note has, shown in the pane's header rather than the form. */
-const HEADER = new Set(["id", "type"]);
+/** Front-matter every note has, shown in the pane's header rather than the form; `verified` shows as each field's mark. */
+const HEADER = new Set(["id", "type", "verified"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A field's kind read from its value, for notes whose type has no schema. */
@@ -50,6 +60,7 @@ export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Mani
     ...Object.keys(declared),
     ...Object.keys(data).filter((key) => !Object.hasOwn(declared, key)),
   ].filter((name, i, all) => !HEADER.has(name) && all.indexOf(name) === i);
+  const checked = new Set(verifiedFields(data));
   return names.map((name) => {
     const spec = declared[name] ?? inferred(data[name] ?? "");
     const kind = kindOf(spec);
@@ -58,6 +69,7 @@ export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Mani
       spec,
       value: data[name],
       editable: kind !== "list" && kind !== "mapping" && kind !== "requirements",
+      checked: checked.has(name) && data[name] !== undefined,
     };
   });
 }
@@ -68,6 +80,26 @@ export function inputOf(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return JSON.stringify(value);
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * A value a form can't edit, as a person reads it: a list as its items, a mapping as `key value` pairs, and a
+ * source as the document and page it points to, one per line.
+ */
+export function shownOf(value: unknown): string {
+  if (Array.isArray(value)) return value.map(shownOf).join(value.some(isRecord) ? "\n" : ", ");
+  if (isRecord(value)) {
+    const { resource, page } = value;
+    if (typeof resource === "string")
+      return `${resource.split("/").at(-1)}${typeof page === "number" ? `, page ${page}` : ""}`;
+    return Object.entries(value)
+      .map(([key, v]) => `${key} ${shownOf(v)}`)
+      .join(", ");
+  }
+  return inputOf(value);
 }
 
 /** What the person typed, as the value to store; `undefined` clears the field. */

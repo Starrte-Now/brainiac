@@ -29,11 +29,12 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
       <Plan items={plan.items} />
       {plan.stale ? (
         <p className="warn small">
-          A note here changed since this was asked, so it can't land as shown. Turn it down, and ask again if
+          A note here changed since this was asked, so it can't land as shown. Reject it, and ask again if
           it's still wanted.
         </p>
       ) : (
         <ApproveButton
+          primary
           approve={async () => {
             const approved = await approveWaiting(plan);
             if ("error" in approved) return approved;
@@ -47,11 +48,11 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
         className="ghost"
         onClick={() =>
           void declineWaiting(plan.approvalId).then((failed) =>
-            failed ? setError(failed.error) : onDone("Turned down. Nothing changed."),
+            failed ? setError(failed.error) : onDone("Rejected. Nothing changed."),
           )
         }
       >
-        Turn down
+        Reject
       </button>
       {error && (
         <p className="error small" role="alert">
@@ -83,15 +84,18 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
         <p className="muted">
           {open.length === 0
             ? approvalId !== undefined && done.size === 0
-              ? "This approval isn't waiting any more: it was approved, turned down, or it ended. Ask for it again if it's still wanted."
+              ? "This approval isn't waiting any more: it was approved, rejected, or it ended. Ask for it again if it's still wanted."
               : "Nothing waits for your passkey."
-            : "Changes to values you checked wait for your passkey. You sign exactly what's shown."}
+            : "Risky changes wait for your passkey: edits to values you checked, making a note normal, deletes, and more. You sign exactly what's shown."}
         </p>
         {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
       {plans.length === 0 && approvalId === undefined && (
         <div className="empty">
-          <Pip sticker="coffee" say="Changes your Claude asks to make to values you checked show up here." />
+          <Pip
+            sticker="coffee"
+            say="Risky changes your Claude asks for, like edits to values you checked, show up here."
+          />
         </div>
       )}
       <ul>

@@ -705,10 +705,15 @@ kbd,
   grid-column: 2;
 }
 .fields .value {
-  font: var(--small) var(--mono);
+  font-size: var(--small);
   color: var(--fg-muted);
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.field-checked {
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: var(--ok);
 }
 .body {
   display: grid;
@@ -2052,6 +2057,23 @@ h2 {
 .stats {
   margin: 10px 0 14px;
   gap: 8px;
+}
+/* What waits for the person, under the counts: one row of links, so the tiles keep their grid. */
+.health .waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: -4px 0 12px;
+  font-size: var(--small);
+  color: var(--fg-muted);
+}
+.health .waiting a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--warn);
+  font-weight: 500;
 }
 .health-actions {
   display: flex;
