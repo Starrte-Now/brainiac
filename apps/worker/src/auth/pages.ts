@@ -26,8 +26,11 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
 // The public site's ink mark (apps/marketing/public/mark-ink.svg), inline so these pages load nothing extra.
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="#1c1a16" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/><circle cx="63" cy="63" r="3.8" fill="#ffb000"/></svg>`;
 
-/** `heading` is HTML, for a two-tone title; `title` goes in the tab as plain text. */
-const page = (title: string, body: string, script: string, head = "", heading = title) =>
+/**
+ * `heading` is HTML, for a two-tone title; `title` goes in the tab as plain text. `back` puts a way back to the
+ * record in the header, for pages a signed-in person reaches from the app.
+ */
+const page = (title: string, body: string, script: string, head = "", heading = title, back = false) =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Brainiac</title>${head}
@@ -37,15 +40,16 @@ const page = (title: string, body: string, script: string, head = "", heading = 
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:14px/1.5 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
 header,footer{display:flex;align-items:center;padding:22px 28px}
 header a{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:inherit;text-decoration:none}header svg{width:22px;height:22px}
+header a.back{margin-left:auto;font-size:13px;font-weight:500;color:var(--muted)}header a.back:hover{color:var(--fg)}
 main{width:100%;max-width:calc(24rem + 32px);margin:4.5rem auto 3rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase}footer a{color:var(--faint);text-decoration:none}
 h1{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em;margin:0 0 26px}h1 span{display:block;color:var(--faint)}
 h2{font-size:15px;font-weight:600;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form,section{margin:0 0 1.5rem}label{display:block;font-size:12px;font-weight:500;color:var(--muted)}
-input{display:block;width:100%;height:44px;margin:6px 0 10px;padding:0 14px;font:inherit;font-size:15px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:12px}
+input{display:block;width:100%;height:44px;margin:6px 0 10px;padding:0 14px;font:inherit;font-size:15px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:6px}
 input[name=otp]{font:500 20px var(--mono);letter-spacing:.4em}
-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 16px;font:inherit;font-weight:500;color:var(--raised);background:var(--ink);border:1px solid var(--ink);border-radius:999px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
-button:hover{background:#2b2822}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 16px;font:inherit;font-weight:500;color:#fff;background:var(--accent);border:1px solid var(--accent);border-radius:6px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
+button:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
 button.quiet{color:var(--fg);background:none;border-color:var(--line-2)}button.quiet:hover{background:var(--hover)}
 button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;font-size:13px;font-weight:400;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
 .wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
@@ -53,13 +57,13 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}
 .agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
-.agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:12px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:10px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
 .agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button{transition:none}}
-</style></head><body><header><a href="/">${MARK}Brainiac</a></header>
+</style></head><body><header><a href="/">${MARK}Brainiac</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/arkieforge/brainiac">GitHub</a></footer>
 <script src="/auth.js"></script>
@@ -527,6 +531,9 @@ document.getElementById("sign-out").onclick = run(async () => {
   })));
   location.href = "/sign-in";
 });`,
+    "",
+    "Your account",
+    true,
   );
 }
 
