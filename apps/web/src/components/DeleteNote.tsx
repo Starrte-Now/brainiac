@@ -76,7 +76,8 @@ export function DeleteNote({
                 setConfirmation(undefined);
                 afterNoteChange(client, noteId, "delete", () => {
                   if (router.state.location !== origin) return;
-                  void navigate({ to: "/" });
+                  // The outgoing note is gone. A transition would capture the missing-note screen.
+                  void navigate({ to: "/", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,
                     action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },

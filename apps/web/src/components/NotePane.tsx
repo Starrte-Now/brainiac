@@ -34,7 +34,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
-  if (client?.state.pending.some((p) => p.noteId === noteId && p.change.kind === "delete"))
+  // The delete result can land before the change feed removes the remote copy.
+  if (
+    (remote && raw === undefined) ||
+    client?.state.pending.some((p) => p.noteId === noteId && p.change.kind === "delete")
+  )
     return (
       <p className="empty" role="status">
         {status === "live" ? "Deleting…" : "Waiting to delete when online."}

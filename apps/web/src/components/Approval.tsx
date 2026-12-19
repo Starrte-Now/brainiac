@@ -95,12 +95,16 @@ export const FIRST_APPROVAL =
 export function ApproveButton({
   approve,
   primary = false,
+  online,
 }: {
   readonly approve: () => Promise<{ readonly error: string } | undefined>;
   /** The screen's main action (a card in Approvals), so it takes the accent. */
   readonly primary?: boolean;
+  /** Standalone pages without record sync supply their own connectivity. */
+  readonly online?: boolean;
 }) {
   const { status } = useRecord();
+  const connected = online ?? status === "live";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
@@ -108,7 +112,7 @@ export function ApproveButton({
       <button
         type="button"
         className={primary ? "primary" : undefined}
-        disabled={busy || status !== "live"}
+        disabled={busy || !connected}
         onClick={() => {
           setBusy(true);
           setError(undefined);
@@ -119,7 +123,7 @@ export function ApproveButton({
       >
         Approve with your passkey
       </button>
-      {status !== "live" && <span className="small muted"> Go online to approve.</span>}
+      {!connected && <span className="small muted"> Go online to approve.</span>}
       {error && <span role="alert"> {error}</span>}
     </>
   );

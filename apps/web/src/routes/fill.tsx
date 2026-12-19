@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { sign } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL } from "../components/Approval.tsx";
@@ -32,7 +32,22 @@ export const Route = createFileRoute("/fill")({
   component: FillPasskey,
 });
 
+// The extension opens this page without the record shell or its sync socket.
+function subscribeOnline(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
+
 function FillPasskey() {
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => false,
+  );
   const { id, host } = Route.useSearch();
   const [fill, setFill] = useState<Fill | "gone" | "signed-out" | "offline">();
   const [signed, setSigned] = useState(false);
@@ -109,7 +124,7 @@ function FillPasskey() {
               </li>
             ))}
           </ul>
-          <ApproveButton approve={approve} />
+          <ApproveButton approve={approve} online={online} />
           <p className="muted small">{FIRST_APPROVAL}</p>
         </>
       )}

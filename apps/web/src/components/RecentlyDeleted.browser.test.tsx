@@ -60,8 +60,8 @@ it("a shared upload lets the person choose which linked note to delete", async (
   const second = sidecar(IELTS_2026.id, "documents/b.md");
   const { client } = tab(first, second);
   const sha256 = "a".repeat(64);
-  vi.mocked(api).mockResolvedValue(Response.json({ needsPasskey: true }, { status: 403 }));
-  vi.mocked(useRecord).mockReturnValue({
+  vi.mocked(api).mockImplementation(async () => Response.json({ needsPasskey: true }, { status: 403 }));
+  const record = {
     client,
     status: "live",
     manifest: null,
@@ -83,8 +83,17 @@ it("a shared upload lets the person choose which linked note to delete", async (
     filesLoaded: true,
     schemaLoaded: true,
     proposals: [],
-  });
+  } satisfies ReturnType<typeof useRecord>;
+  vi.mocked(useRecord).mockReturnValue(record);
   await using screen = await render(<FilePane fileId={sha256} />);
+  const unlock = screen.getByRole("button", { name: "Check with your passkey" });
+  await expect.element(unlock).toBeEnabled();
+  vi.mocked(useRecord).mockReturnValue({ ...record, status: "offline" });
+  await screen.rerender(<FilePane fileId={sha256} />);
+  await expect.element(unlock).toBeDisabled();
+  vi.mocked(useRecord).mockReturnValue(record);
+  await screen.rerender(<FilePane fileId={sha256} />);
+  await expect.element(unlock).toBeEnabled();
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Linked note" }), second.id);
   await userEvent.click(screen.getByRole("button", { name: "Delete note" }));
   const dialog = page.getByRole("alertdialog", { name: "Delete documents/b.md?" });

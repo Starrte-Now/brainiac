@@ -148,15 +148,17 @@ function connect() {
     socket?.readyState === WebSocket.CONNECTING
   )
     return;
+  if (!navigator.onLine) return setStatus("offline");
   const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/sync`);
   socket = ws;
   setStatus("connecting");
   ws.addEventListener("open", () => {
+    if (socket !== ws) return;
     retry = 0;
     client?.connect();
   });
   ws.addEventListener("message", (event) => {
-    if (typeof event.data !== "string") return;
+    if (socket !== ws || typeof event.data !== "string") return;
     const message: ServerMessage = JSON.parse(event.data);
     // The record's proposals changed: one came, went, or turned into a conflict.
     if (message.type === "proposals") return void loadProposals();
@@ -383,7 +385,14 @@ export async function start() {
   connect();
   addEventListener("online", connect);
   // A socket can sit open for a while after the network goes; offline is offline now (sensitive notes go read-only).
-  addEventListener("offline", () => socket?.close());
+  addEventListener("offline", () => {
+    if (stopped) return;
+    const closing = socket;
+    socket = undefined;
+    client?.disconnect();
+    setStatus("offline");
+    closing?.close();
+  });
   addEventListener("visibilitychange", () => document.visibilityState === "visible" && connect());
   await refresh();
 }
