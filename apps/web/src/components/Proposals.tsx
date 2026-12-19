@@ -178,15 +178,24 @@ export function Proposals() {
   const { status, proposals } = useRecord();
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const online = status === "live";
-  if (proposals === undefined)
+  if (proposals === undefined || proposals === null)
     return (
       <section className="proposals">
         <header className="pane-head">
           <h1>Proposals</h1>
           <p className="muted">
-            {status === "offline" || status === "signed-out"
-              ? "Proposals live in your record: they show when you're online."
-              : "Loading…"}
+            {status === "offline" || status === "signed-out" ? (
+              "Proposals live in your record: they show when you're online."
+            ) : proposals === null ? (
+              <>
+                Proposals couldn't load.{" "}
+                <button type="button" onClick={() => void loadProposals()}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              "Loading…"
+            )}
           </p>
         </header>
       </section>

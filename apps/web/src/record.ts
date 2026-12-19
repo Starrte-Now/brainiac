@@ -73,10 +73,10 @@ let manifest: Manifest | null = null;
 let files: ReadonlyArray<FileItem> = [];
 let filesLoaded = false;
 /**
- * The record's open proposals, from `/api/proposals`; `undefined` until it answers. Kept in memory only, like
+ * The record's open proposals, from `/api/proposals`; `undefined` until it answers, `null` on failure. Kept in memory only, like
  * sensitive notes: a proposal can carry one's values, and this device may not be the person's own.
  */
-let proposals: ReadonlyArray<ProposalItem> | undefined;
+let proposals: ReadonlyArray<ProposalItem> | null | undefined;
 /** Counts asks for the list, so an answer overtaken by a later ask is dropped. */
 let proposalsAsked = 0;
 /** The same for the manifest and the file list. */
@@ -311,8 +311,8 @@ export async function loadProposals() {
   const asked = ++proposalsAsked;
   const res = await api("/api/proposals").catch(() => undefined);
   const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
-  if (stopped || asked !== proposalsAsked || !Array.isArray(body?.proposals)) return;
-  proposals = body.proposals;
+  if (stopped || asked !== proposalsAsked) return;
+  proposals = Array.isArray(body?.proposals) ? body.proposals : null;
   changed();
 }
 

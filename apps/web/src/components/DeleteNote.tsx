@@ -4,6 +4,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useRef, useState } from "react";
 
+import { setLive } from "../onboarding.ts";
 import { afterNoteChange } from "../record.ts";
 
 interface DeleteDetails {
@@ -77,6 +78,8 @@ export function DeleteNote({
                 afterNoteChange(client, noteId, "delete", () => {
                   if (router.state.location !== origin) return;
                   // The outgoing note is gone. A transition would capture the missing-note screen.
+                  // Keep the first-visit tour from trapping focus away from Recently deleted.
+                  setLive({ offered: true });
                   void navigate({ to: "/", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,

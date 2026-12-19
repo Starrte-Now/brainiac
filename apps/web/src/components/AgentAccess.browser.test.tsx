@@ -84,3 +84,21 @@ it("asks again on every notice, so a reading that finishes after the page opened
   await screen.rerender(<AgentAccess noteId={NOTE} file={file} />);
   await expect.element(screen.getByRole("button", { name: "Copy prompt" })).toBeVisible();
 });
+
+it("withdraws access controls offline and reads current permissions on reconnect", async () => {
+  vi.mocked(api)
+    .mockResolvedValueOnce(Response.json(view("done")))
+    .mockResolvedValueOnce(Response.json({ ...view("done"), connections: [] }));
+  holding([file]);
+  const live = useRecord();
+  await using screen = await render(<AgentAccess noteId={NOTE} file={file} />);
+  const picker = screen.getByRole("combobox");
+  await expect.element(picker).toBeVisible();
+  vi.mocked(useRecord).mockReturnValue({ ...live, status: "offline" });
+  await screen.rerender(<AgentAccess noteId={NOTE} file={file} />);
+  await expect.element(picker).not.toBeInTheDocument();
+  await expect.element(screen.getByText(/once you're online/)).toBeVisible();
+  vi.mocked(useRecord).mockReturnValue(live);
+  await screen.rerender(<AgentAccess noteId={NOTE} file={file} />);
+  await expect.element(screen.getByText(/No agent is connected/)).toBeVisible();
+});

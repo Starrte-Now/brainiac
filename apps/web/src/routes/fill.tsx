@@ -49,7 +49,7 @@ function FillPasskey() {
     () => false,
   );
   const { id, host } = Route.useSearch();
-  const [fill, setFill] = useState<Fill | "gone" | "signed-out" | "offline">();
+  const [fill, setFill] = useState<Fill | "error" | "gone" | "signed-out" | "offline">();
   const [signed, setSigned] = useState(false);
   useEffect(() => {
     // Opened without a fill (not from the extension): nothing to ask the record for.
@@ -63,11 +63,13 @@ function FillPasskey() {
       .then(async (res) => {
         if (request.signal.aborted) return;
         if (res.status === 401) return setFill("signed-out");
-        const body: unknown = res.ok ? await res.json() : undefined;
-        const fills: Array<unknown> =
+        const body: unknown = res.ok ? await res.json().catch(() => undefined) : undefined;
+        if (request.signal.aborted) return;
+        const fills: Array<unknown> | undefined =
           typeof body === "object" && body !== null && "fills" in body && Array.isArray(body.fills)
             ? body.fills
-            : [];
+            : undefined;
+        if (!fills) return setFill("error");
         const found = fills.find(
           (f): f is Fill => typeof f === "object" && f !== null && "id" in f && f.id === id && "fields" in f,
         );
@@ -99,9 +101,13 @@ function FillPasskey() {
           <a href={`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in</a> to
           approve this fill.
         </p>
-      ) : fill === "offline" ? (
+      ) : fill === "offline" || fill === "error" ? (
         <>
-          <p className="error">Brainiac can't be reached. Check you're online.</p>
+          <p className="error">
+            {fill === "error"
+              ? "This fill couldn't load."
+              : "Brainiac can't be reached. Check you're online."}
+          </p>
           {online && (
             <button type="button" onClick={() => location.reload()}>
               Try again
