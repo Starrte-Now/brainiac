@@ -621,9 +621,9 @@ function proof(
   }
   // Review notes alone cannot establish that a file hash still resolves in the vault.
   if (sources.some((source) => !source.sha)) return;
-  // Built-in `Fact` is the catch-all for miscellaneous notes with no `sources` field; require a backing
-  // document only when the person's manifest explicitly declares `Fact`.
-  if (note.data["type"] === "Fact" && !(manifest && Object.hasOwn(manifest.types, "Fact"))) return;
+  // Built-in schemas help check explicit references. Only the record's own schema requires a source.
+  const type = str(note.data["type"]);
+  if (!sources.length && !(manifest && type && Object.hasOwn(manifest.types, type))) return;
   const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
   if (!proven)
     add({

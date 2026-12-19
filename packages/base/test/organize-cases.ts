@@ -752,7 +752,7 @@ export const organizeCases: Record<string, Case> = {
           {
             name: "MusicExam",
             base: 0,
-            folder: "inbox/music/",
+            folder: "inbox/music" + "/".repeat(10000),
             fields: {
               instrument: { kind: "text" },
               board: { kind: "text" },

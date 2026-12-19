@@ -346,6 +346,12 @@ export const toolCases: Record<string, Case> = {
     same([plain?.["verified"], Object.hasOwn(plain ?? {}, "body")], [[], false]);
 
     // describe counts only what the caller sees.
+    const selected = as({ ...floor.connection!, selection: { notes: [n.role], types: [], folders: [] } });
+    const counts = call(sql, selected, "describe", { sections: ["counts"] })["counts"] as Record<
+      string,
+      unknown
+    >;
+    same(counts["byType"], { Role: 1 });
     const described = call(sql, floor, "describe");
     same(described["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
     // The BSc and its transcript hold grades.
