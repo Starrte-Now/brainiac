@@ -50,7 +50,11 @@ async function runScenario(
   const { origin, url, token } = await signInLink(stage, { as: tag, next: scenario.next });
   // Playwright quotes the URL it was loading in errors, and CI logs are public; the link carries the token.
   const redact = (text: string) => text.replaceAll(token, "***");
-  const account = { tag, agent: scriptedAgent(origin, token, tag, scenario.agent) };
+  const account = {
+    tag,
+    agent: scriptedAgent(origin, token, tag, scenario.agent),
+    freshAgent: () => scriptedAgent(origin, token, tag),
+  };
 
   const context = await browser.newContext();
   // Every run is a new account, which gets the modal first-visit tour; scenarios test other flows, so each starts

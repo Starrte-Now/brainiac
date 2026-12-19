@@ -1621,6 +1621,35 @@ export const toolCases: Record<string, Case> = {
     );
   },
 
+  "an explicit proposal narrows a writer to propose and never raises a reader": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    // A writer can opt into review. Changing a checked value still needs the person's passkey on acceptance.
+    const edit = { id: n.ielts, rev: 1, set: { overall: 8.5 }, propose: true };
+    const proposal = call(sql, writer, "update", edit);
+    same([proposal["status"], proposal["autoApplyAt"]], ["proposed", null]);
+    equal(decide(sql, String(proposal["proposal"]), "accept", PERSON_CTX).status, "needsApproval");
+    equal(revOf(sql, n.ielts), 1);
+    equal(decide(sql, String(proposal["proposal"]), "reject", PERSON_CTX).status, "rejected");
+    const reader = as(connection(sql, { level: "read", sensitive: true }));
+    equal(call(sql, reader, "update", edit)["status"], "forbidden");
+    match(refused(sql, PERSON_CTX, "update", edit), /connection/);
+
+    // Requesting review of an identical held correction must also stop the original timer.
+    const heldWriter = as(connection(sql, { level: "write", holdDays: 3 }));
+    const correction = {
+      id: n.role,
+      rev: 1,
+      section: [{ heading: "What I did", content: "Built the dashboard." }],
+    };
+    const held = call(sql, heldWriter, "update", correction);
+    ok(held["autoApplyAt"]);
+    const waiting = call(sql, heldWriter, "update", { ...correction, propose: true });
+    same([waiting["proposal"], waiting["autoApplyAt"]], [held["proposal"], null]);
+    releaseDue(sql, T0 + 4 * DAY);
+    equal(revOf(sql, n.role), 1);
+  },
+
   "a change to a verified value needs approval, and the approval it cites lets exactly it through": (
     sql,
     fixtures,

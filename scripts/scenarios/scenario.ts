@@ -40,4 +40,6 @@ export interface Account {
   readonly tag: string;
   /** Its scripted agent (agent.ts): MCP calls on this account's record, as an agent connected at the floor. */
   readonly agent: Agent;
+  /** Another stateless MCP client on the same dev connection, with no chat history. */
+  readonly freshAgent: () => Agent;
 }

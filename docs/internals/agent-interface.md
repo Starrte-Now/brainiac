@@ -51,6 +51,32 @@ A background run (`brainiac mcp serve --background`, which the daemon's headless
 
 When a call hits the approval list, the result is `needsApproval` with an `approval_id` and a `link` to `<domain>/approvals/<approval_id>` (a later MCP elicitation prompt would only show the link). Nothing changed: the record keeps the plan, and the page loads it from the record by its id, never from the URL, so the person signs exactly what the change will do. The agent gives the person the link, and once they have approved with their passkey, sends the same call again with `approval_id`; the record applies it only if its effect still hashes to the signed plan, once. Sending it again before they approve gets the same plan and id back. The same page lists every plan waiting, an agent's, a laptop's blocked sync edit or another tab's, and the person can turn one down, after which the agent's retry gets a new one. An agent, a token or an MCP tool can never approve: the routes take only the site's session and one of the person's passkeys. A dry run keeps no plan and gives no link.
 
+## Saving and resuming a project
+
+These prompts work with the remote `/mcp` connector and local `brainiac mcp serve`.
+
+- “Save my BusKoi progress for review. Cache timetables because tunnels lose signal. Next, test the fallback.
+  The route is undecided. Link the tunnel notes.”
+- In a fresh chat, “Where did I leave off on BusKoi?”
+- “Correct the next step on BusKoi to replay the tunnel trace. Keep the rest.”
+
+First `query` Project by title. Clarify ties and missing matches. Read the current note with `get` by stable id,
+including the body, and consult visible linked facts and tags. For a save, merge only stated changes into one
+`## Progress` section (decision, why, next, open questions, links). Preserve other text, leave unknowns explicit
+and check for an open Proposal before sending `update {id, rev, propose: true, section: [{heading: "Progress", content}]}`.
+This asks you to review the change even on a write connection with no hold. It grants no access. A retry
+reuses the existing proposal. Explicit review cancels a pending auto-apply deadline for the same change.
+Ordinary writes still follow the connection's hold window.
+
+On Proposals, accept or reject. A checked body still requires approval for the exact change. To correct a waiting
+suggestion, reject it first, then ask for the correction. For an accepted change, reread and update the same
+section at the new revision. Resolve competing edits with the person. Never silently replace their decision.
+
+On resume, cite the saved summary as `id#summary@rev` and progress as `id#body@rev`. Use `verified` for fields
+and `bodyVerified` for prose. Acceptance alone checks neither. Separate pending suggestions from the recorded
+next step. Offline, give `syncedAt` and name unavailable evidence, including proposals. Reconnect before saving.
+The extension needs no access to this flow.
+
 ## A session
 
 ```

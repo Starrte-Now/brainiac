@@ -144,8 +144,14 @@ export function recordHeld(
       JSON.stringify(items),
     )
     .filter((row) => sameAction(JSON.parse(row.action), action));
-  if (waiting)
+  if (waiting) {
+    // The stricter review wins. A retry can cancel a timer, never start or extend one.
+    if (autoApplyAt === null && waiting.autoApplyAt !== null) {
+      sql.all("UPDATE proposals SET autoApplyAt = NULL WHERE id = ?", waiting.id);
+      return { status: "proposed", proposalId: waiting.id, autoApplyAt: null, again: true };
+    }
     return { status: "proposed", proposalId: waiting.id, autoApplyAt: waiting.autoApplyAt, again: true };
+  }
   sql.all(
     `INSERT INTO proposals (id, noteId, patch, actor, autoApplyAt, status, kind, action, runId)
      VALUES (?, ?, ?, ?, ?, 'open', 'change', ?, ?)`,

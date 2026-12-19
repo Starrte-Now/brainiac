@@ -1,6 +1,6 @@
 ---
 name: brainiac
-description: How to read and change a person's Brainiac record (achievements, roles, papers, grades, test scores, applications, documents) through the brainiac MCP tools. Use whenever the brainiac tools are connected, or the person asks about their record, an application, a CV, or a fact like a score, grade or date.
+description: Read and change a Brainiac record through MCP (achievements, roles, projects, papers, grades, tests and applications). Use when brainiac is connected or asked about a record, project, application, CV, score, grade or date.
 ---
 
 # Brainiac
@@ -10,16 +10,16 @@ A wrong fact on an application is worse than no answer.
 
 ## Start with describe
 
-Call `describe` first: your level and sensitive access, settings, a guide, `me`, schema, catalog and waiting
-work. Use its type and field names. Follow the house rules in the `agents` settings note.
+Call `describe` first for access, schema, settings and guidance. Follow `agents` house rules.
+Use `query` by type/fields before `search` by words/meaning. Read links with `related`, notes with `get`.
+For unchecked or waiting work, query Work. If incomplete, say what's unavailable. Never guess hidden facts.
 
-## Find, then read
+## Project progress
 
-- `query` finds by type/fields: use it before `search` (words/meaning). Its rows carry `rev`.
-- `related` lists links; `get` reads by id/path with body, sources, history and `rev`.
-- "What's left, unchecked or waiting?": `query {"type": "Work"}`: unverified and flagged notes, questions,
-  proposals, inbox and unmet requirements. If `complete` is false, say what it couldn't see.
-- Hidden and nonexistent notes look alike. Say you couldn't find it; don't guess.
+Query Project, clarify ties, then get by id. Follow describe's Progress instructions.
+Cite the summary and recorded next step separately (id#field@rev, id#body@rev). Say which fields were checked.
+Label prose unverified unless bodyVerified. Separate pending proposals. Only save on request,
+with `propose:true`. Offline report syncedAt and evidence gaps.
 
 ## Answer from the record
 
