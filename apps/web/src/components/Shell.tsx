@@ -228,9 +228,11 @@ export function Shell({
           <FindButton onOpen={() => setPalette(true)} />
           <span className="status" data-status={status}>
             <span className="dot" ref={dot} />
-            {STATUS[status]}
-            {/* A phone keeps the one word; the pages say what offline means where it matters. */}
-            {status === "offline" && <span className="status-more">: showing this device's copy</span>}
+            <span>
+              {STATUS[status]}
+              {/* A phone keeps the one word; the pages say what offline means where it matters. */}
+              {status === "offline" && <span className="status-more">: showing this device's copy</span>}
+            </span>
           </span>
           <a href="/account" className="account" aria-label="Account">
             <UserCircle size={20} weight="duotone" />

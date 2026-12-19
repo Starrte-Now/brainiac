@@ -73,10 +73,10 @@ let manifest: Manifest | null = null;
 let files: ReadonlyArray<FileItem> = [];
 let filesLoaded = false;
 /**
- * The record's open proposals, from `/api/proposals`; `undefined` until it answers. Kept in memory only, like
+ * The record's open proposals, from `/api/proposals`; `undefined` until it answers, `null` on failure. Kept in memory only, like
  * sensitive notes: a proposal can carry one's values, and this device may not be the person's own.
  */
-let proposals: ReadonlyArray<ProposalItem> | undefined;
+let proposals: ReadonlyArray<ProposalItem> | null | undefined;
 /** Counts asks for the list, so an answer overtaken by a later ask is dropped. */
 let proposalsAsked = 0;
 /** The same for the manifest and the file list. */
@@ -148,15 +148,17 @@ function connect() {
     socket?.readyState === WebSocket.CONNECTING
   )
     return;
+  if (!navigator.onLine) return setStatus("offline");
   const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/sync`);
   socket = ws;
   setStatus("connecting");
   ws.addEventListener("open", () => {
+    if (socket !== ws) return;
     retry = 0;
     client?.connect();
   });
   ws.addEventListener("message", (event) => {
-    if (typeof event.data !== "string") return;
+    if (socket !== ws || typeof event.data !== "string") return;
     const message: ServerMessage = JSON.parse(event.data);
     // The record's proposals changed: one came, went, or turned into a conflict.
     if (message.type === "proposals") return void loadProposals();
@@ -309,8 +311,8 @@ export async function loadProposals() {
   const asked = ++proposalsAsked;
   const res = await api("/api/proposals").catch(() => undefined);
   const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
-  if (stopped || asked !== proposalsAsked || !Array.isArray(body?.proposals)) return;
-  proposals = body.proposals;
+  if (stopped || asked !== proposalsAsked) return;
+  proposals = Array.isArray(body?.proposals) ? body.proposals : null;
   changed();
 }
 
@@ -383,7 +385,14 @@ export async function start() {
   connect();
   addEventListener("online", connect);
   // A socket can sit open for a while after the network goes; offline is offline now (sensitive notes go read-only).
-  addEventListener("offline", () => socket?.close());
+  addEventListener("offline", () => {
+    if (stopped) return;
+    const closing = socket;
+    socket = undefined;
+    client?.disconnect();
+    setStatus("offline");
+    closing?.close();
+  });
   addEventListener("visibilitychange", () => document.visibilityState === "visible" && connect());
   await refresh();
 }
@@ -401,6 +410,19 @@ export function useRecord() {
     () => 0,
   );
   return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
+}
+
+/** The stored file a note's `file:` names, resolved from the note's own folder, as the record resolves it. */
+export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
+  if (typeof file !== "string") return undefined;
+  let key: string;
+  try {
+    key = pathKey(resolveFile(path, file));
+  } catch (error) {
+    if (error instanceof PathError) return undefined;
+    throw error;
+  }
+  return uploads.find((f) => f.path !== null && pathKey(f.path) === key);
 }
 
 /** Live sidecars whose relative file path resolves to this upload. */
@@ -424,10 +446,29 @@ export function sidecarsOf(
   return sidecars.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
-export const deleteNote = (sync: SyncClient, id: string, rev: number) => sync.delete(id, rev);
-
-export const restoreNote = (sync: SyncClient, { id, rev }: DeletedNote, rename?: number) =>
-  sync.restore(id, rev, rename);
+/** The local edit is optimistic. Wait for both the result and the record's copy before offering a link. */
+export function afterNoteChange(sync: SyncClient, id: string, kind: "delete" | "restore", done: () => void) {
+  // Approval requeues the same change in one notification. Dismissal clears it without a retry.
+  let awaitingApproval = false;
+  const unsubscribe = sync.subscribe((ids) => {
+    if (!ids.has(id)) return;
+    const { pending, blocked, remote } = sync.state;
+    if (sync.withheld(id)) return unsubscribe();
+    if (pending.some((p) => p.noteId === id && p.change.kind === kind)) {
+      awaitingApproval = false;
+      return;
+    }
+    const refusal = blocked.get(id)?.findLast((b) => b.change.kind === kind);
+    if (refusal?.needsApproval) {
+      awaitingApproval = true;
+      return;
+    }
+    if (refusal || awaitingApproval) return unsubscribe();
+    if (remote.has(id) !== (kind === "restore")) return;
+    unsubscribe();
+    done();
+  });
+}
 
 export async function loadDeleted(signal: AbortSignal): Promise<ReadonlyArray<DeletedNote>> {
   const response = await api("/api/deleted", { signal });

@@ -98,6 +98,10 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
     if ("error" in approved) return approved;
     const answer = await decide(proposal.id, "accept", approved.approvalId);
     if ("error" in answer) return answer;
+    if ("plan" in answer) {
+      setPlan(answer.plan);
+      return { error: "Review the plan again before approving." };
+    }
     setPlan(undefined);
     toast.success("Accepted");
     return undefined;
@@ -174,15 +178,24 @@ export function Proposals() {
   const { status, proposals } = useRecord();
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const online = status === "live";
-  if (proposals === undefined)
+  if (proposals === undefined || proposals === null)
     return (
       <section className="proposals">
         <header className="pane-head">
           <h1>Proposals</h1>
           <p className="muted">
-            {status === "offline" || status === "signed-out"
-              ? "Proposals live in your record: they show when you're online."
-              : "Loading…"}
+            {status === "offline" || status === "signed-out" ? (
+              "Proposals live in your record: they show when you're online."
+            ) : proposals === null ? (
+              <>
+                Proposals couldn't load.{" "}
+                <button type="button" onClick={() => void loadProposals()}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              "Loading…"
+            )}
           </p>
         </header>
       </section>

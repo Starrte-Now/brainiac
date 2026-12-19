@@ -7,7 +7,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
 import { approvePlan } from "../approve.ts";
-import { api } from "../record.ts";
+import { api, useRecord } from "../record.ts";
 import { NotePrivacy } from "./NotePrivacy.tsx";
 import type { NotePrivacyView } from "./NotePrivacy.tsx";
 import "../styles.css";
@@ -15,6 +15,7 @@ import "../styles.css";
 vi.mock(import("../record.ts"), async (original) => ({
   ...(await original()),
   api: vi.fn(),
+  useRecord: vi.fn(),
 }));
 vi.mock(import("../approve.ts"), async (original) => ({
   ...(await original()),
@@ -34,7 +35,18 @@ const PLAN: Array<PlanItem> = [
   },
 ];
 
+const live = {
+  status: "live",
+  client: undefined,
+  manifest: null,
+  files: [],
+  filesLoaded: true,
+  schemaLoaded: true,
+  proposals: [],
+} satisfies ReturnType<typeof useRecord>;
+
 beforeEach(() => {
+  vi.mocked(useRecord).mockReturnValue(live);
   vi.mocked(api).mockReset();
   vi.mocked(approvePlan).mockReset();
 });
@@ -183,6 +195,13 @@ it("shows the approval plan when Make sensitive needs passkey approval", async (
   await userEvent.click(screen.getByRole("button", { name: "Make sensitive" }));
   await expect.element(screen.getByRole("button", { name: "Approve with your passkey" })).toBeVisible();
 
+  vi.mocked(useRecord).mockReturnValue({ ...live, status: "offline" });
+  await screen.rerender(
+    <NotePrivacy noteId={NOTE} noteClass="normal" rev={3} hasFile={false} online={false} />,
+  );
+  await expect.element(screen.getByRole("button", { name: "Approve with your passkey" })).toBeDisabled();
+  vi.mocked(useRecord).mockReturnValue(live);
+  await screen.rerender(<NotePrivacy noteId={NOTE} noteClass="normal" rev={3} hasFile={false} online />);
   await userEvent.click(screen.getByRole("button", { name: "Approve with your passkey" }));
   await vi.waitFor(() => {
     expect(vi.mocked(api)).toHaveBeenCalledWith(

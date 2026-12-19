@@ -103,7 +103,8 @@ function Steps({
 }
 
 export function AgentAccess({ noteId, file }: { readonly noteId: string; readonly file: FileItem }) {
-  const { files } = useRecord();
+  const { files, status } = useRecord();
+  const offline = status !== "live";
   const [view, setView] = useState<HandoffView | "offline" | "error">();
   const [picked, setPicked] = useState<string>();
   const [asked, setAsked] = useState<{ readonly id: string; readonly challenge: string }>();
@@ -119,6 +120,12 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   // Bumped after the person changes something here; the file list moving says the record changed the file.
   const [changes, setChanges] = useState(0);
   useEffect(() => {
+    if (offline) {
+      setView(undefined);
+      setAsked(undefined);
+      setMessage(undefined);
+      return;
+    }
     let current = true;
     void api(`/api/notes/${noteId}/handoff`)
       .then(
@@ -130,20 +137,20 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
     return () => {
       current = false;
     };
-  }, [noteId, file.sha256, files, changes]);
+  }, [noteId, file.sha256, files, changes, offline]);
 
-  if (view === undefined) return <Section />;
-  if (view === "offline" || view === "error")
+  if (offline || view === "offline" || view === "error")
     return (
       <Section>
         <p className="small muted">
-          {view === "offline"
+          {offline || view === "offline"
             ? "What your agents can reach shows once you're online."
             : "What your agents can reach couldn't load. Reload the page to try again."}
         </p>
       </Section>
     );
 
+  if (view === undefined) return <Section />;
   const reload = () => setChanges((n) => n + 1);
   const allow = async (id: string, on: boolean) => {
     setAsked(undefined);

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { sign } from "../approve.ts";
 import { ApproveButton, FIRST_APPROVAL } from "../components/Approval.tsx";
@@ -32,29 +32,54 @@ export const Route = createFileRoute("/fill")({
   component: FillPasskey,
 });
 
+// The extension opens this page without the record shell or its sync socket.
+function subscribeOnline(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
+
 function FillPasskey() {
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => false,
+  );
   const { id, host } = Route.useSearch();
-  const [fill, setFill] = useState<Fill | "gone" | "signed-out" | "offline">();
+  const [fill, setFill] = useState<Fill | "error" | "gone" | "signed-out" | "offline">();
   const [signed, setSigned] = useState(false);
   useEffect(() => {
     // Opened without a fill (not from the extension): nothing to ask the record for.
     if (!id || !host) return setFill("gone");
+    if (signed) return;
+    if (!online) return setFill("offline");
+    const request = new AbortController();
+    setFill(undefined);
     // The fills waiting for that host, as the record has them: what the page shows comes from there, not the URL.
-    void api(`/api/fills?${new URLSearchParams({ url: `https://${host}/` })}`)
+    void api(`/api/fills?${new URLSearchParams({ url: `https://${host}/` })}`, { signal: request.signal })
       .then(async (res) => {
+        if (request.signal.aborted) return;
         if (res.status === 401) return setFill("signed-out");
-        const body: unknown = res.ok ? await res.json() : undefined;
-        const fills: Array<unknown> =
+        const body: unknown = res.ok ? await res.json().catch(() => undefined) : undefined;
+        if (request.signal.aborted) return;
+        const fills: Array<unknown> | undefined =
           typeof body === "object" && body !== null && "fills" in body && Array.isArray(body.fills)
             ? body.fills
-            : [];
+            : undefined;
+        if (!fills) return setFill("error");
         const found = fills.find(
           (f): f is Fill => typeof f === "object" && f !== null && "id" in f && f.id === id && "fields" in f,
         );
-        setFill(found ?? "gone");
+        if (!request.signal.aborted) setFill(found ?? "gone");
       })
-      .catch(() => setFill("offline"));
-  }, [id, host]);
+      .catch(() => {
+        if (!request.signal.aborted) setFill("offline");
+      });
+    return () => request.abort();
+  }, [id, host, online, signed]);
 
   const approve = async () => {
     if (typeof fill !== "object" || fill.challenge === undefined)
@@ -76,8 +101,19 @@ function FillPasskey() {
           <a href={`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in</a> to
           approve this fill.
         </p>
-      ) : fill === "offline" ? (
-        <p className="error">Brainiac can't be reached. Check you're online.</p>
+      ) : fill === "offline" || fill === "error" ? (
+        <>
+          <p className="error">
+            {fill === "error"
+              ? "This fill couldn't load."
+              : "Brainiac can't be reached. Check you're online."}
+          </p>
+          {online && (
+            <button type="button" onClick={() => location.reload()}>
+              Try again
+            </button>
+          )}
+        </>
       ) : fill === "gone" ? (
         <>
           <p className="muted">
@@ -109,7 +145,7 @@ function FillPasskey() {
               </li>
             ))}
           </ul>
-          <ApproveButton approve={approve} />
+          <ApproveButton approve={approve} online={online} />
           <p className="muted small">{FIRST_APPROVAL}</p>
         </>
       )}

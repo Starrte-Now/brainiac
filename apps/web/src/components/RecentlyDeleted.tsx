@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 
-import { loadDeleted, restoreNote, useRecord } from "../record.ts";
+import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";
 import { Pip } from "./Pip.tsx";
 import { SyncState } from "./SyncState.tsx";
 
@@ -30,14 +30,16 @@ function RestoreRow({
   const navigate = useNavigate();
   const restore = (rename?: number) => {
     client.dismiss(note.id);
-    restoreNote(client, note, rename);
-    // The row leaves the list, so the toast says where the note went back to.
-    toast.success(`Restored ${note.title ?? note.file ?? note.path}`, {
-      duration: 6000,
-      action: {
-        label: "Open",
-        onClick: () => void navigate({ to: "/n/$noteId", params: { noteId: note.id } }),
-      },
+    client.restore(note.id, note.rev, rename);
+    afterNoteChange(client, note.id, "restore", () => {
+      // The row leaves the list, so the toast says where the note went back to.
+      toast.success(`Restored ${note.file ?? note.title ?? note.path}`, {
+        duration: 6000,
+        action: {
+          label: "Open",
+          onClick: () => void navigate({ to: "/n/$noteId", params: { noteId: note.id } }),
+        },
+      });
     });
   };
   return (

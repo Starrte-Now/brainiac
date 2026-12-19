@@ -92,12 +92,9 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
         {question.filer && <span className="badge filer">from background filing</span>}
         {/* A question about no note answers into its own Question note, which is nothing to open. */}
         {target && (
-          <>
-            {" · "}
-            <Link to="/n/$noteId" params={{ noteId: target }}>
-              Open {noteTitle(client, target, client?.state.remote.get(target)?.path ?? "the note")}
-            </Link>
-          </>
+          <Link to="/n/$noteId" params={{ noteId: target }}>
+            Open {noteTitle(client, target, client?.state.remote.get(target)?.path ?? "the note")}
+          </Link>
         )}
       </p>
       {question.filer && (

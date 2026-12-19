@@ -57,7 +57,7 @@ export interface Waiting {
 }
 
 /**
- * The plans waiting for the person (or just the one `approvalId` names), or undefined offline: they load only from
+ * The plans waiting for the person (or just the one `approvalId` names), or undefined on failure: they load only from
  * the record, never a cache.
  */
 export async function waitingPlans(approvalId?: string): Promise<ReadonlyArray<Waiting> | undefined> {
@@ -72,11 +72,14 @@ export async function waitingPlans(approvalId?: string): Promise<ReadonlyArray<W
  * plan decided in another tab or on the phone leaves this one the next time the person looks at it.
  */
 export function useWaitingPlans(enabled: boolean, approvalId?: string) {
-  const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "offline">();
+  const [plans, setPlans] = useState<ReadonlyArray<Waiting> | "error">();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setPlans(undefined);
+      return;
+    }
     let current = true;
-    const ask = () => void waitingPlans(approvalId).then((list) => current && setPlans(list ?? "offline"));
+    const ask = () => void waitingPlans(approvalId).then((list) => current && setPlans(list ?? "error"));
     const shown = () => document.visibilityState === "visible" && ask();
     ask();
     document.addEventListener("visibilitychange", shown);
@@ -85,7 +88,7 @@ export function useWaitingPlans(enabled: boolean, approvalId?: string) {
       document.removeEventListener("visibilitychange", shown);
     };
   }, [enabled, approvalId]);
-  return plans;
+  return enabled ? plans : undefined;
 }
 
 /**

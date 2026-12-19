@@ -85,9 +85,18 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
           <h1>Approvals</h1>
         </header>
         <p className="empty">
-          {status === "offline" || plans === "offline"
-            ? "Approvals load only while you're online on this device."
-            : "Loading…"}
+          {status === "offline" ? (
+            "Approvals load only while you're online on this device."
+          ) : plans === "error" ? (
+            <>
+              Approvals couldn't load.{" "}
+              <button type="button" onClick={() => location.reload()}>
+                Try again
+              </button>
+            </>
+          ) : (
+            "Loading…"
+          )}
         </p>
       </section>
     );

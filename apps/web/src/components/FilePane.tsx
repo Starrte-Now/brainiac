@@ -53,7 +53,8 @@ type Opened =
 
 /** A single-use link for this file on the usercontent origin, or why there isn't one. */
 async function open(sha256: string): Promise<Opened> {
-  const res = await api(`/api/files/${sha256}/token`, { method: "POST" });
+  const res = await api(`/api/files/${sha256}/token`, { method: "POST" }).catch(() => undefined);
+  if (!res) return { state: "error", message: "The file couldn't load. Check your connection." };
   const body = await res.json().catch(() => ({}));
   if (res.ok) return { state: "open", url: body.url };
   if (body.needsPasskey) return { state: "locked" };
@@ -162,6 +163,7 @@ function Viewer({ file, url }: { readonly file: FileItem; readonly url: string }
 
 /** What the person says a file is. */
 export function KindForm({ file }: { readonly file: FileItem }) {
+  const { status } = useRecord();
   const [kind, setKind] = useState(file.kind ?? "");
   // A kind set elsewhere (another tab, the phone, an agent) shows here, unless the person has typed one of their own.
   const [stored, setStored] = useState(file.kind ?? "");
@@ -204,7 +206,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
       className="fields"
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (status === "live" && kind) void save();
       }}
     >
       <label>
@@ -217,7 +219,7 @@ export function KindForm({ file }: { readonly file: FileItem }) {
           ))}
         </datalist>
       </label>
-      <button type="submit" disabled={!kind}>
+      <button type="submit" disabled={!kind || status !== "live"}>
         {file.confirmed && file.text !== "waiting" ? "Change kind" : "Confirm kind"}
       </button>
       {file.mime === "application/pdf" && file.class === "unclassified" && file.text !== "searched" && (
@@ -254,6 +256,7 @@ export const showable = (file: FileItem) =>
   (file.mime === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
 
 export function ShareForm({ file }: { readonly file: FileItem }) {
+  const { status } = useRecord();
   const what = file.mime === "application/pdf" ? "scan" : "photo";
   const [message, setMessage] = useState<string>();
   const [challenge, setChallenge] = useState<string>();
@@ -294,7 +297,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
             ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
             : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
       </p>
-      <button type="button" onClick={() => void toggle()}>
+      <button type="button" disabled={status !== "live"} onClick={() => void toggle()}>
         {file.shared ? "Stop your Claude seeing it" : "Let your Claude see it"}
       </button>
       {message && <p role="alert">{message}</p>}
@@ -314,17 +317,19 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
 
 /** The file itself, once the record hands this page a link to it; an unclassified or vault one after a passkey check. */
 export function FileView({ file }: { readonly file: FileItem }) {
+  const { status } = useRecord();
   const [opened, setOpened] = useState<Opened>({ state: "loading" });
   const [checking, setChecking] = useState<string>();
   const { sha256, class: cls } = file;
   useEffect(() => {
+    if (status !== "live") return;
     setOpened({ state: "loading" });
     let current = true;
     void open(sha256).then((result) => current && setOpened(result));
     return () => {
       current = false;
     };
-  }, [sha256, cls]);
+  }, [sha256, cls, status]);
   const unlock = async () => {
     setChecking(undefined);
     try {
@@ -336,7 +341,8 @@ export function FileView({ file }: { readonly file: FileItem }) {
   };
   return (
     <div className="file-view">
-      {opened.state === "loading" && <FileLoading mime={file.mime} />}
+      {opened.state === "loading" &&
+        (status === "offline" ? <p>Go online to load this file.</p> : <FileLoading mime={file.mime} />)}
       {opened.state === "error" && <p role="alert">{opened.message}</p>}
       {opened.state === "locked" && (
         <div className="locked">
@@ -344,9 +350,10 @@ export function FileView({ file }: { readonly file: FileItem }) {
             {file.class === "vault" ? "This is a vault document." : "This file isn't classified yet."} Viewing
             the original needs a passkey check.
           </p>
-          <button type="button" onClick={() => void unlock()}>
+          <button type="button" disabled={status !== "live"} onClick={() => void unlock()}>
             Check with your passkey
           </button>
+          {status !== "live" && <p className="small muted">Go online to check your passkey.</p>}
           {checking && <p role="alert">{checking}</p>}
         </div>
       )}
@@ -426,16 +433,21 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
           {client && sidecar && (
             <>
               {shared && (
-                <label>
-                  Linked note
-                  <select value={sidecar.id} onChange={(event) => setSelectedNote(event.currentTarget.value)}>
-                    {sidecars.map((note) => (
-                      <option key={note.id} value={note.id}>
-                        {note.path}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="fields">
+                  <label>
+                    Linked note
+                    <select
+                      value={sidecar.id}
+                      onChange={(event) => setSelectedNote(event.currentTarget.value)}
+                    >
+                      {sidecars.map((note) => (
+                        <option key={note.id} value={note.id}>
+                          {note.path}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               )}
               <section className="fields note-actions" aria-label="Delete">
                 <DeleteNote

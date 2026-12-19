@@ -53,5 +53,32 @@ export default {
         await page.getByText("Nothing to review. Everything your Claude filed is checked.").waitFor();
       },
     },
+    {
+      name: "deleting the checked fact returns to the overview only after passkey approval",
+      run: async (page) => {
+        await page.goto(new URL("/", page.url()).toString());
+        await page.getByRole("link", { name: TITLE }).click();
+        await page.getByRole("button", { name: "Delete", exact: true }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+        // The URL can change before the outgoing note unmounts. Watch the pane through the handoff.
+        const flashed = await page.evaluateHandle<() => boolean>(`(() => {
+          let seen = false;
+          const observer = new MutationObserver(() => {
+            if (document.querySelector('main a[href="/deleted"]')) seen = true;
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          return () => {
+            observer.disconnect();
+            return seen;
+          };
+        })()`);
+        await page.getByRole("button", { name: "Approve with your passkey" }).click();
+        await page.waitForURL((url) => url.pathname === "/");
+        await page.getByRole("button", { name: "Recently deleted", exact: true }).waitFor();
+        await page.getByText(/Nothing in your record yet/).waitFor();
+        if (await flashed.evaluate((read) => read()))
+          throw new Error("The missing-note screen flashed during delete");
+      },
+    },
   ],
 } satisfies Scenario;

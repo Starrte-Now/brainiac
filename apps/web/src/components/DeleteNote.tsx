@@ -1,10 +1,11 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { SyncClient } from "@brainiac/sync";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useRef, useState } from "react";
 
-import { deleteNote } from "../record.ts";
+import { setLive } from "../onboarding.ts";
+import { afterNoteChange } from "../record.ts";
 
 interface DeleteDetails {
   readonly alsoDeletes?: string;
@@ -33,6 +34,7 @@ export function DeleteNote({
     }
   >();
   const cancel = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
   const navigate = useNavigate();
   const remote = client.state.remote.get(noteId);
   const disabled =
@@ -70,13 +72,19 @@ export function DeleteNote({
               disabled={disabled}
               onClick={() => {
                 if (!confirmation) return;
-                deleteNote(client, noteId, confirmation.rev);
+                const origin = router.state.location;
+                client.delete(noteId, confirmation.rev);
                 setConfirmation(undefined);
-                // The page it was on is gone: land somewhere real, and say where the way back is.
-                void navigate({ to: "/" });
-                toast.success(`Deleted ${confirmation.title}`, {
-                  duration: 6000,
-                  action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },
+                afterNoteChange(client, noteId, "delete", () => {
+                  if (router.state.location !== origin) return;
+                  // The outgoing note is gone. A transition would capture the missing-note screen.
+                  // Keep the first-visit tour from trapping focus away from Recently deleted.
+                  setLive({ offered: true });
+                  void navigate({ to: "/", viewTransition: false });
+                  toast.success(`Deleted ${confirmation.title}`, {
+                    duration: 6000,
+                    action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },
+                  });
                 });
               }}
             >
