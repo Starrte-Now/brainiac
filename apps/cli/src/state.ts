@@ -128,10 +128,10 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
   const store = sqlStore(sql);
   const meta = (key: string) =>
     sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value;
-  const setMeta = (key: string, value: string | undefined) =>
-    void (value === undefined
-      ? sql.all("DELETE FROM meta WHERE key = ?", key)
-      : sql.all("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value));
+  const setMeta = (key: string, value: string | undefined) => {
+    if (value === undefined) sql.all("DELETE FROM meta WHERE key = ?", key);
+    else sql.all("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value);
+  };
   return {
     sql,
     store,

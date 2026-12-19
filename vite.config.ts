@@ -75,9 +75,6 @@ export default defineConfig({
         { assertFunctionNames: ["expect", "expectTypeOf", "assert", "assertType", "expect*", "scanned"] },
       ],
 
-      // Temporarily off for the 0.3.0 upgrade; each is taken up in its own commit.
-      "typescript/no-meaningless-void-operator": "off",
-
       // Off for this repo, each with why.
       // The JSON round trips are on purpose: they make a value what storage and the wire hold (undefined
       // dropped, dates as strings) before comparing or handing it on. structuredClone would keep both.
