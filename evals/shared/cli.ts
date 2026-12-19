@@ -12,7 +12,7 @@ import type { Ask, Usage } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
 /** The flags every eval takes, and the cases they select from `all`. */
-export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>) {
+export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, defaults = all) {
   const { values } = parseArgs({
     options: {
       out: { type: "string" },
@@ -35,7 +35,7 @@ export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>) 
   return {
     out: values.out,
     model: values.model,
-    cases: values.case ? all.filter((c) => values.case?.includes(c.id)) : all,
+    cases: values.case ? all.filter((c) => values.case?.includes(c.id)) : defaults,
     samples,
     baseline: values.baseline,
     dryRun: values["dry-run"],
@@ -59,6 +59,10 @@ export interface Row {
   readonly calls?: number;
   readonly rounds?: number;
   readonly bytes?: number;
+  /** End-to-end time and, on route-free questions, answer and source coverage separately. */
+  readonly elapsedMs?: number;
+  readonly complete?: boolean;
+  readonly cites?: { readonly of: number; readonly missing: ReadonlyArray<string> };
   /** Items a failed answer left out that no tool answer held: search never reached them (agent-search). */
   readonly unseen?: ReadonlyArray<string>;
   /** Items a failed answer left out that a tool answer held: the agent read them and dropped them (agent-search). */

@@ -942,3 +942,29 @@ export type Run = "keyword" | "hybrid" | "local";
 /** The mode a route answers in on a run: offline, `ask` refuses, so a local run asks it keyword-only. */
 export const modeOf = (run: Run, route: Route): Retrieved["mode"] =>
   run === "keyword" || (run === "local" && route === "ask") ? "keyword" : "hybrid";
+
+/** Paired replay only. Neither the query nor the choice to use it comes from a live model. */
+export function replay(cases: ReadonlyArray<Case>, results: ReadonlyArray<Retrieved>) {
+  const notes = cases.filter((c) => c.source !== UPLOADS);
+  const uploads = cases.filter((c) => c.source === UPLOADS);
+  function compare(group: ReadonlyArray<Case>, supplied: boolean) {
+    let found = 0,
+      of = 0,
+      complete = 0,
+      chars = 0,
+      queries = 0;
+    for (const c of group) {
+      const route = supplied && c.query ? "query" : "search";
+      const row = results.find((r) => r.case === c.id && r.route === route);
+      if (!row) throw new Error(`Missing ${route} for ${c.id}`);
+      const hit = score(c.answers, row.paths);
+      found += hit.found;
+      of += hit.of;
+      if (hit.found === hit.of) complete++;
+      if (route === "query") queries++;
+      chars += row.chars;
+    }
+    return { queries, searches: group.length - queries, found, of, complete, questions: group.length, chars };
+  }
+  return { search: compare(notes, false), supplied: compare(notes, true), uploads: compare(uploads, false) };
+}
