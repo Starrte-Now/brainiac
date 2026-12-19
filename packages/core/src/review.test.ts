@@ -85,8 +85,10 @@ describe("headlines", () => {
     expect(headline(edited(ROLE, { end: undefined }), manifest)).toBe(
       "Software Engineering Intern, Acme Robotics · Acme Robotics",
     );
-    // No template: the title.
-    expect(headline(BSC, null)).toBe("BSc Computer Science, Northvale University");
+    // Starter/built-in types still carry their template when no manifest exists yet.
+    expect(headline(BSC, null)).toBe("BSc Computer Science · Northvale University · 2021–2025");
+    // No template (e.g. Fact or undeclared type): the title.
+    expect(headline(edited(BSC, { type: "Fact" }), null)).toBe("BSc Computer Science, Northvale University");
   });
 
   it("reach into a connector's block, and take the year of a date that has only a year", () => {
@@ -1140,6 +1142,52 @@ describe("review", () => {
     // Given a value field since, Correct checks it and keeps the body checked.
     const dated = { ...fact.data, date: "2024-06-20", verified: op?.op === "set" ? op.value : undefined };
     expect(verifyOps(dated, manifest, 3, NOW)[0]).toMatchObject({ value: { fields: ["date"], body: true } });
+  });
+
+  it("falls back to built-in/starter types when manifest is null, avoids falsy-zero coercion, and uses Link synced.title", () => {
+    // On a fresh record with no manifest, duplicate detection still catches two Role notes with the same key.
+    const a = note("facts/roles/a.md", { type: "Role", title: "Intern", org: "Acme", start: "2025-01-01" });
+    const b = note("facts/roles/b.md", { type: "Role", title: "Intern", org: "Acme", start: "2025-01-01" });
+    expect(detect([a, b], null, NOW).some((c) => c.detector === "duplicate")).toBe(true);
+
+    // 0 must not compare equal to null, empty string, or false against an extracted document value.
+    const doc = note("documents/doc.md", { type: "Document", extracted: { overall: 0 } });
+    const zeroScore = note("facts/tests/s.md", {
+      type: "TestScore",
+      test: "ielts-academic",
+      overall: "",
+      date: "2026-11-02",
+      sources: [{ resource: "../../documents/doc.md", fields: ["overall"] }],
+    });
+    expect(
+      detect([doc, zeroScore], null, NOW).some((c) => c.detector === "document" && c.field === "overall"),
+    ).toBe(true);
+
+    // Link headline falls back to synced.title when title is absent.
+    const link = note("links/daad.md", {
+      type: "Link",
+      url: "https://example.org",
+      synced: { title: "DAAD Scholarships" },
+    });
+    expect(headline(link, null)).toBe("DAAD Scholarships");
+
+    // A built-in Fact verified by the person doesn't stay permanently unproven for lacking a document,
+    // while an explicit broken source on a Fact is still flagged.
+    const checkedFact = note("facts/piano.md", {
+      type: "Fact",
+      title: "Grade 8 piano",
+      tags: ["music"],
+      verified: { by: "human", at: "2026-11-15", rev: 1, fields: [], body: true },
+    });
+    expect(overview([checkedFact], null, NOW).items[0]?.mark).toBe("checked");
+    const brokenFact = note("facts/broken.md", {
+      type: "Fact",
+      title: "Claimed award",
+      sources: [{ resource: "../documents/missing.md" }],
+    });
+    expect(detect([brokenFact], null, NOW).some((c) => c.detector === "proof" && c.field === "sources")).toBe(
+      true,
+    );
   });
 });
 

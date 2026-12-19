@@ -346,6 +346,12 @@ export const toolCases: Record<string, Case> = {
     same([plain?.["verified"], Object.hasOwn(plain ?? {}, "body")], [[], false]);
 
     // describe counts only what the caller sees.
+    const selected = as({ ...floor.connection!, selection: { notes: [n.role], types: [], folders: [] } });
+    const counts = call(sql, selected, "describe", { sections: ["counts"] })["counts"] as Record<
+      string,
+      unknown
+    >;
+    same(counts["byType"], { Role: 1 });
     const described = call(sql, floor, "describe");
     same(described["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
     // The BSc and its transcript hold grades.
@@ -3465,6 +3471,124 @@ export const toolCases: Record<string, Case> = {
     same(call(sql, as(granted), "create", ceo)["proposal"] !== undefined, true);
     equal(call(sql, as(granted), "create", { ...ceo, duplicate_ok: true })["status"], "applied");
   },
+
+  "search type filter keeps glossary and cross-type neighbors, flags more, get slices sections, ask reports omissions and scope, query handles partial dates and dotted fields":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      // Add a glossary mapping NTU -> Northvale University, then index.
+      equal(
+        call(sql, PERSON_CTX, "create", {
+          type: "Settings",
+          path: "settings/glossary.md",
+          fields: { title: "Glossary", kind: "glossary", terms: { NTU: "Northvale University" } },
+        })["status"],
+        "applied",
+      );
+      indexed(sql);
+
+      // search {type: "Education"} still expands glossary terms and returns cross-type neighbors (transcript Document).
+      const scopedSearch = call(sql, PERSON_CTX, "search", { text: "NTU", type: "Education" });
+      same(idsIn(scopedSearch["hits"]), [n.bsc]);
+      ok(idsIn(scopedSearch["related"]).includes(n.transcript), "cross-type neighbor preserved");
+
+      // search cut at limit signals more: true and total.
+      const cut = call(sql, PERSON_CTX, "search", { text: "Northvale", limit: 1 });
+      equal(cut["more"], true);
+      ok(Number(cut["total"]) > 1);
+
+      // get {sections} fetches only requested H2 sections + lead and lists otherSections.
+      const longBody =
+        "Lead line.\n\n## Alpha\n\nAlpha content.\n\n## Beta\n\nBeta content.\n\n## Gamma\n\nGamma content.\n";
+      const longNote = call(sql, PERSON_CTX, "create", {
+        type: "Fact",
+        path: "facts/long-doc.md",
+        fields: { title: "Long Doc", started: "2026-11" },
+        body: longBody,
+      });
+      equal(longNote["status"], "applied");
+      const [sliced] = call(sql, PERSON_CTX, "get", {
+        ids: [String(longNote["id"])],
+        sections: ["beta"],
+      })["notes"] as Array<Record<string, unknown>>;
+      equal(sliced?.["body"], "Lead line.\n\n## Beta\n\nBeta content.");
+      same(sliced?.["otherSections"], ["Alpha", "Gamma"]);
+
+      // query handles partial ISO dates (`2026-11`) in range filters and sorting, dotted array fields, and reordered keys.
+      const partial = rows(sql, PERSON_CTX, {
+        type: "Fact",
+        where: { started: { gte: "2026-01-01", lte: "2026-12-31" } },
+      });
+      same(
+        partial.map((r) => r.id),
+        [String(longNote["id"])],
+      );
+      const dotted = rows(sql, PERSON_CTX, { type: "TestScore", fields: ["sources.page"] });
+      ok(dotted.some((r) => Array.isArray(r.fields["sources.page"]) && r.fields["sources.page"].includes(1)));
+      const p1 = call(sql, PERSON_CTX, "query", {
+        type: "TestScore",
+        where: { test: { eq: "ielts-academic" }, overall: { gte: 7 } },
+        limit: 1,
+      });
+      const p2 = call(sql, PERSON_CTX, "query", {
+        type: "TestScore",
+        where: { overall: { gte: 7 }, test: { eq: "ielts-academic" } },
+        limit: 1,
+        cursor: p1["next"],
+      });
+      equal((p2["rows"] as Array<unknown>).length, 1);
+
+      // ask context includes `every` and explicit `scope: { sensitive: false }` when sensitive scope is absent.
+      const floor = as(connection(sql));
+      const floorAsk = call(sql, floor, "ask", { mode: "context", question: "What are my roles?" });
+      same(floorAsk["scope"], { sensitive: false });
+      ok(Array.isArray(floorAsk["every"]) && floorAsk["every"].length > 0);
+      match(String(floorAsk["message"]), /Sensitive notes/);
+
+      // Draft verify resolves note-relative claim paths (`../../facts/education/bsc-northvale.md`).
+      const draft = call(sql, PERSON_CTX, "create", {
+        type: "Draft",
+        path: "applications/tum-msc-informatics-2027/cv-rel.md",
+        sensitive: true,
+        fields: {
+          title: "CV rel",
+          kind: "cv",
+          claims: [{ note: "../../facts/education/bsc-northvale.md", field: "cgpa", value: 3.82 }],
+        },
+        body: "CGPA 3.82\n",
+      });
+      equal(draft["status"], "applied");
+      equal(call(sql, PERSON_CTX, "draft", { verify: String(draft["id"]) })["status"], "ok");
+
+      // move rewrites angle-bracketed links with spaces and leaves fenced/inline code untouched.
+      const target = call(sql, PERSON_CTX, "create", {
+        type: "Fact",
+        path: "facts/Stage 2024.md",
+        fields: { title: "Stage 2024" },
+      });
+      equal(target["status"], "applied");
+      const referrer = call(sql, PERSON_CTX, "create", {
+        type: "Fact",
+        path: "facts/ref.md",
+        fields: { title: "Ref" },
+        body: "See [stage](<Stage 2024.md>) and `[code](Stage 2024.md)`.\n\n```md\n[fence](Stage 2024.md)\n```\n",
+      });
+      equal(referrer["status"], "applied");
+      equal(
+        call(sql, PERSON_CTX, "update", {
+          id: String(target["id"]),
+          rev: 1,
+          move: "facts/archive/Stage 2024.md",
+        })["status"],
+        "applied",
+      );
+      const [refAfter] = call(sql, PERSON_CTX, "get", { ids: [String(referrer["id"])] })["notes"] as Array<
+        Record<string, unknown>
+      >;
+      equal(
+        refAfter?.["body"],
+        "See [stage](<archive/Stage 2024.md>) and `[code](Stage 2024.md)`.\n\n```md\n[fence](Stage 2024.md)\n```\n",
+      );
+    },
 };
 
 type Done = Record<string, unknown>;

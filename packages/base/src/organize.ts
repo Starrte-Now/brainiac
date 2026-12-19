@@ -6,6 +6,8 @@ import {
   BUILT_IN_TYPES,
   CATALOG,
   deepEqual,
+  folderIssue,
+  trimFolder,
   mergeType,
   newTypeIssues,
   NO_MANIFEST,
@@ -122,10 +124,16 @@ export function changeTypes(
   const now = typesOf(latest(sql));
   const issues: Array<Issue> = [];
   const changed = new Map<string, TypeSpec>();
+  const seen = new Set<string>();
   for (const change of changes) {
     const { name, base } = change;
     const field = `types.${name}`;
     const fail = (message: string) => issues.push({ field, message });
+    if (seen.has(name)) {
+      fail(`${name} is listed twice in types: combine its changes into one entry.`);
+      continue;
+    }
+    seen.add(name);
     // A starter type is the record's from the start, so a change to it is made from its version 1.
     const current = Object.hasOwn(now, name) ? now[name] : starter(name);
     let draft: TypeDraft;
@@ -137,13 +145,24 @@ export function changeTypes(
       }
       const { name: _name, ...spec } = entry;
       draft = { ...spec, catalog: change.catalog };
-    } else draft = change.draft;
-    if (!current && Object.hasOwn(BUILT_IN_TYPES, name)) {
+    } else
+      draft = {
+        ...change.draft,
+        ...(change.draft.folder !== undefined && { folder: trimFolder(change.draft.folder) }),
+      };
+    if (!current && Object.hasOwn(BUILT_IN_TYPES, name) && !("catalog" in change)) {
       fail(`${name} is built into Brainiac, so organize doesn't change it.`);
       continue;
     }
     if (!current && base !== 0) {
       fail(`The record has no type ${name} now: send base 0 to add it.`);
+      continue;
+    }
+    const { version: _v, ...existingDraft } = current ?? { version: 0 };
+    if (current && base === 0 && !("catalog" in change && deepEqual(draft, existingDraft))) {
+      fail(
+        `${name} already exists at version ${current.version}: send base ${current.version} to change it.`,
+      );
       continue;
     }
     if (current && base > current.version) {
@@ -154,6 +173,13 @@ export function changeTypes(
     if (unearned.length > 0) {
       for (const message of unearned) fail(message);
       continue;
+    }
+    if (current && draft.folder !== undefined) {
+      const badFolder = folderIssue(name, draft.folder);
+      if (badFolder) {
+        fail(badFolder);
+        continue;
+      }
     }
     let next = draft;
     if (current && base !== current.version) {

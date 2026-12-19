@@ -40,21 +40,47 @@ export interface Page extends Filter {
   readonly cursor?: string;
 }
 
+const YEAR = /^\d{4}$/;
+const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i;
 
-/** A date or date-time string as UTC milliseconds; one without an offset is read as UTC. */
+const precision = (value: string) =>
+  YEAR.test(value)
+    ? "year"
+    : MONTH.test(value)
+      ? "month"
+      : DAY.test(value)
+        ? "day"
+        : DATE_TIME.test(value)
+          ? "time"
+          : undefined;
+
+/** A date (full or partial ISO: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`) or date-time as UTC milliseconds. */
 function instant(value: string): number | undefined {
-  if (!DAY.test(value) && !DATE_TIME.test(value)) return undefined;
-  let iso = value.replace(" ", "T").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
-  if (!DAY.test(iso) && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(iso)) iso += "Z";
+  const kind = precision(value);
+  if (kind === undefined) return undefined;
+  let iso =
+    kind === "year"
+      ? `${value}-01-01`
+      : kind === "month"
+        ? `${value}-01`
+        : value.replace(" ", "T").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+  if (kind === "time" && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(iso)) iso += "Z";
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? undefined : ms;
 }
 
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();
-/** For `text`: case and accents both fold, as search does. */
-const loose = (text: string) => fold(text.normalize("NFKD").replaceAll(/\p{M}/gu, ""));
+// Only Latin diacritics fold away, matching search.ts so Bangla/Hindi combining vowel marks stay intact.
+const DROPPED = /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/g;
+/** For `text`: case and Latin accents fold, while non-Latin combining marks stay intact as search does. */
+const loose = (text: string) =>
+  fold(text)
+    .replaceAll(/(?![\0-\u007F])\p{Script=Latin}/gu, (letter) =>
+      letter.normalize("NFD").replaceAll(DROPPED, "").normalize("NFC"),
+    )
+    .replaceAll(DROPPED, "");
 
 /**
  * Every value at a dotted path, lists flattened: `sources.page` reads each source's page, `sources.0.page` the
@@ -82,7 +108,12 @@ function equal(value: unknown, operand: unknown): boolean {
   if (typeof value === "string" && typeof operand === "string") {
     const a = instant(value);
     const b = instant(operand);
-    if (a !== undefined && b !== undefined) return compareDates(value, operand) === 0;
+    if (a !== undefined && b !== undefined) {
+      // Partial dates (`2026-11`) only equal a date of the same precision, never `2026-11-01`.
+      const [pa, pb] = [precision(value), precision(operand)];
+      if ((pa === "year" || pa === "month" || pb === "year" || pb === "month") && pa !== pb) return false;
+      return compareDates(value, operand) === 0;
+    }
     return fold(value) === fold(operand);
   }
   return deepEqual(value, operand);
@@ -90,12 +121,12 @@ function equal(value: unknown, operand: unknown): boolean {
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Dates compare in UTC; against a plain date, by the day the other side falls on. */
+/** Dates compare in UTC; against a plain or partial date, by the UTC day. */
 function compareDates(value: string, operand: string): number | undefined {
   const a = instant(value);
   const b = instant(operand);
   if (a === undefined || b === undefined) return undefined;
-  if (DAY.test(operand) || DAY.test(value)) {
+  if (precision(operand) !== "time" || precision(value) !== "time") {
     return day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : 0;
   }
   return Math.sign(a - b);
@@ -129,8 +160,15 @@ function satisfies(values: ReadonlyArray<unknown>, condition: Condition): boolea
   if (exists !== undefined && exists !== values.length > 0) return false;
   if (eq !== undefined && !values.some((v) => equal(v, eq))) return false;
   if (condition.in && !values.some((v) => condition.in?.some((option) => equal(v, option)))) return false;
-  if (gte !== undefined && !values.some((v) => (compare(v, gte) ?? -1) >= 0)) return false;
-  if (lte !== undefined && !values.some((v) => (compare(v, lte) ?? 1) <= 0)) return false;
+  if (
+    (gte !== undefined || lte !== undefined) &&
+    !values.some(
+      (v) =>
+        (gte === undefined || (compare(v, gte) ?? -1) >= 0) &&
+        (lte === undefined || (compare(v, lte) ?? 1) <= 0),
+    )
+  )
+    return false;
   if (
     has !== undefined &&
     !values.some(
@@ -188,10 +226,20 @@ interface Position {
 
 const DEFAULT_SORT = ["-date"];
 
+/** Recursively sorts object keys so semantically identical `where` filters produce the same cursor hash. */
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const entries = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
 /** The query a cursor belongs to, so a cursor from one query can't page another. */
 const queryHash = (page: Page) =>
   createHash("sha256")
-    .update(JSON.stringify([page.type ?? null, page.where ?? null, page.text ?? null, page.sort ?? null]))
+    .update(canonicalJson([page.type ?? null, page.where ?? null, page.text ?? null, page.sort ?? null]))
     .digest("base64url")
     .slice(0, 16);
 

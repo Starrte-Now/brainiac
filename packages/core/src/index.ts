@@ -6,6 +6,8 @@ export { EXTENSION_ORIGIN } from "./extension.ts";
 export {
   areaClass,
   CATALOG,
+  folderIssue,
+  trimFolder,
   GRADE_FIELDS,
   gradeFields,
   gradeOccurrences,
@@ -105,7 +107,7 @@ export {
   type QuestionNote,
   type Reply,
 } from "./questions.ts";
-export { sectionsOf } from "./sections.ts";
+export { nextFence, sectionsOf } from "./sections.ts";
 export {
   bodyVerified,
   reviewEvidence,

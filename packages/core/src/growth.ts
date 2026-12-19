@@ -2,7 +2,7 @@
 // then a vetted one from the shared catalog, and a type of the person's own only when it earns one; each type in
 // the area that holds its kind of info, with that area's privacy class. Pure, so the record and a laptop agree.
 import { deepEqual } from "./patch.ts";
-import { pathKey } from "./paths.ts";
+import { PathError, pathKey } from "./paths.ts";
 import type { TypeSpec } from "./schema.ts";
 
 /** A type as an agent or the catalog describes it: everything but the `version`, which the record keeps. */
@@ -271,14 +271,41 @@ export const CATALOG: Readonly<Record<string, TypeDraft & { readonly name: strin
 };
 
 /** The folders a record grows into, each with the class its notes take (docs/internals/record-format.md). */
-const SENSITIVE_AREAS = ["facts/tests", "history", "identity", "health", "finance", "people"];
+const SENSITIVE_AREAS = ["facts/tests", "history", "identity", "health", "finance", "people", "letters"];
 /** Folders that hold what Brainiac itself keeps there; no type of the person's own goes in them. */
-const RESERVED = ["inbox", "questions", "unorganized", "settings", "documents/files"];
+const RESERVED_FOLDERS: ReadonlyArray<string> = [
+  "inbox",
+  "questions",
+  "unorganized",
+  "settings",
+  "documents/files",
+];
 
 const within = (path: string, folder: string) => {
   const [p, f] = [pathKey(path), pathKey(folder)];
   return p === f || p.startsWith(`${f}/`);
 };
+
+export function trimFolder(folder: string): string {
+  let end = folder.length;
+  while (end > 0 && folder[end - 1] === "/") end--;
+  return folder.slice(0, end);
+}
+
+/** Validates a type's folder path (stripping trailing slashes, rejecting invalid or reserved folders). */
+export function folderIssue(name: string, folder: string | undefined): string | undefined {
+  if (folder === undefined) return `${name} needs a folder, like facts/music.`;
+  const clean = trimFolder(folder);
+  if (clean === "") return `${name} needs a folder, like facts/music.`;
+  try {
+    if (RESERVED_FOLDERS.some((reserved) => within(clean, reserved)))
+      return `${folder} holds what Brainiac keeps there; put ${name} in an area like facts/ or history/.`;
+  } catch (error) {
+    if (error instanceof PathError) return `${name}: ${error.message}`;
+    throw error;
+  }
+  return undefined;
+}
 
 /** The sensitive folder `path` sits in, if any (docs/internals/record-format.md). */
 export const sensitiveArea = (path: string): string | undefined =>
@@ -419,11 +446,8 @@ export function newTypeIssues(name: string, draft: TypeDraft): Array<string> {
   const listed = Object.entries(CATALOG).find(([, entry]) => entry.name === name);
   if (listed)
     issues.push(`${name} is in the shared catalog: send catalog: "${listed[0]}" instead of its fields.`);
-  if (draft.folder === undefined) issues.push(`${name} needs a folder, like facts/music.`);
-  else if (RESERVED.some((folder) => within(draft.folder ?? "", folder)))
-    issues.push(
-      `${draft.folder} holds what Brainiac keeps there; put ${name} in an area like facts/ or history/.`,
-    );
+  const badFolder = folderIssue(name, draft.folder);
+  if (badFolder) issues.push(badFolder);
   const own = Object.entries(draft.fields).filter(([field]) => !SHARED.has(field));
   const dated = own.some(([, spec]) => spec.kind === "date") && own.some(([field]) => field === "status");
   if (own.length < 3 && !dated)

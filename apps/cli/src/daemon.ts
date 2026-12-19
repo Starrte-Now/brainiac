@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   watch,
@@ -16,7 +17,7 @@ import type { FSWatcher } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 import { SCHEMA_VERSION } from "@brainiac/base";
-import { isUlid, normalizePath, parseNote, patch, ulid } from "@brainiac/core";
+import { isUlid, normalizePath, parseNote, patch, pathKey, ulid } from "@brainiac/core";
 import type { ClientMessage, ServerMessage } from "@brainiac/core";
 import { SyncClient } from "@brainiac/sync";
 
@@ -116,6 +117,8 @@ export class Daemon {
   #link: Link | undefined;
   #watcher: FSWatcher | undefined;
   readonly #dirty = new Set<string>();
+  /** Set when `fs.watch` emits a `null` filename (watcher overflow), forcing a full vault scan on the next batch. */
+  #rescan = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #grace: ReturnType<typeof setTimeout> | undefined;
   #firstDirty = 0;
@@ -320,6 +323,12 @@ export class Daemon {
     this.#client = await SyncClient.open(this.#clientOptions());
     // As the last session left the remote layer: a move that arrives while catching up is still one.
     for (const [id, remote] of this.#client.state.remote) this.#recordPaths.set(id, remote.path);
+    // If `keepSensitive` was turned off while offline, strip any sensitive files, index entries and history immediately.
+    if (!this.#options.keepSensitive) {
+      for (const [id, remote] of this.#client.state.remote) {
+        if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));
+      }
+    }
     this.#client.subscribe((ids) => this.#reflect(ids));
   }
 
@@ -411,6 +420,7 @@ export class Daemon {
     this.#watcher = watch(this.root, { recursive: true }, (_event, name) => {
       // Windows names the file with backslashes; the vault's paths use "/" everywhere.
       if (name) this.#dirty.add(sep === "/" ? name : name.replaceAll(sep, "/"));
+      else this.#rescan = true;
       this.#schedule();
     });
     // The folder itself was removed: the batch sees it and pauses.
@@ -428,9 +438,11 @@ export class Daemon {
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       const names = [...this.#dirty];
+      const rescan = this.#rescan;
       this.#dirty.clear();
+      this.#rescan = false;
       // Gone (or replaced): nothing here may touch state.db, which went with it.
-      if (!this.#isGone()) this.#local(this.#expand(names), true);
+      if (!this.#isGone()) this.#local(rescan ? this.#scan() : this.#expand(names), true);
       if (!this.#isGone()) this.#checkAsides();
       for (const done of this.#batches) done();
     }, wait);
@@ -697,7 +709,11 @@ export class Daemon {
       return void this.held.set(path, why);
     }
     const desired = this.#client.working(id);
-    if (desired === known?.text) return;
+    if (desired === known?.text) {
+      // A remote `classify` (`normal ↔ sensitive`) changes no text; keep `index.db`'s FTS family in step.
+      if (known && remote && this.#index.classOf(id) !== remote.class) this.#indexFile(path, id, known.text);
+      return;
+    }
     let placed: Placed;
     if (desired !== undefined) placed = place(this.#disk, path, desired, known?.text, id);
     else if (known) placed = remove(this.#disk, path, known.text, id);
@@ -730,6 +746,26 @@ export class Daemon {
     if (!isNote(to, this.#inICloud) || !inVault(this.#disk, to)) return false;
     // A save there the daemon hasn't taken yet: the watcher sends it first, and the move follows its answer.
     if (readNote(this.#disk, from) !== known.text) return false;
+    // Case-only or Unicode-normalization-only rename on the same path key (e.g. `foo.md` -> `Foo.md` on APFS/NTFS):
+    // `linkSync` would hit EEXIST against the same inode, so rename via a same-folder temp name instead.
+    if (pathKey(from) === pathKey(to)) {
+      const fromFull = join(this.root, from);
+      const toFull = join(this.root, to);
+      const tmp = join(dirname(toFull), `.~brainiac-case-${id}-${process.pid}-${Date.now()}.tmp`);
+      renameSync(fromFull, tmp);
+      try {
+        renameSync(tmp, toFull);
+      } catch (error) {
+        try {
+          renameSync(tmp, fromFull);
+        } catch {}
+        throw error;
+      }
+      this.#state.forget(from);
+      this.#state.setKnown({ path: to, noteId: id, text: known.text });
+      this.#indexFile(to, id, known.text);
+      return true;
+    }
     const there = this.#state.known(to);
     const why = `Something else has this name, so the record's move of note ${id} isn't written here.`;
     const placed =
@@ -1026,16 +1062,18 @@ export class Daemon {
   }
 
   async repair(): Promise<void> {
-    if (this.#isGone()) this.#recreate();
+    const recreated = this.#isGone();
+    if (recreated) this.#recreate();
     this.#checkMeta();
     this.#state.setPause(undefined);
     this.#index.close();
     const path = join(this.root, ".brainiac", "index.db");
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
     this.#index = openIndex(path).index;
+    this.#index.built();
     this.#embedding?.touch(this.#client.state.remote.keys()); // the new index has no vectors yet
     this.#repairing = true;
-    this.#client.connect(); // its catch-up starts the comparison
+    if (!recreated) this.#client.connect(); // `#recreate()` already sent `hello`
   }
 
   /**
@@ -1053,6 +1091,7 @@ export class Daemon {
     );
     this.#state.setOwner(this.#options.deviceId);
     this.#index = openIndex(join(this.root, ".brainiac", "index.db")).index;
+    this.#index.built();
     this.#client = new SyncClient(this.#client.state, this.#clientOptions());
     this.#embedding?.touch(this.#client.state.remote.keys());
     this.#client.subscribe((ids) => this.#reflect(ids));

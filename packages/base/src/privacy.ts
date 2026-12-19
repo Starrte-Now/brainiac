@@ -74,7 +74,7 @@ function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undef
     byKey = new Map([...byId.values()].map((row) => [pathKey(row.path), row]));
     return { byKey, byId };
   };
-  const claim = (fromId: string, ref: unknown): LiveRef | undefined => {
+  const claim = (from: Pick<NoteRow, "id" | "path">, ref: unknown): LiveRef | undefined => {
     if (typeof ref !== "string") return undefined;
     let found: LiveRef | undefined;
     if (isUlid(ref)) {
@@ -88,13 +88,22 @@ function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undef
           found = { id: note.id, path: note.path, title: note.title, class: note.class };
       }
     } else {
+      const { byKey: map } = load();
+      // Resolve from the record root first (matching checkDraft), then note-relative (`../../facts/...`).
       try {
-        found = load().byKey.get(pathKey(normalizePath(ref)));
+        found = map.get(pathKey(normalizePath(ref)));
       } catch (error) {
         if (!(error instanceof PathError)) throw error;
       }
+      if (!found) {
+        try {
+          found = map.get(pathKey(resolveRelation(from.path, ref)));
+        } catch (error) {
+          if (!(error instanceof PathError)) throw error;
+        }
+      }
     }
-    return found && found.id !== fromId ? found : undefined;
+    return found && found.id !== from.id ? found : undefined;
   };
   const relation = (from: Pick<NoteRow, "id" | "path">, ref: unknown): string | undefined => {
     if (!started) return relationResolver(sql)(from, ref);
@@ -149,7 +158,7 @@ function gradeTriggers(
     const slots = gradeOccurrences(claim);
     if (slots.length === 0) continue;
     const rawNote = String(claim["note"]);
-    const target = targets ? (targets.claim(note.id, rawNote)?.id ?? rawNote.toLowerCase()) : rawNote;
+    const target = targets ? (targets.claim(note, rawNote)?.id ?? rawNote.toLowerCase()) : rawNote;
     for (const slot of slots) bump(triggers, `claim:${target}:${slot}`);
   }
   if (data["type"] === "Question" && typeof data["about"] === "string" && occurrences.length > 0) {
@@ -212,7 +221,7 @@ export function notePrivacy(
   const quoted = new Map<string, PrivacyNoteRef>();
   if (data["type"] === "Draft") {
     for (const claim of claimsOf(data)) {
-      const target = claimTarget(note.id, claim["note"]);
+      const target = claimTarget(note, claim["note"]);
       if (target && target.class === "sensitive") quoted.set(target.id, toRef(target));
     }
   } else if (data["type"] === "Question") {
@@ -232,7 +241,7 @@ export function notePrivacy(
     const otherData: Readonly<Record<string, unknown>> = JSON.parse(other.fm);
     const cites =
       other.type === "Draft"
-        ? claimsOf(otherData).some((claim) => claimTarget(other.id, claim["note"])?.id === note.id)
+        ? claimsOf(otherData).some((claim) => claimTarget(other, claim["note"])?.id === note.id)
         : resolveRel(other, otherData["about"]) === note.id;
     if (cites) quoting.push(toRef(other));
   }

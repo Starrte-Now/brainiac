@@ -22,6 +22,7 @@ import {
   sectionsOf,
   patch,
   PathError,
+  pathKey,
   relationTo,
   resolveRelation,
   sameValue,
@@ -59,7 +60,7 @@ import type {
 } from "./mutate.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
-import { getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
+import { attachmentPath, getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { selfTest } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
@@ -74,7 +75,7 @@ import type { Missed, Results } from "./search.ts";
 import type { Sql } from "./sql.ts";
 import { stem } from "./stem.ts";
 import { currentSeq } from "./sync.ts";
-import { FILE_TEXT_CHARS, photoFor, unorganizedPhotos } from "./vault.ts";
+import { FILE_TEXT_CHARS, getFile, photoFor, unorganizedPhotos } from "./vault.ts";
 import type { PhotoImage } from "./vault.ts";
 
 /**
@@ -1085,15 +1086,22 @@ const noteOf = (ref: unknown) =>
 const pick = (data: Readonly<Record<string, unknown>>, fields: ReadonlyArray<string>) =>
   Object.fromEntries(
     fields.flatMap((field) => {
-      const value = field
-        .split(".")
-        .reduce<unknown>(
-          (at, key) =>
-            typeof at === "object" && at !== null && Object.hasOwn(at, key)
-              ? (at as Record<string, unknown>)[key]
-              : undefined,
-          data,
-        );
+      const value = field.split(".").reduce<unknown>((at, key) => {
+        if (Array.isArray(at)) {
+          if (/^\d+$/.test(key)) return at[Number(key)];
+          const items = at
+            .map((v) =>
+              typeof v === "object" && v !== null && Object.hasOwn(v, key)
+                ? (v as Record<string, unknown>)[key]
+                : undefined,
+            )
+            .filter((v) => v !== undefined);
+          return items.length > 0 ? items : undefined;
+        }
+        return typeof at === "object" && at !== null && Object.hasOwn(at, key)
+          ? (at as Record<string, unknown>)[key]
+          : undefined;
+      }, data);
       return value === undefined ? [] : [[field, value]];
     }),
   );
@@ -1253,6 +1261,30 @@ const SECTIONS = ["me", "types", "catalog", "counts", "work", "secrets"] as cons
 /** What describe answers when no sections are named: every one but secrets, which only a call that wants them lists. */
 const DEFAULT_SECTIONS = SECTIONS.filter((section) => section !== "secrets");
 
+/** Fast SQL counts for `describe` that never trip `SCAN_LIMIT` even past 10k notes. */
+function countsOf(sql: Sql, reader: Principal) {
+  if (reader.types?.length === 0) return { notes: 0, byType: {}, byFolder: {} };
+  const where = `deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${
+    reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""
+  }`;
+  const params = reader.types ?? [];
+  const rows = reader.selection
+    ? listNotes(sql).filter((note) => project(note, reader))
+    : sql.all<{ type: string | null; path: string }>(
+        `SELECT type, path FROM notes WHERE ${where}`,
+        ...params,
+      );
+  const byType: Record<string, number> = {};
+  const byFolder: Record<string, number> = {};
+  for (const row of rows) {
+    const t = row.type ?? "(none)";
+    byType[t] = (byType[t] ?? 0) + 1;
+    const f = row.path.includes("/") ? (row.path.split("/")[0] ?? "") : "(root)";
+    byFolder[f] = (byFolder[f] ?? 0) + 1;
+  }
+  return { notes: rows.length, byType, byFolder };
+}
+
 const describe = tool(
   `Call FIRST. Follow settings and guide for offers. Level, sensitive/directReads grants, sections (default all except secrets): me, types (schema: versions, folders, fields, values, held facts), catalog, counts, work (questions/proposals), secrets (names).`,
   type({
@@ -1268,10 +1300,11 @@ const describe = tool(
       return fail("Selected connections cannot access saved secrets.");
     if (wanted.has("secrets") && !principal(ctx).sensitive) return fail(SECRETS_NEED_SCOPE);
     if (wanted.has("secrets") && ctx.offline) return fail(offlineLacks("Secrets aren't"));
-    // Each section is read only when asked for: me, counts and work read every note the caller may see.
-    const notes = wanted.has("me") || wanted.has("counts") || wanted.has("work") ? liveVisible(sql, ctx) : [];
-    if (typeof notes === "string") return fail(notes);
-    const settings = listNotes(sql, { type: "Settings" }).filter((note) => project(note, principal(ctx)));
+    const reader = principal(ctx);
+    // `counts` uses a lightweight SQL scan so `describe` never fails on >10k notes; `me` and `work` read full notes.
+    const notes = wanted.has("me") || wanted.has("work") ? liveVisible(sql, ctx) : [];
+    const overScan = typeof notes === "string";
+    const settings = listNotes(sql, { type: "Settings" }).filter((note) => project(note, reader));
     for (const note of settings) ctx.shown.add(note.id);
     const { connection } = ctx;
     return ok({
@@ -1294,8 +1327,8 @@ const describe = tool(
         fields: fieldsOf(note),
         body: splitNote(note.raw).body,
       })),
-      ...(wanted.has("me") && { me: meOf(sql, ctx, notes) }),
-      ...(wanted.has("types") && { types: typesOf(sql, principal(ctx)) }),
+      ...(wanted.has("me") && { me: overScan ? null : meOf(sql, ctx, notes) }),
+      ...(wanted.has("types") && { types: typesOf(sql, reader) }),
       ...(wanted.has("catalog") && {
         catalog: Object.entries(CATALOG).map(([id, entry]) => ({
           id,
@@ -1304,26 +1337,12 @@ const describe = tool(
           fields: Object.keys(entry.fields),
         })),
       }),
-      ...(wanted.has("counts") && {
-        counts: {
-          notes: notes.length,
-          byType: countBy(notes, (note) => note.type ?? "(none)"),
-          byFolder: countBy(notes, (note) =>
-            note.path.includes("/") ? (note.path.split("/")[0] ?? "") : "(root)",
-          ),
-        },
-      }),
-      ...(wanted.has("work") && openWork(sql, ctx, notes)),
+      ...(wanted.has("counts") && { counts: countsOf(sql, reader) }),
+      ...(wanted.has("work") && !overScan && openWork(sql, ctx, notes)),
       ...(wanted.has("secrets") && { secrets: secretNames(sql) }),
     });
   },
 );
-
-const countBy = (notes: ReadonlyArray<NoteRow>, key: (note: NoteRow) => string) =>
-  notes.reduce<Record<string, number>>((counts, note) => {
-    counts[key(note)] = (counts[key(note)] ?? 0) + 1;
-    return counts;
-  }, {});
 
 /** describe's me: a summary from the record, as the caller may see it, then me.md in the person's words. */
 function meOf(sql: Sql, ctx: Call, notes: ReadonlyArray<NoteRow>): string | null {
@@ -1385,13 +1404,33 @@ function atPath(sql: Sql, ctx: Context, live: ReadonlyArray<string>, path: strin
   return found === undefined ? undefined : project(getNoteByPath(sql, found), principal(ctx));
 }
 
+const PageRange = type({
+  "+": "reject",
+  "from?": "number.integer >= 1 | null",
+  "to?": "number.integer >= 1 | null",
+});
+
+/** Slices a note body to its lead plus the requested H2 headings (case-insensitive), naming any omitted headings. */
+function sliceBody(body: string, wanted: ReadonlyArray<string>) {
+  const { lead, sections } = sectionsOf(body);
+  const targets = new Set(wanted.map((h) => h.trim().toLowerCase()));
+  const kept = sections.filter((s) => targets.has(s.heading.trim().toLowerCase()));
+  const otherSections = sections
+    .filter((s) => !targets.has(s.heading.trim().toLowerCase()))
+    .map((s) => s.heading);
+  const text = [lead, ...kept.map((s) => `## ${s.heading}\n\n${s.text}`)].filter(Boolean).join("\n\n");
+  return { body: text, otherSections };
+}
+
 const get = tool(
-  `Notes by id or path with fields, body and rev. Cite id#field@rev or id#body@rev. Label values unverified unless in verified (bodyVerified for prose). history: last 20 revisions. Application checks: passing, failing or unsure. Hidden and absent notes appear in missing. secrets: values by name (portal.tum) need sensitive AND separate directReads access. IDs masked, 'never' withheld. Write connections can use fill_form by name without direct reads.`,
+  `Notes by id/path, fields, body, rev. Cite id#field@rev or id#body@rev. Unverified unless in verified (bodyVerified for prose). sections: H2s. pages: {from,to}. history: 20 revs. Hidden/absent in missing. secrets need sensitive + directReads. IDs masked, never withheld. fill_form works by name without directReads.`,
   type({
     "+": "reject",
     "ids?": "string[] | null",
     "paths?": "string[] | null",
     "body?": "boolean | null",
+    "sections?": "string[] | null",
+    "pages?": PageRange.or("null"),
     "history?": "boolean | null",
     "secrets?": "string[] | null",
   }),
@@ -1414,6 +1453,9 @@ const get = tool(
     if (names.length > 0 && !ctx.key) return fail("Secrets can't be read through this connection.");
     if (refs.length > 100) return fail("Get at most 100 notes at a time.");
     if (args.history && ctx.offline) return fail(offlineLacks("Revision history isn't"));
+    const pageRange = args.pages ? present(args.pages) : undefined;
+    if (pageRange?.from !== undefined && pageRange.to !== undefined && pageRange.to < pageRange.from)
+      return fail("pages.to must be greater than or equal to pages.from.");
     const live = livePaths(sql);
     const found: Array<Record<string, unknown>> = [];
     const evidence = evidenceFor(sql, ctx, args.body !== false);
@@ -1430,7 +1472,7 @@ const get = tool(
       const fields = fieldsOf(note);
       const checks = note.type === "Application" ? checksOf(sql, principal(ctx), note, ctx.now) : undefined;
       showChecks(ctx, checks);
-      const file = args.body === false ? undefined : agentFile(sql, ctx, note, room);
+      const file = args.body === false ? undefined : agentFile(sql, ctx, note, room, pageRange);
       // The person's log shows which pages a connection read, as it does for search.
       if (file && "pages" in file)
         for (const { page, text } of file.pages) {
@@ -1439,6 +1481,11 @@ const get = tool(
         }
       const verified = verifiedOf(fields);
       const proseChecked = bodyVerified(fields);
+      const rawBody = args.body === false ? undefined : splitNote(note.raw).body;
+      const sliced =
+        rawBody !== undefined && args.sections && args.sections.length > 0
+          ? sliceBody(rawBody, args.sections)
+          : undefined;
       const info = evidence(note.id);
       for (const id of info.related) ctx.shown.add(id);
       found.push({
@@ -1463,7 +1510,8 @@ const get = tool(
             progress: progressGuide(note, fields, verified, proseChecked),
           }),
         ...(checks && { checks }),
-        ...(args.body !== false && { body: splitNote(note.raw).body }),
+        ...(rawBody !== undefined && { body: sliced ? sliced.body : rawBody }),
+        ...(sliced && sliced.otherSections.length > 0 && { otherSections: sliced.otherSections }),
         ...(file && { file }),
         ...(args.history &&
           !ctx.connection?.selection && {
@@ -1538,11 +1586,9 @@ function linkOps(
       if (note.type === "ProjectClaim" && (field === "project" || field === "source"))
         ops.push({ op: "set", path: [field], value: id });
       else if (!many) ops.push({ op: "set", path: [field], value: rel });
-      else if (
-        !(
-          Array.isArray(current) && current.some((item) => sameNote(sql, principal(ctx), note.path, item, id))
-        )
-      )
+      else if (!(
+        Array.isArray(current) && current.some((item) => sameNote(sql, principal(ctx), note.path, item, id))
+      ))
         ops.push({ op: "append", path: [field], value: rel });
     }
   }
@@ -2640,12 +2686,34 @@ export function offlineSearchQuestion(
   return completeVectors(sql, scoped(caller, input.type ?? undefined), model) ? input.text : undefined;
 }
 
+/** The visible sidecar note naming a stored file, so file page hits link back to their Document note. */
+function fileSidecar(sql: Sql, ctx: Call, sha256: string): NoteRow | undefined {
+  const file = getFile(sql, sha256);
+  if (!file?.path) return undefined;
+  const target = pathKey(file.path);
+  const reader = principal(ctx);
+  const found = sql
+    .all<NoteRow>(
+      `SELECT id, path, raw, fm, rev, hash, seq, class, deletedAt, deletedFile, type, title, kind, status, date, deadline, expires
+       FROM notes WHERE deletedAt IS NULL AND json_type(fm, '$.file') = 'text'`,
+    )
+    .find((note) => {
+      const attached = attachmentPath(note);
+      return attached !== undefined && pathKey(attached) === target && project(note, reader) !== undefined;
+    });
+  if (found) ctx.shown.add(found.id);
+  return found;
+}
+
 const searchTool = tool(
-  `Search the record's notes and its files' checked text, by words and by meaning, when query can't name the fields. matched says what a hit holds: "words" every word, "some" of them, "meaning" none (only near in meaning), "both". mode "keyword": meaning took no part (offline or not embedded yet), so a miss may mean other words. type narrows to one type. related lists notes one link away from a hit, with the field that links them (direction "out": the hit's field names it; "in": its field names the hit). Snippets are from the current text; get a note before you quote its values.`,
+  `Search notes and files' checked text by words and meaning when query can't name fields. matched: "words" (all), "some", "meaning" (none), "both". mode "keyword": meaning took no part (offline or not embedded). type narrows hits. related lists 1-hop linked notes. more: true when hits were cut at limit. Snippets are current text; get a note before quoting values.`,
   SearchInput,
   (sql, args, ctx) => {
     if (args.text.trim() === "") return fail("text is empty: say what to search for.");
-    const results = search(sql, scoped(ctx, args.type), args.text, {
+    const reader = principal(ctx);
+    // Keep `reader` intact so glossary notes and cross-type neighbors still resolve when `args.type` narrows hits.
+    const results = search(sql, reader, args.text, {
+      ...(args.type !== undefined && { type: args.type }),
       limit: args.limit ?? 20,
       now: ctx.now,
       ...(ctx.vector && { vector: ctx.vector }),
@@ -2659,9 +2727,10 @@ const searchTool = tool(
       const found = { snippet: hit.snippet, matched: hit.matched };
       const note = "noteId" in hit ? visible(sql, ctx, hit.noteId) : undefined;
       if ("fileSha" in hit) ctx.shown.add(pageOf(hit));
+      const sidecar = "fileSha" in hit ? fileSidecar(sql, ctx, hit.fileSha) : undefined;
       const entry =
         "fileSha" in hit
-          ? { file: hit.fileSha, page: hit.page, ...found }
+          ? { file: hit.fileSha, page: hit.page, ...(sidecar && { note: summary(sidecar) }), ...found }
           : note && { ...summary(note), ...found };
       if (!entry) return [];
       const size = JSON.stringify(entry).length;
@@ -2676,10 +2745,12 @@ const searchTool = tool(
         : [];
     });
     const every = everyOf(namedKinds(sql, scoped(ctx, args.type), args.text));
+    const more = results.totalHits > hits.length;
     const value = {
       mode: results.mode,
       hits,
       related,
+      ...(more && { more: true, total: results.totalHits }),
       ...(every.length > 0 && { every }),
       ...(hits.some((hit) => hit["type"] === "Project") && { progress: RESUME }),
       ...(results.mode === "keyword" && { message: KEYWORD_ONLY }),
@@ -2756,6 +2827,7 @@ const related = tool(
         group.notes.push({ ...summary(note), depth, from: via.noteId });
         groups.set(key, group);
       }
+      if (more) break;
       frontier = next;
     }
     return ok({ note: summary(start), groups: [...groups.values()], ...(more && { more: true }) });
@@ -2854,12 +2926,12 @@ const stems = (text: string) =>
 interface Kind {
   readonly name: string;
   readonly query: { readonly type: string } | { readonly where: { readonly tags: { readonly has: string } } };
-  readonly notes: ReadonlyArray<NoteRow>;
+  readonly notes: ReadonlyArray<Pick<NoteRow, "id" | "path" | "type" | "title">>;
 }
 
 /** A note's tags: its `tags` field's strings. */
-const tagsOf = (note: NoteRow) => {
-  const tags = fieldsOf(note)["tags"];
+const tagsOf = (note: Pick<NoteRow, "fm">) => {
+  const tags = JSON.parse(note.fm)["tags"];
   return Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === "string") : [];
 };
 
@@ -2884,6 +2956,7 @@ const TYPE_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
  * had" lost a Role to it.
  */
 function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> {
+  if (reader.types?.length === 0) return [];
   const asked = new Set(stems(question));
   const names = (name: string) => {
     const words = stems(name);
@@ -2892,7 +2965,15 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> 
   const types = Object.keys(typesOf(sql, reader)).filter(
     (name) => !VIRTUAL.has(name) && (names(name) || (TYPE_WORDS[name] ?? []).some(names)),
   );
-  const seen = listNotes(sql).filter((note) => note.deletedAt === null && project(note, reader));
+  // Read only metadata columns (skip `raw` bodies) and filter by scope in SQL.
+  const seen = sql
+    .all<Pick<NoteRow, "id" | "path" | "type" | "title" | "class" | "fm">>(
+      `SELECT id, path, type, title, class, fm FROM notes WHERE deletedAt IS NULL${
+        reader.sensitive ? "" : " AND class = 'normal'"
+      }${reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""} ORDER BY path`,
+      ...(reader.types ?? []),
+    )
+    .filter((note) => project(note, reader));
   const tags = [...new Set(seen.flatMap(tagsOf))].filter(names);
   return [
     ...types.map((name) => ({
@@ -2923,7 +3004,9 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
   const leftOut = new Map<string, "kinds" | "budget">();
   const part = { hits: 0, meaning: 0, kinds: 0, me: 0 };
   const me = project(getNoteByPath(sql, "me.md"), reader);
-  const kinds = namedKinds(sql, reader, question).flatMap(({ name, notes }) =>
+  const rawKinds = namedKinds(sql, reader, question);
+  const every = everyOf(rawKinds);
+  const kinds = rawKinds.flatMap(({ name, notes }) =>
     notes.map((note) => ({ id: note.id, why: { kind: name } })),
   );
   const found = results.hits.flatMap((hit) => ("noteId" in hit ? [hit] : []));
@@ -2935,29 +3018,56 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     ...found.map((hit) => ({ id: hit.noteId, why: { matched: hit.matched } })),
   ];
   const notes: Array<Record<string, unknown>> = [];
+  const omitted: Array<{
+    readonly id: string;
+    readonly path: string;
+    readonly type: string | null;
+    readonly title: string | null;
+    readonly reason: "kinds" | "budget";
+  }> = [];
+  const omittedIds = new Set<string>();
   const evidence = evidenceFor(sql, ctx);
   const taken = new Set<string>();
   let chars = 0;
   let left = 0;
   let kindsSent = 0;
+  const hasHits = found.length > 0 || kinds.length > 0;
+  const recordOmitted = (note: NoteRow, reason: "kinds" | "budget") => {
+    if (omittedIds.has(note.id)) return;
+    omittedIds.add(note.id);
+    left++;
+    leftOut.set(note.id, reason);
+    omitted.push({ ...summary(note), reason });
+  };
   for (const { id, why } of picked) {
-    // At most `KIND_NOTES` of the kinds named, the ones search found first, counted as named (a note of two named
-    // kinds counts twice); one past it may still come as a hit.
-    if ("kind" in why && kindsSent++ >= KIND_NOTES) {
-      if (!taken.has(id)) leftOut.set(id, "kinds");
+    if (taken.has(id)) continue;
+    // At most `KIND_NOTES` distinct notes of the kinds named, the ones search found first; one past it may still come as a hit.
+    if ("kind" in why && kindsSent >= KIND_NOTES) {
+      const note = project(getNote(sql, id), reader);
+      if (note && note.deletedAt === null) recordOmitted(note, "kinds");
       continue;
     }
-    if (taken.has(id)) continue;
-    taken.add(id);
     const note = project(getNote(sql, id), reader);
     if (!note || note.deletedAt !== null) continue;
     const info = evidence(id);
     const entry = { ...contextOf(note, { section: sections.get(id) }), ...info.fields, why };
     const size = JSON.stringify(entry).length;
-    if (notes.length > 0 && chars + size > CONTEXT_CHARS) {
-      left++;
-      leftOut.set(id, "budget");
+    // Never let an oversized `me.md` starve actual search/kind hits.
+    if ("me" in why && hasHits && size > CONTEXT_CHARS / 2) {
+      recordOmitted(note, "budget");
       continue;
+    }
+    if (notes.length > 0 && chars + size > CONTEXT_CHARS) {
+      recordOmitted(note, "budget");
+      continue;
+    }
+    if ("kind" in why) kindsSent++;
+    taken.add(id);
+    if (omittedIds.delete(id)) {
+      left--;
+      leftOut.delete(id);
+      const idx = omitted.findIndex((o) => o.id === id);
+      if (idx >= 0) omitted.splice(idx, 1);
     }
     ctx.shown.add(note.id);
     for (const ref of info.related) ctx.shown.add(ref);
@@ -2967,11 +3077,17 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
     if ("matched" in why && why.matched === "meaning") part.meaning += size;
     notes.push(entry);
   }
-  for (const id of taken) if (leftOut.get(id) === "kinds") leftOut.delete(id);
   const pages = results.hits.flatMap((hit) => {
     if (!("fileSha" in hit)) return [];
     ctx.shown.add(pageOf(hit));
-    const page = { file: hit.fileSha, page: hit.page, text: hit.snippet, cite: pageOf(hit) };
+    const sidecar = fileSidecar(sql, ctx, hit.fileSha);
+    const page = {
+      file: hit.fileSha,
+      page: hit.page,
+      ...(sidecar && { note: summary(sidecar) }),
+      text: hit.snippet,
+      cite: pageOf(hit),
+    };
     const size = JSON.stringify(page).length;
     spent.set(whyKey(hit), size);
     part.hits += size;
@@ -2986,14 +3102,19 @@ function context(sql: Sql, ctx: Call, question: string, limit: number): Answer {
       ? [{ ...summary(note), via: { id: via.noteId, field: via.field, direction: via.direction } }]
       : [];
   });
+  const scopeNote = reader.sensitive
+    ? ""
+    : " Sensitive notes (grades, test scores, IDs, health, finance, people) are outside this connection's scope: missing access means you couldn't check, not that the fact is absent.";
   const value = {
     mode: results.mode,
     notes,
     pages,
     linked,
-    ...(left > 0 && { left }),
+    ...(every.length > 0 && { every }),
+    ...(left > 0 && { left, omitted }),
+    ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note["type"] === "Project") && { progress: RESUME }),
-    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest, and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say it isn't in the person's record; never fill it from memory. Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
+    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${reader.sensitive ? "it isn't in the person's record" : "you couldn't find it in the notes this connection can see"}; never fill it from memory.${scopeNote} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;
@@ -3037,10 +3158,39 @@ function holds(current: unknown, claimed: unknown): boolean {
   );
 }
 
-function verifyDraft(sql: Sql, ctx: Call, text: string, claims: ReadonlyArray<typeof Claim.infer>): Answer {
+/** Resolves a claim's note reference by id, root-relative path, or relative path from `fromPath`. */
+function claimNote(
+  sql: Sql,
+  ctx: Call,
+  ref: string,
+  live: () => ReadonlyArray<string>,
+  fromPath?: string,
+): NoteRow | undefined {
+  const direct = visible(sql, ctx, ref);
+  if (direct) return direct;
+  const fromRoot = atPath(sql, ctx, live(), ref);
+  if (fromRoot) return fromRoot;
+  if (fromPath !== undefined) {
+    try {
+      return atPath(sql, ctx, live(), resolveRelation(fromPath, ref));
+    } catch (error) {
+      if (!(error instanceof PathError)) throw error;
+    }
+  }
+  return undefined;
+}
+
+function verifyDraft(
+  sql: Sql,
+  ctx: Call,
+  text: string,
+  claims: ReadonlyArray<typeof Claim.infer>,
+  fromPath?: string,
+): Answer {
   let live: ReadonlyArray<string> | undefined;
+  const getLive = () => (live ??= livePaths(sql));
   const checked = claims.map((claim) => {
-    const note = visible(sql, ctx, claim.note) ?? atPath(sql, ctx, (live ??= livePaths(sql)), claim.note);
+    const note = claimNote(sql, ctx, claim.note, getLive, fromPath);
     if (!note) return { ...claim, status: "missing", message: `No note ${claim.note}.` };
     ctx.shown.add(note.id);
     const current = valueAt(fieldsOf(note), claim.field);
@@ -3160,16 +3310,16 @@ export function checkDraft(sql: Sql, ctx: Context, note: NoteRow): Answer {
   // A numbered list's markers ("1. Swahili NER") are layout, not values the draft claims.
   // Per line, as typstOf reads a list: "2025." alone on its line is text, and stays a value.
   const text = splitNote(note.raw).body.replaceAll(/^([ \t]*)\d+[.)](?=[ \t]+\S)/gm, "$1-");
-  const answer = verifyDraft(sql, call, text, claims);
+  const answer = verifyDraft(sql, call, text, claims, note.path);
   if (!answer.ok || typeof answer.value !== "object" || answer.value === null) return answer;
   const checked = answer.value as { readonly status: string };
   // Claims resolve as verify resolves them, as the caller sees them: a note it can't see stays missing, unnamed.
   let live: ReadonlyArray<string> | undefined;
+  const getLive = () => (live ??= livePaths(sql));
   const leaks =
     note.class === "normal"
       ? claims.flatMap((claim) => {
-          const cited =
-            visible(sql, call, claim.note) ?? atPath(sql, call, (live ??= livePaths(sql)), claim.note);
+          const cited = claimNote(sql, call, claim.note, getLive, note.path);
           return cited?.class === "sensitive" ? [cited.path] : [];
         })
       : [];

@@ -43,7 +43,7 @@ import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
 import { gainsGrades } from "./privacy.ts";
-import { chunkNote, putChunks } from "./search.ts";
+import { chunkNote, putChunks, refreshChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
 /**
@@ -566,11 +566,15 @@ function write(
     ctx.actor,
     ctx.now,
   );
-  // A deleted note, or one whose class changed, leaves the search index in this transaction, before any job
-  // runs, so it never matches in the family it left. A live one whose class changed is keyword-indexed in its new
-  // family at once, so a search finds it there before its job brings the vectors; every live one gets a job.
+  // A deleted note leaves the search index in this transaction. A live note that changed class, or already has
+  // chunks, refreshes its FTS chunks synchronously while preserving vectors for unchanged chunks so edits,
+  // moves and organize conversions are immediately searchable without losing vectors while the `index` job runs.
   if (next.deletedAt !== null) putChunks(sql, next.id, rev, []);
-  else if (prev && prev.class !== next.class) putChunks(sql, next.id, rev, stored ? chunkNote(stored) : []);
+  else if (
+    (prev && prev.class !== next.class) ||
+    sql.all("SELECT 1 FROM chunks WHERE noteId = ? LIMIT 1", next.id).length > 0
+  )
+    refreshChunks(sql, next.id, rev, stored ? chunkNote(stored) : []);
   if (next.deletedAt === null) enqueue(sql, "index", next.id, rev);
   else sql.all("DELETE FROM jobs WHERE noteId = ?", next.id);
   return { status: "applied", noteId: next.id, rev, seq, runId };
@@ -1159,8 +1163,64 @@ function relationsIn(value: unknown, at: ReadonlyArray<string | number>): Array<
   return [];
 }
 
-/** A body link to a note, `[text](../people/dr-okafor.md)`, with an optional `#heading` (as search reads them). */
-const LINK = /(\]\(<?)([^()<>\s#]+?\.md)((?:#[^()<>\s]*)?>?\))/g;
+/**
+ * A body link to a note: `[text](../people/dr-okafor.md)`, `[text](<Rôles/Stage 2024.md>)`, with an optional
+ * `#heading` and optional link title `"Title"` (as search reads them). Case-insensitive on `.md`.
+ */
+const LINK =
+  /(\]\((?:<)?)(?:([^<>#\r\n]+?\.md)((?:#[^<>#\r\n]*)?>)|([^()<>\s#]+?\.md)((?:#[^()<>\s]*)?))((?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?\))/gi;
+
+/** CommonMark fenced code block transition for one line (matches `search.ts` and `patch.ts`). */
+function nextFence(
+  line: string,
+  fence: { readonly char: string; readonly length: number } | undefined,
+): { readonly char: string; readonly length: number } | undefined {
+  const match = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
+  if (!match) return fence;
+  const mark = match[1]!;
+  const rest = match[2] ?? "";
+  if (fence) {
+    return mark[0] === fence.char && mark.length >= fence.length && rest.trim() === "" ? undefined : fence;
+  }
+  if (mark[0] === "`" && rest.includes("`")) return undefined;
+  return { char: mark[0]!, length: mark.length };
+}
+
+/** Rewrites body links outside fenced code blocks and inline code spans. */
+function rewriteProseLinks(body: string, replace: (text: string) => string): string {
+  const lines = body.split("\n");
+  let fence: { readonly char: string; readonly length: number } | undefined;
+  return lines
+    .map((line) => {
+      const next = nextFence(line, fence);
+      if (next !== fence) {
+        fence = next;
+        return line;
+      }
+      if (fence) return line;
+      let out = "";
+      let plainStart = 0;
+      for (let i = 0; i < line.length;) {
+        if (line[i] !== "`") {
+          i++;
+          continue;
+        }
+        let ticks = 0;
+        while (line[i + ticks] === "`") ticks++;
+        const close = line.indexOf("`".repeat(ticks), i + ticks);
+        if (close < 0) {
+          i += ticks;
+          continue;
+        }
+        out += replace(line.slice(plainStart, i));
+        out += line.slice(i, close + ticks);
+        i = close + ticks;
+        plainStart = i;
+      }
+      return out + replace(line.slice(plainStart));
+    })
+    .join("\n");
+}
 
 const resolved = (from: string, relation: string): string | undefined => {
   try {
@@ -1193,13 +1253,30 @@ function rewritten(raw: string, from: string, retarget: (target: string) => stri
   });
   const text = ops.length > 0 ? patch(raw, ops) : raw;
   const start = splitNote(text).bodyStart;
-  const body = text.slice(start).replaceAll(LINK, (link, open: string, path: string, close: string) => {
-    const target = resolved(from, decoded(path));
-    const next = target === undefined ? undefined : retarget(target);
-    if (next === undefined) return link;
-    // Encoded as the link was, and always when the new path has a space a link can't hold as it is.
-    return `${open}${decoded(path) === path && !/\s/.test(next) ? next : encodeURI(next)}${close}`;
-  });
+  const body = rewriteProseLinks(text.slice(start), (segment) =>
+    segment.replaceAll(
+      LINK,
+      (
+        link,
+        open: string,
+        anglePath: string | undefined,
+        angleClose: string | undefined,
+        plainPath: string | undefined,
+        plainAnchor: string | undefined,
+        tail: string,
+      ) => {
+        const path = anglePath ?? plainPath ?? "";
+        const close = `${angleClose ?? plainAnchor ?? ""}${tail}`;
+        const target = resolved(from, decoded(path));
+        const next = target === undefined ? undefined : retarget(target);
+        if (next === undefined) return link;
+        const angle = anglePath !== undefined;
+        // Angle-bracketed destinations allow spaces as-is; bare destinations encode whitespace.
+        const formatted = angle || (decoded(path) === path && !/\s/.test(next)) ? next : encodeURI(next);
+        return `${open}${formatted}${close}`;
+      },
+    ),
+  );
   return text.slice(0, start) + body;
 }
 
@@ -1222,11 +1299,21 @@ const renamedIn = (raw: string, at: string, from: string, to: string): string =>
 
 /**
  * The live notes besides `note` whose relations or body links could name it: a relative one ends with its file
- * name, as written or as a link encodes it. A relation by id needs no rewriting.
+ * name, as written or as a link encodes it (URI, component, or NFD percent-encoded). A relation by id needs no rewriting.
  */
 function namers(sql: Sql, note: NoteRow): Array<NoteRow> {
-  const name = (note.path.split("/").at(-1) ?? note.path).toLowerCase();
-  const forms = [name, encodeURI(name).toLowerCase()];
+  const rawName = note.path.split("/").at(-1) ?? note.path;
+  const nfc = rawName.normalize("NFC");
+  const nfd = rawName.normalize("NFD");
+  const forms = [
+    ...new Set([
+      nfc.toLowerCase(),
+      encodeURI(nfc).toLowerCase(),
+      encodeURIComponent(nfc).toLowerCase(),
+      encodeURI(nfd).toLowerCase(),
+      encodeURIComponent(nfd).toLowerCase(),
+    ]),
+  ];
   return sql
     .all<NoteRow>("SELECT * FROM notes WHERE deletedAt IS NULL AND id != ? ORDER BY path", note.id)
     .filter((row) => {

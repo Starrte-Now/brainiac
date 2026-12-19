@@ -63,7 +63,7 @@ const checks = (sql: Sql) =>
        CASE WHEN fm ->> '$.synced.url' IS fm ->> '$.url'
          THEN coalesce(strftime('%s', fm ->> '$.synced.checked') * 1000, 0) + ? ELSE 0 END,
        coalesce((SELECT max(dispatchedAt) FROM jobs
-         WHERE jobs.kind = 'link' AND jobs.noteId = notes.id AND jobs.status = 'failed'), -?) + ?
+         WHERE jobs.kind = 'link' AND jobs.noteId = notes.id AND jobs.rev = notes.rev AND jobs.status = 'failed'), -?) + ?
      ) AS dueAt
      FROM notes
      WHERE type = 'Link' AND deletedAt IS NULL AND json_type(fm, '$.url') = 'text'
@@ -166,27 +166,37 @@ export function installLink(
   return finishJob(sql, jobId, (job) => {
     const note = getNote(sql, job.noteId);
     if (!note) return "failed";
-    // No kind: from anyone but the person it would read as their confirmation of what the file is.
-    const uploaded =
-      snapshot &&
-      recordUpload(
-        sql,
-        snapshot.key,
-        {
-          sha256: snapshot.sha256,
-          r2Key: snapshot.r2Key,
-          bytes: snapshot.bytes,
-          mime: "application/pdf",
-          text: undefined,
-        },
-        ctx,
-      );
-    const sidecar =
-      uploaded && "sidecar" in uploaded && uploaded.sidecar !== undefined
-        ? getNote(sql, uploaded.sidecar)
-        : undefined;
-    const ops = syncedOps(JSON.parse(note.fm), seen, sidecar && relationTo(note.path, sidecar.path), now);
-    const result = mutate(sql, { op: "patch", noteId: note.id, baseRev: job.rev, ops }, ctx);
-    return result.status === "applied" ? undefined : "failed";
+    const rollback = new Error("link install refused");
+    try {
+      return sql.transaction(() => {
+        // No kind: from anyone but the person it would read as their confirmation of what the file is.
+        const uploaded =
+          snapshot &&
+          recordUpload(
+            sql,
+            snapshot.key,
+            {
+              sha256: snapshot.sha256,
+              r2Key: snapshot.r2Key,
+              bytes: snapshot.bytes,
+              mime: "application/pdf",
+              text: undefined,
+            },
+            ctx,
+          );
+        const sidecar =
+          uploaded && "sidecar" in uploaded && uploaded.sidecar !== undefined
+            ? getNote(sql, uploaded.sidecar)
+            : undefined;
+        const ops = syncedOps(JSON.parse(note.fm), seen, sidecar && relationTo(note.path, sidecar.path), now);
+        const result = mutate(sql, { op: "patch", noteId: note.id, baseRev: job.rev, ops }, ctx);
+        // Roll back the snapshot upload & sidecar when the link mutation didn't land so no orphans accumulate.
+        if (result.status !== "applied") throw rollback;
+        return undefined;
+      });
+    } catch (error) {
+      if (error === rollback) return "failed";
+      throw error;
+    }
   });
 }

@@ -1472,15 +1472,22 @@ export function fileText(
   connection: Connection | undefined,
   file: FileRow,
   room: number = FILE_TEXT_CHARS,
+  range?: { readonly from?: number; readonly to?: number },
 ): { readonly pages: ReadonlyArray<FilePage>; readonly left: number } | undefined {
   if (!cleared(file) || !fileReaches(connection, file, sql)) return undefined;
   const owner = fileOwner(file.sha256);
   // Page numbers first, and each page's text only while there is room: a long file's later pages are never read.
-  const numbers = sql.all<{ id: number; page: number }>(
+  const all = sql.all<{ id: number; page: number }>(
     "SELECT id, page FROM chunks WHERE noteId = ? AND family = ? ORDER BY page",
     owner,
     file.class,
   );
+  const numbers = range
+    ? all.filter(
+        ({ page }) =>
+          (range.from === undefined || page >= range.from) && (range.to === undefined || page <= range.to),
+      )
+    : all;
   const pages: Array<FilePage> = [];
   let left = room;
   for (const { id, page } of numbers) {

@@ -1,4 +1,4 @@
-import { fieldsText, sectionsOf, splitNote } from "@brainiac/core";
+import { fieldsText, nextFence, sectionsOf, splitNote } from "@brainiac/core";
 
 import { meetsRelations } from "./applications.ts";
 import { relationResolver } from "./approvals.ts";
@@ -116,6 +116,67 @@ export function putChunks(
   }
 }
 
+/**
+ * Updates a note's chunks synchronously on write while preserving existing vectors for chunks whose family,
+ * header and text didn't change. Newly created, edited, moved or organized notes become immediately
+ * keyword-searchable (and `organize`'s self-test reads current chunks) without discarding vectors while the
+ * async `index` job runs.
+ */
+export function refreshChunks(sql: Sql, owner: string, rev: number, chunks: ReadonlyArray<ChunkInput>): void {
+  const existing = sql.all<{
+    family: Family;
+    header: string;
+    text: string;
+    model: string;
+    q: ArrayBuffer | Uint8Array;
+  }>(
+    `SELECT chunks.family AS family, chunks.header AS header, chunks.text AS text,
+       vectors.model AS model, vectors.q AS q
+     FROM chunks JOIN vectors ON vectors.chunkId = chunks.id
+     WHERE chunks.noteId = ?`,
+    owner,
+  );
+  const byKey = new Map<string, { model: string; q: Uint8Array }>();
+  for (const row of existing) {
+    const key = `${row.family}\0${row.header}\0${row.text}`;
+    if (!byKey.has(key)) {
+      const bytes = row.q instanceof Uint8Array ? row.q : new Uint8Array(row.q);
+      byKey.set(key, { model: row.model, q: new Uint8Array(bytes) });
+    }
+  }
+  sql.all(
+    "INSERT INTO meta (key, value) VALUES ('chunks', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    crypto.randomUUID(),
+  );
+  sql.all("DELETE FROM vectors WHERE chunkId IN (SELECT id FROM chunks WHERE noteId = ?)", owner);
+  for (const table of Object.values(FTS)) {
+    sql.all(`DELETE FROM ${table} WHERE rowid IN (SELECT id FROM chunks WHERE noteId = ?)`, owner);
+  }
+  sql.all("DELETE FROM chunks WHERE noteId = ?", owner);
+  for (const chunk of chunks) {
+    const [row] = sql.all<{ id: number }>(
+      `INSERT INTO chunks (noteId, rev, family, fileSha, page, header, text) VALUES (?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      owner,
+      rev,
+      chunk.family,
+      chunk.fileSha ?? null,
+      chunk.page ?? null,
+      chunk.header,
+      chunk.text,
+    );
+    if (!row) throw new Error("INSERT ... RETURNING returned no row");
+    sql.all(
+      `INSERT INTO ${FTS[chunk.family]} (rowid, header, text) VALUES (?, ?, ?)`,
+      row.id,
+      fold(chunk.header),
+      fold(chunk.text),
+    );
+    const kept = byKey.get(`${chunk.family}\0${chunk.header}\0${chunk.text}`);
+    if (kept) sql.all("INSERT INTO vectors (chunkId, model, q) VALUES (?, ?, ?)", row.id, kept.model, kept.q);
+  }
+}
+
 /** What search found: a note, or a page of a cleared file. */
 type Found = { readonly noteId: string } | { readonly fileSha: string; readonly page: number };
 
@@ -210,6 +271,8 @@ export interface Results {
   /** `keyword` when no vector took part (offline, or nothing embedded yet), so an answer can say it is keyword-only. */
   readonly mode: "hybrid" | "keyword";
   readonly hits: ReadonlyArray<Hit>;
+  /** How many hits passed the nearness floor before `limit` cut them; `totalHits > hits.length` means more exist. */
+  readonly totalHits: number;
   readonly neighbors: ReadonlyArray<Neighbor>;
   readonly trace: Trace;
   /** Every note and page the fusion held, best first (`Why`); telemetry and the explainer read it, no answer does. */
@@ -219,6 +282,8 @@ export interface Results {
 }
 
 export interface Query {
+  /** Narrow candidate hits to one note type without hiding the caller's glossary or cross-type graph neighbors. */
+  readonly type?: string;
   /** The question's embedding; without one, search is keyword-only. */
   readonly vector?: ReadonlyArray<number>;
   /** The model `vector` was made with, and the only one whose stored vectors it is compared with (`EMBED_MODEL`). */
@@ -318,6 +383,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     return {
       mode: "keyword",
       hits: [],
+      totalHits: 0,
       neighbors: [],
       trace: {
         words: 0,
@@ -336,11 +402,20 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       meaning: new Map(),
     };
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
-  const types = principal.types ? JSON.stringify(principal.types) : null;
-  const keyword = keywordRanking(sql, principal, families, types, slots);
+  // `query.type` narrows candidate hits while keeping `principal` intact for glossary lookup and graph neighbors.
+  const searchTypes =
+    query.type === undefined
+      ? principal.types
+      : principal.types
+        ? principal.types.filter((t) => t === query.type)
+        : [query.type];
+  const searchPrincipal: Principal =
+    searchTypes === undefined ? principal : { ...principal, types: searchTypes };
+  const types = searchTypes ? JSON.stringify(searchTypes) : null;
+  const keyword = keywordRanking(sql, searchPrincipal, families, types, slots);
   const meaningRanking =
-    vector && (!query.whole || completeVectors(sql, principal, model))
-      ? nearestChunks(sql, principal, families, types, vector, model)
+    vector && (!query.whole || completeVectors(sql, searchPrincipal, model))
+      ? nearestChunks(sql, searchPrincipal, families, types, vector, model)
       : undefined;
   const nearest = meaningRanking?.near ?? [];
 
@@ -429,6 +504,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   return {
     mode: nearest.length > 0 ? "hybrid" : "keyword",
     hits,
+    totalHits: kept.length - gone.size,
     neighbors: neighbors(sql, principal, noteHits, limit, query.now),
     trace: {
       words: slots.length,
@@ -1504,21 +1580,60 @@ const RELATIONS = `SELECT notes.id AS id, notes.path AS path, top.key AS field, 
     AND (j.value LIKE '%.md' OR length(j.value) = 26)
   ORDER BY notes.path, j.fullkey`;
 
-/** A body link to a note, `[text](../people/dr-okafor.md)`, with an optional `#heading`. */
-const LINK = /\]\(<?([^()<>\s#]+?\.md)(?:#[^()<>\s]*)?>?\)/g;
+/**
+ * A body link to a note: `[text](../people/dr-okafor.md)`, `[text](<Rôles/Stage 2024.md>)`, with optional
+ * `#heading` and optional link title `"Title"`. Case-insensitive on `.md`.
+ */
+const LINK =
+  /\]\((?:<([^<>#\r\n]+?\.md)(?:#[^<>#\r\n]*)?>|([^()<>\s#]+?\.md)(?:#[^()<>\s]*)?)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?\)/gi;
+
+/** Removes fenced code blocks and inline code spans so code examples don't produce phantom graph edges. */
+function proseOnly(body: string): string {
+  const out: Array<string> = [];
+  let fence: { char: string; length: number } | undefined;
+  for (const line of body.split("\n")) {
+    const next = nextFence(line, fence);
+    if (next !== fence) {
+      fence = next;
+      continue;
+    }
+    if (!fence) out.push(stripInlineCode(line));
+  }
+  return out.join("\n");
+}
+
+function stripInlineCode(line: string): string {
+  let out = "";
+  for (let i = 0; i < line.length;) {
+    if (line[i] !== "`") {
+      out += line[i++];
+      continue;
+    }
+    let ticks = 0;
+    while (line[i + ticks] === "`") ticks++;
+    const close = line.indexOf("`".repeat(ticks), i + ticks);
+    if (close < 0) {
+      out += line.slice(i, i + ticks);
+      i += ticks;
+    } else {
+      i = close + ticks;
+    }
+  }
+  return out;
+}
 
 /** Every body link in the live notes, as a relation in a field named `body`. */
 function bodyLinks(sql: Sql) {
   return sql
     .all<{ id: string; path: string; raw: string }>(
-      "SELECT id, path, raw FROM notes WHERE deletedAt IS NULL AND raw LIKE '%](%.md%' ORDER BY path",
+      "SELECT id, path, raw FROM notes WHERE deletedAt IS NULL AND lower(raw) LIKE '%](%.md%' ORDER BY path",
     )
     .flatMap(({ id, path, raw }) =>
-      Array.from(splitNote(raw).body.matchAll(LINK), ([, link = ""]) => ({
+      Array.from(proseOnly(splitNote(raw).body).matchAll(LINK), (match) => ({
         id,
         path,
         field: "body",
-        value: decodeLink(link),
+        value: decodeLink(match[1] ?? match[2] ?? ""),
       })),
     );
 }

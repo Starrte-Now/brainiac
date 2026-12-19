@@ -48,43 +48,70 @@ export function merge(base: string, mine: string, theirs: string): Merged {
 const same = (x: readonly [boolean, unknown], y: readonly [boolean, unknown]) =>
   x[0] === y[0] && deepEqual(x[1], y[1]);
 
-const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+/** Splits text into lines without losing whether it ended with a trailing newline. */
+const splitLines = (text: string) => (text === "" ? [] : text.split("\n"));
 
-/** Pairs of indexes of a longest common subsequence of lines, in order. */
+/** Pairs of indexes of a longest common subsequence of lines, trimming matching prefix/suffix first to avoid O(n·m) blowup. */
 function matches(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Map<number, number> {
-  // shortcut: O(n·m) table; fine for notes, swap in Myers' diff if bodies grow past a few thousand lines.
-  const table = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      table[i]![j] =
-        a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+  const pairs = new Map<number, number>();
+  let prefix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) {
+    pairs.set(prefix, prefix);
+    prefix++;
+  }
+  let aEnd = a.length;
+  let bEnd = b.length;
+  while (aEnd > prefix && bEnd > prefix && a[aEnd - 1] === b[bEnd - 1]) {
+    aEnd--;
+    bEnd--;
+  }
+  const aMid = a.slice(prefix, aEnd);
+  const bMid = b.slice(prefix, bEnd);
+  if (aMid.length > 0 && bMid.length > 0) {
+    const table = Array.from({ length: aMid.length + 1 }, () => new Uint32Array(bMid.length + 1));
+    for (let i = aMid.length - 1; i >= 0; i--) {
+      for (let j = bMid.length - 1; j >= 0; j--) {
+        table[i]![j] =
+          aMid[i] === bMid[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+      }
+    }
+    for (let i = 0, j = 0; i < aMid.length && j < bMid.length;) {
+      if (aMid[i] === bMid[j]) pairs.set(prefix + i++, prefix + j++);
+      else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
+      else j++;
     }
   }
-  const pairs = new Map<number, number>();
-  for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (a[i] === b[j]) pairs.set(i++, j++);
-    else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
-    else j++;
-  }
+  for (let i = aEnd, j = bEnd; i < a.length; i++, j++) pairs.set(i, j);
   return pairs;
 }
 
+const trimTrailingNewline = (s: string, nl: boolean) => (nl ? s.slice(0, -1) : s);
+
+const linesEqual = (x: ReadonlyArray<string>, y: ReadonlyArray<string>) =>
+  x.length === y.length && x.every((line, idx) => line === y[idx]);
+
 /**
  * Line-based three-way merge (diff3): `undefined` when both sides changed the same region differently,
- * including edits that touch with no unchanged line between them.
+ * including edits that touch with no unchanged line between them. Handles trailing-newline additions cleanly.
  */
 export function merge3(base: string, mine: string, theirs: string): string | undefined {
   if (mine === theirs || theirs === base) return mine;
   if (mine === base) return theirs;
-  const [o, a, b] = [lines(base), lines(mine), lines(theirs)];
+  // Compare lines without trailing `\n` attached so appending a line after a non-newline-terminated base keeps its anchor.
+  const [bNl, mNl, tNl] = [base.endsWith("\n"), mine.endsWith("\n"), theirs.endsWith("\n")];
+  const [o, a, b] = [
+    splitLines(trimTrailingNewline(base, bNl)),
+    splitLines(trimTrailingNewline(mine, mNl)),
+    splitLines(trimTrailingNewline(theirs, tNl)),
+  ];
   const toA = matches(o, a);
   const toB = matches(o, b);
-  let out = "";
+  const out: Array<string> = [];
   let [i, j, k] = [0, 0, 0];
   const settle = (iEnd: number, jEnd: number, kEnd: number): boolean => {
-    const [oc, ac, bc] = [o.slice(i, iEnd).join(""), a.slice(j, jEnd).join(""), b.slice(k, kEnd).join("")];
-    if (ac === oc || ac === bc) out += bc;
-    else if (bc === oc) out += ac;
+    const [oc, ac, bc] = [o.slice(i, iEnd), a.slice(j, jEnd), b.slice(k, kEnd)];
+    if (linesEqual(ac, oc) || linesEqual(ac, bc)) out.push(...bc);
+    else if (linesEqual(bc, oc)) out.push(...ac);
     else return false;
     return true;
   };
@@ -94,8 +121,11 @@ export function merge3(base: string, mine: string, theirs: string): string | und
     // A base line both sides kept, past where each side has got to, ends the region before it.
     if (ja === undefined || kb === undefined || ja < j || kb < k) continue;
     if (!settle(next, ja, kb)) return undefined;
-    out += o[next];
+    out.push(o[next]!);
     [i, j, k] = [next + 1, ja + 1, kb + 1];
   }
-  return settle(o.length, a.length, b.length) ? out : undefined;
+  if (!settle(o.length, a.length, b.length)) return undefined;
+  const nl = mNl === bNl ? tNl : tNl === bNl ? mNl : mNl && tNl;
+  const joined = out.join("\n");
+  return joined === "" && !nl ? "" : nl ? `${joined}\n` : joined;
 }

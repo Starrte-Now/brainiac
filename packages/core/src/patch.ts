@@ -89,7 +89,13 @@ class Editor {
     }
     const nested = deeper.reduceRight<YamlValue>((inner, segment) => ({ [segment]: inner }), value);
     if (node === null || (isScalar(node) && node.value === null)) {
-      return slot.kind === "root" ? this.appendRootLine(key, nested) : this.replace(slot, { [key]: nested });
+      if (slot.kind === "root") {
+        // Explicit `null` / `~` scalar as root front-matter: replace it rather than appending after `null`.
+        if (isNode(node) && node.range)
+          return this.splice(node.range[0], node.range[1], `${render(key)}: ${render(nested)}`);
+        return this.appendRootLine(key, nested);
+      }
+      return this.replace(slot, { [key]: nested });
     }
     if (!isMap(node)) throw new PatchError(`${format(path.slice(0, slots.length))} is not a mapping.`);
     return node.flow
@@ -255,10 +261,19 @@ class Editor {
     return colon + 1;
   }
 
-  /** The `-` that introduces a block list item whose value starts at `at`. */
+  /** The `-` that introduces a block list item whose value starts at `at`, skipping `-` inside YAML comments. */
   private dashBefore(at: number): number {
-    const dash = this.src.lastIndexOf("-", at - 1);
-    return dash === -1 ? at : dash;
+    let pos = at;
+    while (pos > 0) {
+      const start = this.lineStart(pos);
+      const segment = this.src.slice(start, pos);
+      const hash = segment.indexOf("#");
+      const code = hash === -1 ? segment : segment.slice(0, hash);
+      const dash = code.lastIndexOf("-");
+      if (dash !== -1) return start + dash;
+      pos = start - 1;
+    }
+    return at;
   }
 
   private lineStart(at: number): number {
@@ -326,11 +341,20 @@ function setSection(body: string, heading: string, content: string, level: numbe
   let fence: string | undefined;
   let found: { end: number; level: number } | undefined;
   for (const { 0: line, index } of lines) {
-    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (mark) {
-      if (fence === undefined) fence = mark;
-      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined;
-      continue;
+    const match = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ""));
+    if (match) {
+      const mark = match[1]!;
+      const rest = match[2] ?? "";
+      if (fence === undefined) {
+        // CommonMark: a backtick fence's info string cannot contain backticks (else it is inline code like ```foo```).
+        if (mark[0] !== "`" || !rest.includes("`")) {
+          fence = mark;
+          continue;
+        }
+      } else if (mark[0] === fence[0] && mark.length >= fence.length && rest.trim() === "") {
+        fence = undefined;
+        continue;
+      }
     }
     if (fence !== undefined) continue;
     const parsed = parseHeading(line);
@@ -368,13 +392,15 @@ function parseHeading(line: string): { level: number; text: string } | undefined
 function trimLineBreaks(text: string): string {
   let start = 0;
   let end = text.length;
-  while (start < end && text[start] === "\n") start++;
-  while (end > start && text[end - 1] === "\n") end--;
+  while (start < end && (text[start] === "\n" || text[start] === "\r")) start++;
+  while (end > start && (text[end - 1] === "\n" || text[end - 1] === "\r")) end--;
   return text.slice(start, end);
 }
 
 /** A section reads `heading`, blank line, text, then a blank line before the next heading. */
 function replaceSection(body: string, start: number, end: number, content: string, beforeHeading: boolean) {
-  const text = `\n${trimLineBreaks(content)}\n${beforeHeading ? "\n" : ""}`;
+  // A heading on the final line without a trailing newline needs one before the blank line so edits stay idempotent.
+  const lead = start > 0 && body[start - 1] !== "\n" ? "\n" : "";
+  const text = `${lead}\n${trimLineBreaks(content)}\n${beforeHeading ? "\n" : ""}`;
   return body.slice(0, start) + text + body.slice(end);
 }

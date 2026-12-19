@@ -6,9 +6,13 @@ import type { Manifest } from "./schema.ts";
 /** The most items `aboutYou` lists for one type, newest first. */
 const PER_TYPE = 10;
 
-/** When an item happened, for newest first: its end, else its date, its start or its deadline. */
-const whenOf = (data: Readonly<Record<string, unknown>>) =>
-  ["end", "date", "start", "deadline"].map((key) => data[key]).find((v) => typeof v === "string") ?? "";
+/** When an item happened, for newest first: ongoing (`current: true` without `end`) leads, then end/date/start/deadline. */
+const whenOf = (data: Readonly<Record<string, unknown>>) => {
+  if (data["current"] === true && typeof data["end"] !== "string") return "9999-99-99";
+  return (
+    ["end", "date", "start", "deadline"].map((key) => data[key]).find((v) => typeof v === "string") ?? ""
+  );
+};
 
 /**
  * The generated part of me.md: who the person is to whoever reads it, from the notes `notes` holds (the caller's
