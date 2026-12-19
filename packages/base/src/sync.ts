@@ -3,18 +3,24 @@ import { createHash } from "node:crypto";
 import { pathKey, merge, NoteParseError, parseNote } from "@brainiac/core";
 import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@brainiac/core";
 
-import { unused } from "./approvals.ts";
+import { alsoRequested, unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
 import { mutate, propose } from "./mutate.ts";
 import type { Context, MutationResult } from "./mutate.ts";
 import { getNote, TOMBSTONE_MS } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
+import { proposalNotes } from "./proposals.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 // The record's side of the sync protocol (docs/internals/sync-engine.md). The DO decodes each message and
 // hands it to `serve`; tests drive the same function with simulated clients.
+
+export interface Disclosed {
+  seq: number;
+  readonly revisions: Map<string, number>;
+}
 
 interface ClientRow {
   readonly highWater: number;
@@ -61,7 +67,33 @@ export function changesSince(
   cursor: number | null,
   reader: Principal,
   attempt: number | null = null,
+  disclosed?: Disclosed,
 ): ServerMessage {
+  if (reader.selection && disclosed && cursor !== null) {
+    // Keep only the set of ids sent on this socket. An edit outside the selection advances no wire counter.
+    const from = disclosed.seq;
+    const items: Array<NoteState> = [];
+    for (const note of sql.all<NoteRow>("SELECT * FROM notes WHERE seq > ? ORDER BY seq", cursor)) {
+      if (note.deletedAt === null && project(note, reader)) {
+        disclosed.revisions.set(note.id, note.rev);
+        items.push(stateOf({ ...note, seq: from + 1 }));
+      } else if (disclosed.revisions.delete(note.id)) items.push(withheld({ id: note.id, seq: from + 1 }));
+    }
+    for (const row of sql.all<{ id: string }>(
+      "SELECT DISTINCT noteId AS id FROM changes WHERE seq > ? AND noteId NOT IN (SELECT id FROM notes)",
+      cursor,
+    ))
+      if (disclosed.revisions.delete(row.id)) items.push(withheld({ id: row.id, seq: from + 1 }));
+    if (items.length) disclosed.seq++;
+    return { type: "changes", from, to: disclosed.seq, items };
+  }
+  if (reader.selection) {
+    // Neither the global sequence nor tombstones for never-disclosed ids belong on this wire.
+    const notes = sql
+      .all<NoteRow>("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY id")
+      .flatMap((note) => (project(note, reader) ? [stateOf({ ...note, seq: 0 })] : []));
+    return { type: "snapshot", selected: true, seq: 0, notes, attempt };
+  }
   const seq = currentSeq(sql);
   const [oldest] = sql.all<{ seq: number | null }>("SELECT min(seq) AS seq FROM changes");
   const reaches =
@@ -101,7 +133,26 @@ export function changesSince(
  * numbers and says no more than a refusal does. `about` is null for an answer about no note (a refused
  * create, a change to a note that doesn't exist), which quotes only the change it answers.
  */
-function asSeen(sql: Sql, result: Result, about: string | null, reader: Principal): Result {
+function asSeen(sql: Sql, result: Result, about: string | null, reader: Principal, replay = true): Result {
+  if (
+    reader.selection &&
+    // A rolled-back create has no live note. Its plan checks both sides, including every new note.
+    (result.needsApproval
+      ? !proposalNotes(
+          sql,
+          { kind: "change", patch: JSON.stringify(result.needsApproval.items), noteId: about },
+          reader,
+        )
+      : // Even a retained note's old error can name a restore path derived from excluded notes.
+        (replay && (!result.ok || result.conflict)) ||
+        about === null ||
+        !project(getNote(sql, about), reader))
+  ) {
+    // A partial merge still has unsent work. Keep it blocked without replaying historical conflict details.
+    const { type, clientId, clientSeq, changeId } = result;
+    const ok = result.ok && !result.conflict;
+    return { type, clientId, clientSeq, changeId, ok, ...(!ok && { error: "This change is unavailable." }) };
+  }
   if (about === null || project(getNote(sql, about), reader)) return result;
   const { type, clientId, clientSeq, changeId, ok, rev } = result;
   return {
@@ -113,6 +164,19 @@ function asSeen(sql: Sql, result: Result, about: string | null, reader: Principa
     ...(rev !== undefined && { rev }),
     ...(!ok && { error: `No note with id ${about}.` }),
   };
+}
+
+/** A selected client may resume only its own plans whose entire change remains visible. */
+export function approvalsFor(sql: Sql, actor: string, reader: Principal, hash?: string) {
+  return unused(
+    sql,
+    reader.selection
+      ? (row) =>
+          (row.actor === actor || alsoRequested(row, actor)) &&
+          !!proposalNotes(sql, { kind: "change", patch: row.items, noteId: null }, reader)
+      : undefined,
+    hash,
+  );
 }
 
 /** Forgets results the client has stored, and remembers how far it has acknowledged. */
@@ -162,7 +226,9 @@ export function hello(
   reader: Principal,
 ): Array<ServerMessage> {
   // Canonical, so the same scopes written another way are still the same principal.
-  const key = JSON.stringify([reader.sensitive, reader.types?.toSorted() ?? null]);
+  const key = reader.selection
+    ? "selected"
+    : JSON.stringify([reader.sensitive, reader.types?.toSorted() ?? null]);
   return sql.transaction(() => {
     const [before] = sql.all<ClientRow>("SELECT * FROM clients WHERE clientId = ?", message.clientId);
     if (!claim(sql, message.clientId, ctx.actor)) return [taken(message.clientId)];
@@ -182,7 +248,7 @@ export function hello(
       message.clientId,
     );
     const connection = connectionOf(sql, ctx.actor);
-    const approvals = unused(sql);
+    const approvals = approvalsFor(sql, ctx.actor, reader);
     const [schema] = sql.all<{ manifest: string }>(
       "SELECT manifest FROM schema ORDER BY version DESC LIMIT 1",
     );
@@ -197,8 +263,9 @@ export function hello(
             level: connection.level,
             sensitive: connection.sensitive,
             holdDays: connection.holdDays,
+            ...(connection.selection && { selected: true as const }),
           },
-          manifest: schema?.manifest ?? null,
+          manifest: reader.selection ? null : (schema?.manifest ?? null),
         }),
       },
       changesSince(sql, before?.reader === key ? message.cursor : null, reader, message.attempt),
@@ -292,7 +359,7 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
       JSON.stringify(result),
       about,
     );
-    return asSeen(sql, result, about, reader);
+    return asSeen(sql, result, about, reader, !!landed);
   });
 }
 
@@ -378,6 +445,8 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
       current.rev !== change.rev
     )
       return { ...done, ok: false, restoreFailure: { gone: true } };
+    if (reader.selection && change.rename !== undefined)
+      return { ...done, ok: false, error: "Move this note on the site." };
     const paths = new Set(
       sql
         .all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL")
@@ -386,6 +455,7 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
     const alternate = (rename: number) => `${current.path.replace(/\.md$/i, "")}-restored-${rename}.md`;
     const path = change.rename === undefined ? current.path : alternate(change.rename);
     if (paths.has(pathKey(path))) {
+      if (reader.selection) return { ...done, ok: false, error: "Cannot restore this note." };
       let rename = 1;
       while (paths.has(pathKey(alternate(rename)))) rename++;
       return { ...done, ok: false, restoreFailure: { path: alternate(rename), rename } };
@@ -465,7 +535,7 @@ export interface Served {
   /** For the client that sent the message. */
   readonly replies: ReadonlyArray<ServerMessage>;
   /** For every connected client, as each one's principal may see it, when the message changed the record. */
-  readonly push?: (reader: Principal) => ServerMessage;
+  readonly push?: (reader: Principal, disclosed?: Disclosed) => ServerMessage;
 }
 
 /**
@@ -476,8 +546,18 @@ export function serve(sql: Sql, message: ClientMessage, ctx: Context, reader: Pr
   if (message.type === "hello") return { replies: hello(sql, message, ctx, reader) };
   const before = currentSeq(sql);
   const reply = receive(sql, message, ctx, reader);
+  const replies: Array<ServerMessage> = [reply];
+  // An identical request may have been signed before this laptop asked. Block first so the
+  // approval reaches the same resend path as an approval pushed while the laptop was waiting.
+  if (reply.type === "result" && reply.needsApproval) {
+    const approvals = approvalsFor(sql, ctx.actor, reader, reply.needsApproval.planHash);
+    if (approvals.length && approvals[0]?.approvalId !== message.approvalId)
+      replies.push({ type: "approved", approvals });
+  }
   return {
-    replies: [reply],
-    ...(currentSeq(sql) > before && { push: (other: Principal) => changesSince(sql, before, other) }),
+    replies,
+    ...(currentSeq(sql) > before && {
+      push: (other: Principal, disclosed?: Disclosed) => changesSince(sql, before, other, null, disclosed),
+    }),
   };
 }

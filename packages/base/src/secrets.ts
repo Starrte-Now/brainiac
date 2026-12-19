@@ -307,6 +307,8 @@ export function requestFill(
   input: { readonly url: string; readonly fields: ReadonlyArray<FillField> },
   ctx: Context,
 ): Requested {
+  if (ctx.connection?.selection)
+    return { status: "forbidden", reason: "Selected connections cannot fill forms." };
   if (ctx.connection !== undefined && ctx.connection.level !== "write")
     return {
       status: "forbidden",
@@ -429,8 +431,12 @@ export function releaseFill(
   return sql.transaction((): Released => {
     const [fill] = sql.all<FillRow>("SELECT * FROM fills WHERE id = ? AND expiresAt > ?", fillId, ctx.now);
     if (!fill) return { error: "This fill ran out or was used. Ask your agent to start it again." };
-    if (fill.connectionId !== null && !getConnection(sql, fill.connectionId))
-      return { error: "The agent that asked for this fill was disconnected." };
+    if (fill.connectionId !== null) {
+      const connection = getConnection(sql, fill.connectionId);
+      if (!connection) return { error: "The agent that asked for this fill was disconnected." };
+      if (connection.selection || connection.level !== "write")
+        return { error: "This connection can no longer fill forms." };
+    }
     const host = pageHost(url);
     const where = host === undefined ? "elsewhere" : placement(host, fill.host);
     if (where === "lookalike")

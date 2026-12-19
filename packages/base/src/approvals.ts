@@ -182,6 +182,7 @@ interface ApprovalRow {
   /** Empty while the plan waits for the person: nobody signed it yet. */
   readonly assertion: string;
   readonly actor: string;
+  readonly requesters: string;
   readonly at: number;
   readonly usedAt: number | null;
 }
@@ -359,7 +360,21 @@ export type Opened = { readonly review: string } | { readonly error: string };
  */
 export function pend(sql: Sql, plan: Unsigned, actor: string, now: number): NeedsApproval {
   const [given] = sql.all<ApprovalRow>("SELECT * FROM approvals WHERE planHash = ?", plan.planHash);
-  if (given) return { ...plan, approvalId: given.id };
+  if (given) {
+    // Another laptop can be waiting for the same exact plan. It needs the approval push too.
+    if (
+      given.usedAt === null &&
+      given.actor !== actor &&
+      actor.startsWith("connection:") &&
+      !alsoRequested(given, actor)
+    )
+      sql.all(
+        "UPDATE approvals SET requesters = json_insert(requesters, '$[#]', ?) WHERE id = ?",
+        actor,
+        given.id,
+      );
+    return { ...plan, approvalId: given.id };
+  }
   const approvalId = randomBytes(16).toString("base64url");
   sql.all(
     "INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, actor) VALUES (?, ?, ?, '', '', ?, ?)",
@@ -445,13 +460,23 @@ export function decline(sql: Sql, approvalId: string): boolean {
   return sql.all("DELETE FROM approvals WHERE id = ? AND assertion = '' RETURNING id", approvalId).length > 0;
 }
 
+export const alsoRequested = (row: ApprovalRow, actor: string): boolean =>
+  (JSON.parse(row.requesters) as Array<string>).includes(actor);
+
 /** Approved plans no change has cited yet, newest first: what a sync client resends its blocked edits with. */
-export function unused(sql: Sql): Array<{ readonly planHash: string; readonly approvalId: string }> {
-  return sql
-    .all<ApprovalRow>(
-      "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL ORDER BY at DESC LIMIT ?",
-      PENDING_LIMIT,
-    )
+export function unused(
+  sql: Sql,
+  permits?: (row: ApprovalRow) => boolean,
+  hash?: string,
+): Array<{ readonly planHash: string; readonly approvalId: string }> {
+  const signed = "SELECT * FROM approvals WHERE assertion != '' AND usedAt IS NULL";
+  const rows =
+    hash === undefined
+      ? sql.all<ApprovalRow>(signed + " ORDER BY at DESC LIMIT ?", permits ? -1 : PENDING_LIMIT)
+      : sql.all<ApprovalRow>(signed + " AND planHash = ?", hash);
+  return rows
+    .filter((row) => !permits || permits(row))
+    .slice(0, PENDING_LIMIT)
     .map((row) => ({ planHash: row.planHash, approvalId: row.id }));
 }
 

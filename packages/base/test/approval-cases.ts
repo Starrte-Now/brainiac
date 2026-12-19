@@ -9,6 +9,7 @@ import type { ClientMessage, Hello, PatchOp, YamlValue } from "@brainiac/core";
 import fc from "fast-check";
 
 import {
+  approvalsFor,
   currentSeq,
   decline,
   getNote,
@@ -391,12 +392,51 @@ export const approvalCases: Record<string, Case> = {
     ok(result?.type === "result" && result.needsApproval, JSON.stringify(result));
     equal(result.ok, false);
     equal(first.push, undefined);
+    // A second laptop requests the same plan. The signature reaches both requesters only.
+    const selected = { sensitive: true, selection: { notes: [ielts], folders: [], types: [] } };
+    const other = { ...ctx, actor: "connection:second" };
+    const duplicate = { ...mutateMessage(1, "duplicate"), clientId: "second" };
+    const [waiting] = serve(sql, duplicate, other, selected).replies;
+    ok(waiting?.type === "result" && waiting.needsApproval);
     const approvalId = approve(sql, result.needsApproval);
+    same(approvalsFor(sql, other.actor, selected), [{ approvalId, planHash: result.needsApproval.planHash }]);
+    same(approvalsFor(sql, "connection:unrelated", selected), []);
+    // A laptop that asks after signing missed the push. It can still resume without reconnecting.
+    const late = serve(
+      sql,
+      { ...mutateMessage(1, "third"), clientId: "third" },
+      { ...ctx, actor: "connection:third" },
+      selected,
+    ).replies;
+    same(
+      late.map((reply) => reply.type),
+      ["result", "approved"],
+    );
+    same(late[1], { type: "approved", approvals: [{ approvalId, planHash: result.needsApproval.planHash }] });
     const second = serve(sql, mutateMessage(2, "c2", approvalId), ctx, PERSON);
     same(
       second.replies.map((r) => r.type === "result" && [r.ok, r.rev]),
       [[true, note.rev + 1]],
     );
+    // A create awaiting approval has no row yet. Its plan must still reach a selected laptop.
+    const draft = superseding("ielts-2026-11.md");
+    const reader = { sensitive: true, selection: { folders: ["facts/tests"], notes: [], types: [] } };
+    const [created] = serve(
+      sql,
+      {
+        type: "mutate",
+        clientId: "laptop",
+        clientSeq: 3,
+        changeId: "c3",
+        ackedUpTo: 2,
+        noteId: String(parseNote(draft).data["id"]),
+        baseRev: 0,
+        change: { kind: "create", path: "facts/tests/ielts-2027.md", raw: draft, class: "sensitive" },
+      },
+      ctx,
+      reader,
+    ).replies;
+    ok(created?.type === "result" && created.needsApproval, JSON.stringify(created));
   },
 
   "a held change's plan waits in the record under one id, lets nothing through until signed, then lands once":

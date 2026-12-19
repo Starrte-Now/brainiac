@@ -180,7 +180,9 @@ function blindEdge(sql: Sql, reader: Principal, { before, after }: Effect): bool
     if (relation === undefined) return false;
     const target = relationTarget(sql, from, relation);
     // A reader that can't see every note can't tell a hidden target from a missing one, so both are blind to it.
-    return target ? !project(target, reader) : !reader.sensitive || reader.types !== undefined;
+    return target
+      ? !project(target, reader)
+      : !reader.sensitive || reader.types !== undefined || !!reader.selection;
   };
   return blind(before, was) || blind(after, is);
 }
@@ -193,7 +195,12 @@ const SENT = new Set(["submitted", "interview", "decision"]);
  * submitted versions are frozen. A new version is a new Draft; moving the application back to preparing thaws it.
  * The application is read as the run found it, so moving, changing or deleting it in the same run freezes as well.
  */
-function frozenBy(sql: Sql, { before, after }: Effect, started: Started): NoteRow | undefined {
+function frozenBy(
+  sql: Sql,
+  { before, after }: Effect,
+  started: Started,
+  reader: Principal,
+): NoteRow | undefined {
   if (!before || before.deletedAt !== null || before.type !== "Draft") return undefined;
   // Unchanged, or only made more private: a sent version still says what it said.
   if (
@@ -218,6 +225,9 @@ function frozenBy(sql: Sql, { before, after }: Effect, started: Started): NoteRo
       (isUlid(relation) ? note.id === relation : key !== undefined && pathKey(note.path) === key),
   );
   const application = found ?? relationTarget(sql, before, relation);
+  // Whether a linked application exists or was submitted is private too.
+  if (reader.selection && !project(application, reader))
+    throw new Held(invalid("note", "Cannot change this draft."));
   if (application?.type !== "Application" || !SENT.has(String(JSON.parse(application.fm)["status"])))
     return undefined;
   // A move of the application rewrites `for` to follow it: the draft still says what it said.
@@ -262,6 +272,25 @@ function judged<T extends { readonly status: string }>(
           const after = getNote(sql, id);
           return after ? [{ before, after }] : [];
         });
+        const reader = connection ? principalOf(connection) : (ctx.reader ?? PERSON);
+        // Check the whole effect, including link rewrites, implicit classifications and restores.
+        // A client must never turn a guessed file path into an authorized sidecar.
+        if (
+          reader.selection &&
+          (scope !== "change" ||
+            effects.some(
+              ({ before, after }) =>
+                // Reclassification can implicitly rewrite Questions outside the selection.
+                (before && (before.class !== after.class || !project(before, reader))) ||
+                !project(after, reader) ||
+                (before && attachmentPath(before)) !== attachmentPath(after) ||
+                (attachmentPath(after) && before?.type !== after.type),
+            ))
+        )
+          throw new Held({
+            status: "invalid",
+            issues: [{ field: "note", message: "This change is outside the connection’s selection." }],
+          });
         // The record moved under a held change so that it would now do something else (an undo with fewer
         // conflicts than it had): the person looks again rather than the release doing what nobody saw.
         if (released && !deepEqual(effectOf(planOf(effects)), effectOf(released)))
@@ -276,7 +305,7 @@ function judged<T extends { readonly status: string }>(
             ],
           });
         for (const effect of effects) {
-          const application = frozenBy(sql, effect, started);
+          const application = frozenBy(sql, effect, started, reader);
           if (application)
             throw new Held({
               status: "invalid",
@@ -289,7 +318,6 @@ function judged<T extends { readonly status: string }>(
               ],
             });
         }
-        const reader = connection ? principalOf(connection) : (ctx.reader ?? PERSON);
         if (reader !== PERSON && effects.some((effect) => blindEdge(sql, reader, effect)))
           throw new Held({
             status: "invalid",
@@ -345,7 +373,8 @@ function tightenGrades(
   before: NoteRow | undefined,
 ): Extract<MutationResult, { status: "applied" }> | undefined {
   const after = getNote(sql, noteId);
-  if (!after || !gainsGrades(sql, before, after, started)) return undefined;
+  const reader = ctx.reader ?? principalOf(ctx.connection);
+  if (!after || !gainsGrades(sql, before, after, started, !!reader.selection)) return undefined;
   const result = write(sql, started, ctx, runId, after, { ...after, class: "sensitive" }, "classify");
   for (const question of questionsAbout(sql, after))
     write(sql, started, ctx, runId, question, { ...question, class: "sensitive" }, "classify");
@@ -368,7 +397,7 @@ const questionsAbout = (sql: Sql, note: NoteRow) => {
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-const invalid = (field: string, message: string): MutationResult => ({
+const invalid = (field: string, message: string): Invalid => ({
   status: "invalid",
   issues: [{ field, message }],
 });
@@ -847,18 +876,30 @@ function applyOne(
       if (error instanceof PathError) return invalid("path", error.message);
       throw error;
     }
+    const reader = ctx.reader ?? principalOf(ctx.connection);
     const data = check(sql, mutation.raw, undefined, mutation.existingUpload ? null : undefined);
-    if (Array.isArray(data)) return { status: "invalid", issues: data };
+    if (Array.isArray(data))
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : { status: "invalid", issues: data };
     const id = String(data["id"]);
-    if (getNote(sql, id)) return invalid("id", `A note with id ${id} already exists.`);
+    if (reader.selection && !project({ id, path, class: mutation.class, type: String(data["type"]) }, reader))
+      return invalid("note", "This change is outside the connection’s selection.");
+    if (getNote(sql, id))
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : invalid("id", `A note with id ${id} already exists.`);
     const live = sql.all<{ path: string; class: NoteClass }>(
       "SELECT path, class FROM notes WHERE deletedAt IS NULL",
     );
     const clash = live.find((row) => findClash([row.path], path) !== undefined);
     // Never names the other note: it may be one the caller can't see, and a sync edit carries no connection.
-    if (clash !== undefined) return invalid("path", `${path} is taken.`);
+    if (clash !== undefined)
+      return reader.selection
+        ? invalid("note", "Cannot create this note.")
+        : invalid("path", `${path} is taken.`);
     const full = mutation.existingUpload ? undefined : overLimit(sql, ctx.now, { notes: 1 });
-    if (full !== undefined) return invalid("plan", full);
+    if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
     return write(
       sql,
       started,
@@ -886,11 +927,24 @@ function applyOne(
     (note.deletedAt !== null &&
       !(mutation.op === "classify" && mutation.class === "sensitive") &&
       (mutation.op !== "put" || note.deletedAt + TOMBSTONE_MS <= ctx.now)) ||
-    !canSee(ctx.connection, note)
+    !canSee(ctx.connection, note) ||
+    !project(note, ctx.reader ?? PERSON)
   ) {
     return invalid("noteId", `No note with id ${mutation.noteId}.`);
   }
   if (note.rev !== mutation.baseRev) return { status: "conflict", noteId: note.id, rev: note.rev };
+  // A move rewrites incoming links across the whole record. Even refusing only when a hidden
+  // referrer exists discloses the link. Leave path changes to the owner on selected connections.
+  const reader = ctx.reader ?? principalOf(ctx.connection);
+  if (
+    reader.selection &&
+    (mutation.op === "move" ||
+      (deleted && mutation.op === "put" && mutation.path !== undefined && mutation.path !== note.path))
+  )
+    return invalid("path", "Move this note on the site.");
+  // Only the owner can rebind, remove or restore an upload. A second note may point at the same file.
+  if (reader.selection && attachmentPath(note) && (deleted || mutation.op === "delete"))
+    return invalid("note", "Manage attached files on the site.");
   if (mutation.op === "delete")
     return write(sql, started, ctx, runId, note, { ...note, deletedAt: ctx.now }, "delete");
   if (mutation.op === "classify") {
@@ -919,17 +973,22 @@ function applyOne(
   const path = mutation.op === "put" && deleted ? (mutation.path ?? note.path) : note.path;
   const paths = deleted ? livePaths(sql) : [];
   if (deleted && findClash(paths, path) !== undefined)
-    return invalid("path", `${path} is taken since this note was deleted.`);
+    return reader.selection
+      ? invalid("note", "Cannot restore this note.")
+      : invalid("path", `${path} is taken since this note was deleted.`);
   if (path !== note.path) {
     // The old path may now be another note's. Only the restored note's own links move with it.
     raw = movedText(raw, note.path, path, new Set(paths.map(pathKey)));
   }
   if (!deleted || raw !== note.raw) {
     const data = check(sql, raw, note);
-    if (Array.isArray(data)) return { status: "invalid", issues: data };
+    if (Array.isArray(data))
+      return reader.selection
+        ? invalid("note", "Cannot change this note.")
+        : { status: "invalid", issues: data };
   }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
-  if (full !== undefined) return invalid("plan", full);
+  if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
   const result = write(
     sql,
     started,

@@ -464,6 +464,8 @@ const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = 
   ["CREATE TABLE last_searches (actor TEXT PRIMARY KEY, at INTEGER NOT NULL, ranking TEXT NOT NULL)"],
   // Existing sensitive grants keep file access. Nobody has approved direct vault reads separately yet.
   ["ALTER TABLE connections ADD COLUMN directReads INTEGER NOT NULL DEFAULT 0"],
+  // Identical approval plans share a signature. Keep the first actor for attribution.
+  ["ALTER TABLE approvals ADD COLUMN requesters TEXT NOT NULL DEFAULT '[]'"],
 ];
 
 /** The SQL schema version this code writes. */

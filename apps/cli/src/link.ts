@@ -41,8 +41,8 @@ export function socketLink(server: string, token: string | undefined): Connect {
         if (typeof message === "object" && message !== null && "type" in message)
           on.message(message as ServerMessage);
       });
-      socket.addEventListener("close", () => {
-        on.close();
+      socket.addEventListener("close", (event) => {
+        on.close(event.code);
         if (stopped) return;
         setTimeout(open, delay);
         delay = Math.min(delay * 2, RETRY_MS[1]);

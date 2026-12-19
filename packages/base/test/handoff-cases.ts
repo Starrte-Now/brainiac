@@ -28,6 +28,9 @@ import {
   mutate,
   photoFor,
   readText,
+  restrict,
+  search,
+  principalOf,
   recordUpload,
   retryFile,
   SCHEMA_VERSION,
@@ -119,6 +122,35 @@ function shown(sql: Sql, noteId: string) {
 }
 
 export const handoffCases: Record<string, Case> = {
+  "selected documents gate attached text and later uploads even with sensitive access": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const add = (text: string) => {
+      const file = upload(sql, key, Buffer.from(text), "text/plain");
+      ok("file" in classifyFile(sql, file.sha256, "test-report", human));
+      equal(installFile(sql, key, fileJob(sql, file.sha256), { text, pages: [text] }, [], T0), "installed");
+      return file;
+    };
+    const first = add(CERTIFICATE);
+    const agent = connect(sql, { kind: "cli" }, T0);
+    const asked = allowScope(sql, agent.id, "sensitive", true);
+    ok("challenge" in asked);
+    ok(
+      "connection" in
+        allowScope(sql, agent.id, "sensitive", true, { challenge: asked.challenge, signature: signed() }),
+    );
+    const selected = restrict(sql, agent.id, {
+      selection: { notes: [first.sidecar], folders: [], types: [] },
+    });
+    ok("connection" in selected);
+    ok("error" in allowScope(sql, agent.id, "directReads", true));
+    const ctx = via(selected.connection);
+    const second = add("Northvale HiddenCanary");
+    equal(getFileOf(sql, ctx, second.sidecar), "missing");
+    ok(JSON.stringify(getFileOf(sql, ctx, first.sidecar)).includes("Northvale"));
+    const hits = search(sql, principalOf(selected.connection), "Northvale").hits;
+    ok(JSON.stringify(hits).includes(first.sha256));
+    ok(!JSON.stringify(hits).includes(second.sha256));
+  },
   "a default connection reaches an upload only once the person grants it with their passkey, then reads its text by the note's id":
     (sql, fixtures) => {
       const key = record(sql, fixtures);
@@ -693,9 +725,10 @@ export const handoffCases: Record<string, Case> = {
       sql.all("ALTER TABLE files DROP COLUMN pageImages");
       sql.all("ALTER TABLE audit DROP COLUMN searched");
       sql.all("DROP TABLE last_searches");
+      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
       sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 5));
-      same(migrate(sql), { from: SCHEMA_VERSION - 5, to: SCHEMA_VERSION });
+      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
+      same(migrate(sql), { from: SCHEMA_VERSION - 6, to: SCHEMA_VERSION });
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

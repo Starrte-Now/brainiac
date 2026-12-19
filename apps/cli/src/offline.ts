@@ -236,7 +236,8 @@ export function localCopy(options: LocalCopyOptions) {
     const stateVersion = version(state);
     if (copy === undefined || stateVersion !== seen) {
       if (typeof copy === "object") copy.db.close();
-      copy = load(state, options);
+      // Read the grant, last-sync time and remote rows from one SQLite snapshot.
+      copy = state.transaction(load)(state, options);
       seen = stateVersion;
       indexSeen = undefined;
     }
@@ -279,6 +280,9 @@ export function localCopy(options: LocalCopyOptions) {
       oauthClientId: null,
       ...loaded.access.grants,
       directReads: false,
+      ...(loaded.access.grants.selected && {
+        selection: { notes: [...loaded.notes.keys()], types: [], folders: [] },
+      }),
       rev: 0,
       createdAt: 0,
     },

@@ -2334,6 +2334,8 @@ export const toolCases: Record<string, Case> = {
         callTool(sql, "update", { id: cv, rev: revOf(sql, cv), set: { title: "CV for TUM, v2b" } }, who);
       match(JSON.stringify(edit(writer)), /version sent with its application.*preparing/);
       match(JSON.stringify(edit(PERSON_CTX)), /stays as it was/);
+      const selected = as({ ...writer.connection!, selection: { notes: [cv], types: [], folders: [] } });
+      match(JSON.stringify(edit(selected)), /Cannot change this draft/);
       // Making a sent draft sensitive changes no word the portal has, so it goes through (the grades migration does).
       const hidden = mutate(
         sql,

@@ -19,6 +19,7 @@ import {
   mutate,
   pendingFills,
   releaseFill,
+  restrict,
   saveSecret,
   unused,
 } from "../src/index.ts";
@@ -387,6 +388,12 @@ export const fillCases: Record<string, Case> = {
     const later: Context = { ...human, now: T0 + FILL_MS };
     match((releaseFill(sql, key, fill, PAGE, later) as { error: string }).error, /ran out/);
     same(pendingFills(sql, PAGE, later), []);
+    const limited = connect(sql, { kind: "cli" }, T0);
+    const writer = grant(sql, { ...limited, connectionId: limited.id, level: "write" }, signature());
+    ok("connection" in writer);
+    const queued = waiting(sql, writer.connection);
+    ok("connection" in restrict(sql, limited.id, { selection: { notes: [], folders: [], types: [] } }));
+    ok("error" in releaseFill(sql, key, queued, PAGE, human));
     const kept = waiting(sql, agent);
     sql.all("DELETE FROM connections WHERE id = ?", agent.id);
     match((releaseFill(sql, key, kept, PAGE, human) as { error: string }).error, /disconnected/);

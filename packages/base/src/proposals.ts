@@ -15,7 +15,7 @@ import {
 import type { Diff, PatchOp, PlanItem, YamlValue } from "@brainiac/core";
 
 import type { NeedsApproval } from "./approvals.ts";
-import { connectionName, connectionOf } from "./connections.ts";
+import { connectionName, connectionOf, principalOf } from "./connections.ts";
 import { diff, side, stateOf } from "./diff.ts";
 import type { State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
@@ -217,6 +217,7 @@ export function proposalNotes(
   reader: Principal,
 ): Array<string> | undefined {
   if (proposal.kind === "conflict") {
+    if (reader.selection) return undefined;
     const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
     return note && project({ ...note, class: conflictClass(note, JSON.parse(proposal.patch)) }, reader)
       ? [note.id]
@@ -226,13 +227,22 @@ export function proposalNotes(
   const items: Array<PlanItem> = JSON.parse(proposal.patch);
   const seen = items.every((item) => {
     const note = getNote(sql, item.noteId);
-    const after = item.patch.fields["type"]?.after ?? note?.type ?? null;
+    if (reader.selection && item.baseRev > 0 && note?.rev !== item.baseRev) return false;
+    const after = item.patch.fields["type"] ? item.patch.fields["type"].after : note?.type;
     // A note gone from the record (purged after its 30 days) can't say who may read it now: only a note the
     // proposal creates is judged by its plan alone, or the person, who sees every class.
     const gone = note === undefined && item.baseRev > 0 && reader !== PERSON;
     return (
       !gone &&
-      project({ class: item.class, type: typeof after === "string" ? after : null }, reader) &&
+      project(
+        {
+          id: item.noteId,
+          path: item.patch.path?.after ?? item.path,
+          class: item.class,
+          type: typeof after === "string" ? after : null,
+        },
+        reader,
+      ) &&
       (note === undefined || project(note, reader))
     );
   });
@@ -316,6 +326,11 @@ const counter = (sql: Sql, key: "proposals" | "files") =>
 /** Withdraws one of the caller's own open proposals; nothing more is in an agent's hands. */
 export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
   return sql.transaction((): Decided => {
+    if (ctx.connection?.selection) {
+      const [proposal] = sql.all<ProposalRow>("SELECT * FROM proposals WHERE id=?", proposalId);
+      if (!proposal || !proposalNotes(sql, proposal, principalOf(ctx.connection)))
+        return refused("No open proposal of yours with that id.");
+    }
     const [row] = sql.all<{ id: string }>(
       "UPDATE proposals SET status = 'withdrawn', autoApplyAt = NULL WHERE id = ? AND actor = ? AND status = 'open' RETURNING id",
       proposalId,

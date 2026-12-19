@@ -3,7 +3,8 @@
 // needs the person's passkey over the exact grant (contract §4). Tightening never does.
 import { createHash, randomBytes } from "node:crypto";
 
-import { ulid } from "@brainiac/core";
+import type { Selection } from "@brainiac/core";
+import { pathKey, ulid } from "@brainiac/core";
 
 import { recordAudit } from "./audit.ts";
 import { canonical, recordCheck } from "./approvals.ts";
@@ -22,6 +23,7 @@ export const HOLD_DAYS = 3;
 const MAX_HOLD_DAYS = 365;
 
 export interface Connection {
+  readonly selection?: Selection;
   readonly id: string;
   /** `connector`: a built-in connector acting at the floor (github.ts); never stored, so never granted more. */
   readonly kind: "oauth" | "cli" | "connector";
@@ -41,10 +43,13 @@ export interface Connection {
 
 interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads"> {
   readonly directReads: number;
+  readonly scopes: string;
   readonly sensitive: number;
 }
 
 const fromRow = (row: ConnectionRow): Connection => ({
+  // The only legacy value, [], meant no extra constraint. A selected set is always an object.
+  ...(row.scopes !== "[]" && { selection: JSON.parse(row.scopes) }),
   id: row.id,
   kind: row.kind,
   oauthClientId: row.oauthClientId,
@@ -56,7 +61,7 @@ const fromRow = (row: ConnectionRow): Connection => ({
   createdAt: row.createdAt,
 });
 
-const COLUMNS = "id, kind, oauthClientId, level, sensitive, directReads, holdDays, rev, createdAt";
+const COLUMNS = "id, kind, oauthClientId, level, scopes, sensitive, directReads, holdDays, rev, createdAt";
 
 export function getConnection(sql: Sql, id: string): Connection | undefined {
   const [row] = sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections WHERE id = ?`, id);
@@ -78,7 +83,9 @@ export const connectionOf = (sql: Sql, actor: string): Connection | undefined =>
 
 /** What a connection may read, for `project`. The person (no connection) reads everything. */
 export const principalOf = (connection: Connection | undefined): Principal =>
-  connection === undefined ? PERSON : { sensitive: connection.sensitive };
+  connection === undefined
+    ? PERSON
+    : { sensitive: connection.sensitive, ...(connection.selection && { selection: connection.selection }) };
 
 /**
  * A connection as a background run uses it, with nobody there (docs/internals/security.md, "Filer access"): at
@@ -93,8 +100,10 @@ export const inBackground = (connection: Connection): Connection => ({
 });
 
 /** Whether `connection` may see `note`: `project`, the one read check, for a connection. */
-export const canSee = (connection: Connection | undefined, note: Pick<NoteRow, "class" | "type">): boolean =>
-  project(note, principalOf(connection)) !== undefined;
+export const canSee = (
+  connection: Connection | undefined,
+  note: Pick<NoteRow, "class" | "type"> & Partial<Pick<NoteRow, "id" | "path">>,
+): boolean => project(note, principalOf(connection)) !== undefined;
 
 /**
  * A new connection at the floor: propose, no sensitive notes, the default hold. An MCP client that connects again
@@ -104,6 +113,7 @@ export function connect(
   sql: Sql,
   input: { readonly kind: "cli" } | { readonly kind: "oauth"; readonly oauthClientId: string },
   now: number,
+  selection?: Selection,
 ): Connection {
   return sql.transaction(() => {
     const oauthClientId = input.kind === "oauth" ? input.oauthClientId : null;
@@ -117,10 +127,11 @@ export function connect(
     const id = randomBytes(16).toString("base64url");
     sql.all(
       `INSERT INTO connections (id, kind, oauthClientId, level, scopes, sensitive, holdDays, createdAt)
-       VALUES (?, ?, ?, 'propose', '[]', 0, ?, ?)`,
+       VALUES (?, ?, ?, 'propose', ?, 0, ?, ?)`,
       id,
       input.kind,
       oauthClientId,
+      JSON.stringify(selection ?? []),
       HOLD_DAYS,
       now,
     );
@@ -217,6 +228,8 @@ export function authenticate(sql: Sql, token: string, now: number): Connection |
 
 /** The grants a connection would have, and the `rev` they were decided at: what the person's passkey signs. */
 export interface GrantPlan {
+  /** null explicitly restores all notes. Omission preserves the current selection. */
+  readonly selection?: Selection | null;
   readonly connectionId: string;
   readonly rev: number;
   readonly level: Level;
@@ -228,7 +241,35 @@ export interface GrantPlan {
 
 export type Granted = { readonly connection: Connection } | { readonly error: string };
 
+const list = (v: unknown): v is Array<string> =>
+  Array.isArray(v) && v.every((x) => typeof x === "string" && x.length > 0 && x.length <= 1024);
+
+export function validSelection(value: unknown): value is Selection | null {
+  if (value === null) return true;
+  if (!value || typeof value !== "object" || !("notes" in value && "types" in value && "folders" in value))
+    return false;
+  if (!list(value.notes) || !list(value.types) || !list(value.folders)) return false;
+  try {
+    return value.folders.every((folder) => pathKey(folder).length > 0);
+  } catch {
+    return false;
+  }
+}
+
+function contains(before: Selection | undefined, next: Selection | null) {
+  return (
+    !before ||
+    (next !== null &&
+      next.notes.every((id) => before.notes.includes(id)) &&
+      next.types.every((t) => before.types.includes(t)) &&
+      next.folders.every((f) =>
+        before.folders.some((parent) => (pathKey(f) + "/").startsWith(pathKey(parent) + "/")),
+      ))
+  );
+}
+
 function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | undefined {
+  if (plan.selection !== undefined && !validSelection(plan.selection)) return "Invalid note selection.";
   if (!LEVELS.includes(plan.level)) return `level must be one of ${LEVELS.join(", ")}.`;
   if (typeof plan.sensitive !== "boolean") return "sensitive must be true or false.";
   if (plan.directReads !== undefined && typeof plan.directReads !== "boolean")
@@ -246,6 +287,10 @@ function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | u
 function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" | "rev">): Connection {
   const before = getConnection(sql, id);
   if (!before) throw new Error(`no connection ${id}`);
+  const selection = grants.selection === undefined ? before.selection : grants.selection;
+  // A queued fill must not outlive the authority that requested it, even after widening again.
+  if (selection || grants.level !== "write") sql.all("DELETE FROM fills WHERE connectionId = ?", id);
+  sql.all("DELETE FROM last_searches WHERE actor = ?", `connection:${id}`);
   sql.all(
     `UPDATE proposals SET autoApplyAt = CASE WHEN ? THEN NULL ELSE autoApplyAt + ? END
      WHERE actor = ? AND status = 'open' AND autoApplyAt IS NOT NULL`,
@@ -254,11 +299,12 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     `connection:${id}`,
   );
   sql.all(
-    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, holdDays = ?, rev = rev + 1 WHERE id = ?",
+    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, holdDays = ?, scopes = ?, rev = rev + 1 WHERE id = ?",
     grants.level,
     grants.sensitive ? 1 : 0,
     grants.directReads ? 1 : 0,
     grants.holdDays,
+    JSON.stringify(selection ?? []),
     id,
   );
   const connection = getConnection(sql, id);
@@ -278,8 +324,24 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
  * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
  * the connection's `rev`, so a check made for it is good for that one grant.
  */
-const grantPlan = ({ connectionId, rev, level, sensitive, directReads = false, holdDays }: GrantPlan) => ({
-  grant: { connectionId, rev, level, sensitive, directReads, holdDays },
+const grantPlan = ({
+  connectionId,
+  rev,
+  level,
+  sensitive,
+  directReads = false,
+  holdDays,
+  selection,
+}: GrantPlan) => ({
+  grant: {
+    connectionId,
+    rev,
+    level,
+    sensitive,
+    directReads,
+    holdDays,
+    ...(selection !== undefined && { selection }),
+  },
 });
 
 export const grantHash = (plan: GrantPlan): string =>
@@ -300,6 +362,8 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
       return { error: "This connection changed since you signed. Sign again." };
     const invalid = invalidGrant(plan);
     if (invalid !== undefined) return { error: invalid };
+    if (plan.directReads && (plan.selection === undefined ? connection.selection : plan.selection))
+      return { error: "Selected connections cannot access saved secrets." };
     if (plan.directReads && !connection.sensitive)
       return { error: "Allow sensitive notes first, then approve direct reads separately." };
     if (!recordCheck(sql, grantHash(plan), grantPlan(plan), signature, Date.now()))
@@ -318,14 +382,19 @@ export function restrict(
     const connection = getConnection(sql, id);
     if (!connection) return { error: "That connection is gone." };
     const next = {
+      selection: change.selection === undefined ? (connection.selection ?? null) : change.selection,
       level: change.level ?? connection.level,
       sensitive: change.sensitive ?? connection.sensitive,
-      directReads: change.sensitive === false ? false : (change.directReads ?? connection.directReads),
+      directReads:
+        change.selection || change.sensitive === false
+          ? false
+          : (change.directReads ?? connection.directReads),
       holdDays: change.holdDays ?? connection.holdDays,
     };
     const invalid = invalidGrant(next);
     if (invalid !== undefined) return { error: invalid };
     const looser =
+      !contains(connection.selection, next.selection) ||
       LEVELS.indexOf(next.level) > LEVELS.indexOf(connection.level) ||
       (next.sensitive && !connection.sensitive) ||
       (next.directReads && !connection.directReads) ||
@@ -353,6 +422,8 @@ export function allowScope(
   const connection = getConnection(sql, connectionId);
   if (!connection) return { error: "That connection is gone." };
   if (connection[scope]) return { connection };
+  if (scope === "directReads" && connection.selection)
+    return { error: "Selected connections cannot access saved secrets." };
   if (scope === "directReads" && !connection.sensitive)
     return { error: "Allow sensitive notes first, then approve direct reads separately." };
   const { rev, level, holdDays } = connection;
@@ -363,11 +434,32 @@ export function allowScope(
     sensitive: true,
     directReads: scope === "directReads",
     holdDays,
+    ...(connection.selection && { selection: connection.selection }),
   };
   const challenge = grantHash(plan);
   if (!signed) return { status: "needsApproval", challenge };
   if (signed.challenge !== challenge)
     return { error: "This connection changed since you signed. Sign again." };
+  return grant(sql, plan, signed.signature);
+}
+
+/** Compare against the live row, including its revision, on both halves of a passkey check. */
+export function selectNotes(
+  sql: Sql,
+  connectionId: string,
+  rev: number,
+  selection: Selection | null,
+  signed?: { readonly challenge: string; readonly signature: Signature },
+): Signable {
+  const current = getConnection(sql, connectionId);
+  if (!current || current.rev !== rev) return { error: "This connection changed. Reload the page." };
+  if (!validSelection(selection)) return { error: "Invalid note selection." };
+  if (contains(current.selection, selection)) return restrict(sql, connectionId, { selection });
+  const { level, holdDays, sensitive } = current;
+  const plan = { connectionId, rev, level, holdDays, sensitive, selection };
+  const challenge = grantHash(plan);
+  if (!signed) return { status: "needsApproval", challenge };
+  if (signed.challenge !== challenge) return { error: "This selection changed. Sign again." };
   return grant(sql, plan, signed.signature);
 }
 

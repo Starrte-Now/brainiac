@@ -2,6 +2,7 @@ import type { Scenario } from "./scenario.ts";
 
 export default {
   next: "/",
+  agent: { level: "write", hold: "0" },
   steps: [
     {
       name: "agent setup stays reachable after onboarding is dismissed",
@@ -101,6 +102,73 @@ export default {
         await page.getByRole("button", { name: "Disconnect", exact: true }).waitFor();
         await page.getByRole("link", { name: "Connection permissions and recent activity" }).click();
         await page.getByRole("heading", { name: "What your connections did" }).waitFor();
+      },
+    },
+    {
+      name: "preview, narrow, widen with a passkey and revoke the agent’s access",
+      run: async (page, { agent }) => {
+        for (const [title, file, body] of [
+          ["HiddenCanary", "other", "Private project"],
+          ["BusKoi", "bus", "[Other](other.md)"],
+        ] as const) {
+          const result = await agent.call("create", {
+            type: "Project",
+            fields: { title },
+            path: "facts/projects/" + file + ".md",
+            body,
+          });
+          if (
+            !result.ok ||
+            !result.value ||
+            typeof result.value !== "object" ||
+            !("id" in result.value) ||
+            typeof result.value.id !== "string"
+          )
+            throw new Error(JSON.stringify(result));
+          await agent.waitForIndex(result.value.id, 1);
+        }
+        const choose = page.getByRole("button", { name: "Choose notes" });
+        const save = async () => {
+          const saved = page.waitForEvent("load");
+          await page.getByRole("button", { name: "Save access" }).click();
+          await saved;
+        };
+        await choose.click();
+        await page.getByLabel("Selected notes only").check();
+        await page.getByLabel(/BusKoi/).check();
+        await page.getByLabel(/Software Engineering Intern/).check();
+        await page.getByText("Preview included and excluded notes").click();
+        await page.getByText("Included · facts/roles/acme-intern-2025.md").waitFor();
+        await page
+          .getByText(/Excluded · applications\/tum/)
+          .first()
+          .waitFor();
+        await save();
+        const read = async () => {
+          const answer = await agent.call("query", {});
+          if (!answer.ok) throw new Error(answer.error);
+          return JSON.stringify(answer.value);
+        };
+        const narrow = await read();
+        if (
+          !narrow.includes("acme-intern") ||
+          !narrow.includes("BusKoi") ||
+          narrow.includes("HiddenCanary") ||
+          narrow.includes("applications/")
+        )
+          throw new Error("Remote MCP ignored selection");
+        const search = await agent.call("search", { text: "HiddenCanary" });
+        if (!search.ok || JSON.stringify(search.value).includes("Private project"))
+          throw new Error("Search returned excluded material");
+        await choose.click();
+        await page.getByText(/2 included · /).waitFor();
+        await page.getByLabel("Selected notes only").uncheck();
+        await save();
+        if (!(await read()).includes("applications/")) throw new Error("Widening did not restore access");
+        page.once("dialog", (dialog) => dialog.accept());
+        await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+        await page.getByRole("button", { name: "Allow again" }).waitFor();
+        if ((await agent.call("query", {})).ok) throw new Error("Disconnected agent still reads");
       },
     },
   ],

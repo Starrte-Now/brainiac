@@ -37,6 +37,7 @@ export {
   type Change,
   type Diff,
   type Grants,
+  type Selection,
   type Hello,
   type Mutate,
   type NoteState,
