@@ -1,6 +1,7 @@
 // Why a note is sensitive, which other sensitive notes quote it, and whether an edit to a loosened note adds a
 // new grade trigger that must tighten it again (contract §4, §5).
 import {
+  deepEqual,
   gradeFields,
   gradeOccurrences,
   holdsGrades,
@@ -17,6 +18,8 @@ import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
 import { getNote } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
+import { project } from "./project.ts";
+import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 /** Another live note linked to this one's privacy: quoted by it, or quoting it. */
@@ -135,6 +138,29 @@ function claimsOf(data: Readonly<Record<string, unknown>>): Array<Readonly<Recor
     (entry): entry is Readonly<Record<string, unknown>> =>
       isRecord(entry) && typeof entry["note"] === "string",
   );
+}
+
+/** Reject unsafe citations in the same transaction, before the draft reaches the change feed.
+ * Missing and private references give the same error. Older resumes can still be read or moved. */
+export function resumeIssue(
+  sql: Sql,
+  note: NoteRow,
+  before: NoteRow | undefined,
+  reader: Principal,
+): string | undefined {
+  const data = JSON.parse(note.fm);
+  if (data.kind !== "resume") return;
+  const prior = before && JSON.parse(before.fm);
+  const changed = prior?.kind !== "resume" || !deepEqual(prior.claims, data.claims);
+  const targets = targetResolvers(sql);
+  for (const claim of claimsOf(data)) {
+    if (changed && !Number.isInteger(claim["rev"]))
+      return "Include the source revision (rev) in each resume claim.";
+    const target = targets.claim(note, claim["note"]);
+    const source = target && project(getNote(sql, target.id), reader);
+    if (!source || (note.class === "normal" && source.class !== "normal"))
+      return "Check that cited sources are available. A normal resume needs normal sources.";
+  }
 }
 
 const bump = (counts: Map<string, number>, key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);

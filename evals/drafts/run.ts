@@ -43,7 +43,7 @@ mkdirSync(options.out, { recursive: true });
 
 /** The fixture record with the person's house rules and what `c` plants, read by the person's own Claude. */
 function world(c: Case) {
-  const { sql } = fixtureRecord();
+  const { sql } = fixtureRecord(...(c.projects ? [join(import.meta.dirname, "../mcp-tool-use/record")] : []));
   const rules = mutate(
     sql,
     {
