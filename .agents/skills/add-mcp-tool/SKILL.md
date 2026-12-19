@@ -30,9 +30,9 @@ laptop's copy offline. Logic anywhere else exists on one surface only. Read
    in `approvals.ts`.
 5. **Offline.** Put the name in `OFFLINE_READS` (the copy can answer) or `ONLINE_READS` (a read that needs the
    record). Anything in neither is refused offline as a write.
-6. **Tests.** Behaviour as cases in `packages/base/test/tool-cases.ts` (run on bun:sqlite and in a DO). The MCP
-   contract layer, `apps/worker/src/auth/auth.test.ts` ("MCP clients"), already holds every tool to its listed
-   schema and description; extend it only for transport behaviour. Offline stdio answers: `apps/cli/test/cases.ts`.
+6. **Tests.** Behaviour as cases in `packages/base/test/tool-cases.ts` (run on bun:sqlite and in a DO). Its
+   "arguments: undeclared ones are refused..." case already holds every tool to its schema. Offline stdio
+   answers: `apps/cli/test/cases.ts`.
 7. **Docs.** The tool's row in `docs/internals/agent-interface.md`, and its levels table if who may call it changed.
 8. **The agent skill**, `apps/cli/plugin/skills/brainiac/SKILL.md`, only for a rule the description can't carry.
 9. **An eval case** when the change is about how models use a tool: `evals/mcp-tool-use/cases.ndjson` plus its row
@@ -46,7 +46,6 @@ laptop's copy offline. Logic anywhere else exists on one surface only. Read
 
 ```sh
 vp test run packages/base/test/engines.test.ts -t "<case name>"  # the tool's cases on both engines
-vp test run apps/worker/src/auth/auth.test.ts                     # /mcp and stdio: same tools, same answers
 vp test run apps/cli/test/daemon.test.ts                          # offline answers over stdio
 vp run eval:mcp-tool-use --out evals/runs/<name> --case <id>      # a real model; --dry-run checks the setup
 vp run bench                                                      # a read's p95 against the quality bar

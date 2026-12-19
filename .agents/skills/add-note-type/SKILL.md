@@ -15,8 +15,7 @@ migration is for the record's own tables. Read [record format](../../../docs/int
    Brainiac's own code needs them (Draft, Question, Application), and `STARTER_TYPES` there for the catalog types
    every record starts with because its own importers write them (Education, Role, TestScore); those stay the
    person's to change through `organize`. `CATALOG` in `packages/core/src/growth.ts` is for
-   vetted types a record takes through `organize`; never edit a shipped entry, add `name@<next>`, because records
-   keep the entry they took. A person's own types live in their manifest and change only through `organize`, which
+   vetted types a record takes through `organize`. A person's own types live in their manifest and change only through `organize`, which
    they sign. Code never writes a person's manifest.
 2. **The spec.** A fact type is `held: true` (the hold window). `headline` and `key` drive the overview and the
    duplicate and conflict checks (`packages/core/src/review.ts`); `ask` turns an empty field into a question
@@ -37,8 +36,7 @@ migration is for the record's own tables. Read [record format](../../../docs/int
 ## A migration
 
 1. **Append** to `MIGRATIONS` in `packages/base/src/schema.ts`, with a comment saying why. `SCHEMA_VERSION` is its
-   length. Additive for one release (new tables, columns, indexes), camelCase columns, and never edit one that
-   shipped. A field queries filter or sort on often may earn a generated column and an index, like `deadline`.
+   length. Additive for one release (new tables, columns, indexes), camelCase columns. A field queries filter or sort on often may earn a generated column and an index, like `deadline`.
 2. **Tests** in `packages/base/test/cases.ts`: a new table joins `ALL_TABLES`, and "the tokenizer migration keeps
    every chunk searchable" takes the reverse of your migration in its list and its `SCHEMA_VERSION - <n>` goes up
    by one. Add a case that migrates a record from the version before and reads its old rows.

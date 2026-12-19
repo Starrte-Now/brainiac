@@ -49,11 +49,7 @@ vp test run apps/cli/test/daemon.test.ts                    # the daemon on a re
 
 ## Rules and traps
 
-- No sleeps, polling loops, per-test timeouts or retries: `brainiac/no-real-time-in-tests`,
-  `no-polling-loop-in-tests` and `no-test-timeout-or-retry` fail lint, and `vite.config.ts` sets `retry: 0`. Move
-  time with `World.later` or fake timers; await the message or promise itself.
-- A flaky sync test is a race in the code until proved otherwise. Fix it; quarantine only with
-  `// quarantine: #<issue> <why>`.
+- A flaky sync test is a race in the code until proved otherwise. Fix it.
 - Don't cut `numRuns` or the step counts to make a run pass: a planted stale-snapshot bug first failed at run 109
   of 200.
 - Fix it once in shared code. The site and the daemon run the same `SyncClient`, and the record the same `serve`

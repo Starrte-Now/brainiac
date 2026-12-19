@@ -5,7 +5,7 @@ description: Triage Brainiac's GitHub issues and PRs: label by area and type, se
 
 # Triage
 
-The tracker is GitHub issues on `arkieforge/brainiac`. Every issue has one `area:*` label, one `type:*`
+The tracker is GitHub issues. Every issue has one `area:*` label, one `type:*`
 label, a milestone (M0 to M3, or Later), and, for features in a milestone, a parent epic
 ("epic: M0 Record + sync" and so on). Open decisions live in the issue titled
 "decisions: open questions for the owner".
@@ -23,7 +23,8 @@ For each open issue without a milestone, or the ones named:
    `area:sync`, `area:rag`), and give its brief a `## Review` section saying to run the `council` skill
    until every member scores 9.5/10 before filing the PR.
 4. Link a feature to its epic as a sub-issue:
-   `gh api -X POST repos/arkieforge/brainiac/issues/<epic>/sub_issues -F sub_issue_id=$(gh api repos/arkieforge/brainiac/issues/<n> --jq .id)`.
+   `gh api -X POST "repos/{owner}/{repo}/issues/<epic>/sub_issues" -F sub_issue_id=$(gh api "repos/{owner}/{repo}/issues/<n>" --jq .id)`
+   (`gh` fills in `{owner}/{repo}` from the checkout).
 5. Make it a brief: every feature issue needs Goal, What ships, Out of scope, Where, Depends on, Done when
    and How it breaks (see any M0 issue for the shape). Fill gaps you can answer from the docs; ask for the rest.
 6. If it can't be acted on (no repro for a bug, no "Done when" for a feature), comment with the exact

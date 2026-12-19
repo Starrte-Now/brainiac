@@ -28,6 +28,17 @@ Proof is output you saw yourself in this session. Match the proof to the change:
 | A bug a person sees on the site               | A scenario in `scripts/scenarios`, then `vp run scenarios:prove <scenario> --at "<step>" --stage pr-<n>`: fails on `main` at that step, passes on the fix | The prove output                              |
 | Anything a signed-out visitor reaches         | After the preview deploys: `vp run doctor --stage pr-<n>`, then use it, then `vp run logs --stage pr-<n> --since 30m`                                     | Doctor output; no failed requests             |
 
+A browser test renders with `await using screen = await render(<X />)` from `apps/web/test/render.tsx` and asserts
+with `expect.element` or `vi.waitFor` (with fake timers on, `vi.waitFor` advances them). `vp test run` skips
+these. First run on a machine: `pnpm exec playwright install --only-shell chromium`.
+
+A scenario is a real browser on a stage with a fresh account on the fixture student's seeded record, plus
+`agent`, a scripted MCP agent on that account for the agent's side of a flow at no model cost. Register a new one
+in `scripts/scenarios/index.ts`.
+
+On a PR, CI's bench measures `main` first on the same runner and fails a row only when it is over its target and
+clearly slower than `main` there.
+
 To run the app and drive a feature yourself (site, `/mcp`, laptop daemon) on a local standalone server, follow
 [`verify-brainiac`](../verify-brainiac/SKILL.md) and its feature map.
 
@@ -38,5 +49,4 @@ extension in Chromium and runs a fill end to end. Evidence: its output.
 
 - Use the fixture student's data. Never a real person's.
 - Don't deploy `prod`. Don't point a dev stage at prod resources.
-- A flaky test is fixed, not retried. A skipped test needs `// quarantine: #<issue> <why>`.
 - If you can't prove a change, say so in the PR and don't call it done.

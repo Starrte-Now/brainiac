@@ -131,29 +131,17 @@ calling work done, walk this list and say which entries applied:
 - Test behaviour that can break: sync and merges, permissions and approvals, parsing, migrations, the logic a
   bug fix changed. Skip tests for what types guarantee, copy text, and mock-call mirrors.
 - Extend an existing test before adding one. Test at the lowest layer that fails on `main`.
-- No sleeps, polling loops, retries or per-test timeouts, and a skipped test needs
-  `// quarantine: #<issue> <why>` on the line above. Lint enforces all of it in test files.
 - Behaviour that needs a real browser (focus, keys, pointer, a component wired to its hooks) gets a
-  `*.browser.test.tsx` beside the component, run by `vp run test:browser` in headless Chromium (`vp test run`
-  skips them). Render with `await using screen = await render(<X />)` from `apps/web/test/render.tsx` and assert
-  with `expect.element` or `vi.waitFor`; with fake timers on, `vi.waitFor` advances them. Logic stays in node
-  tests. First run on a machine: `pnpm exec playwright install --only-shell chromium`.
+  `*.browser.test.tsx` beside the component ([`test-brainiac`](.agents/skills/test-brainiac/SKILL.md) has how).
+  Logic stays in node tests.
 - A bug fix starts with a test that fails on `main`. A bug a person sees on the site can instead get a scenario
-  in `scripts/scenarios` (a real browser on a stage, a fresh account on the fixture student's seeded record, and
-  `agent`, a scripted MCP agent on that account, for the agent's side of a flow at no model cost):
-  `vp run scenarios:prove <scenario> --at "<step>" --stage <pr-n|local>` shows it failing on `main` at that step
-  and passing on the fix. Add a new scenario to `scripts/scenarios/index.ts`.
-  A purely visual bug gets before/after screenshots instead.
-- A change to a record's queries, search or tools: `vp run bench` measures their p95 in workerd against the
-  [quality bar](docs/operations/quality-bar.md) and fails over a target. On a PR, CI measures `main` first on the
-  same runner and fails a row only when it is over its target and clearly slower than `main` there.
+  that fails on `main` at the broken step (`vp run scenarios:prove`). A purely visual bug gets before/after
+  screenshots instead.
+- A change to a record's queries, search or tools: `vp run bench` against the
+  [quality bar](docs/operations/quality-bar.md).
 - `vp run doctor` when something about the environment looks wrong.
-- Something broken on a deployed stage (a failing preview, a user's error or `ref`, a 500): use the
-  [`doctor`](.agents/skills/doctor/SKILL.md) skill before guessing. It starts from
-  `vp run doctor --stage <stage>` and `vp run logs --stage <stage>`. CI runs the same doctor after every
-  deploy and puts it in the job summary; a `FAIL` there fails the job, and babysitting the PR picks it up.
-  Daily, `prod-watch.yml` runs it and reads prod's failed requests, filing each new problem as a
-  `prod-watch` issue (ray refs and masked paths only, never log text): a ready brief for the `doctor` skill.
+- Something broken on a deployed stage (a failing preview, a user's error or `ref`, a 500, a `prod-watch`
+  issue): use the [`doctor`](.agents/skills/doctor/SKILL.md) skill before guessing.
 
 ## Evals
 
@@ -185,9 +173,7 @@ Settings for this repo, which the skills read from here:
   is the bar.
 - **Babysitting**: no review bots are installed yet; CI and CodeQL code scanning are the checks.
 
-Repo skills live in `.agents/skills` (Codex reads them there; `.claude/skills` links to the same folder):
-`triage`, `test-brainiac`, `verify-brainiac` (drive the running app and capture proof), `doctor`, and playbooks
-for the changes most often missed somewhere: `add-mcp-tool`, `add-note-type`, `debug-sync`.
+Repo skills live in `.agents/skills` (Codex reads them there; `.claude/skills` links to the same folder).
 
 ## Issues are briefs
 
@@ -238,7 +224,7 @@ files. Details: [Architecture](docs/internals/architecture.md), [Sync engine](do
   origin (`EXTENSION_ORIGIN`) for the fill routes only.
 - `packages/*`: shared code, added by the issues that need it.
 - `oxlint-plugin-brainiac/`: repo lint rules, each with tests. `scripts/`: doctor, prod watch, setup, repo sync.
-- `.repos/`: read-only library source for reference (`vp run repos:sync`). Never import from it.
+- `.repos/`: read-only library source for reference (`vp run repos:sync`).
 - [docs/](docs/README.md): product, internals, operations. The tracker is GitHub issues by milestone.
 
 ## Taste
@@ -250,7 +236,6 @@ files. Details: [Architecture](docs/internals/architecture.md), [Sync engine](do
 - Transports stay thin. An HTTP route, sync message or MCP tool decodes input, calls one method on the
   record, and maps errors.
 - Comments say why, not what.
-- No continuously repainting animations; they peg the GPU on high-refresh displays.
 - The site follows [DESIGN.md](DESIGN.md): tokens only from `apps/web/src/styles.css`, one library per job, and
   motion only in answer to something the person did.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
