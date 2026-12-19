@@ -404,6 +404,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   };
 
   const latest = useRef(skip);
+  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   latest.current = skip;
   // Modal: Escape skips, and Tab cycles through the card's buttons only.
   useEffect(() => {

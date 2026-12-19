@@ -207,13 +207,6 @@ export default defineConfig({
           "react/rules-of-hooks": "off",
         },
       },
-      {
-        // Temporarily off for the 0.3.0 upgrade; taken up in its own commit.
-        files: ["apps/web/src/components/Onboarding.tsx"],
-        rules: {
-          "react/refs": "off",
-        },
-      },
     ],
   },
 });
