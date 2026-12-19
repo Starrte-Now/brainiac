@@ -9,6 +9,7 @@ import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
+import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
 /** How long typing pauses before a text field's edit is sent. */
@@ -180,6 +181,13 @@ function FieldInput({
     if (held?.save) drop(held.save);
     setHeld(undefined);
   };
+  if (field.name === "sources" && Array.isArray(field.value) && field.value.length)
+    return (
+      <div>
+        <span className="field-name">sources</span>
+        <Sources client={client} noteId={noteId} sources={field.value} />
+      </div>
+    );
   const label = (
     <label htmlFor={id} ref={row}>
       <span className="field-name">

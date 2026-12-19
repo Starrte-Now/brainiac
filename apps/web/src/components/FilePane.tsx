@@ -113,14 +113,22 @@ function Bytes({
   return bytes ? children(bytes) : <FileLoading mime={mime} />;
 }
 
-function Viewer({ file, url }: { readonly file: FileItem; readonly url: string }) {
+function Viewer({
+  file,
+  url,
+  page,
+}: {
+  readonly page?: number | undefined;
+  readonly file: FileItem;
+  readonly url: string;
+}) {
   const mime = file.mime;
   if (mime === "application/pdf")
     return (
       <Bytes url={url} mime={mime}>
         {(bytes) => (
           <Suspense fallback={<FileLoading mime={mime} />}>
-            <PdfViewer bytes={bytes} />
+            <PdfViewer bytes={bytes} page={page} />
           </Suspense>
         )}
       </Bytes>
@@ -316,7 +324,7 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
 }
 
 /** The file itself, once the record hands this page a link to it; an unclassified or vault one after a passkey check. */
-export function FileView({ file }: { readonly file: FileItem }) {
+export function FileView({ file, page }: { readonly page?: number | undefined; readonly file: FileItem }) {
   const { status } = useRecord();
   const [opened, setOpened] = useState<Opened>({ state: "loading" });
   const [checking, setChecking] = useState<string>();
@@ -357,7 +365,7 @@ export function FileView({ file }: { readonly file: FileItem }) {
           {checking && <p role="alert">{checking}</p>}
         </div>
       )}
-      {opened.state === "open" && <Viewer key={opened.url} file={file} url={opened.url} />}
+      {opened.state === "open" && <Viewer page={page} key={opened.url} file={file} url={opened.url} />}
     </div>
   );
 }

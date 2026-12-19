@@ -135,6 +135,15 @@ describe("the fixture record", () => {
 });
 
 describe("detectors", () => {
+  it("resolves a revision citation by stable identity when checking for a missing source", () => {
+    const cited = edited(ROLE, { sources: [{ resource: `${PAPER.id}#body@1` }] });
+    const flags = (notes: ReadonlyArray<ReviewNote>) =>
+      detect(notes, manifest, NOW).filter((c) => c.noteId === ROLE.id && c.detector === "proof");
+    expect(flags([cited, { ...PAPER, path: "papers/renamed.md" }])).toEqual([]);
+    expect(flags([cited])).toHaveLength(1);
+    expect(flags([edited(ROLE, { sources: [`file:${"a".repeat(64)}#p2`] })])).toHaveLength(1);
+  });
+
   it("note vs its document: a cited field that differs from what the document says, with the document's value as the fix", () => {
     const notes = replace(fixture, edited(BSC, { cgpa: 3.71 }));
     const [check] = detect(notes, manifest, NOW).filter((c) => c.detector === "document");

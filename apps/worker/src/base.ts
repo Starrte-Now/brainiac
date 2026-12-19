@@ -841,6 +841,20 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : handoff(this.sql, noteId, ctx);
   }
 
+  /** Only the owner can inspect old text. A connection's current scopes cannot authorize past content. */
+  citedRevision(noteId: string, rev: number, caller: Caller) {
+    if (caller.connectionId !== undefined) return null;
+    const note = getNote(this.sql, noteId);
+    if (!note || note.deletedAt !== null || !canSee(undefined, note)) return null;
+    return (
+      this.sql.all<{ raw: string }>(
+        "SELECT raw FROM revisions WHERE noteId = ? AND rev = ?",
+        noteId,
+        rev,
+      )[0] ?? null
+    );
+  }
+
   /** Why a note is sensitive, and which other sensitive notes quote it (`notePrivacy`). */
   notePrivacy(noteId: string, caller: Caller): NotePrivacy | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);

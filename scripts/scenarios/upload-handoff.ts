@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "playwright";
 
 import type { Agent, ToolAnswer } from "./agent.ts";
@@ -9,6 +11,11 @@ import type { Scenario } from "./scenario.ts";
 // that names the note by id, never her filename, and the agent reads the file's text by it. Turning it off holds
 // at once. The agent's side is scripted (agent.ts); her passkey check is the dev session's stand-in (dev.ts).
 
+const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
+const ROLE_RAW = readFileSync(
+  join(import.meta.dirname, "../../fixtures/nadia/facts/roles/acme-intern-2025.md"),
+  "utf8",
+);
 const FILENAME = "Nadia_Karim_IELTS.txt";
 const CERTIFICATE = "Northvale Language Centre\nIELTS Academic, overall band 7.5\nTest date 2026-03-14\n";
 
@@ -66,6 +73,30 @@ export default {
       },
     },
     {
+      name: "a citation to the unconfirmed original still requires her passkey",
+      run: async (page) => {
+        if (!noteId) throw new Error("no uploaded note");
+        const url = new URL(`/api/notes/${ROLE}`, page.url());
+        const raw = ROLE_RAW.replace(
+          "title_short: SWE intern",
+          `title_short: Software intern\nsources: ["${noteId}", "${ROLE}#title_short@1"]`,
+        );
+        const saved = await page.request.post(url.href, {
+          headers: { origin: url.origin },
+          data: { raw, baseRev: 1 },
+        });
+        if (!saved.ok()) throw new Error(`saving sources answered ${saved.status()}`);
+        await page.goto(new URL(`/n/${ROLE}`, url).href);
+        await page.getByRole("button", { name: noteId }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Check with your passkey" }).waitFor();
+        if (await dialog.getByText(/overall band/).count())
+          throw new Error("protected text shown before passkey");
+        await page.keyboard.press("Escape");
+        await page.goto(new URL(`/n/${noteId}`, url).href);
+      },
+    },
+    {
       name: "her passkey lets the connection see sensitive notes, and confirming the kind hands over its text",
       run: async (page, { agent }) => {
         const rail = yourClaude(page);
@@ -109,6 +140,22 @@ export default {
         const file = await fileFor(agent, noteId);
         if (!JSON.stringify(file).includes("overall band 7.5") || JSON.stringify(file).includes(FILENAME))
           throw new Error(`the agent got ${JSON.stringify(file)}`);
+      },
+    },
+    {
+      name: "the citation opens the accessible original and compares a retained revision",
+      run: async (page) => {
+        if (!noteId) throw new Error("no uploaded note");
+        await page.goto(new URL(`/n/${ROLE}`, page.url()).href);
+        await page.getByRole("button", { name: noteId }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText(/overall band 7.5/).waitFor();
+        await dialog.getByRole("button", { name: "Back" }).click();
+        await page.getByRole("button", { name: /#title_short@1/ }).click();
+        await dialog.getByText("SWE intern", { exact: true }).waitFor();
+        await dialog.getByText("Software intern", { exact: true }).waitFor();
+        await dialog.getByText(/Value changed/).waitFor();
+        await page.goto(new URL(`/n/${noteId}`, page.url()).href);
       },
     },
     {

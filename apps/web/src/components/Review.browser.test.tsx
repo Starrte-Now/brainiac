@@ -22,9 +22,9 @@ vi.mock(import("../review.ts"), async (original) => ({
 
 /** A fictional `Fact` of the fixture student's with no value fields: all it says is in its body. */
 const piano = (verified = "", body = "Passed the Grade 8 piano exam with distinction in June 2024.\n") => ({
-  id: "01M6AFACT0PIAN0GRADE8NNNNN",
+  id: "01M6AFACT0P1AN0GRADE8NNNNN",
   path: "facts/piano-grade-8.md",
-  raw: `---\nid: 01M6AFACT0PIAN0GRADE8NNNNN\ntype: Fact\ntitle: Grade 8 piano, distinction\ntags: [music]\n${verified}---\n${body}`,
+  raw: `---\nid: 01M6AFACT0P1AN0GRADE8NNNNN\ntype: Fact\ntitle: Grade 8 piano, distinction\ntags: [music]\n${verified}---\n${body}`,
 });
 
 /** Review over one tab holding `note`, the record live and its schema loaded. */
@@ -103,4 +103,26 @@ it("a note with neither value fields nor a body isn't offered Correct", async ()
     .element(screen.getByRole("alert"))
     .toHaveTextContent("Nothing here to check but its title. Add what it says with e.");
   expect(saveReviewed).not.toHaveBeenCalled();
+});
+
+it("keeps the review card while comparing an earlier body and returns focus on Back", async () => {
+  const citation = piano().id + "#body@2";
+  reviewing(piano(`sources: ["${citation}"]\n`));
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ raw: piano("", "Started piano lessons.").raw }));
+  try {
+    await using screen = await render(<Review />);
+    const open = screen.getByRole("button", { name: citation });
+    await userEvent.click(open);
+    const dialog = screen.getByRole("dialog");
+    await expect.element(dialog.getByText("Started piano lessons.")).toBeVisible();
+    await expect.element(dialog.getByText(/Value changed/)).toBeVisible();
+    await userEvent.keyboard("sy");
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await expect.element(open).toHaveFocus();
+    expect(saveReviewed).not.toHaveBeenCalled();
+  } finally {
+    fetcher.mockRestore();
+  }
 });

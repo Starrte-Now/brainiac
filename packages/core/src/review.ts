@@ -202,13 +202,18 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** The fields a note's `verified` block names; every field when it names none (as approvals read it). */
-export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+export function verifiedPaths(data: Readonly<Record<string, unknown>>): Array<string> {
   const block = data["verified"];
   if (!isRecord(block)) return [];
   const fields = block["fields"];
   return Array.isArray(fields) && fields.every((f) => typeof f === "string")
-    ? fields.map((f: string) => f.split(".")[0] ?? f)
+    ? fields
     : Object.keys(data).filter((key) => key !== "verified");
+}
+
+/** Overview marks roll up to the top-level field. Citations use the exact paths instead. */
+export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+  return verifiedPaths(data).map((f) => f.split(".")[0] ?? f);
 }
 
 /** The fields one review covers: the type's own values, never its structure. */
@@ -511,6 +516,24 @@ function impossible(note: ReviewNote, add: Add) {
   }
 }
 
+/** Relative document links and the revision or page references returned by agents. */
+export function sourceReference(source: unknown) {
+  const entry = isRecord(source) ? source : undefined;
+  const resource = typeof source === "string" ? source : entry?.["resource"];
+  if (typeof resource !== "string") return;
+  const page = entry?.["page"];
+  const match = /^([^#]+)#([^@]+)@([1-9]\d*)$/.exec(resource);
+  const cite = match?.[1] && isUlid(match[1]) ? match : undefined;
+  const file = /^file:([a-f0-9]{64})#p(\d+)$/.exec(resource);
+  return {
+    target: cite?.[1] ?? resource,
+    field: cite?.[2],
+    rev: cite ? Number(cite[3]) : undefined,
+    sha: file?.[1],
+    page: file ? Number(file[2]) : typeof page === "number" ? page : undefined,
+  };
+}
+
 /** A held fact (an achievement, a score, a role) with nothing behind it. */
 function proof(
   note: ReviewNote,
@@ -520,22 +543,32 @@ function proof(
   add: Add,
 ) {
   if (!specOf(manifest, note.data)?.held || note.data["file"] !== undefined) return;
-  const sources = listOf(note.data["sources"]).filter(isRecord);
-  const broken = sources.find((source) => !resolve(note, source["resource"]));
+  const sources = listOf(note.data["sources"])
+    .map(sourceReference)
+    .filter((source) => source !== undefined);
+  const broken = sources.find((source) => !source.sha && !resolve(note, source.target));
   if (broken) {
     add({
       noteId: note.id,
       detector: "proof",
       field: "sources",
-      evidence: `Its source ${show(broken["resource"])} isn't in the record`,
+      evidence: `Its source ${show(broken.target)} isn't in the record`,
       related: [],
     });
     return;
   }
-  if (sources.length > 0) return;
+  // Review notes alone cannot establish that a file hash still resolves in the vault.
+  if (sources.some((source) => !source.sha)) return;
   const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
   if (!proven)
-    add({ noteId: note.id, detector: "proof", evidence: "No document or source backs it", related: [] });
+    add({
+      noteId: note.id,
+      detector: "proof",
+      evidence: sources.length
+        ? "Open the cited file to check that it is available"
+        : "No document or source backs it",
+      related: [],
+    });
 }
 
 function stale(note: ReviewNote, now: number, add: Add) {

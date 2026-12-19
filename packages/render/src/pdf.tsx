@@ -124,7 +124,13 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
 }
 
 /** A PDF's pages, drawn to fit the pane's width, with selectable text. */
-export function PdfViewer({ bytes }: { readonly bytes: Uint8Array }) {
+export function PdfViewer({
+  bytes,
+  page,
+}: {
+  readonly bytes: Uint8Array;
+  readonly page?: number | undefined;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [error, setError] = useState<string>();
@@ -151,12 +157,24 @@ export function PdfViewer({ bytes }: { readonly bytes: Uint8Array }) {
     <div className="pdf" ref={box}>
       {error && <p role="alert">{error}</p>}
       {!pdf && !error && <p className="muted">Opening the PDF…</p>}
+      {pdf && page !== undefined && (!Number.isSafeInteger(page) || page < 1 || page > pdf.numPages) && (
+        <p role="alert">
+          Page {page} is missing. This PDF has {pdf.numPages} pages.
+        </p>
+      )}
       {pdf &&
+        page !== undefined &&
+        page >= 1 &&
+        page <= pdf.numPages &&
+        Number.isSafeInteger(page) &&
+        width > 0 && <PdfPage key={page} pdf={pdf} index={page - 1} width={width} />}
+      {pdf &&
+        page === undefined &&
         width > 0 &&
         Array.from({ length: pages }, (_, index) => (
           <PdfPage key={index} pdf={pdf} index={index} width={width} />
         ))}
-      {pdf && pdf.numPages > MAX_PAGES && (
+      {pdf && page === undefined && pdf.numPages > MAX_PAGES && (
         <p className="muted">
           Showing the first {MAX_PAGES} of {pdf.numPages} pages.
         </p>
