@@ -194,17 +194,38 @@ export const toolCases: Record<string, Case> = {
       call(sql, writer, "ask", { mode: "verify", text: "Built the map.", claims: [contribution] })["status"],
       "fix",
     );
-    const saved = call(sql, writer, "create", {
+    const draft = {
       type: "Draft",
       path: "applications/resume-v1.md",
-      sensitive: true,
       fields: {
         title: "Android",
         kind: "resume",
         claims: [contribution, { note: log, field: "title", value: "Release log", rev: revOf(sql, log) }],
       },
       body: "Built the map.",
+    };
+    match(JSON.stringify(call(sql, writer, "create", draft)["issues"]), /normal sources/);
+    const unpinned = {
+      ...draft,
+      sensitive: true,
+      fields: { ...draft.fields, claims: [{ note: claim, field: "claim", value: "Built the map" }] },
+    };
+    match(JSON.stringify(call(sql, writer, "create", unpinned)["issues"]), /revision/);
+    const scoped = as({ ...writer.connection!, selection: { notes: [], types: ["Draft"], folders: [] } });
+    const restricted = (note: string) =>
+      call(sql, scoped, "create", {
+        ...draft,
+        fields: { ...draft.fields, claims: [{ note, field: "title", value: "BusKoi", rev: 1 }] },
+      })["issues"];
+    match(JSON.stringify(restricted(project)), /available/);
+    same(restricted(project), restricted("facts/projects/missing.md"));
+    const saved = call(sql, writer, "create", { ...draft, sensitive: true });
+    const edit = call(sql, writer, "update", {
+      id: saved["id"],
+      rev: 1,
+      set: { claims: unpinned.fields.claims },
     });
+    match(JSON.stringify(edit["issues"]), /revision/);
     const verify = { verify: saved["id"] };
     equal(call(sql, writer, "draft", verify)["status"], "ok");
     const source = getNote(sql, log);
@@ -2522,6 +2543,12 @@ export const toolCases: Record<string, Case> = {
       const scoped = as(connection(sql, { sensitive: true }));
       const resume = call(sql, scoped, "draft", { kind: "resume", for: PATHS.tum });
       equal(idsIn(resume["notes"])[0], n.tum);
+      const superseded = call(sql, scoped, "ask", {
+        mode: "verify",
+        text: "IELTS 7.0",
+        claims: [{ note: n.oldIelts, field: "overall", value: 7, rev: revOf(sql, n.oldIelts) }],
+      });
+      equal(superseded["status"], "fix");
       const sop = call(sql, scoped, "draft", { kind: "sop", for: PATHS.tum });
       same((sop["for"] as { id: string }).id, n.tum);
       // The application first, then the facts; the March IELTS is history, superseded by November's.

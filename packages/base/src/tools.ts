@@ -3195,6 +3195,13 @@ function verifyDraft(
   resume = false,
 ): Answer {
   const pinned = new Set(claims.filter((c) => c.rev !== undefined).map((c) => c.note));
+  const old =
+    resume || pinned.size > 0
+      ? supersededAmong(
+          sql,
+          listNotes(sql).flatMap((n) => project(n, principal(ctx)) ?? []),
+        )
+      : undefined;
   let live: ReadonlyArray<string> | undefined;
   const getLive = () => (live ??= livePaths(sql));
   const checked = claims.map((claim) => {
@@ -3212,7 +3219,7 @@ function verifyDraft(
         };
     }
     // A contribution can change in prose or attribution while the cited title or metric stays identical.
-    if (claim.rev !== undefined && claim.rev !== note.rev)
+    if (old?.has(note.id) || (claim.rev !== undefined && claim.rev !== note.rev))
       return {
         ...claim,
         status: "mismatch",

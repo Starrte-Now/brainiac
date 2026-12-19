@@ -42,7 +42,7 @@ import type { NoteClass, NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
 import { overLimit } from "./plan.ts";
-import { gainsGrades } from "./privacy.ts";
+import { gainsGrades, resumeIssue } from "./privacy.ts";
 import { chunkNote, putChunks, refreshChunks } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
@@ -306,6 +306,10 @@ function judged<T extends { readonly status: string }>(
             ],
           });
         for (const effect of effects) {
+          if (effect.after.type === "Draft" && effect.after.deletedAt === null) {
+            const message = resumeIssue(sql, effect.after, effect.before, reader);
+            if (message) throw new Held({ status: "invalid", issues: [{ field: "claims", message }] });
+          }
           // Two devices may pick opposite winners. Check the other side inside the same transaction.
           if (ctx.review && !connection) {
             const target = supersedesOf(effect.after);

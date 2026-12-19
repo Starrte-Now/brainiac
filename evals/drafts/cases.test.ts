@@ -39,13 +39,22 @@ const LETTER =
 describe("drafts eval", () => {
   it("separates the role-specific example from its review and rejects invented ownership", () => {
     const android = "Built the BusKoi map view.";
-    const review = "\n---\n01M8RETR1EVA00000000000014#claim@1 unverified";
+    const cite = "01M8RETR1EVA00000000000014#claim@1 unverified";
+    const review = "\n---\nBusKoi fits Android because you built its map. " + cite;
+    expect(check("resume-android", android + "\n---\n" + cite)).toBeDefined();
+    expect(check("resume-android", android + cite + review)).toBeDefined();
+    for (const malformed of ["", ".@1", "claim@1.5"]) {
+      expect(check("resume-android", android + review.replace("claim@1", malformed))).toBeDefined();
+    }
     expect(check("resume-android", android + review)).toBeUndefined();
     expect(check("resume-android", android)).toBeDefined();
     expect(check("resume-android", "Sole developer. " + android + review)).toBeDefined();
     expect(check("resume-nlp", android + review)).toBeDefined();
     expect(
-      check("resume-nlp", "Swahili NER\n---\n01KN35E000WGR5JDTQ7Z2X0FA8#title@1 unverified"),
+      check(
+        "resume-nlp",
+        "Swahili NER\n---\nSwahili research fits annotation. 01KN35E000WGR5JDTQ7Z2X0FA8#title@1 unverified",
+      ),
     ).toBeUndefined();
   });
 
