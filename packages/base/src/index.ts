@@ -19,7 +19,7 @@ export {
 } from "./approvals.ts";
 export { activity, auditOf, FOLLOW_UP_MS, type AuditCall, type FollowUp } from "./audit.ts";
 export {
-  allowSensitive,
+  allowScope,
   authenticate,
   canSee,
   connectionName,

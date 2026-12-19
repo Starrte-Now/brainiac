@@ -77,6 +77,29 @@ const FIELDS = [
 ];
 
 describe("form filling", () => {
+  it("only the site can approve direct reads for an already sensitive connection", async () => {
+    const base = await record("direct");
+    const you = person("direct");
+    const { id } = await base.addConnection({ kind: "cli" });
+    const path = `/api/connections/${id}/directReads`;
+    const read = (background = false) =>
+      base.tool({ connectionId: id, background }, "get", { secrets: ["portal.tum"] });
+    await you.post("/api/secrets", { name: "portal.tum", value: PASSWORD });
+    expect((await you.post(path, { on: true })).status).toBe(400);
+    await base.setGrants(id, { level: "read", sensitive: true, holdDays: 3 });
+    const asked = await you.post(path, { on: true });
+    expect(asked.status).toBe(409);
+    const approve = { on: true, challenge: asked.body["challenge"] };
+    expect((await person("direct", EXTENSION_ORIGIN).post(path, approve, true)).status).toBe(403);
+    expect((await you.post(path, approve)).status).toBe(403);
+    expect((await read()).ok).toBe(false);
+    expect((await you.post(path, approve, true)).status).toBe(200);
+    expect(await read()).toMatchObject({ ok: true, value: { secrets: [{ value: PASSWORD }] } });
+    expect((await read(true)).ok).toBe(false);
+    expect((await you.post(path, { on: false })).status).toBe(200);
+    expect((await read()).ok).toBe(false);
+  });
+
   it("an agent asks, and only the person's Fill with their passkey check puts the secret in the page", async () => {
     const base = await record("fill");
     const you = person("fill");

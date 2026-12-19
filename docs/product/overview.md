@@ -5,7 +5,7 @@ papers, grades, test scores, CVs, recommendation letters, IDs, profiles and link
 notes with sources**. It syncs **live** to the site, the phone and any laptop that keeps a local copy.
 People work on it with **the Claude they already pay for** (Claude Code, claude.ai, T3 Code) through MCP or
 a thin CLI. No API key is needed, and the record works fully **with or without anything on disk**.
-Secrets sit in a vault that agents can use only in approved ways and never see. Risky changes need your
+Agents can request fills by name. Reading saved values takes your separate approval. Risky changes need your
 approval, and values nobody has checked are labeled as unverified.
 
 ## Who it's for

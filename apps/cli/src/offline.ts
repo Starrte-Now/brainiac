@@ -278,6 +278,7 @@ export function localCopy(options: LocalCopyOptions) {
       kind: "cli",
       oauthClientId: null,
       ...loaded.access.grants,
+      directReads: false,
       rev: 0,
       createdAt: 0,
     },

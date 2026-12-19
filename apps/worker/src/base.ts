@@ -64,7 +64,7 @@ import {
   filesRev,
   disconnect,
   getConnection,
-  allowSensitive,
+  allowScope,
   grant,
   grantHash,
   handoff,
@@ -400,11 +400,13 @@ export class Base extends DurableObject<Env> {
     const embedded = question === undefined ? undefined : await this.#embed(question);
     const vector = embedded?.vector;
     // Only a call that reads secrets has the record's data key, so no other call can unseal one.
-    const key = readsSecrets(name, args) ? await this.dataKey() : undefined;
-    // Read again after the model call, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
+    const key =
+      found.directReads && !via.background && readsSecrets(name, args) ? await this.dataKey() : undefined;
+    // Read again after embedding or loading the key, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
     // stays disconnected (`connect` would make it a new connection).
     const now = Date.now();
-    const connection = question === undefined ? found : getConnection(this.sql, found.id);
+    const connection =
+      question === undefined && key === undefined ? found : getConnection(this.sql, found.id);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
     const observed: Array<Observed> = [];
@@ -810,15 +812,21 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * The person lets a connection see sensitive notes from the site, or stops it (`allowSensitive`). Only the
+   * The person changes a connection's access to sensitive notes or direct reads. Only the
    * site's session route may call this. Letting it needs their passkey over the `challenge` a first call returns.
    */
-  allowSensitive(connectionId: string, on: boolean, caller: Caller, signed?: Signed): Signable | Forbidden {
+  allowScope(
+    connectionId: string,
+    scope: "sensitive" | "directReads",
+    on: boolean,
+    caller: Caller,
+    signed?: Signed,
+  ): Signable | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can grant that." };
     const before = getConnection(this.sql, connectionId)?.sensitive;
-    const result = allowSensitive(this.sql, connectionId, on, signed);
+    const result = allowScope(this.sql, connectionId, scope, on, signed);
     // Its sockets close only when what it may see changed, so they sync again with the new grant.
     if ("connection" in result && result.connection.sensitive !== before) {
       this.wake();

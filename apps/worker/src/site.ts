@@ -225,20 +225,20 @@ async function serveApi(
     if ("status" in view) return refusal(view);
     return "error" in view ? failed(404, view.error) : json(view);
   }
-  // The person lets a connection see sensitive notes, a scope grant that needs their passkey check for the
-  // `challenge` a first call answers (contract §4), or stops it, which needs none.
-  const sensitiveFor = /^\/api\/connections\/([\w-]{1,64})\/sensitive$/.exec(pathname)?.[1];
-  if (sensitiveFor !== undefined && post) {
+  // Only the person's session can change a scope. Each expansion signs the resulting grant (contract §4).
+  const [, connectionId, scope] =
+    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads)$/.exec(pathname) ?? [];
+  if (connectionId && (scope === "sensitive" || scope === "directReads") && post) {
     const on = field(body, "on");
-    if (typeof on !== "boolean") return failed(400, "Say whether it may see sensitive notes.");
+    if (typeof on !== "boolean") return failed(400, "Say whether to allow this access.");
     // Stopping it needs no passkey, so it never uses up a check made for something else.
     const signed = on ? await signedFor(field(body, "challenge")) : undefined;
     if (signed === "refused") return refused();
-    const granted = await record.allowSensitive(sensitiveFor, on, PERSON, signed);
+    const granted = await record.allowScope(connectionId, scope, on, PERSON, signed);
     if ("status" in granted && granted.status === "needsApproval")
       return json({ needsApproval: true, challenge: granted.challenge }, 409);
     if ("status" in granted || "error" in granted) return refusal(granted);
-    return json({ sensitive: granted.connection.sensitive });
+    return json({ [scope]: granted.connection[scope] });
   }
   // "Help improve search" (packages/base sharing.ts): off holds at once and deletes what was shared; on again lets the
   // record's searches out, a privacy loosening that needs the person's passkey over the `challenge` a first call

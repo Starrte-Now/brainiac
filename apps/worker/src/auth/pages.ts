@@ -55,7 +55,7 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
+ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}#connection-permissions li{flex-direction:column;align-items:stretch;gap:.5rem}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
 .agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:10px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
 .agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
@@ -150,7 +150,7 @@ document.getElementById("older-passkey").onclick = run(async () => {
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Reads your record</b>, except sensitive notes such as grades, test scores, IDs and health records.",
+    "<b>Reads your record</b>, except sensitive notes such as grades, test scores, IDs and health records. It cannot read saved secrets.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -253,9 +253,14 @@ export function accountPage(
   // Granting is a passkey check over the exact grant; stopping needs none (contract §4), as on a file's page.
   const scopeRows = connections
     .map(({ connection }) => {
-      const grants = `Can ${connection.level}${connection.sensitive ? ", sees sensitive notes" : ", no sensitive notes"}`;
-      return `<li><span>${named(connection)}<br><span class="note">${grants}</span></span>
-<button type="button" class="quiet" data-sensitive="${escape(connection.id)}" data-on="${!connection.sensitive}">${connection.sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button></li>`;
+      const { sensitive, directReads, level } = connection;
+      const id = escape(connection.id);
+      const fills = level === "write" ? "Can request fills by name" : "Cannot request fills";
+      return `<li><strong>${named(connection)}</strong>
+<span class="note">Can ${level} · ${fills}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}</span>
+<button type="button" class="quiet" data-sensitive="${id}" data-on="${!sensitive}">${sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button>
+${sensitive ? `<button type="button" class="quiet" data-direct="${id}" data-on="${!directReads}">${directReads ? "Stop direct reads" : "Allow direct reads"}</button>` : ""}
+</li>`;
     })
     .join("");
   const activityRows = connections
@@ -369,8 +374,11 @@ ${planSection}
 ${sharingSection}
 ${
   activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see</h2><ul class="scope">${scopeRows}</ul><p class="note">Sensitive notes are ones such as your grades, test scores and IDs. A connection that sees them can also read your saved secrets, with identity numbers masked. Letting a connection see them needs your passkey; stopping it holds from its next call.</p></section>
-<section><h2>What your connections did</h2>${activityRows}<p class="note">Each connection's last 50 calls: the notes it read or changed, when it used your approval, and which calls background filing made with nobody there.</p></section>`
+    ? `<section id="connection-permissions"><h2>What your connections can see</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
+<ul class="scope">${scopeRows}</ul>
+<p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
+<p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
+<section><h2>What your connections did</h2>${activityRows}<p class="note">The last 50 entries show calls, direct read decisions and secrets read by name. Background filing is marked.</p></section>`
     : ""
 }
 <button type="button" class="quiet" id="sign-out">Sign out</button>`,
@@ -450,12 +458,17 @@ for (const button of document.querySelectorAll("[data-disconnect]")) {
   });
 }
 ${LABELS}
-for (const button of document.querySelectorAll("[data-sensitive]")) {
+for (const button of document.querySelectorAll("[data-sensitive], [data-direct]")) {
   button.onclick = run(async () => {
     const on = button.dataset.on === "true";
     const name = button.closest("li").querySelector("[data-connection]").textContent;
-    if (on && !confirm("Let " + name + ", see every sensitive note, such as your grades, test scores and IDs? It needs your passkey.")) return;
-    const send = (challenge) => fetch("/api/connections/" + encodeURIComponent(button.dataset.sensitive) + "/sensitive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
+    const direct = button.dataset.direct;
+    const effect = direct
+      ? "read saved secrets directly? Its model can receive passwords, including those set to ask before filling, without another prompt or a domain check. Identity numbers stay masked and Never entries stay private. File access and named fills stay the same."
+      : "see all sensitive notes, including grades, test scores, IDs and eligible file text, and list secret names? This keeps direct reads off. Named fills stay the same.";
+    if (on && !confirm("Let " + name + " " + effect)) return;
+    const path = "/api/connections/" + encodeURIComponent(direct ?? button.dataset.sensitive) + (direct ? "/directReads" : "/sensitive");
+    const send = (challenge) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
     let res = await send();
     // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
     if (res.status === 409) {
@@ -598,7 +611,7 @@ export interface GithubSection {
 export interface Activity {
   readonly connection: Pick<
     Connection,
-    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "createdAt"
+    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "directReads" | "createdAt"
   >;
   readonly calls: ReadonlyArray<AuditCall>;
 }

@@ -232,9 +232,10 @@ export function Secrets() {
         <h1>Secrets</h1>
         <p className="muted">
           Portal logins and numbers, kept in their own vault. The Brainiac extension fills each one only into
-          a page on the domain you save it with, when you press Fill; a lookalike site gets nothing. An agent
-          you let see sensitive notes can read them too, with identity numbers masked. One set to Never fill
-          never leaves your record.
+          a page on the saved domain when you press Fill. Your agent can read values directly only if you
+          separately approve direct reads in{" "}
+          <a href="/account#connection-permissions">connection permissions</a>. Identity numbers stay masked
+          and Never fill entries stay private.
         </p>
       </header>
       {secrets === undefined ? (

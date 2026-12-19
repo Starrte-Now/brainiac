@@ -1,10 +1,11 @@
-// Connections (contract §3): each agent or CLI reaches the record through one, with a level, the sensitive scope
+// Connections (contract §3): each agent or CLI reaches the record through one, with a level, scopes
 // and a hold window. Connecting gives the floor (propose, no sensitive notes, a 3-day hold); anything looser
 // needs the person's passkey over the exact grant (contract §4). Tightening never does.
 import { createHash, randomBytes } from "node:crypto";
 
 import { ulid } from "@brainiac/core";
 
+import { recordAudit } from "./audit.ts";
 import { canonical, recordCheck } from "./approvals.ts";
 import type { Signature } from "./approvals.ts";
 import { DAY_MS } from "./hold.ts";
@@ -29,6 +30,8 @@ export interface Connection {
   readonly level: Level;
   /** Whether it may see sensitive notes. Off until the person grants it. */
   readonly sensitive: boolean;
+  /** A separate passkey grant, valid only while sensitive access remains on. */
+  readonly directReads: boolean;
   /** Days a write-level change to an existing held value waits; 0 applies it at once. */
   readonly holdDays: number;
   /** Bumped by every change to its grants; a grant signature names the `rev` it was signed at. */
@@ -36,7 +39,8 @@ export interface Connection {
   readonly createdAt: number;
 }
 
-interface ConnectionRow extends Omit<Connection, "sensitive"> {
+interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads"> {
+  readonly directReads: number;
   readonly sensitive: number;
 }
 
@@ -46,12 +50,13 @@ const fromRow = (row: ConnectionRow): Connection => ({
   oauthClientId: row.oauthClientId,
   level: row.level,
   sensitive: row.sensitive === 1,
+  directReads: row.sensitive === 1 && row.directReads === 1,
   holdDays: row.holdDays,
   rev: row.rev,
   createdAt: row.createdAt,
 });
 
-const COLUMNS = "id, kind, oauthClientId, level, sensitive, holdDays, rev, createdAt";
+const COLUMNS = "id, kind, oauthClientId, level, sensitive, directReads, holdDays, rev, createdAt";
 
 export function getConnection(sql: Sql, id: string): Connection | undefined {
   const [row] = sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections WHERE id = ?`, id);
@@ -84,6 +89,7 @@ export const inBackground = (connection: Connection): Connection => ({
   ...connection,
   level: connection.level === "read" ? "read" : "propose",
   sensitive: false,
+  directReads: false,
 });
 
 /** Whether `connection` may see `note`: `project`, the one read check, for a connection. */
@@ -215,6 +221,8 @@ export interface GrantPlan {
   readonly rev: number;
   readonly level: Level;
   readonly sensitive: boolean;
+  /** Omission signs a grant with direct reads off, including for older callers. */
+  readonly directReads?: boolean;
   readonly holdDays: number;
 }
 
@@ -223,6 +231,9 @@ export type Granted = { readonly connection: Connection } | { readonly error: st
 function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | undefined {
   if (!LEVELS.includes(plan.level)) return `level must be one of ${LEVELS.join(", ")}.`;
   if (typeof plan.sensitive !== "boolean") return "sensitive must be true or false.";
+  if (plan.directReads !== undefined && typeof plan.directReads !== "boolean")
+    return "directReads must be true or false.";
+  if (plan.directReads && !plan.sensitive) return "Direct reads require sensitive access.";
   if (!Number.isInteger(plan.holdDays) || plan.holdDays < 0 || plan.holdDays > MAX_HOLD_DAYS)
     return `holdDays must be a whole number from 0 to ${MAX_HOLD_DAYS}.`;
   return undefined;
@@ -243,14 +254,23 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     `connection:${id}`,
   );
   sql.all(
-    "UPDATE connections SET level = ?, sensitive = ?, holdDays = ?, rev = rev + 1 WHERE id = ?",
+    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, holdDays = ?, rev = rev + 1 WHERE id = ?",
     grants.level,
     grants.sensitive ? 1 : 0,
+    grants.directReads ? 1 : 0,
     grants.holdDays,
     id,
   );
   const connection = getConnection(sql, id);
   if (!connection) throw new Error(`connection ${id} vanished inside its own transaction`);
+  if (before.directReads !== connection.directReads)
+    recordAudit(sql, {
+      // Keep the person's decisions out of the agent's last-used time and search telemetry.
+      actor: `permission:${id}`,
+      tool: connection.directReads ? "Direct reads allowed" : "Direct reads stopped",
+      noteIds: [],
+      at: Date.now(),
+    });
   return connection;
 }
 
@@ -258,8 +278,8 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
  * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
  * the connection's `rev`, so a check made for it is good for that one grant.
  */
-const grantPlan = ({ connectionId, rev, level, sensitive, holdDays }: GrantPlan) => ({
-  grant: { connectionId, rev, level, sensitive, holdDays },
+const grantPlan = ({ connectionId, rev, level, sensitive, directReads = false, holdDays }: GrantPlan) => ({
+  grant: { connectionId, rev, level, sensitive, directReads, holdDays },
 });
 
 export const grantHash = (plan: GrantPlan): string =>
@@ -280,6 +300,8 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
       return { error: "This connection changed since you signed. Sign again." };
     const invalid = invalidGrant(plan);
     if (invalid !== undefined) return { error: invalid };
+    if (plan.directReads && !connection.sensitive)
+      return { error: "Allow sensitive notes first, then approve direct reads separately." };
     if (!recordCheck(sql, grantHash(plan), grantPlan(plan), signature, Date.now()))
       return { error: "This passkey signature was already used." };
     return { connection: setGrants(sql, connection.id, plan) };
@@ -290,7 +312,7 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
 export function restrict(
   sql: Sql,
   id: string,
-  change: Partial<Pick<GrantPlan, "level" | "sensitive" | "holdDays">>,
+  change: Partial<Omit<GrantPlan, "connectionId" | "rev">>,
 ): Granted {
   return sql.transaction((): Granted => {
     const connection = getConnection(sql, id);
@@ -298,6 +320,7 @@ export function restrict(
     const next = {
       level: change.level ?? connection.level,
       sensitive: change.sensitive ?? connection.sensitive,
+      directReads: change.sensitive === false ? false : (change.directReads ?? connection.directReads),
       holdDays: change.holdDays ?? connection.holdDays,
     };
     const invalid = invalidGrant(next);
@@ -305,6 +328,7 @@ export function restrict(
     const looser =
       LEVELS.indexOf(next.level) > LEVELS.indexOf(connection.level) ||
       (next.sensitive && !connection.sensitive) ||
+      (next.directReads && !connection.directReads) ||
       next.holdDays < connection.holdDays;
     if (looser) return { error: "Loosening a connection needs your passkey." };
     return { connection: setGrants(sql, id, next) };
@@ -315,22 +339,31 @@ export function restrict(
 export type Signable = Granted | { readonly status: "needsApproval"; readonly challenge: string };
 
 /**
- * The person lets a connection see sensitive notes, or stops it. Letting it is a scope grant (contract §4), so it
- * needs their passkey over the exact grant at the connection's `rev`, which a first call answers as `challenge`;
- * stopping it never does and holds from its next call. Nothing else about the connection changes.
+ * Each scope takes its own passkey over the full resulting grant. Removing sensitive access clears both
+ * scopes, so restoring it later can never revive a direct-read grant.
  */
-export function allowSensitive(
+export function allowScope(
   sql: Sql,
   connectionId: string,
+  scope: "sensitive" | "directReads",
   on: boolean,
   signed?: { readonly challenge: string; readonly signature: Signature },
 ): Signable {
-  if (!on) return restrict(sql, connectionId, { sensitive: false });
+  if (!on) return restrict(sql, connectionId, { [scope]: false });
   const connection = getConnection(sql, connectionId);
   if (!connection) return { error: "That connection is gone." };
-  if (connection.sensitive) return { connection };
+  if (connection[scope]) return { connection };
+  if (scope === "directReads" && !connection.sensitive)
+    return { error: "Allow sensitive notes first, then approve direct reads separately." };
   const { rev, level, holdDays } = connection;
-  const plan: GrantPlan = { connectionId, rev, level, sensitive: true, holdDays };
+  const plan: GrantPlan = {
+    connectionId,
+    rev,
+    level,
+    sensitive: true,
+    directReads: scope === "directReads",
+    holdDays,
+  };
   const challenge = grantHash(plan);
   if (!signed) return { status: "needsApproval", challenge };
   if (signed.challenge !== challenge)

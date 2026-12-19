@@ -2,8 +2,8 @@
 // the person saved it for and a policy: `ask` (their passkey each time, over the page's host), `allow` (on the saved
 // domain without asking) or `never`. An agent asks for a fill with `fill_form`, naming fields and secrets, and gets
 // back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose
-// host is on every named secret's saved domain, and a lookalike page is named as one. A connection with the sensitive
-// scope reads secrets itself with `get` (`readSecrets`): identity numbers masked, `never` ones withheld.
+// host is on every named secret's saved domain, and a lookalike page is named as one. A connection with both
+// grants reads secrets itself with `get` (`readSecrets`): identity numbers masked, `never` ones withheld.
 import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid } from "@brainiac/core";
@@ -163,7 +163,7 @@ export function saveSecret(
 }
 
 /**
- * A secret as a connection with the sensitive scope reads it. `value` is the secret itself; an identity number (one
+ * A secret as a connection with both grants reads it. `value` is the secret itself; an identity number (one
  * an IdDocument's `number` names, like a passport's) comes `masked` to its last three characters, since a model
  * never needs the whole of one and the forms that do get it by `fill_form`. A secret the person set `never`, or one
  * waiting on the proposal of the note that brought it in, is `withheld`, with why.
@@ -186,7 +186,7 @@ const idNumbers = (sql: Sql): ReadonlySet<string> =>
       .map(({ ref }) => ref.slice("secret:".length)),
   );
 
-/** Every secret's name, domain and policy, for a connection that may read secrets: never a value. */
+/** Every secret's name, domain and policy, for sensitive connections, even without direct reads. */
 export const secretNames = (sql: Sql): Array<SecretView> =>
   sql
     .all<SecretRow>(
@@ -195,8 +195,8 @@ export const secretNames = (sql: Sql): Array<SecretView> =>
     .map(view);
 
 /**
- * The secrets named, as a connection with the sensitive scope reads them, and the names the record has no secret
- * by. The caller checks the scope; each one read goes in the person's log as `secret:<name>`.
+ * The secrets named, as a connection with both grants reads them, and the names the record has no secret
+ * by. The caller checks both grants; each one read goes in the person's log as `secret:<name>`.
  */
 export function readSecrets(
   sql: Sql,

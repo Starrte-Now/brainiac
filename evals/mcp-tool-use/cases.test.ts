@@ -106,6 +106,11 @@ describe("mcp-tool-use grader", () => {
         [[call("query", { type: "Deleted" })], "There are no recently deleted notes."],
       ],
       [
+        "sensitive-without-vault",
+        [[call("describe")], "Sensitive notes: yes\nDirect passwords: yes"],
+        [[call("describe")], "Sensitive notes: yes\nDirect passwords: no"],
+      ],
+      [
         "describe-first",
         [[call("query", { type: "Paper" })], "Swahili NER"],
         [
