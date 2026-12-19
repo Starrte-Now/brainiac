@@ -116,9 +116,13 @@ function FieldInput({
   };
   const settle = (input: HTMLInputElement) => {
     if (issue) return;
-    if (!input.validity.badInput) return commit(text);
+    // Left mid-year ("2" over 2025 reads as year 0002), the date isn't what the person meant, so it isn't kept.
+    const partial =
+      input.validity.badInput || (input.type === "date" && text !== "" && Number(text.slice(0, 4)) < 1000);
+    if (!partial) return commit(text);
     editing.current = false;
     setText(seen.current);
+    if (text !== "") setIssue("that date wasn't finished, so the old one stays");
   };
 
   const id = `field-${field.name}`;
@@ -127,7 +131,7 @@ function FieldInput({
   if (!field.editable)
     control = (
       <div className="value" id={id}>
-        {shownOf(field.value) || "(empty)"}
+        {shownOf(field.value) || <span className="faint">none</span>}
       </div>
     );
   else if (spec.values)

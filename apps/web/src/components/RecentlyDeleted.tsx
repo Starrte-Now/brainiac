@@ -1,5 +1,7 @@
 import type { DeletedNote } from "@brainiac/core";
 import type { SyncClient } from "@brainiac/sync";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 
 import { loadDeleted, restoreNote, useRecord } from "../record.ts";
@@ -25,9 +27,18 @@ function RestoreRow({
   const pending = client.state.pending.some(
     ({ noteId, change }) => noteId === note.id && change.kind === "restore",
   );
+  const navigate = useNavigate();
   const restore = (rename?: number) => {
     client.dismiss(note.id);
     restoreNote(client, note, rename);
+    // The row leaves the list, so the toast says where the note went back to.
+    toast.success(`Restored ${note.title ?? note.file ?? note.path}`, {
+      duration: 6000,
+      action: {
+        label: "Open",
+        onClick: () => void navigate({ to: "/n/$noteId", params: { noteId: note.id } }),
+      },
+    });
   };
   return (
     <li>

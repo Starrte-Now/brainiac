@@ -1,3 +1,4 @@
+import type { SyncClient } from "@brainiac/sync";
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@brainiac/core";
 import {
@@ -37,7 +38,7 @@ const PAGES = [
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */
-export const summaryOf = (raw: string, path: string) => {
+const summaryOf = (raw: string, path: string) => {
   try {
     const { title, type } = parseNote(raw).data;
     return { title: typeof title === "string" ? title : path, type: typeof type === "string" ? type : "" };
@@ -45,6 +46,14 @@ export const summaryOf = (raw: string, path: string) => {
     return { title: path, type: "" };
   }
 };
+
+/** A note's title as this tab holds it, for a link that names it; its filename until the note is here. */
+export function noteTitle(client: SyncClient | undefined, noteId: string, notePath: string) {
+  const working = client?.working(noteId);
+  return working === undefined
+    ? (notePath.split("/").at(-1) ?? notePath)
+    : summaryOf(working, notePath).title;
+}
 
 /** One row; the highlight is a single shared shape that glides to whichever row is selected. */
 function Row({

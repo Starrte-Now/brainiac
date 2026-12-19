@@ -60,6 +60,10 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   // What Chromium reports after the first digit of a new year, as the person types it over the old one.
   await userEvent.fill(expires, "0002-11-02");
   expect(expiresOf()).toBe("2028-11-02");
+  // Left there, half typed, the old date stays.
+  (expires.element() as HTMLInputElement).blur();
+  await expect.element(expires).toHaveValue("2028-11-02");
+  expect(expiresOf()).toBe("2028-11-02");
   await userEvent.fill(expires, "2029-11-02");
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(expiresOf()).toBe("2029-11-02"));

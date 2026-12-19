@@ -57,7 +57,7 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             {item.patch.live && item.baseRev > 0 && (
               <div>
                 <dt>note</dt>
-                <dd>{item.patch.live.after ? "comes back" : "is deleted"}</dd>
+                <dd>{item.patch.live.after ? "comes back" : "goes to Recently deleted for 30 days"}</dd>
               </div>
             )}
             {item.patch.path && (

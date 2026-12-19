@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
+import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 import { Headline } from "./Proposals.tsx";
@@ -31,32 +32,34 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
         <Headline items={plan.items} />
       </p>
       <Plan items={plan.items} />
-      {plan.stale ? (
-        <p className="warn small">
-          A note here changed since this was asked, so it can't land as shown. Reject it, and ask again if
-          it's still wanted.
-        </p>
-      ) : (
-        <ApproveButton
-          primary
-          approve={async () => {
-            const approved = await approveWaiting(plan);
-            if ("error" in approved) return approved;
-            onDone(next(plan));
-            return undefined;
-          }}
-        />
-      )}{" "}
-      <button
-        type="button"
-        onClick={() =>
-          void declineWaiting(plan.approvalId).then((failed) =>
-            failed ? setError(failed.error) : onDone("Rejected. Nothing changed."),
-          )
-        }
-      >
-        Reject
-      </button>
+      <div className="decide">
+        {plan.stale ? (
+          <p className="warn small">
+            A note here changed since this was asked, so it can't land as shown. Reject it, and ask again if
+            it's still wanted.
+          </p>
+        ) : (
+          <ApproveButton
+            primary
+            approve={async () => {
+              const approved = await approveWaiting(plan);
+              if ("error" in approved) return approved;
+              onDone(next(plan));
+              return undefined;
+            }}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            void declineWaiting(plan.approvalId).then((failed) =>
+              failed ? setError(failed.error) : onDone("Rejected. Nothing changed."),
+            )
+          }
+        >
+          Reject
+        </button>
+      </div>
       {error && (
         <p className="error small" role="alert">
           {error}
@@ -71,11 +74,23 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
  * plan the record keeps and your passkey signs. With `approvalId` (an agent's link), just that one.
  */
 export function Approvals({ approvalId }: { readonly approvalId?: string }) {
-  const plans = useWaitingPlans(true, approvalId);
+  const { status } = useRecord();
+  // Asked once the record is live, and again each time it comes back, so a reconnect brings them in.
+  const plans = useWaitingPlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
-  if (plans === undefined) return <p className="empty">Loading…</p>;
-  if (plans === "offline")
-    return <p className="empty">Approvals load only while you're online on this device.</p>;
+  if (!Array.isArray(plans))
+    return (
+      <section className="approvals">
+        <header className="pane-head">
+          <h1>Approvals</h1>
+        </header>
+        <p className="empty">
+          {status === "offline" || plans === "offline"
+            ? "Approvals load only while you're online on this device."
+            : "Loading…"}
+        </p>
+      </section>
+    );
   const open = plans.filter((p) => !done.has(p.approvalId));
   return (
     <section className="approvals">

@@ -283,7 +283,11 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
         </div>
       )}
       {connection.sensitive && (
-        <button type="button" className="justify-self-start" onClick={() => void allow(connection.id, false)}>
+        <button
+          type="button"
+          className="mt-2 justify-self-start"
+          onClick={() => void allow(connection.id, false)}
+        >
           Stop it seeing sensitive notes
         </button>
       )}
