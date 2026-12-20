@@ -46,6 +46,10 @@ With Kipi's command line:
 kipi export open kipi-export-2026-12-20.zip.age --identity kipi-export-key.txt --out my-record
 ```
 
+On a Mac or Windows disk, which doesn't tell capitals apart, two notes whose names differ only in capitals can't
+both be opened, so `kipi export open` stops and says which; folders that differ only in capitals are merged into one.
+`record/notes.jsonl` keeps every note's exact path either way.
+
 Without Kipi, with [age](https://age-encryption.org) (or `rage`) and any unzip:
 
 ```sh
