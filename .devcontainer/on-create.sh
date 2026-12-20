@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# One-time container setup: install Vite+ (`vp`), the repo's task runner.
 set -euo pipefail
 
 # The installer needs the whole VP_*_DIR group or none of it.

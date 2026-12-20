@@ -1,6 +1,3 @@
-// The structure eval (evals/structure/README.md): the fixture student tells their own Claude something new, in a real
-// headless run of the model asked for with only Kipi's tools and the agent skill, and the eval checks where it
-// landed: the schema's type, in that type's folder, and no type the schema doesn't have.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -23,7 +20,6 @@ const ask = (prompt: string, url: string, token: string) => ({
   system: SKILL,
 });
 
-/** The notes the run added, live or waiting in an open proposal: a note only the person can now decide counts. */
 function filedSince(sql: Sql, before: ReadonlySet<string>): Array<Filed> {
   const filed: Array<Filed> = listNotes(sql)
     .filter((note) => note.deletedAt === null && !before.has(note.id))
@@ -63,7 +59,6 @@ const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, false, async (sample) => {
-      // A fresh record each sample, since every case adds to it: the person's own Claude, which may write it all.
       const { sql } =
         c.id === "project-contribution"
           ? fixtureRecord(join(import.meta.dirname, "../mcp-tool-use/record"))

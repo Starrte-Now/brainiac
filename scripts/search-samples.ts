@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// `vp run search-samples --stage <stage>`: the "Help improve search" samples a stage's records sent (Neon
-// `search_samples`, apps/worker/src/samples.ts), one block per search, each line saying why a hit was there and what
-// it cost, and under it the notes the agent opened next that search had left out, with what kept each out. Where
-// `search-stats` says how often something goes wrong, this shows the searches it went wrong in. Your own searches
-// count too: `vp run dev` keeps them on your Neon branch, so `--stage dev_$USER` reads them back.
-//   --since 7d       how far back (default 7d)
-//   --missed         only searches an agent had to look past
-//   --costly         the most expensive answers first
-//   --again          searches an agent asked again within ten minutes, as chains, with what each chain cost
-//   --limit 50       how many searches or chains (default 50)
-//   --json           the searches as JSON, for an agent
-// Samples are redacted in the record before they leave it (contract §5), so this output holds no ID numbers,
-// secrets or note text; it does hold questions and normal notes' titles, so keep it out of public issues.
 import { parseArgs } from "node:util";
 
 import { SampleJson } from "../packages/base/src/index.ts";
@@ -25,14 +12,12 @@ type MissedSample = Extract<Sample, { readonly kind: "missed" }>;
 type MissedNote = MissedSample["notes"][number];
 type Standing = NonNullable<Searched["hits"][number]["words"]>;
 
-/** A sample as Neon keeps it: which record sent it (by id, which names no one), and when. */
 export interface Kept {
   readonly baseId: string;
   readonly createdAt: string;
   readonly sample: Sample;
 }
 
-/** Rows from Neon as samples, parsed (`SampleJson`): one written before a field existed is counted and skipped. */
 export function parseKept(rows: ReadonlyArray<unknown>): {
   readonly kept: Array<Kept>;
   readonly skipped: number;
@@ -49,14 +34,12 @@ export function parseKept(rows: ReadonlyArray<unknown>): {
   return { kept, skipped: rows.length - kept.length };
 }
 
-/** One search, and the notes opened after it that it left out, each with the call that opened it. */
 export interface Joined {
   readonly baseId: string;
   readonly search: Searched;
   readonly missed: ReadonlyArray<MissedNote & { readonly via: string }>;
 }
 
-/** Each search with the misses that name it (same record and connection, `after` its `at`), newest first. */
 export function join(kept: ReadonlyArray<Kept>): Array<Joined> {
   const misses = Map.groupBy(
     kept.flatMap((k) => (k.sample.kind === "missed" ? [{ baseId: k.baseId, sample: k.sample }] : [])),
@@ -79,10 +62,6 @@ export function join(kept: ReadonlyArray<Kept>): Array<Joined> {
 
 const k = (chars: number) => (chars >= 1000 ? `${(chars / 1000).toFixed(1)}k` : String(chars));
 
-/**
- * A ranking's standing, short: `w4:0.33[1]` is keyword rank 4, holding 0.33 of the question by its second word;
- * `m2:z1.10` is meaning rank 2, 1.10 deviations above the mean (`NEAR_Z` is the floor).
- */
 function standing(tag: "w" | "m", s: Standing | undefined): string {
   if (s === undefined) return `${tag}-`;
   if (tag === "m") return `m${s.rank}:z${s.z?.toFixed(2) ?? "?"}`;
@@ -100,7 +79,6 @@ function missedWhy(why: MissedNote["why"]): string {
   return `${why.fate}${rank}${words}${meaning}`;
 }
 
-/** A search as lines an agent reads at a glance: the call, each hit and why, the spend, the work, the misses and why. */
 export function lines({ baseId, search: s, missed }: Joined): Array<string> {
   const t = s.trace;
   const p = s.parts;
@@ -120,12 +98,6 @@ export function lines({ baseId, search: s, missed }: Joined): Array<string> {
   ];
 }
 
-/**
- * One connection's searches each asked within `FOLLOW_UP_MS` of the one before (`prevSearchMs`), oldest first, two or
- * more: an agent rephrasing, straight away or after reading a hit, and every character of all but the last spent on
- * an answer it searched past. A search joins a chain only when the one it follows is the chain's last, so a search
- * between them that wasn't kept never joins two others.
- */
 export function chains(joined: ReadonlyArray<Joined>): Array<Array<Joined>> {
   const byConn = Map.groupBy(joined, (j) => `${j.baseId}:${j.search.conn}`);
   return [...byConn.values()].flatMap((searches) => {

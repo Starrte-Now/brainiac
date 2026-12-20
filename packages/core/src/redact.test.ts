@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { scan } from "./checks.ts";
 import { redact } from "./redact.ts";
 
-/** Bengali digits, as a Bangla question writes them. */
 const BENGALI = (n: string) => n.replaceAll(/\d/g, (d) => String.fromCodePoint(0x09e6 + Number(d)));
 
 describe("redact", () => {

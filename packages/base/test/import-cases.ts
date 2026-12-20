@@ -1,6 +1,3 @@
-// Conformance cases for imports (imports.ts, through the `import` tool): what `kipi import` sends waits as
-// proposals whatever the connection's level, what the record has is left out, and a vault's notes keep their bytes.
-// cases.ts runs them on both engines; packages/core/src/imports.test.ts covers reading the files.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import fc from "fast-check";
@@ -22,7 +19,6 @@ import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 11, 1);
 
-// The fixture student's LinkedIn export (fixtures/imports/linkedin-export), the rows these cases need.
 const EXPORT = new Map([
   [
     "Positions.csv",
@@ -40,21 +36,19 @@ Northvale University,2021,2025,Thesis on low-resource named entity recognition.,
   ["Skills.csv", "Name\nPython\nTypeScript\n"],
 ]);
 
-/** The fixture record with its manifest, as the person made it; test scores and people are sensitive. */
 function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   for (const { path, raw } of fixtures) {
     if (path === "okf-base.yaml") sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", raw);
   }
   for (const { path, raw } of fixtures) {
-    if (!path.endsWith(".md") || /verified:/.test(raw)) continue; // a verified one takes a passkey; not needed here
+    if (!path.endsWith(".md") || /verified:/.test(raw)) continue;
     const cls: NoteClass = /^(facts\/tests|people)\//.test(path) ? "sensitive" : "normal";
     const result = mutate(sql, { op: "create", path, raw, class: cls }, { actor: "human", now: T0 });
     ok(result.status === "applied", `${path}: ${JSON.stringify(result)}`);
   }
 }
 
-/** A CLI connection at `level`, as a passkey grant would leave it (the grant's own checks are connection-cases'). */
 function connection(sql: Sql, level: Connection["level"], sensitive = false): Connection {
   const { id } = connect(sql, { kind: "cli" }, T0);
   sql.all("UPDATE connections SET level = ?, sensitive = ? WHERE id = ?", level, sensitive ? 1 : 0, id);
@@ -93,11 +87,9 @@ const args = { notes: plan.notes, inbox: plan.inbox.map(({ text }) => ({ text })
 const openProposals = (sql: Sql) =>
   sql.all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open' ORDER BY id").map((p) => p.id);
 
-/** Another copy of the fixture's BSc, its university spelled in lower case, saying `cgpa`. */
 const copy = (cgpa: number, more = "") =>
   `---\ntype: Education\ntitle: BSc (old copy)\ninstitution: northvale university\ndegree: BSc Computer Science\ncgpa: ${cgpa}\n${more}---\n`;
 
-/** One thing a folder or an agent might send, written for run `r` so runs in the one record never meet. */
 const noteOf = (name: string, r: string): { raw: string; path?: string; sensitive?: boolean } => {
   const at = (path: string, fields: string, body = "") => ({
     path: `${r}/${path}`,
@@ -145,20 +137,16 @@ const noteOf = (name: string, r: string): { raw: string; path?: string; sensitiv
   }
 };
 
-/** A note with neither key, title nor path, saying `body`. */
 const nameless = (body: string) => ({ notes: [{ raw: `---\ntype: Fact\ntags: [x]\n---\n${body}` }] });
 
-/** Each field unset or set, with spellings that are one value: case, and space around it. */
 const pick = <T>(...values: Array<T>) => fc.constantFrom<T | undefined>(undefined, ...values);
 
-/** A degree's note for run `r`, saying `fields`. */
 const says = (fields: Record<string, string | number | undefined>, r: string) =>
   `---\ntype: Education\ninstitution: Northvale ${r}\ndegree: BSc Computer Science\n${Object.entries(fields)
     .filter(([, v]) => v !== undefined)
     .map(([field, v]) => `${field}: ${JSON.stringify(v)}\n`)
     .join("")}---\n`;
 
-/** Whether two values are one value: text alike but for case and the space around it. */
 const alike = (a: string | number | undefined, b: string | number | undefined) =>
   typeof a === "string" && typeof b === "string"
     ? a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -169,13 +157,11 @@ export const importCases: Record<string, Case> = {
     (sql, fixtures) => {
       record(sql, fixtures);
       const before = listNotes(sql).length;
-      // Schools are Education notes, which hold grades: only a connection with the sensitive scope imports them.
       const results = importing(sql, as(connection(sql, "write", true)), args);
       same(
         results.map(({ status, path, of }) => [status, path, of]),
         [
           ["proposed", "facts/roles/teaching-assistant-northvale-university-2025.md", undefined],
-          // The fixture's own internship and BSc, matched on their types' keys (org, title, start; institution, degree).
           [
             "duplicate",
             "facts/roles/software-engineering-intern-acme-robotics-2025.md",
@@ -189,7 +175,6 @@ export const importCases: Record<string, Case> = {
           ["applied", results[3]?.path, undefined],
         ],
       );
-      // The proposal waits for the person (no hold to run out), and nothing but the inbox item is written.
       const [proposal] = sql.all<{ autoApplyAt: number | null; actor: string }>(
         "SELECT autoApplyAt, actor FROM proposals WHERE status = 'open'",
       );
@@ -197,7 +182,6 @@ export const importCases: Record<string, Case> = {
       equal(listNotes(sql).length, before + 1);
       equal(getNoteByPath(sql, results[3]?.path ?? "")?.type, "InboxItem");
 
-      // The person accepts: the role is what LinkedIn said, with today as an open end.
       const accepted = decide(sql, results[0]?.proposal ?? "", "accept", { actor: "human", now: T0 + 1 });
       ok(accepted.status === "applied", JSON.stringify(accepted));
       const role = getNoteByPath(sql, "facts/roles/teaching-assistant-northvale-university-2025.md");
@@ -210,7 +194,6 @@ export const importCases: Record<string, Case> = {
         current: true,
         id: role.id,
       });
-      // Without the scope, the school is refused and the agent is told why; the rest goes on.
       same(
         importing(sql, as(connection(sql, "write")), args).map((r) => r.status),
         ["duplicate", "duplicate", "forbidden", "duplicate"],
@@ -239,7 +222,7 @@ export const importCases: Record<string, Case> = {
     sql,
     fixtures,
   ) => {
-    migrate(sql); // a new record: no notes, no manifest
+    migrate(sql);
     const vault = fromVault(new Map(fixtures.map(({ path, raw }) => [path, raw])));
     const results = importing(sql, as(connection(sql, "propose", true)), { notes: vault.notes });
     ok(results.length > 0 && results.every((r) => r.status === "proposed"), JSON.stringify(results));
@@ -252,7 +235,6 @@ export const importCases: Record<string, Case> = {
       ok(note, draft.path);
       equal(note.raw, draft.raw, draft.path);
       equal(note.id, parseNote(draft.raw).data["id"]);
-      // Sensitive by area, or because it holds grades: the degree and its transcript.
       const sensitive = ["people/", "facts/tests/", "facts/education/", "documents/transcript"].some((at) =>
         draft.path.startsWith(at),
       );
@@ -262,7 +244,6 @@ export const importCases: Record<string, Case> = {
         draft.path,
       );
     }
-    // Only the November score was marked verified; it arrives without the mark, every other byte the same.
     const ielts = fixtures.find((f) => f.path === "facts/tests/ielts-2026-11.md");
     equal(
       getNoteByPath(sql, "facts/tests/ielts-2026-11.md")?.raw,
@@ -299,7 +280,6 @@ export const importCases: Record<string, Case> = {
         { path: "old/education again.md", raw: copy(3.82) },
       ],
     });
-    // The fixture's BSc says 3.82 out of 4. The title is a label, and the spelling of a name is no disagreement.
     equal(stale?.status, "duplicate");
     equal(stale?.of, "facts/education/bsc-northvale.md");
     same(stale?.differs, ["cgpa"]);
@@ -327,25 +307,21 @@ export const importCases: Record<string, Case> = {
       record(sql, fixtures);
       const okafor = fixtures.find((f) => f.path === "people/dr-okafor.md");
       ok(okafor);
-      // The same person, as a vault would hold it.
       const raw = okafor.raw.replace(/^id: .*\n/m, "");
       const floor = as(connection(sql, "propose"));
       const [sensitive] = importing(sql, floor, {
         notes: [{ raw, path: "people/dr-okafor.md", sensitive: true }],
       });
       equal(sensitive?.status, "forbidden", JSON.stringify(sensitive));
-      // Sensitive inbox text too: a second import couldn't tell it was there.
       const notes = listNotes(sql).length;
       const [text] = importing(sql, floor, {
         inbox: [{ text: "IELTS re-mark: writing 7.5", sensitive: true }],
       });
       equal(text?.status, "forbidden", JSON.stringify(text));
       equal(listNotes(sql).length, notes);
-      // Sent as normal, it matches only a note the connection can't see: a new proposal, at a path that names nobody.
       const [normal] = importing(sql, floor, { notes: [{ raw, path: "people/dr-okafor.md" }] });
       equal(normal?.status, "proposed", JSON.stringify(normal));
       ok(normal.path !== "people/dr-okafor.md");
-      // With the scope, the same note is the one the record has.
       const [seen] = importing(sql, as(connection(sql, "propose", true)), {
         notes: [{ raw, path: "people/dr-okafor.md", sensitive: true }],
       });
@@ -381,7 +357,6 @@ export const importCases: Record<string, Case> = {
     const ctx = as(connection(sql, "write"));
     const cv = { inbox: [{ text: "A CV the person sent with kipi import.\n\nNadia Karim\n" }] };
     equal(importing(sql, ctx, cv)[0]?.status, "applied");
-    // Her Claude files it: the item is gone from the inbox, as `done` leaves it.
     const taken = callTool(sql, "inbox", {}, ctx);
     ok(taken.ok, JSON.stringify(taken));
     const { lease, items } = taken.value as { lease: string; items: Array<{ id: string; path: string }> };
@@ -393,7 +368,6 @@ export const importCases: Record<string, Case> = {
     match(String(again?.message), /filed or deleted since/);
     equal(listNotes(sql, { type: "InboxItem" }).length, 0);
 
-    // Neither key, title nor path: one item by what it says, whitespace around its text aside.
     equal(importing(sql, ctx, nameless("No title, no path.\n"))[0]?.status, "proposed");
     equal(importing(sql, ctx, nameless("No title, no path.\n\n"))[0]?.status, "duplicate");
     equal(importing(sql, ctx, nameless("Something else.\n"))[0]?.status, "proposed");
@@ -410,7 +384,6 @@ export const importCases: Record<string, Case> = {
       const ctx = as(writer);
       let round = 0;
 
-      /** One thing a folder or an agent might send, written for run `r` so runs in the one record never meet. */
       const kind = fc.constantFrom(
         "fact",
         "fact-nameless",
@@ -448,7 +421,6 @@ export const importCases: Record<string, Case> = {
                 ["proposed", "applied", "duplicate", "invalid"].includes(result.status),
                 JSON.stringify(result),
               );
-            /** Importing it all again: nothing in the record moves, and nothing new is taken. */
             const againChangesNothing = (when: string) => {
               const before = counts();
               const again = importing(sql, ctx, sent);
@@ -462,11 +434,9 @@ export const importCases: Record<string, Case> = {
               );
             };
             againChangesNothing("at once");
-            // She accepts every proposal: the notes are in the record now, and are still found.
             for (const id of openProposals(sql))
               equal(decide(sql, id, "accept", { actor: "human", now: T0 }).status, "applied", id);
             againChangesNothing("after she accepted");
-            // Her Claude files the inbox: the texts are gone from it, and aren't taken again.
             const taken = callTool(sql, "inbox", { take: 20 }, ctx);
             ok(taken.ok, JSON.stringify(taken));
             const { lease, items } = taken.value as { lease: string; items: Array<{ id: string }> };
@@ -479,8 +449,6 @@ export const importCases: Record<string, Case> = {
       );
     },
 
-  // The file name of a note sent without one is made from its title; a trailing-dash regex once took time by the
-  // square of a title of many dashes (notes.ts `slug`).
   "a note sent without a path gets a short plain file name from any title, and is found again by that title (property)":
     (sql) => {
       migrate(sql);
@@ -507,7 +475,6 @@ export const importCases: Record<string, Case> = {
       );
       fc.assert(
         fc.property(title, (said) => {
-          // Each run's title is its own, so an earlier run's note is never the one found.
           const named = `${said} r${++round}`;
           const sent = { notes: [{ raw: `---\ntype: Fact\ntitle: ${JSON.stringify(named)}\n---\n` }] };
           const [first] = importing(sql, as(writer), sent);
@@ -517,7 +484,6 @@ export const importCases: Record<string, Case> = {
             file !== undefined && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(file),
             String(first?.path).slice(0, 120),
           );
-          // Sixty characters of the title, and the end of the note's id when another note has that name already.
           ok(file.length <= 60 + "-abc123".length, file);
           same(
             importing(sql, as(writer), sent).map(({ status, of }) => [status, of]),
@@ -533,7 +499,6 @@ export const importCases: Record<string, Case> = {
   ) => {
     migrate(sql);
     const made = connect(sql, { kind: "cli" }, T0);
-    // The copies hold grades, which only the sensitive scope reaches.
     sql.all("UPDATE connections SET level = 'write', sensitive = 1 WHERE id = ?", made.id);
     const writer = getConnection(sql, made.id);
     ok(writer);
@@ -554,7 +519,6 @@ export const importCases: Record<string, Case> = {
         );
         const [second] = importing(sql, as(writer), { notes: [{ path: `${r}/b.md`, raw: says(other, r) }] });
         equal(second?.status, "duplicate", JSON.stringify(second));
-        // Exactly the fields both set, to different values; the title is a label, not a value.
         const differ = (["cgpa", "scale", "kind", "end"] as const).filter(
           (field) =>
             kept[field] !== undefined && other[field] !== undefined && !alike(kept[field], other[field]),

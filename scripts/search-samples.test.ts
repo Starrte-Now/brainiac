@@ -71,7 +71,6 @@ const kept: Array<Kept> = [
       trace,
     },
   },
-  // Another record's miss at the same moment is never this search's, nor another connection's on this record.
   {
     baseId: "b2bbbbbb",
     createdAt: "2026-12-09T10:00:00Z",
@@ -114,7 +113,6 @@ describe("search-samples", () => {
     const [search] = kept.filter((k) => k.sample.kind === "search");
     const { kept: read, skipped } = parseKept([
       search,
-      // A miss from before samples named their connection.
       {
         baseId: "b1aaaaaa",
         createdAt: "2026-12-09",

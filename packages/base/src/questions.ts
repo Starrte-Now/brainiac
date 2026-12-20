@@ -1,6 +1,3 @@
-// The weekly email of questions (docs/user/questions.md): what it may say, from the record itself.
-// A sensitive question's words never leave the record this way, nor background filing's (mail apps make links of
-// them); the email counts them and links to the site.
 import { askNow, findQuestions, questionLine } from "@kipi/core";
 
 import { emailOn } from "./emails.ts";
@@ -8,18 +5,13 @@ import { manifestOf } from "./hold.ts";
 import { listNotes } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
-/** What one week's email says: the questions asked now, each normal one in words and the sensitive ones counted. */
 export interface Digest {
   readonly lines: ReadonlyArray<string>;
-  /** Sensitive questions asked now, named only on the site. */
   readonly private: number;
-  /** Background filing's questions asked now, named only on the site. */
   readonly filer: number;
-  /** Questions still waiting beyond these. */
   readonly more: number;
 }
 
-/** This week's email, or `undefined` when the person turned it off or nothing is waiting: no email then. */
 export function digest(sql: Sql, now: number): Digest | undefined {
   if (!emailOn(sql, "questions")) return undefined;
   const notes = listNotes(sql).map((note) => ({

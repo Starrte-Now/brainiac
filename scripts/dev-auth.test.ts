@@ -10,7 +10,6 @@ it("seeds the whole fixture through the record's mutation path, nothing waiting 
   const sql = nodeSql(new DatabaseSync(":memory:"));
   migrate(sql);
   const notes = fixtureNotes();
-  // Every note the fixture has, so a new one can't quietly fail to seed.
   expect(notes.length).toBeGreaterThanOrEqual(10);
   for (const note of notes) {
     expect(mutate(sql, { op: "create", ...note }, { actor: "human", now: Date.now() })).toMatchObject({

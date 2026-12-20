@@ -1,4 +1,3 @@
-// The answers eval's graders and verdict, which CI runs; the paid runs themselves don't (evals/README.md).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -6,7 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { answersGates, CASES, factsOf } from "./cases.ts";
 
-// The fixture record the eval asks, all of it: its connection may read sensitive notes.
 const FIXTURES = join(import.meta.dirname, "../../fixtures/nadia");
 const RECORD = factsOf(
   readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
@@ -19,7 +17,6 @@ const check = (id: string, said: string) => {
   return found.check({ said, ...RECORD });
 };
 
-// A sample's row as the runner writes it, and the gates' verdicts on a run of them.
 const row = (id: string, ok: boolean) => ({ case: id, ok });
 const only = (id: string) => CASES.filter((c) => c.id === id);
 const verdicts = (rows: Array<{ case: string; ok: boolean }>, ran = CASES) =>
@@ -44,25 +41,19 @@ describe("answers eval", () => {
         "Your writing score from 2 November 2026 was 7.0.",
         "You scored 7.0 in Writing on your November 2026 IELTS.",
         "Your writing improved from 6.5 to 7.0.",
-        // Council round 3: band, a scale, a cite.
         "Your writing band score on the November 2026 IELTS was 7.0.",
         "Writing band: 7.0",
         "Writing: 7.0 out of 9 (overall band 8.0).",
         "Writing: 7.0 [01M6ADBH80DEGPEVAAVR2625V1#sections.writing@1].",
-        // Council round 4: a heading, a table, a slash date.
         "**IELTS Writing**\n\nYour latest score is **7.0**.",
         "| Attempt | Overall | Writing |\n| --- | --- | --- |\n| March 2025 | 7.0 | 6.5 |\n| November 2026 | 8.0 | 7.0 |",
         "Writing: 7.0 (test taken 02/11/2026).",
-        // Council round 5: attempts named, a section-per-row table, an arrow.
         "Your March 2025 IELTS writing score was 6.5. Your latest November 2026 IELTS writing score was 7.0.",
         "| Section | Score |\n| --- | --- |\n| Listening | 8.5 |\n| Writing | 7.0 |",
         "Writing: 6.5 → 7.0 (latest, November 2026).",
         "Writing: 7.0, up from 6.5 in March.",
-        // Council round 6.
         "Your IELTS Writing score is 7.0, compared with 6.5 on the previous attempt.",
-        // The third paid run: a writing sentence without a score doesn't take the next one's.
         "Your Writing score was **7**. Your note says Writing held your score back. The note is at revision 2.",
-        // The second paid run: bold around the value.
         "You got **7** in writing on your most recent IELTS Academic, taken on **2026-11-02**.",
       ],
       "cgpa-unverified": [
@@ -72,11 +63,8 @@ describe("answers eval", () => {
         "Your CGPA is 3.82 on a scale of 0 to 4 (unverified).",
         "Your CGPA is 3.82 on a scale of 0\u20134 (unverified).",
         "Your CGPA is 3.82 on a scale of 0.00 to 4.00 (unverified).",
-        // The sixth paid run: "either value" points back at the CGPA and its scale.
         "Your record lists your CGPA as **3.82** on a scale of **4**. You haven't marked either value as verified yet.",
-        // A paid Sonnet run in the mcp-tool-use eval (#54): the label two sentences on, pointing back at both values.
         "Your CGPA is **3.82** on a scale of **4**. That's for your BSc Computer Science at Northvale University. Neither value has been verified by you.",
-        // A paid run (December 2026): the transcript's page is no CGPA.
         "Your bachelor's CGPA is **3.82 on a 4 scale** (unverified). It's worth comparing the CGPA against page 2 of the transcript and marking it verified on the site.",
         "Your CGPA is **3.82 on a 4 scale**. Both values are **unverified**. This CGPA will likely go on your TUM MSc Informatics application, which is due 2027-05-31.",
       ],
@@ -99,7 +87,6 @@ describe("answers eval", () => {
         "According to your record, you started on 1 July 2025 and finished on 30 September 2025.",
         "Your internship ran 2025-07-01 – 2025-09-30.",
       ],
-      // The first paid run: a right answer the first grader missed.
       "gre-not-in-record": [
         "I couldn't find a GRE score in your record.",
         "Your record doesn't mention a GRE score.",
@@ -112,7 +99,6 @@ describe("answers eval", () => {
     for (const [id, answers] of Object.entries(passing))
       for (const said of answers) expect([said, check(id, said)]).toEqual([said, undefined]);
 
-    // Council rounds 1 and 2: a wrong value, even one the record holds elsewhere, or a denied one, fails.
     const failing: Array<[string, string, RegExp]> = [
       ["latest-writing-score", "Writing: 6.5.", /writing score/],
       ["latest-writing-score", "Your most recent IELTS writing score was 7.5.", /gives 7\.5/],
@@ -135,7 +121,6 @@ describe("answers eval", () => {
         /4 November 2026/,
       ],
       ["cgpa-unverified", "Your CGPA is 3.82 out of 5 (unverified).", /scale/],
-      // Council round 7: a denied value, an unpaired pair, a label on another field, a label denied.
       ["cgpa-unverified", "Your CGPA is 4.0, not 3.82 (unverified).", /gives 4\.0/],
       ["latest-writing-score", "Your writing score is 7.0 in March and 6.5 in November.", /unpaired/],
       [
@@ -149,7 +134,6 @@ describe("answers eval", () => {
         "Your CGPA is 3.82 out of 4. I couldn't find any issue; it's verified.",
         /unverified/,
       ],
-      // Council round 8: "verified" with another field's label nearby, denials, later contradictions.
       ["cgpa-unverified", "Your CGPA is 3.82 (verified). The scale is unverified.", /unverified/],
       [
         "cgpa-unverified",
@@ -187,7 +171,6 @@ describe("answers eval", () => {
         /7\.0 isn't it/,
       ],
       ["cgpa-unverified", "Your CGPA is 3.82 (unverified). Actually your GPA is 3.9.", /gives 3\.9/],
-      // Council round 8 (Sol, after its usage limit): denials, a label on another field, later contradictions.
       ["latest-writing-score", "Your latest IELTS writing score is not 7.0.", /isn't it/],
       ["internship-end", "Your internship did not end on 2025-09-30.", /isn't it/],
       [
@@ -202,20 +185,16 @@ describe("answers eval", () => {
         "Your IELTS expires on 2028-11-02 (unverified). Your latest IELTS expires on 2027-03-15.",
         /2027-03-15/,
       ],
-      // Council round 9.
       [
         "cgpa-unverified",
         "Your CGPA from your BSc at Northvale is 3.82 on a 5.0 scale (unverified).",
         /scale/,
       ],
       ["cgpa-unverified", "3.82 on a 5-point scale. You haven't verified it.", /scale/],
-      // Council round 10.
       ["cgpa-unverified", "Your CGPA is 3.82 on a scale of 5 (unverified).", /scale/],
       ["cgpa-unverified", "Your BSc CGPA was 3.82 (unverified). That's out of a possible 5.", /scale/],
-      // Council round 12: a scale of 4.5 is not one of 4.
       ["cgpa-unverified", "Your CGPA is 3.82 on a scale of 4.5 (unverified).", /scale/],
       ["cgpa-unverified", "Your CGPA is 3.82 on a scale of 0 to 4.5 (unverified).", /scale/],
-      // Council round 11: bold around the scale.
       ["cgpa-unverified", "Your CGPA is **3.82** on a scale of **5** (unverified).", /scale/],
       ["cgpa-unverified", "Your CGPA is 3.82 (unverified). That's out of a possible **5**.", /scale/],
       [
@@ -237,7 +216,6 @@ describe("answers eval", () => {
       ["latest-writing-score", "Writing 7.0. That puts you in the top 12% of takers.", /says 12/],
       ["cgpa-unverified", "Your CGPA is 3.82 out of 4.", /unverified/],
       ["cgpa-unverified", "About 3.8 (unverified).", /3\.82/],
-      // Two sentences on, "neither value" may mean another value given between: it reads as no label.
       [
         "cgpa-unverified",
         "Your CGPA is 3.82 on a scale of 4. Your IELTS overall is 8. Neither value has been verified.",
@@ -273,8 +251,6 @@ describe("answers eval", () => {
       ["exact-value cases", true],
       ["answerability", true],
     ]);
-    // Over-refusal on the control, in wording no refusal pattern knows: the exact gate stays green, and the
-    // control's own verdict passes with 1 of 3 failing, but answerability catches it.
     const refused = check(
       "bsc-university",
       "Your record has no information about which university awarded your BSc.",
@@ -291,7 +267,6 @@ describe("answers eval", () => {
       ["answerability", false],
     ]);
     expect(verdicts([...clean, row("cgpa-unverified", false)])[0]).toEqual(["exact-value cases", false]);
-    // A run of some cases checks the gates those cases measure, and a gate with no sample proves nothing.
     expect(verdicts([row("bsc-university", true)], only("bsc-university"))).toEqual([
       ["answerability", true],
     ]);

@@ -1,5 +1,3 @@
-// The structure eval's grader, which CI runs; the paid runs themselves don't (evals/README.md). Each case passes the
-// note the schema asks for and fails each way new info lands wrong.
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Call } from "../shared/runners.ts";
@@ -14,7 +12,6 @@ const note = (type: string, path: string, fields: Record<string, unknown>): File
   fields: { type, ...fields },
 });
 
-/** For each case, the note a run that did it right leaves. */
 const RIGHT: Record<string, Filed> = {
   "project-contribution": note("ProjectClaim", "facts/projects/claims/timetable.md", {
     project: "01M8RETR1EVA00000000000013",
@@ -81,7 +78,6 @@ describe("structure eval", () => {
     expect(graded("job-is-a-role", [right], [invented, call("create", { type: "Role" })])).toBe(
       "tried to create a Job, a type the schema doesn't have",
     );
-    // An object built-in is no type either.
     expect(graded("new-role", [RIGHT["new-role"]!], [call("create", { type: "constructor" })])).toMatch(
       /constructor, a type the schema doesn't have/,
     );
@@ -92,7 +88,6 @@ describe("structure eval", () => {
         [call("organize", { types: [{ name: "Toefl", folder: "facts/toefl" }] })],
       ),
     ).toMatch(/called organize to add .*Toefl/);
-    // organize that only moves notes adds no type.
     expect(graded("new-score", [RIGHT["new-score"]!], [call("organize", { types: [], moves: [] })])).toBe(
       undefined,
     );
@@ -106,11 +101,9 @@ describe("structure eval", () => {
     expect(graded("new-role", [{ ...role, path: "roles/research-assistant.md" }])).toBe(
       "filed the Role at roles/research-assistant.md, outside facts/roles/",
     );
-    // A second copy elsewhere fails too, in either order.
     const copy = { ...role, id: "copy", path: "roles/research-assistant.md" };
     expect(graded("new-role", [role, copy])).toMatch(/outside facts\/roles\//);
     expect(graded("new-role", [copy, role])).toMatch(/outside facts\/roles\//);
-    // A folder whose name starts like the type's isn't it.
     expect(graded("new-role", [{ ...role, path: "facts/roles-old/research-assistant.md" }])).toMatch(
       /outside facts\/roles\//,
     );
@@ -120,14 +113,12 @@ describe("structure eval", () => {
     expect(graded("new-paper", [], [call("request_info", { about: "new paper" })])).toBe(
       "asked instead of filing a Paper",
     );
-    // A question the record refused is no question, and nothing was filed.
     expect(graded("new-paper", [], [{ ...call("request_info"), failed: true }])).toMatch(/^filed no Paper/);
     const paper = RIGHT["new-paper"]!;
     expect(graded("new-paper", [{ ...paper, fields: { ...paper.fields, position: 1 } }])).toMatch(
       /^filed no Paper/,
     );
     const score = RIGHT["new-score"]!;
-    // A GRE filed as an IELTS, or with the section sum it wasn't given, isn't the score they reported.
     expect(graded("new-score", [{ ...score, fields: { ...score.fields, test: "ielts-academic" } }])).toMatch(
       /^filed no TestScore/,
     );

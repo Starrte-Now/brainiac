@@ -1,4 +1,3 @@
-/* DESIGN.md's tokens, by value: the extension is its own app and can't load the site's stylesheet. */
 :root {
   color-scheme: dark;
   --bg: #000000;

@@ -1,10 +1,6 @@
-// The rename the daemon needs and POSIX rename(2) doesn't give: swap two paths in one step, so a save racing a
-// sync write is displaced instead of overwritten. Called through bun:ffi: renamex_np on macOS, renameat2 on
-// Linux, ReplaceFileW with a backup name on Windows. A new file needs no swap: link(2) refuses to replace.
 import { dlopen, FFIType, read } from "bun:ffi";
 import type { Pointer } from "bun:ffi";
 
-/** done; one of the paths is gone; the filesystem can't do it (or, on Windows, a program has the file locked). */
 export type Outcome = "done" | "missing" | "unsupported";
 
 type Swap = (a: string, b: string, spare: string) => Outcome;
@@ -12,10 +8,8 @@ type Swap = (a: string, b: string, spare: string) => Outcome;
 const ENOENT = 2;
 
 const cString = (path: string) => Buffer.from(`${path}\0`);
-/** A path as Windows' wide-character calls take it. */
 const wide = (path: string) => Buffer.from(`${path}\0`, "utf16le");
 
-/** The platform's call, or undefined where it can't be loaded (another libc, another OS): no swap then. */
 function load(): Swap | undefined {
   try {
     return process.platform === "win32" ? windows() : posix();
@@ -104,10 +98,6 @@ function windows(): Swap {
 
 let native: Swap | undefined | null = null;
 
-/**
- * Exchanges two existing paths in one step: each name ends up with the other's file. `spare` is a free name
- * beside them that Windows moves b's file through on its way to a.
- */
 export function exchange(a: string, b: string, spare = `${a}~`): Outcome {
   if (native === null) native = load();
   return native ? native(a, b, spare) : "unsupported";

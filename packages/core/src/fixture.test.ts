@@ -15,7 +15,6 @@ const notes = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
   .map((file) => ({ path: relative(ROOT, join(ROOT, file)), raw: readFileSync(join(ROOT, file), "utf8") }));
 const manifest = parseManifest(readFileSync(join(ROOT, "okf-base.yaml"), "utf8"));
 
-/** Every scalar's path and value, from the source. */
 function leaves(yaml: string): Array<[Path, YamlValue]> {
   const out: Array<[Path, YamlValue]> = [];
   const doc = parseDocument(yaml);
@@ -38,7 +37,6 @@ describe("the fixture record", () => {
 
   it.each(notes)("$path round-trips byte for byte", ({ raw }) => {
     expect(patch(raw, [])).toBe(raw);
-    // Writing every value back as it is leaves the file untouched, comments and quoting included.
     for (const [path, value] of leaves(splitNote(raw).yaml)) {
       expect(patch(raw, [{ op: "set", path, value }]), JSON.stringify(path)).toBe(raw);
     }

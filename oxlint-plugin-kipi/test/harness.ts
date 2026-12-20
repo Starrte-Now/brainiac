@@ -6,10 +6,6 @@ import { it } from "vite-plus/test";
 const ROOT = join(import.meta.dirname, "..", "..");
 const FIXTURES = join(import.meta.dirname, "..", ".fixtures");
 
-/**
- * Runs the real `vp lint` (root config, this plugin) on one source file and returns its output. `path` places the
- * file under the fixtures folder, for rules that read where a file lives.
- */
 function lint(source: string, name: string, path = `${name.replaceAll(/\W+/g, "-")}.ts`): string {
   const file = join(FIXTURES, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -25,7 +21,6 @@ function lint(source: string, name: string, path = `${name.replaceAll(/\W+/g, "-
   }
 }
 
-/** valid/invalid cases for one rule, each a real lint run. */
 export function ruleHarness(rule: string) {
   const tag = `kipi(${rule})`;
   return {

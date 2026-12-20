@@ -3,16 +3,10 @@ import type { Page } from "playwright";
 import { authScript } from "../../apps/worker/src/auth/pages.ts";
 import type { Scenario } from "./scenario.ts";
 
-// A session can't approve until it checks a passkey. She saves a secret that fills its portal without asking, which
-// hands the secret out more freely, so the record holds it; it is saved only once she approves with her passkey.
-// A check approves only the change it was made for: while one she made for a secret is still unused, a script sending
-// another change with that change's own challenge is refused, and her check still saves her secret, once.
-// The fixture session stands in for Clerk. Chromium and the Worker run the actual WebAuthn ceremonies.
 const SECRET = "portal.northvale";
 
 const CLERK = "https://clerk.fixture.test";
 
-/** Run the site's actual ceremony with a fixture cookie and no requests to Clerk. */
 async function useVirtualPasskey(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -57,7 +51,6 @@ export default {
         await page.getByLabel("When").selectOption({ label: "Fill on its domain without asking" });
         await page.getByRole("button", { name: "Save secret" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor();
-        // Held, not saved: the record lists no secret yet.
         const res = await page.request.get(new URL("/api/secrets", page.url()).toString());
         const listed = JSON.stringify(await res.json());
         if (listed.includes(SECRET)) throw new Error(`the secret was saved before she approved: ${listed}`);
@@ -85,7 +78,6 @@ export default {
     {
       name: "her passkey check approves no other change",
       run: async (page) => {
-        // Two changes the record holds for her passkey; she checks it for the first, as the page would.
         const url = new URL("/api/secrets", page.url());
         const headers = { origin: url.origin, "content-type": "application/json" };
         const save = (name: string, challenge?: string) =>
@@ -109,13 +101,11 @@ export default {
           return typeof passkey === "function" ? passkey(action) : false;
         }, mine);
         if (!checked) throw new Error("her passkey check didn't go through");
-        // A script sends the other change with its own challenge while her check is unused: refused.
         const sneaked = await save("portal.other", other);
         if (sneaked.status() !== 403)
           throw new Error(
             `a change she never approved answered ${sneaked.status()}: ${await sneaked.text()}`,
           );
-        // Her check still saves the secret it was made for, and only once.
         const saved = await save("portal.mine", mine);
         if (saved.status() !== 200)
           throw new Error(`her own change answered ${saved.status()}: ${await saved.text()}`);

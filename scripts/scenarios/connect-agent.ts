@@ -22,7 +22,6 @@ export default {
       run: async (page) => {
         const origin = new URL(page.url()).origin;
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
-        // The page's script fills the URL once /auth.js, which loads before it, has arrived.
         await page.waitForFunction(`document.getElementById("mcp-url").value !== ""`);
         const mcp = await url.inputValue();
         if (mcp !== `${origin}/mcp`)
@@ -79,7 +78,6 @@ export default {
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
         const copied = await page.evaluate<string>("navigator.clipboard.readText()");
         if (copied !== `${origin}/mcp`) throw new Error("copied the wrong URL");
-        // Denied clipboard access must leave a usable manual copy path.
         await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", {
           value: () => Promise.reject(new Error("clipboard blocked")), configurable: true,
         })`);

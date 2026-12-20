@@ -61,7 +61,6 @@ const NAV: ReadonlyArray<{
   { to: "/secrets", label: "Secrets", icon: Key },
 ];
 
-// Matches the phone breakpoint in styles.css. The prerendered shell has no window, so it renders the desktop side.
 const PHONE = "(max-width: 760px)";
 const onPhoneChange = (listener: () => void) => {
   const query = matchMedia(PHONE);
@@ -75,7 +74,6 @@ const usePhone = () =>
     () => false,
   );
 
-/** The ⌘K button leans a few pixels toward the cursor and springs home when it leaves. */
 function FindButton({ onOpen }: { readonly onOpen: () => void }) {
   const x = useSpring(useMotionValue(0), SPRING);
   const y = useSpring(useMotionValue(0), SPRING);
@@ -107,7 +105,6 @@ function FindButton({ onOpen }: { readonly onOpen: () => void }) {
   );
 }
 
-/** The site's frame: a bar, the record's tree and files beside the open pane (a drawer on phones). */
 export function Shell({
   noteId,
   fileId,
@@ -135,9 +132,6 @@ export function Shell({
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
-  // The Live dot pings once when the record brings a version this tab wasn't already showing (another device, or a
-  // save that went straight to the record, like a review Correct): sync made visible, without a loop. Typing
-  // changes this tab's working copy first, so the record confirming it is nothing new and doesn't ping.
   useEffect(() => {
     if (!client) return;
     const shown = new Map([...client.state.remote.keys()].map((id) => [id, client.working(id)]));
@@ -234,7 +228,7 @@ export function Shell({
             <span className="dot" ref={dot} />
             <span>
               {STATUS[status]}
-              {/* A phone keeps the one word; the pages say what offline means where it matters. */}
+              {}
               {status === "offline" && <span className="status-more">: showing this device's copy</span>}
             </span>
           </span>

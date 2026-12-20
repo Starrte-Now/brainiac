@@ -38,7 +38,6 @@ import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotati
 export { Base } from "./base.ts";
 export type { Env } from "./env.ts";
 
-/** Runs one query against this stage's Neon branch through Hyperdrive; proves the whole path is wired. */
 async function checkDb(env: Env, ctx: ExecutionContext): Promise<Response> {
   // Hyperdrive pools connections, so a client per request is the intended pattern.
   const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
@@ -54,10 +53,6 @@ async function checkDb(env: Env, ctx: ExecutionContext): Promise<Response> {
   }
 }
 
-/**
- * Whether a vault key rotation is running and how many records still wait to rewrap, for the doctor. Counts only,
- * and only during a rotation: one query against the registry, never a wake of any record.
- */
 async function checkVault(env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!env.VAULT_KEY_PREVIOUS) return Response.json({ rotating: false });
   const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
@@ -77,7 +72,6 @@ const mailer =
     await env.EMAIL.send({ from: { name: "Kipi", email: env.EMAIL_FROM }, to, subject, text });
   };
 
-/** The record a CLI token names, if that is an id this namespace made at all. */
 const recordById = (env: Env, baseId: string) => {
   try {
     return env.BASE.get(env.BASE.idFromString(baseId));
@@ -86,11 +80,6 @@ const recordById = (env: Env, baseId: string) => {
   }
 };
 
-/**
- * A person's record by their user id, from the base registry; undefined once it was deleted. For the ways in that
- * have no session (an MCP client's token, a dev token): a person whose first request comes this way still gets the
- * record they had before sign-in moved to Clerk.
- */
 const recordOf = async (env: Env, pool: Pool, userId: string) => {
   const baseId = await baseOf(
     pool,
@@ -101,16 +90,11 @@ const recordOf = async (env: Env, pool: Pool, userId: string) => {
   return baseId === undefined ? undefined : recordById(env, baseId);
 };
 
-/** The records /mcp reaches: a signed-in person's, or the one a CLI token names. */
 const records = (env: Env, pool: Pool): Records => ({
   of: (userId) => recordOf(env, pool, userId),
   byId: (baseId) => recordById(env, baseId),
 });
 
-/**
- * Runs `use` with this request's connection to Neon, over a pool Hyperdrive backs (it keeps the real connections
- * warm), and ends the pool once the response is on its way.
- */
 async function withDb<T>(env: Env, ctx: ExecutionContext, use: (pool: Pool) => Promise<T>): Promise<T> {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
   try {
@@ -120,7 +104,6 @@ async function withDb<T>(env: Env, ctx: ExecutionContext, use: (pool: Pool) => P
   }
 }
 
-/** The signed-in person of a request and their record's id, from the session and the registry. */
 interface Person {
   readonly who: Who;
   readonly baseId: string;
@@ -146,14 +129,12 @@ async function personOf(request: Request, env: Env, pool: Pool): Promise<Person 
   return baseId === undefined ? undefined : { who, baseId, identity };
 }
 
-/** Where a page that needs the person sends a visitor who isn't signed in, to come back once they are. */
 const toSignIn = (url: URL) => {
   const signIn = new URL("/sign-in", url);
   signIn.searchParams.set("next", url.pathname + url.search);
   return Response.redirect(signIn.toString(), 303);
 };
 
-/** The signed-in person and their record, for `/sync` and `kipi login` (devices.ts). */
 const signedIn =
   (request: Request, env: Env, ctx: ExecutionContext): SignedIn =>
   () =>
@@ -168,13 +149,6 @@ const answer = (value: object, status = 200) =>
 const bodyField = (body: unknown, key: string): unknown =>
   typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
 
-/**
- * One step of a passkey ceremony for the signed-in person. `options` hands the browser a challenge to make
- * (`purpose: "add"`) or sign with (`"check"`) a passkey, a check for the one change `action` names if it names one;
- * while they have none, a `"check"` gets `registration` instead, a challenge to make one with that counts as the check.
- * `add` and `check` take its answer; `remove` takes one away. A passkey just added works with no wait, and the
- * person's address is told.
- */
 async function servePasskeys(
   action: string,
   body: unknown,
@@ -193,14 +167,12 @@ async function servePasskeys(
       return answer({ options: await passkeys.addOptions(pool, who, email, origin, now) });
     }
     if (purpose === "check") {
-      // The change the check is for, on the session's own record; none for opening originals or removing a passkey.
       const change = bodyField(body, "action");
       if (change !== undefined && (typeof change !== "string" || !change || change.length > ACTION_LENGTH))
         return answer({ error: "Say which change this check is for." }, 400);
       const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
       const options = await passkeys.checkOptions(pool, who, origin, now, bound);
       if (options) return answer({ options });
-      // None yet: the device makes one over this same challenge, and making it is the check (one prompt).
       const email = await person.identity.emailOf(who.userId);
       return answer({
         options: null,
@@ -214,8 +186,6 @@ async function servePasskeys(
     if (!response) return answer({ error: "Send the passkey your device made." }, 400);
     const added = await passkeys.addPasskey(pool, who, response, origin, now);
     if ("error" in added) return answer(added, 403);
-    // It's kept either way: a notice that fails is logged, not a reason to refuse the passkey. A dev account's address
-    // is a fixture's, so nobody is told.
     if (!isDevUser(who.userId))
       try {
         const email = await person.identity.emailOf(who.userId);
@@ -241,13 +211,6 @@ async function servePasskeys(
   return answer({ removed: removed === "removed" });
 }
 
-/**
- * Signing in with a Kipi passkey, before anyone is signed in: `options` hands a challenge in a sealed cookie, and
- * `check` verifies the answer (approval-passkeys.ts `signInPasskey`) and hands back a one-use Clerk sign-in ticket,
- * which the page redeems with Clerk for the session. Clerk still applies its own rules to that sign-in: a second
- * factor, and a banned user (`user_banned`). Only on a stage with Clerk, and only once its Account Portal is off
- * (identity.ts `ticketsOpen`); until then both steps send the person to email, before any passkey prompt.
- */
 async function servePasskeySignIn(
   request: Request,
   env: Env,
@@ -300,7 +263,6 @@ async function servePasskeySignIn(
   return answer({ error: "Sign-in couldn't start. Try again or sign in another way." }, 503);
 }
 
-/** The signed-in person for the site's routes (site.ts), and what their session's passkey check allows. */
 const siteSession =
   (request: Request, env: Env, ctx: ExecutionContext): Session =>
   () =>
@@ -311,13 +273,10 @@ const siteSession =
         userId: person.who.userId,
         baseId: person.baseId,
         checked: async () => {
-          // A dev session carries its stand-in check; anyone else's is the Worker's own (approval-passkeys.ts).
           if (person.who.passkeyAt !== undefined) return checkedOf(person.who);
           const { sessionChecked } = await import("./auth/approval-passkeys.ts");
-          // Its own connection: the one above ends with this answer, and only some routes ask.
           return withDb(env, ctx, (db) => sessionChecked(db, person.who, Date.now()));
         },
-        // A dev session's stand-in for a change is kept in the same table (dev.ts), so this is the same for both.
         approval: async (action) => {
           const { approvalOf } = await import("./auth/approval-passkeys.ts");
           const bound = { baseId: person.baseId, action };
@@ -331,7 +290,6 @@ const siteSession =
       };
     });
 
-/** The connector's reach: GitHub, Neon and the records an installation is linked to. */
 const githubDeps = (env: Env, pool: Pool): Deps | undefined => {
   const app = githubApp(env);
   return (
@@ -346,14 +304,9 @@ const githubDeps = (env: Env, pool: Pool): Deps | undefined => {
   );
 };
 
-/**
- * The GitHub connector's routes (connectors/github.ts): GitHub's webhooks, and for the signed-in person the
- * install link, the page GitHub returns them to, and disconnecting. Not found on a stage without the App.
- */
 async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   if (!githubApp(env)) return new Response("Not found", { status: 404 });
   if (url.pathname === "/connectors/github/webhook") {
-    // No session and no auth setup: GitHub's signature is the only way in.
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
     try {
       const deps = githubDeps(env, pool);
@@ -388,10 +341,6 @@ async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, ur
   });
 }
 
-/**
- * The ORCID connector's routes (connectors/orcid.ts), for the signed-in person: the link to ORCID's sign-in, the
- * page ORCID returns them to, and unlinking. Not found on a stage without an ORCID client.
- */
 async function routeOrcid(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const app = orcidApp(env);
   if (!app) return new Response("Not found", { status: 404 });
@@ -422,15 +371,10 @@ async function routeOrcid(request: Request, env: Env, ctx: ExecutionContext, url
   });
 }
 
-/**
- * Billing's routes (billing.ts): Polar's webhook, and for the signed-in person the way to Polar's checkout and to
- * its customer portal. Not found on a stage without Polar.
- */
 async function routeBilling(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const app = polarApp(env);
   if (!app) return new Response("Not found", { status: 404 });
   if (url.pathname === "/billing/webhook") {
-    // No session and no auth setup: Polar's signature is the only way in.
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
     try {
       return await polarWebhook(request, app, {
@@ -482,7 +426,6 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 308);
     }
-    // First, so the usercontent origin answers nothing but its files.
     const site = routeSite(request, env, siteSession(request, env, ctx));
     if (site) return site;
     const { pathname } = url;
@@ -490,7 +433,6 @@ export default {
     if (pathname === "/health/db") return checkDb(env, ctx);
     if (pathname === "/health/vault") return checkVault(env, ctx);
     if (pathname.startsWith("/dev/")) {
-      // Dev sign-in (dev.ts) exists only where the token is bound, and never on prod even if it were.
       const token = env.DEV_SIGN_IN_TOKEN;
       if (!token || env.STAGE === "prod") return new Response("Not found", { status: 404 });
       const { serveDev } = await import("./dev.ts");
@@ -499,7 +441,6 @@ export default {
           request,
           token,
           (userId) => recordOf(env, pool, userId),
-          // The stand-in for a check made for one change, on the dev session's own record.
           async (action) => {
             const person = await personOf(request, env, pool);
             if (!person) return false;
@@ -511,7 +452,6 @@ export default {
       );
     }
     if (pathname === "/auth.js") {
-      // A dev session's pages ask the stage, everyone else's ask Clerk (auth/pages.ts `authScript`).
       const devToken = env.STAGE === "prod" ? undefined : env.DEV_SIGN_IN_TOKEN;
       const dev = devToken ? await (await import("./dev.ts")).devSession(request, devToken) : undefined;
       const key = env.CLERK_PUBLISHABLE_KEY;
@@ -534,7 +474,6 @@ export default {
     }
     if (pathname === "/mcp") {
       const { serveMcp } = await import("./mcp/handler.ts");
-      // Static dev tokens (dev.ts) exist only where dev sign-in does, and never on prod even if the token were bound.
       const devToken = env.STAGE === "prod" ? undefined : env.DEV_SIGN_IN_TOKEN;
       const oauth = (await identityOf(env)).oauth;
       return withDb(env, ctx, (pool) =>
@@ -588,8 +527,6 @@ export default {
         );
       });
     }
-    // The person's Kipi passkeys (auth/approval-passkeys.ts): the ceremonies `kipiAuth.passkey()` and
-    // `addPasskey()` run (auth/pages.ts `authScript`), and removing one on the account page.
     const passkeyAction = /^\/account\/passkeys\/(options|add|check|remove)$/.exec(pathname)?.[1];
     if (passkeyAction !== undefined && request.method === "POST") {
       if (request.headers.get("origin") !== url.origin) return new Response("Forbidden", { status: 403 });
@@ -612,14 +549,11 @@ export default {
       return signInPage(landing(next, url.origin, clerk));
     }
     if (pathname === "/oauth-consent" && request.method === "GET") return consentPage();
-    // Every other page belongs to the web app: its shell, whose router reads the path. Only pages, so a missing
-    // script or image is a 404 and not HTML.
     if (request.method === "GET" && request.headers.get("accept")?.includes("text/html"))
       return env.ASSETS.fetch(new Request(new URL("/", url), request));
     return new Response("Not found", { status: 404 });
   },
   async queue(batch, env, ctx) {
-    // A stage without a sending address or a public origin sends no reminder email: there is nowhere to link to.
     if (!env.EMAIL || !env.EMAIL_FROM || !env.SITE_ORIGIN) return consume(batch, env);
     // pg connects on the first query, so a batch with no reminder in it never opens a connection.
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
@@ -663,7 +597,6 @@ export default {
       return;
     }
     if (controller.cron !== DIGEST_CRON) return;
-    // A stage without a sending address or a public origin sends no email: there is nowhere to link to.
     if (!env.EMAIL || !env.EMAIL_FROM || !env.SITE_ORIGIN) return;
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
     try {

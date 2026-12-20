@@ -6,9 +6,6 @@ import { playwright } from "vite-plus/test/browser-playwright";
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 
-// SPA mode: the build prerenders one shell (no record data in it) that the Worker serves for every page, so
-// the edge caches only the shell and static assets (docs/internals/02_architecture.md) and the client renders the
-// record from sync.
 export default defineConfig({
   // `@/` is src/, the alias shadcn writes into the components it adds (components.json).
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
@@ -27,7 +24,6 @@ export default defineConfig({
           exclude: ["src/**/*.browser.test.{ts,tsx}"],
         },
       },
-      // Behaviour that needs a real browser (focus, keyboard, pointer, layout), in headless Chromium.
       {
         extends: true,
         test: {

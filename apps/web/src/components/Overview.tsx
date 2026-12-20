@@ -31,7 +31,6 @@ import { CheckProfiles } from "./Drift.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { Pip } from "./Pip.tsx";
 
-/** Each mark as the overview draws it, and what it says to a screen reader and in its tooltip. */
 const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
   checked: { icon: SealCheck, label: "Checked" },
   wrong: { icon: WarningCircle, label: "Looks wrong" },
@@ -42,7 +41,6 @@ const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The health tiles: which count each shows, and the colour it takes once that count is above zero. */
 const STATS = [
   { label: "items", count: "items", icon: Stack },
   { label: "checked", count: "checked", icon: SealCheck, tone: "ok" },
@@ -52,17 +50,12 @@ const STATS = [
   { label: "unchecked", count: "unproven", icon: QuestionMark, tone: "warn" },
 ] as const;
 
-/** Stand-in rows for the loading skeleton: fictional, so Skullet never measures or remembers the record itself. */
 const SAMPLE = [
   ["Application", ["Graduate application, autumn intake"]],
   ["Education", ["Bachelor of Science, Example University", "Higher secondary certificate"]],
   ["TestScore", ["English test, academic module", "Graduate admissions test"]],
 ] as const;
 
-/**
- * The overview while the record loads: the heading and tile labels are already known, so only the counts and rows
- * wait, as still bars (Skullet, DESIGN.md).
- */
 function OverviewLoading() {
   return (
     <section className="overview">
@@ -117,7 +110,6 @@ function OverviewLoading() {
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
 export const titleTransition = (noteId: string) => ({ viewTransitionName: `n${noteId}` });
 
-/** The mark, with its meaning in a tooltip; the delay group in Overview makes the next one instant. */
 export function MarkIcon({ mark }: { readonly mark: Mark }) {
   const { icon: Glyph, label } = MARKS[mark];
   return (
@@ -170,7 +162,7 @@ function Row({
       >
         {item.headline}
       </Link>
-      {/* With nothing to say on the right, the row shows where the note lives. */}
+      {}
       {quiet ? (
         <span className="aside path" translate="no">
           {item.path}
@@ -190,7 +182,6 @@ function Row({
   );
 }
 
-/** One type's items; sync adds, removes and reorders them, and they slide instead of jumping. */
 function Group({
   type,
   items,
@@ -201,7 +192,6 @@ function Group({
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
-  // Hover lives here, not in Overview, so pointing at a row re-renders one group, not the whole record's checks.
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   return (
     <section className="group">
@@ -230,7 +220,6 @@ function Group({
   );
 }
 
-/** What Pip says: the one next step the record's own counts point at. */
 function nextStep(counts: ReturnType<typeof overviewOf>["counts"], questions: number) {
   if (counts.wrong > 0)
     return `${plural(counts.wrong, "value looks", "values look")} wrong. Worth a look first.`;
@@ -241,11 +230,9 @@ function nextStep(counts: ReturnType<typeof overviewOf>["counts"], questions: nu
   return "Everything here is checked. Nice.";
 }
 
-/** See everything: every item's headline and mark, grouped by type, with the record's health on top. */
 export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const waiting = proposals?.length ?? 0;
-  // Changes held for the passkey live only on the record, so they're asked for once the record is live.
   const plans = useWaitingPlans(status === "live");
   const approvals = Array.isArray(plans) ? plans.length : 0;
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
@@ -331,7 +318,7 @@ export function Overview() {
           </p>
         )}
         <div className="health-actions">
-          {/* Review needs the live record, so the stamp waits for it rather than leading to "you're offline". */}
+          {}
           {status === "live" && schemaLoaded && reviewQueue(health.items).length > 0 && (
             <Link to="/review" className="stamp" data-tour="review">
               Review, worst first

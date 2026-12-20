@@ -1,20 +1,10 @@
-// The GitHub connector (docs/internals/08_connectors.md): our GitHub App, installed on the repos
-// the person picks, feeds their record through webhooks and a daily sweep. This file only talks to GitHub and
-// Neon; what a repo does to the record is the record's call (packages/base/src/github.ts).
-//
-// Which record an installation feeds comes from `github_links` (infra/migrations/0004_github.sql), written only
-// after the signed-in person proves through GitHub that they can reach the installation. Nothing in a webhook or
-// URL names a record. On an organization's installation a member may not see every repo, so their link reads only
-// the repos their own GitHub sign-in can see there (0006_github_organizations.sql), checked again on every sweep.
 import type { Repo } from "@kipi/base";
 import { importPKCS8, SignJWT } from "jose";
 
 import type { Env } from "../env.ts";
 import type { Db } from "../registry.ts";
 
-/** The App's settings, from Doppler (infra/README.md). The connector is off until all of them exist. */
 export interface GithubApp {
-  /** The App's URL name: `github.com/apps/<slug>`. */
   readonly slug: string;
   /** Also the JWT issuer: GitHub accepts the client id in place of the App id. */
   readonly clientId: string;
@@ -37,7 +27,6 @@ export function githubApp(env: Env): GithubApp | undefined {
     : undefined;
 }
 
-/** What the connector asks of a record (the Base DO's methods). */
 export interface GithubRecord {
   githubRepos(repos: ReadonlyArray<Repo>): Promise<unknown>;
   githubRepoDeleted(repoId: string): Promise<unknown>;
@@ -49,17 +38,14 @@ export interface Deps {
   readonly record: (baseId: string) => GithubRecord;
   readonly fetch: typeof fetch;
   readonly now: () => number;
-  /** The auth secret: it signs the install link's state and seals a member's GitHub sign-in. */
   readonly secret: string;
 }
 
-/** The daily sweep's cron (alchemy.run.ts): 03:00 UTC. */
 export const SWEEP_CRON = "0 3 * * *";
 
 const API = "https://api.github.com";
 const PAGE = 100;
 
-/** GitHub said to slow down; the sweep stops for this installation and tries again tomorrow. */
 class RateLimited extends Error {
   override readonly name = "RateLimited";
 }
@@ -90,7 +76,6 @@ async function github(
   return response;
 }
 
-/** A short-lived JWT that speaks for the App itself, signed with its private key. */
 async function appJwt(app: GithubApp, now: number): Promise<string> {
   const key = await importPKCS8(app.privateKey, "RS256");
   const seconds = Math.floor(now / 1000);
@@ -103,7 +88,6 @@ async function appJwt(app: GithubApp, now: number): Promise<string> {
     .sign(key);
 }
 
-/** An hour's token for one installation: it reads only the repos the person picked. */
 async function installationToken(deps: Deps, installationId: number): Promise<string> {
   const response = await github(
     deps,
@@ -115,7 +99,6 @@ async function installationToken(deps: Deps, installationId: number): Promise<st
   return token;
 }
 
-/** A repo as GitHub's REST API and webhooks describe it; anything else is skipped. */
 function repoOf(value: unknown): Repo | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const r = value as Record<string, unknown>;
@@ -163,7 +146,6 @@ async function listRepos(
     });
     if (response.status === 304) {
       next.push(etag ?? "");
-      // An unchanged page says nothing of the pages after it; the last sweep's count of pages does.
       if (page >= etags.length) break;
       continue;
     }
@@ -178,11 +160,9 @@ async function listRepos(
   return { repos, etags: next };
 }
 
-/** How a record reaches an installation: the whole of it (`repos` null: the person's own account), or as a member. */
 interface Link {
   readonly installationId: number;
   readonly baseId: string;
-  /** A member's repos as their sign-in last saw them; empty once the sign-in ran out (`grant` null). */
   readonly repos: ReadonlyArray<Repo> | null;
   readonly grant: string | null;
 }
@@ -207,7 +187,6 @@ const linkOf = (row: {
   grant: row.grant,
 });
 
-/** A GitHub sign-in kept for a member's link: its refresh token, or the token itself if the App's don't expire. */
 type Grant = { readonly refresh: string } | { readonly access: string };
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -226,7 +205,6 @@ async function grantKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-/** Sealed to its own link, so a grant copied onto another row doesn't open. */
 const grantData = (installationId: number, baseId: string) =>
   new TextEncoder().encode(`github-grant:${installationId}:${baseId}`);
 
@@ -256,12 +234,10 @@ async function openGrant(secret: string, link: Link): Promise<Grant | undefined>
     );
     return JSON.parse(new TextDecoder().decode(opened)) as Grant;
   } catch {
-    // The auth secret changed: the person connects again.
     return undefined;
   }
 }
 
-/** GitHub's token endpoint, for an OAuth code or a refresh token. Undefined when GitHub refuses it. */
 async function signIn(
   deps: Deps,
   params: Record<string, string>,
@@ -280,10 +256,6 @@ async function signIn(
   };
 }
 
-/**
- * The repos of an installation that a person's own GitHub sign-in can see: GitHub's "repositories accessible to
- * the user access token". None if they can no longer reach the installation at all.
- */
 async function memberRepos(deps: Deps, installationId: number, token: string): Promise<Array<Repo>> {
   try {
     return (await listRepos(deps, `/user/installations/${installationId}/repositories`, token, [])).repos;
@@ -295,11 +267,6 @@ async function memberRepos(deps: Deps, installationId: number, token: string): P
 
 const same = (a: Repo, b: Repo) => JSON.stringify(a) === JSON.stringify(b);
 
-/**
- * One member's link to an organization installation: renews their GitHub sign-in, reads what it can see there and
- * tells the record only the repos that changed. A sign-in GitHub refuses (revoked, or six months unused) ends the
- * reading until they connect again; a repo they lost access to stops updating, its project as it last was.
- */
 async function sweepMember(deps: Deps, link: Link): Promise<number> {
   const grant = await openGrant(deps.secret, link);
   const renewed =
@@ -334,11 +301,6 @@ async function sweepMember(deps: Deps, link: Link): Promise<number> {
   return changed.length;
 }
 
-/**
- * Reads one installation's repos into every record linked to the whole of it. `only` is a record that just
- * linked: it reads the whole list, unconditionally, into that record alone, and leaves the others' ETags as they
- * were.
- */
 async function sweepInstallation(deps: Deps, installationId: number, only?: string): Promise<number> {
   const bases =
     only === undefined
@@ -364,13 +326,6 @@ async function sweepInstallation(deps: Deps, installationId: number, only?: stri
   return repos.length;
 }
 
-/**
- * The daily sweep: every unsuspended installation linked whole, then every member's link to an organization one,
- * one at a time. One that fails or is rate limited is logged and tried again tomorrow; webhooks carry the changes
- * in between.
- */
-// shortcut: one cron run walks every installation and member link in turn; fan it out over the jobs queue when
-// their number nears the Worker's subrequest limit.
 export async function sweep(deps: Deps): Promise<{ readonly swept: number; readonly failed: number }> {
   const { rows: whole } = await deps.db.query<{ id: string }>(
     `select distinct i."id" from "github_installations" i join "github_links" l on l."installationId" = i."id"
@@ -414,7 +369,6 @@ const hmacKey = (secret: string, usage: "sign" | "verify") =>
     usage,
   ]);
 
-/** Whether `signature` (`x-hub-signature-256`) is GitHub's HMAC of `body` under the webhook secret. */
 async function signedByGithub(secret: string, body: string, signature: string | null): Promise<boolean> {
   const match = /^sha256=([0-9a-f]{64})$/.exec(signature ?? "");
   if (!match?.[1]) return false;
@@ -423,10 +377,6 @@ async function signedByGithub(secret: string, body: string, signature: string | 
   return crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), bytes, new TextEncoder().encode(body));
 }
 
-/**
- * One webhook delivery. Only GitHub's signature lets it in; it can only reach records already linked to its
- * installation, and it carries repo facts, never a record id.
- */
 export async function webhook(request: Request, deps: Deps): Promise<Response> {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const body = await request.text();
@@ -461,7 +411,6 @@ export async function webhook(request: Request, deps: Deps): Promise<Response> {
       if (link.repos === null) await sweepInstallation(deps, installationId, link.baseId);
   } else if (event === "repository" || event === "star") {
     const repo = repoOf(payload.repository);
-    // A member's link hears only of repos their sign-in last saw.
     const bases = links
       .filter((link) => link.repos === null || link.repos.some((seen) => seen.id === repo?.id))
       .map((link) => link.baseId);
@@ -472,10 +421,6 @@ export async function webhook(request: Request, deps: Deps): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-/**
- * The `state` the install link carries for the signed-in person, which the setup route checks, so a link someone
- * else started can't attach their installation to this person's record.
- */
 export async function installState(secret: string, userId: string): Promise<string> {
   const mac = await crypto.subtle.sign(
     "HMAC",
@@ -485,15 +430,9 @@ export async function installState(secret: string, userId: string): Promise<stri
   return hex(mac);
 }
 
-/** Where the account page's "Connect GitHub" goes: GitHub's own page for picking repos. */
 export const installUrl = async (app: GithubApp, secret: string, userId: string) =>
   `https://github.com/apps/${app.slug}/installations/new?state=${await installState(secret, userId)}`;
 
-/**
- * Whether the GitHub account behind an OAuth `code` can reach `installationId`, and whether the installation is on
- * that account itself or on an organization they belong to. Their sign-in comes back with it, for reading what
- * they can see on an organization's installation.
- */
 async function reach(
   deps: Deps,
   code: string,
@@ -526,12 +465,6 @@ async function reach(
   }
 }
 
-/**
- * Where GitHub sends the person after they pick repos: `installation_id`, the `code` of their GitHub sign-in and
- * our `state`. The installation is linked to their record only if the state is theirs and their GitHub account can
- * reach it. On their own account it reads in whole; on an organization's, only the repos they can see there, and
- * their sign-in is kept, sealed, to check that again on every sweep. Connecting again renews it.
- */
 export async function setup(
   url: URL,
   person: { readonly userId: string; readonly baseId: string },
@@ -554,7 +487,6 @@ export async function setup(
     [installationId, reached.account],
   );
   if (reached.organization) {
-    // What the record was told: the sweep tells it the rest. Linked all the same if this first read fails.
     let repos: Array<Repo> = [];
     try {
       const seen = await memberRepos(deps, installationId, reached.token);
@@ -584,19 +516,16 @@ export async function setup(
   try {
     await sweepInstallation(deps, installationId, person.baseId);
   } catch (error) {
-    // Linked all the same: the daily sweep reads it in.
     console.error("github first read failed", installationId, error);
   }
   return done("connected");
 }
 
-/** An installation linked to a record, for the account page. */
 export interface Linked {
   readonly id: number;
   readonly account: string;
   readonly checkedAt: Date | null;
   readonly suspended: boolean;
-  /** On an organization's installation: the repos read in, by name, and whether the person's sign-in ran out. */
   readonly member?: { readonly repos: ReadonlyArray<string>; readonly lapsed: boolean };
 }
 
@@ -629,7 +558,6 @@ export async function linked(db: Db, baseId: string): Promise<Array<Linked>> {
   });
 }
 
-/** Stops an installation feeding this record. The App stays installed on GitHub until the person removes it there. */
 export async function unlink(db: Db, baseId: string, installationId: number): Promise<void> {
   await db.query(`delete from "github_links" where "installationId" = $1 and "baseId" = $2`, [
     installationId,

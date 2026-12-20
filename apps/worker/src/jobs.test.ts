@@ -1,11 +1,9 @@
-// The jobs consumer on a stage without Workers AI (`vp run dev:standalone`): its jobs still finish, keyword only.
 import type { ChunkInput, Extracted, NoteRow } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
 import type { JobMessage, JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
 
-// The fixture student's (fictional) award.
 const NOTE: NoteRow = {
   id: "01M7AAAAAAAAAAAAAAAAAAAAAA",
   path: "facts/awards/deans-list.md",
@@ -54,9 +52,7 @@ it("without Workers AI, installs a note's chunks without vectors and leaves a PD
       retry: () => void acked.push(`retry ${jobId}`),
     })),
   } as unknown as MessageBatch<JobMessage>;
-  // OCR is never reached: a PDF's images are read only beside its text layer.
   const env = { BASE: { idFromString: (id: string) => id, get: () => record }, OCR: {}, STAGE: "standalone" };
-  // Anywhere else a missing binding is a mistake: the batch fails and retries, and nothing is installed.
   await expect(
     consume(batch, { ...env, STAGE: "pr-1" } as unknown as Parameters<typeof consume>[1]),
   ).rejects.toThrow(/Workers AI/);
@@ -67,7 +63,6 @@ it("without Workers AI, installs a note's chunks without vectors and leaves a PD
   expect(installed).toContainEqual(["pdf", { text: undefined, pages: undefined, pageImages: false }, []]);
 });
 
-/** A one-page PDF of `content` (a page's drawing operators), with a JPEG beside it when `picture` is set. */
 const pdfOf = (content: string, picture: boolean) =>
   new TextEncoder().encode(
     [
@@ -97,10 +92,8 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   const files: Record<string, JobWork> = {
     cv: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true)),
     hidden: file(pdfOf("BT 3 Tr /F1 12 Tf (Hobbies: chess) Tj ET", false)),
-    // The same CV, its kind confirmed before the person could consent: read, and nothing embedded yet.
     waiting: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true), false),
     flate: file(flateScan),
-    // A PDF toMarkdown can't convert still records whether pdfJpegs found JPEG page images, without calling OCR.
     corrupt: file(new TextEncoder().encode("%PDF-1.7\ncorrupt\n")),
   };
   const installed = new Map<string, Extracted>();
@@ -116,7 +109,6 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
       retry: () => {},
     })),
   } as unknown as MessageBatch<JobMessage>;
-  // What toMarkdown reads of either: the words, whether a reader paints them or not, and blank for an image-only scan.
   const AI = {
     toMarkdown: async (doc: MarkdownDocument) => {
       const text = await doc.blob.text();
@@ -158,7 +150,6 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
   const record = {
     jobInput: async () => {
       most = Math.max(most, ++running);
-      // Held across a few turns of the event loop, as a file's bytes are while it is read.
       for (let turn = 0; turn < 3; turn++) await Promise.resolve();
       running--;
       return undefined;

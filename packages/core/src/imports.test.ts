@@ -69,17 +69,14 @@ describe("reading a LinkedIn export", () => {
         },
       ],
     ]);
-    // Years alone stay in words, with what the person wrote.
     expect(plan.notes[0]?.raw).toMatch(
       /---\nLinkedIn says 2021 to 2025\.\nThesis on low-resource named entity recognition\.\n\nProgramming club$/,
     );
-    // A month widened to a day says so, in LinkedIn's words.
     expect(plan.notes[1]?.raw).toMatch(
       /---\nLinkedIn says Sep 2025 to now\.\nRuns the weekly Compilers labs, for 120 students\.$/,
     );
     expect(plan.inbox.map((item) => item.label)).toEqual(["Certifications.csv, 1 row", "Skills.csv, 4 rows"]);
     expect(plan.inbox[1]?.text).toContain("- Name: Python\n- Name: TypeScript\n");
-    // Connections are other people: never sent, never shown.
     expect(JSON.stringify(plan)).not.toContain("Okafor");
     expect(plan.left).toEqual([
       { what: "1 other file", why: "about other people or LinkedIn itself, not your record" },
@@ -143,7 +140,6 @@ describe("reading an OKF vault", () => {
     for (const note of plan.notes) {
       const raw = vault.get(note.path) ?? "";
       expect(note.raw).toBe(raw.replace(/^verified: .*\n/m, ""));
-      // Sensitive by area, or for holding grades: the degree, and the transcript that prints its CGPA.
       expect(note.sensitive ?? false).toBe(
         /^(facts\/tests|people|facts\/education)\/|^documents\/transcript/.test(note.path),
       );
@@ -192,7 +188,6 @@ describe("reading an OKF vault", () => {
     expect(plan.left).toEqual([
       { what: "big.md", why: expect.stringMatching(/longer than one note can be/) },
     ]);
-    // A CV's text is held to the same length, with the line Kipi puts before it.
     expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS)).inbox).toEqual([]);
     expect(fromCv("cv.txt", "y".repeat(IMPORT_CHARS - 100)).inbox).toHaveLength(1);
   });
@@ -213,7 +208,6 @@ describe("reading a CV", () => {
   });
 });
 
-// One file of each kind a folder holds, and what must become of it.
 const fileKind = fc.constantFrom(
   "typed",
   "verified",
@@ -235,7 +229,6 @@ const folder = fc.constantFrom(
   "finance/",
   "deep/a/b/",
 );
-/** A typed note with `extra` front-matter lines and a body. */
 const factNote = (extra: string, body = "Body\n") => `---\ntype: Fact\ntitle: A fact\n${extra}---\n${body}`;
 const textOf = (kind: string): string | undefined => {
   switch (kind) {
@@ -286,7 +279,6 @@ describe("reading a folder (property)", () => {
         const named = plan.left.map((item) => item.what).filter((what) => files.has(what));
         const others = plan.left.find((item) => / other files?$/.test(item.what));
         const attachments = [...files.keys()].filter((path) => path.endsWith(".pdf")).length;
-        // Each note is sent or named with its reason, never both, never neither; the rest are counted.
         expect([...sent, ...named].toSorted()).toEqual(
           [...files.keys()].filter((path) => path.endsWith(".md")).toSorted(),
         );
@@ -298,12 +290,10 @@ describe("reading a folder (property)", () => {
 
         for (const note of plan.notes) {
           const raw = files.get(note.path) ?? "";
-          // Byte for byte, but for a verified mark, which only the person gives in Kipi.
           expect(note.raw).toBe(raw.replace(/^verified: .*\r?\n/m, ""));
           expect(note.raw.length).toBeLessThanOrEqual(IMPORT_CHARS);
           expect(note.path).not.toMatch(/^(identity|finance)\//);
           expect(note.raw).not.toContain("GB29NWBK60161331926819");
-          // Sensitive by area, or for holding grades: the degree, and the transcript that prints its CGPA.
           expect(note.sensitive ?? false).toBe(
             /^(facts\/tests|people|facts\/education)\/|^documents\/transcript/.test(note.path),
           );
@@ -314,7 +304,6 @@ describe("reading a folder (property)", () => {
   });
 });
 
-/** One cell of a generated CSV row. */
 const cell = (values: ReadonlyArray<string>) => fc.constantFrom(...values);
 
 describe("reading a LinkedIn export (property)", () => {
@@ -339,7 +328,6 @@ describe("reading a LinkedIn export (property)", () => {
         expect(plan.notes.length + Number(asked ?? 0) + leftOut).toBe(rows.length);
         for (const note of plan.notes) {
           const { data } = parseNote(note.raw);
-          // A Role is only ever made with the three things the record's Role needs, and no date nobody gave.
           expect(data).toMatchObject({ type: "Role", org: expect.any(String), title: expect.any(String) });
           expect(String(data["start"])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
           expect(note.raw).not.toContain("GB29NWBK60161331926819");
@@ -351,11 +339,8 @@ describe("reading a LinkedIn export (property)", () => {
   });
 });
 
-// A role's file name is made from its title. Trimming trailing dashes with a regex took time by the square of a
-// name of many dashes; the name is split instead (imports.ts `slug`).
 describe("naming a note's file (property)", () => {
   it("makes a short, plain name from any title and company, however long or strange, and always comes back", () => {
-    /** A name as people and exports have them: words, accents, other scripts, and long runs of one mark. */
     const name = fc.oneof(
       fc.constantFrom(
         "Intern",
@@ -383,12 +368,10 @@ describe("naming a note's file (property)", () => {
       fc.property(name, name, (org, title) => {
         const csv = `Company Name,Title,Description,Location,Started On,Finished On\n${org},${title},,Northvale,Jun 2025,Aug 2025\n`;
         const { notes, left } = fromLinkedIn(new Map([["Positions.csv", csv]]));
-        // A name that is only spaces is no name: the row is left out with that reason, never given a made-up one.
         if (org.trim() === "" || title.trim() === "") {
           expect([notes.length, left.length]).toEqual([0, 1]);
           return;
         }
-        // Names too long to be one note are left out for their length, and said so.
         if (notes.length === 0) {
           expect(left.map((item) => item.why)).toEqual([
             expect.stringMatching(/longer than one note can be/),
@@ -400,8 +383,6 @@ describe("naming a note's file (property)", () => {
         const [, file] = /^facts\/roles\/(.*)\.md$/.exec(notes[0]?.path ?? "") ?? [];
         expect(file).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
         expect(file?.length).toBeLessThanOrEqual(60);
-        // The year it started is part of the name whenever there is room, so two roles at one place stay apart.
-        // (At 59 the name may be sixty characters cut at a dash, with the year beyond the cut.)
         if ((file?.length ?? 60) < 59) expect(file).toMatch(/(^|-)2025$/);
       }),
       { numRuns: 300 },

@@ -14,7 +14,6 @@ import seededRecord from "./seeded-record.ts";
 import signInAddress from "./sign-in-address.ts";
 import uploadHandoff from "./upload-handoff.ts";
 
-/** Every scenario by the name `vp run e2e --scenario` and `vp run scenarios:prove` take. Add a new one here. */
 export const SCENARIOS = {
   "agent-approval": agentApproval,
   "agent-proposal": agentProposal,

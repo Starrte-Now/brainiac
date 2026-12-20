@@ -4,10 +4,8 @@ import { useState } from "react";
 
 import { SPRING } from "../motion.ts";
 
-// Adapted from Animate UI's Base UI switch (animate-ui.com, MIT with Commons Clause), on our Base UI and motion:
-// the thumb springs to its side and stretches while pressed, the way a finger squashes it.
+// Adapted from Animate UI's Base UI switch (animate-ui.com, MIT with Commons Clause), on our Base UI and motion.
 
-/** An on/off switch for a setting that saves the moment it changes. Label it with a <label htmlFor={id}>. */
 export function Switch({
   id,
   checked,
@@ -36,7 +34,6 @@ export function Switch({
       }
     >
       <Base.Thumb
-        // `layout` turns both the side change and the stretch into a transform, so neither re-lays out the row.
         render={
           <motion.span
             className="switch-thumb"

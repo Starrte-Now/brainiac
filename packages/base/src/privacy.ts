@@ -1,5 +1,3 @@
-// Why a note is sensitive, which other sensitive notes quote it, and whether an edit to a loosened note adds a
-// new grade trigger that must tighten it again (contract §4, §5).
 import {
   deepEqual,
   gradeFields,
@@ -22,28 +20,18 @@ import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
-/** Another live note linked to this one's privacy: quoted by it, or quoting it. */
 export interface PrivacyNoteRef {
   readonly id: string;
   readonly path: string;
   readonly title: string;
 }
 
-/**
- * Why a note is sensitive and which other sensitive notes quote it (they stay sensitive when this one is loosened).
- * Only for the person on the site: it names sensitive notes and their fields.
- */
 export interface NotePrivacy {
   readonly class: NoteClass;
-  /** The sensitive folder the note sits in (`sensitiveArea`), if any. */
   readonly folder: string | null;
-  /** The note's type when that type is always sensitive (`Education`), else null. */
   readonly type: string | null;
-  /** Grade fields the note's front-matter holds (`gradeFields`). */
   readonly gradeFields: ReadonlyArray<string>;
-  /** Live sensitive notes this note quotes (Draft `claims`, Question `about`). */
   readonly quotes: ReadonlyArray<PrivacyNoteRef>;
-  /** Live sensitive notes that quote this note: loosening this one leaves them sensitive. */
   readonly quotedBy: ReadonlyArray<PrivacyNoteRef>;
 }
 
@@ -54,11 +42,6 @@ interface LiveRef {
   readonly class: NoteClass;
 }
 
-/**
- * Builds pre- or post-transaction resolvers for Draft claims (ULID or root-relative path) and Question `about`
- * relations (ULID or note-relative path). When `started` is passed, notes modified in the transaction resolve
- * against their pre-transaction paths so moving a note in a batch doesn't make an existing relation look new.
- */
 function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undefined>) {
   let byKey: Map<string, LiveRef> | undefined;
   let byId: Map<string, LiveRef> | undefined;
@@ -130,7 +113,6 @@ function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undef
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Draft `claims` entries that name a note. */
 function claimsOf(data: Readonly<Record<string, unknown>>): Array<Readonly<Record<string, unknown>>> {
   const claims = data["claims"];
   if (!Array.isArray(claims)) return [];
@@ -165,12 +147,6 @@ export function resumeIssue(
 
 const bump = (counts: Map<string, number>, key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
 
-/**
- * Counts every grade trigger a note currently matches: `type:Education`, each grade occurrence and value slot
- * (`gradeOccurrences`), and (for Draft claims and graded Questions) the cited note they match on. Using counts
- * preserves a person's passkey loosening through edits to existing fields while re-tightening if a new grade field,
- * another graded array item or container entry, a new Question value slot, or a newly quoted grade is added.
- */
 function gradeTriggers(
   note: Pick<NoteRow, "id" | "path">,
   data: Readonly<Record<string, unknown>>,
@@ -196,11 +172,6 @@ function gradeTriggers(
   return triggers;
 }
 
-/**
- * Whether a write that took a note from `before` to `after` must make it sensitive (contract §5): it holds grades
- * (core `holdsGrades`) and is new, restored from deleted, or gained a grade trigger it didn't already hold. A live
- * note loosened by the person stays normal through edits that add no new grade trigger.
- */
 export function gainsGrades(
   sql: Sql,
   before: NoteRow | undefined,
@@ -212,8 +183,6 @@ export function gainsGrades(
   const afterData: Readonly<Record<string, unknown>> = JSON.parse(after.fm);
   if (!holdsGrades(afterData)) return false;
   if (before === undefined || before.deletedAt !== null) return true;
-  // Selected connections cannot move notes. Compare link text exactly so changing an id to a
-  // path cannot confirm the two name the same hidden grade.
   const beforeTriggers = gradeTriggers(
     before,
     JSON.parse(before.fm),
@@ -232,7 +201,6 @@ const toRef = (row: Pick<LiveRef, "id" | "path" | "title">): PrivacyNoteRef => (
   title: row.title ?? row.path,
 });
 
-/** For the person only: why a note is sensitive, and which other sensitive notes quote it. */
 export function notePrivacy(
   sql: Sql,
   noteId: string,

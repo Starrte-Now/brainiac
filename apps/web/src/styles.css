@@ -1,7 +1,3 @@
-/* The design system (DESIGN.md): every colour, size and timing is a token here. The site's warm cream and ink,
-   dense, and nothing moves unless the person did something. */
-/* Tailwind's theme and utilities without its preflight: the renderers (markdown, PDF, Office) keep the browser
-   defaults they were built on. Utilities sit in a layer, so the plain rules below win where both apply. */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
@@ -27,8 +23,6 @@
   --text-xs: var(--small);
 }
 :root {
-  /* The public site's palette (apps/marketing/src/styles/site.css). Every text colour is at least 4.5:1 on every
-     surface, so accent and warn sit a shade darker than the site's: they also read on the hover shade. */
   color-scheme: light;
   --bg: #f5f1e8;
   --bg-raised: #fbf9f3;
@@ -45,8 +39,6 @@
   --danger: #b42318;
   --warn: #92560a;
   --ok: #17643a;
-  /* What isn't the page: the dimmed page under a dialog, the shadow under art, a document's own white paper and
-     the ink behind a video. */
   --overlay: rgb(28 26 22 / 0.4);
   --shadow: rgb(28 26 22 / 0.18);
   --paper: #fff;
@@ -60,15 +52,11 @@
   --bar: 40px;
   --side: 240px;
   --meta: 280px;
-  /* Loading skeletons (Skullet): still bars in the hover shade. Its shimmer and pulse are off, so a page that
-     waits repaints nothing. */
   --skullet-animation: none;
   --skullet-base: var(--bg-hover);
-  /* Motion: short and decisive, never on a loop. motion.ts holds the same values for JS. */
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --fast: 120ms;
   --base: 160ms;
-  /* A spring with a little overshoot, as a CSS easing: presses settle back with it (DESIGN.md, Max). */
   --spring: linear(
     0,
     0.007,
@@ -128,7 +116,6 @@ button {
   padding: 3px 10px;
   font-weight: 500;
   cursor: pointer;
-  /* Pressing is quick; letting go springs back with a little overshoot. */
   transition:
     border-color var(--fast) var(--ease),
     background-color var(--fast) var(--ease),
@@ -246,7 +233,6 @@ kbd,
   min-width: 16px;
   text-align: center;
 }
-/* Labels over groups: mono, small, faint. */
 .label,
 .files h2,
 .fields h2,
@@ -258,7 +244,6 @@ kbd,
   margin: 0 0 6px;
 }
 
-/* Shell: a bar, the side (tree, files), the main pane. */
 .app {
   display: grid;
   grid-template: "bar bar" var(--bar) "side main" 1fr / var(--side) minmax(0, 1fr);
@@ -319,7 +304,6 @@ kbd,
 .bar nav a > :not(.nav-pill) {
   position: relative;
 }
-/* The active page's pill: one shape that slides between links (motion layoutId). */
 .nav-pill {
   position: absolute;
   inset: 0;
@@ -355,7 +339,6 @@ kbd,
   border-radius: 50%;
   background: var(--fg-faint);
 }
-/* Shell pings this ring once per change from the record. */
 .bar .status .dot::after {
   content: "";
   position: absolute;
@@ -444,7 +427,6 @@ kbd,
   color: var(--fg-muted);
 }
 
-/* The phone drawer (vaul): the side, from the left. */
 .drawer-overlay {
   position: fixed;
   inset: 0;
@@ -466,7 +448,6 @@ kbd,
   padding-top: 8px;
 }
 
-/* ⌘K: a Base UI dialog around a cmdk list. */
 .palette-backdrop {
   position: fixed;
   inset: 0;
@@ -551,7 +532,6 @@ kbd,
   color: var(--fg-muted);
 }
 
-/* A note: header, then the body beside its fields. */
 .pane-head {
   padding: 12px 16px 10px;
   border-bottom: 1px solid var(--border);
@@ -627,7 +607,6 @@ kbd,
 .note-side > .fields + .fields {
   border-top: 1px solid var(--border);
 }
-/* An application's requirements: dense rows, each met (ok) or missing (faint), with the notes or the why under it. */
 .requirements {
   padding: 12px;
   border-bottom: 1px solid var(--border);
@@ -692,7 +671,6 @@ kbd,
 .pane-head h1 {
   overflow-wrap: anywhere;
 }
-/* The rail's last panel: Delete, apart from the note's data, with the save state on the far side. */
 .fields.note-actions {
   display: flex;
   flex-wrap: wrap;
@@ -706,7 +684,6 @@ kbd,
   align-content: start;
   gap: 2px;
 }
-/* Move sits under the folder at its own size, so it reads as a button, not as an empty field. */
 .fields > button {
   justify-self: start;
 }
@@ -788,7 +765,6 @@ kbd,
   margin-top: 0;
 }
 
-/* Rendered markdown. */
 .markdown {
   overflow-wrap: anywhere;
   font-size: 13.5px;
@@ -867,7 +843,6 @@ kbd,
   overflow-x: auto;
 }
 
-/* Files. */
 .file-view {
   padding: var(--gap);
   min-width: 0;
@@ -878,17 +853,14 @@ kbd,
   background: var(--bg-raised);
   min-height: 60vh;
 }
-/* A text file wraps inside its column rather than running under the rail. */
 .file-view pre.value {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* Above a note's source the file takes only its own height, with a hairline before the source starts. */
 .note-main > .file-view {
   min-height: 0;
   border-bottom: 1px solid var(--border);
 }
-/* A file's stand-in while it opens (FilePane.tsx): a page of text, or one block for pictures and video. */
 .file-sample {
   justify-self: center;
   width: min(100%, 640px);
@@ -943,7 +915,6 @@ iframe.sandboxed {
   padding: var(--gap);
 }
 
-/* Overview: the record's health, then one line per item, grouped by type. */
 a.button {
   display: inline-flex;
   align-items: center;
@@ -992,13 +963,11 @@ a.button:active {
 .item .aside {
   font-size: var(--small);
   text-align: right;
-  /* A long aside wraps in its own column instead of squeezing the title. */
   max-width: 36ch;
 }
 .item[data-superseded] .headline {
   color: var(--fg-faint);
 }
-/* A mark takes its item's state colour wherever it sits inside it (overview row, review card header). */
 .mark {
   display: inline-grid;
   place-items: center;
@@ -1017,9 +986,7 @@ a.button:active {
   color: var(--warn);
 }
 
-/* Review mode: one card, the keys under it. */
 .review {
-  /* The leaving card is laid out against this while the next one arrives. */
   position: relative;
   max-width: 760px;
   margin: 0 auto;
@@ -1093,7 +1060,6 @@ a.button:active {
   overflow: hidden;
 }
 .values > div {
-  /* Hairlines between cells that leave an unfilled last row blank. */
   box-shadow:
     1px 0 var(--border),
     0 1px var(--border);
@@ -1111,7 +1077,6 @@ a.button:active {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-/* The body, in the values' panel, when Correct checks it (core `reviewsBody`). */
 .review-body {
   margin: var(--gap) 0 0;
   padding: 7px 10px 10px;
@@ -1141,7 +1106,6 @@ a.button:active {
   margin: var(--gap) 0;
 }
 
-/* Questions and approvals: one card each, the smallest input that fits beside its buttons; stacked on a phone. */
 .questions,
 .approvals {
   max-width: 760px;
@@ -1208,7 +1172,6 @@ a.button:active {
   color: var(--accent);
 }
 
-/* Emails: one row per email, its switch, then what it sends (Delphi's and Plane's notification lists). */
 .emails {
   max-width: 760px;
   margin: 0 auto;
@@ -1241,7 +1204,6 @@ a.button:active {
   padding: 0 var(--gap);
 }
 
-/* Secrets: one card each, where it fills and when, never a value; then the form to save one. */
 .secrets {
   max-width: 760px;
   margin: 0 auto;
@@ -1311,7 +1273,6 @@ button.danger {
   grid-column: 1 / -1;
 }
 
-/* The extension's passkey step for a fill: a small window of its own, no shell. */
 .fill-passkey {
   max-width: 420px;
   margin: 0 auto;
@@ -1344,7 +1305,6 @@ button.danger {
   text-align: right;
 }
 
-/* Proposals: one card each, like questions: who, what, the plan field by field, then Accept or Reject. */
 .proposals {
   max-width: 760px;
   margin: 0 auto;
@@ -1400,9 +1360,7 @@ button.danger {
   margin-top: 8px;
 }
 
-/* Narrow screens: editor over preview. */
 @media (max-width: 1100px) {
-  /* Editor over preview, each its own height: the pane's spare room goes below, not into an empty editor. */
   .body {
     grid-template-columns: 1fr;
     align-content: start;
@@ -1415,8 +1373,6 @@ button.danger {
     min-height: 30vh;
   }
 }
-/* A narrow laptop or tablet: search shrinks to its icon first, then the nav drops its words, so the bar never
-   runs past the window. */
 @media (max-width: 1100px) {
   .bar .find {
     min-width: 0;
@@ -1433,7 +1389,6 @@ button.danger {
     display: none;
   }
 }
-/* Phones: the side becomes a drawer, fields go above the body. */
 @media (max-width: 760px) {
   .app {
     grid-template: "bar" var(--bar) "main" 1fr / minmax(0, 1fr);
@@ -1453,12 +1408,10 @@ button.danger {
   .bar .brand {
     margin-right: 4px;
   }
-  /* Icons only on a phone; the page's pill still says where you are. */
   .bar .brand-name,
   .bar nav a span:not(.nav-pill) {
     display: none;
   }
-  /* The dot alone, except offline, which keeps its words: edits there wait for the network. */
   .bar .status:not([data-status="offline"]) {
     font-size: 0;
     gap: 0;
@@ -1466,7 +1419,6 @@ button.danger {
   .side {
     display: none;
   }
-  /* One column on a phone: the values first, then the body or file, then the note's settings, Delete last. */
   .note-grid {
     grid-template-columns: 1fr;
     align-content: start;
@@ -1498,7 +1450,6 @@ button.danger {
     justify-content: center;
   }
 }
-/* Keep the offline label and every action in reach on narrow phones. */
 @media (max-width: 440px) {
   .bar {
     padding: 0 4px;
@@ -1534,7 +1485,6 @@ button.danger {
     animation: none !important;
   }
 }
-/* Files: audio and video, CSV tables. */
 video.media {
   display: block;
   width: 100%;
@@ -1604,7 +1554,6 @@ audio.media {
   border-right: 1px solid var(--border);
 }
 
-/* An approval: the plan a passkey signature lets through, field by field. */
 .approval .plan {
   color: var(--fg);
   list-style: none;
@@ -1614,7 +1563,6 @@ audio.media {
 .approval .plan dl {
   margin: 4px 0 0;
 }
-/* Several notes in one plan: each its own block, with a hairline between. */
 .approval .plan > li + li {
   margin-top: 8px;
   padding-top: 8px;
@@ -1650,7 +1598,6 @@ audio.media {
   overflow: auto;
   margin: 4px 0;
 }
-/* Toasts (ding) in the app's own surface, colours and corners, not the library's white pill; its action is a button. */
 .tst-viewport .tst-action {
   background: var(--bg-input);
   color: var(--fg);
@@ -1668,9 +1615,7 @@ audio.media {
   --tst-info: var(--accent);
   --tst-radius: 10px;
 }
-/* ---------- Character and motion (DESIGN.md: tactile, Pip, Max motion) ---------- */
 
-/* Page changes (router view transitions): the bar and side stay put, the pane fades up, a note's title morphs. */
 .bar {
   view-transition-name: bar;
 }
@@ -1699,7 +1644,6 @@ audio.media {
   }
 }
 
-/* Pip: a sticker with a speech bubble. */
 .pip {
   display: flex;
   align-items: center;
@@ -1730,7 +1674,6 @@ audio.media {
   padding: 48px var(--gap);
 }
 
-/* A postage stamp: perforated edges, a slight tilt that straightens on hover, a thud on press. */
 .stamp {
   position: relative;
   isolation: isolate;
@@ -1745,7 +1688,6 @@ audio.media {
   transform: rotate(-1.5deg);
   transition: transform var(--spring-time) var(--spring);
 }
-/* The perforated face is a layer behind the text, so the link's own focus outline isn't masked away. */
 .stamp::before {
   --perf: radial-gradient(circle at 4px 4px, transparent 2.6px, #000 2.8px) -4px -4px / 8px 8px;
   content: "";
@@ -1772,7 +1714,6 @@ audio.media {
   transition-duration: 80ms;
 }
 
-/* Overview: health header with Pip, type tiles, a hover highlight that glides between rows, a stagger on load. */
 .health h1 {
   font-size: 22px;
   letter-spacing: -0.03em;
@@ -1836,7 +1777,6 @@ audio.media {
   animation: row-in 280ms var(--ease) backwards;
   animation-delay: calc(var(--i, 0) * 22ms);
 }
-/* A skeleton's sample rows hold still: Skullet measures them once, and the real rows stagger in when they arrive. */
 [skullet-loading] .item {
   animation: none;
 }
@@ -1860,7 +1800,6 @@ audio.media {
   }
 }
 
-/* Tooltips (Base UI): spring in from the trigger, instant between neighbours in a group. */
 .tip {
   background: var(--fg);
   color: var(--bg);
@@ -1882,7 +1821,6 @@ audio.media {
   transition: none;
 }
 
-/* Review deck: two cards peek out under the top one; drag stamps fade in with distance. */
 .progress-row {
   display: flex;
   align-items: center;
@@ -2001,7 +1939,6 @@ audio.media {
   border-radius: 2px;
 }
 
-/* ⌘K: rows stagger in, one highlight glides between them, the panel arrives out of a slight blur. */
 .palette {
   filter: none;
 }
@@ -2043,7 +1980,6 @@ audio.media {
   align-items: center;
 }
 
-/* Files: an icon per kind; vault and unclassified files carry a warn edge like a folder tab. */
 .files li a {
   display: flex;
   align-items: center;
@@ -2058,8 +1994,6 @@ audio.media {
   text-overflow: ellipsis;
 }
 
-/* A note's title tightens and its path fades as the pane scrolls: transform and opacity only, driven by scroll,
-   so nothing runs while the page is still. */
 @supports (animation-timeline: scroll()) {
   .main {
     scroll-timeline: --pane y;
@@ -2071,7 +2005,6 @@ audio.media {
     z-index: 2;
     background: var(--bg);
   }
-  /* A phone's header wraps to a varying height; sticky there would hide the field being typed in. */
   @media (max-width: 760px) {
     .note > .pane-head {
       position: static;
@@ -2109,7 +2042,6 @@ audio.media {
   filter: drop-shadow(0 8px 10px var(--shadow));
 }
 
-/* Guidelines pass (Web Interface Guidelines): touch, focus, overscroll, headings. */
 html {
   -webkit-tap-highlight-color: transparent;
 }
@@ -2135,7 +2067,6 @@ h2 {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* The field's "changed elsewhere" ring: FieldForm fades this in and out once. */
 .fields label {
   position: relative;
 }
@@ -2149,15 +2080,12 @@ h2 {
   pointer-events: none;
 }
 @media (max-width: 760px) {
-  /* No keyboard on a phone: the keys' letters only crowd the buttons. */
   .keys kbd {
     display: none;
   }
   .keys button {
     white-space: nowrap;
   }
-  /* In search the keys' legend goes, and a note's path drops under its title, so two notes with one title
-     still tell apart. */
   .palette-keys {
     display: none;
   }
@@ -2179,12 +2107,10 @@ h2 {
   }
 }
 
-/* Overview header, rows, review card, editor fill and sidebar weight, as approved on the marked-up board. */
 .stats {
   margin: 10px 0 14px;
   gap: 8px;
 }
-/* What waits for the person, under the counts: one row of links, so the tiles keep their grid. */
 .health .waiting {
   display: flex;
   flex-wrap: wrap;
@@ -2222,7 +2148,6 @@ h2 {
   text-overflow: ellipsis;
   max-width: 40ch;
 }
-/* Group headers are quiet dividers: name, count, a hairline to the edge, an action if the group has one. */
 .group h2 {
   font: 500 11px var(--mono);
   margin: 6px 0 2px;
@@ -2250,7 +2175,6 @@ h2 {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
-/* Mark and chips wrap inside the card on a narrow screen; the title and path take whole lines. */
 .card header {
   display: flex;
   flex-wrap: wrap;
@@ -2270,7 +2194,6 @@ h2 {
   padding: 2px;
   color: var(--fg-faint);
 }
-/* The deck reads as a stack: each card behind peeks 10px further down with a hairline edge. */
 .card.ghost {
   transform: translateY(calc(var(--depth) * 10px)) scale(calc(1 - var(--depth) * 0.035));
   border-color: var(--border-strong);
@@ -2286,7 +2209,6 @@ h2 {
 .values dd {
   overflow-wrap: break-word;
 }
-/* A note or file fills the pane: source, preview and the rail's hairline run to the bottom, adding no scroll. */
 .main > article {
   display: flex;
   flex-direction: column;
@@ -2303,7 +2225,6 @@ h2 {
 .note-main > .body {
   flex: 1;
 }
-/* The source takes the whole column, so a click anywhere below the last line still lands in it. */
 .editor {
   display: flex;
   flex-direction: column;
@@ -2317,7 +2238,6 @@ h2 {
   flex: 1;
   min-height: 12em;
 }
-/* Fields: label above a full-width value, so nothing truncates in the rail (Vapi's form). */
 .fields label {
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
@@ -2341,7 +2261,6 @@ h2 {
   }
 }
 @media (max-width: 760px) {
-  /* Mark, type icon, title; whatever the row has to say goes under the title, and the path is left out. */
   .item {
     grid-template-columns: 1.5em 16px minmax(0, 1fr);
   }
@@ -2353,15 +2272,12 @@ h2 {
     display: none;
   }
 }
-/* Editable values read as values, not as their faint labels. */
 .fields input,
 .fields select {
   color: var(--fg);
 }
-/* Stat tiles on a fixed grid, so rows line up on a phone (Supabase). */
 .stats {
   display: grid;
-  /* Six tiles: one row of six, or two of three, never a row with one or two left over. */
   grid-template-columns: repeat(6, minmax(0, 1fr));
   max-width: 820px;
 }
@@ -2371,8 +2287,6 @@ h2 {
   }
 }
 
-/* Onboarding: a getting-started checklist under the overview's health, a chip in the sidebar while it's hidden,
-   and a tour that dims the page around one part at a time. Everything glides and settles; nothing overshoots. */
 .fold {
   display: grid;
   grid-template-rows: 1fr;
@@ -2572,8 +2486,6 @@ h2 {
   flex: 1;
 }
 
-/* The tour: a spotlight cut out of the dimmed page, and Pip's card a beat behind it. Modal: the layer catches
-   every click outside the card. */
 .tour {
   position: fixed;
   inset: 0;
@@ -2645,8 +2557,6 @@ h2 {
   background: var(--fg-muted);
 }
 
-/* A switch (Switch.tsx): a track that fills with the accent when on; the thumb springs across and stretches while
-   pressed. Base UI marks the state with data-checked and data-unchecked. */
 .switch {
   flex: none;
   display: flex;
@@ -2682,7 +2592,6 @@ h2 {
   box-shadow: 0 1px 2px var(--shadow);
 }
 
-/* Empty list pages: Pip under the title, on the title's left edge, as on every other page. */
 .questions > .empty,
 .approvals > .empty,
 .proposals > .empty,
@@ -2700,8 +2609,6 @@ h2 {
   justify-content: flex-start;
 }
 
-/* On a phone the six counts sit three across in hairline cells (Supabase's usage grid), about half the height of
-   cards, so Review is on the first screen. */
 @media (max-width: 760px) {
   .stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2719,7 +2626,6 @@ h2 {
     background: none;
   }
 }
-/* A yes/no field's switch keeps to the left under its name. */
 .fields .switch {
   justify-self: start;
 }

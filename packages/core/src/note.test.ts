@@ -6,7 +6,6 @@ import { patch } from "./patch.ts";
 
 describe("parseNote", () => {
   it("reads front-matter as YAML 1.2 whatever its %YAML line says, as other readers show it", () => {
-    // `--- # x` isn't the closing fence, so the directive sits inside the front-matter.
     const note = "---\n%YAML 1.1\n--- # x\nscore: 010\nok: yes\n---\nbody\n";
     expect(parseNote(note).data).toEqual({ score: 10, ok: "yes" });
   });
@@ -23,8 +22,6 @@ describe("parseNote", () => {
   });
 });
 
-// Text made of the pieces that decide where front-matter starts and ends, in any order: fences, both line endings,
-// a byte-order mark anywhere, blank and indented lines, and ordinary YAML and prose.
 const piece = fc.constantFrom(
   "---",
   "---\n",
@@ -54,11 +51,9 @@ describe("splitNote (property)", () => {
         const parts = splitNote(raw);
         expect(raw.slice(parts.bodyStart)).toBe(parts.body);
         expect(raw.slice(parts.yamlStart, parts.yamlStart + parts.yaml.length)).toBe(parts.yaml);
-        // Without front-matter everything is body, but for a byte-order mark, which is neither.
         if (!parts.hasFrontMatter)
           expect(`${raw.startsWith("\ufeff") ? "\ufeff" : ""}${parts.body}`).toBe(raw);
         else {
-          // The fences sit where the offsets say: the opening one first, the closing one just before the body.
           expect(parts.yamlStart + parts.yaml.length).toBeLessThanOrEqual(parts.bodyStart);
           expect(raw.slice(0, parts.yamlStart).replace("\ufeff", "")).toMatch(/^---\r?\n$/);
           expect(raw.slice(parts.yamlStart + parts.yaml.length, parts.bodyStart)).toMatch(

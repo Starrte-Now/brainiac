@@ -1,5 +1,3 @@
-// The Typst Worker (apps/typst) as Miniflare runs it, for its tests and the main Worker's: its bundle, the compiler's
-// wasm as a compiled module, and the fonts as its assets.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -10,7 +8,6 @@ const WASM = "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.
 const TYPST = join(import.meta.dirname, "../apps/typst");
 
 export async function typstWorker() {
-  // Resolved from the Typst Worker, which depends on the compiler.
   const require = createRequire(join(TYPST, "package.json"));
   return {
     name: "typst",

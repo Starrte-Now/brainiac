@@ -1,7 +1,5 @@
 name: stale
 
-# Closes issues that sat 14 days with the needs-info label (added by triage) and no reply. Any comment or
-# edit removes the label and stops the clock. Nothing else is ever marked stale.
 on:
   schedule:
     - cron: "17 6 * * *"

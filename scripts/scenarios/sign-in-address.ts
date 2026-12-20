@@ -1,9 +1,5 @@
 import type { Scenario } from "./scenario.ts";
 
-// /sign-in drops what a link could plant in its address for Clerk's form to act on: a sign-in ticket (anyone with a
-// passkey can mint one for their own account, #225) and a landing, which Clerk reads from the fragment too and, when
-// forced, prefers to where the page means to land. Only a landing that is the page's own, in every value, stays.
-// Signed out, on any stage, on Clerk's start route, which Clerk never moves away from.
 const PLANTED = encodeURIComponent("https://clerk.example/v1/tickets/accept?ticket=t1");
 
 export default {
@@ -14,7 +10,6 @@ export default {
       name: "a link's ticket and forced landing are gone before sign-in",
       run: async (page) => {
         await page.context().clearCookies();
-        // The page's own landing: the account page, which a Clerk round trip carries and keeps.
         const own = new URL("/account", page.url()).toString();
         const ownParam = encodeURIComponent(own);
         await page.goto(

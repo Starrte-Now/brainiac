@@ -3,8 +3,6 @@ import type { Scenario } from "./scenario.ts";
 const TITLE = "Fixture profile awaiting an outside check";
 const WHY = "LinkedIn couldn't be checked: drift checks aren't set up here yet";
 
-// Correct vouches for the record's values even when an outside read was unavailable. Keep that evidence on the
-// card, but don't ask the person to verify the connector's snapshot or let it undo their own check.
 export default {
   next: "/",
   agent: { level: "write", hold: "0" },

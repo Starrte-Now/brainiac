@@ -1,4 +1,3 @@
-// The protocol's named failure cases, each played out against the record's real `serve`.
 import { DAY_MS, mutate } from "@kipi/base";
 import { parseNote, patch } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
@@ -32,7 +31,6 @@ function expectConverged(world: World, ...devices: Array<Device>) {
   }
 }
 
-/** Another machine with this id makes the record reset the laptop over its first pending change. */
 function reset(laptop: Device) {
   const [first] = laptop.client.state.pending;
   laptop.client.receive({
@@ -43,7 +41,6 @@ function reset(laptop: Device) {
   });
 }
 
-/** A device's state as a backup tool would copy it. */
 const copy = (device: Device) => structuredClone(device.client.state);
 
 describe("sync chaos", () => {
@@ -133,11 +130,9 @@ describe("sync chaos", () => {
     setField(laptop, A, "status", "one");
     setField(laptop, A, "title", "two");
     const first = structuredClone(laptop.link.up[0]!);
-    // 2 arrives first and is refused as a gap; 1 applies; the client resends 2.
     world.up(laptop, 1);
     world.up(laptop, 0);
     world.settle();
-    // A late duplicate of 1 gets its stored result again and changes nothing.
     laptop.link.up.push(first);
     world.settle();
     expect([field(world, "status"), field(world, "title")]).toEqual(["one", "two"]);
@@ -152,7 +147,6 @@ describe("sync chaos", () => {
     const backup = copy(laptop);
     const oldId = backup.clientId;
     world.settle();
-    // A week of other edits after the backup was taken.
     setField(phone, A, "status", "final");
     setField(laptop, A, "title", "renamed");
     world.settle();
@@ -161,13 +155,11 @@ describe("sync chaos", () => {
     const restored = world.device("laptop", backup);
     world.settle();
     expect(restored.client.state.clientId).not.toBe(oldId);
-    // The draft it held is not replayed over the newer value.
     expect([field(world, "status"), field(world, "title")]).toEqual(["final", "renamed"]);
     const setsDraft = world.sql
       .all<{ patch: string }>("SELECT patch FROM revisions WHERE noteId = ?", A)
       .filter((r) => JSON.parse(r.patch).fields.status?.after === "draft");
     expect(setsDraft).toHaveLength(1);
-    // The draft already landed, so its replay is answered as applied: no conflict to pick.
     expect(restored.client.state.blocked.size).toBe(0);
     expect(world.sql.all("SELECT * FROM proposals")).toEqual([]);
     expectConverged(world, restored, phone);
@@ -191,7 +183,6 @@ describe("sync chaos", () => {
     world.settle();
     setField(laptop, A, "title", "first");
     world.settle();
-    // The other machine reuses clientSeq 1 for a different change.
     setField(other, A, "status", "second");
     world.settle();
     setField(laptop, A, "kind", "third");
@@ -212,7 +203,6 @@ describe("sync chaos", () => {
     const oldId = laptop.client.state.clientId;
     world.disconnect(laptop);
     setField(laptop, A, "status", "offline");
-    // `kipi logout` and `login` again: the same vault now speaks for a new connection.
     laptop.actor = "connection:reissued";
     world.settle();
     expect(laptop.client.state.clientId).not.toBe(oldId);
@@ -227,10 +217,8 @@ describe("sync chaos", () => {
     const { world, laptop } = start();
     const good = world.note(A)?.raw ?? "";
     laptop.client.edit(A, "---\nid: [\n---\n");
-    // The person fixes the file; this edit starts from the broken text.
     laptop.client.edit(A, good.replace("type: Note", "type: Note\nstatus: after"));
     world.settle();
-    // The fix landed, so the refused edit before it is no longer blocked.
     expect(laptop.client.state.blocked.has(A)).toBe(false);
     expect(field(world, "status")).toBe("after");
     const [client] = world.sql.all<{ highWater: number }>(
@@ -248,11 +236,9 @@ describe("sync chaos", () => {
     laptop.client.edit(A, worse, broken);
     world.settle();
     expect(laptop.client.state.blocked.get(A)?.length).toBe(2);
-    // An edit made on the record's text fixes nothing the person wrote in the refused ones.
     setField(laptop, A, "title", "elsewhere");
     world.settle();
     expect(laptop.client.state.blocked.get(A)?.length).toBe(2);
-    // The fix starts from the refused text, which has no readable base, so it repeats the record's fields.
     const now = world.note(A)?.raw ?? "";
     laptop.client.edit(A, now.replace("type: Note", "type: Note\nstatus: fixed"), worse);
     world.settle();
@@ -265,7 +251,6 @@ describe("sync chaos", () => {
     const C = "01M6AAAAAAAAAAAAAAAAAAAAA9";
     laptop.client.create(C, "notes/c.md", `---\nid: ${C}\ntype: Note\ntitle: c\n---\n`, "normal");
     while (world.up(laptop));
-    // Each result comes just before its push; between them the view must not fall back.
     for (let step = 0; laptop.link.down.length > 0; step++) {
       world.down(laptop);
       expect(laptop.client.working(A), `after message ${step}`).toContain("status: landed");
@@ -279,7 +264,6 @@ describe("sync chaos", () => {
     const old = laptop.client.working(A)!;
     laptop.client.delete(A);
     world.settle();
-    // Its old text again, on purpose: against the deleted note the record changes nothing and pushes nothing.
     laptop.client.edit(A, old, old);
     while (world.up(laptop) || world.down(laptop));
     const later = "01M6AAAAAAAAAAAAAAAAAAAAA8";
@@ -291,9 +275,9 @@ describe("sync chaos", () => {
     );
     const heard: Array<string> = [];
     laptop.client.subscribe((ids) => heard.push(...ids));
-    world.settle(); // any later push
+    world.settle();
     expect(laptop.client.working(A)).toBeUndefined();
-    expect(heard).toContain(A); // a daemon reflects it, and takes the file away
+    expect(heard).toContain(A);
   });
 
   it("a conflict stays blocked until the record moves past it", () => {
@@ -308,7 +292,6 @@ describe("sync chaos", () => {
     expect(laptop.client.state.blocked.has(A)).toBe(false);
   });
 
-  // The original applied its change but went offline before acknowledging it, so its result is still stored.
   it("a clone that connects later never takes the original's result as its own", () => {
     const { world, laptop } = start();
     const before = copy(laptop);
@@ -338,7 +321,6 @@ describe("sync chaos", () => {
     const { world, laptop, phone } = start();
     world.disconnect(laptop);
     setField(laptop, A, "title", "offline edit");
-    // While the laptop is away, the phone deletes the note and a new one takes its path.
     phone.client.delete(A);
     while (world.up(phone) || world.down(phone));
     const B = "01M6BBBBBBBBBBBBBBBBBBBBB1";
@@ -357,13 +339,11 @@ describe("sync chaos", () => {
     const C = "01M6CCCCCCCCCCCCCCCCCCCCC1";
     laptop.client.create(C, "notes/c.md", `---\nid: ${C}\ntype: Note\ntitle: orig\n---\n`, "normal");
     world.up(laptop);
-    // Its result is lost; the push of the create still arrives.
     laptop.link.down = laptop.link.down.filter((m) => m.type !== "result");
     while (world.down(laptop) || world.down(phone));
     setField(phone, C, "title", "newer");
     world.up(phone);
     while (world.down(laptop) || world.down(phone));
-    // Another machine with this id makes the record reset it.
     laptop.client.receive({
       type: "reset",
       clientId: laptop.client.state.clientId,
@@ -393,7 +373,6 @@ describe("sync chaos", () => {
     world.up(phone);
     tab.client.connect();
     world.up(tab);
-    // Waiting for the tab: welcome 1, snapshot at seq 1, the push 1 to 2, welcome 2, snapshot at seq 2.
     world.down(tab, 4);
     world.down(tab, 2);
     while (world.down(tab));
@@ -403,7 +382,6 @@ describe("sync chaos", () => {
 
   describe("repair after results were lost", () => {
     const C = "01M6CCCCCCCCCCCCCCCCCCCCC1";
-    /** The laptop creates C; it lands, but the result never comes back. Everyone else sees it. */
     function landedUnanswered() {
       const { world, laptop, phone } = start();
       laptop.client.create(C, "notes/c.md", `---\nid: ${C}\ntype: Note\ntitle: orig\n---\n`, "normal");
@@ -431,7 +409,6 @@ describe("sync chaos", () => {
       const { world, laptop, phone } = start();
       setField(laptop, A, "title", "temporary");
       world.up(laptop);
-      // Offline before the result arrives; the undo waits in the queue.
       world.disconnect(laptop);
       setField(laptop, A, "title", "notes/a.md");
       reset(laptop);
@@ -453,7 +430,6 @@ describe("sync chaos", () => {
     });
   });
 
-  // After the record itself is restored, every hello's cursor is ahead of it, so each gets a snapshot.
   it("ignores an overtaken snapshot even after the record was restored", () => {
     const world = new World();
     world.seed(A, "notes/a.md");
@@ -496,7 +472,6 @@ describe("sync chaos", () => {
     expect(laptop.client.state.blocked.get(B)?.at(-1)?.reason).toMatch(/can't be read|alias/i);
   });
 
-  // The backup holds changes that later landed and were acknowledged; the record has moved on since.
   it("a restored backup never replays changes that already landed", () => {
     const { world, laptop, phone } = start();
     const C = "01M6CCCCCCCCCCCCCCCCCCCCC1";
@@ -506,10 +481,8 @@ describe("sync chaos", () => {
     setField(laptop, A, "status", "B");
     const backup = copy(laptop);
     world.settle();
-    // The laptop reconnects, acknowledging every result, so the record forgets them.
     world.disconnect(laptop);
     world.settle();
-    // Someone else deletes C and sets A's status back to what it was.
     phone.client.delete(C);
     setField(phone, A, "status", "A-again");
     world.settle();
@@ -533,13 +506,11 @@ describe("sync chaos", () => {
     expect(laptop.client.state.blocked.get(B)?.at(-1)?.reason).toMatch(/can't be read/);
   });
 
-  // Answers that wrote nothing (a change the record already had, a delete of a deleted note) count too.
   it("a restored backup never replays changes the record answered without writing", () => {
     const { world, laptop, phone } = start();
     const C = "01M6CCCCCCCCCCCCCCCCCCCCC1";
     phone.client.create(C, "notes/c.md", `---\nid: ${C}\ntype: Note\n---\n`, "normal");
     world.settle();
-    // Both make the same change to A, and both delete C, while the laptop is away.
     world.disconnect(laptop);
     setField(laptop, A, "status", "B");
     laptop.client.delete(C);
@@ -550,7 +521,6 @@ describe("sync chaos", () => {
     world.settle();
     world.disconnect(laptop);
     world.settle();
-    // Then the phone takes status back out (as it was before either change), and the person restores C.
     phone.client.edit(A, patch(phone.client.working(A) ?? "", [{ op: "unset", path: ["status"] }]));
     world.settle();
     const tomb = world.note(C);
@@ -581,11 +551,9 @@ describe("sync chaos", () => {
     setField(laptop, A, "title", "offline title");
     addLine(laptop, A, "offline line");
     setField(laptop, D, "status", "offline edit");
-    // While the laptop is away the phone edits one note and deletes the other.
     setField(phone, A, "status", "final");
     phone.client.delete(D);
     while (world.up(phone) || world.down(phone));
-    // Past the 30-day tombstones and the 90-day change feed: the record keeps neither for the laptop.
     world.later(100 * DAY_MS);
     expect(world.sql.all("SELECT * FROM changes")).toEqual([]);
     expect(world.note(D)).toBeUndefined();
@@ -600,7 +568,6 @@ describe("sync chaos", () => {
     expect(snapshots.length).toBeGreaterThan(0);
     expect([field(world, "title"), field(world, "status")]).toEqual(["offline title", "final"]);
     expect(world.note(A)?.raw).toContain("offline line");
-    // The edit to the note purged meanwhile is refused, never dropped: it stays on the laptop, with its text.
     const kept = laptop.client.state.blocked.get(D)?.at(-1);
     expect(kept && "raw" in kept.change && kept.change.raw).toContain("offline edit");
     expect(world.reverts()).toEqual([]);

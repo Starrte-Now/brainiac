@@ -8,10 +8,6 @@ import { SPRING } from "../motion.ts";
 
 const RINGS = [0, 1];
 
-/**
- * Where a file goes in: nested dashed frames that open outward while a file is held over them, and settle
- * when it lands. Click or Enter picks a file the usual way.
- */
 export function DropZone({
   busy,
   onFile,

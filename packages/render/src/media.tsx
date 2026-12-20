@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
 
-/**
- * An audio or video file in the browser's own player. A file link opens once, so the player can't make range
- * requests to it; the bytes, already fetched (uploads are at most 25 MB), play from memory instead, where seeking
- * is free. The browser plays only what it can decode, and a media file runs nothing.
- */
 export function MediaPlayer(props: {
   readonly bytes: Uint8Array;
   readonly mime: string;
@@ -13,7 +8,6 @@ export function MediaPlayer(props: {
   const [src, setSrc] = useState<string>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    // The type rides on the blob, so the player never sniffs one from the bytes.
     const url = URL.createObjectURL(new Blob([props.bytes.slice()], { type: props.mime }));
     setSrc(url);
     return () => URL.revokeObjectURL(url);

@@ -1,10 +1,3 @@
-// `vp run dev:standalone`: the real Worker and site on localhost with no accounts and no secrets, for a contributor
-// or a cloud agent without the maintainers' Doppler (docs/operations/00_development.md#standalone-dev). Miniflare runs
-// the Worker's own bundle with every binding local: the Base DO, R2, the jobs queue, the Secrets Store, the OCR and
-// Typst Workers, and email printed to this console. Neon is PGlite served over Postgres's protocol (postgres.ts),
-// which the Hyperdrive binding reaches as it would a branch. Workers AI has no local stand-in, so search is keyword
-// only and a PDF stays unread. Everything lives in memory: stopping it ends every account and record. It listens on
-// 1341, off the ports `vp run dev` takes, or on KIPI_PORT, which `--stage standalone` (scripts/dev-auth.ts) reads.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -24,10 +17,8 @@ import { servePostgres } from "./postgres.ts";
 const ROOT = join(import.meta.dirname, "../../..");
 const { port } = standalone;
 
-// The site's build, served as the Worker's assets as alchemy.run.ts does.
 execFileSync("vp", ["build"], { cwd: join(ROOT, "apps/web"), stdio: "inherit" });
 
-// Accounts and the base registry, migrated as a Neon branch is.
 const db = new PGlite();
 const migrations = join(ROOT, "infra/migrations");
 for (const file of readdirSync(migrations).toSorted())
@@ -53,10 +44,8 @@ const folderAssets = <W extends { assets: { directory: string } }>({ assets, ...
 
 const origin = `http://localhost:${port}`;
 const { CLERK_PUBLISHABLE_KEY: key, CLERK_SECRET_KEY: secret } = process.env;
-// Only ever a development instance's: this server is for fixture data.
 const clerk = key?.startsWith("pk_test_") && secret ? { key, secret } : undefined;
 const mf = new Miniflare({
-  // Loopback only: the dev sign-in token here is public, so nothing off this machine may reach the server.
   host: "127.0.0.1",
   port,
   workers: [
@@ -90,8 +79,6 @@ const mf = new Miniflare({
       bindings: {
         STAGE: "standalone",
         SIGNING_SECRET: randomBytes(32).toString("base64url"),
-        // None by default, so nobody signs in here but by the dev link. With them (`doppler run -- vp run
-        // dev:standalone`) people sign in through Clerk's development instance, to test that side with no cloud stage.
         ...(clerk && { CLERK_PUBLISHABLE_KEY: clerk.key, CLERK_SECRET_KEY: clerk.secret }),
         DEV_SIGN_IN_TOKEN: standalone.token,
         USERCONTENT_ORIGIN: `http://usercontent.localhost:${port}`,

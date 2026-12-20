@@ -1,5 +1,3 @@
-// The GitHub connector against a stand-in GitHub and real Postgres (PGlite) with every migration deploys apply.
-// What a repo does to a record is tested on both engines in packages/base/test/github-cases.ts.
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +18,6 @@ const BASE = "b".repeat(64);
 const OTHER_BASE = "c".repeat(64);
 const INSTALLATION = 4242;
 
-// The App's key pair, as GitHub issues one (PKCS#8 once converted, as infra/README.md says).
 const keys = generateKeyPairSync("rsa", {
   modulusLength: 2048,
   publicKeyEncoding: { type: "spki", format: "pem" },
@@ -35,7 +32,6 @@ const app: GithubApp = {
   webhookSecret: "webhook-secret",
 };
 
-// The fixture student's repos (fictional), as GitHub's REST API describes them.
 const apiRepo = (name: string, stars: number, extra: object = {}) => ({
   node_id: `R_kgDO${name}`,
   full_name: `nadia-karim/${name}`,
@@ -48,17 +44,12 @@ const apiRepo = (name: string, stars: number, extra: object = {}) => ({
   ...extra,
 });
 
-/** A stand-in for GitHub's API: the repo list with ETags, tokens, OAuth and the user's installations. */
 class FakeGithub {
   repos: Array<object> = [apiRepo("library-seat-finder", 214)];
-  /** Installations the signed-in GitHub user can reach. */
   reachable = [INSTALLATION];
   limited = new Set<number>();
-  /** Installations on an organization rather than the user's own account. */
   organizations = new Set<number>();
-  /** Repos on the installation that the signed-in GitHub user can't see. */
   hidden = new Set<string>();
-  /** GitHub takes only `refresh-<this>` now; each sign-in or use issues the next. */
   refresh = 0;
   refreshes: Array<string> = [];
   requests: Array<{ url: string; headers: Headers }> = [];
@@ -120,11 +111,9 @@ class FakeGithub {
     return new Response("not found", { status: 404 });
   };
 
-  /** Requests for the repo list (each one counts against the rate limit unless it was a 304). */
   listings = () => this.requests.filter((r) => r.url.includes("/installation/repositories"));
 }
 
-/** Records as the connector sees them: what each one was told. */
 class FakeRecords {
   readonly told = new Map<string, Array<Repo | { deleted: string }>>();
   record = (baseId: string): GithubRecord => {
@@ -184,12 +173,10 @@ describe("linking an installation", () => {
     const go = async (params: Record<string, string>) =>
       (await setup(await setupUrl(params), person, deps)).headers.get("location");
 
-    // Someone else's install link: its state is theirs.
     const theirs = await installState(SECRET, "user-other");
     expect(await go({ installation_id: `${INSTALLATION}`, code: "good-code", state: theirs })).toContain(
       "github=failed",
     );
-    // A GitHub account that can't reach that installation.
     gh.reachable = [9999];
     expect(await go({ installation_id: `${INSTALLATION}`, code: "good-code", state })).toContain(
       "github=failed",
@@ -204,7 +191,6 @@ describe("linking an installation", () => {
     expect(await linked(db, BASE)).toEqual([
       { id: INSTALLATION, account: "nadia-karim", checkedAt: null, suspended: false },
     ]);
-    // Read in at once, into this record alone.
     expect(records.told.get(BASE)?.map((r) => ("name" in r ? r.name : r))).toEqual([
       "nadia-karim/library-seat-finder",
     ]);
@@ -231,12 +217,10 @@ describe("the daily sweep", () => {
     expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
     expect(records.told.get(BASE)).toHaveLength(1);
 
-    // Nothing changed on GitHub: a 304, and the record isn't called.
     await sweep(deps);
     expect(gh.listings().at(-1)?.headers.get("if-none-match")).toBe(gh.etag(1));
     expect(records.told.get(BASE)).toHaveLength(1);
 
-    // A star later, the page changed and comes back whole.
     gh.repos = [apiRepo("library-seat-finder", 215)];
     await sweep(deps);
     expect(records.told.get(BASE)?.at(-1)).toMatchObject({ stars: 215 });
@@ -251,7 +235,6 @@ describe("the daily sweep", () => {
     expect(records.told.get(BASE)).toHaveLength(150);
     expect(gh.listings()).toHaveLength(2);
     await sweep(deps);
-    // Both pages unchanged: two 304s, nothing told.
     expect(gh.listings()).toHaveLength(4);
     expect(records.told.get(BASE)).toHaveLength(150);
   });
@@ -274,7 +257,6 @@ describe("the daily sweep", () => {
   });
 });
 
-/** GitHub's `x-hub-signature-256` for a body. */
 const sign = async (body: string, secret: string) => {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -287,7 +269,6 @@ const sign = async (body: string, secret: string) => {
   return `sha256=${Buffer.from(mac).toString("hex")}`;
 };
 
-/** One signed delivery, as GitHub sends it. */
 const deliver = async (event: string, payload: object, secret = app.webhookSecret) => {
   const body = JSON.stringify(payload);
   return webhook(
@@ -333,7 +314,6 @@ describe("webhooks", () => {
         ["R_kgDOlibrary-seat-finder", "nadia-karim/library-seat-finder", 215],
         ["R_kgDOlibrary-seat-finder", "nadia-karim/seat-finder", 215],
       ]);
-    // An installation nobody linked reaches nothing.
     await deliver("star", { action: "created", installation: { id: 5555 }, repository: apiRepo("x", 1) });
     expect([...records.told.keys()].toSorted()).toEqual([BASE, OTHER_BASE]);
   });
@@ -373,11 +353,9 @@ describe("webhooks", () => {
   });
 });
 
-/** What a record was told, by repo name. */
 const names = (base = BASE) => records.told.get(base)?.map((r) => ("name" in r ? r.name : r)) ?? [];
 
 describe("an organization's installation", () => {
-  // The fixture student's lab group (fictional): one repo she works on, one she was never given.
   const team = apiRepo("seat-sensor-firmware", 12, {
     private: true,
     full_name: "seat-lab/seat-sensor-firmware",
@@ -412,11 +390,9 @@ describe("an organization's installation", () => {
         member: { repos: ["seat-lab/seat-sensor-firmware"], lapsed: false },
       },
     ]);
-    // Her sign-in is kept sealed, never as GitHub's token.
     const { rows } = await db.query<{ grant: string }>(`select "grant" from "github_links"`);
     expect(rows[0]?.grant).not.toContain("refresh-");
 
-    // Webhooks and sweeps alike: the hidden repo never reaches her record.
     await deliver("star", {
       action: "created",
       installation,
@@ -426,14 +402,11 @@ describe("an organization's installation", () => {
     await deliver("installation_repositories", { action: "added", installation, repositories_added: [] });
     expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
     expect(names()).toEqual(["seat-lab/seat-sensor-firmware"]);
-    // Nothing changed for her, so the record wasn't called; the installation's own list wasn't asked for.
     expect(gh.listings()).toEqual([]);
 
-    // A star on her repo reaches her.
     await deliver("star", { action: "created", installation, repository: { ...team, stargazers_count: 13 } });
     expect(records.told.get(BASE)?.at(-1)).toMatchObject({ stars: 13 });
 
-    // Once she is given the other repo on GitHub, the next sweep reads it in, and only it.
     gh.hidden.clear();
     await sweep(deps);
     expect(names().at(-1)).toBe("seat-lab/grant-budget");
@@ -464,10 +437,8 @@ describe("an organization's installation", () => {
     await connect();
     await sweep(deps);
     await sweep(deps);
-    // Each refresh token is used once, and the next one kept.
     expect(gh.refreshes).toEqual(["refresh-1", "refresh-2"]);
 
-    // She revoked the app on GitHub, or six months passed.
     gh.refresh = 99;
     expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
     expect((await linked(db, BASE))[0]?.member).toEqual({ repos: [], lapsed: true });

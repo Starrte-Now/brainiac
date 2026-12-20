@@ -12,15 +12,8 @@ import type { Approval } from "../fields.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
 
-/** How long typing pauses before the body is sent: short, well inside the 300 ms an edit has to reach a tab. */
 const TYPING_MS = 150;
 
-/**
- * The note's body as markdown source (CodeMirror 6), with its preview beside it. The editor holds only the body:
- * each send is the front-matter's bytes as they were plus the edited text, never a re-serialization, made on the
- * text it was typed over (`BodyDraft`). A change from elsewhere arrives as a minimal edit to the document, so the
- * cursor and unsent typing stay.
- */
 export function BodyEditor({
   client,
   noteId,
@@ -28,7 +21,6 @@ export function BodyEditor({
 }: {
   readonly client: SyncClient;
   readonly noteId: string;
-  /** A sensitive note while offline: it saves only online (fields.ts, `savesOnline`). */
   readonly readOnly: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -91,7 +83,6 @@ export function BodyEditor({
     };
     const unsubscribe = client.subscribe((ids) => {
       if (!ids.has(noteId)) return;
-      // Unsent typing goes first (the draft sends it on the text it was typed over), then the record's text.
       clearTimeout(timer);
       timer = undefined;
       show(draft.fromRecord());

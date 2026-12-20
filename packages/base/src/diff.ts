@@ -7,9 +7,7 @@ export interface State {
   readonly data: Readonly<Record<string, unknown>>;
   readonly body: string;
   readonly live: boolean;
-  /** Absent for a note that doesn't exist yet, so a create records no class change. */
   readonly class?: NoteClass;
-  /** Absent for a note that doesn't exist yet, so a create records no move. */
   readonly path?: string;
 }
 
@@ -31,10 +29,6 @@ export const stateOf = (
 export const side = <K extends "before" | "after", T>(key: K, has: boolean, value: T) =>
   (has ? { [key]: value } : {}) as Partial<Record<K, T>>;
 
-/**
- * What changed from one state of a note to another: each top-level field, the body, whether it is live, its class,
- * and its path.
- */
 export function diff(before: State, after: State): Diff {
   const fields: Record<string, { before?: unknown; after?: unknown }> = {};
   for (const key of new Set([...Object.keys(before.data), ...Object.keys(after.data)])) {

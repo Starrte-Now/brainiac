@@ -1,4 +1,3 @@
-// The registry against real Postgres (PGlite), with every migration deploys apply.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,7 +10,6 @@ import type { Db } from "./registry.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 
-// Fictional people: the fixture student and a tagged second account, as `vp run dev:sign-in --as` makes.
 const ADA = "user-ada";
 const OTHER = "user-ada-other";
 
@@ -30,10 +28,8 @@ beforeEach(async () => {
   );
 });
 
-/** The address Clerk verified for whoever is signing in. */
 const clerk = (email: string | undefined) => async () => email;
 const neverAsked = () => Promise.reject(new Error("asked for an address on a later request"));
-/** Someone with no address Clerk verified: nothing to claim. */
 const noAddress = clerk(undefined);
 
 describe("the base registry", () => {
@@ -49,7 +45,6 @@ describe("the base registry", () => {
       baseOf(watched, ADA, newId, noAddress),
       baseOf(watched, ADA, newId, noAddress),
     ]);
-    // Both found nothing and both inserted, so the race really ran: one insert won, and both read its row.
     expect(inserts).toHaveLength(2);
     expect(first).toBeDefined();
     expect(second).toBe(first);
@@ -82,25 +77,19 @@ describe("the base registry", () => {
 
   it("hands a person the record their account had before sign-in moved to Clerk, once", async () => {
     const before = await baseOf(db, ADA, newId, noAddress);
-    // The same verified address, however it is cased: her old record, not a new one.
     expect(await baseOf(db, "user_clerk_nadia", newId, clerk("Nadia.Karim@example.edu"))).toBe(before);
     expect((await db.query(`select "id" from "bases"`)).rows).toHaveLength(1);
-    // It is hers alone now: nobody else proving that address later takes it from her.
     const later = await baseOf(db, "user_clerk_later", newId, clerk("nadia.karim@example.edu"));
     expect(later).not.toBe(before);
     expect(await baseOf(db, "user_clerk_nadia", newId, noAddress)).toBe(before);
-    // Once she has a record, her address is never asked for again.
     expect(await baseOf(db, "user_clerk_nadia", newId, neverAsked)).toBe(before);
   });
 
   it("hands over the old record whichever way in comes first, and a record made without asking would lose it for good", async () => {
     const before = await baseOf(db, ADA, newId, noAddress);
-    // What /mcp did before it asked: the person's first request made a record without proving the address, and
-    // the old one could never be claimed after, since an owner who has a record takes none.
     const lost = await baseOf(db, "user_clerk_mcp_first", newId, noAddress);
     expect(lost).not.toBe(before);
     expect(await baseOf(db, "user_clerk_mcp_first", newId, clerk("nadia.karim@example.edu"))).toBe(lost);
-    // Asked on the first request, as every caller now must, the old record is theirs.
     expect(await baseOf(db, "user_clerk_asked_first", newId, clerk("nadia.karim@example.edu"))).toBe(before);
   });
 
@@ -111,12 +100,9 @@ describe("the base registry", () => {
     );
     const lower = await baseOf(db, ADA, newId, noAddress);
     const caps = await baseOf(db, "user-caps", newId, noAddress);
-    // Taking both would give one owner two records, which the registry refuses: every request of hers would fail.
-    // She gets the account spelled as Clerk has her address; the other stays where it was.
     expect(await baseOf(db, "user_clerk_nadia", newId, clerk("Nadia.Karim@example.edu"))).toBe(caps);
     expect(await baseOf(db, "user_clerk_nadia", newId, neverAsked)).toBe(caps);
     expect(await baseOf(db, ADA, newId, neverAsked)).toBe(lower);
-    // Spelled a third way, the older record.
     await db.query(`update "bases" set "ownerId" = 'user-caps' where "id" = $1`, [caps]);
     expect(await baseOf(db, "user_clerk_other", newId, clerk("NADIA.KARIM@example.edu"))).toBe(lower);
     expect((await db.query(`select "id" from "bases"`)).rows).toHaveLength(2);
@@ -132,13 +118,10 @@ describe("the base registry", () => {
     expect(fresh).not.toBe(unproved);
     expect(await baseOf(db, "user_clerk_2", newId, async () => undefined)).not.toBe(hers);
     expect(await baseOf(db, "user_clerk_3", newId, async () => "nobody@example.edu")).not.toBe(hers);
-    // A deleted record stays deleted for whoever claims it: no new one in its place.
     await db.query(`update "bases" set "deletedAt" = now() where "id" = $1`, [hers]);
     expect(await baseOf(db, "user_clerk_4", newId, async () => "nadia.karim@example.edu")).toBeUndefined();
   });
 
-  // The claim's rules over whatever the old accounts table holds: addresses in any case, proved or not, with a
-  // record, a deleted one or none; and people signing in through Clerk in any order, by any way in.
   it("hands each old record to at most one person who proved its address, never fails, and never gives anyone two (property)", async () => {
     let round = 0;
     const spelling = fc.constantFrom("nadia.karim", "Nadia.Karim", "NADIA.KARIM", "amira.hadi");
@@ -158,7 +141,6 @@ describe("the base registry", () => {
         async (accounts, arrivals) => {
           const r = `r${++round}`;
           const address = (spelt: string) => `${spelt}+${r}@example.edu`;
-          /** Each old record, by its id: whose it was, and whether that account had proved its address. */
           const records = new Map<string, { email: string; proved: boolean }>();
           for (const [i, account] of accounts.entries()) {
             const id = `old-${r}-${i}`;
@@ -186,7 +168,6 @@ describe("the base registry", () => {
           for (const { who, spelt } of arrivals) {
             const user = `clerk-${r}-${who}`;
             const before = await owned();
-            // Never a failure, whatever the table holds: a failure here would meet every request the person makes.
             await baseOf(
               db,
               user,
@@ -194,19 +175,16 @@ describe("the base registry", () => {
               async () => (spelt === undefined ? undefined : address(spelt)),
             );
             const after = await owned();
-            // One record an owner, always.
             expect(new Set(after.map((row) => row.ownerId)).size).toBe(after.length);
             const mine = after.filter((row) => row.ownerId === user);
             expect(mine).toHaveLength(1);
             const [got] = mine;
             if (!got || before.some((row) => row.ownerId === user)) {
-              // Someone who has a record keeps exactly it: nothing else moves.
               expect(after).toEqual(before);
               continue;
             }
             const claimed = records.get(got.id);
             if (claimed) {
-              // An old record goes only to someone who proved the address its account had proved, once.
               expect(claimed.proved).toBe(true);
               expect(spelt === undefined ? "" : address(spelt).toLowerCase()).toBe(
                 claimed.email.toLowerCase(),
@@ -215,7 +193,6 @@ describe("the base registry", () => {
               taken.set(got.id, user);
               expect(after).toHaveLength(before.length);
             } else {
-              // A new record is made only when no proved old account with that address had one left to give.
               const free = [...records].filter(
                 ([id, record]) =>
                   record.proved &&

@@ -1,6 +1,3 @@
-// Conformance cases for structure growth and customization: organize's types, placements, approvals, merges,
-// undo and self-test (organize.ts), the glossary in search, and describe's me and settings. cases.ts runs them on
-// both engines.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import { BUILT_IN_TYPES, CATALOG, parseManifest, parseNote, STARTER_TYPES } from "@kipi/core";
@@ -15,7 +12,6 @@ import { as, call, connection, indexed, record, signature } from "./tool-cases.t
 const T0 = Date.UTC(2026, 10, 15);
 const PERSON_CTX: ToolContext = { actor: "human", now: T0 };
 
-/** A Fact the person made, as a note that fits no type yet would be kept. */
 function fact(sql: Sql, id: string, path: string, title: string): string {
   const raw = `---\nid: ${id}\ntype: Fact\ntitle: "${title}"\ntags: [travel]\n---\n`;
   const made = mutate(sql, { op: "create", path, raw, class: "normal" }, PERSON_CTX);
@@ -23,7 +19,6 @@ function fact(sql: Sql, id: string, path: string, title: string): string {
   return id;
 }
 
-/** An organize call carried through the person's passkey: the plan it asks for, signed, then the call again. */
 function signed(sql: Sql, ctx: ToolContext, args: Record<string, unknown>) {
   const planned = call(sql, ctx, "organize", args);
   if (planned["status"] !== "needsApproval") return { planned, done: planned };
@@ -42,7 +37,6 @@ const [JP, TH] = ["01M6FACT00000000000000JP24", "01M6FACT00000000000000TH23"];
 const [DECISION, ROLE] = ["01M6DEC1S10N000000000000A1", "01M6R0FE00000000000000AC25"];
 const visa = { name: "Visa", base: 0, catalog: "visa@1" };
 
-/** A note the person made in a record that has no types of its own yet. */
 function kept(sql: Sql, path: string, raw: string) {
   const result = mutate(sql, { op: "create", path, raw, class: "normal" }, PERSON_CTX);
   ok(result.status === "applied", JSON.stringify(result));
@@ -81,10 +75,8 @@ export const organizeCases: Record<string, Case> = {
       ],
     };
 
-    // Read and propose connections can't organize; a write one gets the plan to show, and nothing changes yet.
     for (const level of ["read", "propose"] as const)
       equal(call(sql, as(connection(sql, { level })), "organize", args)["status"], "forbidden", level);
-    // The site shows the plan as current: its manifest part starts from the schema's version, not a note's revision.
     const asking = call(sql, writer, "organize", args);
     same(
       waitingPlans(sql, String(asking["approval_id"])).map((plan) => plan.stale),
@@ -100,7 +92,6 @@ export const organizeCases: Record<string, Case> = {
     ]);
     ok(items.find((item) => item.path === "okf-base.yaml")?.patch.fields["Trip"]?.after);
 
-    // Applied as one run: the type from the catalog, the notes in its area, sensitive like the area.
     equal(done["status"], "applied", JSON.stringify(done));
     same(done["types"], ["Trip"]);
     same([typesNow(sql)["Trip"]?.version, typesNow(sql)["Trip"]?.catalog], [1, "trip@2"]);
@@ -108,10 +99,8 @@ export const organizeCases: Record<string, Case> = {
       [getNote(sql, jp)?.path, getNote(sql, jp)?.type, getNote(sql, jp)?.class],
       ["history/travel/jp-2024-03-acl.md", "Trip", "sensitive"],
     );
-    // The writer can't see sensitive notes, so its self-test asks nothing it couldn't read.
     same(done["selfTest"], { asked: 0, missed: [] });
 
-    // Undo takes back the notes and the type together, with the person's signature over both.
     const undo = { run: done["run"] };
     const asked = call(sql, PERSON_CTX, "undo", undo);
     equal(asked["status"], "needsApproval");
@@ -150,7 +139,6 @@ export const organizeCases: Record<string, Case> = {
       ]),
       /area like facts/,
     );
-    // Its own dates and a status earn it too; then it is a plan for the person, not a change yet.
     const planned = call(sql, PERSON_CTX, "organize", {
       types: [
         {
@@ -171,7 +159,6 @@ export const organizeCases: Record<string, Case> = {
       equal(signed(sql, PERSON_CTX, { types: [trip] }).done["status"], "applied");
       const v1 = typesNow(sql)["Trip"];
       ok(v1);
-      // Changed by hand, it is no longer the catalog's entry.
       const { version: _version, catalog: _catalog, ...draft } = v1;
       const adding = (field: string, kind: string) => ({
         name: "Trip",
@@ -179,7 +166,6 @@ export const organizeCases: Record<string, Case> = {
         ...draft,
         fields: { ...draft.fields, [field]: { kind } },
       });
-      // Two agents, both from version 1: the second merges with the first.
       equal(signed(sql, PERSON_CTX, { types: [adding("visa", "text")] }).done["status"], "applied");
       equal(signed(sql, PERSON_CTX, { types: [adding("companions", "number")] }).done["status"], "applied");
       const merged = typesNow(sql)["Trip"];
@@ -187,7 +173,6 @@ export const organizeCases: Record<string, Case> = {
         [merged?.version, merged?.fields["visa"], merged?.fields["companions"]],
         [3, { kind: "text" }, { kind: "number" }],
       );
-      // A third, also from version 1, wants visa as a number: a conflict, never both.
       const clash = call(sql, PERSON_CTX, "organize", { types: [adding("visa", "number")] });
       equal(clash["status"], "invalid");
       match(JSON.stringify(clash["issues"]), /fields\.visa/);
@@ -206,7 +191,6 @@ export const organizeCases: Record<string, Case> = {
     const spec = typesNow(sql)["Trip"];
     ok(spec);
     const { version: _version, catalog: _catalog, ...draft } = spec;
-    // City becomes a number in the same run that sets one.
     const changed = signed(sql, PERSON_CTX, {
       types: [{ name: "Trip", base: 1, ...draft, fields: { ...draft.fields, city: { kind: "number" } } }],
       notes: [{ id: jp, rev: getNote(sql, jp)?.rev ?? 0, set: { city: 3 } }],
@@ -225,8 +209,6 @@ export const organizeCases: Record<string, Case> = {
     );
   },
 
-  // Grades make a note sensitive once the run has placed everything: one made sensitive early would refuse a later
-  // move's rewrite of its links, for a connection that can't see sensitive notes.
   "organize that gives a note a grade and moves a note it links to lands both, the graded one sensitive": (
     sql,
     fixtures,
@@ -242,7 +224,6 @@ export const organizeCases: Record<string, Case> = {
       PERSON_CTX,
     );
     ok(linked.status === "applied", JSON.stringify(linked));
-    // And a question about it the same run edits: tightened with its note after its own edit.
     const question = "01M6QVEST0N000000000000TH1";
     const asked = mutate(
       sql,
@@ -255,7 +236,6 @@ export const organizeCases: Record<string, Case> = {
       PERSON_CTX,
     );
     ok(asked.status === "applied", JSON.stringify(asked));
-    // And a grade note the person loosened, named in the run but left as it was: it stays loosened.
     const loosened = "01M6GPA0000000000000000NV1";
     kept(sql, "facts/old-gpa.md", `---\nid: ${loosened}\ntype: Fact\ntitle: Old GPA\ngpa: 3.9\n---\n`);
     sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", loosened);
@@ -269,7 +249,6 @@ export const organizeCases: Record<string, Case> = {
       ],
     });
     equal(done["status"], "applied", JSON.stringify(done));
-    // Each note comes back at its rev now, so the next edit with it lands.
     same(
       (done["notes"] as Array<{ rev: number }>).map((note) => note.rev),
       [th, jp, question, loosened].map((id) => getNote(sql, id)?.rev),
@@ -317,7 +296,6 @@ export const organizeCases: Record<string, Case> = {
   "the self-test flags a note search can't find after organize, and offers the undo": (sql, fixtures) => {
     record(sql, fixtures);
     indexed(sql);
-    // Made after the index ran, so search has never seen it.
     const jp = fact(sql, JP, "facts/japan-2024.md", "Japan, March 2024 for ACL");
     const done = signed(sql, PERSON_CTX, {
       notes: [{ id: jp, rev: 1, move: "facts/travel/japan-2024.md" }],
@@ -340,7 +318,6 @@ export const organizeCases: Record<string, Case> = {
     const found = (question: string) =>
       search(sql, PERSON, question).hits.flatMap((hit) => ("noteId" in hit ? [hit.noteId] : []));
     ok(found("NTU degree").includes(n.bsc));
-    // The term stands for its meaning, so the note holds every word of the question.
     equal(search(sql, PERSON, "NTU degree").hits[0]?.matched, "words");
     ok(found("GPA").includes(n.bsc));
     const context = call(sql, PERSON_CTX, "ask", { mode: "context", question: "What was my GPA at NTU?" });
@@ -363,7 +340,6 @@ export const organizeCases: Record<string, Case> = {
       const floor = call(sql, as(connection(sql)), "describe");
       const text = String(floor["me"]);
       match(text, /# From your record/);
-      // The degree holds grades: only the sensitive scope reads it.
       ok(!text.includes("Northvale") && !text.includes("3.82"), text);
       match(text, /## Open applications\n\n- \[TUM MSc Informatics, Winter 2027/);
       match(text, /# In your words\n\nI want to study NLP in Germany\./);
@@ -372,11 +348,9 @@ export const organizeCases: Record<string, Case> = {
         (floor["settings"] as Array<{ path: string }>).map((s) => s.path),
         ["settings/agents.md"],
       );
-      // Settings hold preferences only: a note saying otherwise grants nothing.
       same(floor["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
       same(call(sql, as(connection(sql)), "query", { type: "TestScore" })["rows"], []);
 
-      // With the sensitive scope, the current IELTS attempt and not the one it supersedes.
       const scoped = String(call(sql, as(connection(sql, { sensitive: true })), "describe")["me"]);
       match(scoped, /## TestScore\n\n- \[ielts-academic · 8\.0/);
       match(
@@ -408,7 +382,6 @@ export const organizeCases: Record<string, Case> = {
   "a record's first type isn't stopped by notes of types it never declared, nor by a field that failed already":
     (sql) => {
       migrate(sql);
-      // A vault's own type, brought in before the record had any: no schema, kept as it is.
       kept(
         sql,
         "decisions/one-page-cv.md",
@@ -419,7 +392,6 @@ export const organizeCases: Record<string, Case> = {
         "facts/roles/acme.md",
         `---\nid: ${ROLE}\ntype: Role\ntitle: Intern\norg: Acme Robotics\nstart: 2025-06-01\n---\n`,
       );
-      // A role from before every write was checked: it has only a year for its start.
       sql.all(
         "UPDATE notes SET raw = replace(raw, 'start: 2025-06-01', 'start: 2025'), fm = replace(fm, '\"2025-06-01\"', '2025') WHERE id = ?",
         ROLE,
@@ -431,7 +403,6 @@ export const organizeCases: Record<string, Case> = {
       equal(done["status"], "applied", JSON.stringify(done));
       same(Object.keys(typesNow(sql)), ["Visa"]);
 
-      // The Decision still has no schema, and stays the person's to edit; no write makes another such note.
       const edited = mutate(
         sql,
         {
@@ -477,7 +448,6 @@ export const organizeCases: Record<string, Case> = {
       });
       equal(done["status"], "applied", JSON.stringify(done));
       same([typesNow(sql)["Role"]?.version, typesNow(sql)["Role"]?.fields["team"]?.kind], [2, "text"]);
-      // A built-in type that isn't a starter stays Kipi's.
       const refused = call(sql, writer, "organize", { types: [{ name: "Fact", base: 0, fields: {} }] });
       match(JSON.stringify(refused["issues"]), /built into Kipi/);
     },
@@ -494,8 +464,6 @@ export const organizeCases: Record<string, Case> = {
     });
     equal(permit["status"], "applied", JSON.stringify(permit));
 
-    // The undo would leave the permit with a type the record no longer has: not a note that never had a schema,
-    // one whose schema this change takes away.
     const undo = { run: done["run"] };
     const asked = call(sql, PERSON_CTX, "undo", undo);
     equal(asked["status"], "invalid", JSON.stringify(asked));
@@ -505,7 +473,6 @@ export const organizeCases: Record<string, Case> = {
     );
     same(Object.keys(typesNow(sql)), ["Visa"]);
 
-    // With the note gone, the same undo takes the type back.
     const gone = call(sql, writer, "update", { id: permit["id"], rev: permit["rev"], delete: true });
     ok(["applied", "proposed", "needsApproval"].includes(String(gone["status"])), JSON.stringify(gone));
   },
@@ -526,7 +493,6 @@ export const organizeCases: Record<string, Case> = {
       const writer = as(connection(sql, { level: "write", holdDays: 0 }));
       equal(signed(sql, writer, { types: [visa] }).done["status"], "applied");
 
-      /** Every type in use that the record has no schema for. */
       const unschooled = () =>
         sql
           .all<{ type: string | null }>("SELECT DISTINCT type FROM notes WHERE deletedAt IS NULL")
@@ -553,7 +519,6 @@ export const organizeCases: Record<string, Case> = {
           PERSON_CTX,
         );
 
-      // Each way a write could bring in a type the record doesn't have: all refused, by the person as by an agent.
       const refused = [
         fresh("Signal"),
         fresh("Decision"),
@@ -585,7 +550,6 @@ export const organizeCases: Record<string, Case> = {
       );
       same(unschooled(), ["Decision"]);
 
-      // The note that has such a type keeps it through every edit: a field, a move, a delete and its undo.
       equal(set(DECISION, "domain", "writing").status, "applied");
       equal(
         mutate(
@@ -600,13 +564,10 @@ export const organizeCases: Record<string, Case> = {
       same(unschooled(), []);
       equal(call(sql, PERSON_CTX, "undo", { run: deleted.runId })["status"], "applied");
       same(unschooled(), ["Decision"]);
-      // And it may take a type the record has, when it fits one.
       equal(set(DECISION, "type", "Fact").status, "applied");
       same(unschooled(), []);
     },
 
-  // The rule behind the first-type fix, over whatever a vault left in the record: no note of a type the record never
-  // declared, and no note that failed already, stands in the way of a type that has nothing to do with it.
   "a record's first type is never refused for what it already holds (property)": (sql) => {
     migrate(sql);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
@@ -630,7 +591,6 @@ export const organizeCases: Record<string, Case> = {
         "state: drift\n",
         "when: last spring\n",
       ),
-      // A role or degree from before every write was checked: its required fields missing or not dates.
       broken: fc.boolean(),
     });
     const anyType = fc.constantFrom(
@@ -664,7 +624,6 @@ export const organizeCases: Record<string, Case> = {
                 id,
               );
           }
-          // A dry run: the plan is judged and nothing is written, so the next run meets a record with no types too.
           const planned = call(sql, writer, "organize", { types, dry_run: true });
           equal(planned["status"], "needsApproval", JSON.stringify([notes, types, planned]).slice(0, 600));
           equal(manifest(sql), undefined);
@@ -674,7 +633,6 @@ export const organizeCases: Record<string, Case> = {
     );
   },
 
-  // The undo rule for every type the catalog has, each with a note built from the type's own examples.
   "no catalog type can be undone from under a note of it, and each can once the note is gone": (sql) => {
     migrate(sql);
     const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
@@ -688,7 +646,6 @@ export const organizeCases: Record<string, Case> = {
       mapping: { key: "value" },
       requirements: [],
     };
-    /** A call carried through the person's passkey when it asks for one. */
     const through = (ctx: ToolContext, name: string, args: Record<string, unknown>) => {
       const asked = call(sql, ctx, name, args);
       if (asked["status"] !== "needsApproval") return asked;
@@ -696,11 +653,9 @@ export const organizeCases: Record<string, Case> = {
       ok("approvalId" in approved, JSON.stringify(approved));
       return call(sql, ctx, name, { ...args, approval_id: approved.approvalId });
     };
-    /** The record's own version of a type, if it has one: a record has no manifest until its first type. */
     const own = (name: string) => (manifest(sql) ? typesNow(sql)[name] : undefined);
     const checked: Array<string> = [];
     for (const [id, { name, fields }] of Object.entries(CATALOG)) {
-      // The types every record has aren't added by a run, so there is no run to undo.
       if (Object.hasOwn(BUILT_IN_TYPES, name) || own(name)) continue;
       const added = through(writer, "organize", { types: [{ name, base: 0, catalog: id }] });
       equal(added["status"], "applied", `${id}: ${JSON.stringify(added)}`);
@@ -735,7 +690,6 @@ export const organizeCases: Record<string, Case> = {
       equal(own(name), undefined, id);
       checked.push(name);
     }
-    // Every catalog type but the ones built in.
     equal(
       checked.length,
       Object.values(CATALOG).filter(({ name }) => !Object.hasOwn(BUILT_IN_TYPES, name)).length,

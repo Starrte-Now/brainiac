@@ -32,7 +32,6 @@ function RestoreRow({
     client.dismiss(note.id);
     client.restore(note.id, note.rev, rename);
     afterNoteChange(client, note.id, "restore", () => {
-      // The row leaves the list, so the toast says where the note went back to.
       toast.success(`Restored ${note.file ?? note.title ?? note.path}`, {
         duration: 6000,
         action: {

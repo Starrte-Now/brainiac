@@ -1,7 +1,3 @@
-// The person's questions in this tab (packages/core/src/questions.ts): found from the notes it holds, so a gap
-// filled on another device or by an agent closes here as soon as its edit arrives. An answer is the person's
-// ordinary edit to each note it touches, through the same paths as the note form: the sync client, or online
-// only for a sensitive note.
 import { answerEdits, findQuestions, patch, parseNote, validate } from "@kipi/core";
 import type { Manifest, Question, Reply } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
@@ -10,25 +6,18 @@ import { savesOnline } from "./fields.ts";
 import type { SaveOnline } from "./fields.ts";
 import { parsedNotes } from "./review.ts";
 
-/** Every open question on this tab's copy, soonest deadline first. */
 export const questionsOf = (
   client: SyncClient | undefined,
   manifest: Manifest | null,
   now: number,
 ): Array<Question> => findQuestions(parsedNotes(client), manifest, now);
 
-/** What's wrong with a note's next text for the fields an edit touched, by the record's own validator. */
 function issueWith(manifest: Manifest | null, raw: string, fields: ReadonlySet<string>): string | undefined {
   if (!manifest) return undefined;
   const issue = validate(manifest, parseNote(raw).data).find((i) => fields.has(i.field));
   return issue?.message;
 }
 
-/**
- * Sends an answer's edits, in order, as the person's. An asked question about a field is never closed here: it
- * closes once its field changes, so an edit the record refuses later leaves it open. Resolves to why an edit
- * couldn't be made, or undefined once every edit is sent.
- */
 export async function answer(
   client: SyncClient,
   manifest: Manifest | null,

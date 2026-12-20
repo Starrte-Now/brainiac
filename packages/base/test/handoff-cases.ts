@@ -1,6 +1,3 @@
-// Conformance cases for an upload's handoff to the person's agent (#231): what keeps each connection from a file,
-// the passkey grant that lets one see sensitive notes, and `get` handing an authorized agent the file's text by its
-// note's id, never by the person's filename. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { ulid } from "@kipi/core";
@@ -50,15 +47,12 @@ const via = (connection: Connection): Context => ({
   now: T0,
 });
 
-// The fixture student's own name for her certificate, and what it says: nobody real.
 const FILENAME = "Nadia_Karim_IELTS_2019331001.txt";
 const CERTIFICATE = "Northvale Language Centre\nIELTS Academic, overall band 7.5\nTest date 2026-03-14\n";
 
-/** A page of the fixture student's thesis, long enough that three don't fit in one answer. */
 const thesisPage = (n: number) =>
   `Page ${n} of the fixture thesis. ${"Transit apps and their riders. ".repeat(800)}`;
 
-/** What the site shows of a PDF nobody confirmed yet, while it is read or after its reading failed. */
 const reading = (state: "pending" | "failed") => ({
   via: "text",
   confirmed: false,
@@ -78,7 +72,6 @@ function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   return dataKey(sql, { current: "the stage's vault key", previous: undefined });
 }
 
-/** An upload by the person on the site, as the DO records it, and its sidecar note's id. */
 function upload(sql: Sql, key: Uint8Array, bytes: Uint8Array, mime: string, name?: string) {
   const { sha256 } = sealFile(key, bytes);
   const result = recordUpload(
@@ -98,7 +91,6 @@ function upload(sql: Sql, key: Uint8Array, bytes: Uint8Array, mime: string, name
   return { sha256, sidecar: result.sidecar };
 }
 
-/** The file's job as the consumer takes it. */
 function fileJob(sql: Sql, sha256: string) {
   const job = dueJobs(sql, T0).find((j) => j.noteId === fileOwner(sha256));
   ok(job, "no file job");
@@ -106,7 +98,6 @@ function fileJob(sql: Sql, sha256: string) {
   return job.id;
 }
 
-/** The `file` entry `get` hands the caller for one note, or the note listed missing. */
 function getFileOf(sql: Sql, ctx: ToolContext, id: string, args: object = {}) {
   const answer = callTool(sql, "get", { ids: [id], ...args }, ctx);
   ok(answer.ok, JSON.stringify(answer));
@@ -114,7 +105,6 @@ function getFileOf(sql: Sql, ctx: ToolContext, id: string, args: object = {}) {
   return value.missing.includes(id) ? "missing" : value.notes[0]?.file;
 }
 
-/** What the site shows the person for a note's file. */
 function shown(sql: Sql, noteId: string) {
   const view = handoff(sql, noteId, human);
   ok("reach" in view, JSON.stringify(view));
@@ -157,16 +147,12 @@ export const handoffCases: Record<string, Case> = {
       const { sha256, sidecar } = upload(sql, key, Buffer.from(CERTIFICATE), "text/plain", FILENAME);
       const agent = connect(sql, { kind: "oauth", oauthClientId: "https://claude.ai/oauth/mcp-client" }, T0);
 
-      // At the floor the agent can't tell the upload exists: its note reads as missing, as a made-up id does.
       equal(getFileOf(sql, via(agent), sidecar), "missing");
       equal(getFileOf(sql, via(agent), "01JZZZZZZZZZZZZZZZZZZZZZZZ"), "missing");
 
-      // The person sees why on the site: this connection can't see the note, and the kind isn't confirmed yet.
       const before = shown(sql, sidecar);
       same(before.reach, { via: "text", confirmed: false, reading: "done", pages: 0, whole: true });
-      // A client id with no host (a urn:) is shown whole, never as a blank name.
       equal(connectionName({ kind: "oauth", oauthClientId: "urn:example:client" }), "urn:example:client");
-      // Named by its app, when it connected and when it last called, so two of one app can be told apart.
       same(before.connections, [
         {
           id: agent.id,
@@ -177,11 +163,9 @@ export const handoffCases: Record<string, Case> = {
           sees: false,
         },
       ]);
-      // The prompt names the note, never the person's filename or what the file says.
       ok(before.prompt?.includes(sidecar), before.prompt);
       ok(!before.prompt?.includes("Nadia") && !before.prompt?.includes("7.5"), before.prompt);
 
-      // Granting is a scope grant: it waits for a passkey over exactly this grant, and an agent can't make it.
       const asked = allowScope(sql, agent.id, "sensitive", true);
       ok("status" in asked && asked.status === "needsApproval", JSON.stringify(asked));
       equal(
@@ -200,9 +184,7 @@ export const handoffCases: Record<string, Case> = {
         signature: signed(),
       });
       ok("connection" in granted && granted.connection.sensitive, JSON.stringify(granted));
-      // Nothing else about it loosens.
       same([granted.connection.level, granted.connection.holdDays], ["propose", 3]);
-      // The record keeps her signature with the grant it approved, used at once (contract §4).
       same(
         sql.all<{ assertion: string; used: number }>(
           "SELECT assertion, usedAt IS NOT NULL AS used FROM approvals WHERE planHash = ?",
@@ -212,7 +194,6 @@ export const handoffCases: Record<string, Case> = {
       );
       equal(shown(sql, sidecar).connections[0]?.sees, true);
 
-      // It sees the note now, and the file's summary with what's in the way: never the filename.
       const agentCtx = via(granted.connection);
       const unconfirmed = getFileOf(sql, agentCtx, sidecar);
       ok(unconfirmed !== "missing" && unconfirmed, "no file entry");
@@ -225,7 +206,6 @@ export const handoffCases: Record<string, Case> = {
       });
       ok(!JSON.stringify(unconfirmed).includes(FILENAME));
 
-      // She confirms it: the text waits for its job, which the agent hears.
       ok("file" in classifyFile(sql, sha256, "test-report", human));
       same(shown(sql, sidecar).reach, {
         via: "text",
@@ -242,7 +222,6 @@ export const handoffCases: Record<string, Case> = {
       equal(installFile(sql, key, fileJob(sql, sha256), { text: CERTIFICATE, pages }, [], T0), "installed");
       const read = { via: "text", confirmed: true, reading: "done", pages: 1, whole: true };
       same(shown(sql, sidecar).reach, read);
-      // Confirmed again, it is read again: its pages stay readable meanwhile, and the site doesn't say otherwise.
       ok("file" in classifyFile(sql, sha256, "test-report", human));
       same(shown(sql, sidecar).reach, read);
       same(getFileOf(sql, agentCtx, sidecar), {
@@ -254,16 +233,13 @@ export const handoffCases: Record<string, Case> = {
         pages: [{ page: 1, text: CERTIFICATE.trim() }],
         untrusted: true,
       });
-      // Its audit row names the page it read.
       const [audit] = sql.all<{ noteIds: string }>(
         "SELECT noteIds FROM audit WHERE actor = ? ORDER BY id DESC LIMIT 1",
         `connection:${agent.id}`,
       );
       ok(audit?.noteIds.includes(`${fileOwner(sha256)}#p1`), audit?.noteIds);
-      // body: false leaves the file out, as it does the body.
       equal(getFileOf(sql, agentCtx, sidecar, { body: false }), undefined);
 
-      // Turning it off needs no passkey and holds on the next call.
       const stopped = allowScope(sql, agent.id, "sensitive", false);
       ok("connection" in stopped && !stopped.connection.sensitive);
       equal(getFileOf(sql, via(stopped.connection), sidecar), "missing");
@@ -302,7 +278,6 @@ export const handoffCases: Record<string, Case> = {
       return made.sidecar;
     };
 
-    // Three long pages: the first whole, the second cut where the room ends, the third left out.
     const pages = [thesisPage(1), thesisPage(2), thesisPage(3)];
     const [thesis] = read([cleared(pages.join("\n"), pages, "application/pdf")]);
     ok(thesis && Array.isArray(thesis["pages"]), JSON.stringify(thesis));
@@ -316,7 +291,6 @@ export const handoffCases: Record<string, Case> = {
         2,
       ],
     );
-    // Up to the room and no further, the cut page ending on a whole word.
     const used = thesis["pages"].reduce((n: number, p: { text: string }) => n + p.text.length, 0);
     ok(used <= FILE_TEXT_CHARS && used > FILE_TEXT_CHARS - 40, String(used));
     const last: string = thesis["pages"].at(-1).text;
@@ -326,7 +300,6 @@ export const handoffCases: Record<string, Case> = {
       "2 pages didn't fit whole in this answer. Search for the words you need to find the rest.",
     );
 
-    // A plain-text file is one page, however long: it is cut too, never handed out whole.
     const notes = thesisPage(9).repeat(2);
     const long = cleared(notes, [notes]);
     const [cut] = read([long]);
@@ -346,29 +319,23 @@ export const handoffCases: Record<string, Case> = {
         1,
       ],
     );
-    // Counted as the answer counts them: a page of emoji never goes over the room, nor splits one.
     const emoji = `a${"📄".repeat(30_000)}`;
     const [wide] = read([cleared(emoji, [emoji])]);
     const widePage = (wide?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text ?? "";
-    // One letter, then pairs: the room ends inside a pair, which is dropped whole.
     equal(widePage.length, FILE_TEXT_CHARS - 1);
     equal(
       Array.from(widePage.slice(1)).every((c) => c === "📄"),
       true,
     );
-    // A space at the very edge of how far back the cut looks is still where it stops.
-    // Letters the upload checks never take for an encoded run.
     const edge = `${"ä".repeat(FILE_TEXT_CHARS - 200)} ${"ö".repeat(1_000)}`;
     const [atEdge] = read([cleared(edge, [edge])]);
     equal(
       (atEdge?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length,
       FILE_TEXT_CHARS - 200,
     );
-    // Text with a space only far from the room's end is cut at the room, not back at that space.
     const dense = `abc ${"漢".repeat(50_000)}`;
     const [han] = read([cleared(dense, [dense])]);
     equal((han?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length, FILE_TEXT_CHARS);
-    // Two files in one answer share its room: the second gets what the first left, here none.
     const [first, second] = read([long, long]);
     ok(Array.isArray(first?.["pages"]) && first["pages"].length === 1, JSON.stringify(first));
     same([second?.["pages"], second?.["left"]], [[], 1]);
@@ -393,7 +360,6 @@ export const handoffCases: Record<string, Case> = {
         return file["message"];
       };
 
-      // A photo reaches an agent only as the picture, once she shares it with her passkey.
       const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
       same(shown(sql, photo.sidecar).reach, { via: "photo", scan: false, shared: false });
       equal(
@@ -410,7 +376,6 @@ export const handoffCases: Record<string, Case> = {
       equal(message(photo.sidecar), `Get the photo with photos {id: "${photo.sidecar}"}.`);
       ok(shown(sql, photo.sidecar).prompt?.includes(`photos with id ${photo.sidecar}`));
 
-      // A type nothing reads stays unread: no prompt, and the agent is told to ask.
       const docx = upload(
         sql,
         key,
@@ -421,7 +386,6 @@ export const handoffCases: Record<string, Case> = {
       equal(shown(sql, docx.sidecar).prompt, undefined);
       equal(message(docx.sidecar), "Kipi can't read this kind of file's text. Ask the person what it says.");
 
-      // What the checks find keeps the text from agents, whatever she confirms.
       const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
       classifyFile(sql, statement.sha256, "letter", human);
       same(shown(sql, statement.sidecar).reach, { via: "none", why: "secret" });
@@ -430,10 +394,8 @@ export const handoffCases: Record<string, Case> = {
         "It's a vault document: its text never reaches agents. Ask the person for what you need from it.",
       );
 
-      // A PDF waits for its reading; a reading that gives up says so, and only the person starts it again.
       const pdf = upload(sql, key, Buffer.from("%PDF-1.7\nletter"), "application/pdf");
       same(shown(sql, pdf.sidecar).reach, reading("pending"));
-      // Its job is handed out and never comes back, as many times as it may be, and then it has failed.
       const job = fileJob(sql, pdf.sha256);
       let now = T0;
       for (let i = 0; i < MAX_ATTEMPTS; i++) {
@@ -444,7 +406,6 @@ export const handoffCases: Record<string, Case> = {
       const rev = filesRev(sql);
       ok(!dueJobs(sql, now).some((due) => due.id === job));
       same(shown(sql, pdf.sidecar).reach, reading("failed"));
-      // The person's open tabs hear of it, as they do of any change to a file.
       ok(filesRev(sql) > rev, "a failed reading tells the site");
       equal(
         message(pdf.sidecar),
@@ -456,17 +417,14 @@ export const handoffCases: Record<string, Case> = {
       ok(filesRev(sql) > failedRev, "reading again tells the site");
       same(shown(sql, pdf.sidecar).reach, reading("pending"));
       same(retryFile(sql, pdf.sha256, human), { retried: false });
-      // Read and found to be pictures only, it becomes a scan to share.
       const pictures = { text: undefined, pages: undefined };
       equal(installFile(sql, key, fileJob(sql, pdf.sha256), pictures, [], T0), "installed");
       same(shown(sql, pdf.sidecar).reach, { via: "photo", scan: true, shared: false });
 
-      // A photo no model takes is never sent to be shared: a type models don't read, or one too large.
       const heic = upload(sql, key, Buffer.from("....ftypheic", "latin1"), "image/heic");
       same(shown(sql, heic.sidecar).reach, { via: "photo", scan: false, shared: false, unreadable: "type" });
       equal(shown(sql, heic.sidecar).prompt, undefined);
       equal(message(heic.sidecar), "Models don't read this kind of picture. Ask the person what it shows.");
-      // photos says the same, never sending the agent to ask for a share the site doesn't offer.
       same(photoFor(sql, granted.connection, heic.sidecar), {
         error: "Models don't read this kind of picture. Ask the person what it shows.",
       });
@@ -482,8 +440,6 @@ export const handoffCases: Record<string, Case> = {
         error: "It's larger than the 5 MB a model takes. Ask the person what it shows.",
       });
 
-      // A PDF that shows more than its text (a CV with a headshot) stays unclassified: once she confirms it, its
-      // text is searched, and the agent is sent to search rather than handed the pages.
       const cv = upload(sql, key, Buffer.from("%PDF-1.7\ncv"), "application/pdf");
       const cvText = {
         text: "Nadia Karim, software engineer",
@@ -515,7 +471,6 @@ export const handoffCases: Record<string, Case> = {
       );
       ok(shown(sql, cv.sidecar).prompt?.includes("Its text is in search"));
 
-      // Read, and nothing in it: no prompt, since no agent would get anything.
       const blank = upload(sql, key, Buffer.from("\n\n"), "text/plain");
       ok("file" in classifyFile(sql, blank.sha256, "letter", human));
       const empty = { text: "\n\n", pages: ["\n\n"] };
@@ -529,7 +484,6 @@ export const handoffCases: Record<string, Case> = {
       });
       equal(shown(sql, blank.sidecar).prompt, undefined);
 
-      // Offline the laptop's copy has no files, and says so rather than seeming to have none.
       const offline = { ...ctx, offline: { syncedAt: T0, holdsSensitive: true } };
       equal(
         (getFileOf(sql, offline, pdf.sidecar) as Record<string, unknown>)["message"],
@@ -552,7 +506,6 @@ export const handoffCases: Record<string, Case> = {
     );
     const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
     const photo = upload(sql, key, Buffer.from("\u00ff\u00d8\u00ffphoto", "latin1"), "image/jpeg");
-    // Normal notes the floor can see, each naming an upload it may not reach, and one naming a file that isn't there.
     const create = (name: string, sha256: string | undefined) => {
       const path =
         sha256 === undefined
@@ -587,7 +540,6 @@ export const handoffCases: Record<string, Case> = {
       all(),
       Object.keys(naming).map((what) => [what, none]),
     );
-    // Shared or not, a photo it can't reach stays unknown.
     const file = getFile(sql, photo.sha256);
     ok(file);
     ok(
@@ -598,7 +550,6 @@ export const handoffCases: Record<string, Case> = {
       all(),
       Object.keys(naming).map((what) => [what, none]),
     );
-    // And the site doesn't tell her it does: the note is visible, the file isn't.
     for (const id of Object.values(naming)) equal(shown(sql, id).connections[0]?.sees, false, id);
   },
 
@@ -620,8 +571,6 @@ export const handoffCases: Record<string, Case> = {
         return file["message"];
       };
 
-      // A text-layer PDF vaulted by its checks (an IBAN) has no JPEG page images: never offered as a scan to share.
-      // Before its first job finishes, the person's view marks pageImages pending so the site hides the share button.
       const vaulted = upload(sql, key, Buffer.from("%PDF-1.7\nstatement"), "application/pdf");
       const pendingRow = getFile(sql, vaulted.sha256);
       ok(pendingRow);
@@ -663,7 +612,6 @@ export const handoffCases: Record<string, Case> = {
       const agentView = viewFile(granted.connection, vaultedRow);
       ok(agentView && !("pageImages" in agentView));
 
-      // A Flate-image scan (no text layer, no JPEG page images) is also reported unreadable, with no prompt.
       const flate = upload(sql, key, Buffer.from("%PDF-1.7\nflate-scan"), "application/pdf");
       equal(
         installFile(
@@ -691,7 +639,6 @@ export const handoffCases: Record<string, Case> = {
         error: "This scan's pages aren't images Kipi can hand over. Ask the person what it shows.",
       });
 
-      // A JPEG scan still reports a shareable scan and gets a prompt.
       const jpeg = upload(sql, key, Buffer.from("%PDF-1.7\njpeg-scan"), "application/pdf");
       equal(
         installFile(
@@ -711,9 +658,6 @@ export const handoffCases: Record<string, Case> = {
       const jpegView = viewFile(undefined, jpegRow);
       ok(jpegView && "pageImages" in jpegView && jpegView.pageImages === true);
 
-      // A PDF whose first reading predates the column migrates with pageImages = null: treated as unknown (shareable),
-      // never unreadable, until a re-read finds no page images. If it was already shared, photos refuses it and the
-      // person can still turn sharing off.
       const legacy = upload(sql, key, Buffer.from("%PDF-1.7\nlegacy-scan"), "application/pdf");
       equal(
         installFile(sql, key, fileJob(sql, legacy.sha256), { text: "\n", pages: ["\n"], more: true }, [], T0),
@@ -744,7 +688,6 @@ export const handoffCases: Record<string, Case> = {
             signature: signed(),
           }),
       );
-      // After a re-read discovers no page images, it becomes unreadable, photos refuses it, and stopping the share works.
       sql.all("UPDATE files SET pageImages = 0 WHERE sha256 = ?", legacy.sha256);
       same(shown(sql, legacy.sidecar).reach, {
         via: "photo",
@@ -759,7 +702,6 @@ export const handoffCases: Record<string, Case> = {
       ok("file" in shareFile(sql, legacy.sha256, false, human));
       equal(getFile(sql, legacy.sha256)?.sharedAt, null);
 
-      // A PDF vaulted by kind before its first read reports pending/failed reading rather than offering the hidden share.
       const vaultedEarly = upload(sql, key, Buffer.from("%PDF-1.7\npassport-scan"), "application/pdf");
       ok("file" in classifyFile(sql, vaultedEarly.sha256, "passport", human));
       same(shown(sql, vaultedEarly.sidecar).reach, {

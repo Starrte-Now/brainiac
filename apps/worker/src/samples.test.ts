@@ -1,4 +1,3 @@
-// "Help improve search" samples against real Postgres (PGlite) with every migration deploys apply.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -46,10 +45,8 @@ it("turning it off deletes every sample at once, and refuses one made before it"
   await samples.set(BASE, null);
   expect(await samples.count(BASE)).toBe(0);
   expect(await samples.count(OTHER)).toBe(1);
-  // In flight when the person turned it off: made at the old revision, so never kept.
   await samples.add(BASE, 0, [sample]);
   expect(await samples.count(BASE)).toBe(0);
-  // On again, at the revision the record moved to: only samples made at it are kept.
   await samples.set(BASE, 2);
   await samples.add(BASE, 0, [sample]);
   await samples.add(BASE, 2, [sample]);
@@ -66,7 +63,6 @@ it("the sweep deletes what is past 30 days and every sample of a deleted record"
   await db.query(`update "bases" set "deletedAt" = now() where "id" = $1`, [OTHER]);
   expect(await sweepSamples(db)).toBe(2);
   expect(await samples.count(BASE)).toBe(1);
-  // A deleted record keeps none from then on.
   await samples.add(OTHER, 0, [sample]);
   expect(await samples.count(OTHER)).toBe(0);
 });

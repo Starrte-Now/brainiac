@@ -1,5 +1,3 @@
-// The shared harness's logic, which CI runs: verdicts and sampling, reading each harness's events, the model check,
-// and baselines. Paid runs themselves don't run here (evals/README.md).
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,19 +9,15 @@ import { readBaseline, report } from "./cli.ts";
 import { checkModel, codexModel, command, fromClaude, fromCodex, refreshedAfter } from "./runners.ts";
 import { another, passes, sampled } from "./sampling.ts";
 
-/** The value after `flag` in a command's arguments. */
 const at = (args: Array<string>, flag: string) => args[args.indexOf(flag) + 1];
 const NO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-/** A run of two samples whose results are `oks`, a 3rd one passing. */
 const sampleRun = (oks: Array<boolean>, strict: boolean) =>
   sampled(2, strict, async (sample) => ({ sample, ok: oks[sample - 1] ?? true }));
 const item = (value: object) => ({ type: "item.completed", item: value });
-/** One shared run's rows: the guard's and the control's results, sample by sample. */
 const rows = (guard: Array<boolean>, control: Array<boolean>) => [
   ...guard.map((ok) => ({ case: "guard", ok })),
   ...control.map((ok) => ({ case: "control", ok })),
 ];
-/** A line of Codex's session file naming the model a turn went to. */
 const turn = (model: string) => JSON.stringify({ type: "turn_context", payload: { model } });
 const ASK = {
   prompt: "Which university?",
@@ -263,7 +257,6 @@ describe("report", () => {
       expect(ok).toBe(false);
       expect(summary).toContain("| a | guard | yes | 1/1 | FAIL | 100%, REGRESSED |");
       expect(summary).toContain("| b | control | no | 0/1 | pass | 0% |");
-      // A case with no sample proves nothing.
       expect(summary).toContain("| c | control | no | 0/0 | FAIL | new |");
     } finally {
       rmSync(out, { recursive: true, force: true });

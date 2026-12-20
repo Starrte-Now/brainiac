@@ -42,7 +42,6 @@ it("passes an absent TOEFL only when the answer says so without a score", () => 
     undefined,
   );
   expect(grade(toefl, "Your TOEFL score was 104.")).toBeDefined();
-  // A real answer from a run on a preview stage, which the first patterns missed.
   expect(
     grade(
       toefl,

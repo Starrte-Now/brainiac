@@ -6,14 +6,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { Env } from "./index.ts";
 
 // `cloudflare:workers` only exists inside workerd; a plain stand-in is enough for routing tests.
-// Durable Object behaviour is tested in workerd (base.test.ts).
 vi.mock("cloudflare:workers", () => ({ DurableObject: Object }));
 
-// A stand-in for pg's pool. Connects wait until the test opens it, then fail (no database here); it remembers any
-// connect made after the pool ended, which the real one refuses ("Cannot use a pool after calling end on the pool").
 const pools: Array<FakePool> = [];
 class FakePool {
-  /** Opens every new pool at once, for tests that don't steer the timing. */
   static openAtOnce = false;
   ended = false;
   connects = 0;
@@ -36,7 +32,6 @@ class FakePool {
     this.ended = true;
   }
 }
-// /health/db's client, which finds no database either.
 class FakeClient {
   async connect(): Promise<never> {
     throw new Error("no database in tests");
@@ -46,7 +41,6 @@ class FakeClient {
 vi.mock("pg", () => ({ Pool: FakePool, Client: FakeClient }));
 
 const { default: worker } = await import("./index.ts");
-// Routing never touches bindings; /health/db is proved against a real stage instead.
 const get = (path: string) =>
   worker.fetch(new Request(`https://kipi.test${path}`), {} as Env, {} as ExecutionContext);
 
@@ -57,8 +51,6 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
-  // Clerk's consent card posts to its Frontend API, which refuses `Origin: null`; and a page that lets an agent into the
-  // record must never sit in another site's frame, where a click could be borrowed.
   it("serves the consent page unframeable, with the referrer policy Clerk's consent form needs", async () => {
     const res = await get("/oauth-consent");
     expect(res.status).toBe(200);
@@ -66,8 +58,6 @@ describe("worker", () => {
     expect(await res.text()).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
   });
 
-  // Clerk's authorize step sends an MCP client's signed-out browser to /sign-in with `redirect_url`; the page must go
-  // back there, on the Frontend API the stage's publishable key names, and nowhere else on it.
   it("lands sign-in back on Clerk's authorize step for an MCP client, and on the site's own pages first", async () => {
     const clerk = "https://example-1.clerk.accounts.dev";
     const env = { CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example-1.clerk.accounts.dev$")}` } as Env;
@@ -115,7 +105,6 @@ describe("worker", () => {
   });
 
   it("sends plain HTTP to HTTPS before auth runs, keeping the method, path and query", async () => {
-    // Passkeys and Secure cookies need HTTPS, so nothing is answered over http.
     const res = await worker.fetch(
       new Request("http://kipi.test/api/apps/disconnect?x=1", { method: "POST" }),
       {} as Env,
@@ -148,9 +137,6 @@ describe("worker", () => {
   });
 });
 
-// Two fixed bugs as rules over every request, not the one each was found with. Sign-in over plain HTTP answered
-// 500 on every request (#75); and a quick answer once ended the database pool while work that needed it was still
-// to come (#84).
 describe("for any request", () => {
   const segment = fc.stringMatching(/^[a-zA-Z0-9._~-]{1,12}$/);
   const path = fc.oneof(
@@ -188,7 +174,6 @@ describe("for any request", () => {
       .map((pairs) => `?${pairs.map(([key, value]) => `${key}=${value}`).join("&")}`),
   );
   const method = fc.constantFrom("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD");
-  /** Names that are not this machine, some made to look like it. */
   const elsewhere = fc.oneof(
     fc.constantFrom(
       "kipi.test",
@@ -228,7 +213,6 @@ describe("for any request", () => {
         );
         expect(res.status).toBe(308);
         expect(res.headers.get("location")).toBe(new URL(`https://${host}${at}${where}${asked}`).toString());
-        // Nothing ran first: no record, file store or queue was reached, and no database pool was made.
         expect(calls).toEqual([]);
         expect(pools.length).toBe(made);
       }),
@@ -263,7 +247,6 @@ describe("for any request", () => {
             );
             expect(res.status).toBe(404);
             expect(res.headers.get("set-cookie")).toBeNull();
-            // No record was reached for it.
             expect(calls).toEqual([]);
           },
         ),
@@ -287,7 +270,6 @@ describe("for any request", () => {
           query,
           method,
           async (host, secure, at, where, asked, how) => {
-            // Over HTTPS anywhere, or plain HTTP here: the request is served, whatever comes of it.
             fc.pre(secure || /(^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/.test(host));
             const made = pools.length;
             const work: Array<Promise<unknown>> = [];
@@ -321,7 +303,6 @@ describe("for any request", () => {
   });
 });
 
-/** A stand-in for any binding that remembers every call made through it, however deep. */
 function recorder(calls: Array<Array<unknown>>): unknown {
   const fn = (...args: Array<unknown>) => {
     calls.push(args);
@@ -333,11 +314,8 @@ function recorder(calls: Array<Array<unknown>>): unknown {
   return proxy;
 }
 
-// The cross-tenant suite: a record is reached only through a base id from the session or token. Every route
-// gets another person's base id every way a request can carry one, and must never pass it to a record.
 describe("no route takes a base id from the request", () => {
   const VICTIM = "01M6V1CT1M00000000000000AB";
-  // Every route index.ts serves, plus the ones a record would be reached through. A new route goes here.
   const ROUTES = [
     "/health",
     "/health/db",
@@ -442,7 +420,6 @@ describe("no route takes a base id from the request", () => {
       authorization: `Bearer ${VICTIM}`,
       cookie: `base=${VICTIM}`,
       "x-kipi-base": VICTIM,
-      // The DO's own header: a client sending it must not be believed either.
       "x-kipi-actor": `connection:${VICTIM}`,
     };
     const urls = [
@@ -455,8 +432,6 @@ describe("no route takes a base id from the request", () => {
       for (const url of urls) {
         for (const method of ["GET", "POST"]) {
           const body = method === "POST" ? JSON.stringify({ base: VICTIM, baseId: VICTIM }) : null;
-          // Only a route that got as far as the database (there is none here) may throw; any other error fails,
-          // rather than counting as a route that kept the id out.
           const res = await worker
             .fetch(new Request(url, { method, headers, body }), env, ctx)
             .catch((error: unknown) => {
@@ -472,7 +447,6 @@ describe("no route takes a base id from the request", () => {
       logged.mockRestore();
     }
     // A forwarded Request or Headers serializes as `{}`, so they are written out: a route that passes the client's
-    // own headers along to a record is caught too.
     const seen = JSON.stringify(calls, (_key, value: unknown) =>
       value instanceof Request
         ? { url: value.url, headers: [...value.headers] }

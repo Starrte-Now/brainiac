@@ -1,12 +1,7 @@
-// Drafts and packets as the person downloads them (docs/user/applications.md): a draft rendered to a
-// PDF by the Typst Worker (apps/typst), and an application's packet as a zip, each file named the portal's way.
-// Only the site's session routes (site.ts) call these, for the person. They answer as attachments, never as a page
-// on the site's origin, though Typst escapes what a draft says and its PDFs carry no script.
 import type { Rendering } from "@kipi/base";
 
 import { zip } from "./zip.ts";
 
-/** The Typst Worker's RPC (apps/typst/src/index.ts). */
 export interface Typst {
   pdf(source: string): Promise<{ readonly pdf: Uint8Array } | { readonly error: string }>;
 }
@@ -25,7 +20,6 @@ const attachment = (bytes: Uint8Array, type: string, name: string) =>
     },
   });
 
-/** A PDF of `source`, or why Typst refused it, which means a bug in `typstOf`: a draft's text is escaped. */
 async function render(typst: Typst, source: string): Promise<Uint8Array | string> {
   const out = await typst.pdf(source);
   if ("error" in out) {
@@ -35,7 +29,6 @@ async function render(typst: Typst, source: string): Promise<Uint8Array | string
   return out.pdf;
 }
 
-/** A saved draft as a PDF download. */
 export async function draftDownload(
   rendering: Rendering | { readonly error: string },
   typst: Typst | undefined,
@@ -46,12 +39,10 @@ export async function draftDownload(
   return typeof pdf === "string" ? failed(500, pdf) : attachment(pdf, "application/pdf", rendering.name);
 }
 
-/** A packet's files as the record hands them over: drafts as Typst source, stored files as their bytes. */
 export type PacketParts = Array<
   { readonly name: string; readonly source: string } | { readonly name: string; readonly bytes: Uint8Array }
 >;
 
-/** What the record hands over for a packet, and what the person adds by hand. */
 export type PacketFiles =
   | {
       readonly name: string;
@@ -60,10 +51,6 @@ export type PacketFiles =
     }
   | { readonly error: string };
 
-/**
- * An application's packet as a zip, its files in the packet's order. What couldn't go in (a vault document, a
- * draft that doesn't pass verify) is listed in a MISSING.txt inside it, for the person to add by hand.
- */
 export async function packetDownload(packet: PacketFiles, typst: Typst | undefined): Promise<Response> {
   if ("error" in packet) return failed(409, packet.error);
   if (!typst && packet.parts.some((part) => "source" in part))

@@ -1,19 +1,12 @@
-// Billing, with Polar as merchant of record (docs/operations/01_services.md, docs/user/pricing.md). The person pays
-// on Polar's checkout as themselves: our user id is Polar's external customer id. Polar's signed
-// `customer.state_changed` webhook then says whether they hold the Pro product, and their record keeps that
-// (packages/base/src/plan.ts), where the limits are enforced. This file only talks to Polar.
 import type { PlanState } from "@kipi/base";
 import { type } from "arktype";
 
 import type { Env } from "./env.ts";
 
-/** Polar, from Doppler (infra/README.md). Billing is off, and no record has limits, until all three exist. */
 export interface PolarApp {
   readonly token: string;
   readonly webhookSecret: string;
-  /** The Pro product: an active subscription to it is Pro. */
   readonly productId: string;
-  /** Polar's API, or its sandbox everywhere but prod: a sandbox token works only there. */
   readonly api: string;
 }
 
@@ -27,7 +20,6 @@ export function polarApp(env: Env): PolarApp | undefined {
 const Checkout = type({ url: "string.url" });
 const Portal = type({ customer_portal_url: "string.url" });
 
-/** One call to Polar's API; the caller checks the answer's shape. */
 async function post(app: PolarApp, fetcher: typeof fetch, path: string, body: object) {
   const res = await fetcher(`${app.api}${path}`, {
     method: "POST",
@@ -38,7 +30,6 @@ async function post(app: PolarApp, fetcher: typeof fetch, path: string, body: ob
   return res.json();
 }
 
-/** Where Upgrade goes: Polar's checkout for Pro, as this person, coming back to the account page. */
 export async function checkoutUrl(
   app: PolarApp,
   fetcher: typeof fetch,
@@ -58,7 +49,6 @@ export async function checkoutUrl(
   return checkout.url;
 }
 
-/** Where Manage billing goes: Polar's customer portal for this person (invoices, card, cancel). */
 export async function portalUrl(app: PolarApp, fetcher: typeof fetch, userId: string, origin: string) {
   const session = Portal(
     await post(app, fetcher, "/v1/customer-sessions/", {
@@ -89,9 +79,7 @@ export async function verified(secret: string, headers: Headers, body: string, n
   const raws = [new TextEncoder().encode(secret)];
   try {
     raws.unshift(unbase64(secret.replace(/^whsec_/, "")));
-  } catch {
-    // Not base64 after the prefix: only the older kind can match.
-  }
+  } catch {}
   const keys = await Promise.all(
     raws.map((raw) =>
       crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]),
@@ -113,7 +101,6 @@ export async function verified(secret: string, headers: Headers, body: string, n
   return false;
 }
 
-// Only what the plan needs from Polar's customer state; the rest of the payload is dropped unread.
 const StateChanged = type({
   type: "'customer.state_changed'",
   timestamp: "string",
@@ -124,7 +111,6 @@ const StateChanged = type({
   },
 });
 
-/** How long Pro outlasts a paid period, so a renewal whose webhook comes late never drops someone who paid. */
 const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
@@ -148,7 +134,6 @@ export function planFrom(app: PolarApp, payload: unknown): { userId: string; sta
   return { userId: event.data.external_id, state };
 }
 
-/** What the webhook asks of a person's record (the Base DO's method). */
 export interface BillingRecord {
   setPlan(state: PlanState): boolean | Promise<boolean>;
 }
@@ -173,7 +158,6 @@ export async function webhook(
     return new Response("Not JSON", { status: 400 });
   }
   const plan = planFrom(app, payload);
-  // A customer with no record here is acknowledged; any other failure throws, so Polar retries it.
   if (plan) await (await deps.record(plan.userId))?.setPlan(plan.state);
   return new Response(null, { status: 202 });
 }

@@ -6,15 +6,10 @@ import type { TableResult } from "./table-protocol.ts";
 const ROW = 28;
 const COLUMN = 160;
 const NUMBERS = 56;
-/** Rows and columns drawn beyond the edges, so a fast scroll doesn't show blanks. */
 const OVERSCAN = 8;
 
 type Opened = Omit<Extract<TableResult, { type: "opened" }>, "type" | "first">;
 
-/**
- * A CSV or TSV file as a table. Its first row is the header. A worker parses it, and only the rows and columns in
- * view are in the page, so a file of a million rows scrolls like one of ten.
- */
 export function TableViewer(props: {
   readonly bytes: Uint8Array;
   readonly delimiter: "," | "\t";
@@ -40,8 +35,6 @@ export function TableViewer(props: {
         setPages(new Map([[0, result.first]]));
       } else setPages((old) => new Map(old).set(result.index, result.rows));
     });
-    // A copy: the page keeps its bytes for a re-render.
-    // A worker has no target origin; the rule is for window.postMessage.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin
     parser.postMessage({ type: "open", bytes: props.bytes.slice(), delimiter: props.delimiter });
     return () => {
@@ -64,7 +57,6 @@ export function TableViewer(props: {
   const lastRow = Math.min(body, Math.ceil((view.top + view.height) / ROW) + OVERSCAN);
   const firstColumn = Math.max(0, Math.floor((view.left - NUMBERS) / COLUMN) - 1);
   const lastColumn = Math.min(columns, Math.ceil((view.left + view.width) / COLUMN) + 1);
-  // Row `n` of the body is row `n + 1` of the file, after the header.
   const row = (n: number) => pages.get(Math.floor((n + 1) / TABLE_PAGE_ROWS))?.[(n + 1) % TABLE_PAGE_ROWS];
   useEffect(() => {
     for (let n = firstRow; n < lastRow; n++) {

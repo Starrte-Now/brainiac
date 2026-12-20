@@ -1,9 +1,3 @@
-// Typst for drafts (docs/user/applications.md, "CV and resume"): turns a draft's Typst source
-// (packages/core/src/typst.ts) into a PDF. The main Worker calls `pdf` over RPC when the person downloads a draft or
-// a packet; nothing else reaches it.
-//
-// Its own Worker, because the compiler is 28 MB of wasm: inside the main one it would slow every cold start.
-//
 // Fonts (apps/typst/fonts, served as this Worker's assets): Libertinus Serif from typst/typst-assets@v0.13.1
 // (SIL Open Font License 1.1).
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -16,13 +10,11 @@ import type { TypstCompiler } from "@myriaddreamin/typst-ts-web-compiler/pkg/typ
 import wasm from "@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm";
 
 export interface Env {
-  /** This Worker's assets: the fonts. */
   ASSETS: Fetcher;
 }
 
 const FONTS = ["Regular", "Bold", "Italic", "BoldItalic"].map((style) => `LibertinusSerif-${style}.otf`);
 
-/** One compiler per isolate, built on the first call; a failed build is tried again on the next. */
 let compiler: Promise<TypstCompiler> | undefined;
 
 async function build(assets: Fetcher): Promise<TypstCompiler> {
@@ -40,7 +32,6 @@ async function build(assets: Fetcher): Promise<TypstCompiler> {
   return builder.build();
 }
 
-/** A PDF, or why Typst refused the source. */
 export type Rendered = { readonly pdf: Uint8Array } | { readonly error: string };
 
 export default class Typst extends WorkerEntrypoint<Env> {
@@ -49,7 +40,6 @@ export default class Typst extends WorkerEntrypoint<Env> {
     return new Response("Not found", { status: 404 });
   }
 
-  /** `source` (one Typst file) as a PDF. Calls in one isolate share the compiler, so they run one at a time. */
   async pdf(source: string): Promise<Rendered> {
     const typst = await (compiler ??= build(this.env.ASSETS).catch((error: unknown) => {
       compiler = undefined;
@@ -62,7 +52,6 @@ export default class Typst extends WorkerEntrypoint<Env> {
       const pdf = typeof out === "object" && out !== null && "result" in out ? out.result : undefined;
       return pdf instanceof Uint8Array ? { pdf } : { error: "Typst made no PDF" };
     } catch (error) {
-      // Typst's diagnostics, as text: a draft's source is escaped, so this means a bug in typstOf, not in the draft.
       return { error: String(error).slice(0, 2000) };
     }
   }

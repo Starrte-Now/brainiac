@@ -9,8 +9,6 @@ permissions:
   pull-requests: write
 
 jobs:
-  # Tears down the pr-<n> stage ci.yml deployed, Neon branch included. Same group as the deploy, so they
-  # never run at once.
   destroy:
     name: Destroy preview
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -28,7 +26,6 @@ jobs:
       - run: doppler run -- alchemy destroy --stage pr-${{ github.event.pull_request.number }} --yes --no-input
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN_DEV }}
-      # Only edits ci.yml's preview comment; a PR that never deployed has none to edit.
       - run: |
           gh pr comment "$PR" --edit-last --body "### Preview
 

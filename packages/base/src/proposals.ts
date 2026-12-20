@@ -1,7 +1,3 @@
-// Proposals (contract §3): held changes, a propose-level connection's changes, and conflicts. Only the person
-// decides them; a connection may withdraw its own. A held change applies on its own once its hold runs out, if
-// its connection still exists at write level; otherwise it waits for the person. Turning one down takes any secret
-// it brought in (a passport's number) with it.
 import { purgeFiles } from "./jobs.ts";
 import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
 import type { Diff, PatchOp, PlanItem, YamlValue } from "@kipi/core";
@@ -25,7 +21,6 @@ import { forgetProposed } from "./vault.ts";
 interface ProposalRow {
   readonly id: string;
   readonly noteId: string | null;
-  /** A `change` proposal's plan (`PlanItem[]`); a `conflict` proposal's `Diff`. */
   readonly patch: string;
   readonly actor: string;
   readonly autoApplyAt: number | null;
@@ -54,7 +49,6 @@ const openProposal = (sql: Sql, id: string) =>
 
 const has = (data: object, key: string) => Object.hasOwn(data, key);
 
-/** Whether the note is still where `d` started: each field, the body and its existence as `d.before` has them. */
 function at(now: State, d: Diff): boolean {
   const fields = Object.entries(d.fields).every(
     ([key, change]) =>
@@ -63,7 +57,6 @@ function at(now: State, d: Diff): boolean {
   return fields && (!d.body || now.body === (d.body.before ?? "")) && (!d.live || now.live === d.live.before);
 }
 
-/** From the note as it is now to where `d` would take it: a conflict for the person to pick. */
 const towards = (now: State, d: Diff): Diff => ({
   fields: Object.fromEntries(
     Object.entries(d.fields).map(([key, change]) => [
@@ -78,10 +71,6 @@ const towards = (now: State, d: Diff): Diff => ({
   ...(d.live && { live: { before: now.live, after: d.live.after ?? false } }),
 });
 
-/**
- * Whether a held field patch, replayed on the note as it is now, does exactly what was held. An op that did
- * nothing then (a field set to the value it had) may undo someone's edit now, so the whole effect must match.
- */
 function rebases(note: NoteRow, ops: ReadonlyArray<PatchOp>, held: Diff): boolean {
   if (note.deletedAt !== null) return false;
   let raw: string;
@@ -89,7 +78,6 @@ function rebases(note: NoteRow, ops: ReadonlyArray<PatchOp>, held: Diff): boolea
     raw = patch(note.raw, ops);
     const data: unknown = JSON.parse(JSON.stringify(parseNote(raw).data));
     const after = diff(stateOf(note), { data: data as State["data"], body: splitNote(raw).body, live: true });
-    // The class a write gives (grades made sensitive) isn't the patch's: `release` checks the whole effect.
     const { class: _class, ...edit } = held;
     return deepEqual(JSON.parse(JSON.stringify(after)), edit);
   } catch (error) {
@@ -98,11 +86,6 @@ function rebases(note: NoteRow, ops: ReadonlyArray<PatchOp>, held: Diff): boolea
   }
 }
 
-/**
- * Runs a change proposal's action, as `ctx` (the person accepting it, or its connection when its hold ran out). A
- * note changed since the proposal was made takes it only if it is a field patch that still does exactly what was
- * held; otherwise the proposal becomes a conflict for the person.
- */
 function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   return sql.transaction((): Decided => {
     const action: Action = JSON.parse(proposal.action ?? "null");
@@ -116,8 +99,6 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
       const note = mutation.op === "create" ? undefined : getNote(sql, mutation.noteId);
       if (note && mutation.op !== "create" && note.rev !== mutation.baseRev) {
         const d = items.find((item) => item.noteId === note.id)?.patch ?? { fields: {} };
-        // A class change or a move doesn't depend on the text, so it goes onto the note as it is now, like a field
-        // patch that still does what was held. A move whose rewrites came out differently then waits again.
         if (
           mutation.op === "classify" ||
           mutation.op === "move" ||
@@ -125,7 +106,6 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
         )
           mutation = { ...mutation, baseRev: note.rev };
         else {
-          // Named by its note: a held change with the questions it tightens (`tightenGrades`) planned none.
           sql.all(
             "UPDATE proposals SET kind = 'conflict', noteId = ?, patch = ?, action = NULL, autoApplyAt = NULL WHERE id = ?",
             note.id,
@@ -143,7 +123,6 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   });
 }
 
-/** Writes a conflict's kept-out side (`after`) onto its note, if the note is still where the conflict left it. */
 function pick(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   return sql.transaction((): Decided => {
     const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
@@ -171,12 +150,6 @@ function pick(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   });
 }
 
-/**
- * The person accepts or rejects a proposal. Accepting applies it now as the person's own change, in its author's
- * run; the proposal keeps who made it. The approval list still binds: a `needsApproval` is signed (or covered by
- * the person's review session), then accepted again.
- * Accepting a conflict writes its kept-out side. No connection may decide.
- */
 export function decide(sql: Sql, proposalId: string, decision: "accept" | "reject", ctx: Context): Decided {
   if (ctx.connection) return { status: "forbidden", reason: "Only you decide proposals." };
   const proposal = openProposal(sql, proposalId);
@@ -185,13 +158,11 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
     return sql.transaction(() => {
       sql.all("UPDATE proposals SET status = 'rejected', autoApplyAt = NULL WHERE id = ?", proposal.id);
       forgetProposed(sql, proposal.id);
-      // A re-upload's sidecar turned down after its file's last tombstone went: nothing else wakes the purge for it.
       purgeFiles(sql, ctx.now);
       return { status: "rejected" };
     });
   if (proposal.kind === "change") {
     const result = apply(sql, proposal, ctx);
-    // A GitHub project accepted after its repo changed catches up to what GitHub said last.
     if (result.status === "applied" && "noteId" in result) caughtUp(sql, result.noteId, ctx.now);
     return result;
   }
@@ -199,10 +170,6 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
   return refused("Schema proposals are decided in organize.");
 }
 
-/**
- * The notes a proposal would change, if `reader` may see every one of them, as proposed and as it is now (a note
- * made sensitive since hides its proposals too); `undefined` otherwise, and for a schema proposal.
- */
 export function proposalNotes(
   sql: Sql,
   proposal: Pick<ProposalRow, "kind" | "patch" | "noteId">,
@@ -221,8 +188,6 @@ export function proposalNotes(
     const note = getNote(sql, item.noteId);
     if (reader.selection && item.baseRev > 0 && note?.rev !== item.baseRev) return false;
     const after = item.patch.fields["type"] ? item.patch.fields["type"].after : note?.type;
-    // A note gone from the record (purged after its 30 days) can't say who may read it now: only a note the
-    // proposal creates is judged by its plan alone, or the person, who sees every class.
     const gone = note === undefined && item.baseRev > 0 && reader !== PERSON;
     return (
       !gone &&
@@ -241,22 +206,14 @@ export function proposalNotes(
   return seen ? items.map((item) => item.noteId) : undefined;
 }
 
-/** An open proposal as the person decides it on the site. */
 export interface Pending {
   readonly id: string;
   readonly kind: "change" | "conflict";
-  /** Who proposed it, in the person's words: GitHub, an agent's host, their laptop. */
   readonly by: string;
-  /**
-   * What accepting it does to each note, before and after. A conflict's is its kept-out side over the note as it is
-   * now, at the note's current revision.
-   */
   readonly items: ReadonlyArray<PlanItem>;
-  /** When a held change applies on its own; null when it waits for the person. */
   readonly autoApplyAt: number | null;
 }
 
-/** Who made a proposal, from its actor, for the person to recognise. */
 function proposer(sql: Sql, actor: string): string {
   if (actor === GITHUB_ACTOR) return "GitHub";
   if (actor === ORCID_ACTOR) return "ORCID";
@@ -265,10 +222,6 @@ function proposer(sql: Sql, actor: string): string {
   return connection ? connectionName(connection) : "A connection you removed";
 }
 
-/**
- * A conflict's class: its note's, or sensitive when either side of it holds grades (contract §5), since it shows
- * both. The note may still be normal: the grade it brought never landed.
- */
 function conflictClass(note: NoteRow, kept: Diff): NoteRow["class"] {
   if (note.class === "sensitive") return "sensitive";
   const data = JSON.parse(note.fm);
@@ -279,7 +232,6 @@ function conflictClass(note: NoteRow, kept: Diff): NoteRow["class"] {
     : "normal";
 }
 
-/** Every open proposal `reader` may see, oldest first, with what it would change. Schema proposals are organize's. */
 export function pending(sql: Sql, reader: Principal): Array<Pending> {
   return sql
     .all<ProposalRow>("SELECT * FROM proposals WHERE status = 'open' ORDER BY id")
@@ -306,16 +258,13 @@ export function pending(sql: Sql, reader: Principal): Array<Pending> {
     });
 }
 
-/** Counts every change to any proposal (a trigger keeps it): when it moves, the person's open lists are stale. */
 export const proposalsRev = (sql: Sql): number => counter(sql, "proposals");
 
-/** Counts every change to any file (a trigger keeps it): when it moves, the person's open file lists are stale. */
 export const filesRev = (sql: Sql): number => counter(sql, "files");
 
 const counter = (sql: Sql, key: "proposals" | "files") =>
   Number(sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value ?? 0);
 
-/** Withdraws one of the caller's own open proposals; nothing more is in an agent's hands. */
 export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
   return sql.transaction((): Decided => {
     if (ctx.connection?.selection) {
@@ -335,10 +284,6 @@ export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
   });
 }
 
-/**
- * Applies held changes whose hold has run out, each with its connection's current grants. One whose connection
- * is gone or below write, or that can't apply as it stands, waits for the person instead.
- */
 export function releaseDue(sql: Sql, now: number): void {
   const due = sql.all<ProposalRow>(
     `SELECT * FROM proposals WHERE status = 'open' AND kind = 'change' AND autoApplyAt <= ?
@@ -352,7 +297,6 @@ export function releaseDue(sql: Sql, now: number): void {
       if (connection?.level === "write")
         result = apply(sql, proposal, { actor: proposal.actor, now, connection });
     } catch (error) {
-      // A bug, not a refusal: it rolled back. The person gets it rather than every alarm failing on it.
       // oxlint-disable-next-line no-console -- the record's error log: Workers Logs, or the daemon's log on a laptop.
       console.error("held proposal failed to apply", proposal.id, error);
     }

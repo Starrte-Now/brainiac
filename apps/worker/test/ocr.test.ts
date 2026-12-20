@@ -1,5 +1,3 @@
-// Photos and scans through the whole path: an upload, the record's file job, the real OCR Worker (Tesseract and
-// Images in workerd) and the install, on fixtures made for the fictional fixture student (fixtures/scans).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -53,7 +51,6 @@ const sha256Of = (result: Uploaded) => {
   return result.file.sha256;
 };
 
-/** Uploads a file as the person and runs its file job to the install. */
 async function read(base: DurableObjectStub<TestBase>, bytes: Uint8Array, mime: string, kind?: string) {
   const sha256 = sha256Of(await base.upload(bytes, { mime, ...(kind && { kind }) }, human));
   const installed = base.nextFileInstall();
@@ -73,7 +70,6 @@ describe("ocr", () => {
     const note = notes.find((n) => n.id === file.noteId);
     expect(note?.type).toBe("IdDocument");
     expect(note?.raw).toContain("KARIM");
-    // The number went to the vault, never the note.
     expect(note?.raw).not.toContain("XK1234567");
     expect(await base.secretValue(`passport.uto.${file.sha256.slice(0, 12)}`)).toBe("XK1234567");
   });
@@ -86,8 +82,6 @@ describe("ocr", () => {
   });
 
   it("keeps a scanned transcript and one with a logo unclassified, and searches only the text the second prints", async () => {
-    // OCR can't vouch it saw all an image says, so a file with one is never cleared by the checks. What a page
-    // prints as text beside its picture the checks read whole, so that is searched; a scan prints none.
     const base = await record("transcripts");
     const found: Array<string | undefined> = [];
     for (const name of ["transcript-scan.pdf", "transcript-logo.pdf"]) {

@@ -1,6 +1,3 @@
-// Conformance cases for saved links, the record's half: a link is read once when it's saved (with its text and a
-// snapshot), checked again weekly for being there, its `synced:` block written as the connector, and nothing loops.
-// cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { detect, parseNote } from "@kipi/core";
@@ -56,7 +53,6 @@ function record(sql: Sql, fixtures: ReadonlyArray<Fixture>, linkClass: "normal" 
 
 const links = (sql: Sql, now: number) => dueJobs(sql, now).filter((j) => j.kind === "link");
 
-/** The link's check due at `now`, dispatched, as the consumer gets it. */
 function check(sql: Sql, id: string, now: number) {
   const job = links(sql, now).find((j) => j.noteId === id);
   ok(job, "no link job");
@@ -76,10 +72,8 @@ export const linksCases: Record<string, Case> = {
     fixtures,
   ) => {
     const link = record(sql, fixtures);
-    // Saved: due now, and the record wakes for it.
     equal(nextWake(sql, T0 + 5), T0 + 5);
     const first = check(sql, link, T0);
-    // Only the address leaves the record, and the first read takes the text and a snapshot.
     same(first.work, { url: URL, capture: true, extract: true });
     same(links(sql, T0), []);
 
@@ -89,8 +83,6 @@ export const linksCases: Record<string, Case> = {
     equal(installLink(sql, first.id, { status: "live", title: "DAAD", text }, snapshot, T0), "installed");
     const block = synced(sql, link);
     ok(block && typeof block === "object" && !Array.isArray(block));
-    // The snapshot is in the vault like any upload, sensitive and unclassified until the person says what it is,
-    // and the link names its sidecar note.
     const file = getFile(sql, sha256);
     equal(file?.class, "unclassified");
     equal(file?.kind, null);
@@ -116,17 +108,13 @@ export const linksCases: Record<string, Case> = {
       LINKS_ACTOR,
     );
 
-    // Nothing is due until a week after the check; then it is only checked, never captured or extracted again.
     same(links(sql, T0 + HEALTH_MS - 1), []);
-    // The snapshot has its own job, the vault's extraction, due now, like every note's index job; without them the
-    // record next wakes for the link.
     ok(dueJobs(sql, T0 + 1).some((j) => j.kind === "file"));
     sql.all("DELETE FROM jobs");
     equal(nextWake(sql, T0 + 1), T0 + HEALTH_MS);
     const weekly = check(sql, link, T0 + HEALTH_MS);
     same(weekly.work, { url: URL, capture: false, extract: false });
     equal(installLink(sql, weekly.id, { status: "dead", code: 404 }, undefined, T0 + HEALTH_MS), "installed");
-    // What the first read took stays, as evidence of what the page said.
     same(synced(sql, link), {
       url: URL,
       status: "dead",
@@ -136,7 +124,6 @@ export const linksCases: Record<string, Case> = {
       snapshot: `../${sidecar.path}`,
       checked: iso(T0 + HEALTH_MS),
     });
-    // The application relies on it, so the dead link is a flag on the record.
     const notes = sql
       .all<{ id: string; path: string; fm: string }>("SELECT id, path, fm FROM notes WHERE deletedAt IS NULL")
       .map((n) => ({ id: n.id, path: n.path, data: JSON.parse(n.fm) }));
@@ -147,7 +134,6 @@ export const linksCases: Record<string, Case> = {
       [[link, "Gone (404) when checked 2026-11-22, and TUM MSc Informatics, Winter 2027 relies on it"]],
     );
 
-    // Back the next week: the code goes, and the block says live again.
     const again = check(sql, link, T0 + 2 * HEALTH_MS);
     equal(installLink(sql, again.id, { status: "live" }, undefined, T0 + 2 * HEALTH_MS), "installed");
     same(synced(sql, link), {
@@ -169,7 +155,6 @@ export const linksCases: Record<string, Case> = {
     same(first.work, { url: URL, capture: true, extract: false });
     equal(installLink(sql, first.id, { status: "live" }, undefined, T0), "installed");
 
-    // The person moves the link while a check is out: its answer is for the old address, and is dropped.
     const out = check(sql, link, T0 + HEALTH_MS);
     const moved = "https://example.org/scholarships/daad-2027";
     const rev = getNote(sql, link)?.rev ?? 0;
@@ -180,7 +165,6 @@ export const linksCases: Record<string, Case> = {
     );
     equal(edited.status, "applied");
     equal(installLink(sql, out.id, { status: "dead", code: 410 }, undefined, T0 + HEALTH_MS + 2), "dropped");
-    // The new address is due at once, as a first read.
     const fresh = check(sql, link, T0 + HEALTH_MS + 3);
     same(fresh.work, { url: moved, capture: true, extract: false });
   },

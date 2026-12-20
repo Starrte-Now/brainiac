@@ -1,12 +1,8 @@
-// Where the laptop's model runs (model.ts): in a worker of its own, which ends when nothing has needed it for a
-// while and gives its memory back (some 750 MB while it is open). The daemon's background embedding downloads the
-// model first if it isn't there; `kipi mcp serve`, embedding a question offline, never downloads it.
 import { download, downloaded, MODEL_FILES, ModelMissing, ModelUnsupported } from "./model.ts";
 import type { Embedder } from "./model.ts";
 
 const MB = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
 
-/** What the worker answers: vectors, or why it couldn't (`missing`: a file isn't there, or failed its hash). */
 type Reply = {
   readonly id: number;
   readonly vectors?: Array<Array<number>>;
@@ -14,11 +10,6 @@ type Reply = {
   readonly missing?: boolean;
 };
 
-/**
- * The model in `dir`, run in a worker, one request at a time. With `fetch`, files that aren't there are downloaded
- * first (a failed download rejects, and the caller tries again later); without, a missing model rejects with
- * `ModelMissing`. Each request checks the files are there, so one deleted for failing its hash is fetched again.
- */
 export function inWorker(
   dir: string,
   { fetch, idleMs, enabled = () => true }: { fetch: boolean; idleMs: number; enabled?: () => boolean },
@@ -31,7 +22,6 @@ export function inWorker(
     number,
     { resolve: (vectors: Array<Array<number>>) => void; reject: (error: Error) => void }
   >();
-  /** Every request waiting on `started` fails: it stopped, and the next request starts another. */
   const fail = (started: Worker, why: string) => {
     if (worker !== started) return;
     worker = undefined;

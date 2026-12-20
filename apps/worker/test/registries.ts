@@ -38,7 +38,6 @@ const OPENALEX = {
   cited_by_count: 3,
 };
 
-/** Answers as the two services do; every URL it was asked for is in `asked`. */
 export function registries(answers: Readonly<Record<string, unknown>> = {}) {
   const asked: Array<string> = [];
   const known: Record<string, unknown> = {

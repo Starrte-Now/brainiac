@@ -3,11 +3,8 @@ import { deepStrictEqual, equal, ok, partialDeepStrictEqual } from "node:assert/
 import type { Agent } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
-const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK"; // fixtures/nadia/facts/roles/acme-intern-2025.md
+const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
 
-// An agent at propose level changes her role; the change waits as a proposal, with no time set to apply on its own,
-// and the role stays as it was until she accepts it on the site. Then the role carries the new value, for her and
-// for the agent. The agent's side is scripted (agent.ts), so no model runs.
 export default {
   next: "/proposals",
   steps: [
@@ -47,7 +44,6 @@ export default {
   ],
 } satisfies Scenario;
 
-/** The role as the agent reads it: its rev and `title_short`. */
 async function roleOf(agent: Agent) {
   const got = await agent.call("get", { ids: [ROLE] });
   const notes: unknown =
@@ -65,7 +61,6 @@ async function roleOf(agent: Agent) {
   return { rev: note.rev, titleShort };
 }
 
-/** A proposal that waits for the person: nothing will apply it on its own (`autoApplyAt` null). */
 const isWaiting = (value: unknown) =>
   !!value &&
   typeof value === "object" &&
@@ -117,7 +112,6 @@ const save = (agent: Agent, { id, rev }: { id: string; rev: number }, next: stri
     section: [{ heading: "Progress", content: progress(next) }],
   });
 
-// Even on a connection that can write immediately, a handoff waits for the person.
 export const projectProposal = {
   empty: true,
   agent: { level: "write", hold: "0" },
@@ -190,7 +184,6 @@ export const projectProposal = {
   ],
 } satisfies Scenario;
 
-// A new account at the default grant, with no import or laptop. A fresh client shares only the connection.
 export const firstProject = {
   empty: true,
   next: "/",

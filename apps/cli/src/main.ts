@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// `kipi`: the laptop side. Built into one binary with `bun build --compile`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
@@ -15,9 +14,6 @@ import type { Source } from "./imports.ts";
 import { socketLink } from "./link.ts";
 import { serveStdio } from "./mcp.ts";
 import { service } from "./service.ts";
-
-// Each command loads the rest of what it needs when it runs: the record's code (ArkType's schemas above all) is
-// most of a start, and `kipi mcp serve` online needs none of it.
 
 const USAGE = `kipi login [--server <url>]
 kipi logout
@@ -37,18 +33,15 @@ kipi repair
 kipi restore <file> [<version>]
 kipi doctor`;
 
-/** The arguments that run this binary again: the compiled binary alone, or Bun and this script. */
 const self = () =>
   // A compiled binary's embedded script: /$bunfs/ on macOS and Linux, B:\~BUN\ on Windows.
   /^(\/\$bunfs\/|[A-Z]:[\\/]~BUN[\\/])/i.test(Bun.main) ? [process.execPath] : [process.execPath, Bun.main];
 
-/** `kipi mcp serve --background`, as a filing run starts it. */
 const bridge = (): Bridge => {
   const [command = process.execPath, ...args] = self();
   return { command, args: [...args, "mcp", "serve", "--background"] };
 };
 
-/** One filing run with the Claude Code binary at `claude`, reporting what it said at the end. */
 async function fileNow(claude: string): Promise<boolean> {
   const { fileInbox } = await import("./filing.ts");
   const { code, events } = await fileInbox(bridge(), { claude });
@@ -59,7 +52,6 @@ async function fileNow(claude: string): Promise<boolean> {
   return code === 0;
 }
 
-/** The login service for this user, running this binary. */
 const unit = () =>
   service({
     platform: process.platform,
@@ -92,31 +84,24 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   const dir = configDir();
   let config: Config = loadConfig(dir);
   const [command, sub, ...rest] = positionals;
-  // A saved token belongs to the server it was minted on, so the two change only together: a new server is saved
-  // with the token `kipi login` gets from it, and while a token is saved no other command may point elsewhere.
   const saved = { server: config.server, token: config.token };
   const otherServer = values.server !== undefined && values.server !== config.server;
   if (otherServer && config.token && command !== "login")
     fail(
       `This computer is logged in to ${config.server}. Run kipi logout first, or kipi login --server ${values.server}.`,
     );
-  // scan and import read --vault as the folder to import from: it's not the vault this computer syncs.
   const source = command === "scan" || command === "import";
-  // Flags given once are remembered, so the login service needs none.
   if ((values.vault && !source) || values.server) {
     config = {
       ...config,
-      // Stored resolved, so the daemon and every command name one vault, even through an alias.
       ...(values.vault &&
         !source && {
           vault: existsSync(values.vault) ? realpathSync(values.vault) : resolve(values.vault),
         }),
-      // Login saves its server only with the token it gets from it.
       ...(values.server && command !== "login" && { server: values.server }),
     };
     saveConfig(dir, config);
   }
-  // For CI and scripts: KIPI_TOKEN stands in for the saved token while it is set, and is never saved.
   const token = process.env["KIPI_TOKEN"] || config.token;
   const vault = config.vault;
 
@@ -129,7 +114,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     openBrowser(login.url);
     const fresh = await login.token;
     saveConfig(dir, { ...config, server, token: fresh });
-    // The token it replaces is gone from this machine, so its connection is ended rather than left behind.
     if (saved.server && saved.token) await logout(saved.server, saved.token).catch(() => {});
     console.log("Logged in. Restart the daemon if it is running, so it syncs with the new connection.");
     return;
@@ -140,7 +124,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     try {
       await logout(saved.server, saved.token);
     } catch (error) {
-      // Kept, so logging out can be tried again: the connection would otherwise outlive the only copy of its token.
       fail(`Couldn't reach ${saved.server} to end this connection, so it is still saved: ${String(error)}`);
     }
     const { token: _ended, ...kept } = config;
@@ -161,7 +144,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       ]);
     let unlock: () => void;
     try {
-      unlock = lockVault(dir, vault); // two daemons on one vault would share one client id
+      unlock = lockVault(dir, vault);
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
@@ -173,7 +156,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       ...(config.keepSensitive && { keepSensitive: true }),
       ...(values.repair && { repair: true }),
       ...(config.offlineModel !== false && {
-        // Downloaded on first use; ended a minute after the last note it embedded.
         embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
           fetch: true,
           idleMs: 60_000,
@@ -182,20 +164,17 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       }),
     });
     watchRequests(dir, vault, (what) => {
-      // A request that fails is reported, and the daemon keeps running.
       const report = (error: unknown) => console.error(`kipi ${what} failed:`, error);
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
     });
-    // New inbox items the record sends start a filing run, once the person turned filing on.
     const { filing } = config;
     if (filing) {
       const file = filer(() => fileNow(filing.claude).then(() => {}));
       const fileNew = (ids: Iterable<string>) =>
         file([...ids].filter((id) => fileable(daemon.client.state.remote.get(id))));
       daemon.subscribe(fileNew);
-      // Items already waiting when the daemon starts get one run too.
       fileNew(daemon.client.state.remote.keys());
     }
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -229,7 +208,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "mcp" && sub === "serve") {
-    // stdout carries the protocol, so nothing else may print there.
     if (!config.server || !token)
       fail("kipi mcp serve needs --server <url> once, and kipi login (or KIPI_TOKEN).");
     const local = {
@@ -238,7 +216,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       token,
       keepSensitive: config.keepSensitive ?? false,
       ...(values.background && { background: true }),
-      // Keep the factory lazy and check the flag on each request, so an open session can resume when indexing is on.
       model: async () => {
         const [{ inWorker }, { modelDir }] = await Promise.all([
           import("./offline-model.ts"),
@@ -270,7 +247,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     return;
   }
   if (command === "scan" || command === "import") {
-    // What scan read is remembered, so `kipi import` alone sends it.
     const last = join(dir, "scan.json");
     const named = [
       ...[sub, ...rest].filter((path) => path !== undefined),
@@ -420,7 +396,6 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   if (command === "repair") {
     if (request(dir, vault, "repair"))
       return console.log("Repairing: the daemon compares every file with the record.");
-    // No daemon: run one in repair mode in the foreground.
     return main(["daemon", "run", "--repair"]);
   }
   if (command === "restore") {

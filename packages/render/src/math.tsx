@@ -4,7 +4,6 @@ import { lazy, Suspense } from "react";
 
 const Typeset = lazy(() => import("./typeset.tsx"));
 
-/** One formula from remark-math: its TeX until KaTeX loads, and whenever KaTeX can't read it. */
 export function Formula({ tex, display }: { readonly tex: string; readonly display: boolean }) {
   const source = display ? `\\[\n${tex.trim()}\n\\]` : `\\(${tex.trim()}\\)`;
   const fallback = <span className="math-source">{source}</span>;

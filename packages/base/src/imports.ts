@@ -1,9 +1,3 @@
-// Imports (docs/user/import.md): what `kipi import` sends, the notes it read from a LinkedIn export or an
-// OKF vault (packages/core/src/imports.ts) and the text of a CV. Each note waits as a proposal for the person,
-// whatever the connection's level: they look at what came in before it counts. Inbox text is raw input, added the
-// way `add` adds it. What the record already has is left out, so importing the same files again changes nothing:
-// a note the caller can see, or an open proposal, of the same type with the same key fields (the type's `key`, else
-// its title), or an inbox item with the same text.
 import {
   BUILT_IN_TYPES,
   holdsGrades,
@@ -30,9 +24,7 @@ import { project } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
 export interface ImportNote {
-  /** The whole markdown, with a `type`. Its `id` is kept if the record has no note with it, and given otherwise. */
   readonly raw: string;
-  /** Where it goes; the end of its id is added when a note or an open proposal has the path. */
   readonly path?: string;
   readonly sensitive?: boolean;
 }
@@ -43,11 +35,6 @@ export interface ImportText {
 }
 
 export type Imported =
-  /**
-   * `of`: the path of the note, proposal or inbox item it matches. `differs`: the fields both set to different
-   * values, so the person hears that two copies disagree (a CGPA of 3.71 here, 3.74 there) rather than one
-   * being kept in silence.
-   */
   | {
       readonly status: "duplicate";
       readonly path?: string;
@@ -60,10 +47,6 @@ export type Imported =
 const fold = (value: unknown) =>
   typeof value === "string" ? value.normalize("NFKC").toLowerCase().trim() : value;
 
-/**
- * What makes two notes of a type one item: its key's values when it has a key and they are all set, else its title,
- * else where it is (a template nobody named yet), so importing it again doesn't propose it again.
- */
 function identity(
   keys: Readonly<Record<string, ReadonlyArray<string>>>,
   data: Readonly<Record<string, unknown>>,
@@ -79,19 +62,13 @@ function identity(
   return path === undefined ? undefined : JSON.stringify([type, "path", fold(path)]);
 }
 
-/**
- * A note with neither key, title nor path is one item by everything it says: the same fields and text sent twice
- * is the same note, or each import of it would propose it again.
- */
 const sameText = (data: Readonly<Record<string, unknown>>, body: string) => {
   const { id: _id, verified: _verified, ...says } = data;
   return JSON.stringify(["text", says, body.trim()]);
 };
 
-/** Fields that say nothing about the item itself: its id here, the label it goes by, and who checked which values. */
 const NOT_ITS_VALUES = new Set(["id", "title", "verified"]);
 
-/** The fields `a` and `b` both set, to different values. */
 const differing = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) =>
   Object.keys(a).filter(
     (field) =>
@@ -106,12 +83,6 @@ const differing = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<stri
 const after = (item: PlanItem): Record<string, unknown> =>
   Object.fromEntries(Object.entries(item.patch.fields).map(([field, change]) => [field, change.after]));
 
-/**
- * Imports `notes` and `inbox` as `ctx`'s connection, one transaction each, in order. Notes are proposed at the
- * connection's level or propose, whichever is lower: a read-level connection is refused, and a write-level one
- * still only proposes. A sensitive note needs the sensitive scope. Duplicates are found among what `ctx` may see, so
- * the answer never tells of a hidden note.
- */
 export function importInto(
   sql: Sql,
   { notes, inbox }: { readonly notes: ReadonlyArray<ImportNote>; readonly inbox: ReadonlyArray<ImportText> },
@@ -126,7 +97,6 @@ export function importInto(
   const keys = Object.fromEntries(
     Object.entries(types).flatMap(([name, spec]) => (spec.key ? [[name, spec.key]] : [])),
   );
-  // Every item the caller may see, by identity, to the path that has it and what it says.
   const known = new Map<string, { path: string; data: Readonly<Record<string, unknown>> }>();
   const learn = (id: string | undefined, path: string, data: Readonly<Record<string, unknown>>) => {
     if (id !== undefined && !known.has(id)) known.set(id, { path, data });
@@ -162,7 +132,6 @@ export function importInto(
       results.push(invalid(note.path, "front-matter", error.message));
       continue;
     }
-    // A note holding grades is made sensitive whatever the caller said (mutate.ts).
     const sensitive = note.sensitive === true || holdsGrades(data);
     if (sensitive && !reader.sensitive) {
       results.push({ ...(note.path !== undefined && { path: note.path }), result: BLIND });
@@ -194,7 +163,6 @@ export function importInto(
       });
       continue;
     }
-    // A note's own id is kept unless another note (even a deleted or hidden one) or an open proposal has it.
     const id =
       typeof given === "string" && isUlid(given) && !same && !proposedIds.has(given) ? given : ulid(ctx.now);
     let path: string;
@@ -221,8 +189,6 @@ export function importInto(
     results.push({ path, result });
   }
 
-  // Inbox items the caller may see, by their text. Ones filed or deleted since count while the record still has
-  // them (a tombstone, 30 days): a CV sent again after it was filed must not go through the inbox a second time.
   const texts = new Map<string, { path: string; gone: boolean }>();
   for (const item of sql.all<NoteRow>(
     "SELECT * FROM notes WHERE type = 'InboxItem' ORDER BY deletedAt IS NOT NULL, path",
@@ -254,8 +220,6 @@ export function importInto(
         { op: "set", path: ["id"], value: id },
         { op: "set", path: ["type"], value: "InboxItem" },
       ]) + text;
-    // Not as the connection, like add: an inbox item is raw input, so it never waits as a proposal. The actor
-    // still says who added it, and the approval list still applies.
     const result = mutate(
       sql,
       { op: "create", path, raw, class: sensitive ? "sensitive" : "normal" },
@@ -267,7 +231,6 @@ export function importInto(
   return results;
 }
 
-// It couldn't see what it made, nor tell next time that the record has it.
 const BLIND: MutationResult = {
   status: "forbidden",
   reason:

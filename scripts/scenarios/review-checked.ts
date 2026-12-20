@@ -1,7 +1,5 @@
 import type { Scenario } from "./scenario.ts";
 
-// An item marked Correct in Review can be undone in the same session, stays visible as Checked in the overview,
-// and does not return when Review is opened again; when nothing eligible remains, Review shows its empty state.
 const TITLE = "Grade 8 piano, distinction";
 const BODY = "Passed the Grade 8 piano exam with distinction in June 2024.\n";
 
@@ -60,7 +58,6 @@ export default {
         await page.getByRole("link", { name: TITLE }).click();
         await page.getByRole("button", { name: "Delete", exact: true }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-        // The URL can change before the outgoing note unmounts. Watch the pane through the handoff.
         const flashed = await page.evaluateHandle<() => boolean>(`(() => {
           let seen = false;
           const observer = new MutationObserver(() => {

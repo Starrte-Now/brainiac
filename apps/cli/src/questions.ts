@@ -1,5 +1,3 @@
-// `kipi questions`: the person's questions, as the record lists them for this device's connection (the
-// `query` tool's Question rows), with a link to answer them on the site. Online only for now, like `mcp serve`.
 import { askNow } from "@kipi/core";
 import { type } from "arktype";
 
@@ -9,7 +7,6 @@ const Row = type({
 });
 const Page = type({ rows: Row.array() });
 
-/** The lines `kipi questions` prints: the ones asked now (or all), each with why, then where to answer. */
 export function questionsReport(answer: unknown, server: string, now: number, all: boolean): Array<string> {
   const page = Page.assert(answer);
   const open = page.rows.map((row) => ({ ...row.fields, id: row.id }));
@@ -22,7 +19,6 @@ export function questionsReport(answer: unknown, server: string, now: number, al
   ];
 }
 
-/** The query that lists them: open ones, soonest deadline first. */
 export const QUESTIONS_QUERY = {
   type: "Question",
   where: { status: { eq: "open" } },

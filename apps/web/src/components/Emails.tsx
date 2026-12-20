@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { api } from "../record.ts";
 import { Switch } from "./Switch.tsx";
 
-/** Each email Kipi sends, and what it says it does. Both emails' footers link here. */
 const EMAILS = [
   {
     email: "reminders",
@@ -30,10 +29,6 @@ const switchesOf = (body: unknown): Switches | undefined =>
     ? { questions: body.questions, reminders: body.reminders }
     : undefined;
 
-/**
- * Which emails are on, from the record, and a setter for what it answers next: undefined while it loads, null when
- * it can't be reached (offline).
- */
 export function useEmails() {
   const [on, setOn] = useState<Switches | null>();
   useEffect(() => {
@@ -45,7 +40,6 @@ export function useEmails() {
   return [on, setOn] as const;
 }
 
-/** What Kipi emails the person, each with its own switch. The record holds them, so offline it says so. */
 export function Emails() {
   const [on, setOn] = useEmails();
   const [issue, setIssue] = useState<string>();

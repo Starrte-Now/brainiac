@@ -1,6 +1,3 @@
-// A record for the daemon tests: the same `serve` the Base DO runs, on bun:sqlite, with links that deliver
-// each message on a later turn of the event loop, like a socket. Other clients (the site, a phone) are real
-// SyncClients on the same record.
 import { Database } from "bun:sqlite";
 
 import { bunSql } from "@kipi/base/bun";
@@ -40,9 +37,7 @@ export class TestRecord {
   #signatures = 0;
   readonly #events = new Set<() => void>();
 
-  /** What every client may read: the person's view, or a connection's with fewer scopes. */
   reader: Principal;
-  /** Who every client syncs as. */
   #actor = "laptop";
 
   constructor(reader: Principal = PERSON) {
@@ -50,10 +45,8 @@ export class TestRecord {
     migrate(this.sql);
   }
 
-  /** From now on every client syncs as a new CLI connection: at the floor, or with the sensitive scope. */
   asConnection(sensitive = false): Connection {
     const { id } = connect(this.sql, { kind: "cli" }, this.#now);
-    // As a passkey grant would leave it; the grant's own checks are packages/base's to test.
     if (sensitive) this.sql.all("UPDATE connections SET sensitive = 1 WHERE id = ?", id);
     const connection = getConnection(this.sql, id)!;
     this.#actor = `connection:${id}`;
@@ -61,14 +54,12 @@ export class TestRecord {
     return connection;
   }
 
-  /** Tightens the connection clients sync as, as the site would; they read with it from their next hello. */
   restrict(connectionId: string, change: Parameters<typeof restrict>[2]): void {
     const result = restrict(this.sql, connectionId, change);
     if (!("connection" in result)) throw new Error(result.error);
     this.reader = principalOf(result.connection);
   }
 
-  /** A note made in the record directly, as the site would. */
   seed(
     id: string,
     path: string,
@@ -80,7 +71,6 @@ export class TestRecord {
     mutate(this.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: this.#now });
   }
 
-  /** Sets a note's class in the record, as the site would, and pushes the change to every client. */
   classify(id: string, cls: NoteClass): void {
     const before = currentSeq(this.sql);
     const baseRev = getNote(this.sql, id)?.rev ?? 0;
@@ -89,16 +79,11 @@ export class TestRecord {
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
   }
 
-  /**
-   * Stands a note in for one from an older version of the record, of the class it had then, as no write can now
-   * leave it; the clients that load after see it as it was.
-   */
   stale(id: string, path: string, raw: string, cls: NoteClass): void {
     mutate(this.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: this.#now });
     this.sql.all("UPDATE notes SET class = ? WHERE id = ?", cls, id);
   }
 
-  /** Runs the grades migration and the ones after it again, as a deploy waking the record would, and pushes what changed. */
   migrateGrades(): void {
     const before = currentSeq(this.sql);
     this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
@@ -115,7 +100,6 @@ export class TestRecord {
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
   }
 
-  /** Moves a note in the record, as the site or an agent would, and pushes the change to every client. */
   move(id: string, path: string): void {
     const before = currentSeq(this.sql);
     const baseRev = getNote(this.sql, id)?.rev ?? 0;
@@ -129,7 +113,6 @@ export class TestRecord {
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
   }
 
-  /** Marks a note's title as checked, as the person would on the site with their passkey, and pushes it. */
   verify(id: string): void {
     const before = currentSeq(this.sql);
     const mutation = {
@@ -148,12 +131,10 @@ export class TestRecord {
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));
   }
 
-  /** The plans waiting for the person, as the site's Approvals page lists them. */
   waiting(): ReturnType<typeof waitingPlans> {
     return waitingPlans(this.sql);
   }
 
-  /** The person signs each waiting plan on the site, and the record tells every open socket. */
   approveWaiting(): void {
     const approvals = this.waiting().map((plan) => ({
       planHash: plan.planHash,
@@ -162,7 +143,6 @@ export class TestRecord {
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message({ type: "approved", approvals }));
   }
 
-  /** A passkey signature the DO has checked, recorded over `items`. */
   #sign(items: ReadonlyArray<PlanItem>): string {
     const signature = { credentialId: "passkey", counter: ++this.#signatures, assertion: "{}" };
     const approved = recordApproval(this.sql, items, signature, this.#now);
@@ -178,10 +158,6 @@ export class TestRecord {
     return getNoteByPath(this.sql, path);
   }
 
-  /**
-   * From now on every note needs a title, as a record's manifest can require, and every open socket hears the
-   * manifest changed, as the DO tells them.
-   */
   requireTitles(): void {
     const manifest =
       "schema_version: 1\ntypes:\n  Note:\n    version: 1\n    fields:\n      title: {kind: text, required: true}\n";
@@ -193,7 +169,6 @@ export class TestRecord {
     return this.sql.all<{ n: number }>("SELECT count(*) AS n FROM notes WHERE deletedAt IS NULL")[0]?.n ?? 0;
   }
 
-  /** Resolves on the next message delivered to anyone. */
   nextEvent(): Promise<void> {
     return new Promise((resolve) => {
       const done = () => {
@@ -212,7 +187,6 @@ export class TestRecord {
     }, 0);
   }
 
-  /** How many sockets clients have opened. */
   connections = 0;
 
   readonly connect: Connect = (on) => {
@@ -241,7 +215,6 @@ export class TestRecord {
     };
   };
 
-  /** Another client of the record (the site, a phone), connected and catching up. */
   client(): SyncClient {
     const client: SyncClient = new SyncClient(emptyState(`peer-${++this.#ids}`), {
       send: (message) => link.send(message),

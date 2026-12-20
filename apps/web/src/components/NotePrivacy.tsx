@@ -1,6 +1,3 @@
-// A note's privacy in its side rail (#242): why a sensitive note is sensitive (its folder, its type, its grade
-// fields, or sensitive notes it quotes), which other sensitive notes quote it (and stay sensitive if this one is
-// loosened), and the control to make it normal with a passkey or sensitive again without one.
 import type { PlanItem } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
@@ -52,9 +49,7 @@ function Fields({ fields }: { readonly fields: ReadonlyArray<string> }) {
   );
 }
 
-/** Why a sensitive note is sensitive, and any sensitive notes that quote it. */
 function Reasons({ view, hasFile }: { readonly view: NotePrivacyView; readonly hasFile: boolean }) {
-  // core `gradeFields` names a grade a claim quotes as `claims:<field>`: said in words, not as a path.
   const held = view.gradeFields.filter((field) => !field.includes(":"));
   const cited = [
     ...new Set(
@@ -125,7 +120,6 @@ export function NotePrivacy({
       setLoaded("offline");
       return;
     }
-    // Each revision reloads the reasons (an edit may add a grade field), keeping the last ones on screen meanwhile.
     let current = true;
     void api(`/api/notes/${noteId}/privacy`)
       .then(

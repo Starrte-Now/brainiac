@@ -1,5 +1,3 @@
-// Drift checks on the site (docs/internals/08_connectors.md): the record's text to paste into a
-// profile, and the button that asks the record to read the person's profiles again.
 import { detect } from "@kipi/core";
 import type { Check, Manifest } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
@@ -8,7 +6,6 @@ import { useState } from "react";
 import { api } from "../record.ts";
 import { parsedNotes } from "../review.ts";
 
-/** The text to paste, as it is, with a button that copies it. */
 export function Paste({ text }: { readonly text: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -31,7 +28,6 @@ export function Paste({ text }: { readonly text: string }) {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Asks the record to read the person's profiles again; one read less than a day old is kept, not paid again. */
 export function CheckProfiles() {
   const [said, setSaid] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -75,7 +71,6 @@ export function CheckProfiles() {
   );
 }
 
-/** One note's drift checks, from this tab's copy, as the overview finds them. */
 export function NoteDrift({
   client,
   manifest,

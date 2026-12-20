@@ -1,5 +1,3 @@
-// Checking a saved link: what counts as gone, and what the first read at an address takes. The record's half (when
-// a link is checked, what is kept) runs on both engines in packages/base/test/links-cases.ts.
 import { expect, it } from "vite-plus/test";
 
 import type { Web } from "./doi.ts";
@@ -10,7 +8,6 @@ const URL = "https://example.org/scholarships/daad";
 const TOKEN = "treg-test-token";
 const PDF = new TextEncoder().encode("%PDF-1.7\nDAAD scholarship database\n%%EOF\n");
 
-/** The page answering `status`, and treg answering an extract; every call is in `asked`. */
 function outside(status: number | "down", extract: unknown = { output: { pages: [] } }) {
   const asked: Array<{ url: string; body?: unknown; headers: Record<string, string> }> = [];
   const web: Web = async (url, init) => {
@@ -60,7 +57,6 @@ it("the first read takes the page's text through treg, capped in cost, and a PDF
   });
   expect(read.pdf).toEqual(PDF);
   expect(world.printed).toEqual([URL]);
-  // Only the address goes to treg.
   expect(world.asked.find((a) => a.url.startsWith("https://treg.to/"))).toEqual({
     url: "https://treg.to/call/treg.web.extract",
     body: { url: URL },

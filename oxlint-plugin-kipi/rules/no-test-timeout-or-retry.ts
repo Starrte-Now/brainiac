@@ -6,7 +6,6 @@ import { isTestFile } from "./test-file.ts";
 const RUNNERS = new Set(["it", "test", "describe", "bench"]);
 const OPTIONS = new Set(["timeout", "retry", "repeats"]);
 
-/** The runner a test call starts from: `it` for `it(...)`, `it.each([...])(...)`, `it.concurrent(...)`. */
 function runnerOf(callee: ESTree.Node): string | undefined {
   let node = callee;
   while (node.type === "MemberExpression" || node.type === "CallExpression")
@@ -14,8 +13,6 @@ function runnerOf(callee: ESTree.Node): string | undefined {
   return node.type === "Identifier" ? node.name : undefined;
 }
 
-// A test that needs more time or a second try to pass is wrong: fix the wait, or the race, instead. The project's
-// timeout is the ceiling and its retry is 0 (vite.config.ts), so a test must not raise either for itself.
 export default defineRule({
   meta: {
     type: "problem",

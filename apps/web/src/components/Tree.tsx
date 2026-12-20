@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 
 import type { NoteView } from "../record.ts";
 
-/** The record's folders and notes, with search; picking a note opens it. */
 export function Tree({
   notes,
   selected,
@@ -25,7 +24,6 @@ export function Tree({
     paths: notes.map((note) => note.path),
     search: true,
     density: "compact",
-    // One quiet glyph for every file: colour on this screen is for marks and the accent, not file types.
     icons: { set: "minimal", colored: false },
     initialExpansion: "open",
     flattenEmptyDirectories: false,
@@ -41,7 +39,6 @@ export function Tree({
     model.resetPaths(paths ? paths.split("\n") : []);
   }, [model, paths]);
   const selectedPath = notes.find((note) => note.id === selected)?.path;
-  // The open note is selected in the tree, not only scrolled to; selecting it again doesn't navigate.
   useEffect(() => {
     if (!selectedPath) return;
     model.scrollToPath(selectedPath, { focus: false });

@@ -1,9 +1,5 @@
 name: context-budget
 
-# Fails a PR that raises the context every agent session loads from Kipi (each tool's description and schema,
-# and the agent skill) above main's. evals/context-budget.json holds it, and evals/shared/context-budget.test.ts
-# keeps that file equal to what the code measures, so the number can't be edited down. To accept growth on
-# purpose, a maintainer adds the context-increase label.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
@@ -35,7 +31,6 @@ jobs:
           was=$(jq -e '.total | numbers' <<<"$main")
           now=$(jq -e '.total | numbers' "$BUDGET")
           echo "Context every agent session loads: main $was chars, this PR $now chars."
-          # Each part that changed, so the reviewer sees where the growth is.
           jq -r -n --argjson a "$main" --slurpfile b "$BUDGET" '
             ($a.parts + $b[0].parts | keys[]) as $k
             | select($a.parts[$k] != $b[0].parts[$k])

@@ -1,15 +1,9 @@
-// "Your Claude" on a file's page (#231): the record's answer to what keeps each connection from a note's file
-// (`handoff` in packages/base), turned into the steps the person sees for the connection they picked. Pure, so every
-// state is tested without a browser; components/AgentAccess.tsx draws it.
-
-/** How the person's agents can come to the file, as the record judges it (`AgentReach` in packages/base). */
 export type Reach =
   | {
       readonly via: "text";
       readonly confirmed: boolean;
       readonly reading: "pending" | "failed" | "done";
       readonly pages: number;
-      /** Handed out whole; else its text reaches agents only as search finds it. */
       readonly whole: boolean;
     }
   | {
@@ -21,26 +15,22 @@ export type Reach =
     }
   | { readonly via: "none"; readonly why: "secret" | "unsupported" };
 
-/** One of the person's connections, as the record lists it for the file. */
 export interface Access {
   readonly id: string;
   readonly name: string;
   readonly connectedAt: number;
   readonly lastUsed: number | null;
   readonly sensitive: boolean;
-  /** It can see the note and reach the file: without that, nothing of the file reaches it. */
   readonly sees: boolean;
   readonly selected?: boolean;
 }
 
-/** `GET /api/notes/<id>/handoff`. */
 export interface HandoffView {
   readonly reach: Reach;
   readonly prompt?: string;
   readonly connections: ReadonlyArray<Access>;
 }
 
-/** One line of the checklist: done or waiting, and the one thing the person can do here, if any. */
 export interface Step {
   readonly done: boolean;
   readonly title: string;
@@ -48,12 +38,10 @@ export interface Step {
   readonly action?: "grant" | "retry";
 }
 
-/** What else the sensitive scope shows a connection, the same words wherever it's asked for. */
 export const SENSITIVE_EXAMPLES = "such as your grades, test scores and IDs";
 
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
-/** What the file itself still needs before an agent that reaches it gets anything of it. */
 function fileSteps(reach: Reach): Array<Step> {
   switch (reach.via) {
     case "text": {
@@ -165,17 +153,11 @@ function fileSteps(reach: Reach): Array<Step> {
   }
 }
 
-/** Nothing of the file reaches any agent, whatever it may see: no grant is worth asking for. */
 export const unreachable = (reach: Reach) =>
   reach.via === "none" ||
   (reach.via === "photo" && reach.unreadable !== undefined) ||
   (reach.via === "text" && reach.confirmed && reach.reading === "done" && reach.pages === 0);
 
-/**
- * The checklist for one connection: whether it reaches the file (and the grant that would let it), then what the
- * file still needs. A grant is never offered for a file no agent can get anything of. With no connection picked (or
- * none at all), only what the file needs.
- */
 export function stepsFor(reach: Reach, connection: Access | undefined): Array<Step> {
   if (connection === undefined || unreachable(reach)) return fileSteps(reach);
   if (connection.selected === false)
@@ -199,13 +181,8 @@ export function stepsFor(reach: Reach, connection: Access | undefined): Array<St
   return [reaches, ...fileSteps(reach)];
 }
 
-/**
- * Whether the page lists the person's connections: always for a file an agent could get, and for one no agent can
- * only while some connection sees sensitive notes, since the list is where that is stopped (a way out, not a way in).
- */
 export const showsConnections = (view: HandoffView): boolean =>
   !unreachable(view.reach) || view.connections.some((c) => c.sensitive);
 
-/** Whether the prompt is worth copying: every step done, so the agent it names gets the file. */
 export const ready = (steps: ReadonlyArray<Step>, prompt: string | undefined): prompt is string =>
   prompt !== undefined && steps.every((step) => step.done);

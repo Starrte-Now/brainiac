@@ -1,5 +1,3 @@
-// The person's vault as the site shows it (`/api/secrets`): names, the domain each fills on and its policy, never a
-// value. A named fill and a separately approved direct read both happen outside this page.
 import { api } from "./record.ts";
 
 export type Policy = "ask" | "allow" | "never";
@@ -30,7 +28,6 @@ const secretOf = (value: unknown): Secret | undefined =>
     ? { name: value.name, domain: value.domain, policy: value.policy }
     : undefined;
 
-/** The person's secrets, or undefined when the record can't be reached: they load only from it, never a cache. */
 export async function listSecrets(): Promise<ReadonlyArray<Secret> | undefined> {
   const res = await api("/api/secrets").catch(() => undefined);
   const body: unknown = res?.ok ? await res.json().catch(() => undefined) : undefined;
@@ -42,20 +39,13 @@ export async function listSecrets(): Promise<ReadonlyArray<Secret> | undefined> 
 export interface SecretInput {
   readonly name: string;
   readonly value?: string;
-  /** What the person typed: a host or the portal's address, which the record turns into the host. */
   readonly domain?: string | null;
   readonly policy?: Policy;
-  /** The challenge a `needsApproval` answer named, sent back once the person checked a passkey for it. */
   readonly challenge?: string;
 }
 
-export type Saved =
-  | { readonly secret: Secret }
-  /** Filling without asking where it didn't before: the person's passkey over `challenge`, then the same save. */
-  | { readonly challenge: string }
-  | { readonly error: string };
+export type Saved = { readonly secret: Secret } | { readonly challenge: string } | { readonly error: string };
 
-/** Saves a secret, or changes its value, domain or policy. */
 export async function saveSecret(input: SecretInput): Promise<Saved> {
   const res = await api("/api/secrets", {
     method: "POST",
@@ -76,7 +66,6 @@ export async function saveSecret(input: SecretInput): Promise<Saved> {
   return { error: typeof error === "string" ? error : "That didn't save." };
 }
 
-/** Removes a secret: notes that name it keep the reference, which then fills nothing. */
 export async function forgetSecret(name: string): Promise<{ readonly error: string } | undefined> {
   const res = await api("/api/secrets", {
     method: "POST",

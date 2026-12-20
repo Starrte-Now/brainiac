@@ -82,7 +82,6 @@ describe("validate", () => {
     const [issue, ...rest] = validate(manifest, { ...valid, type: "Trip" });
     expect(rest).toEqual([]);
     expect(issue?.field).toBe("type");
-    // Naming only the manifest's would send a Role to a record whose one declared type is a Visa.
     for (const name of ["TestScore", "Fact", "Role", "Education", "Paper"])
       expect(issue?.message).toContain(`"${name}"`);
     expect(issue?.message).toMatch(/\(was "Trip"\)\. Example: type: TestScore$/);
@@ -95,7 +94,6 @@ describe("validate", () => {
     expect(
       validate(manifest, { type: "Decision" }, { undeclared: true }).map((issue) => issue.field),
     ).toEqual(["id"]);
-    // A type it does have is checked all the same.
     expect(
       validate(manifest, { ...valid, overall: "high" }, { undeclared: true }).map((issue) => issue.field),
     ).toEqual(["overall"]);
@@ -114,14 +112,12 @@ describe("the types every record has", () => {
   });
 
   it("checks a note against the record's own type of a name, not the one every record starts with", () => {
-    // This manifest's TestScore knows two tests; the starter knows gre too.
     const gre = { ...valid, test: "gre" };
     expect(validate(NO_MANIFEST, gre)).toEqual([]);
     expect(validate(manifest, gre).map((issue) => issue.field)).toEqual(["test"]);
   });
 });
 
-/** The fields a list of issues names, in a fixed order. */
 const fieldsOf = (issues: ReadonlyArray<{ readonly field: string }>) =>
   issues.map((issue) => issue.field).toSorted();
 
@@ -165,7 +161,6 @@ describe("validate (property)", () => {
           typeof data.type === "string" && Object.hasOwn({ ...BUILT_IN_TYPES, ...types.types }, data.type);
         if (declared) expect(lenient).toEqual(strict);
         else {
-          // Only the id is left to check, and the strict reading adds exactly the one issue about the type.
           expect(fieldsOf(lenient)).toEqual(fieldsOf(strict).filter((field) => field !== "type"));
           expect(fieldsOf(strict).filter((field) => field === "type")).toEqual(["type"]);
           expect(fieldsOf(lenient).every((field) => field === "id")).toBe(true);

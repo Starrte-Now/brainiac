@@ -1,7 +1,3 @@
-// The ORCID connector (docs/internals/08_connectors.md): the person signs in to ORCID once
-// (OpenID Connect, https://orcid.org/.well-known/openid-configuration), which proves their iD, and their public
-// works are read in as proposed papers. This file only talks to ORCID; what the iD and the works do is the
-// record's call (packages/base/src/orcid.ts). The iD comes from ORCID's token answer, never from anything typed.
 import { bareDoi, bareOrcid } from "@kipi/base";
 import type { Work } from "@kipi/base";
 import { type } from "arktype";
@@ -9,13 +5,10 @@ import { decodeJwt } from "jose";
 
 import type { Env } from "../env.ts";
 
-/** The ORCID API client, from Doppler (infra/README.md). The connector is off until both exist. */
 export interface OrcidApp {
   readonly clientId: string;
   readonly clientSecret: string;
-  /** `https://orcid.org`, or ORCID's sandbox everywhere but prod: a sandbox client works only there. */
   readonly issuer: string;
-  /** The public API the works are read from, on the same side. */
   readonly api: string;
 }
 
@@ -32,7 +25,6 @@ export function orcidApp(env: Env): OrcidApp | undefined {
       };
 }
 
-/** What the connector asks of a record (the Base DO's methods). */
 export interface OrcidRecord {
   linkOrcid(orcid: string, works: ReadonlyArray<Work>): Promise<{ readonly proposed: number }>;
 }
@@ -43,7 +35,6 @@ export interface Deps {
   readonly now: () => number;
 }
 
-/** How long the person has to finish signing in to ORCID. */
 const STATE_MS = 10 * 60 * 1000;
 
 const hex = (bytes: ArrayBuffer) =>
@@ -57,10 +48,6 @@ const hmacKey = (secret: string, usage: "sign" | "verify") =>
 const stateText = (userId: string, started: number) =>
   new TextEncoder().encode(`orcid-link:${userId}:${started}`);
 
-/**
- * The `state` the sign-in link carries: when it started and a MAC over that and the signed-in person, so ORCID's
- * answer links only to the person who asked, and only for a few minutes.
- */
 async function linkState(secret: string, userId: string, now: number): Promise<string> {
   return `${now}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(secret, "sign"), stateText(userId, now)))}`;
 }
@@ -77,7 +64,6 @@ async function stateIsTheirs(secret: string, userId: string, state: string | nul
 
 const callbackOf = (url: URL) => new URL("/connectors/orcid/callback", url).toString();
 
-/** Where the account page's "Link ORCID" goes: ORCID's own sign-in, asking only to know who the person is. */
 export async function linkUrl(app: OrcidApp, url: URL, secret: string, userId: string, now: number) {
   const authorize = new URL("/oauth/authorize", app.issuer);
   authorize.search = new URLSearchParams({
@@ -123,7 +109,6 @@ async function proveOrcid(
   return orcid === undefined ? undefined : { orcid, token: answer.access_token };
 }
 
-// The kinds of ORCID work a Paper stands for; datasets, software, talks and the rest aren't papers.
 const PAPER_KINDS = new Set([
   "book",
   "book-chapter",
@@ -158,7 +143,6 @@ const Works = type({
   }).array(),
 });
 
-/** The person's public works that are papers, each once, with its own DOI if it has one. */
 async function readWorks(deps: Deps, orcid: string, token: string): Promise<Array<Work>> {
   const response = await deps.fetch(`${deps.app.api}/${orcid}/works`, {
     headers: { accept: "application/json", authorization: `Bearer ${token}` },
@@ -176,10 +160,6 @@ async function readWorks(deps: Deps, orcid: string, token: string): Promise<Arra
   });
 }
 
-/**
- * Where ORCID sends the person back: our `state` and the `code` of their ORCID sign-in. The iD is linked to their
- * record only if the state is theirs and ORCID vouches for the iD; then their works are proposed.
- */
 export async function callback(
   url: URL,
   person: { readonly userId: string; readonly record: OrcidRecord },
@@ -198,7 +178,6 @@ export async function callback(
   try {
     works = await readWorks(deps, proved.orcid, proved.token);
   } catch (error) {
-    // Linked all the same: linking again reads the works.
     console.error("orcid works read failed", error);
   }
   await person.record.linkOrcid(proved.orcid, works);

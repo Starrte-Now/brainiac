@@ -1,5 +1,3 @@
-// The review detectors eval (evals/review-detectors/README.md): every seeded error and clean control against the
-// detectors, once, as CI runs it in cases.test.ts, with the rows and a summary in `--out` for a person to read.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";

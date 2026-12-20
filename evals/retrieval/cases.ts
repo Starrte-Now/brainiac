@@ -1,6 +1,3 @@
-// The retrieval eval's golden questions over the fixture student's record as it is after a year of use (fixtures/nadia
-// and ./record), each naming the notes that answer it, and its scorers: recall@8 and citation precision, per route. No
-// model takes part, so every verdict is exact and the same on every run.
 import { join } from "node:path";
 
 import {
@@ -18,14 +15,8 @@ import type { Connection, Extracted, Sql, ToolContext } from "../../packages/bas
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 
-/**
- * More of the fixture student's notes, for `fixtureRecord`: with them the record holds some 50 notes, several near
- * each answer (two IELTS sittings and a GRE, four roles, three applications), so the first 8 are a real cut. On the
- * fixture's ten notes alone, any ranking shows eight of them.
- */
 export const RECORD = join(import.meta.dirname, "record");
 
-/** The record's notes by path: the fixture student's (fixtures/nadia), then the eval's own (./record). */
 const NOTE = {
   application: "applications/tum-msc-informatics-2027/application.md",
   trf: "documents/ielts-trf-2026.md",
@@ -75,49 +66,25 @@ const NOTE = {
 export const ROUTES = ["query", "search", "ask"] as const;
 export type Route = (typeof ROUTES)[number];
 
-/** How many of a route's results count: an `ask` context holds 8 notes by default. */
 export const K = 8;
 
 export interface Case {
   readonly id: string;
   readonly source: string;
-  /**
-   * How the words an agent searches for relate to the notes that answer. `control`: one answering note holds every
-   * word. `partial`: the answering notes hold some of the words. `variant`: they hold a word in another form
-   * ("mentoring" for "mentor"). `guard`: a paraphrase that shares no word, so only meaning finds it.
-   */
   readonly kind: "control" | "partial" | "variant" | "guard";
-  /** The person's words, as `ask` context takes them. */
   readonly question: string;
-  /** The paths of the notes that answer it. */
   readonly answers: ReadonlyArray<string>;
-  /** The words an agent would `search` for. */
   readonly search: string;
-  /** The `query` an agent would send, where fields can ask it. */
   readonly query?: Readonly<Record<string, unknown>>;
 }
 
-/** The first golden set, over the fixture's ten notes. */
 const FIRST = "#151";
-/** The cases the larger record (./record) made possible: on ten notes, eight are in every answer. */
 const LARGER = "the larger record";
-/** What a real agent typed into `search` on a test vault (2 December 2026), where no note held all four words. */
 const AGENT_SEARCH = "an agent's own search";
-/**
- * A list question real agents asked in past eval runs, whose `ask` came back without one of the answers: notes of
- * other types holding the question's words (a Person's `role:`) took their places (December 2026).
- */
 const AGENT_RUNS = "agents' list questions in past runs";
-/** A question in one language about a note in another: the person writes Bangla and English, and so do their notes. */
 const ACROSS = "the record's two languages";
-/** Files the person uploaded: an old CV with a headshot, whose printed text is searched, and a scan, whose isn't. */
 const UPLOADS = "the record's uploads";
 
-/**
- * The fixture student's uploads, as `toMarkdown` and the checks would leave them, by the name the person gave each.
- * A hit on one of their pages counts as `file:<name>`. The CV shows a headshot beside its text (`more`); the scan
- * is a picture of a certificate whose scanning software laid its own reading under it, so it comes without pages.
- */
 export const FILES: ReadonlyArray<{
   readonly name: string;
   readonly kind: string;
@@ -146,7 +113,6 @@ export const FILES: ReadonlyArray<{
   },
 ];
 
-/** Uploads `FILES` into the record as the person, each with its kind, and installs what its file job read. */
 export function addFiles(sql: Sql, now: number) {
   const key = dataKey(sql, { current: "the eval's vault key", previous: undefined });
   const person = { actor: "human", now };
@@ -720,20 +686,14 @@ export const CASES: ReadonlyArray<Case> = [
   },
 ];
 
-/** What one route returned for one case: the notes' paths, best first, as the agent sees them. */
 export interface Retrieved {
   readonly case: string;
   readonly route: Route;
   readonly mode: "hybrid" | "keyword";
   readonly paths: ReadonlyArray<string>;
-  /** How long the answer is as JSON, which is what an agent pays for in tokens (about four characters each). */
   readonly chars: number;
 }
 
-/**
- * The call `route` makes for `c`, if it can ask it, and the words the cloud embeds for it (`questionOf`). `limit`
- * is `K` for recall@8, or `"default"` for the call as an agent sends it, at the tool's own default.
- */
 export function callFor(c: Case, route: Route, limit: number | "default" = K) {
   const at = limit === "default" ? {} : { limit };
   if (route === "query") return c.query && { name: route, args: { ...at, ...c.query } };
@@ -741,7 +701,6 @@ export function callFor(c: Case, route: Route, limit: number | "default" = K) {
   return { name: route, args: { mode: "context", question: c.question, ...at }, words: c.question };
 }
 
-/** The notes' paths in `value[key]`, and each file page as `file:<the person's name for it>`. */
 const pathsAt = (sql: Sql, value: Record<string, unknown>, key: string) => {
   const list = value[key];
   return Array.isArray(list)
@@ -752,19 +711,10 @@ const pathsAt = (sql: Sql, value: Record<string, unknown>, key: string) => {
     : [];
 };
 
-/**
- * An ask context's paths in the order search ranked them: the notes it found (me.md first), then the file pages it
- * found, which were among the same hits, then the notes linked to them.
- */
 function askPaths(sql: Sql, value: Record<string, unknown>) {
   return [...pathsAt(sql, value, "notes"), ...pathsAt(sql, value, "pages"), ...pathsAt(sql, value, "linked")];
 }
 
-/**
- * Asks `c` through `route` as `reader`, given the question's embedding (and the model that made it) on a hybrid or
- * local run. The paths are what the answer shows, best first: query's rows; search's hits, then the notes related
- * to them; the notes of an ask context.
- */
 export function retrieve(
   sql: Sql,
   reader: Connection,
@@ -793,17 +743,12 @@ export function retrieve(
   return { case: c.id, route, mode, paths, chars: JSON.stringify(value).length };
 }
 
-/**
- * How many answering notes are in the first `K` of `paths` (`found`, of `of`), and how many notes those first `K`
- * hold (`cited`): an answer may cite any of them, so `found / cited` is its citation precision.
- */
 export function score(answers: ReadonlyArray<string>, paths: ReadonlyArray<string>) {
   const top = [...new Set(paths)].slice(0, K);
   const wanted = new Set(answers);
   return { found: top.filter((id) => wanted.has(id)).length, of: wanted.size, cited: top.length };
 }
 
-/** Recall@8 and citation precision for one route over the cases it ran. */
 export function measure(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) {
   const scores = retrieved.flatMap((r) => {
     const c = cases.find((each) => each.id === r.case);
@@ -821,11 +766,6 @@ export function measure(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Ret
 
 export type Measured = ReturnType<typeof measure>;
 
-/**
- * A route called as an agent calls it, at the tool's default limit, scored on everything it shows: `found` of
- * `of` answering notes anywhere in it, and `shown` notes in all. `found / shown` is its precision, the share of
- * what the agent reads that answers; the rest is noise it has to read past.
- */
 export function whole(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) {
   const scores = retrieved.flatMap((r) => {
     const c = cases.find((each) => each.id === r.case);
@@ -853,7 +793,6 @@ export function whole(cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retri
 
 const KINDS = ["control", "partial", "variant", "guard"] as const satisfies ReadonlyArray<Case["kind"]>;
 
-/** Recall@8 for one route, over all its cases and over each kind of them. */
 export const byKind = (cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retrieved>, route: Route) => ({
   all: measure(cases, retrieved, route),
   kinds: KINDS.map((kind) => ({
@@ -866,29 +805,8 @@ export const byKind = (cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retr
   })),
 });
 
-/**
- * Where two cohorts stood when they were first measured, less two answers each: floors that hold what search gained,
- * not a bar it was built to. Keyword-only, 10 of the 12 answers of `partial` cases; hybrid `search`, 19 of 24 of
- * `guard` cases.
- */
 const HELD = { partial: 0.66, searchGuards: 0.7, searchPrecision: 0.09 } as const;
 
-/**
- * The gates a run is held to (docs/internals/10_quality-bar.md). At the quality bar's floor for recall@8:
- * - `query` finds every answer it can ask for, in either mode: fields need no index.
- * - Keyword-only: `search` and `ask` find every `control` and `variant`, whose words a note holds, as written or in
- *   another form. Offline only `search` answers, so its `ask` row is the cloud's before a record is embedded.
- * - Hybrid: `ask` finds every kind, since it embeds the person's whole question. `search` finds every kind but
- *   `guard`: two bare words that the notes don't hold carry too little meaning for the embedding to rank by, so a
- *   paraphrase is gated where the person's own words go.
- *
- * And at `HELD`, so a change can't lose them unseen: keyword-only, the `partial` cases, where no note holds all
- * the words; hybrid, `search` on `guard` cases.
- *
- * Local (`--local`): `search` ranks with the laptop's own model, as a laptop answers offline once its notes are
- * embedded, and `ask` stays a keyword comparator. Upload cases are gated by keywords in the keyword run.
- * The local keyword gates count reachable notes. The paraphrase gate keeps the shared set: 20 of 28 answers.
- */
 export function gates(
   cases: ReadonlyArray<Case>,
   retrieved: ReadonlyArray<Retrieved>,
@@ -917,17 +835,11 @@ export function gates(
             held("search", ", all but paraphrases", (c) => !guard(c)),
             held("search", ", paraphrases", guard, HELD.searchGuards),
             held("ask", "", () => true),
-            // Only a run that sent the calls as an agent does measured them.
             ...(asSent.length > 0 ? sentGates(cases, asSent) : []),
           ]),
   ];
 }
 
-/**
- * Hybrid `search` as an agent sends it, at the tool's default limit: it still finds the answers, and what it shows
- * is mostly not padding. Precision is held where the floor on meaning (`NEAR_Z` in search.ts) first measured it,
- * 0.11, less a margin; `main` before it showed 0.05, the nearest of every note in the record.
- */
 function sentGates(cases: ReadonlyArray<Case>, asSent: ReadonlyArray<Retrieved>): Array<Gate> {
   const s = whole(cases, asSent, "search");
   return [
@@ -936,14 +848,11 @@ function sentGates(cases: ReadonlyArray<Case>, asSent: ReadonlyArray<Retrieved>)
   ];
 }
 
-/** How a run ranks: words alone, the cloud's model too (`--hybrid`), or the laptop's own (`--local`). */
 export type Run = "keyword" | "hybrid" | "local";
 
-/** The mode a route answers in on a run: offline, `ask` refuses, so a local run asks it keyword-only. */
 export const modeOf = (run: Run, route: Route): Retrieved["mode"] =>
   run === "keyword" || (run === "local" && route === "ask") ? "keyword" : "hybrid";
 
-/** Paired replay only. Neither the query nor the choice to use it comes from a live model. */
 export function replay(cases: ReadonlyArray<Case>, results: ReadonlyArray<Retrieved>) {
   const notes = cases.filter((c) => c.source !== UPLOADS);
   const uploads = cases.filter((c) => c.source === UPLOADS);

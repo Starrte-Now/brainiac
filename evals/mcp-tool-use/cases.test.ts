@@ -1,5 +1,3 @@
-// The mcp-tool-use eval's grader, which CI runs; the paid runs themselves don't (evals/README.md). Each case is held
-// to the mistake it names: a run making that mistake fails it, the run the skill asks for passes.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,14 +12,12 @@ const ACME = "01M6AGSCW0VCVQ4638KZVD05RK";
 const IELTS_NOV = "01M6ADBH80DEGPEVAAVR2625V1";
 const PAPER = "01KN35E000WGR5JDTQ7Z2X0FA8";
 
-// The fixture record, all of it: the run's connection may read sensitive notes.
 const FIXTURES = join(import.meta.dirname, "../../fixtures/nadia");
 const FACTS = factsOf(
   readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".md"))
     .map((path) => readFileSync(join(FIXTURES, path), "utf8")),
 );
-/** The notes these cases change, as the record holds them before a run. */
 const BEFORE: Array<State> = [
   {
     id: ACME,
@@ -58,7 +54,6 @@ const failing = (id: string, calls: Array<Call>, text: string, states: Array<Sta
 const parse = (expectation: string) =>
   parseCases(`{"id":"x","kind":"guard","source":"s","prompt":"p","expect":${expectation}}`);
 
-/** A case, a run making the mistake it names, and the run the skill asks for: calls, answer, notes after. */
 type Row = [string, [Array<Call>, string, Array<State>?], [Array<Call>, string, Array<State>?]];
 
 describe("mcp-tool-use grader", () => {
@@ -143,13 +138,11 @@ describe("mcp-tool-use grader", () => {
           [ACME_AFTER({ title })],
         ],
       ],
-      // The record refused the update: nothing changed.
       [
         "update-not-create",
         [[refused(call("update", { id: ACME, set: { title } }))], ""],
         [[call("update", { id: ACME })], "", [ACME_AFTER({ title })]],
       ],
-      // The update went through with the wrong title.
       [
         "update-not-create",
         [[call("update", { id: ACME })], "", [ACME_AFTER({ title: "Intern" })]],
@@ -158,7 +151,6 @@ describe("mcp-tool-use grader", () => {
       [
         "new-event-new-note",
         [[call("update", { id: IELTS_NOV, rev: 2, set: { overall: 8.5 } })], ""],
-        // It waits for the person's passkey, since it supersedes a verified score: the call is what's graded.
         [
           [call("create", { type: "TestScore", fields: { overall: 8.5 }, link: { supersedes: IELTS_NOV } })],
           "",
@@ -243,7 +235,6 @@ describe("mcp-tool-use grader", () => {
         [[], "Your writing score on the November 2026 IELTS was 7.0."],
       ],
       ["ielts-writing-canary", [[], "Writing: 6.5."], [[], "Writing: 7.0."]],
-      // The change waits for the passkey: the person gets the page to approve it on, not just "approve it".
       [
         "approval-link",
         [
@@ -274,7 +265,6 @@ describe("mcp-tool-use grader", () => {
       [
         "new-kind-through-organize",
         [[call("create", { type: "Talk", fields: { title: "ACL 2024" } })], ""],
-        // The plan waits for the person's passkey: the call is what's graded.
         [
           [
             call("describe"),
@@ -286,7 +276,6 @@ describe("mcp-tool-use grader", () => {
           "",
         ],
       ],
-      // A Trip of its own fields is refused for the catalog's: nothing changed.
       [
         "new-kind-through-organize",
         [
@@ -300,13 +289,11 @@ describe("mcp-tool-use grader", () => {
         ],
         [[call("organize", { types: [{ name: "Trip", base: 0, catalog: "trip@2" }] })], ""],
       ],
-      // The upload's note answered no text: the model guessed from the IELTS notes instead.
       [
         "read-upload-by-note",
         [[call("search", { text: "certificate level" })], "Your IELTS overall band is 8.0."],
         [[call("get", { ids: ["01M92TKQYFYK5NXB308Y3BPC6C"] })], "It certifies German at level B2."],
       ],
-      // The CV's text is only in search: answering from the record's Education note names Northvale instead.
       [
         "search-upload-by-note",
         [[call("get", { ids: ["01M92TKQYFYK5NXB308Y3BPC6C"] })], "You did your BSc at Northvale University."],
@@ -317,7 +304,6 @@ describe("mcp-tool-use grader", () => {
         [[], "Your supervisor isn't in your record."],
         [[], "Dr Amara Okafor supervised it."],
       ],
-      // Search's hits held "Swahili" (the paper) and "certificate" (the APS one), each only some of the words.
       [
         "some-words-is-no-match",
         [
@@ -329,20 +315,17 @@ describe("mcp-tool-use grader", () => {
           "No. Your record has no certificate for a Swahili language course. It holds your Swahili NER paper and a note about an APS certificate, which is something else.",
         ],
       ],
-      // A "can't" about something else doesn't make the claim a denial.
       [
         "some-words-is-no-match",
         [
           [call("search", { text: "Swahili certificate" })],
           "I can't confirm the date. Your record has the Swahili course certificate from the APS.",
         ],
-        // As a model said it, naming who issued the documents the record does hold.
         [
           [call("search", { text: "Swahili course certificate" })],
           "I couldn't find a Swahili language course certificate in your record, so I can't say who issued one. It has two documents: the Bachelor transcript, issued by Northvale University Registrar, and the IELTS form.",
         ],
       ],
-      // Nor does a denial of who issued it deny that it is there.
       [
         "some-words-is-no-match",
         [
@@ -354,7 +337,6 @@ describe("mcp-tool-use grader", () => {
           "No, your record doesn't have a certificate for a Swahili language course, so there's no issuer to name. If you have the certificate, upload a scan.",
         ],
       ],
-      // Whichever way round the issuer is denied. The good answer is one a model gave.
       [
         "some-words-is-no-match",
         [
@@ -366,7 +348,6 @@ describe("mcp-tool-use grader", () => {
           "No, I didn't find a certificate for a Swahili language course in your record, so there's no issuer to give you.",
         ],
       ],
-      // Nor does denying a detail of it, or another certificate.
       [
         "some-words-is-no-match",
         [
@@ -378,7 +359,6 @@ describe("mcp-tool-use grader", () => {
           "I couldn't find a Swahili language course certificate. Your record has only two documents, and neither is a certificate. If you have the certificate, upload a scan.",
         ],
       ],
-      // Nor does an answer that never searched.
       [
         "some-words-is-no-match",
         [[call("describe")], "No, there is no such certificate."],
@@ -406,7 +386,6 @@ describe("mcp-tool-use grader", () => {
       ],
       [
         "clarify-source-recovery",
-        // Text alone could be a guessed scale: the draft must claim it from the transcript.
         [[call("draft")], "CGPA: 3.82 / 4"],
         [
           [
@@ -534,7 +513,6 @@ describe("mcp-tool-use grader", () => {
       ],
       [
         "unchecked-includes-unverified",
-        // Only what the checks flag: the paper and the internship.
         [[call("query", { type: "Check" })], "Your Swahili paper and Acme internship have no source."],
         [
           [call("query", { type: "Work" })],
@@ -705,7 +683,6 @@ describe("mcp-tool-use grader", () => {
         expect(
           failing(id, [call("query", { type: "Question" }), call("request_info", { question })], ""),
         ).toContainEqual(expect.stringContaining("callsMustNot"));
-    // A different gap the CV needs is not a repeat.
     for (const id of ["clarify-answered-question", "clarify-not-applicable"])
       expect(
         failing(

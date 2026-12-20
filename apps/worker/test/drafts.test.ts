@@ -1,6 +1,3 @@
-// Drafts and packets through the real site routes (site.ts, drafts.ts), the real Base DO and the real Typst Worker
-// in workerd. harness.ts fakes only the session. A download is the person's alone, and only of a draft whose
-// every claim matches the record.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,7 +40,6 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
-/** The record named `user`, with the fixture's manifest, the TUM application, the BSc and a CV for TUM. */
 async function record(user: string, cv: string) {
   const namespace = await mf.getDurableObjectNamespace("BASE", "main");
   // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
@@ -73,7 +69,6 @@ async function record(user: string, cv: string) {
     "- **BSc Computer Science**, Northvale University, CGPA 3.82",
     "",
   ].join("\n");
-  // It quotes the CGPA, a grade, so it is sensitive like the note it quotes (draft verify checks that).
   const draft = await base.mutate(
     { op: "create", path: "applications/tum-msc-informatics-2027/cv-v2.md", raw, class: "sensitive" },
     human,
@@ -97,7 +92,6 @@ describe("drafts", () => {
     expect(res.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''Karim_Nadia_CV.pdf");
     expect(res.headers.get("content-security-policy")).toBe("sandbox");
     expect(new TextDecoder().decode(new Uint8Array(await res.arrayBuffer()).slice(0, 5))).toBe("%PDF-");
-    // Another person's session finds no such draft in their own record.
     expect((await get(`/api/drafts/${draft}/pdf`, "someone-else")).status).toBe(409);
   });
 

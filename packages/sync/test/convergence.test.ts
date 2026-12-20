@@ -16,25 +16,20 @@ const step = fc.oneof(
   { arbitrary: fc.record({ t: fc.constant("line"), d: device, note: fc.nat(2) }), weight: 3 },
   { arbitrary: fc.record({ t: fc.constant("delete"), d: device, note: fc.nat(2) }), weight: 1 },
   { arbitrary: fc.record({ t: fc.constant("create"), d: device }), weight: 1 },
-  // Delivery picks any waiting message, so messages arrive out of order.
   { arbitrary: fc.record({ t: fc.constant("up"), d: device, pick: fc.nat(5) }), weight: 8 },
   { arbitrary: fc.record({ t: fc.constant("down"), d: device, pick: fc.nat(5) }), weight: 8 },
   { arbitrary: fc.record({ t: fc.constant("drop"), d: device }), weight: 2 },
   { arbitrary: fc.record({ t: fc.constant("connect"), d: device }), weight: 3 },
-  // A file saved half-written: the record refuses it, and the device keeps going.
   { arbitrary: fc.record({ t: fc.constant("broken"), d: device, note: fc.nat(2) }), weight: 1 },
-  // A copy of a device's whole state on another machine (a cloned vault, two machines with one id).
   { arbitrary: fc.record({ t: fc.constant("clone"), d: device }), weight: 1 },
 );
 
-/** Every value a device wrote: it must end in the record (a revision or a proposal) or a device's blocked list. */
 type Written = { device: Device; noteId: string; token: string };
 
 function run(steps: ReadonlyArray<Record<string, number | string>>, synced: boolean) {
   const world = new World();
   for (const [i, id] of NOTES.entries()) world.seed(id, `notes/n${i}.md`);
   const devices = [world.device("laptop"), world.device("phone"), world.device("tab")];
-  // Some runs start in sync; others start mid-handshake, so first snapshots can arrive out of order too.
   if (synced) world.settle();
   else for (const d of devices) world.connect(d);
   const written: Array<Written> = [];
@@ -99,9 +94,6 @@ function run(steps: ReadonlyArray<Record<string, number | string>>, synced: bool
 }
 
 describe("three devices, random edits, disconnects and offline periods", () => {
-  // 200 runs in all, each 30 to 200 steps over three notes and three devices (up to five with copies), split by
-  // how the devices start so each half stays well inside the test timeout on a loaded CI runner. Don't cut the
-  // runs: a planted bug (taking a stale snapshot) first failed at run 109 of 200.
   it.each([
     ["starting in sync", true],
     ["starting mid-handshake", false],
@@ -125,7 +117,6 @@ describe("three devices, random edits, disconnects and offline periods", () => {
           );
           expect(world.kept(w.noteId, w.token) || inBlocked, `${w.device.name} wrote ${w.token}`).toBe(true);
         }
-        // Nothing is silently overwritten by an old value: a field never goes back to one it moved on from.
         for (const [noteId, field, value] of world.reverts()) {
           expect.fail(`${noteId} ${field} went back to ${String(value)}`);
         }

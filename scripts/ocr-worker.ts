@@ -1,5 +1,3 @@
-// The OCR Worker (apps/ocr) as Miniflare runs it, for its tests and the main Worker's: its bundle, Tesseract's wasm
-// as a compiled module, the models as its assets, and Images backed by sharp locally.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -10,7 +8,6 @@ const WASM = "tesseract-wasm/tesseract-core.wasm";
 const OCR = join(import.meta.dirname, "../apps/ocr");
 
 export async function ocrWorker() {
-  // Resolved from the OCR Worker, which depends on tesseract-wasm.
   const require = createRequire(join(OCR, "package.json"));
   return {
     name: "ocr",

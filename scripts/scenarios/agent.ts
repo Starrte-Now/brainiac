@@ -1,21 +1,12 @@
-// A scripted agent for scenarios, Kipi's version of T3 Code's Replay provider: the MCP calls a model would make,
-// played against a stage's real /mcp with a dev token (apps/worker/src/dev.ts), so an agent's side of a flow (it
-// proposes, the person decides on the site) runs in every scenario run at no model cost. Its connection is like any
-// MCP client's, at the floor: propose level, no sensitive notes. It skips `initialize` and sends each `tools/call`
-// alone, which works because /mcp is stateless (packages/base/src/mcp.ts `serveTools`); a session-keeping server
-// would need the handshake first.
 import { mcpToken } from "../dev-auth.ts";
 import type { Grants } from "./scenario.ts";
 
-/** One tool call's answer: the tool's JSON value when it succeeded, else its error text. */
 export type ToolAnswer =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly error: string };
 
 export interface Agent {
-  /** Waits for this fixture record's exact revision to finish indexing, without retrying search. */
   waitForIndex(id: string, rev: number): Promise<void>;
-  /** Calls one Kipi tool by the name agents use (packages/base/src/tools.ts). */
   call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
 }
 
@@ -37,7 +28,6 @@ function responseTo(id: number, contentType: string | null, text: string): unkno
   return response;
 }
 
-/** The tool result inside a JSON-RPC response: its first text part, as JSON when it is JSON. */
 function answerOf(response: unknown): ToolAnswer {
   if (!response || typeof response !== "object") throw new Error("/mcp answered no JSON-RPC response");
   if ("error" in response) throw new Error(`/mcp refused the call: ${JSON.stringify(response.error)}`);
@@ -56,10 +46,6 @@ function answerOf(response: unknown): ToolAnswer {
   }
 }
 
-/**
- * The agent of the fixture account tagged `as` on `origin`, signed in with a `/mcp` token minted from the dev
- * sign-in token on its first call, so a scenario that never uses it costs nothing.
- */
 export function scriptedAgent(origin: string, devToken: string, as: string, grants: Grants = {}): Agent {
   let accessToken: Promise<string> | undefined;
   let id = 0;

@@ -59,9 +59,7 @@ export class Miniflare extends BaseMiniflare {
       for (const dir of cleanupDirs) {
         try {
           rmSync(dir, { recursive: true, force: true });
-        } catch {
-          // Best-effort cleanup on abnormal process exit.
-        }
+        } catch {}
       }
     };
     if (ownedRoot) process.once("exit", onExit);

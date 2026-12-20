@@ -257,14 +257,10 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
     };
   }, [online, request, cursor, pending]);
   const established = items.length > 0 || files > 0;
-  // A first visit gets the tour's offer; an established record seen on a new device gets neither offer nor checklist.
   const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
-    // Checked counts need the record's schema, so nothing is decided before it arrives.
     if (status !== "live" || !schemaLoaded || !fresh || offered) return;
     if (established) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
-    // ⌘K or the phone's notes drawer got there first: two modals would fight over focus, and the checklist
-    // still offers the tour.
     else if (document.querySelector('[role="dialog"]')) setLive({ offered: true });
     else setLive({ tour: "intro", offered: true });
   }, [status, schemaLoaded, fresh, offered, established]);
@@ -316,7 +312,6 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
               title={all ? undefined : "Hide for now"}
               onClick={() => {
                 flushSync(() => save((s) => (all ? { ...s, dismissed: true } : { ...s, hidden: true })));
-                // The checklist turns inert, so focus follows it to its way back, or to ⌘K on a phone.
                 (
                   document.querySelector<HTMLElement>(".checklist-chip:not([inert] *)") ??
                   document.querySelector<HTMLElement>('[data-tour="find"]')
@@ -338,7 +333,6 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   );
 }
 
-/** The hidden checklist's way back, at the foot of the sidebar on every page. */
 export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
   const { saved } = useOnboarding();
   const navigate = useNavigate();
@@ -350,7 +344,6 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
       onClick={() => {
         flushSync(() => save((s) => ({ ...s, hidden: false })));
         onOpen();
-        // The chip goes as the checklist comes back, so focus moves onto it.
         void navigate({ to: "/" }).then(() =>
           document.querySelector<HTMLElement>('[data-tour="checklist"] header button')?.focus(),
         );
@@ -362,7 +355,6 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
   );
 }
 
-/** The tour's stops, in order; a stop whose target isn't on screen is left out. */
 const STOPS = [
   {
     target: "side",
@@ -407,7 +399,6 @@ const shown = (name: string) => {
   return box !== undefined && box.width > 0 && box.height > 0;
 };
 
-/** Where the tour's target is on screen, kept current as it resizes or the page scrolls. */
 function useBox(target: string | undefined) {
   const [box, setBox] = useState<DOMRect>();
   useLayoutEffect(() => {
@@ -432,7 +423,6 @@ function useBox(target: string | undefined) {
 const CARD = 288;
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
-/** The coach card's spot: beside a tall target, else under it, else over it; always on screen. */
 function place(box: DOMRect | undefined, height: number) {
   const margin = 12;
   if (!box) return { x: (innerWidth - CARD) / 2, y: (innerHeight - height) / 2 };
@@ -449,13 +439,11 @@ function place(box: DOMRect | undefined, height: number) {
   };
 }
 
-/** Finishing ticks the tour and opens the next step left to do. */
 const finish = () => {
   save((s) => ({ ...s, tour: "done" }));
   setLive({ tour: undefined, row: undefined });
 };
 
-/** The ring around a stop, 6px outside it but never past the window's edge (the sidebar sits flush against it). */
 function spotOf(box: DOMRect) {
   const left = Math.max(2, box.left - 6);
   const top = Math.max(2, box.top - 6);
@@ -465,7 +453,6 @@ function spotOf(box: DOMRect) {
 }
 
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
-  // Measured when the tour leaves the intro, so parts of the overview that render late still count.
   const [stops, setStops] = useState<ReadonlyArray<(typeof STOPS)[number]>>([]);
   const measure = () => STOPS.filter((stop) => shown(stop.target));
   const [at, setAt] = useState(intro ? -1 : 0);
@@ -478,13 +465,11 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   const spot = box ? spotOf(box) : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   const pos = phone ? { x: 0, y: 0 } : place(box, height);
 
-  // Focus goes back where it was when the tour ends, or to the tour's row if that place is gone or inert.
   const [before] = useState(() => document.activeElement);
   // oxlint-disable-next-line react/exhaustive-deps -- measures the card after every render, as its content changes.
   useLayoutEffect(() => setHeight(card.current?.offsetHeight ?? 180));
   useLayoutEffect(() => {
     if (!intro) setStops(measure());
-    // Only on mount: a tour started without the intro measures straight away.
     // oxlint-disable-next-line react/exhaustive-deps
   }, []);
   useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
@@ -506,14 +491,12 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     [before],
   );
 
-  // Leaving early tucks the card into the checklist's tour row, so it's clear where the tour went.
   const skip = () => {
     if (tuck) return;
     save((s) => ({ ...s, tour: s.tour === "done" ? "done" : "skipped" }));
     const element = document.querySelector('[data-row="tour"]');
     const row = element?.getBoundingClientRect();
     const from = card.current?.getBoundingClientRect();
-    // With nowhere visible to tuck into, the card just fades.
     if (
       !row ||
       !from ||
@@ -533,7 +516,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     if (at < 0) setStops(list);
     if (next >= list.length) return finish();
     if (list[next]?.target === "checklist") {
-      // Rows fold so the spotlight lands on the checklist at rest, with the tour already ticked.
       save((s) => ({ ...s, tour: "done" }));
       setLive({ row: null });
     }
@@ -543,7 +525,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   const latest = useRef(skip);
   // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
   latest.current = skip;
-  // Modal: Escape skips, and Tab cycles through the card's buttons only.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !tourOpen()) return;
@@ -597,13 +578,12 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
             : { opacity: 1, x: pos.x, y: pos.y, scale: 1 }
         }
         exit={{ opacity: 0, scale: 0.98 }}
-        // The card trails the spotlight a beat.
         transition={{ ...glide, delay: tuck || calm() ? 0 : 0.04 }}
         onAnimationComplete={() => tuck && setLive({ tour: undefined, row: "tour" })}
       >
         <div className="coach-who">
           <PipDetectiveSticker size={38} aria-hidden className="pip-sticker" />
-          {/* The live region stays mounted so each stop's new text is announced; only its content is keyed. */}
+          {}
           <div aria-live="polite">
             <motion.div key={at} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
               <h2 id="coach-title">{title}</h2>
@@ -620,7 +600,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
             </span>
           )}
           <span className="grow" />
-          {/* The last stop has nothing left to skip: Got it ends the tour. */}
+          {}
           {(at < 0 || at < stops.length - 1) && (
             <button type="button" className="ghost" onClick={skip}>
               {at < 0 ? "Not now" : "Skip"}
@@ -640,10 +620,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   );
 }
 
-/**
- * The tour: the page dims around one part at a time while Pip says what it is. Offered once on a first visit to
- * a new record's overview (the checklist decides); the checklist and ⌘K start it again.
- */
 export function Tour({ phone }: { readonly phone: boolean }) {
   const { tour } = useOnboarding();
   const home = useLocation({ select: (location) => location.pathname === "/" });

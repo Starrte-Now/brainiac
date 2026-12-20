@@ -1,7 +1,3 @@
-// Expiry reminder emails against real Postgres (PGlite) with every migration deploys apply; the owner's address
-// comes from the identity layer (auth/identity.ts), faked here. When a reminder is due and what it may name is proved
-// in packages/base (reminders-cases.ts); this is who gets one, what it says, and the queue consumer handing it over
-// and marking it sent.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +13,6 @@ import { remind, reminderEmail } from "./reminders.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://kipi.example";
-/** Who has a verified address, as the identity layer answers. */
 const emailOf = async (userId: string) => (userId === "ada+unverified" ? undefined : `${userId}@example.edu`);
 const REMINDER: Reminder = {
   lines: ["APS certificate expires 2026-12-20, in 30 days"],
@@ -32,7 +27,6 @@ it("emails a live record's owner at their verified address, and nobody else", as
   const db = new PGlite();
   for (const file of readdirSync(MIGRATIONS).toSorted())
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  // Fictional people, tagged as `vp run dev:sign-in --as` makes them.
   for (const [tag, deleted] of [
     ["ada", null],
     ["ada+unverified", null],
@@ -43,7 +37,6 @@ it("emails a live record's owner at their verified address, and nobody else", as
   const mail: Array<{ to: string }> = [];
   const send = remind(db, emailOf, async (message) => void mail.push(message), ORIGIN);
   for (const base of ["ada", "ada+unverified", "ada+gone", "nobody"]) await send(base, REMINDER);
-  // Nothing left to say (renewed or superseded since): no email, not even a lookup.
   await send("ada", { lines: [], private: 0, covered: REMINDER.covered });
   expect(mail.map((m) => m.to)).toEqual(["ada@example.edu"]);
 });

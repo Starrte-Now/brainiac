@@ -76,7 +76,6 @@ export default {
           ok: true,
           value: { notes: [{ rev: 6, review: [{ field: "supersedes" }] }] },
         });
-        // A newer decision replaces the project while the original edge still needs review.
         const latest = await agent.call("create", {
           type: "Project",
           duplicate_ok: true,

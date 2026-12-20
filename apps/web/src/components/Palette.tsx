@@ -38,7 +38,6 @@ const PAGES = [
   { to: "/emails", label: "Emails", icon: EnvelopeSimple },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
-/** A note's title and type, from its front-matter; the path stands in when it can't be read. */
 const summaryOf = (raw: string, path: string) => {
   try {
     const { title, type, file } = parseNote(raw).data;
@@ -52,7 +51,6 @@ const summaryOf = (raw: string, path: string) => {
   }
 };
 
-/** A note's title as this tab holds it, for a link that names it; its filename until the note is here. */
 export function noteTitle(client: SyncClient | undefined, noteId: string, notePath: string) {
   const working = client?.working(noteId);
   return working === undefined
@@ -60,7 +58,6 @@ export function noteTitle(client: SyncClient | undefined, noteId: string, notePa
     : summaryOf(working, notePath).title;
 }
 
-/** One row; the highlight is a single shared shape that glides to whichever row is selected. */
 function Row({
   value,
   selected,
@@ -82,7 +79,6 @@ function Row({
   );
 }
 
-/** A row matches when every word typed appears in it, so "ielts" lists the IELTS notes and nothing else. */
 const matches = (value: string, search: string) => {
   const row = value.toLowerCase();
   return search
@@ -137,7 +133,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
       />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>
-        {/* Notes first: the bar already shows the main pages, and the palette is named for notes. */}
+        {}
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
             const NoteIcon = typeIcon(note.type);
@@ -196,9 +192,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
             selected={value === "Getting started"}
             onSelect={() => {
               close();
-              // Settling the tour too keeps an established record's first-visit check from putting it away again.
               save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
-              // On a long overview it comes back above the fold, so bring it into view.
               void navigate({ to: "/" }).then(() =>
                 document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
               );
@@ -207,7 +201,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
             <ListChecks size={15} />
             <span>Getting started</span>
           </Row>
-          {/* The account page is the Worker's own, outside the app's router. */}
+          {}
           <Row
             value="Account"
             index={notes.length + PAGES.length + 2}
@@ -237,7 +231,6 @@ function Results({ close: shut }: { readonly close: () => void }) {
   );
 }
 
-/** ⌘K: jump to any note by title, or to a page. Titles come from this tab's copy, so it works offline. */
 export function Palette({
   open,
   onOpenChange,

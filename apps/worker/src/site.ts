@@ -1,8 +1,3 @@
-// The site's own routes beside `/sync`: who is signed in, the record's manifest, its files, its secrets and the
-// fills agents asked for, its proposals, the person's passkey approvals, and whether the weekly questions email
-// goes out. Each one finds the
-// record from the session (through the registry), calls one method on it and maps the answer; none takes a base id
-// from the request. A file's bytes never come from here: only a single-use token for the usercontent origin.
 import { isEmail, validSelection } from "@kipi/base";
 import type { FileToken, Signature } from "@kipi/base";
 import { EXTENSION_ORIGIN } from "@kipi/core";
@@ -18,13 +13,6 @@ import { Feedback, SiteEvents } from "./usage.ts";
 import type { Usage } from "./usage.ts";
 import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
-/**
- * The signed-in person and their record, from the session and the registry; `undefined` when nobody is. What their
- * passkey checks allow comes from the Worker's own record of the session signing with a Kipi passkey
- * (auth/approval-passkeys.ts), never from the request's body: `checked` whether it may open an original, and
- * `approval(action)` the proof that it signed for that one change on this record, taken so no other request gets it.
- * Only a request that approves or opens an original asks.
- */
 export type Session = () => Promise<
   | {
       readonly userId: string;
@@ -37,12 +25,10 @@ export type Session = () => Promise<
   | undefined
 >;
 
-/** The largest upload the site takes. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 const SHA = /^[0-9a-f]{64}$/;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-/** The most items one review session may cover. */
 const REVIEW_ITEMS = 200;
 const MIME = /^[a-z0-9][\w.+-]*\/[\w.+-]+$/;
 const PERSON = { actor: "human" } as const;
@@ -51,13 +37,8 @@ const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const failed = (status: number, error: string) => json({ error }, status);
 
-/**
- * What a request that needs a passkey check gets without one: it asks for one (`needsPasskey`), and the page opens
- * the prompt.
- */
 const refused = () => json({ needsPasskey: true, error: "Confirm with your passkey to approve this." }, 403);
 
-/** The person pressing Fill or Dismiss on a fill an agent asked for, in the browser extension or on the site. */
 const FILL = /^\/api\/fills\/([0-9A-HJKMNP-TV-Z]{26})(\/dismiss)?$/;
 
 /**
@@ -70,10 +51,6 @@ const trusted = (request: Request, pathname: string) => {
   return origin === new URL(request.url).origin || (origin === EXTENSION_ORIGIN && FILL.test(pathname));
 };
 
-/**
- * The routes for files and the site's data, or `undefined` for a request that isn't one. The usercontent origin
- * answers here and nowhere else; the main origin never serves a file's bytes, so `/f/` is a 404 on it.
- */
 export function routeSite(
   request: Request,
   env: Pick<Env, "BASE" | "USERCONTENT_ORIGIN" | "TYPST">,
@@ -95,16 +72,9 @@ async function serveApi(
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
   const file = /^\/api\/files\/([^/]+)\/(token|kind|share|retry)$/.exec(pathname);
-  // Every POST but an upload is JSON.
   const body: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
   const person = await session();
   if (!person) return failed(401, "Sign in first.");
-  /**
-   * The person's passkey check for the change `named` (the plan's hash or the record's challenge a first call
-   * answered, or a review's nonce), taken so it counts once: `undefined` when the request names no change, and
-   * "refused" when this session made no check for that one. Only the routes that approve call it, once the rest of
-   * the request is valid, so a request that would fail anyway never uses up the check.
-   */
   const signedFor = async (named: unknown): Promise<Signed | "refused" | undefined> => {
     if (typeof named !== "string" || named.length > ACTION_LENGTH) return undefined;
     const signature = await person.approval(named);
@@ -119,7 +89,6 @@ async function serveApi(
     const deleted = await record.deleted(PERSON);
     return "status" in deleted ? refusal(deleted) : json({ deleted });
   }
-  // What Kipi emails the person, each on unless they turn it off, on its own.
   if (pathname === "/api/emails") {
     if (!post) return json(await record.emails());
     const ask =
@@ -128,26 +97,21 @@ async function serveApi(
       return failed(400, "Say which email, and whether it's on.");
     return json(await record.emails(ask.email, ask.on));
   }
-  // A saved draft as a PDF, and an application's packet as a zip: downloads for the person only.
   const draft = /^\/api\/drafts\/([0-9A-HJKMNP-TV-Z]{26})\/pdf$/.exec(pathname)?.[1];
   if (draft !== undefined && !post) return draftDownload(await record.draftRendering(draft), env.TYPST);
   const packet = /^\/api\/applications\/([0-9A-HJKMNP-TV-Z]{26})\/packet$/.exec(pathname)?.[1];
   if (packet !== undefined && !post) return packetDownload(await record.packet(packet), env.TYPST);
-  // The person ends an MCP client's connection (the account page's Disconnect): whatever they granted it is gone,
-  // and it starts again from the floor if it calls again.
   if (pathname === "/api/apps/disconnect" && post) {
     const clientId = field(body, "clientId");
     if (typeof clientId !== "string" || clientId.length > 2048) return failed(400, "Say which app.");
     await record.disconnectApp(clientId);
     return json({ disconnected: true });
   }
-  // The way back: a disconnected app may connect again, from the floor.
   if (pathname === "/api/apps/allow" && post) {
     const clientId = field(body, "clientId");
     if (typeof clientId !== "string" || clientId.length > 2048) return failed(400, "Say which app.");
     return json({ allowed: await record.allowApp(clientId) });
   }
-  // Drift checks of the person's own profiles: paid, so only the signed-in person starts one.
   if (pathname === "/api/profiles/check" && post) return json(await record.checkProfiles());
   const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/(move|classify))?$/.exec(pathname);
   if (note?.[1] !== undefined && post) {
@@ -172,10 +136,7 @@ async function serveApi(
       return failed(400, `Send the ids of the notes to review, up to ${REVIEW_ITEMS}.`);
     return json({ nonce: await record.startReview(ids, PERSON) });
   }
-  // Plans waiting for the person's passkey, whoever asked (an agent, the laptop, another tab), as the record keeps
-  // them: a page shows these, never a plan from its own URL. Sensitive values load only here, on demand.
   if (pathname === "/api/approvals" && !post) {
-    // One plan by its id (an agent's link), or the newest waiting.
     const id = new URL(request.url).searchParams.get("id");
     // The RPC stub's mapped type drops a plan's `unknown` values, so the answer passes through as JSON.
     // oxlint-disable-next-line typescript/await-thenable -- an RPC call is a promise; the stub's type loses that here.
@@ -190,9 +151,6 @@ async function serveApi(
       ? json({ declined: true })
       : failed(404, "This approval isn't waiting any more.");
   }
-  // The person approves a plan a change came back `needsApproval` with: the change cites the approval once. A plan
-  // the record kept (`approvalId`) is approved as the record holds it; the site's own tab sends the items it got.
-  // Either way `challenge` is the plan's hash the passkey check was made for.
   if (pathname === "/api/approve" && post) {
     const waiting = field(body, "approvalId");
     const items = field(body, "items");
@@ -200,10 +158,8 @@ async function serveApi(
     if (!kept && (!Array.isArray(items) || items.length === 0 || items.length > REVIEW_ITEMS))
       return failed(400, "Send the plan's items, or the id of one waiting.");
     const signed = await signedFor(field(body, "challenge"));
-    // A tab from before approvals named their plan's hash would only ask for a passkey again and again.
     if (!signed) return failed(400, "Reload Kipi, then approve this again.");
     if (signed === "refused") return refused();
-    // The record hashes the items itself and refuses a plan that isn't the one signed for.
     const plan: Array<PlanItem> = Array.isArray(items) ? items : [];
     const approved = kept ? await record.approveWaiting(waiting, signed) : await record.approve(plan, signed);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
@@ -216,7 +172,6 @@ async function serveApi(
     const opened = await record.openReview(nonce, signed, PERSON);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
-  // What keeps each of the person's connections from a note's file, and the prompt that hands it to their Claude.
   const handoffOf = /^\/api\/notes\/([^/]+)\/handoff$/.exec(pathname)?.[1];
   if (handoffOf !== undefined && !post) {
     if (!ULID.test(handoffOf)) return failed(404, "Not found");
@@ -229,7 +184,6 @@ async function serveApi(
     const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
     return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
   }
-  // Why a note is sensitive, and which other sensitive notes quote it (so the person sees what loosening touches).
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
   if (privacyOf !== undefined && !post) {
     if (!ULID.test(privacyOf)) return failed(404, "Not found");
@@ -260,13 +214,11 @@ async function serveApi(
     if (!(await record.disconnectLaptop(revoke))) return failed(404, "No such laptop.");
     return json({ disconnected: true });
   }
-  // Only the person's session can change a scope. Each expansion signs the resulting grant (contract §4).
   const [, connectionId, scope] =
     /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads)$/.exec(pathname) ?? [];
   if (connectionId && (scope === "sensitive" || scope === "directReads") && post) {
     const on = field(body, "on");
     if (typeof on !== "boolean") return failed(400, "Say whether to allow this access.");
-    // Stopping it needs no passkey, so it never uses up a check made for something else.
     const signed = on ? await signedFor(field(body, "challenge")) : undefined;
     if (signed === "refused") return refused();
     const granted = await record.allowScope(connectionId, scope, on, PERSON, signed);
@@ -275,9 +227,6 @@ async function serveApi(
     if ("status" in granted || "error" in granted) return refusal(granted);
     return json({ [scope]: granted.connection[scope] });
   }
-  // "Help improve search" (packages/base sharing.ts): off holds at once and deletes what was shared; on again lets the
-  // record's searches out, a privacy loosening that needs the person's passkey over the `challenge` a first call
-  // answers (contract §4).
   if (pathname === "/api/search-sharing") {
     const on = field(body, "on");
     if (post && typeof on !== "boolean") return failed(400, "Say whether to share.");
@@ -353,7 +302,6 @@ async function serveApi(
     const signed = await signedFor(field(body, "challenge"));
     if (signed === "refused") return refused();
     const shared = await record.shareFile(sha256, on, PERSON, signed);
-    // Letting agents see a photo loosens privacy: it needs the person's passkey check for `challenge` (contract §4).
     if ("status" in shared && shared.status === "needsApproval")
       return json({ needsApproval: true, challenge: shared.challenge }, 409);
     if ("status" in shared) return refusal(shared);
@@ -369,7 +317,6 @@ async function serveApi(
     const signed = await signedFor(field(body, "challenge"));
     if (signed === "refused") return refused();
     const classified = await record.classifyFile(sha256, kind, PERSON, signed);
-    // Loosening a kind the person confirmed needs their passkey check for `challenge` (contract §4).
     if ("status" in classified && classified.status === "needsApproval")
       return json({ needsApproval: true, challenge: classified.challenge }, 409);
     if ("status" in classified) return refusal(classified);
@@ -377,7 +324,6 @@ async function serveApi(
   }
   if (!env.USERCONTENT_ORIGIN)
     return failed(503, "This stage has no usercontent domain, so it can't show files.");
-  // Opening an original takes the session's own check, never one made for a change.
   const { passkey } = await person.checked();
   const minted: FileToken = await record.fileToken(sha256, PERSON, {
     origin: new URL(request.url).origin,
@@ -392,15 +338,6 @@ async function serveApi(
 const field = (body: unknown, key: string): unknown =>
   typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
 
-/**
- * The person's secrets and the fills their agents asked for (secrets.ts), for the site and the browser extension.
- * `GET /api/secrets` lists names, domains and policies, never values; `POST /api/secrets` saves one
- * (`{ name, value?, domain?, policy?, challenge? }`); `POST /api/secrets` with `forget: true` removes it.
- * `GET /api/fills?url=` lists the fills waiting for that page; `POST /api/fills/<id>` (`{ url, challenge? }`) is the
- * person pressing Fill there, and answers each field's value; `POST /api/fills/<id>/dismiss` turns one down. A
- * change that needs the person's passkey answers 409 with the challenge, which they send back once they checked one
- * for it (`signedFor`).
- */
 async function serveSecrets(
   request: Request,
   body: unknown,
@@ -466,15 +403,6 @@ async function serveSecrets(
   return json(released);
 }
 
-/**
- * `POST /api/notes/<id>` `{ raw, baseRev, review?, approvalId? }`: the site's edit to a note straight to the record,
- * as the person. A sensitive note's edits always come here: a tab never queues one in its sync client, whose queue lives
- * in IndexedDB on a device the person may not have marked as theirs (contract §5). Review mode's edits come here
- * too, with the review session they were made in (`review`), which the record checks covers this note. Online
- * only. A `baseRev` the note has moved past is a conflict, never an overwrite; the change reaches every tab
- * through the sync push. An edit that needs the person's passkey answers 409 with the plan to sign, and is sent
- * again, the same text on the same base, with the approval's id.
- */
 async function saveNote(
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
@@ -508,12 +436,10 @@ async function saveNote(
     case "forbidden":
       return failed(403, result.reason);
     case "proposed":
-      // Answered below, with the plan to sign the stub's type drops.
       break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
   const answer: object = result;
-  // A review edit the session doesn't cover ends the review; it isn't signed for one change at a time.
   if ("planHash" in answer && review !== undefined)
     return json(
       {
@@ -536,11 +462,6 @@ async function saveNote(
   return failed(409, "This change is waiting for you as a proposal.");
 }
 
-/**
- * The person moves a note (`POST /api/notes/<id>/move`, `{ path, baseRev, approvalId? }`): a sidecar takes its file
- * along, and every link to it follows. A move that needs their passkey answers 409 with the plan to sign, sent again
- * with the approval's id.
- */
 async function moveNote(
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
@@ -567,7 +488,6 @@ async function moveNote(
     case "forbidden":
       return failed(403, result.reason);
     case "proposed":
-      // Answered below, with the plan to sign the stub's type drops.
       break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
@@ -577,11 +497,6 @@ async function moveNote(
   return failed(409, "This change is waiting for you as a proposal.");
 }
 
-/**
- * The person changes a note's privacy class (`POST /api/notes/<id>/classify`, `{ class, baseRev, approvalId? }`).
- * Making a sensitive note normal loosens privacy, so the record answers 409 with the plan to sign, sent again with
- * the approval's id (contract §4); making a normal note sensitive lands at once.
- */
 async function classifyNote(
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
@@ -612,7 +527,6 @@ async function classifyNote(
     case "forbidden":
       return failed(403, result.reason);
     case "proposed":
-      // Answered below, with the plan to sign the stub's type drops.
       break;
   }
   // The RPC stub's mapped type drops `needsApproval` (its plan holds `unknown` values), so it's read as an object.
@@ -622,12 +536,6 @@ async function classifyNote(
   return failed(409, "This change is waiting for you as a proposal.");
 }
 
-/**
- * The person accepts or rejects a proposal (`POST /api/proposals/<id>`, `{ decision, approvalId? }`). Only this
- * session route decides: the record refuses every connection. Accepting one that changes a verified value answers
- * 409 with the plan to sign, sent again with the approval's id. A note that moved on since the proposal turns it
- * into a conflict, which answers 409 too; the list then shows the conflict to pick.
- */
 async function decideProposal(
   body: unknown,
   record: ReturnType<Env["BASE"]["get"]>,
@@ -675,7 +583,6 @@ async function decideProposal(
 /** The header an upload names its file in, URI-encoded so any name fits in a header. */
 const FILE_NAME = "x-file-name";
 
-/** The uploader's filename from its header, or `undefined` for none or one that isn't URI-encoded text. */
 function fileName(header: string | null): string | undefined {
   if (header === null) return undefined;
   try {

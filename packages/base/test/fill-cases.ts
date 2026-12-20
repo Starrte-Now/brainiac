@@ -1,7 +1,3 @@
-// Conformance cases for secrets and the fill path (secrets.ts): an agent's fill_form never carries a secret's value,
-// a secret goes only into a page on its saved domain, a lookalike is refused as one, and values leave only when the
-// person presses Fill, once. cases.ts runs them on both engines; apps/worker/test/fill.test.ts runs the routes and a
-// real passkey.
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 import { createHash } from "node:crypto";
 
@@ -34,7 +30,6 @@ const via = (connection: Connection, now = T0): Context => ({
   now,
 });
 const PAGE = "https://campus.tum.de/apply";
-// The fixture student's portal password: fictional.
 const PASSWORD = "nadia-PORTAL-canary-4471";
 
 let signatures = 0;
@@ -86,7 +81,6 @@ const values = (released: Released) => {
   return released.fields;
 };
 
-/** Asserts the record kept `signed` for `challenge` as a used proof naming no plaintext secret. */
 function assertProof(sql: Sql, challenge: string, signed: Signature, now = T0): void {
   const [row] = sql.all<{
     planHash: string;
@@ -130,14 +124,12 @@ export const fillCases: Record<string, Case> = {
     const answer = ask(sql, agent);
     equal(answer.status, "waiting");
     match(String(answer.next), /open https:\/\/campus\.tum\.de\/apply and press Fill/);
-    // Not in the answer, the waiting row, or what the person's extension lists before they press Fill.
     const stored = JSON.stringify(sql.all("SELECT * FROM fills"));
     const listed = pendingFills(sql, "https://campus.tum.de/other-page", human);
     for (const text of [JSON.stringify(answer), stored, JSON.stringify(listed)])
       ok(!text.includes(PASSWORD), text);
     same(Array.isArray(listed) && listed.map((fill) => fill.fields), [FIELDS]);
     same(pendingFills(sql, "https://kth.se/apply", human), []);
-    // A connection can't list or release fills, even the one that asked.
     equal((pendingFills(sql, PAGE, via(agent)) as { status: string }).status, "forbidden");
     equal(
       (releaseFill(sql, new Uint8Array(32), String(answer.fill), PAGE, via(agent)) as { status: string })
@@ -160,7 +152,6 @@ export const fillCases: Record<string, Case> = {
     const elsewhere = ask(sql, agent, "https://kth.se/apply");
     equal(elsewhere.status, "refused");
     match(String(elsewhere.message), /saved for campus\.tum\.de, and kth\.se isn't on it/);
-    // Credentials before the host only ever dress up another host.
     const dressed = callTool(
       sql,
       "fill_form",
@@ -199,7 +190,6 @@ export const fillCases: Record<string, Case> = {
     ok(!both.ok && /either a value or a secret/.test(both.error));
     const none = callTool(sql, "fill_form", { url: PAGE, fields: [] }, via(writer));
     ok(!none.ok);
-    // A name the record doesn't have is refused, naming only the secrets that could fill this page.
     saveSecret(sql, setUp(sql).key, { name: "passport.uto.abc", value: "XK1234567" }, human);
     const unknown = callTool(
       sql,
@@ -219,7 +209,6 @@ export const fillCases: Record<string, Case> = {
   ) => {
     const { key, agent } = setUp(sql);
     const fill = waiting(sql, agent);
-    // A lookalike tab or another site gets nothing, and the fill keeps waiting.
     match(
       (
         releaseFill(sql, key, fill, "https://campus.tum.de.login-check.example/", human) as {
@@ -249,7 +238,6 @@ export const fillCases: Record<string, Case> = {
       ],
     );
     assertProof(sql, first.challenge, signed);
-    // Used once.
     match(
       (
         releaseFill(sql, key, fill, PAGE, human, {
@@ -259,7 +247,6 @@ export const fillCases: Record<string, Case> = {
       ).error,
       /ran out or was used/,
     );
-    // The use is on record under the connection that asked, by the secret's name.
     const [call] = auditOf(sql, agent.id);
     same([call?.tool, call?.secretName], ["fill", "portal.tum"]);
   },
@@ -302,7 +289,6 @@ export const fillCases: Record<string, Case> = {
       field: "Password",
       value: PASSWORD,
     });
-    // Moving an allowed secret to another domain needs the passkey again; the old signature is spent.
     ok("challenge" in saveSecret(sql, key, { name: "portal.tum", domain: "tum.de" }, human));
     ok(
       "error" in
@@ -311,14 +297,12 @@ export const fillCases: Record<string, Case> = {
           signature: signature(),
         }),
     );
-    // Tightening needs nothing.
     same(saveSecret(sql, key, { name: "portal.tum", policy: "never" }, human), {
       secret: { name: "portal.tum", domain: "campus.tum.de", policy: "never" },
     });
     const refused = ask(sql, agent);
     equal(refused.status, "refused");
     match(String(refused.message), /never to be filled/);
-    // A connection can't save or loosen a secret.
     equal(
       (saveSecret(sql, key, { name: "portal.tum", policy: "ask" }, via(agent)) as { status: string }).status,
       "forbidden",
@@ -328,7 +312,6 @@ export const fillCases: Record<string, Case> = {
   "an allow signature can't be used again, even from a passkey that keeps no counter, after the secret is forgotten":
     (sql) => {
       const { key } = setUp(sql);
-      // Synced passkeys report counter 0 every time, so only the challenge can stop a replay.
       const counterless = { credentialId: "synced-passkey", counter: 0, assertion: "{}" };
       const input = { name: "portal.kth", value: "x", domain: "kth.se", policy: "allow" };
       const first = saveSecret(sql, key, input, human);
@@ -350,15 +333,12 @@ export const fillCases: Record<string, Case> = {
     const input = { name: "portal.lmu", value: "the-value-she-saw", domain: "lmu.de", policy: "allow" };
     const asked = saveSecret(sql, key, input, human);
     ok("challenge" in asked);
-    // Another save with the same name and domain but another value, sent with her check: refused, nothing saved.
     const swapped = saveSecret(sql, key, { ...input, value: "a-value-she-never-saw" }, human, {
       challenge: asked.challenge,
       signature: signature(),
     });
     same(swapped, { error: "This secret changed since you signed. Sign again." });
     ok(!JSON.stringify(listSecrets(sql, human)).includes("portal.lmu"));
-    // The challenge names the value under the record's own key, never a plain digest anyone holding a copy could
-    // guess against: the same save under another record's key gets another challenge.
     const otherKey = new Uint8Array(32).fill(9);
     const elsewhere = saveSecret(sql, otherKey, input, human);
     ok("challenge" in elsewhere && elsewhere.challenge !== asked.challenge);
@@ -427,7 +407,6 @@ export const fillCases: Record<string, Case> = {
           ...extra,
         },
       );
-    // Without the sensitive scope, nothing: the person grants it with their passkey.
     const floor = read(agent);
     ok(!floor.ok && /sensitive scope/.test(floor.error), JSON.stringify(floor));
     const granted = grant(
@@ -461,17 +440,14 @@ export const fillCases: Record<string, Case> = {
     );
     same(missing, ["secret:portal.none"]);
     ok(!JSON.stringify(answer).includes("A1234567") && !JSON.stringify(answer).includes("NEVER-8093"));
-    // The person's log names each secret the connection read, and no withheld one.
     same(
       auditOf(sql, agent.id)[0]?.notes.map((n) => n.path),
       ["secret:portal.tum", "secret:passport.uto"],
     );
-    // Offline, a laptop's copy holds no secrets, and without the record's key nothing unseals.
     const offline = read(direct.connection, { key, offline: { syncedAt: T0, holdsSensitive: true } });
     ok(!offline.ok && /laptop/.test(offline.error), JSON.stringify(offline));
     const keyless = read(direct.connection, {});
     ok(!keyless.ok, JSON.stringify(keyless));
-    // describe lists their names, never a value, and only when asked.
     const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
     ok(described.ok && !JSON.stringify(described).includes(PASSWORD), JSON.stringify(described));
     same(

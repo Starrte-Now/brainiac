@@ -1,9 +1,3 @@
-// The extension's service worker: it lists the fills waiting for a tab, presses Fill with the tab's own URL, and
-// puts the values the record releases into that tab's fields. An `ask` secret takes the person's passkey, which
-// only the site's own page can ask for (an extension can't assert for the site's rpId), so this opens that page,
-// waits for the signature it hands back, and presses Fill again with it.
-//
-// Released values go from the record's answer straight into the page's fields: never logged, stored or sent on.
 import { fillPage } from "./fill.ts";
 import type { Filled, Released } from "./fill.ts";
 import { said, siteOrigin } from "./site.ts";
@@ -15,11 +9,8 @@ import type { Answer, Ask } from "./site.ts";
  */
 interface Signing {
   readonly fillId: string;
-  /** The portal's tab. */
   readonly tabId: number;
-  /** The site's page that signs. */
   readonly signTab: number;
-  /** The portal's address when the person pressed Fill: the tab must still be there to be filled. */
   readonly url: string;
 }
 
@@ -42,7 +33,6 @@ async function call(
   if (!res) return { status: 0, body: { error: "Kipi can't be reached. Check you're online." } };
   // Clerk's session cookie lives a minute and only an open tab of the site renews it, so signed in or not, the fix
   // is the same.
-  // shortcut: needs a Kipi tab open; upgrade to Clerk's extension session sync when that gets in people's way.
   if (res.status === 401)
     return { status: 401, body: { error: `Open Kipi at ${site} in a tab and sign in, then try again.` } };
   const answer: unknown = await res.json().catch(() => ({}));
@@ -53,7 +43,6 @@ const errorOf = (body: Record<string, unknown>, fallback: string): Answer => ({
   error: typeof body["error"] === "string" ? body["error"] : fallback,
 });
 
-/** The tab's address as Chrome has it now: the page's real one, never one an agent or the page supplied. */
 async function urlOf(tabId: number): Promise<string | undefined> {
   return (await chrome.tabs.get(tabId).catch(() => undefined))?.url;
 }
@@ -70,10 +59,6 @@ async function fills(tabId: number): Promise<Answer> {
 const MOVED = "The page changed. Open Kipi on it again and press Fill.";
 const page = (url: string) => url.split("#")[0];
 
-/**
- * Presses Fill on the tab; with the challenge the person checked a passkey for on the site's page, then only if the
- * tab is still at `pressed`, the address it had when they pressed Fill.
- */
 async function fill(
   tabId: number,
   fillId: string,
@@ -101,10 +86,6 @@ async function fill(
   return "refused" in filled ? { error: filled.refused } : filled;
 }
 
-/**
- * Opens the site's page that signs the fill's challenge with the person's passkey. It signs the record's own challenge
- * for the fill it shows, so the page is told only which fill and host.
- */
 async function sign(asked: Pick<Signing, "tabId" | "fillId" | "url">, host: string): Promise<Answer> {
   const site = await siteOrigin();
   if (!site) return { error: NO_SITE };
@@ -134,10 +115,6 @@ async function signing(): Promise<Signing | undefined> {
     : undefined;
 }
 
-/**
- * Runs in the site's signing page: passes the signature the page posts to itself on to this worker. A content
- * script, so it reaches the extension however the site's address was set.
- */
 function relay(fillId: string) {
   // Chrome can report the page loaded more than once, and each report injects this again: one listener per page,
   // and one signature passed on, since a second press of Fill finds the fill already used.
@@ -163,7 +140,6 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   });
 });
 
-/** The person signed on the site's page: close it, go back to the portal, and fill it. */
 async function signed(sender: chrome.runtime.MessageSender, fillId: string, challenge: string) {
   const waiting = await signing();
   const site = await siteOrigin();
@@ -176,7 +152,6 @@ async function signed(sender: chrome.runtime.MessageSender, fillId: string, chal
   await show(await fill(waiting.tabId, fillId, { challenge, pressed: waiting.url }));
 }
 
-/** After a passkey fill the popup is gone: the badge says how it went, and the popup tells the rest next time. */
 async function show(answer: Answer) {
   const ok = "filled" in answer && answer.missing.length === 0;
   await chrome.action.setBadgeBackgroundColor({ color: ok ? "#4ade80" : "#f87171" });
@@ -184,7 +159,6 @@ async function show(answer: Answer) {
   await chrome.storage.session.set({ last: said(answer) });
 }
 
-/** What one of the extension's own pages asked, read back from the message. */
 function askOf(message: object): Ask | undefined {
   const field = (key: string): unknown => Object.entries(message).find(([k]) => k === key)?.[1];
   const [kind, tabId, fillId] = [field("kind"), field("tabId"), field("fillId")];
@@ -202,7 +176,6 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
       void signed(sender, message.fillId, message.challenge);
     return false;
   }
-  // Only the extension's own pages ask anything else, never a content script in a web page.
   if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
   const ask = askOf(message);
   if (!ask) return false;

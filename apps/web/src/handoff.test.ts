@@ -1,5 +1,3 @@
-// The "Your Claude" checklist for every state of a file the record reports, for a connection that reaches the file
-// and one that doesn't: what it asks of the person, and when the prompt is offered.
 import { describe, expect, it } from "vite-plus/test";
 
 import { ready, showsConnections, stepsFor } from "./handoff.ts";
@@ -27,7 +25,6 @@ const photo = (over: Partial<Extract<Reach, { via: "photo" }>> = {}): Reach => (
   shared: false,
   ...over,
 });
-/** Each step as [done, title, action], and whether the prompt is offered. */
 const shown = (reach: Reach, sees: boolean) => {
   const steps = stepsFor(reach, connection(sees));
   return {
@@ -68,7 +65,6 @@ describe("the Your Claude checklist", () => {
       ],
       prompt: true,
     });
-    // Read and empty: nothing to hand over, so no grant is asked for either.
     expect(shown(text({ pages: 0 }), false)).toEqual({
       steps: [[false, "No text in it", null]],
       prompt: false,
@@ -94,7 +90,6 @@ describe("the Your Claude checklist", () => {
         prompt: false,
       });
     }
-    // A vaulted PDF awaiting its first read shows pending/failed reading with retry rather than asking to share.
     expect(shown(photo({ scan: true, reading: "pending" }), true)).toEqual({
       steps: [
         [true, "Can reach this file", null],

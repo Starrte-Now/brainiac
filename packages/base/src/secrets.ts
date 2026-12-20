@@ -1,9 +1,3 @@
-// Secrets and the fill path (docs/internals/07_security.md, "Secrets"). A secret is sealed in the vault with the domain
-// the person saved it for and a policy: `ask` (their passkey each time, over the page's host), `allow` (on the saved
-// domain without asking) or `never`. An agent asks for a fill with `fill_form`, naming fields and secrets, and gets
-// back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose
-// host is on every named secret's saved domain, and a lookalike page is named as one. A connection with both
-// grants reads secrets itself with `get` (`readSecrets`): identity numbers masked, `never` ones withheld.
 import { createHash, createHmac } from "node:crypto";
 
 import { pageHost, placement, savedDomain, ulid } from "@kipi/core";
@@ -22,11 +16,8 @@ const POLICIES: ReadonlySet<string> = new Set<Policy>(["ask", "allow", "never"])
 const isPolicy = (value: string): value is Policy => POLICIES.has(value);
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,79}$/;
-/** The longest value a secret holds: a passphrase or a recovery code, never a file. */
 const MAX_VALUE = 4096;
-/** How long a fill waits for the person to press Fill. */
 export const FILL_MS = 15 * 60_000;
-/** The most fields one fill names. */
 const MAX_FIELDS = 50;
 
 interface SecretRow {
@@ -36,7 +27,6 @@ interface SecretRow {
   readonly domain: string | null;
 }
 
-/** A secret as the person sees it on the site: never its value. */
 export interface SecretView {
   readonly name: string;
   readonly domain: string | null;
@@ -50,7 +40,6 @@ const view = ({ name, domain, policy }: SecretRow): SecretView => ({ name, domai
 
 const ONLY_YOU: Forbidden = { status: "forbidden", reason: "Only you can see or change your secrets." };
 
-/** Every secret's name, domain and policy, for the person. */
 export function listSecrets(sql: Sql, ctx: Context): Array<SecretView> | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   return sql.all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name").map(view);
@@ -58,22 +47,10 @@ export function listSecrets(sql: Sql, ctx: Context): Array<SecretView> | Forbidd
 
 const hash = (plan: unknown) => createHash("sha256").update(canonical(plan)).digest("base64url");
 
-/**
- * The challenge for letting a secret fill on `domain` without asking: tagged so it can't equal another plan's hash,
- * over the value it will hold (`valueOf`), so a check made for one value saves no other, and over `save`, the record's
- * count of secret saves so far plus one, so a signature is good for one save only. The count lives in `meta` and never
- * goes back, even when a secret is forgotten and saved again: a passkey that keeps no counter would otherwise sign the
- * same challenge twice.
- */
 const secretPlan = (name: string, domain: string | null, value: string, save: number) => ({
   secret: { name, domain, policy: "allow", value, save },
 });
 
-/**
- * The value a save leaves a secret holding, as its challenge names it: a new one as an HMAC under the record's data
- * key, never a plain digest, which the challenge's copies outside the record would let anyone guess against; a kept
- * one as a digest of its sealed bytes.
- */
 const valueOf = (key: Uint8Array, name: string, value: string | undefined, kept: SecretRow | undefined) =>
   value === undefined
     ? hash(kept?.ciphertext ?? null)
@@ -84,22 +61,17 @@ const saves = (sql: Sql): number =>
 
 export interface SecretInput {
   readonly name: string;
-  /** Required for a new secret; left out, an existing secret keeps its value. */
   readonly value?: string;
-  /** A host name or the page it's used on; null fills nowhere. Left out, an existing secret keeps its domain. */
   readonly domain?: string | null;
-  /** Left out, an existing secret keeps its policy and a new one asks. */
   readonly policy?: string;
 }
 
 export type SavedSecret =
   | { readonly secret: SecretView }
-  /** `allow` on a domain the secret wasn't already allowed on needs the person's passkey over `challenge`. */
   | { readonly status: "needsApproval"; readonly challenge: string }
   | Forbidden
   | { readonly error: string };
 
-/** The person saves a secret, or changes its value, domain or policy. */
 export function saveSecret(
   sql: Sql,
   key: Uint8Array,
@@ -130,7 +102,6 @@ export function saveSecret(
     };
     if (next.policy === "allow" && next.domain === null)
       return { error: "A secret filled without asking needs the domain it's for." };
-    // Filling without asking where it didn't before is the one change that hands the secret out more freely.
     if (next.policy === "allow" && (existing?.policy !== "allow" || existing.domain !== next.domain)) {
       const plan = secretPlan(input.name, next.domain, valueOf(key, input.name, input.value, existing), save);
       const challenge = hash(plan);
@@ -144,7 +115,6 @@ export function saveSecret(
       input.value === undefined
         ? existing?.ciphertext
         : Buffer.from(seal(key, Buffer.from(input.value), `secret:${input.name}`)).toString("base64");
-    // A secret the person saves is theirs: turning down the proposal that brought it in no longer takes it.
     sql.all(
       `INSERT INTO secrets (name, ciphertext, policy, domain) VALUES (?, ?, ?, ?)
        ON CONFLICT (name) DO UPDATE SET
@@ -162,12 +132,6 @@ export function saveSecret(
   });
 }
 
-/**
- * A secret as a connection with both grants reads it. `value` is the secret itself; an identity number (one
- * an IdDocument's `number` names, like a passport's) comes `masked` to its last three characters, since a model
- * never needs the whole of one and the forms that do get it by `fill_form`. A secret the person set `never`, or one
- * waiting on the proposal of the note that brought it in, is `withheld`, with why.
- */
 export type ReadSecret = SecretView &
   (
     | { readonly value: string }
@@ -175,7 +139,6 @@ export type ReadSecret = SecretView &
     | { readonly withheld: string }
   );
 
-/** The secrets an IdDocument's `number` names: identity numbers, which a connection reads masked. */
 const idNumbers = (sql: Sql): ReadonlySet<string> =>
   new Set(
     sql
@@ -186,7 +149,6 @@ const idNumbers = (sql: Sql): ReadonlySet<string> =>
       .map(({ ref }) => ref.slice("secret:".length)),
   );
 
-/** Every secret's name, domain and policy, for sensitive connections, even without direct reads. */
 export const secretNames = (sql: Sql): Array<SecretView> =>
   sql
     .all<SecretRow>(
@@ -194,10 +156,6 @@ export const secretNames = (sql: Sql): Array<SecretView> =>
     )
     .map(view);
 
-/**
- * The secrets named, as a connection with both grants reads them, and the names the record has no secret
- * by. The caller checks both grants; each one read goes in the person's log as `secret:<name>`.
- */
 export function readSecrets(
   sql: Sql,
   key: Uint8Array,
@@ -244,13 +202,11 @@ export function readSecrets(
   return { secrets, missing };
 }
 
-/** The person removes a secret; notes that name it keep the reference, which then fills nothing. */
 export function forgetSecret(sql: Sql, name: string, ctx: Context): { forgot: boolean } | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   return { forgot: sql.all("DELETE FROM secrets WHERE name = ? RETURNING name", name).length > 0 };
 }
 
-/** One field of a form, found on the page by its label, name or id: a value the agent knows, or a secret's name. */
 export type FillField =
   | { readonly field: string; readonly value: string }
   | { readonly field: string; readonly secret: string };
@@ -260,33 +216,25 @@ interface FillRow {
   readonly connectionId: string | null;
   readonly url: string;
   readonly host: string;
-  /** JSON: `FillField[]`. */
   readonly fields: string;
   readonly expiresAt: number;
 }
 
-/** A fill as the person sees it before pressing Fill: the values the agent gave, and secrets by name only. */
 export interface FillView {
   readonly id: string;
   readonly url: string;
   readonly connectionId: string | null;
   readonly expiresAt: number;
   readonly fields: ReadonlyArray<FillField>;
-  /**
-   * What the person's passkey signs to release it on the listed page's host, when a secret in it asks for that
-   * (`fillHash`): the record's own, so the site's passkey page signs the fill it shows and no other.
-   */
   readonly challenge?: string;
 }
 
 export type Requested =
   | { readonly status: "waiting"; readonly fill: string; readonly url: string; readonly expiresAt: number }
-  /** A secret can't go to that page; `message` says why, and whether the page imitates its domain. */
   | { readonly status: "refused"; readonly message: string }
   | Forbidden
   | { readonly error: string };
 
-/** Why a secret can't be filled on `host`, or `undefined` when it can. */
 function refusal(secret: SecretRow, host: string): string | undefined {
   if (secret.policy === "never") return `${secret.name} is set never to be filled.`;
   if (secret.domain === null)
@@ -298,10 +246,6 @@ function refusal(secret: SecretRow, host: string): string | undefined {
   return undefined;
 }
 
-/**
- * An agent asks for a form to be filled: the request waits, holding no values of secrets, until the person presses
- * Fill on the page (`releaseFill`). Refused up front when a secret couldn't be filled on that page anyway.
- */
 export function requestFill(
   sql: Sql,
   input: { readonly url: string; readonly fields: ReadonlyArray<FillField> },
@@ -349,7 +293,6 @@ export function requestFill(
   return { status: "waiting", fill: id, url: input.url, expiresAt };
 }
 
-/** The names of secrets that could fill on `host`: told to an agent that named one the record doesn't have. */
 const savedFor = (sql: Sql, host: string) =>
   sql
     .all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name")
@@ -364,7 +307,6 @@ const fillView = (row: FillRow): FillView => ({
   fields: JSON.parse(row.fields),
 });
 
-/** The fills waiting for the page at `url`, for the person's extension to offer. */
 export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillView> | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   const host = pageHost(url);
@@ -374,14 +316,11 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillVie
     .filter((fill) => placement(host, fill.host) === "on")
     .map((row) => {
       const fill = fillView(row);
-      // One whose agent was disconnected is refused on release, so there's nothing to sign.
       if (row.connectionId !== null && !getConnection(sql, row.connectionId)) return fill;
-      // As releaseFill hashes them: each field's secret in order, and only when all of them are still there.
       const secrets: Array<SecretRow> = [];
       for (const field of fill.fields) {
         if (!("secret" in field)) continue;
         const secret = getSecret(sql, field.secret);
-        // One that can't go to this page: releasing it would be refused, so there's nothing to sign.
         if (!secret || refusal(secret, host) !== undefined) return fill;
         secrets.push(secret);
       }
@@ -390,12 +329,6 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillVie
     });
 }
 
-/**
- * The challenge for a fill that uses an `ask` secret: over the fill, the page's host, and each secret's domain and
- * stored value (a digest of its sealed bytes, which says nothing about the value but changes with every save), so the
- * passkey signs exactly what goes where: a secret replaced while the prompt is open isn't released on it. A fill is
- * used once, so its signature can't be used again.
- */
 const fillPlan = (fillId: string, host: string, secrets: ReadonlyArray<SecretRow>) => ({
   fill: {
     id: fillId,
@@ -409,16 +342,10 @@ const fillHash = (fillId: string, host: string, secrets: ReadonlyArray<SecretRow
 
 export type Released =
   | { readonly fields: ReadonlyArray<{ readonly field: string; readonly value: string }> }
-  /** A secret's policy is `ask`: the person's passkey over `challenge` releases the fill. */
   | { readonly status: "needsApproval"; readonly challenge: string; readonly host: string }
   | Forbidden
   | { readonly error: string };
 
-/**
- * The person presses Fill on the page at `url`: every field's value, secrets unsealed, once. Only when the page's
- * host is on the fill's and on each secret's saved domain as they are now, and with their passkey for an `ask`
- * secret. Every release is in the audit log under the connection that asked.
- */
 export function releaseFill(
   sql: Sql,
   key: Uint8Array,
@@ -485,7 +412,6 @@ export function releaseFill(
   });
 }
 
-/** The person turns a fill down; it would run out on its own after `FILL_MS`. */
 export function dismissFill(sql: Sql, fillId: string, ctx: Context): { dismissed: boolean } | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
   return { dismissed: sql.all("DELETE FROM fills WHERE id = ? RETURNING id", fillId).length > 0 };

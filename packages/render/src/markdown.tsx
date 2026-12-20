@@ -1,9 +1,5 @@
 // Adapted from T3 Code (packages/shared/src/markdownPipeline.ts and apps/web/src/components/chat/markdownRenderer.ts),
 // MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
-//
-// A note body is text anyone with write access (an agent, an import) may have written, so it renders through an
-// allowlist: raw HTML never enters the tree (remark-rehype drops it), and rehype-sanitize then keeps only the
-// elements, attributes and URL schemes below. Nothing here runs a script or loads a frame.
 import type { Element, ElementContent, Root } from "hast";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Components } from "hast-util-to-jsx-runtime";
@@ -24,7 +20,6 @@ export const SANITIZE_SCHEMA = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
-    // Fence languages plus the two classes remark-math gives formulas.
     code: [["className", /^language-./, "math-inline", "math-display"]],
     blockquote: [...(defaultSchema.attributes?.["blockquote"] ?? []), "dataAlert"],
   },
@@ -57,13 +52,10 @@ const COMPONENTS: Partial<Components> = {
     }
     return <code {...props}>{children}</code>;
   },
-  // Links leave the site in a new tab and say nothing about the page they came from.
   // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the link's text arrives in props.children.
   a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer nofollow" />,
 };
 
-// Elements are immutable, so a remount (another note, the preview after an edit lands) reuses one instead of
-// parsing again. An element and the hast it keeps hold about 20 bytes per source character, so ~10 MB.
 const MAX_CACHED_CHARS = 500_000;
 const ENTRY_OVERHEAD_CHARS = 200;
 const rendered = new Map<string, ReactElement>();
@@ -72,7 +64,6 @@ let cachedChars = 0;
 const entrySize = (key: string) => key.length + ENTRY_OVERHEAD_CHARS;
 
 function remember(key: string, element: ReactElement) {
-  // One huge note would otherwise evict everything else.
   if (entrySize(key) > MAX_CACHED_CHARS / 4) return;
   rendered.set(key, element);
   cachedChars += entrySize(key);
@@ -83,11 +74,9 @@ function remember(key: string, element: ReactElement) {
   }
 }
 
-/** A note body's markdown as React elements, sanitized, from the cache when this exact text rendered before. */
 export function renderMarkdown(text: string): ReactElement {
   const cached = rendered.get(text);
   if (cached !== undefined) {
-    // Refresh its place in the eviction order.
     rendered.delete(text);
     rendered.set(text, cached);
     return cached;
@@ -107,7 +96,6 @@ export function renderMarkdown(text: string): ReactElement {
   return element;
 }
 
-/** A rendered note body. */
 export function Markdown({ text, className }: { readonly text: string; readonly className?: string }) {
   return <div className={className ?? "markdown"}>{renderMarkdown(text)}</div>;
 }

@@ -24,8 +24,6 @@ runs:
     - if: steps.modules.outputs.cache-hit != 'true'
       run: pnpm install --frozen-lockfile
       shell: bash
-    # Saved straight after install, before any job writes caches of its own into node_modules. Parallel jobs
-    # that all missed race to save; the losers only log it.
     - if: steps.modules.outputs.cache-hit != 'true' && runner.os != 'Windows'
       uses: actions/cache/save@v6
       with:
@@ -35,6 +33,5 @@ runs:
           packages/*/node_modules
           oxlint-plugin-kipi/node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}
-    # A fixed path inside the checkout; no outside input reaches GITHUB_PATH.
     - run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH" # zizmor: ignore[github-env]
       shell: bash

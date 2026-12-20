@@ -1,5 +1,3 @@
-// Conformance cases for the GitHub connector's side of the record (github.ts): what a repo GitHub describes does
-// to projects and proposals. cases.ts runs them on both engines; apps/worker/test/github.test.ts covers GitHub.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { patch, splitNote } from "@kipi/core";
@@ -22,7 +20,6 @@ import type { Case, Fixture } from "./cases.ts";
 const T0 = Date.UTC(2026, 10, 15);
 const person = (now = T0) => ({ actor: "human", now });
 
-// The fixture student's repos (fictional).
 const SEATS: Repo = {
   id: "R_kgDOJxSeats",
   name: "nadia-karim/library-seat-finder",
@@ -44,7 +41,6 @@ const THESIS: Repo = {
   pushed: "2026-10-02",
 };
 
-/** The record with the fixture manifest, which declares no Project type: the built-in one applies. */
 function withManifest(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const manifest = fixtures.find((f) => f.path === "okf-base.yaml");
@@ -57,7 +53,6 @@ const openProposals = (sql: Sql) =>
     "SELECT id, actor, patch FROM proposals WHERE status = 'open' ORDER BY json_extract(patch, '$[0].path')",
   );
 
-/** Accepts every open proposal as the person; returns the notes they made. */
 function acceptAll(sql: Sql, now = T0) {
   for (const proposal of openProposals(sql)) {
     const result = decide(sql, proposal.id, "accept", person(now));
@@ -66,7 +61,6 @@ function acceptAll(sql: Sql, now = T0) {
   return listNotes(sql, { type: "Project" });
 }
 
-/** The front-matter, line by line. */
 const lines = (text: string) => splitNote(text).yaml.split("\n");
 
 const synced = (sql: Sql, noteId: string) => JSON.parse(getNote(sql, noteId)?.fm ?? "{}")["synced"];
@@ -78,7 +72,6 @@ export const githubCases: Record<string, Case> = {
   ) => {
     withManifest(sql, fixtures);
     same(syncRepos(sql, [SEATS, THESIS], T0), { proposed: 2, refreshed: 0 });
-    // Proposals only: nothing is in the record until the person accepts.
     same(listNotes(sql), []);
     const proposals = openProposals(sql);
     same(
@@ -88,7 +81,6 @@ export const githubCases: Record<string, Case> = {
         [GITHUB_ACTOR, "facts/projects/thesis-notes.md", "sensitive"],
       ],
     );
-    // The next sweep sees the same repos and proposes nothing more.
     same(syncRepos(sql, [SEATS, THESIS], T0 + 1), { proposed: 0, refreshed: 0 });
     equal(openProposals(sql).length, 2);
 
@@ -96,7 +88,6 @@ export const githubCases: Record<string, Case> = {
     ok(seats && thesis);
     equal(seats.class, "normal");
     equal(thesis.class, "sensitive");
-    // A connection without the sensitive scope never sees the private repo's project.
     ok(canSee({ ...agentConnection }, seats));
     ok(!canSee({ ...agentConnection }, thesis));
     same(synced(sql, seats.id), {
@@ -109,7 +100,6 @@ export const githubCases: Record<string, Case> = {
       private: false,
       pushed: "2026-11-14",
     });
-    // Nothing new: nothing written.
     const seq = currentSeq(sql);
     same(syncRepos(sql, [SEATS, THESIS], T0 + 2), { proposed: 0, refreshed: 0 });
     equal(currentSeq(sql), seq);
@@ -120,7 +110,6 @@ export const githubCases: Record<string, Case> = {
     syncRepos(sql, [SEATS], T0);
     const [project] = acceptAll(sql);
     ok(project);
-    // The person writes their own fields, with a comment of their own.
     const raw = patch(project.raw, [
       { op: "set", path: ["role"], value: "Lead developer (team of 3)" },
       { op: "set", path: ["summary"], value: "Cut time spent looking for a seat from 14 to 6 minutes." },
@@ -139,7 +128,6 @@ export const githubCases: Record<string, Case> = {
     same(syncRepos(sql, [renamed], T0 + 1), { proposed: 0, refreshed: 1 });
     const after = getNote(sql, project.id);
     ok(after);
-    // Same note, same path; the person's text, comment and fields untouched; only the block moved.
     equal(after.path, before.path);
     same(
       lines(after.raw).filter((line) => !line.startsWith("synced:")),
@@ -147,7 +135,6 @@ export const githubCases: Record<string, Case> = {
     );
     equal(splitNote(after.raw).body, splitNote(before.raw).body);
     same([synced(sql, project.id).repo, synced(sql, project.id).stars], ["nadia-karim/seat-finder", 230]);
-    // Recorded as the connector, not the person.
     same(sql.all("SELECT actor FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 1", project.id), [
       { actor: GITHUB_ACTOR },
     ]);
@@ -179,14 +166,12 @@ export const githubCases: Record<string, Case> = {
     ok(repoDeleted(sql, SEATS.id, T0 + 1));
     same(synced(sql, project.id), { ...synced(sql, project.id), archived: true, stars: 214 });
     equal(getNote(sql, project.id)?.deletedAt, null);
-    // A repo the record never had a project for changes nothing.
     equal(repoDeleted(sql, "R_kgDOJxUnknown", T0 + 2), false);
   },
 
   "a project accepted after its repo changed catches up, even if no sweep says so again": (sql, fixtures) => {
     withManifest(sql, fixtures);
     syncRepos(sql, [SEATS], T0);
-    // While the proposal waits: renamed and starred, then deleted.
     syncRepos(sql, [{ ...SEATS, name: "nadia-karim/seat-finder", stars: 230 }], T0 + 1);
     repoDeleted(sql, SEATS.id, T0 + 2);
     equal(openProposals(sql).length, 1);
@@ -208,10 +193,8 @@ export const githubCases: Record<string, Case> = {
     ok(project);
     const hidden = { ...SEATS, private: true, stars: 215 };
     same(syncRepos(sql, [hidden], T0 + 1), { proposed: 0, refreshed: 0 });
-    // Nothing new reaches a note agents without the sensitive scope can read; one proposal, however many sweeps.
     same([synced(sql, project.id).private, synced(sql, project.id).stars], [false, 214]);
     syncRepos(sql, [hidden], T0 + 2);
-    // Deleted after it went private: still nothing written into the normal note.
     equal(repoDeleted(sql, SEATS.id, T0 + 2), false);
     equal(synced(sql, project.id).archived, false);
     const proposals = openProposals(sql);
@@ -255,7 +238,6 @@ export const githubCases: Record<string, Case> = {
   },
 };
 
-/** A connection as every one starts: no sensitive scope. */
 const agentConnection = {
   id: "agent",
   kind: "cli",

@@ -1,6 +1,3 @@
-// `kipi scan` and `kipi import` (docs/user/import.md): read a LinkedIn export, an OKF vault or a CV on
-// this laptop, show what each becomes without sending anything, then send it to the record, which files every note
-// as a proposal for the person (packages/base/src/imports.ts). What each file becomes is packages/core's.
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -9,10 +6,8 @@ import type { Plan } from "@kipi/core";
 import { type } from "arktype";
 import JSZip from "jszip";
 
-/** One file or folder the person named, and what it becomes. */
 export interface Source {
   readonly path: string;
-  /** What it was read as: "a LinkedIn export", "an OKF vault", "a CV". */
   readonly as: string;
   readonly plan: Plan;
 }
@@ -20,7 +15,6 @@ export interface Source {
 const WHAT_WE_READ =
   "Kipi reads a LinkedIn export (its .zip or folder), an OKF vault folder, or a CV (.pdf, .txt or .md).";
 
-/** Every file under `dir` by its path from `dir`, with `/`: no hidden files or folders, and no symlinks. */
 function walk(dir: string): Array<string> {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((path) => path.split(sep).join("/"))
@@ -50,7 +44,6 @@ async function pdfjs() {
   }
 }
 
-/** A PDF's text, page by page. */
 async function pdfText(bytes: Uint8Array): Promise<string> {
   const { getDocument } = await pdfjs();
   const task = getDocument({ data: bytes, verbosity: 0 });
@@ -67,10 +60,6 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
   }
 }
 
-/**
- * Reads what `path` names, on this laptop only. `synced` is the folder the daemon syncs, which is the record
- * already and is refused. Throws with what Kipi can read when it is none of them.
- */
 export async function readSource(path: string, synced?: string): Promise<Source> {
   const stat = lstatSync(path);
   if (stat.isDirectory()) {
@@ -114,7 +103,6 @@ export async function readSource(path: string, synced?: string): Promise<Source>
 
 const pad = (text: string, width: number) => text.padEnd(width);
 
-/** What `kipi scan` prints for one source. */
 export function scanReport(source: Source): Array<string> {
   const lines = [`${source.path}: ${source.as}`];
   const rows = source.plan.notes.map((note) => {
@@ -137,7 +125,6 @@ export function scanReport(source: Source): Array<string> {
   return lines;
 }
 
-/** One `import` answer, as the record's tool gives it. */
 const Answer = type({
   results: type({
     status: "string",
@@ -150,16 +137,11 @@ const Answer = type({
 });
 type Result = (typeof Answer.infer)["results"][number];
 
-/** The most notes, and inbox texts, one call sends: as many as the tool takes at once. */
 const NOTES_PER_CALL = 100;
 const TEXTS_PER_CALL = 20;
 
 const Refusal = type({ status: "string", message: "string" });
 
-/**
- * Sends every source's notes and inbox text through the record's `import` tool (`call`: `callRecord` with this
- * device's token), a page at a time, and says what happened. Nothing is sent when there's nothing to send.
- */
 export async function importSources(
   sources: ReadonlyArray<Source>,
   call: (args: unknown) => Promise<unknown>,
@@ -177,7 +159,6 @@ export async function importSources(
     });
     const answer = Answer(raw);
     if (answer instanceof type.errors) {
-      // A refusal of the whole call (a read-level connection) answers a status instead of results.
       const why = Refusal(raw);
       throw new Error(why instanceof type.errors ? "Kipi's answer had no results. Try again." : why.message);
     }
@@ -204,11 +185,9 @@ export async function importSources(
           : twin.path === twin.of
             ? twin.path
             : `${twin.path}, as ${twin.of}`;
-      // Two copies of one item that say different things: the record kept its own, and the person must hear.
       const differs = twin.differs?.length
         ? `. They disagree on ${twin.differs.join(", ")}: check which is right`
         : "";
-      // Text that went through the inbox already: said, so nobody waits for it to turn up there again.
       const filed = twin.path === undefined && twin.message ? `. ${twin.message}` : "";
       lines.push(`  ${what}${differs}${filed}`);
     }

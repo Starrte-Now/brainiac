@@ -41,7 +41,6 @@ describe("requestsFromEvents", () => {
   });
 });
 
-// Workers Logs as the API answers: `limit` events a page, newest first, and with `offset` those after that event.
 const api = (events: ReadonlyArray<StoredEvent>, limit: number) => {
   const newestFirst = events.toSorted((x, y) => y.timestamp! - x.timestamp!);
   const asked: Array<string | undefined> = [];
@@ -70,10 +69,7 @@ describe("stored", () => {
   afterEach(() => void vi.unstubAllGlobals());
 
   it("reads every page of a window, and groups a request whose lines land on two pages", async () => {
-    // Nine requests of two events each, five events a page: r6's error line (72) ends page 1, newest first, and
-    // its summary (68) starts page 2.
     const events = Array.from({ length: 9 }, (_, i) => [summary(i), line(`r${i}`, 10 * i + 12)]).flat();
-    // The page size is the one `stored()` asks for, which the API would otherwise default.
     const { asked, query } = api(events, 2000);
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       const { offset, limit } = JSON.parse(String(init.body)) as { offset?: string; limit?: number };
@@ -98,7 +94,6 @@ describe("allEvents", () => {
   });
 
   it("stops short when a shared id sends the cursor back to newer events", async () => {
-    // a (90) and d (60) share the id "x": the cursor at d resumes after a, so page 3 would start at 80 again.
     const events = [line("a", 90), line("b", 80), line("c", 70), line("d", 60), line("e", 50)];
     events[0]!.$metadata!.id = "x";
     events[3]!.$metadata!.id = "x";

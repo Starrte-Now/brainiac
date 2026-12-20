@@ -2,15 +2,12 @@ import { motion } from "motion/react";
 
 import { SPRING } from "../motion.ts";
 
-// Three folders standing in an open cardboard box, back to front, each with a sheet peeking out of it; the box's
-// front face covers their feet.
 const FOLDERS = [
   { tab: 12, color: "#6ea8ff" },
   { tab: 36, color: "#fbbf24" },
   { tab: 58, color: "#4ade80" },
 ];
 
-/** Files' empty state: a drawn file box whose folders lift a little when you point at it. Decoration only. */
 export function FileBox() {
   return (
     <motion.svg

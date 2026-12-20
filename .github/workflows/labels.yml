@@ -1,7 +1,5 @@
 name: labels
 
-# Makes the repo's labels match .github/labels.json: creates missing ones and fixes colors and descriptions.
-# It never deletes a label, since that would strip it from every issue; remove one by hand.
 on:
   push:
     branches: [main]

@@ -17,7 +17,6 @@ const IMPORTS = [
   /^export\s+(?!type[\s{])(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s+from\s+["']([^"']+)["']/gm,
 ];
 
-/** The source file a workspace package's entry (`@kipi/base`, `@kipi/base/mcp`) names, if it is one. */
 function workspaceFile(specifier: string): string | undefined {
   const [, name, sub = ""] = /^@kipi\/([^/]+)(\/.*)?$/.exec(specifier) ?? [];
   if (!name) return undefined;
@@ -36,7 +35,6 @@ function workspaceFile(specifier: string): string | undefined {
   return resolve(dir, file);
 }
 
-/** Every source file static imports reach from `entry`, and every package they load from outside the repo. */
 function loadedAtStartup(entry: string) {
   const files = new Set<string>();
   const packages = new Set<string>();
@@ -65,7 +63,6 @@ function loadedAtStartup(entry: string) {
 describe("what loads at startup", () => {
   it("keeps the MCP SDK, Clerk and dev sign-in out of the Worker's startup, and every package in it accounted for", () => {
     const { files, packages } = loadedAtStartup("apps/worker/src/index.ts");
-    // Loaded by `await import(...)` on the first request that needs them.
     for (const lazy of [
       "apps/worker/src/mcp/handler.ts",
       "apps/worker/src/dev.ts",
@@ -74,7 +71,6 @@ describe("what loads at startup", () => {
       expect(files.has(lazy), `${lazy} is loaded at startup`).toBe(false);
     for (const heavy of ["@modelcontextprotocol/server", "@clerk/backend"])
       expect(packages.has(heavy), `${heavy} is loaded at startup`).toBe(false);
-    // Every package startup pays for. A new one belongs here only once its startup cost is known to be small.
     const paidFor = new Set([
       "arktype",
       "cloudflare:workers",
@@ -85,7 +81,6 @@ describe("what loads at startup", () => {
       "yaml",
     ]);
     expect([...packages].filter((name) => !paidFor.has(name))).toEqual([]);
-    // The walk really followed the graph: the record and its tools are there.
     expect(files.has("apps/worker/src/base.ts") && files.has("packages/base/src/tools.ts")).toBe(true);
   });
 
@@ -94,7 +89,6 @@ describe("what loads at startup", () => {
     expect([...packages].filter((name) => !name.startsWith("node:"))).toEqual([]);
     for (const command of ["daemon", "imports", "offline", "filing", "commands", "disk", "state"])
       expect(files.has(`apps/cli/src/${command}.ts`), `${command}.ts is loaded at startup`).toBe(false);
-    // What it does load stays a handful of files: the entry, its settings, and the stdio bridge to /mcp.
     expect(files.size).toBeLessThanOrEqual(8);
     expect(files.has("apps/cli/src/mcp.ts")).toBe(true);
   });

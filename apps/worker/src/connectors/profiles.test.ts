@@ -1,5 +1,3 @@
-// Reading a profile through treg as it answers (test/treg.ts). The record's half (when a profile is read, what is
-// kept) runs on both engines in packages/base/test/profiles-cases.ts.
 import { expect, it } from "vite-plus/test";
 
 import { FIXTURE_LINKEDIN, linkedinOutput, treg } from "../../test/treg.ts";
@@ -7,7 +5,6 @@ import { readProfile } from "./profiles.ts";
 
 const CODE = "kipi-fixture1";
 const TOKEN = "treg-test-token";
-/** A network that never answers. */
 const down: Parameters<typeof readProfile>[2] = () => Promise.reject(new Error("offline"));
 
 it("reads a LinkedIn profile by its link through treg, capped in cost, and keeps the contract's fields", async () => {
@@ -30,7 +27,6 @@ it("reads a LinkedIn profile by its link through treg, capped in cost, and keeps
   expect(asked).toEqual([
     {
       endpoint: "treg.linkedin.user.profile",
-      // Only the link: never the code, the record or the person's details.
       body: { linkedin_url: FIXTURE_LINKEDIN },
       headers: { "content-type": "application/json", "x-treg-token": TOKEN, "x-treg-route-max-cost": "0.02" },
     },
@@ -95,7 +91,6 @@ it("searches Google Scholar for each paper's title and keeps only a listing with
     "serper.google.serp.scholar": { organic: [{ title: "Something else", year: 2025 }] },
   });
   const blocked = treg({ "serper.google.serp.scholar": 503 });
-  // A 200 that isn't a search (an error object) says nothing about whether the paper is listed.
   const odd = treg({ "serper.google.serp.scholar": { message: "quota" } });
   const work = { site: "scholar", url: "u", papers: [{ id: "p1", title }] } as const;
   expect(await readProfile(work, TOKEN, odd.web)).toEqual({ papers: { p1: { title, says: "unchecked" } } });

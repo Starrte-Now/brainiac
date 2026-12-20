@@ -1,4 +1,3 @@
-// The Base DO in workerd, with a real jobs queue and the real consumer (harness.ts).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +16,6 @@ const PAPER = "facts/papers/swahili-ner-2026.md";
 const PROFILE = "profiles/linkedin.md";
 const APPLICATION = "applications/tum-msc-informatics-2027/application.md";
 const human = { actor: "human" };
-/** Reads as a connection without the sensitive scope. */
 const agent = { sensitive: false };
 
 let mf: Miniflare;
@@ -34,7 +32,6 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
-/** A fresh record per test, and a way to reach it again after a crash. */
 async function record(name: string) {
   const namespace = await mf.getDurableObjectNamespace("BASE");
   const id = namespace.idFromName(name);
@@ -48,7 +45,6 @@ async function create(base: DurableObjectStub<TestBase>) {
   return result;
 }
 
-/** A create of the fixture note at `path`, placed at `at`. */
 const fixture = (path: string, at = path) => ({
   op: "create" as const,
   path: at,
@@ -73,24 +69,20 @@ describe("Base DO", () => {
     const [job] = await base.jobs();
     if (!job) throw new Error("no index job");
     const waiting = base.waitForIndex(noteId, 1);
-    // RPCs arrive in order: a barrier that mistakes a saved note for an indexed one wins this race.
     const pending = async () => {
       await base.schemaVersion();
       return "pending";
     };
     expect(await Promise.race([waiting, pending()])).toBe("pending");
-    // An install can be broken: the barrier must not turn a missing search hit into a pass.
     expect(await base.installIndex(job.id, [])).toBe("installed");
     expect(await waiting).toBe("indexed");
     expect(await base.find(agent, "okafor")).toEqual([]);
-    // Finishing before the waiter subscribes works too; another revision never satisfies it.
     expect(await base.waitForIndex(noteId, 1)).toBe("indexed");
     expect(await base.waitForIndex(noteId, 2)).toBe("changed");
   });
 
   it("a record from before a migration arms its alarm for what the migration added the first time it wakes", async () => {
     const base = await record("migrated");
-    // A certificate expiring in 90 days, saved before expiry reminders existed.
     const expires = new Date(Date.now() + 90 * 24 * 60 * 60_000).toISOString().slice(0, 10);
     const created = await base().mutate(
       {
@@ -106,18 +98,14 @@ describe("Base DO", () => {
     expect(await base().alarmAt()).toBeNull();
     // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
-    // Any wake migrates it (the weekly questions email wakes every record), and the alarm waits for its first
-    // reminder, at the start of the day 60 days before it expires.
     expect(await base().alarmAt()).toBe(Date.parse(`${expires}T00:00:00Z`) - 60 * 24 * 60 * 60_000);
   });
 
   it("dispatches a job committed before a crash, once it is back", async () => {
     const base = await record("crash");
-    // The commit arms the alarm, which the runtime keeps across a crash.
     const armed = base().nextAlarm();
     const { noteId } = await create(base());
     await armed;
-    // The process dies after the commit, before any dispatch.
     // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().crash()).rejects.toThrow();
 
@@ -125,13 +113,11 @@ describe("Base DO", () => {
     expect((await fresh.jobs()).map((job) => [job.rev, job.status])).toEqual([[1, "pending"]]);
     const installed = fresh.nextInstall();
     await fresh.dispatch();
-    // Through the real queue and consumer, back into the record.
     expect(await installed).toBe("installed");
     expect(await fresh.find(agent, "okafor")).toEqual([noteId]);
     expect(await fresh.jobs()).toEqual([]);
   });
 
-  // A job already in flight when the note moves on is covered in packages/base (both engines).
   it("a newer edit replaces an undispatched job, and the old result never installs", async () => {
     const base = (await record("stale"))();
     const { noteId } = await create(base);
@@ -149,7 +135,6 @@ describe("Base DO", () => {
       },
       human,
     );
-    // The old result lands after the newer edit: dropped, so search never shows text from rev 1.
     const stale = { family: "normal", header: "[Application]", text: "Ask Dr Okafor" } as const;
     expect(await base.installIndex(job.id, [stale])).toBe("dropped");
     expect(await base.find(agent, "okafor")).toEqual([]);
@@ -163,7 +148,6 @@ describe("Base DO", () => {
 
   it("seeds a new record all or none, once, and never one that holds notes", async () => {
     const base = await record("seed");
-    // One note the record refuses (a path outside the record) and nothing is made, not even the good one.
     expect(
       (await base().seedIfEmpty([fixture(PAPER), fixture(PROFILE, "../out.md")], human)).status,
     ).not.toBe("applied");
@@ -187,7 +171,6 @@ describe("Base DO", () => {
 
   it("takes a GitHub repo as a proposal, and refreshes its project once accepted", async () => {
     const base = (await record("github"))();
-    // The fixture student's private repo (fictional), as the connector hands it over.
     const repo = {
       id: "R_kgDOJxThesis",
       name: "nadia-karim/thesis-notes",
@@ -248,7 +231,6 @@ describe("Base DO", () => {
       "id: 01M6AM78G0STS7TB29G7A10KNK",
       "type: Link",
       "title: DAAD scholarship database",
-      // Nothing answers it in the test's outside world: a 404, as a page that was taken down.
       "url: https://example.org/scholarships/daad",
       "for: ../applications/tum-msc-informatics-2027/application.md",
       "---",
@@ -304,7 +286,6 @@ describe("Base DO", () => {
       path: n.path,
       data: parseNote(n.raw).data,
     }));
-    // The record says what the profile should; LinkedIn still shows the old headline.
     expect(detect(parsed, parseManifest(manifest), Date.now()).filter((c) => c.noteId === id)).toEqual([
       {
         noteId: id,
@@ -316,7 +297,6 @@ describe("Base DO", () => {
       },
     ]);
 
-    // The site's Check now: read less than a day ago, so nothing is read or paid for again.
     const asked = await mf.dispatchFetch("https://kipi.test/api/profiles/check", {
       method: "POST",
       headers: {

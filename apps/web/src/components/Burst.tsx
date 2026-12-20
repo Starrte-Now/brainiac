@@ -4,7 +4,6 @@ import { calm } from "../motion.ts";
 
 const COLORS = ["var(--accent)", "var(--ok)", "var(--warn)", "var(--fg)"];
 
-/** A one-shot burst of confetti from its centre, for finishing a review. Skipped under reduced motion. */
 export function Burst() {
   const host = useRef<HTMLSpanElement>(null);
   useEffect(() => {

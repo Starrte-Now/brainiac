@@ -6,16 +6,11 @@ import type { Page } from "playwright";
 import type { Agent, ToolAnswer } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
-// A Role given a pay `grade` turns sensitive, hiding it from a default connection (#242). On the site, the note's
-// page says why it is sensitive and lets the person make it normal with their passkey, after which a default
-// connection reads it again and later edits leave it normal unless a new grade field is added.
-
 const ROLE_PATH = "facts/roles/acme-intern-2025.md";
 const ROLE_RAW = readFileSync(join(import.meta.dirname, "../../fixtures/nadia", ROLE_PATH), "utf8");
 const ROLE_ID = ROLE_RAW.match(/^id:\s*(\S+)/m)?.[1] ?? "";
 if (!ROLE_ID) throw new Error(`missing id in ${ROLE_PATH}`);
 
-/** Whether the default connection can read `id` via `get`. */
 async function readNote(agent: Agent, id: string): Promise<object | "missing"> {
   const answer: ToolAnswer = await agent.call("get", { ids: [id] });
   if (!answer.ok || !answer.value || typeof answer.value !== "object")
@@ -30,7 +25,6 @@ async function readNote(agent: Agent, id: string): Promise<object | "missing"> {
 
 const privacyRail = (page: Page) => page.getByRole("region", { name: "Privacy" });
 
-/** Saves raw text for the Role through the site's authenticated API (same origin as the page). */
 async function saveRole(page: Page, raw: string, baseRev: number): Promise<number> {
   const url = new URL(`/api/notes/${ROLE_ID}`, page.url());
   const res = await page.request.post(url.toString(), {
@@ -53,7 +47,6 @@ export default {
       name: "adding a pay grade makes the Role sensitive and hides it from a default connection",
       run: async (page, { agent }) => {
         await page.getByText(ROLE_PATH).waitFor();
-        // Starts normal and readable by a default connection.
         if ((await readNote(agent, ROLE_ID)) === "missing")
           throw new Error("default connection could not read the normal Role");
 
@@ -95,7 +88,6 @@ export default {
         if (seen === "missing" || !JSON.stringify(seen).includes("Senior Intern, Acme Robotics"))
           throw new Error(`default connection did not see the edited Role: ${JSON.stringify(seen)}`);
 
-        // Adding a new grade field re-tightens it.
         const withGpa = edited.replace("\n---", "\ngpa: 3.91\n---");
         await saveRole(page, withGpa, revAfterEdit);
         await page.locator(".badge.sensitive").waitFor();

@@ -1,17 +1,12 @@
-// `kipi daemon install`: a login service that runs the daemon, so a sleeping or rebooted laptop catches
-// up when it wakes. launchd on macOS, a systemd user unit on Linux, a Task Scheduler task on Windows.
 import { posix, win32 } from "node:path";
 
 const LABEL = "dev.kipi.daemon";
 const TASK = "Kipi daemon";
 
-/** The unit file to write, and the commands that load and unload it. */
 export interface Service {
   readonly path: string;
   readonly content: string;
-  /** How `content` is written; UTF-8 unless set. */
   readonly encoding?: "utf16le";
-  /** Unloads an older copy first, so installing again picks up a changed file; fails harmlessly when none runs. */
   readonly unload?: ReadonlyArray<string>;
   readonly start: ReadonlyArray<ReadonlyArray<string>>;
   readonly stop: ReadonlyArray<ReadonlyArray<string>>;
@@ -31,12 +26,10 @@ const unitArg = (arg: string) =>
     .replaceAll('"', String.raw`\"`)
     .replaceAll("%", "%%")}"`;
 
-/** The service that runs `program` (the kipi binary and its arguments) for this user. */
 export function service(options: {
   readonly platform: NodeJS.Platform;
   readonly home: string;
   readonly uid: number;
-  /** The user's name, for Windows' logon trigger. */
   readonly user: string;
   readonly program: ReadonlyArray<string>;
 }): Service {
@@ -97,8 +90,6 @@ WantedBy=default.target
   if (platform === "win32") {
     const [command = "", ...args] = program;
     const path = win32.join(home, "AppData", "Roaming", "kipi", "daemon-task.xml");
-    // A logon trigger for this user only, restarted on failure, never stopped for running long or on battery.
-    // shortcut: the daemon's console window shows while it runs; a hidden launcher comes if people mind it.
     return {
       path,
       encoding: "utf16le",

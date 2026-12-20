@@ -1,6 +1,3 @@
-// The weekly questions email against real Postgres (PGlite) with every migration deploys apply; the owners'
-// addresses come from the identity layer (auth/identity.ts), faked here. What a record lets an email say is proved
-// in packages/base (tool-cases.ts); this is who gets one and what it looks like.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,7 +9,6 @@ import { digestEmail, sendDigests } from "./digest.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://kipi.example";
-/** Who has a verified address, as the identity layer answers: everyone asked about but one. */
 const emailsOf = async (userIds: ReadonlyArray<string>) =>
   new Map(userIds.filter((id) => id !== "ada+unverified").map((id) => [id, `${id}@example.edu`]));
 
@@ -20,7 +16,6 @@ it("emails each live record's owner who has a verified address and questions wai
   const db = new PGlite();
   for (const file of readdirSync(MIGRATIONS).toSorted())
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  // Fictional people, tagged as `vp run dev:sign-in --as` makes them.
   const people = [
     ["ada", null],
     ["ada+quiet", null],

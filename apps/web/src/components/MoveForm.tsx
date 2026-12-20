@@ -7,10 +7,6 @@ import { ApproveButton, Plan } from "./Approval.tsx";
 
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 
-/**
- * Moves a note into another folder, keeping its file name: online, straight to the record, which takes a sidecar's
- * file along and rewrites every link to it. A move the record needs a passkey for shows the plan to sign.
- */
 export function MoveForm({
   noteId,
   path,
@@ -21,7 +17,6 @@ export function MoveForm({
   readonly noteId: string;
   readonly path: string;
   readonly rev: number;
-  /** Every note's path the tab knows, for the folders to pick from. */
   readonly paths: ReadonlyArray<string>;
   readonly online: boolean;
 }) {
@@ -38,7 +33,6 @@ export function MoveForm({
       body: JSON.stringify({ path: target, baseRev: rev, ...(approvalId !== undefined && { approvalId }) }),
     }).catch(() => undefined);
     const answer = await res?.json().catch(() => ({}));
-    // A sidecar's file moved with it: the file list says where it is now.
     if (res?.ok) await refresh();
     return { res, answer };
   };

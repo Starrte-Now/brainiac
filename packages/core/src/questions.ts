@@ -1,8 +1,3 @@
-// Questions (docs/user/questions.md): the gaps in a record, found before an application finds them,
-// each as one short question with the smallest input that fits. Pure over parsed notes, like review.ts, so the
-// site, the record's tools and a laptop copy find the same ones. An answer is an ordinary edit to the note it's
-// about, so it spreads like any edit, and the question is gone everywhere once the gap is: nothing stores
-// whether a found question is open.
 import { empty, sameValue, valueAt } from "./question-value.ts";
 import { deepEqual } from "./patch.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
@@ -11,67 +6,50 @@ import type { ReviewNote } from "./review.ts";
 import { BUILT_IN_TYPES } from "./schema.ts";
 import type { Manifest } from "./schema.ts";
 
-/** A note as questions read it: its front-matter, and whether it's sensitive. */
 export interface QuestionNote extends ReviewNote {
   readonly class?: "normal" | "sensitive";
 }
 
-/** The smallest input that fits the answer: the field's own kind, or one of its values. */
 export type Input =
   | { readonly kind: "date" | "number" | "text" | "boolean" }
   | { readonly kind: "choice"; readonly values: ReadonlyArray<string> };
 
 export interface Question {
-  /** Stable while the gap lasts: `<note id>.<field>` for a found one, the Question note's id for an asked one. */
   readonly id: string;
-  /** `found` from the record's schema, `asked` by an agent with `request_info`. */
   readonly kind: "found" | "asked";
-  /** The note the answer goes to: the one it's about, or the Question note itself when it's about none. */
   readonly noteId: string;
-  /** For an asked question, the note it's about, if it names one. */
   readonly about?: string;
   readonly field?: string;
   readonly text: string;
-  /** Why it's asked: `For TUM MSc Informatics, due 2027-05-31`. */
   readonly why: string;
   readonly input: Input;
-  /** "Still there": an end date the item doesn't have yet. */
   readonly ongoing?: boolean;
-  /** For an asked question about a field: the value it holds now, as it did when asked. */
   readonly current?: YamlValue;
-  /** A value the person can take with one tap; never applied without it. */
   readonly suggested?: YamlValue;
-  /** The soonest deadline of an open application that relies on the note. */
   readonly deadline?: string;
   readonly sensitive: boolean;
-  /** Asked by background filing: its words came from an inbox item nobody checked, so they're shown as untrusted. */
   readonly filer?: true;
 }
 
-/** What the person answered: a value, "still there", or "not applicable". */
 export type Reply =
   | { readonly value: YamlValue }
   | { readonly ongoing: true }
   | { readonly notApplicable: true };
 
-/** One note's part of an answer. */
 export interface Edit {
   readonly noteId: string;
   readonly ops: ReadonlyArray<PatchOp>;
 }
 
-/** How many questions Kipi puts in front of the person at once, unless one is due within `SOON_DAYS`. */
 export const QUESTION_CAP = 5;
 const SOON_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
-/** The fields an answer of "not applicable" is remembered in, on the note itself. */
 const NOT_APPLICABLE = "not_applicable";
 
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 export { sameValue, valueAt };
 const words = (field: string) => field.replaceAll("_", " ");
 const labelOf = (note: ReviewNote) => str(note.data["title"]) ?? note.path;
-/** A field's `ask` text with `{field}` filled from the note; a blank part falls back to plain words. */
 function fill(template: string, note: ReviewNote, field: string): string {
   let missing = false;
   const text = template.replaceAll(/\{([\w.]+)\}/g, (_, name: string) => {
@@ -91,7 +69,6 @@ function inputOf(spec: FieldSpec | undefined): Input | undefined {
   return kind === "date" || kind === "number" || kind === "text" || kind === "boolean" ? { kind } : undefined;
 }
 
-/** An asked field's input: its schema's, or for one inside a mapping (`sections.writing`), its value's kind. */
 function askedInput(spec: Spec | undefined, field: string, value: unknown): Input {
   const declared = field.includes(".") ? undefined : inputOf(spec?.fields[field]);
   if (declared) return declared;
@@ -106,11 +83,6 @@ const notApplicable = (note: ReviewNote): ReadonlyArray<unknown> => {
   return Array.isArray(value) ? value : [];
 };
 
-/**
- * Every open question on the record: a field its type asks for (`ask`, or `required`) that is empty, and each
- * question an agent asked that nobody answered and whose field hasn't changed since. A note marked
- * `current: true` has no end date to ask for; a field in its `not_applicable` list is never asked again.
- */
 export function findQuestions(
   notes: ReadonlyArray<QuestionNote>,
   manifest: Manifest | null,
@@ -125,7 +97,6 @@ export function findQuestions(
     const type = str(note.data["type"]);
     return type !== undefined && Object.hasOwn(types, type) ? types[type] : undefined;
   };
-  /** The soonest open application relying on the note, as why it's asked now. */
   const reason = (note: ReviewNote): { why: string; deadline: string; from: QuestionNote } | undefined => {
     const apps = (used.get(note.id) ?? [])
       .flatMap((id) => [byId.get(id) ?? []].flat())
@@ -139,7 +110,6 @@ export function findQuestions(
       first && {
         why: `For ${labelOf(first.app)}, due ${first.deadline}`,
         deadline: first.deadline,
-        // The why names the application, so it is as private as the application is.
         from: first.app,
       }
     );
@@ -153,7 +123,6 @@ export function findQuestions(
     if (question.data["type"] !== "Question" || question.data["status"] !== "open") continue;
     const about = resolve(question, question.data["about"]);
     const field = about ? str(question.data["field"]) : undefined;
-    // Answered some other way: the field it asks about changed since it was asked.
     if (about && field !== undefined && !sameValue(valueAt(about.data, field), question.data["was"]))
       continue;
     if (about && field !== undefined) covered.add(`${about.id}.${field}`);
@@ -211,7 +180,6 @@ export function findQuestions(
     }
     if (type === "Letter" && !skipped.includes("status") && !covered.has(`${note.id}.status`)) {
       const owed = letterOwed(note, resolve, spec);
-      // Its words name the application and the referee, so it is as private as either.
       if (owed)
         found.push({ ...owed.question, sensitive: sensitive(note, ...owed.names.map((id) => byId.get(id))) });
     }
@@ -219,24 +187,18 @@ export function findQuestions(
   return rank([...asked, ...found]);
 }
 
-/** What Kipi asks about a letter at each status before it's received: the reminder to the person. */
 const LETTER_ASKS: Readonly<Record<string, (who: string, app: string) => string>> = {
   "to-ask": (who, app) => `Have you asked ${who} for your letter for ${app}?`,
   requested: (who, app) => `Has ${who} sent your letter for ${app}?`,
   sent: (who, app) => `Does ${app} show ${who}'s letter as received?`,
 };
 
-/**
- * A letter an open application still waits on, as a question about its status with the next one suggested. Its
- * words name the referee only when the reader can see the referee's note.
- */
 function letterOwed(
   note: ReviewNote,
   resolve: ReturnType<typeof resolver>,
   spec: Spec,
 ): { readonly question: Omit<Question, "sensitive">; readonly names: ReadonlyArray<string> } | undefined {
   const status = str(note.data["status"]);
-  // Own keys only: a status of `constructor` must not find Object.prototype's.
   const ask = status !== undefined && Object.hasOwn(LETTER_ASKS, status) ? LETTER_ASKS[status] : undefined;
   const application = resolve(note, note.data["for"]);
   if (!ask || application?.data["type"] !== "Application" || application.data["status"] === "decision")
@@ -263,7 +225,6 @@ function letterOwed(
   };
 }
 
-/** Soonest deadline first, then what an agent asked, then in the record's order. */
 function rank(questions: ReadonlyArray<Question>): Array<Question> {
   return questions
     .map((question, i) => ({ question, i }))
@@ -276,10 +237,6 @@ function rank(questions: ReadonlyArray<Question>): Array<Question> {
     .map(({ question }) => question);
 }
 
-/**
- * What Kipi asks now: the first `cap` of the ranked questions, and every one due within a week beyond it.
- * The rest wait until these are answered, or until the person asks to see them all.
- */
 export function askNow<T extends Pick<Question, "deadline">>(
   questions: ReadonlyArray<T>,
   now: number,
@@ -289,12 +246,6 @@ export function askNow<T extends Pick<Question, "deadline">>(
   return questions.filter((q, i) => i < cap || (q.deadline !== undefined && q.deadline <= soon));
 }
 
-/**
- * The edits an answer makes: the value goes to the field it's about, "still there" sets `current`, and "not
- * applicable" is remembered on the note. An asked question about a field closes itself once the field changes, so
- * a refused edit leaves it open; only a reply that keeps the value it holds closes it outright. One about nothing
- * records the answer on itself.
- */
 export function answerEdits(question: Question, reply: Reply): Array<Edit> {
   const close = (status: "answered" | "not-applicable", answer?: YamlValue): Edit => ({
     noteId: question.id,
@@ -322,5 +273,4 @@ export function answerEdits(question: Question, reply: Reply): Array<Edit> {
   ];
 }
 
-/** A question as one line of an email or a list: what it asks and why. Never for a sensitive one in an email. */
 export const questionLine = (question: Question) => `${question.text} (${question.why})`;

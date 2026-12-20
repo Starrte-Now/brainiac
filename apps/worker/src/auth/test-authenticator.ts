@@ -1,5 +1,3 @@
-// A software passkey for tests: produces real WebAuthn registration and assertion responses (ES256, "none"
-// attestation) that SimpleWebAuthn verifies exactly as it would a browser's.
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 
 type Cbor = number | string | Uint8Array | Map<Cbor, Cbor>;
@@ -10,7 +8,6 @@ const head = (major: number, n: number) => {
   return Buffer.from([(major << 5) | 25, n >> 8, n & 0xff]);
 };
 
-/** The CBOR subset WebAuthn needs: small ints, byte and text strings, maps. */
 function cbor(value: Cbor): Buffer {
   if (typeof value === "number") return value >= 0 ? head(0, value) : head(1, -1 - value);
   if (typeof value === "string")
@@ -22,17 +19,12 @@ function cbor(value: Cbor): Buffer {
 const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest();
 
-/**
- * A passkey made on a device at `origin`, as the browser answers for it. `copying` gives it another passkey's id, as
- * a device can: it picks its own ids. `counter: false` is a synced passkey's, which reports 0 every time.
- */
 export function createAuthenticator(origin: string, copying?: string, { counter: counts = true } = {}) {
   const rpIdHash = sha256(new URL(origin).hostname);
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = publicKey.export({ format: "jwk" });
   const credentialId = copying === undefined ? randomBytes(16) : Buffer.from(copying, "base64url");
   let counter = 0;
-  // The user handle it was made with, which a discoverable passkey returns when it signs.
   let user: string | undefined;
   const coseKey = new Map<Cbor, Cbor>([
     [1, 2], // EC2
@@ -53,7 +45,6 @@ export function createAuthenticator(origin: string, copying?: string, { counter:
 
   return {
     id: b64url(credentialId),
-    /** Answers the options to add a passkey (approval-passkeys.ts `addOptions`). */
     register(options: { challenge: string; user?: { id: string } }) {
       user = options.user?.id;
       const credentialLength = Buffer.alloc(2);
@@ -87,7 +78,6 @@ export function createAuthenticator(origin: string, copying?: string, { counter:
         authenticatorAttachment: "platform" as const,
       };
     },
-    /** Answers the options to sign with one (approval-passkeys.ts `checkOptions`). */
     authenticate(options: { challenge: string }) {
       const authenticatorData = Buffer.concat([rpIdHash, flagsAndCount(0x05)]);
       const clientDataJSON = clientData("webauthn.get", options.challenge);

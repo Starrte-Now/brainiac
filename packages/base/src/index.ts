@@ -1,4 +1,3 @@
-// The record's SQL: one schema, migrations and queries, run by the Base DO and by the CLI's bun:sqlite.
 export {
   decline,
   lastCounter,

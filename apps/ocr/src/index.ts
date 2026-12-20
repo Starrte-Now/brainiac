@@ -1,12 +1,3 @@
-// OCR for the vault's checks (contract §5): the text of a photo or a scanned page, so the checks find what it prints
-// (an account number keeps the file in the vault) and a passport's MRZ is parsed. It never clears a file: OCR can't
-// vouch it saw all an image says. Nothing it reads reaches search or an agent; the main Worker's jobs consumer
-// calls `read` and hands the text to the checks and the MRZ parse only.
-//
-// Its own Worker, called over RPC, because Tesseract holds about 60 MB of wasm heap for the life of an isolate:
-// beside the record's Durable Objects that would crowd the 128 MB limit, and its 2 MB of wasm would slow every
-// cold start of the main Worker. Calls in one isolate run one at a time for the same reason.
-//
 // Models (apps/ocr/models, served as this Worker's assets):
 // - eng.traineddata: tesseract-ocr/tessdata_fast@923915d4 (Apache-2.0), for a page's text.
 // - mrz.traineddata: DoubangoTelecom/tesseractMRZ@0f039b6d tessdata_best (BSD-3-Clause), for OCR-B machine-readable
@@ -21,30 +12,21 @@ import { refused } from "./refused.ts";
 import { printedZone } from "./zone.ts";
 
 export interface Env {
-  /** This Worker's assets: the two models. */
   ASSETS: Fetcher;
-  /** Cloudflare Images: decodes any photo format and scales it down before Tesseract sees it. */
   IMAGES: ImagesBinding;
 }
 
-// A 12 MP phone photo scaled to 4 MP still reads a passport's MRZ verbatim, and keeps the decoded pixels (16 MB)
-// and Tesseract's heap well inside the isolate's memory.
 const MAX_PIXELS = 4_000_000;
 // White around the image: Tesseract finds no lines in text cropped to its edges (an account number's crop).
 const MARGIN = 32;
 
 let turn: Promise<unknown> = Promise.resolve();
 
-/**
- * What OCR read in an image: all of its text, for the checks and the MRZ parse, and its printed zone
- * (`printedZone`), for confirming what the MRZ says that no check digit covers.
- */
 export interface Reading {
   readonly text: string;
   readonly printed: string;
 }
 
-/** The lines an OCR pass read, each with where it sits on the page. */
 const lines = (ocr: OCREngine) =>
   ocr
     .getTextBoxes("line")
@@ -56,7 +38,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
     return new Response("Not found", { status: 404 });
   }
 
-  /** What OCR reads in an image (JPEG, PNG, HEIC, WebP or AVIF), or `undefined` when it isn't one Images decodes. */
   read(image: Uint8Array): Promise<Reading | undefined> {
     const reading = turn.then(() => this.#read(image));
     turn = reading.catch(() => undefined);
@@ -67,7 +48,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
     const pixels = await this.#pixels(image);
     if (!pixels) return undefined;
     const page = await this.#pass("eng", pixels, lines);
-    // The MRZ model reads only what an MRZ prints: its lines with a filler are added for the checks and the parse.
     const mrz = (await this.#pass("mrz", pixels, lines)).filter((line) => line.text.includes("<"));
     return {
       text: [...page, ...mrz].map((line) => line.text).join("\n"),
@@ -93,11 +73,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
     }
   }
 
-  /**
-   * The image as RGBA, scaled down to at most `MAX_PIXELS`. `undefined` when Images refuses the input (not an
-   * image, a format or size it doesn't take), which then stays unread rather than retried: the same bytes fail the
-   * same way. Any other failure (Images down, its quota spent) throws, so the job tries again later.
-   */
   async #pixels(image: Uint8Array): Promise<Pixels | undefined> {
     if (!signed(image)) return undefined;
     let png: Uint8Array;
@@ -120,7 +95,6 @@ export default class Ocr extends WorkerEntrypoint<Env> {
 
 const stream = (bytes: Uint8Array) => new Blob([bytes]).stream();
 
-/** Whether bytes open as an image Images takes: JPEG, PNG, WebP, or an ISO media file (AVIF, HEIC). */
 function signed(bytes: Uint8Array): boolean {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
   return (

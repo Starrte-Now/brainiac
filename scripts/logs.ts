@@ -1,18 +1,10 @@
 #!/usr/bin/env node
-// `vp run logs --stage <stage>`: a deployed stage's failed requests from Workers Logs, one block per request with
-// its log lines and exceptions. A "ref" the site shows next to an error is the request's Cloudflare ray id.
-//   --since 1h       how far back to look: 30m, 6h, 2d (default 1h)
-//   --ray <id>       every line of that one request, failed or not
-//   --all            every request, not only failed ones
-//   --tail           stream live instead (needs only Workers Tail access, so it works before logs are readable)
-// Prod reads its token from Doppler's prd config, so only people with prd access see prod's logs.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const ROOT = join(import.meta.dirname, "..");
 
-/** One request as both log sources see it. */
 export interface RequestLog {
   time: number;
   ray: string;
@@ -21,13 +13,11 @@ export interface RequestLog {
   status: number | undefined;
   outcome: string;
   lines: Array<string>;
-  /** Any error line or exception, even when the response was a 200. */
   errored: boolean;
 }
 
 export const failed = (r: RequestLog) => r.errored || r.outcome !== "ok" || (r.status ?? 0) >= 500;
 
-/** The fields we read from a stored Workers Logs event. Every one is optional: the shape varies by event type. */
 export interface StoredEvent {
   timestamp?: number;
   $metadata?: {
@@ -50,7 +40,6 @@ export interface StoredEvent {
   };
 }
 
-/** Groups stored events (each a log line or an invocation summary) into requests, oldest first. */
 export function requestsFromEvents(events: ReadonlyArray<StoredEvent>): Array<RequestLog> {
   const byRequest = new Map<string, RequestLog>();
   for (const e of events) {
@@ -77,14 +66,12 @@ export function requestsFromEvents(events: ReadonlyArray<StoredEvent>): Array<Re
     const isError = meta.level === "error" || Boolean(meta.error);
     r.errored ||= isError;
     const text = meta.error ?? meta.message;
-    // The invocation summary repeats the method and URL as its message; the header line already shows them.
     if (text && !(workers.event?.request && text.includes(r.url)))
       r.lines.push(`${meta.level ?? "log"}: ${text}`);
   }
   return [...byRequest.values()].toSorted((a, b) => a.time - b.time);
 }
 
-/** One live tail message (Cloudflare's trace-v1 format). */
 export interface TailEvent {
   eventTimestamp?: number;
   outcome: string;
@@ -125,7 +112,6 @@ export function sinceMs(value: string): number {
   return Number(match[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as "m" | "h" | "d"];
 }
 
-/** A secret from the environment (CI runs under `doppler run`), else from the given Doppler config. */
 export function secret(name: string, config: string): string | undefined {
   if (process.env[name]) return process.env[name];
   const out = spawnSync(
@@ -136,10 +122,8 @@ export function secret(name: string, config: string): string | undefined {
   return out.status === 0 ? out.stdout.trim() || undefined : undefined;
 }
 
-/** Prod's secrets live in Doppler's prd config, so only people with prd access read them; every other stage uses dev. */
 export const dopplerConfig = (stage: string) => (stage === "prod" ? "prd" : "dev");
 
-/** Worker names follow alchemy.run.ts: kipi-<id>-<stage>, underscores as dashes. */
 export const workerName = (stage: string) => `kipi-worker-${stage.replaceAll("_", "-")}`;
 
 export async function cloudflare(path: string, token: string, init: RequestInit = {}) {
@@ -166,18 +150,8 @@ export async function cloudflare(path: string, token: string, init: RequestInit 
 
 /** The most events one Workers Logs query returns. */
 const LIMIT = 2000;
-/** The most pages one read takes, 100,000 events; past it the read stops short, with a warning. */
 const MAX_PAGES = 50;
 
-/**
- * Every event of a window, newest first, through `query`, which returns one page of at most `limit` events: the
- * newest, or with `offset`, those after the event with that `$metadata.id` (Cloudflare's cursor, seen to continue a
- * page with no overlap on December 5, 2026). Ids aren't unique, so a cursor could resume at another event with the
- * same id: a page that starts newer than the previous page ended (a cursor that jumped back, or a repeated page)
- * stops the read. A resume at an older event with the same id, or one in the same millisecond, isn't detected; a
- * day's paged total matched the API's own count. `complete` is false when the read stopped for a jump back, at
- * `MAX_PAGES`, or at an event with no id to continue from.
- */
 export async function allEvents(
   query: (offset: string | undefined) => Promise<ReadonlyArray<StoredEvent>>,
   limit = LIMIT,
@@ -283,7 +257,6 @@ async function main() {
 }
 
 if (import.meta.main) {
-  // Errors here are for a person at a terminal: the message says what to do, a stack trace doesn't.
   await main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

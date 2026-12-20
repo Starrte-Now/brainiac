@@ -20,14 +20,12 @@ vi.mock(import("../review.ts"), async (original) => ({
   openSession: vi.fn(),
 }));
 
-/** A fictional `Fact` of the fixture student's with no value fields: all it says is in its body. */
 const piano = (verified = "", body = "Passed the Grade 8 piano exam with distinction in June 2024.\n") => ({
   id: "01M6AFACT0P1AN0GRADE8NNNNN",
   path: "facts/piano-grade-8.md",
   raw: `---\nid: 01M6AFACT0P1AN0GRADE8NNNNN\ntype: Fact\ntitle: Grade 8 piano, distinction\ntags: [music]\n${verified}---\n${body}`,
 });
 
-/** Review over one tab holding `note`, the record live and its schema loaded. */
 function reviewing(note: ReturnType<typeof piano>) {
   const { client } = tab(note);
   vi.mocked(useRecord).mockReturnValue({
@@ -97,7 +95,6 @@ it("a note with neither value fields nor a body isn't offered Correct", async ()
   await using screen = await render(<Review />);
   await expect.element(screen.getByText(/Nothing here to check but its title/)).toBeVisible();
   await expect.element(screen.getByRole("button", { name: /Correct/ })).toBeDisabled();
-  // The key goes around the button: it says so and saves nothing.
   await userEvent.keyboard("y");
   await expect
     .element(screen.getByRole("alert"))

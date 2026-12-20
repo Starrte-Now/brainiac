@@ -1,8 +1,5 @@
 import type { Scenario } from "./scenario.ts";
 
-// Stored Question notes stay hidden from the record browser (desktop tree, phone drawer, and ⌘K palette)
-// before and after answering, even when moved out of questions/, while non-Question notes in questions/ stay
-// visible, pending questions remain answerable on /questions, and MCP still retrieves the saved history.
 const ORDINARY_PATH = "facts/roles/acme-intern-2025.md";
 const ORDINARY_TITLE = "Robotics Intern at Acme Robotics";
 const IN_QUESTIONS_PATH = "questions/interview-prep.md";
@@ -11,7 +8,6 @@ const OPEN_QUESTION = "Which intake semester are you targeting?";
 const MOVED_QUESTION = "Did you attend the Berlin workshop?";
 const MOVED_PATH = "facts/roles/moved-question.md";
 const ANSWER_TEXT = "Winter 2027";
-/** Generated Question ids per run tag, so parallel runs don't share state. */
 const runs = new Map<string, { readonly openId: string; readonly movedId: string }>();
 
 export default {
@@ -54,7 +50,6 @@ export default {
         const relocated = await agent.call("update", { id: movedId, rev: movedRev, move: MOVED_PATH });
         if (!relocated.ok) throw new Error(`move question answered ${JSON.stringify(relocated)}`);
 
-        // Wait until the synced record has both ordinary notes and the two waiting questions.
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
         await page.locator("p.waiting").getByRole("link", { name: "2 questions", exact: true }).waitFor();
@@ -104,7 +99,6 @@ export default {
         await movedCard.waitFor({ state: "detached" });
         await page.getByText("Nothing missing that Kipi can find.").waitFor();
 
-        // Wait until the sync client confirms both optimistic answers landed in the record before querying MCP.
         for (const id of [openId, movedId]) {
           await page.goto(new URL(`/n/${id}`, page.url()).toString());
           await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
@@ -120,7 +114,6 @@ export default {
         runs.delete(tag);
         const openFile = `${openId.toLowerCase()}.md`;
 
-        // Desktop tree and command palette remain clean after answering.
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
         if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)
@@ -136,7 +129,6 @@ export default {
           throw new Error("moved Question note appeared in the command palette");
         await page.keyboard.press("Escape");
 
-        // Phone drawer shows ordinary notes and hides both Question notes.
         await page.setViewportSize({ width: 390, height: 844 });
         await page.getByRole("button", { name: "Your notes" }).click();
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
@@ -146,7 +138,6 @@ export default {
         if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
           throw new Error("moved Question note appeared in the phone drawer");
 
-        // Authorized MCP query, get, and search still retrieve the stored Question history and answer.
         const queried = await agent.call("query", { type: "Question" });
         const rows = fieldArray(queried, "rows");
         const answeredRow = rows.find((row) => fieldOf(row, "id") === openId);

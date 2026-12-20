@@ -1,6 +1,3 @@
-// The pages the Worker renders itself: sign in or up, the account, and connecting a laptop. Plain HTML with a little
-// inline script. `/auth.js` (below) wraps sign-in and passkeys as `kipiAuth`, for these pages and the web app
-// alike: Kipi's own passkey ceremonies with the Worker, and Clerk's components for email and the session.
 import { connectionName } from "@kipi/base";
 import type { AuditCall, Connection, PlanView } from "@kipi/base";
 
@@ -9,7 +6,6 @@ import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
 const escape = (text: string) => text.replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Clerk's authorize steps, which send a signed-out MCP client's browser to `/sign-in` to come back to them. */
 const AUTHORIZE = new Set(["/oauth/authorize", "/oauth/authorize-with-immediate-redirect"]);
 
 /**
@@ -24,13 +20,8 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
   return `${origin}/account`;
 };
 
-// The public site's ink mark (apps/marketing/public/mark-ink.svg), inline so these pages load nothing extra.
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="#1c1a16" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/><circle cx="63" cy="63" r="3.8" fill="#ffb000"/></svg>`;
 
-/**
- * `heading` is HTML, for a two-tone title; `title` goes in the tab as plain text. `back` puts a way back to the
- * record in the header, for pages a signed-in person reaches from the app.
- */
 const page = (title: string, body: string, script: string, head = "", heading = title, back = false) =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -82,18 +73,11 @@ ${script}
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
-        // No framing, so another site can't overlay these buttons and trick a click on Remove.
         "content-security-policy": "frame-ancestors 'none'",
       },
     },
   );
 
-/**
- * Sign in or up. A Kipi passkey signs in first (approval-passkeys.ts `signInPasskey`, which hands back a Clerk
- * ticket); an older Clerk passkey and Clerk's own email form stay below it. `landsOn` is where it lands, from
- * `landing`: the account page, or the page that sent the person here. A stage without Clerk's keys has only dev
- * sign-in, and says so.
- */
 export function signInPage(landsOn: string): Response {
   return page(
     "Sign in",
@@ -145,11 +129,6 @@ document.getElementById("older-passkey").onclick = run(async () => {
   );
 }
 
-// What a new connection may do (packages/base connections.ts `connect`: propose, no sensitive notes) and that the
-// approval list still needs the person's passkey (contract §4). It sees only normal notes: one is sensitive by its area
-// (core growth.ts `areaClass`), by holding grades (`holdsGrades`: every Education note, any grade field) or by the
-// person classifying it, and an upload stays unclassified until checked. Keep in step with both, and with the account
-// page's "Connected apps".
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
@@ -186,13 +165,11 @@ export function consentPage(): Response {
   );
 }
 
-/** An MCP client the person let in, as the record knows it: its connection, by the id the client identifies by. */
 const appOf = ({ connection }: Activity) =>
   connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
 
 const hostOf = (oauthClientId: string) => connectionName({ kind: "oauth", oauthClientId });
 
-// In UTC, and saying so: the person compares it with when they added one.
 const ADDED = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "long",
@@ -203,17 +180,9 @@ const ADDED = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/**
- * A connection's name, which the page's script (`LABELS`) finishes with the day it connected in the person's own time
- * zone, as the file page does, so the two name it the same.
- */
 const named = (connection: Activity["connection"]) =>
   `<span data-connection="${escape(connection.id)}" data-at="${connection.createdAt}">${escape(connectionName(connection))}</span>`;
 
-/**
- * The file page's rule (apps/web AgentAccess.tsx `labelsOf`): a connection's name and the day it connected, or the
- * minute when two of one app connected the same day, so the person can tell which one they're changing.
- */
 export const LABELS = `{
   const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
   const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -254,7 +223,6 @@ export function accountPage(
 <button type="button" class="quiet" data-allow="${escape(clientId)}">Allow again</button></li>`,
     )
     .join("");
-  // Granting is a passkey check over the exact grant; stopping needs none (contract §4), as on a file's page.
   const scopeRows = connections
     .map(({ connection }) => {
       const { sensitive, directReads, level } = connection;
@@ -294,7 +262,6 @@ ${sensitive && !connection.selection ? `<button type="button" class="quiet" data
           : i.checkedAt
             ? `Checked ${i.checkedAt.toUTCString()}`
             : "Waiting for its first daily check";
-      // An organization's installation reads only what the person can see there, so say which.
       const repos = i.member?.lapsed
         ? ""
         : i.member?.repos.length
@@ -601,10 +568,8 @@ const ORCID_OUTCOMES: Readonly<Record<string, string>> = {
   failed: "That didn't link. Start again from Link your ORCID iD.",
 };
 
-/** The account page's plan section: shown only on a stage with billing (`view.limits` set). */
 export interface PlanSection {
   readonly view: PlanView;
-  /** Polar's checkout just sent the person back (`?billing=paid`); the webhook may not have landed yet. */
   readonly paid: boolean;
 }
 
@@ -613,8 +578,6 @@ const megabytes = (bytes: number) =>
     ? `${Number((bytes / 1024 ** 3).toFixed(1))} GB`
     : `${Number((bytes / 1024 ** 2).toFixed(1))} MB`;
 
-/** The account page's ORCID section: shown only on a stage with an ORCID client. */
-/** "Help improve search" (packages/base sharing.ts): whether it's on, and how many samples are kept now. */
 export interface SharingSection {
   readonly on: boolean;
   readonly samples: number;
@@ -627,19 +590,13 @@ export interface UsageSection {
 }
 
 export interface OrcidSection {
-  /** The iD the person proved, if they did. */
   readonly linked: string | null;
-  /** Its page on ORCID (the sandbox's, off prod). */
   readonly profile: string;
-  /** How linking just went, from the callback's redirect (`?orcid=`). */
   readonly outcome?: string | null;
 }
 
-/** The account page's GitHub section: shown only on a stage with the GitHub App set up. */
 export interface GithubSection {
-  /** The App's URL name, for GitHub's page where an installation's repos are picked (personal or organization). */
   readonly slug: string;
-  /** How connecting just went, from the setup route's redirect (`?github=`). */
   readonly outcome?: string | null;
   readonly installations: ReadonlyArray<{
     readonly id: number;
@@ -650,7 +607,6 @@ export interface GithubSection {
   }>;
 }
 
-/** A connection and its most recent calls, from the record's audit log. */
 export interface Activity {
   readonly connection: Pick<
     Connection,
@@ -659,7 +615,6 @@ export interface Activity {
   readonly calls: ReadonlyArray<AuditCall>;
 }
 
-/** The notes one call touched, by path, as a short phrase after the tool's name. */
 function describeNotes(call: AuditCall): string {
   const paths = call.notes.map((note) => note.path ?? "a deleted note");
   const shown = paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
@@ -672,14 +627,11 @@ function describeNotes(call: AuditCall): string {
 
 export interface CliLoginOptions {
   email: string | undefined;
-  /** The name the CLI gave its machine. The CLI says it, so the page shows it as a name, never as proof. */
   device: string;
-  /** Where the CLI listens on this machine's loopback, and the value only it knows to expect back. */
   port: number;
   state: string;
 }
 
-/** `kipi login`: whether the CLI in a terminal on this machine may sync this account's record. */
 export function cliLoginPage({ email, device, port, state }: CliLoginOptions): Response {
   return page(
     "Connect a laptop",
@@ -697,10 +649,6 @@ run(async()=>{
   );
 }
 
-/**
- * Hands the new token to the CLI listening on this machine's loopback, in a POST body, so it stays out of the
- * address bar, history and request logs. Only ever 127.0.0.1: the port comes from the page, never the host.
- */
 export function cliLoginDone({
   port,
   state,
@@ -715,7 +663,6 @@ export function cliLoginDone({
   );
 }
 
-/** The login page when its link isn't one `kipi login` made. */
 export const cliLoginInvalid = () =>
   new Response("This link isn't one kipi login made. Run kipi login again in your terminal.", {
     status: 400,
@@ -726,21 +673,6 @@ export const cliLoginInvalid = () =>
 const CLERK_JS = "6.48.1";
 const CLERK_UI = "1.46.0";
 
-/**
- * `/auth.js`: `kipiAuth`, the one way a page of ours (these, and the web app) reaches whoever signs people in.
- * `ready` settles once it can answer. `fresh()` renews Clerk's one-minute session cookie before a request relies on
- * it. `passkey(action)` has the person sign with one of their Kipi passkeys for the one change `action` names (a
- * plan's hash, a review's nonce, or the record's challenge), which approving that change needs (contract §4), and says
- * whether they did; with no `action`, the check opens originals and lets a passkey be removed. With none yet, the
- * device makes one over that same challenge, and making it is the check: one prompt. `addPasskey()` adds one, from the
- * account page. `passkeySignIn()` signs in with one: the Worker checks it and hands back a Clerk sign-in ticket, which
- * Clerk turns into the session. All of these are WebAuthn ceremonies with the Worker (approval-passkeys.ts), never
- * Clerk's prompt: Clerk can't say which passkey answered which challenge. `olderPasskeySignIn()` is Clerk's own
- * passkey sign-in, for people who made one before Kipi's signed in. `signIn(element, landsOn)`, `consent(element)`
- * and `manage()` show Clerk's own components, and say false where there are none. `go(url)` leaves for `url` (from
- * `landing`) through Clerk, which carries a development instance's session along to its own pages. A dev session
- * (dev.ts) gets stand-ins that ask the stage instead; a stage with neither gets ones that refuse.
- */
 export function authScript(mode: {
   readonly dev: boolean;
   readonly clerk?: { key: string; frontendApi: string };
@@ -917,7 +849,6 @@ export function authScript(mode: {
   return new Response(`window.kipiAuth = ${mode.dev || !clerk ? none : clerk};\n`, {
     headers: {
       "content-type": "text/javascript; charset=utf-8",
-      // It depends on the request's cookie (a dev session or not), so nothing may keep it.
       "cache-control": "no-store",
     },
   });

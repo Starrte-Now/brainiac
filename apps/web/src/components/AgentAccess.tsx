@@ -1,7 +1,3 @@
-// "Your Claude" in a file's rail (#231): for one of the person's connections at a time, what keeps it from the file
-// and the step that moves it on, then the prompt that points their Claude at the note by id. The record decides all
-// of it (packages/base handoff.ts), handoff.ts turns that into steps, and this only draws them and sends the person's
-// choices back.
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,13 +12,8 @@ import { ApproveButton } from "./Approval.tsx";
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const MINUTE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** A connection by its name and the day it connected. */
 const day = (c: Access) => `${c.name}, connected ${DAY.format(c.connectedAt)}`;
 
-/**
- * Each connection as the person tells it from another of the same app: its name and the day it connected, or the
- * minute when two of one app connected the same day.
- */
 function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, string> {
   const counts = new Map<string, number>();
   for (const c of connections) counts.set(day(c), (counts.get(day(c)) ?? 0) + 1);
@@ -34,7 +25,6 @@ function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, strin
   );
 }
 
-/** Posts to a site route; a 409 names the challenge the person's passkey signs. */
 async function post(path: string, body: object) {
   const res = await api(path, {
     method: "POST",
@@ -53,7 +43,6 @@ async function post(path: string, body: object) {
   };
 }
 
-/** The section's frame, drawn while the record answers too, so its heading never jumps in. */
 function Section({ children }: { readonly children?: React.ReactNode }) {
   return (
     <section className="fields" aria-label="Your Claude">
@@ -63,7 +52,6 @@ function Section({ children }: { readonly children?: React.ReactNode }) {
   );
 }
 
-/** The checklist: each step done or waiting, with the one control the person can use there. */
 function Steps({
   steps,
   grant,
@@ -109,7 +97,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   const [picked, setPicked] = useState<string>();
   const [asked, setAsked] = useState<{ readonly id: string; readonly challenge: string }>();
   const grant = useRef<HTMLDivElement>(null);
-  // The passkey step opens under the checklist, often below a phone's fold: bring it into view and onto its button.
   useEffect(() => {
     if (!asked) return;
     grant.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
@@ -117,7 +104,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   }, [asked]);
   const [message, setMessage] = useState<string>();
   const [copied, setCopied] = useState(false);
-  // Bumped after the person changes something here; the file list moving says the record changed the file.
   const [changes, setChanges] = useState(0);
   useEffect(() => {
     if (offline) {
@@ -168,7 +154,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       on: true,
       challenge: signed.challenge,
     });
-    // A refused answer (the connection changed since the challenge) needs a fresh one, so start over.
     setAsked(undefined);
     setMessage(sent.ok ? undefined : sent.error);
     reload();
@@ -180,7 +165,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
     reload();
   };
 
-  // With more than one, the person picks: granting the wrong one would show another device their sensitive notes.
   const only = view.connections.length === 1 ? view.connections[0] : undefined;
   const connection = view.connections.find((c) => c.id === picked) ?? only;
   const labels = labelsOf(view.connections);
@@ -195,8 +179,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       {message && <p role="alert">{message}</p>}
     </>
   );
-  // A file no agent can get anything of says so, with no one to pick or connect for it, unless a connection sees
-  // sensitive notes: then the picker stays, for the way to stop it.
   if (!showsConnections(view)) return <Section>{checklist}</Section>;
   if (view.connections.length === 0)
     return (
@@ -245,7 +227,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       </Section>
     );
   const prompt = ready(steps, view.prompt) ? view.prompt : undefined;
-  // Text that is only in search: the person ends the prompt with what they need.
   const ask = view.reach.via === "text" && !view.reach.whole;
   return (
     <Section>
@@ -257,7 +238,7 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       </p>
       {checklist}
       {connection.selected === false && <a href="/account#connection-permissions">Choose notes</a>}
-      {/* Only while the grant is still the step to take: another tab may have granted it, or the file left reach. */}
+      {}
       {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
         <div className="approval" role="status" ref={grant}>
           <p>

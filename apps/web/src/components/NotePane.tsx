@@ -17,7 +17,6 @@ import { Pip } from "./Pip.tsx";
 import { Requirements } from "./Requirements.tsx";
 import { SyncState } from "./SyncState.tsx";
 
-/** Keeps the pane's scroll padding at the sticky header's height, so a field reached by Tab is never under it. */
 function stickyHead(head: HTMLElement | null) {
   const pane = head?.closest<HTMLElement>(".main");
   if (!head || !pane) return;
@@ -29,13 +28,11 @@ function stickyHead(head: HTMLElement | null) {
   };
 }
 
-/** One note: its type and title, its fields beside its body (and its file, for a sidecar), editable. */
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
   const returning = useLocation({ select: (location) => location.pathname === "/" });
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
-  // The outgoing pane can still be mounted after sync removes the note and navigation starts.
   if (
     (raw === undefined && (remote || returning)) ||
     client?.state.pending.some((p) => p.noteId === noteId && p.change.kind === "delete")
@@ -65,12 +62,9 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     return <p className="empty error">This note's front-matter can't be read: {String(error)}</p>;
   }
   const title = typeof data["title"] === "string" ? data["title"] : remote.path;
-  // A sensitive note's edits save online only (fields.ts, `savesOnline`), so offline it can only be read.
   const readOnly = remote.class === "sensitive" && status !== "live";
   const file = fileOf(files, remote.path, data["file"]);
-  // An application's requirements show as a checklist of their own, judged, rather than as a field's text.
   const application = data["type"] === "Application";
-  // A change an agent proposed for this note is easy to miss from the note itself.
   const waiting =
     proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
   return (
@@ -103,7 +97,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         )}
       </header>
       <div className="note-grid">
-        {/* The note's own values first, so a phone opens on them; where it lives and how to remove it come after. */}
+        {}
         <FieldForm
           fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
           client={client}
@@ -137,7 +131,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             />
           )}
           {file && <KindForm key={file.sha256} file={file} />}
-          {/* A photo or scan no model can take, or a PDF awaiting its first reading, isn't offered for sharing; one shared before can still be stopped. */}
+          {}
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
             <ShareForm file={file} />
           )}

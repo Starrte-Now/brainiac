@@ -1,6 +1,3 @@
-// The drafts eval (evals/drafts/README.md): asks the fixture record's own Claude for a statement of purpose, cover
-// letter or essay in a real headless run of the model asked for, with only Kipi's tools and the agent skill,
-// then checks the draft: it started from `draft`, its last verify is ok, it invents no value and keeps the house rules.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -41,7 +38,6 @@ if (!installed(bin)) throw new Error(`The drafts eval runs ${bin}: it must be on
 
 mkdirSync(options.out, { recursive: true });
 
-/** The fixture record with the person's house rules and what `c` plants, read by the person's own Claude. */
 function world(c: Case) {
   const { sql } = fixtureRecord(...(c.projects ? [join(import.meta.dirname, "../mcp-tool-use/record")] : []));
   const rules = mutate(
@@ -65,7 +61,6 @@ function world(c: Case) {
     );
     if (put.status !== "applied") throw new Error(`${c.id}: ${JSON.stringify(put)}`);
   }
-  // The person's own Claude: it may read everything, sensitive notes included.
   const reader = connection(sql, c.level ?? "read", true);
   const facts = factsOf(listNotes(sql).flatMap((n) => (project(n, reader.connection) ? [n.raw] : [])));
   return { sql, reader, facts };
@@ -75,7 +70,6 @@ const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, true, async (sample) => {
-      // A record of its own per sample: a draft one sample saved is never the next one's to find.
       const { sql, reader, facts } = world(c);
       const mcp = await serve(sql);
       try {

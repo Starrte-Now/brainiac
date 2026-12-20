@@ -19,7 +19,6 @@ function readGithubAlert(node: MarkdownAstNode): void {
   if (!match?.[1]) return;
 
   const remainder = text.value.slice(match[0].length);
-  // An empty remainder may have next-line sibling content; preserve whether the marker ended its line.
   const markerEndsItsLine = match[0].endsWith("\n");
   if (remainder.length > 0) {
     text.value = remainder;
@@ -32,7 +31,6 @@ function readGithubAlert(node: MarkdownAstNode): void {
   node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataAlert: match[1].toLowerCase() } };
 }
 
-/** `> [!NOTE]` and its siblings become `<blockquote data-alert="note">`. */
 export function remarkGithubAlerts() {
   return (tree: MarkdownAstNode) => {
     const visit = (node: MarkdownAstNode) => {

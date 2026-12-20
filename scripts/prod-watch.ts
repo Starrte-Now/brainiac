@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// `vp run prod-watch`: the prod doctor and the last day's failed requests, each problem filed as a `prod-watch`
-// issue unless an open one already has its title. prod-watch.yml runs it daily; `--dry-run` prints instead.
-// The repo is public and logs hold real people's data, so an issue carries only what can't: check names, the
-// method, the path reduced to known route words, status, outcome, counts and ray refs. Never a log line, and
-// nothing a requester typed: agents act on these issues, so a crafted path must not reach them as text.
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
@@ -16,9 +11,6 @@ export interface Problem {
   body: string;
 }
 
-// The words in the Worker's routes. Any other segment (an id, an email, a name, text a
-// requester made up) shows as `:x`.
-// shortcut: a hand list, so a new route's words show as `:x` until added here; ray refs still find the request.
 const ROUTE_WORDS = new Set(
   (
     "api apps disconnect approvals decline approve emails files fills profiles check proposals review open schema " +
@@ -30,7 +22,6 @@ const ROUTE_WORDS = new Set(
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const HANG_UPS = new Set(["canceled", "responseStreamDisconnected"]);
 
-/** A path safe to show in public and to an agent: every segment not in ROUTE_WORDS is `:x`. */
 export function maskPath(url: string) {
   const path = URL.canParse(url) ? new URL(url).pathname : (url.split("?")[0] ?? "");
   return path
@@ -62,13 +53,10 @@ The fix is merged with a test that fails on \`main\`, and after it deploys ${ver
 
 const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
-/** One problem per failing doctor check and per kind of failed request (method, masked path, status, outcome). */
 export function problems(
   fails: ReadonlyArray<{ name: string; fix: string }>,
   requests: ReadonlyArray<RequestLog>,
 ): Array<Problem> {
-  // A client hanging up (an MCP stream closed, a tab gone, a laptop asleep mid-WebSocket) ends "canceled" or
-  // "responseStreamDisconnected" with nothing logged: not ours to fix.
   const ours = requests.filter((r) => failed(r) && !(HANG_UPS.has(r.outcome) && !r.errored));
   const groups = Map.groupBy(ours, (r) => {
     const status = r.status ?? "-";
@@ -109,10 +97,6 @@ interface Issue {
   stateReason: string;
 }
 
-/**
- * Titles the watch must not file again: open issues, and ones closed as not planned (the way to say a failure is
- * expected). One closed as completed is filed again when its problem comes back, since the fix didn't hold.
- */
 export const filed = (issues: ReadonlyArray<Issue>) =>
   new Set(issues.filter((i) => i.state === "OPEN" || i.stateReason === "NOT_PLANNED").map((i) => i.title));
 
@@ -122,7 +106,6 @@ const gh = (args: Array<string>) => {
   return out.stdout;
 };
 
-// A bad day could find dozens of failing paths; past this many the rest wait for tomorrow's run.
 const MAX_NEW = 10;
 
 async function main() {

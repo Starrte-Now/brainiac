@@ -6,10 +6,6 @@ import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Pip } from "./Pip.tsx";
 
-/**
- * Saving a secret, through the passkey when the record asks for it: letting a secret fill without asking on a
- * domain it wasn't already allowed on is the one save that hands it out more freely (contract §4).
- */
 function useSave(onSaved: () => void) {
   const [asked, setAsked] = useState<{ readonly input: SecretInput; readonly challenge: string }>();
   const [error, setError] = useState<string>();
@@ -83,7 +79,6 @@ function Asked({
   );
 }
 
-/** One secret: where it fills and how, both changeable, and the way to remove it. Never its value. */
 function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onChange: () => void }) {
   const id = useId();
   const [domain, setDomain] = useState(secret.domain ?? "");
@@ -150,7 +145,6 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
   );
 }
 
-/** A new secret: its value goes in once, here, and never comes back to the site. */
 function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
   const id = useId();
   const [name, setName] = useState("");
@@ -216,10 +210,6 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
   );
 }
 
-/**
- * The person's secrets: what each is called, the domain it fills on and when, never a value. Values go in here
- * once and leave the record only into a form on that domain, when the person presses Fill in the extension.
- */
 export function Secrets() {
   const [secrets, setSecrets] = useState<ReadonlyArray<Secret> | null>();
   const reload = useCallback(() => {

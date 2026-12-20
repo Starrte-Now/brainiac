@@ -1,5 +1,3 @@
-// The retrieval eval's scorers, gates and golden set, and the keyword run itself, which CI holds to its gates: what a
-// laptop finds offline is tested on every change. The hybrid run needs Workers AI and isn't.
 import { describe, expect, it } from "vite-plus/test";
 
 import { getFile, PERSON, search } from "../../packages/base/src/index.ts";
@@ -25,7 +23,6 @@ const keyword = () => {
   return { sql, ids, reader: connection(sql, "read", true).connection };
 };
 
-/** Which gates fail when every route finds the answers of the cases `found` keeps, and nothing of the rest. */
 const failing = (mode: Retrieved["mode"], found: (c: Case, i: number) => boolean) =>
   gates(
     CASES,
@@ -41,7 +38,6 @@ const failing = (mode: Retrieved["mode"], found: (c: Case, i: number) => boolean
     mode,
   ).flatMap((gate) => (gate.ok ? [] : [gate.name.replace("Recall@8, ", "")]));
 
-/** The gates that fail when every case of `kind` is lost. `query` asks by field, so it is owed every kind: left out. */
 const but = (mode: Retrieved["mode"], kind: Case["kind"]) =>
   failing(mode, (c) => c.kind !== kind).filter((gate) => !gate.startsWith("query"));
 
@@ -95,10 +91,8 @@ describe("retrieval scorers", () => {
   });
 
   it("holds each route to what it can find, and no kind of case to nothing but a guard offline", () => {
-    // Hybrid: a paraphrase is owed by ask, and by search only as far as it was measured.
     expect(but("hybrid", "guard")).toEqual(["search, paraphrases (hybrid)", "ask (hybrid)"]);
     expect(but("hybrid", "variant")).toEqual(["search, all but paraphrases (hybrid)", "ask (hybrid)"]);
-    // Keyword-only: the words a note holds, in any form, and most of the cases it holds some of.
     expect(but("keyword", "guard")).toEqual([]);
     expect(but("keyword", "variant")).toEqual([
       "search, the words in a note (keyword)",
@@ -126,14 +120,12 @@ describe("retrieval golden set", () => {
     const { sql, ids } = keyword();
     const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));
     for (const c of CASES) {
-      // A file's best page stands for it, as a note's best chunk does.
       const hits = new Map<string | undefined, string>();
       for (const hit of search(sql, PERSON, c.search, { limit: 100 }).hits) {
         const path = "noteId" in hit ? paths.get(hit.noteId) : `file:${getFile(sql, hit.fileSha)?.name}`;
         if (!hits.has(path)) hits.set(path, hit.matched);
       }
       const matched = c.answers.map((path) => hits.get(path));
-      // A control's words are all in one answering note; a guard's are in none of them, so only meaning finds it.
       if (c.kind === "control") expect(matched, c.id).toContain("words");
       if (c.kind === "guard") expect(matched, c.id).toEqual(c.answers.map(() => undefined));
     }
@@ -149,7 +141,6 @@ describe("retrieval golden set", () => {
       );
     expect(filesFound("birdwatching")).toEqual(["cv-2024.pdf"]);
     expect(filesFound("Goethe Zertifikat")).toEqual([]);
-    // The files themselves stay unclassified: the reader is told they exist, nothing more.
     for (const { name } of FILES) {
       const file = sql.all<{ sha256: string }>("SELECT sha256 FROM files WHERE name = ?", name)[0];
       expect(getFile(sql, file?.sha256 ?? "")?.class, name).toBe("unclassified");

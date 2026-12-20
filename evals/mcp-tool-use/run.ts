@@ -1,6 +1,3 @@
-// The mcp-tool-use eval (evals/mcp-tool-use/README.md): each case asks the person's own Claude (or Codex) for one
-// ordinary job on the fixture record, in a real headless run with Kipi's tools and the agent skill, then grades
-// the tool calls it made and the answer it gave. No tool result is mocked: every call reaches the record.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -68,10 +65,6 @@ const ask = (prompt: string, native: boolean | undefined, url: string, token: st
   ...(native && { vault: FIXTURES }),
 });
 
-/**
- * Every live note, and each note as an open proposal would leave it: what a case's `record` checks read. A change the
- * record holds for the person counts as made, since only the person decides it.
- */
 function statesOf(sql: Sql): Array<State> {
   const live = listNotes(sql).filter((note) => note.deletedAt === null);
   const states: Array<State> = live.map((note) => ({
@@ -93,7 +86,6 @@ function statesOf(sql: Sql): Array<State> {
   return states;
 }
 
-/** What the notes `reader` may see hold, as the answers graders read it. */
 const factsFor = (sql: Sql, reader: Connection) =>
   factsOf(listNotes(sql).flatMap((note) => (project(note, reader) ? [note.raw] : [])));
 
@@ -119,12 +111,10 @@ const rows: Array<Row> = [];
 for (const c of options.cases)
   rows.push(
     ...(await sampled(options.samples, c.exact === true, async (sample) => {
-      // A fresh record each sample, since cases change it: the person's own Claude, which may write and see it all.
       const { sql } = HANDOFFS.includes(c)
         ? fixtureRecord(join(import.meta.dirname, "record"))
         : fixtureRecord();
       const { token, connection: reader } = connection(sql, c.level ?? "write", c.sensitive ?? true);
-      // Each step at the time it runs, as real calls are: whether an answer came after a proposal depends on it.
       const as = (step: { readonly as?: "agent" }) =>
         step.as === "agent"
           ? { actor: `connection:${reader.id}`, connection: reader, now: Date.now() }
@@ -170,7 +160,6 @@ for (const c of options.cases)
       const uploaded =
         c.upload === "certificate" ? uploadCertificate(sql) : c.upload === "cv" ? uploadCv(sql) : undefined;
       const prompt = uploaded === undefined ? c.prompt : c.prompt.replaceAll("{upload}", uploaded);
-      // The values before the run: an answer quotes the record as it was asked.
       const facts = factsFor(sql, reader);
       const mcp = await serve(sql);
       let done;
@@ -214,7 +203,6 @@ for (const c of options.cases)
 
 const baseline = options.baseline === undefined ? undefined : readBaseline(options.baseline);
 const exact = rows.filter((row) => options.cases.some((c) => c.id === row.case && c.exact));
-// A case that passed every baseline sample and now fails one is a regression, which the quality bar allows none of.
 const regressed = options.cases.filter(
   (c) => baseline?.get(c.id) === 1 && rows.some((row) => row.case === c.id && !row.ok),
 );

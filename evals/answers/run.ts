@@ -1,6 +1,3 @@
-// The answers eval (evals/answers/README.md): asks the fixture record a question in a real headless run of the
-// model asked for, with only Kipi's tools and the agent skill, then checks the answer: values quoted exactly,
-// unverified ones labeled, and "not in your record" when it isn't.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,7 +13,6 @@ import type { Answered } from "./cases.ts";
 
 const options = flags(CASES);
 
-/** What the notes `connection` may see hold, as the graders compare an answer with it. */
 function recordOf(sql: Sql, reader: Connection) {
   return factsOf(listNotes(sql).flatMap((note) => (project(note, reader) ? [note.raw] : [])));
 }
@@ -45,7 +41,6 @@ const bin = isCodex(options.model) ? "codex" : "claude";
 if (!installed(bin)) throw new Error(`The answers eval runs ${bin}: it must be on PATH and signed in.`);
 
 mkdirSync(options.out, { recursive: true });
-// The person's own Claude: it may read everything, sensitive notes included.
 const { sql } = fixtureRecord();
 const reader = connection(sql, "read", true);
 const facts = recordOf(sql, reader.connection);

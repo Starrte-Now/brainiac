@@ -1,5 +1,3 @@
-// The site lets exactly one extension origin press Fill (EXTENSION_ORIGIN): the id Chrome derives from the public
-// key in the manifest. A new key without the constant, or the other way round, would lock the extension out.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 

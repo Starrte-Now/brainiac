@@ -7,7 +7,6 @@ import { IELTS_2025, IELTS_2026, manifest, tab } from "../../test/tab.ts";
 import { fieldsOf } from "../fields.ts";
 import { FieldForm } from "./FieldForm.tsx";
 
-/** Holds the save that fires once typing pauses, so the person stays mid-edit until the test moves on. */
 function holdTypingTimer(): Disposable {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   return { [Symbol.dispose]: () => void vi.useRealTimers() };
@@ -16,7 +15,6 @@ function holdTypingTimer(): Disposable {
 it("keeps what the person is typing when another tab's change lands, and saves it when they leave the field", async () => {
   const { client, push } = tab(IELTS_2026);
   const overallOf = () => parseNote(client.working(IELTS_2026.id) ?? "").data["overall"];
-  // As NotePane does: the fields come from the tab's working copy on every render.
   const form = () => (
     <FieldForm
       fields={fieldsOf(parseNote(client.working(IELTS_2026.id) ?? "").data, manifest)}
@@ -61,7 +59,6 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   // What Chromium reports after the first digit of a new year, as the person types it over the old one.
   await userEvent.fill(expires, "0002-11-02");
   expect(expiresOf()).toBe("2028-11-02");
-  // Left there, half typed, the old date stays.
   (expires.element() as HTMLInputElement).blur();
   await expect.element(expires).toHaveValue("2028-11-02");
   expect(expiresOf()).toBe("2028-11-02");

@@ -66,7 +66,6 @@ describe("merge3 (body)", () => {
     );
   });
 
-  // Each side rewrites lines on its own side of a line both keep: both edits always survive.
   it("edits on either side of an unchanged line both land", () => {
     const block = fc.array(fc.constantFrom("x\n", "y\n", "z\n"), { maxLength: 5 }).map((l) => l.join(""));
     fc.assert(
@@ -81,7 +80,6 @@ describe("merge3 (body)", () => {
 
   it("a region both rewrote differently is a conflict", () => {
     expect(merge3("a\nb\nc\n", "a\nX\nc\n", "a\nY\nc\n")).toBeUndefined();
-    // Touching edits with no kept line between them conflict too.
     expect(merge3("a\nb\nc\n", "A\nb\nc\n", "a\nB\nc\n")).toBeUndefined();
   });
 

@@ -6,8 +6,6 @@ import { parseNote, splitNote } from "./note.ts";
 import { patch } from "./patch.ts";
 import type { Path, PatchOp, YamlValue } from "./patch.ts";
 
-// Front-matter written the many ways people and tools write it: comments, both quote styles, flow and block
-// collections, zero-indent lists, empty values.
 const word = fc.stringMatching(/^[a-z][a-z0-9]{0,6}$/).filter((w) => !["true", "false", "null"].includes(w));
 const scalarSource = fc.oneof(
   fc.integer({ min: -999, max: 9999 }).map(String),
@@ -47,7 +45,6 @@ const entrySource = (key: string) =>
     fc
       .tuple(fc.array(scalarSource, { minLength: 1, maxLength: 3 }), fc.constantFrom("", "  "))
       .map(([values, indent]) => `${key}:\n${values.map((v) => `${indent}- ${v}\n`).join("")}`),
-    // Compact mappings as list items, like an Application's requirements.
     fc
       .array(fc.tuple(scalarSource, scalarSource), { minLength: 1, maxLength: 3 })
       .map((items) => `${key}:\n${items.map(([a, b]) => `  - need: ${a}\n    check: ${b}\n`).join("")}`),
@@ -75,7 +72,6 @@ const value: fc.Arbitrary<YamlValue> = fc.letrec<{ value: YamlValue }>((tie) => 
   value: fc.oneof(
     { depthSize: "small" },
     fc.integer(),
-    // Whole numbers past 2^53 are refused (two of them can read as one), so they aren't values to set.
     fc
       .double({ noNaN: true, noDefaultInfinity: true })
       .filter((n) => !Object.is(n, -0) && (!Number.isInteger(n) || Number.isSafeInteger(n))),
@@ -92,7 +88,6 @@ interface Leaf {
   readonly source: string;
 }
 
-/** Every scalar in the YAML with its exact source text. */
 function leaves(yaml: string): Array<Leaf> {
   const out: Array<Leaf> = [];
   const walk = (node: unknown, path: Path) => {
@@ -112,7 +107,6 @@ function leaves(yaml: string): Array<Leaf> {
 
 const startsWith = (path: Path, prefix: Path) => prefix.every((segment, i) => path[i] === segment);
 
-/** The node an op may rewrite: the nearest flow collection around the target, or the target itself. */
 function editedPath(yaml: string, op: Exclude<PatchOp, { op: "section" }>): Path {
   const doc = parseDocument(yaml);
   for (let i = 1; i <= op.path.length; i++) {
@@ -120,7 +114,6 @@ function editedPath(yaml: string, op: Exclude<PatchOp, { op: "section" }>): Path
     if ((isMap(node) || isSeq(node)) && node.flow) return op.path.slice(0, i);
   }
   const parent = op.path.length > 1 ? doc.getIn(op.path.slice(0, -1), true) : undefined;
-  // Removing a list item renumbers the items after it, so the list is the node that changed.
   if (op.op === "unset" && typeof op.path.at(-1) === "number") return op.path.slice(0, -1);
   if (op.op === "unset" && (isMap(parent) || isSeq(parent)) && parent.items.length === 1)
     return op.path.slice(0, -1);
@@ -136,7 +129,6 @@ const read = (data: unknown, path: Path): unknown =>
 const noteFrom = (entries: ReadonlyArray<Entry>) =>
   `---\n${entries.map((e) => e.decoration + e.text).join("")}---\n# Body\n`;
 
-/** The patched text, or the name of the refusal. */
 const attempt = (raw: string, op: PatchOp) => {
   try {
     return { out: patch(raw, [op]) };
@@ -145,9 +137,6 @@ const attempt = (raw: string, op: PatchOp) => {
   }
 };
 
-// A note's body as people write it: headings of every level, one that ends in `#`, one inside a code fence, and
-// lines of nothing but hashes and spaces. The heading reader was a regex that a line like those could stall;
-// it is a plain scan now (patch.ts `parseHeading`).
 const bodyLine = fc.oneof(
   fc.constantFrom(
     "# Notes\n",
@@ -175,8 +164,6 @@ describe("patch (property)", () => {
       fc.property(
         fc.array(bodyLine, { maxLength: 14 }),
         fc.constantFrom("Notes", "Plan", "C#", "Closed", "New one", "in a fence"),
-        // Text with no heading of its own: one at the section's level or above would end the section there, so the
-        // text set would not be the text the section holds.
         fc.array(fc.constantFrom("First line.", "", "#not a heading", "- item", "#".repeat(300)), {
           maxLength: 4,
         }),
@@ -185,10 +172,8 @@ describe("patch (property)", () => {
           const raw = `---\ntype: Fact\n---\n${lines.join("")}`;
           const content = said.join("\n");
           const once = patch(raw, [sectionOf(heading, content)]);
-          // The front-matter is never the body's to touch.
           expect(once.startsWith("---\ntype: Fact\n---\n")).toBe(true);
           expect(patch(once, [sectionOf(heading, content)])).toBe(once);
-          // Something else in between leaves no trace once the first text is set again.
           expect(patch(patch(once, [sectionOf(heading, other)]), [sectionOf(heading, content)])).toBe(once);
         },
       ),
@@ -207,7 +192,6 @@ describe("patch (property)", () => {
           .string({ maxLength: 20 })
           .map((content) => ({ op: "section" as const, heading: "Notes", content })),
       );
-      // With front-matter, or a page that has none yet: the first field makes it.
       return fc.tuple(fc.constantFrom(noteFrom(entries), "# Just a page\n", ""), op);
     });
     fc.assert(
@@ -249,7 +233,6 @@ describe("patch (property)", () => {
         try {
           out = patch(raw, [op]);
         } catch (error) {
-          // Refusals are fine (a path through a scalar, appending to a non-list); silent damage is not.
           expect(error).toHaveProperty("name", "PatchError");
           return;
         }
@@ -267,7 +250,6 @@ describe("patch (property)", () => {
         }
         if (op.op === "append") expect(Array.isArray(target) ? target.at(-1) : target).toEqual(op.value);
 
-        // Every other top-level entry is still there byte for byte, in order.
         const edited = editedPath(splitNote(raw).yaml, op);
         let from = 0;
         for (const entry of entries) {
@@ -277,7 +259,6 @@ describe("patch (property)", () => {
           from = at + kept.length;
         }
 
-        // Every scalar outside the edited node keeps its exact source text.
         const kept = new Map(
           leaves(splitNote(out).yaml).map((leaf) => [JSON.stringify(leaf.path), leaf.source]),
         );
@@ -285,7 +266,6 @@ describe("patch (property)", () => {
           if (startsWith(leaf.path, edited) || startsWith(edited, leaf.path)) continue;
           expect(kept.get(JSON.stringify(leaf.path)), `leaf ${JSON.stringify(leaf.path)}`).toBe(leaf.source);
         }
-        // Nothing else in the data moved either.
         for (const key of Object.keys(before)) {
           if (key !== String(edited[0])) expect(after[key]).toEqual(before[key]);
         }

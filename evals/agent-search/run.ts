@@ -1,7 +1,3 @@
-// The agent-search eval (evals/agent-search/README.md): asks the larger fixture record a person's question in a real
-// headless run of the model asked for, with only Kipi's tools and the agent skill, and checks the answer names
-// everything that answers it. Search ranks as the cloud's does: the record and each question embedded with the
-// record's model on Workers AI.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,7 +11,6 @@ import { sampled } from "../shared/sampling.ts";
 import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
 import { blame, citations, CASES, gates, grade, unchecked } from "./cases.ts";
 
-// Keep the original release suite stable. Request route-free comparisons explicitly with --case.
 const options = flags(
   CASES,
   CASES.filter((c) => !c.evidence),
@@ -48,8 +43,6 @@ mkdirSync(options.out, { recursive: true });
 const { sql } = fixtureRecord(RECORD);
 addFiles(sql, Date.now());
 await embedRecord(sql, cloud, EMBED_MODEL);
-// Each sample's calls, as the record's telemetry sees them, with what each search showed: the fixture's notes, never
-// a person's, so the log names them.
 const traced: Array<Record<string, unknown>> = [];
 const titleOf = (id: string) =>
   sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ?", id)[0]?.path ?? id;
@@ -85,8 +78,6 @@ try {
     rows.push(
       ...(await sampled(options.samples, c.kind === "fact" && !!c.evidence, async (sample) => {
         traced.length = 0;
-        // The person's own Claude: it may read everything, sensitive notes included. A connection per sample, so one
-        // sample's calls never read as following up another's search.
         const reader = connection(sql, "read", true);
         const start = performance.now();
         const done = await run({

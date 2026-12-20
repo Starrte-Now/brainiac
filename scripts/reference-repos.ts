@@ -1,5 +1,3 @@
-// Libraries agents read as source in `.repos/`. `ref` is the branch or tag to clone; when `versionOf`
-// names a dependency we pin, `tag` turns that version into the library's tag so the source matches.
 export interface ReferenceRepo {
   id: string;
   url: string;

@@ -1,8 +1,5 @@
 name: prod-watch
 
-# Once a day, the prod doctor and the last day's failed requests (scripts/prod-watch.ts). Each problem no open
-# prod-watch issue names is filed as a bug, so agents pick up real failures before anyone reports them. A problem
-# whose issue was closed and that comes back gets a new one.
 on:
   schedule:
     - cron: "41 5 * * *"

@@ -1,4 +1,3 @@
-// Compare two live agent-search or mcp-tool-use runs. Use the model the harness actually reported.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -55,7 +54,6 @@ export function compare(before: ReadonlyArray<Row>, after: ReadonlyArray<Row>) {
       lines.push(
         `| ${id} | ${label} | ${calls} | ${chars} | ${ms} | ${complete}/${n} | ${expected ? `${cited}/${expected}` : "-"} | ${passed}/${n} |`,
       );
-      // Disagreements add a third sample. Give each task equal weight regardless.
       return { rate: passed / n, chars: chars / n };
     };
     const a = measure(baseline, "baseline");

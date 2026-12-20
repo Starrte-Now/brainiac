@@ -22,7 +22,6 @@ type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
 function resolveNote(client: SyncClient, noteId: string, target: string) {
   const notes = client.state.remote;
-  // A cached claim can render before sync delivers its sensitive source. Keep the ID, never the text.
   if (isUlid(target)) return target;
   const from = notes.get(noteId);
   if (!from) return;
@@ -189,7 +188,6 @@ export function Sources({
   readonly noteId: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // Keep the resolved identity while the dialog is open, even if a rename changes the path.
   const [opened, setOpened] = useState<{ id: string | undefined; source: Source; attempt: number }>();
   const occurrences = new Map<string, number>();
   return (
@@ -197,7 +195,6 @@ export function Sources({
       {sources.map((item, index) => {
         const source = sourceReference(item);
         if (!source) return <span key={index}>{shownOf(item)}</span>;
-        // Native dialog focus restoration follows the trigger, even if sync reorders it.
         const key = JSON.stringify(item);
         const occurrence = occurrences.get(key) ?? 0;
         occurrences.set(key, occurrence + 1);

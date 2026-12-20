@@ -1,5 +1,3 @@
-// Runs every daemon case in Bun on the real filesystem and prints the results as JSON (daemon.test.ts runs it
-// with the pinned Bun). Pass names to run only those.
 import { rmSync } from "node:fs";
 
 import { cases, folders, NOT_ON_WINDOWS, runCase } from "./cases.ts";

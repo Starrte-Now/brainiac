@@ -1,22 +1,15 @@
-// The CLI's own settings, in the OS config folder (never in the vault, so a copied vault carries none of
-// them): this machine's device id, the vault it keeps, the record's server and the connection token.
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
 
 export interface Config {
-  /** This machine. `state.db` records it, so a vault copied to another machine never replays its queue. */
   readonly deviceId: string;
   readonly vault?: string;
   readonly server?: string;
-  /** This computer's connection token, from `kipi login`; KIPI_TOKEN stands in for it while set. */
   readonly token?: string;
-  /** "Keep sensitive notes on this laptop", for a device the person marked as theirs. */
   readonly keepSensitive?: boolean;
-  /** `kipi filing on`: the daemon files new inbox items with a headless run of this Claude Code binary. */
   readonly filing?: { readonly claude: string };
-  /** `kipi search --offline-model off`: offline search stays keyword-only, with no model on this computer. */
   readonly offlineModel?: false;
 }
 
@@ -27,7 +20,6 @@ export function configDir(env = process.env, platform = process.platform, home =
   return posix.join(env["XDG_CONFIG_HOME"] || posix.join(home, ".config"), "kipi");
 }
 
-/** The config in `dir`, made on first use with a new device id. */
 export function loadConfig(dir: string): Config {
   try {
     return JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as Config;
@@ -39,7 +31,6 @@ export function loadConfig(dir: string): Config {
   }
 }
 
-/** Writes the config readable only by this user: it holds the token. */
 export function saveConfig(dir: string, config: Config): void {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "config.json");

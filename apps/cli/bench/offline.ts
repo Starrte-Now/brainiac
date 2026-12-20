@@ -1,10 +1,3 @@
-// `vp run bench:offline`: the quality bar's offline search row (docs/internals/10_quality-bar.md), on this computer. A
-// vault's local copy of 20k chunks (1000 notes of a lead and 19 sections, as `vp run bench` builds the cloud's),
-// every chunk with a vector of the laptop's model, searched through `kipi mcp serve`'s offline path
-// (offline.ts `localCopy`) with each question embedded by the real model, which must be downloaded first (the daemon
-// does it, or `vp run eval:retrieval --local`). The stored vectors are noise at the model's width: only their number
-// and width change what a search costs, and embedding 20k chunks for real would take hours. Prints p50/p95 and
-// exits 1 over the target.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +16,6 @@ import { localCopy, tokenKey } from "../src/offline.ts";
 import { openState } from "../src/state.ts";
 import { inWorker } from "../src/offline-model.ts";
 
-/** p95 target in ms, from the quality bar. Keep the two in step. */
 const TARGET = 250;
 const NOTES = 1000;
 const CHUNKS = 20_000;
@@ -40,7 +32,6 @@ const QUESTIONS = [
   "python kernel tokens",
 ];
 
-/** The worker bench's notes: every word appears plain, beside a numbered variant that keeps chunks apart. */
 function bigNotes() {
   const words =
     "thesis lab robotics swahili corpus tokens grant award python seminar kernel draft metric baseline".split(
@@ -63,7 +54,6 @@ function bigNotes() {
   }));
 }
 
-/** A noise vector `DIMS` wide. */
 const noise = () => quantize(Array.from({ length: DIMS }, () => Math.random() * 2 - 1));
 
 const percentile = (samples: ReadonlyArray<number>, p: number) =>
@@ -75,7 +65,6 @@ if (!downloaded(dir))
 const vault = mkdtempSync(join(tmpdir(), "kipi-bench-"));
 try {
   const notes = bigNotes();
-  // The copy as the daemon leaves it: the record's notes and the connection's grants in state.db, vectors in index.db.
   mkdirSync(join(vault, ".kipi"));
   const state = openState(join(vault, ".kipi", "state.db"));
   state.setOwner("bench");
@@ -111,7 +100,6 @@ try {
   index.close();
   if (chunks !== CHUNKS) throw new Error(`built ${chunks} chunks, not ${CHUNKS}`);
 
-  // As `kipi mcp serve` runs it: the model in a worker of its own.
   const model = inWorker(dir, { fetch: false, idleMs: 60_000 });
   const copy = localCopy({
     vault,
@@ -128,7 +116,7 @@ try {
   };
   let start = performance.now();
   await ask(QUESTIONS[0]!);
-  const first = performance.now() - start; // the copy loaded, and the model opened
+  const first = performance.now() - start;
   for (let i = 0; i < WARMUP; i++) await ask(QUESTIONS[i % QUESTIONS.length]!);
   const samples: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
@@ -137,7 +125,6 @@ try {
     samples.push(performance.now() - start);
   }
   copy.close();
-  // What the question's embedding alone costs, of each search: most of it, on one WebAssembly thread.
   const embedding: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();

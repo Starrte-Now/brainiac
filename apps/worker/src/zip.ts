@@ -1,6 +1,3 @@
-// A zip of a packet's files (docs/user/applications.md, "Packets"). Stored, not deflated: the files
-// are PDFs, already compressed, and a portal only needs them named its way.
-
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -13,7 +10,6 @@ const crc32 = (bytes: Uint8Array) => {
   return (crc ^ 0xffffffff) >>> 0;
 };
 
-/** `files` as one zip, each under its name (UTF-8), in order. */
 export function zip(files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>): Uint8Array {
   const local: Array<Uint8Array> = [];
   const central: Array<Uint8Array> = [];

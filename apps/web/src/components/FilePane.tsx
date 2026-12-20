@@ -15,7 +15,6 @@ import { SyncState } from "./SyncState.tsx";
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
 const OfficeViewer = lazy(() => import("@kipi/render/office").then((m) => ({ default: m.OfficeViewer })));
 
-/** The Office Open XML types the Office viewer draws. */
 const OFFICE = new Map<string, "docx" | "xlsx" | "pptx">([
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
   ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
@@ -39,7 +38,6 @@ const KINDS = [
   "bank-statement",
 ];
 
-/** A passkey check, which lets this session open originals for the next 10 minutes (contract §5). */
 async function checkPasskey() {
   const checked = await passkey();
   if (checked !== true) throw new Error(checked || "No passkey answered.");
@@ -51,7 +49,6 @@ type Opened =
   | { readonly state: "error"; readonly message: string }
   | { readonly state: "open"; readonly url: string };
 
-/** A single-use link for this file on the usercontent origin, or why there isn't one. */
 async function open(sha256: string): Promise<Opened> {
   const res = await api(`/api/files/${sha256}/token`, { method: "POST" }).catch(() => undefined);
   if (!res) return { state: "error", message: "The file couldn't load. Check your connection." };
@@ -61,10 +58,6 @@ async function open(sha256: string): Promise<Opened> {
   return { state: "error", message: body.error ?? "This file can't be shown." };
 }
 
-/**
- * Stand-in for a file while it loads, in the shape its type will take: one block for pictures and video, a page of
- * text otherwise. Fictional, so Skullet never measures or remembers the file itself.
- */
 function FileSample({ mime }: { readonly mime: string }) {
   if (mime.startsWith("image/") || mime.startsWith("video/"))
     // oxlint-disable-next-line react/no-unknown-property -- Skullet reads this attribute to draw one block.
@@ -82,7 +75,6 @@ function FileSample({ mime }: { readonly mime: string }) {
   );
 }
 
-/** The file's place while it opens, as still bars (Skullet, DESIGN.md). */
 function FileLoading({ mime }: { readonly mime: string }) {
   return (
     <Skeleton loading label="Opening the file">
@@ -103,7 +95,6 @@ function Bytes({
   const [bytes, setBytes] = useState<Uint8Array>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    // Once: the link works a single time. No cookies go to the usercontent origin.
     fetch(url, { mode: "cors", credentials: "omit" })
       .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("This file is gone."))))
       .then((buffer) => setBytes(new Uint8Array(buffer)))
@@ -169,18 +160,15 @@ function Viewer({
   return <p className="muted">There is no viewer for {mime} files yet.</p>;
 }
 
-/** What the person says a file is. */
 export function KindForm({ file }: { readonly file: FileItem }) {
   const { status } = useRecord();
   const [kind, setKind] = useState(file.kind ?? "");
-  // A kind set elsewhere (another tab, the phone, an agent) shows here, unless the person has typed one of their own.
   const [stored, setStored] = useState(file.kind ?? "");
   if ((file.kind ?? "") !== stored) {
     setStored(file.kind ?? "");
     if (kind === stored) setKind(file.kind ?? "");
   }
   const [message, setMessage] = useState<string>();
-  /** The kind change waiting for the person's passkey, and the challenge the record gave for it. */
   const [asked, setAsked] = useState<{ readonly kind: string; readonly challenge: string }>();
   const send = async (body: { readonly kind: string; readonly challenge?: string }) => {
     const res = await api(`/api/files/${file.sha256}/kind`, {
@@ -251,14 +239,6 @@ export function KindForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-/**
- * Whether the person's Claude may see this photo itself, to file it and fill in what it says. Turning that on hands
- * an unread photo to their agents, so it needs their passkey; turning it off never does.
- */
-/**
- * Whether the person can let their Claude see a file itself: a photo, or a scan (a PDF the checks couldn't clear;
- * a cleared one's text already reaches agents). The record decides again (`showable` in packages/base).
- */
 export const showable = (file: FileItem) =>
   file.mime.startsWith("image/") ||
   (file.mime === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
@@ -323,7 +303,6 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-/** The file itself, once the record hands this page a link to it; an unclassified or vault one after a passkey check. */
 export function FileView({ file, page }: { readonly page?: number | undefined; readonly file: FileItem }) {
   const { status } = useRecord();
   const [opened, setOpened] = useState<Opened>({ state: "loading" });
@@ -370,7 +349,6 @@ export function FileView({ file, page }: { readonly page?: number | undefined; r
   );
 }
 
-/** What the checks made of a file and what agents may see of it. */
 export function FileFacts({ file }: { readonly file: FileItem }) {
   return (
     <>
@@ -396,7 +374,6 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
   );
 }
 
-/** An upload from before files had sidecar notes: what the record knows about it, its kind, and the file. */
 export function FilePane({ fileId }: { readonly fileId: string }) {
   const { client, files, filesLoaded, status } = useRecord();
   const [selectedNote, setSelectedNote] = useState<string>();
@@ -408,7 +385,6 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
         <DeletedLink />
       </div>
     );
-  // The file list comes with the record; until then the whole pane is a sample.
   if (!file)
     return (
       <Skeleton loading label="Opening the file">

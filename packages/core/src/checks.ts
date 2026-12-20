@@ -1,14 +1,5 @@
-// The server-side checks every upload goes through (contract §5): patterns that mean a file prints a secret.
-// They err toward finding: a false hit only keeps a file in the vault, a miss would hand it to agents.
-
-/** What a check found. Never the value itself. */
 export type Finding = "mrz" | "iban" | "id-number" | "account-number";
 
-/**
- * Every finding in `text`, each named once, in a stable order. Empty means the checks found nothing; whether
- * the text was all of the file is the caller's to know. Text OCR read (`ocr`) may have a digit wrong, so an IBAN
- * there counts by its shape, without its check digits.
- */
 export function scan(text: string, read: "text" | "ocr" = "text"): Array<Finding> {
   const found = new Set<Finding>();
   if (mrzRuns(text).some(isMrz)) found.add("mrz");
@@ -22,21 +13,11 @@ const FINDINGS: ReadonlyArray<Finding> = ["mrz", "iban", "id-number", "account-n
 
 const runsIn = (part: string) => part.match(/[A-Za-z0-9<]+/g) ?? [];
 
-// A long run, mostly capitals, with a filler pair is an MRZ line: every one has a `<<` (names, padding) except a
-// passport's bottom line with its optional data filled, which its check digits give away. Prose comparisons
-// ("<40 and <35") have no pair, and code that has one (`cout << value`) is mostly lower case. A few lower-case
-// letters are allowed: a label glued on when spaces are removed ("Line1P<UTO..."), or an OCR `l` for `I`.
 const isMrz = (run: string) =>
   (run.length >= 28 && run.includes("<<") && mostlyCapitals(run)) || isTd3Bottom(run.toUpperCase());
 const mostlyCapitals = (run: string) =>
   (run.match(/[a-z]/g)?.length ?? 0) * 5 < (run.match(/[A-Za-z]/g)?.length ?? 0);
 
-/**
- * Runs of MRZ characters, in order, read two ways: each line with its spaces removed (an OCR or a typist may
- * space out the fillers), and each word on its own (a label before the MRZ mustn't run into it). Quotes,
- * bullets and table bars end a run. An OCR may read a filler pair as a guillemet (`«`), or one as `‹`; a line
- * that also has a closing one (`»`, `›`) is quoting, as French and German documents do, and is left alone.
- */
 function mrzRuns(raw: string): Array<string> {
   const lines = raw
     .split(/\r?\n|\r/)
@@ -51,43 +32,26 @@ function mrzRuns(raw: string): Array<string> {
   ];
 }
 
-// A label that names an identity or account number, then the number: at least 6 characters, 4 of them digits.
-// Only "no", "number", "id", "is" and punctuation (markdown emphasis, CSV quotes, smart quotes and dashes) may
-// come between, so "passport-size photo, 2026-11-02" isn't one. A number may be grouped with spaces after a
-// prefix of up to three letters (`XK 1234567`, `1234 5678 9012`), never after a word.
-// The em dash is built from its code point: the repo's lint keeps it out of copy, and this isn't copy.
 const EM_DASH = String.fromCodePoint(0x2014);
-// `#` is only a filler, never gap too: a character both may take backtracks polynomially on a run of them.
 const GAP = `[\\s:.()*_"'\`,|=/\\-\u2018\u2019\u201c\u201d\u2013${EM_DASH}]*`;
 const FILLER = "(?:(?:no|nos|number|num|nr|id|is)\\b|n\\.?[\u00b0\u00ba]|#)\\.?";
-// One word in parentheses may follow the label: "Passport (UK): 123456789".
-/** Horizontal space, however much: never a line break. */
 const SPACE = String.raw`[^\S\r\n]+`;
-// Every label is tried (a lookahead, so matches overlap): in "Passport No./Passeport No. 123456789" the first
-// label reads the second as its number, and only the second pairs with the digits.
-// `fillers` is how many filler words must come between, for a label that is also an ordinary word: `ACCT 2101`
-// is a US course code, and Visa is an employer on a CV.
 const labelled = (label: string, number: string, fillers = 0) =>
   new RegExp(
     `\\b(?=(?:${label})(?:['\u2019]s)?\\b${GAP}(?:\\([a-z ]{1,20}\\)${GAP})?(?:${FILLER}${GAP}){${fillers},2}(${number}))`,
     "gi",
   );
-// Groups may be split by any run of space on the line (a tab in CSV, a no-break space in copied text). Bounded,
-// so a label can't capture to the end of the text: with labels inside it (`ssn-ssn-...`) that would be quadratic.
 const ID_DIGITS = `(?:[A-Z]{1,3}(?:${SPACE}|-)?)?\\d[\\dA-Z-]{0,24}(?:${SPACE}\\d[\\dA-Z-]{0,24}){0,5}|[A-Z0-9][A-Z0-9-]{5,24}`;
 const ID_LABEL = labelled(
   "passport|passeport|passaporte|pasaporte|reisepass(?:nummer)?|national\\s+id(?:entity)?(?:\\s+card)?|nid|identity\\s+card|id\\s+card|social\\s+security|ssn|aadhaar|personalausweis|residence\\s+permit|tax\\s+id|driv(?:er['\u2019]?s|ing)\\s+licen[cs]e",
   ID_DIGITS,
 );
 const ID_NUMBER = [ID_LABEL, labelled("visa", ID_DIGITS, 1)];
-// One space character per repetition: a run of them inside a repeated group backtracks exponentially. Periods
-// count only between two or more groups (Norway's `1234.56.78903`), so a decimal like `3.00` never does.
 const ACCOUNT_DIGITS = String.raw`\d{2,}(?:\.\d{2,}){2,}|\d(?:[^\S\r\n]|[\d-]){4,}\d`;
 const ACCOUNT_NUMBER = [
   labelled(String.raw`account|a\/c|acct(?=[^\S\r\n]*:)`, ACCOUNT_DIGITS),
   labelled("acct", ACCOUNT_DIGITS, 1),
 ];
-// An academic year (`2019-20`, `2019 - 2021`) after a label is a date, not a number.
 const YEARS = /^(?:19|20)\d\d\s*[-\u2013]\s*(?:\d\d|(?:19|20)\d\d)$/;
 const hasLabelled = (patterns: RegExp | ReadonlyArray<RegExp>, text: string) =>
   [patterns]
@@ -108,21 +72,14 @@ const IBAN_LENGTHS = new Map(
     .map((entry) => [entry.slice(0, 2), Number(entry.slice(2))] as const),
 );
 
-// An IBAN as printed: one unbroken token, or groups of four (spaces, dots, dashes or a line break between) with
-// a shorter last group. Starts overlap, so `AB12` before the real IBAN can't swallow it. Only whole tokens or
-// whole groups are tried: trying every length of text that runs on (a course code into its title) passes
-// mod 97 about once in five lines.
 const IBAN =
   /\b(?=([A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}\b|(?:[\s.-]+[A-Z0-9]{4}\b){2,8}(?:[\s.-]+[A-Z0-9]{1,3}\b)?)))/g;
 
-// After an explicit `IBAN` label (`IBAN-Nr.:`, `My IBAN is`) any grouping counts (`DE89 370400440532013000`):
-// the rest of the line is joined and tried at its country's length, which the label makes safe.
 const LABELLED_IBAN = labelled(
   String.raw`iban(?:[\s/-]*(?:bic|code|nummer))?`,
   String.raw`[A-Z]{2}\d{2}[A-Z0-9 \t.\u00a0-]{11,50}`,
 );
 
-/** Whether `text` has an IBAN; `misread` (OCR's text) takes one of the right length without its mod 97. */
 function hasIban(text: string, misread: boolean): boolean {
   const checks = (iban: string) => misread || mod97(iban) === 1;
   const upper = text.toUpperCase();
@@ -153,7 +110,6 @@ function mod97(iban: string): number {
   return rest;
 }
 
-/** What a passport's machine-readable zone says, every check digit verified. Names as the MRZ writes them. */
 export interface Passport {
   /** The issuing state, ICAO's three-letter code (`D` for Germany). */
   readonly issuer: string;
@@ -163,21 +119,12 @@ export interface Passport {
   readonly nationality: string;
   /** `YYYY-MM-DD`. The MRZ has two-digit years: a birth year ahead of `now` is in the last century. */
   readonly birthDate: string;
-  /** `M`, `F` or `X`. */
   readonly sex: string;
   readonly expires: string;
 }
 
-/**
- * The passport (ICAO 9303 TD3: two lines of 44) in `text`, or `undefined` when there is none or a check digit
- * fails. A failed digit means a misread, and a misread number is worse than none.
- */
 export function parsePassport(text: string, now: number): Passport | undefined {
-  // A top line and the next long run in the same reading, if it is 44 (a short label like `MRZ:` may sit
-  // between), or (spaces removed) one run of 88. A top line has no check digit, so only a whole run counts:
-  // one cut out of a longer run, or one far from its bottom line, could pair the wrong name with a number.
   const runs = mrzRuns(text).map((run) => run.toUpperCase());
-  // The next long run (or the readings' separator) after each run, found in one pass from the end.
   const nextLong: Array<string | undefined> = [];
   for (let i = runs.length - 1, found: string | undefined; i >= 0; i--) {
     nextLong[i] = found;
@@ -193,7 +140,6 @@ export function parsePassport(text: string, now: number): Passport | undefined {
   return undefined;
 }
 
-/** A TD3 bottom line whose number, birth date and expiry check digits hold. */
 function isTd3Bottom(bottom: string): boolean {
   const checked = (from: number, to: number) =>
     checkDigit(bottom.slice(from, to)) === bottom.slice(to, to + 1);
@@ -229,9 +175,7 @@ function td3(top: string, bottom: string, now: number): Passport | undefined {
   };
 }
 
-/** A name field: fillers between words are spaces. */
 const name = (part: string) => part.replaceAll(/<+/g, " ").trim();
-/** A code or number field, without its trailing fillers. */
 const code = (part: string) => part.replaceAll("<", "");
 
 /** ICAO 9303's check digit: weights 7, 3, 1; digits as themselves, A to Z as 10 to 35, the filler as 0. */
@@ -246,7 +190,6 @@ function date(yymmdd: string, century: (yy: number) => number): string | undefin
   if (!/^\d{6}$/.test(yymmdd)) return undefined;
   const yy = Number(yymmdd.slice(0, 2));
   const iso = `${century(yy) + yy}-${yymmdd.slice(2, 4)}-${yymmdd.slice(4, 6)}`;
-  // Rejects month 13 and February 30 alike.
   const parsed = new Date(`${iso}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : undefined;
 }
