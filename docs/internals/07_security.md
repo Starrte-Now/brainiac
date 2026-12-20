@@ -293,7 +293,7 @@ a change and its row land together or not at all, refused calls included.
 - **What Kipi can't stop.** The person's Claude can send anything a connection reads elsewhere through its other
   connectors. Sensitive access and direct reads start off.
 - **Laptop copies.** On disk the sensitive scope binds only Kipi's tools ([contract §5](./01_contract.md)). The
-  daemon uploads inbox files at once.
+  daemon syncs a note saved in `inbox/` at once, like any other note.
 - Not built yet: per-token rate limits, and the record shedding load with 429 and `Retry-After`, so an agent loop
   can hammer a record today.
 

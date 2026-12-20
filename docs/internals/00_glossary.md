@@ -79,12 +79,12 @@ ownership and lifecycle constraints in the [architecture](./02_architecture.md).
 Other pages use these words instead of vendor names. The [architecture](./02_architecture.md#todays-providers) maps
 each one to today's provider.
 
-| Term                                      | Meaning                                                                                        |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The server                                | The process that answers every request and routes it to a record. It keeps no record state.    |
-| The shared database                       | Data that spans records: accounts, the registry of records, passkeys, search samples.          |
-| File storage                              | Where uploaded files' bytes live, sealed with the record's data key.                           |
-| Background jobs                           | The work the jobs outbox dispatches after a change commits.                                    |
-| The record's wake-up timer                | The per-record timer that dispatches jobs and starts scheduled work.                           |
-| The cloud extraction and embedding models | Deterministic models that turn documents into text and text into vectors. No generative model. |
-| The edge cache                            | The shared cache in front of the server. It holds the site's shell and static assets only.     |
+| Term                                      | Meaning                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| The server                                | The process that answers every request and routes it to a record. It keeps no record state.       |
+| The shared database                       | Data that spans records: the registry of records, passkeys, GitHub installations, search samples. |
+| File storage                              | Where uploaded files' bytes live, sealed with the record's data key.                              |
+| Background jobs                           | The work the jobs outbox dispatches after a change commits.                                       |
+| The record's wake-up timer                | The per-record timer that dispatches jobs and starts scheduled work.                              |
+| The cloud extraction and embedding models | Deterministic models that turn documents into text and text into vectors. No generative model.    |
+| The edge cache                            | The shared cache in front of the server. It holds the site's shell and static assets only.        |

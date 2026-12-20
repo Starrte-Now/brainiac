@@ -6,7 +6,7 @@ extension) reaches a record through the server and changes it only through the r
 keeps no record state, and the shared database holds only what spans records. This page is the one place that names
 today's providers. Every other page uses the terms in the [glossary](./00_glossary.md#infrastructure-terms).
 
-![Clients connect to one server for the site, /mcp and usercontent.<domain>. The server routes each request to that person's record, which holds raw notes, the change feed, approvals, a jobs outbox, and keyword and vector search, and keeps live sockets. The record's wake-up timer dispatches jobs to background workers, which call the extraction and embedding models and install results back into the record only if the note revision still matches. The shared database holds accounts and the registry. File storage holds files.](./images/architecture.svg)
+![Clients connect to one server for the site, /mcp and usercontent.<domain>. The server routes each request to that person's record, which holds raw notes, the change feed, approvals, a jobs outbox, and keyword and vector search, and keeps live sockets. The record's wake-up timer dispatches jobs to background workers, which call the extraction and embedding models and install results back into the record only if the note revision still matches. The shared database holds the registry and passkeys. File storage holds sealed files.](./images/architecture.svg)
 
 ## Ownership boundaries
 
