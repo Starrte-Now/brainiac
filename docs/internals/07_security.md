@@ -559,9 +559,10 @@ An export carries the whole record, sensitive notes, vault originals and history
 
 - **Only the person, with a passkey.** Only the site's session routes reach it, and no connection, agent or laptop
   can start, cancel or download one. Starting one takes a passkey over `exportHash`, which names the record, the age
-  key, the inventory shown (the change the snapshot is taken at and every count in it) and the record's count of
-  exports, so a signature starts one export of what was shown, once. A change landing between the question and the
-  signature, a note edited or a secret saved, is refused, never folded in.
+  key, what the page shows (the change the snapshot is taken at and the counts it lists of notes, revisions, files,
+  secrets, questions and proposals) and the record's count of exports, so a signature starts one export of what was
+  shown, once. A change to any of that landing between the question and the signature, a note edited or a secret
+  saved, is refused, never folded in; an agent's read or a finished job, which change none of it, are not.
 - **The server can't read the archive.** It is encrypted with age to a public key the person's browser made (the
   secret key never leaves it) or that they brought. Lose the key and nobody can open it, which the site says
   before the person approves.

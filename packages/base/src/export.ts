@@ -380,13 +380,27 @@ export function storedSnapshot(sql: Sql, id: string): RecordSnapshot | undefined
 export const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
 
 /**
- * The challenge for exporting the record as it is now: the record, the key the archive is encrypted to, the
- * inventory shown (the change it snapshots and every count, so a secret saved or a file added meanwhile changes it)
- * and how many exports were ever asked for, so a signature starts one export, once, of what was shown.
+ * What the person is shown before approving: the change the snapshot is taken at and the counts the page lists.
+ * Not the raw table counts, which agents' calls and finished jobs move every few seconds without changing any of it.
+ */
+const shownInventory = ({ seq, notes, revisions, files, secrets, questions, proposals }: Inventory) => ({
+  seq,
+  notes,
+  revisions,
+  files,
+  secrets,
+  questions,
+  proposals,
+});
+
+/**
+ * The challenge for exporting the record as it is now: the record, the key the archive is encrypted to, what the
+ * person was shown (so a note edited, a secret saved or a file added meanwhile changes it) and how many exports were
+ * ever asked for, so a signature starts one export, once, of what was shown.
  */
 export const exportHash = (base: string, recipient: string, inventory: Inventory, asked: number): string =>
   createHash("sha256")
-    .update(canonical({ export: { base, recipient, inventory, asked } }))
+    .update(canonical({ export: { base, recipient, shown: shownInventory(inventory), asked } }))
     .digest("base64url");
 
 const askedCount = (sql: Sql) =>
@@ -1052,7 +1066,12 @@ export async function verifyExport(
     problems.push(`Not a Kipi export (format ${String(manifest.format)}).`);
   const tables: unknown = manifest.counts?.tables;
   const entries: unknown = manifest.entries;
+  const snapshot: unknown = manifest.snapshot;
   if (
+    typeof snapshot !== "object" ||
+    snapshot === null ||
+    typeof (snapshot as { at?: unknown }).at !== "string" ||
+    typeof (snapshot as { seq?: unknown }).seq !== "number" ||
     !Array.isArray(entries) ||
     !entries.every(
       (e) => typeof e === "object" && e !== null && typeof (e as ExportEntry).path === "string",
@@ -1060,7 +1079,7 @@ export async function verifyExport(
     typeof tables !== "object" ||
     tables === null
   ) {
-    problems.push("manifest.json is missing its entries or counts.");
+    problems.push("manifest.json is missing its snapshot, entries or counts.");
     return { ok: false, problems, manifest, entries: seen.size, bytes: total };
   }
   if (manifest.version !== EXPORT_VERSION)

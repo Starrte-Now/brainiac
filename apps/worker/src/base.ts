@@ -1139,6 +1139,8 @@ export class Base extends DurableObject<Env> {
   /** Deletes a blob the record didn't keep. Blobs are named by their bytes: a same-file upload that recorded while the
    * delete ran, or an export still building from a purged file with these bytes, gets its blob back. */
   async #dropBlob(r2Key: string, sha256: string, sealed: Uint8Array): Promise<void> {
+    // Held by an export being built: never gone, even for a moment. The purge deletes it once the export is done.
+    if (exportHolds(this.sql, r2Key)) return;
     await this.env.BLOBS.delete(r2Key);
     if (getFile(this.sql, sha256) || exportHolds(this.sql, r2Key)) await this.env.BLOBS.put(r2Key, sealed);
   }

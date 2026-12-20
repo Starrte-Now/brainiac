@@ -174,6 +174,8 @@ export const exportCases: Record<string, Case> = {
     // Signed for what the record is now, it starts, and the same signature starts nothing more.
     const now = requestExport(sql, BASE, KEY, human());
     ok("challenge" in now);
+    // An agent's call landing before the signature moves nothing the person was shown: it still starts.
+    sql.all("INSERT INTO audit (at, actor, tool, noteIds) VALUES (?, 'agent', 'search', '[]')", T0);
     const signed = { challenge: now.challenge, signature: signature() };
     ok("export" in requestExport(sql, BASE, KEY, human(), signed));
     ok("error" in requestExport(sql, BASE, KEY, human(), signed));

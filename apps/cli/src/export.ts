@@ -67,6 +67,7 @@ export async function checkExport(
     };
   }
   let verified: Awaited<ReturnType<typeof verifyExport>>;
+  let clash: string | undefined;
   try {
     verified = await verifyExport(plaintext, (entry) => {
       if (staging === undefined) return;
@@ -75,16 +76,26 @@ export async function checkExport(
       if (!target.startsWith(staging + sep))
         throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
       // Names are unique in the archive, so one already here differs only in capitals, on a disk that ignores them.
-      if (existsSync(target))
-        throw new Error(
-          `${entry.name} would overwrite another entry, because this disk doesn't tell capitals apart. Open it on one that does.`,
-        );
+      if (existsSync(target)) {
+        clash = entry.name;
+        throw new Error(`${entry.name} clashes with another entry on this disk.`);
+      }
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, entry.bytes);
     });
   } catch (error) {
     if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
     throw error;
+  }
+  // Not a damaged export: this disk can't hold two of its names apart, so nothing was opened.
+  if (clash !== undefined) {
+    if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
+    return {
+      ok: false,
+      lines: [
+        `FAILED to open: ${clash} differs from another file only in capitals, and this disk doesn't tell them apart, so one would overwrite the other. Nothing was opened. Open it on a disk that does, or check it with kipi export verify.`,
+      ],
+    };
   }
   if (root !== undefined && staging !== undefined) {
     if (verified.ok) {

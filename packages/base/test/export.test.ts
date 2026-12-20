@@ -249,7 +249,7 @@ describe("a record export", () => {
     }
     bad.push(broken.finish());
     const malformed = await verifyExport(new Blob(bad).stream());
-    expect(malformed.problems).toContain("manifest.json is missing its entries or counts.");
+    expect(malformed.problems).toContain("manifest.json is missing its snapshot, entries or counts.");
   });
 
   it("writes ZIP64 end records past 65,535 entries, which our reader and a stock unzip both read", async () => {
