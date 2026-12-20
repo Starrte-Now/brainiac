@@ -66,15 +66,26 @@ export async function checkExport(
       lines: [`FAILED: this key doesn't open ${file}, or it isn't an age file (${String(error)}).`],
     };
   }
-  const verified = await verifyExport(plaintext, (entry) => {
-    if (staging === undefined) return;
-    const target = resolve(staging, entry.name);
-    // The archive's names were checked already; this keeps a writer outside the folder impossible regardless.
-    if (!target.startsWith(staging + sep))
-      throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, entry.bytes);
-  });
+  let verified: Awaited<ReturnType<typeof verifyExport>>;
+  try {
+    verified = await verifyExport(plaintext, (entry) => {
+      if (staging === undefined) return;
+      const target = resolve(staging, entry.name);
+      // The archive's names were checked already; this keeps a writer outside the folder impossible regardless.
+      if (!target.startsWith(staging + sep))
+        throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
+      // Names are unique in the archive, so one already here differs only in capitals, on a disk that ignores them.
+      if (existsSync(target))
+        throw new Error(
+          `${entry.name} would overwrite another entry, because this disk doesn't tell capitals apart. Open it on one that does.`,
+        );
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, entry.bytes);
+    });
+  } catch (error) {
+    if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
+    throw error;
+  }
   if (root !== undefined && staging !== undefined) {
     if (verified.ok) {
       if (existsSync(root)) rmdirSync(root);

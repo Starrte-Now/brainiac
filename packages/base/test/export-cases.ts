@@ -26,6 +26,7 @@ import {
   recordTables,
   requestExport,
   retryCleanup,
+  saveSecret,
   storedSnapshot,
 } from "../src/index.ts";
 import type { Context, RecordSnapshot, Sql } from "../src/index.ts";
@@ -118,7 +119,7 @@ export const exportCases: Record<string, Case> = {
     filled(sql, fixtures);
     const asked = requestExport(sql, BASE, KEY, human());
     ok("challenge" in asked);
-    equal(asked.challenge, exportHash(BASE, KEY, asked.inventory.seq, 0));
+    equal(asked.challenge, exportHash(BASE, KEY, asked.inventory, 0));
     // What the person sees before approving: what it holds and what it leaves out.
     same(asked.inventory.notes, {
       live: count(sql, "SELECT count(*) AS n FROM notes WHERE deletedAt IS NULL"),
@@ -160,6 +161,15 @@ export const exportCases: Record<string, Case> = {
       signature: signature(),
     });
     same(stale, { error: "Your record changed since you approved. Approve the export again." });
+    // A secret saved meanwhile moves no note change, but it changes what was shown, so the approval is stale too.
+    const shown = requestExport(sql, BASE, KEY, human());
+    ok("challenge" in shown);
+    ok("secret" in saveSecret(sql, new Uint8Array(32), { name: "portal.tum", value: "hunter2" }, human()));
+    const moved = requestExport(sql, BASE, KEY, human());
+    ok("inventory" in moved && moved.inventory.seq === shown.inventory.seq);
+    same(requestExport(sql, BASE, KEY, human(), { challenge: shown.challenge, signature: signature() }), {
+      error: "Your record changed since you approved. Approve the export again.",
+    });
     equal(count(sql, "SELECT count(*) AS n FROM exports"), 0);
     // Signed for what the record is now, it starts, and the same signature starts nothing more.
     const now = requestExport(sql, BASE, KEY, human());

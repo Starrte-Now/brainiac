@@ -243,8 +243,9 @@ export interface SnapshotFile {
 /** A snapshot's notes and files, apart from its tables (whose parts are their files' paths). */
 const NOTES = "@notes";
 const FILES = "@files";
-/** Rows read from a snapshot at a time while the archive is built. */
+/** Rows read from a snapshot at a time while the archive is built, and the characters they may hold together. */
 const PAGE = 256;
+const PAGE_CHARS = 4 * 1024 * 1024;
 
 /** A table's rows as JSON objects, in SQL: BLOB columns as `{"$hex": ...}`, the omitted columns left out. */
 const rowJson = (sql: Sql, table: string, omit: ReadonlyArray<string> = []): string => {
@@ -345,17 +346,31 @@ export function storedSnapshot(sql: Sql, id: string): RecordSnapshot | undefined
     fileBytes: row.bytesTotal,
     *lines(part: string) {
       for (let after = 0; ;) {
-        const page = sql.all<{ ord: number; line: string }>(
-          "SELECT ord, line FROM export_rows WHERE exportId = ? AND part = ? AND ord > ? ORDER BY ord LIMIT ?",
+        // Lengths first, so a page of large notes stays a few MB: always at least one row, however long.
+        const sizes = sql.all<{ ord: number; n: number }>(
+          "SELECT ord, length(line) AS n FROM export_rows WHERE exportId = ? AND part = ? AND ord > ? ORDER BY ord LIMIT ?",
           id,
           part,
           after,
           PAGE,
         );
+        if (sizes.length === 0) return;
+        let upto = sizes[0]?.ord ?? after;
+        let chars = 0;
+        for (const { ord, n } of sizes) {
+          chars += n;
+          if (chars > PAGE_CHARS && ord !== sizes[0]?.ord) break;
+          upto = ord;
+        }
+        const page = sql.all<{ line: string }>(
+          "SELECT line FROM export_rows WHERE exportId = ? AND part = ? AND ord > ? AND ord <= ? ORDER BY ord",
+          id,
+          part,
+          after,
+          upto,
+        );
         for (const { line } of page) yield line;
-        const last = page.at(-1);
-        if (!last || page.length < PAGE) return;
-        after = last.ord;
+        after = upto;
       }
     },
   };
@@ -365,12 +380,13 @@ export function storedSnapshot(sql: Sql, id: string): RecordSnapshot | undefined
 export const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
 
 /**
- * The challenge for exporting the record as it is now: the record, the key the archive is encrypted to, the change
- * it snapshots and how many exports were ever asked for, so a signature starts one export, once, of what was shown.
+ * The challenge for exporting the record as it is now: the record, the key the archive is encrypted to, the
+ * inventory shown (the change it snapshots and every count, so a secret saved or a file added meanwhile changes it)
+ * and how many exports were ever asked for, so a signature starts one export, once, of what was shown.
  */
-export const exportHash = (base: string, recipient: string, seq: number, asked: number): string =>
+export const exportHash = (base: string, recipient: string, inventory: Inventory, asked: number): string =>
   createHash("sha256")
-    .update(canonical({ export: { base, recipient, seq, asked } }))
+    .update(canonical({ export: { base, recipient, inventory, asked } }))
     .digest("base64url");
 
 const askedCount = (sql: Sql) =>
@@ -484,8 +500,9 @@ export function requestExport(
     const [building] = sql.all<{ id: string }>("SELECT id FROM exports WHERE status = 'building'");
     if (building) return { error: "An export is already being built. Cancel it to start another." };
     const asked = askedCount(sql);
-    const challenge = exportHash(base, recipient, currentSeq(sql), asked);
-    if (!signed) return { status: "needsApproval", challenge, inventory: exportInventory(sql) };
+    const inventory = exportInventory(sql);
+    const challenge = exportHash(base, recipient, inventory, asked);
+    if (!signed) return { status: "needsApproval", challenge, inventory };
     if (signed.challenge !== challenge)
       return { error: "Your record changed since you approved. Approve the export again." };
     const plan = { export: { base, recipient, seq: currentSeq(sql), asked } };
@@ -1033,7 +1050,16 @@ export async function verifyExport(
   }
   if (manifest.format !== EXPORT_FORMAT)
     problems.push(`Not a Kipi export (format ${String(manifest.format)}).`);
-  if (!Array.isArray(manifest.entries) || typeof manifest.counts?.tables !== "object") {
+  const tables: unknown = manifest.counts?.tables;
+  const entries: unknown = manifest.entries;
+  if (
+    !Array.isArray(entries) ||
+    !entries.every(
+      (e) => typeof e === "object" && e !== null && typeof (e as ExportEntry).path === "string",
+    ) ||
+    typeof tables !== "object" ||
+    tables === null
+  ) {
     problems.push("manifest.json is missing its entries or counts.");
     return { ok: false, problems, manifest, entries: seen.size, bytes: total };
   }

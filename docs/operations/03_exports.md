@@ -32,8 +32,9 @@ The person sees the reason on the Backup page, and the export's row keeps it (`e
   CPU limit (`limits.cpuMs` in [`alchemy.run.ts`](../../alchemy.run.ts)), or the isolate ran out of memory. Compare
   the record's file bytes with the measurements below before raising the limit.
 - **Cleanup keeps failing.** File storage refused a delete or an abort. The record retries each minute, keeping
-  the unfinished upload's id, and `exports.cleanedAt` stays empty until it works. Objects under `exports/` older than a day with no `building` or `ready` row are safe
-  to delete by hand.
+  the unfinished upload's id, and `exports.cleanedAt` stays empty until it works. An attempt whose first step, the
+  abort of the attempt before's upload, is refused logs `export upload abort failed` and leaves the next attempt to
+  try again. Objects under `exports/` older than a day with no `building` or `ready` row are safe to delete by hand.
 
 ## Cost, measured
 
@@ -51,9 +52,11 @@ memory isn't the measure: it also holds Miniflare's local file storage.) On a la
 | 40 notes, 5 files of 25 MB                | 3.6 s            | 45 MB       | 18 / 72 / 76 ms                          |
 
 In Node, December 2026, the default run: approval takes 129 ms and adds nothing to the heap; the build peaks at
-59 MB over 3.0 s. With `--revisions 8000` (141 MB of tables): approval 276 ms, build peak 60 MB over 4.1 s.
+59 MB over 3.0 s. With `--revisions 8000` (141 MB of tables): approval 276 ms, build peak 60 MB over 4.1 s. With
+`--files 0 --revisions 300 --kb 190` (rows of 190 KB, 112 MB of tables): approval 154 ms, build peak 47 MB.
 
-Memory doesn't grow with the record: a page of 256 rows, one file and one 5 MB part at a time, well under a
+Memory doesn't grow with the record: a page of at most 256 rows and 4 million characters (one row, however long,
+if it is longer), one file and one 5 MB part at a time, well under a
 record's 128 MB. Approval copies the tables in one synchronous statement each, so it holds up the record's other
 requests for about 2 ms per MB of tables. The build yields between files and between each 1 MB of a file, so a save waits at most
 for one slice. A free record (200 MB) builds in seconds. A full Pro record (10 GB) needs about two minutes of CPU,

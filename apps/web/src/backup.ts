@@ -48,13 +48,12 @@ export async function backupState(): Promise<BackupState | undefined> {
 
 /**
  * Starts an export encrypted to `recipient`: the record answers the challenge for this record, this key and this
- * snapshot, the person signs it with their passkey, and the signed request starts it. `shown` is the change the
- * inventory on the page counted: if the record moved on since, nothing is signed, so the person approves only
- * what they saw.
+ * snapshot, the person signs it with their passkey, and the signed request starts it. `shown` is the inventory on
+ * the page: if any count moved on since, nothing is signed, so the person approves only what they saw.
  */
 export async function startExport(
   recipient: string,
-  shown: number,
+  shown: Inventory | null,
 ): Promise<{ readonly error: string } | undefined> {
   const ask = (challenge?: string) =>
     api("/api/export", {
@@ -67,7 +66,7 @@ export async function startExport(
   const body = await asked.json().catch(() => ({}));
   if (asked.status !== 409 || typeof body?.challenge !== "string")
     return { error: body?.error ?? "The export couldn't start." };
-  if (body.inventory?.seq !== shown)
+  if (JSON.stringify(body.inventory) !== JSON.stringify(shown))
     return {
       error:
         "Your record changed since this page loaded. Check what the export holds now, then approve again.",

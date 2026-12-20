@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fresh, passkey } from "../auth.ts";
 import {
@@ -75,7 +75,15 @@ function Progress({ current, onCancel }: { readonly current: ExportView; readonl
 }
 
 /** The finished archive: download it (after a passkey check), check it, or withdraw it. */
-function Ready({ current, onCancel }: { readonly current: ExportView; readonly onCancel: () => void }) {
+function Ready({
+  current,
+  onCancel,
+  onGone,
+}: {
+  readonly current: ExportView;
+  readonly onCancel: () => void;
+  readonly onGone: () => void;
+}) {
   const [error, setError] = useState<string>();
   const download = async () => {
     setError(undefined);
@@ -83,6 +91,12 @@ function Ready({ current, onCancel }: { readonly current: ExportView; readonly o
     const checked = await passkey();
     if (checked !== true) return setError(checked || "No passkey answered, so nothing downloaded.");
     await fresh();
+    // It may have expired or been deleted since the page loaded: say so here rather than open an error page.
+    const now = (await backupState())?.current;
+    if (now?.id !== current.id || now.status !== "ready" || (now.expiresAt ?? 0) <= Date.now()) {
+      onGone();
+      return setError("This export expired or was deleted, so there's nothing to download. Start a new one.");
+    }
     const link = document.createElement("a");
     link.href = "/api/export/download";
     link.click();
@@ -122,6 +136,8 @@ function KeyChoice({ onKey }: { readonly onKey: (recipient: string | undefined) 
   const [own, setOwn] = useState(false);
   // The key made here, kept while the page is open so saving it again saves the same key, never a new one.
   const [made, setMade] = useState<{ readonly recipient: string; readonly file: string }>();
+  // One key however fast the button is pressed: a second press waits for the first key rather than make another.
+  const making = useRef<Promise<{ readonly recipient: string; readonly file: string }>>(undefined);
   const [saved, setSaved] = useState(false);
   const [pasted, setPasted] = useState("");
   const [pastedOk, setPastedOk] = useState(false);
@@ -138,11 +154,14 @@ function KeyChoice({ onKey }: { readonly onKey: (recipient: string | undefined) 
   }, [own, made, saved, pasted, pastedOk, onKey]);
   const wrong = pasted.trim() !== "" && !pastedOk;
   const make = async () => {
-    let key = made;
-    if (!key) {
-      const generated = await newKey();
-      key = { recipient: generated.recipient, file: keyFile(generated, new Date()) };
-    }
+    making.current ??= newKey().then((generated) => ({
+      recipient: generated.recipient,
+      file: keyFile(generated, new Date()),
+    }));
+    const key = await making.current.catch((error: unknown) => {
+      making.current = undefined;
+      throw error;
+    });
     saveFile("kipi-export-key.txt", key.file);
     setMade(key);
   };
@@ -240,7 +259,9 @@ export function Backup() {
               : "No backup yet."}
           </p>
           {current?.status === "building" && <Progress current={current} onCancel={() => void cancel()} />}
-          {current?.status === "ready" && <Ready current={current} onCancel={() => void cancel()} />}
+          {current?.status === "ready" && (
+            <Ready current={current} onCancel={() => void cancel()} onGone={load} />
+          )}
           {current?.status === "failed" && (
             <p className="error small" role="alert">
               The last export failed: {current.error}
@@ -256,7 +277,7 @@ export function Backup() {
                   primary
                   online
                   approve={async () => {
-                    const failed = await startExport(recipient, state.inventory?.seq ?? -1);
+                    const failed = await startExport(recipient, state.inventory);
                     load();
                     return failed;
                   }}

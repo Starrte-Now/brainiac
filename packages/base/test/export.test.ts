@@ -73,7 +73,8 @@ async function source(audit = 0) {
     sql.all(
       "INSERT INTO audit (at, actor, tool, noteIds) VALUES (?, 'agent', 'search', ?)",
       T0 + i,
-      JSON.stringify([`${i}`.padStart(3000, "x")]),
+      // Every 300th row is 3 MB, so pages end on their size as well as their count.
+      JSON.stringify([`${i}`.padStart(i % 300 === 0 ? 3_000_000 : 3000, "x")]),
     );
   const key = await newExportKey();
   const asked = requestExport(sql, "b", key.recipient, human);
@@ -155,7 +156,7 @@ describe("a record export", () => {
     expect(entries.has("README.txt")).toBe(true);
   });
 
-  it("writes a table larger than a page and a slice from the record's copy, row for row", async () => {
+  it("writes a table larger than a page, rows of MBs among them, from the record's copy, row for row", async () => {
     const { sql, snapshot, originals, key } = await source(700);
     const { archive } = await encrypted(snapshot, originals, key.recipient);
     const entries = new Map<string, Uint8Array>();
@@ -164,7 +165,7 @@ describe("a record export", () => {
     });
     expect(verified.problems).toEqual([]);
     const audit = new TextDecoder().decode(entries.get("record/audit.jsonl")).split("\n").filter(Boolean);
-    expect(entries.get("record/audit.jsonl")?.length).toBeGreaterThan(2 * 1024 * 1024);
+    expect(entries.get("record/audit.jsonl")?.length).toBeGreaterThan(10 * 1024 * 1024);
     expect(audit.map((line) => (JSON.parse(line) as { id: number }).id)).toEqual(
       sql.all<{ id: number }>("SELECT id FROM audit ORDER BY id").map((row) => row.id),
     );
@@ -234,6 +235,21 @@ describe("a record export", () => {
     // Cut before its directory: incomplete, however whole its entries look.
     const cut = await verifyExport(new Blob([plain.subarray(0, plain.length - 30)]).stream());
     expect(cut.ok).toBe(false);
+    // A manifest whose counts aren't an object is a problem to report, not a crash.
+    const broken = new ZipWriter();
+    const bad: Array<Uint8Array> = [];
+    for (const { name, bytes } of entries) {
+      if (name !== "manifest.json") {
+        bad.push(...broken.entry(name, bytes));
+        continue;
+      }
+      const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { counts: { tables: unknown } };
+      manifest.counts.tables = null;
+      bad.push(...broken.entry(name, new TextEncoder().encode(JSON.stringify(manifest))));
+    }
+    bad.push(broken.finish());
+    const malformed = await verifyExport(new Blob(bad).stream());
+    expect(malformed.problems).toContain("manifest.json is missing its entries or counts.");
   });
 
   it("writes ZIP64 end records past 65,535 entries, which our reader and a stock unzip both read", async () => {

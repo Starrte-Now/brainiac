@@ -559,8 +559,9 @@ An export carries the whole record, sensitive notes, vault originals and history
 
 - **Only the person, with a passkey.** Only the site's session routes reach it, and no connection, agent or laptop
   can start, cancel or download one. Starting one takes a passkey over `exportHash`, which names the record, the age
-  key, the change the snapshot is taken at and the record's count of exports, so a signature starts one export of
-  what was shown, once. A change landing between the question and the signature is refused, never folded in.
+  key, the inventory shown (the change the snapshot is taken at and every count in it) and the record's count of
+  exports, so a signature starts one export of what was shown, once. A change landing between the question and the
+  signature, a note edited or a secret saved, is refused, never folded in.
 - **The server can't read the archive.** It is encrypted with age to a public key the person's browser made (the
   secret key never leaves it) or that they brought. Lose the key and nobody can open it, which the site says
   before the person approves.
@@ -577,8 +578,7 @@ An export carries the whole record, sensitive notes, vault originals and history
   policies are in it.
 - **Temporary copies don't outlive it.** The copy in `export_rows` goes the moment the export is ready, failed or
   canceled. A failed, canceled, replaced or expired export loses its archive and any unfinished multipart upload;
-  an abort that fails keeps the upload's id and is tried again. Logs carry
-  errors, never record content.
+  an abort that fails keeps the upload's id and is tried again. Logs carry errors, never record content.
 
 ## Residency and backups
 

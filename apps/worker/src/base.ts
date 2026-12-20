@@ -1137,10 +1137,10 @@ export class Base extends DurableObject<Env> {
   }
 
   /** Deletes a blob the record didn't keep. Blobs are named by their bytes: a same-file upload that recorded while the
-   * delete ran gets its blob back. */
+   * delete ran, or an export still building from a purged file with these bytes, gets its blob back. */
   async #dropBlob(r2Key: string, sha256: string, sealed: Uint8Array): Promise<void> {
     await this.env.BLOBS.delete(r2Key);
-    if (getFile(this.sql, sha256)) await this.env.BLOBS.put(r2Key, sealed);
+    if (getFile(this.sql, sha256) || exportHolds(this.sql, r2Key)) await this.env.BLOBS.put(r2Key, sealed);
   }
 
   /** What the caller may know about a file: a connection gets only a summary of one that isn't cleared. */
@@ -1339,8 +1339,8 @@ export class Base extends DurableObject<Env> {
   }
 
   /**
-   * Deletes what finished, failed, canceled, replaced or expired exports left in file storage: a staged snapshot,
-   * an archive, an unfinished multipart upload. A failure is tried again a minute later.
+   * Deletes what failed, canceled, replaced or expired exports left in file storage: an archive, an unfinished
+   * multipart upload. A failure is tried again a minute later.
    */
   async #cleanExports(): Promise<void> {
     const base = this.ctx.id.toString();
@@ -1390,9 +1390,17 @@ export class Base extends DurableObject<Env> {
     const key = exportKey(this.ctx.id.toString(), row.id);
     let upload: R2MultipartUpload | undefined;
     let dispatched = Date.now();
+    // The attempt before this one was cut off: its upload goes first. If file storage refuses, this attempt waits
+    // out its lease and the next one tries again, the id kept so cleanup can abort it if none succeeds.
+    if (row.uploadId) {
+      try {
+        await this.#abortUpload(key, row.uploadId);
+      } catch (error) {
+        console.error("export upload abort failed", { error: String(error) });
+        return;
+      }
+    }
     try {
-      // The attempt before this one was cut off: its upload goes first. If that fails, the id stays for cleanup.
-      if (row.uploadId) await this.#abortUpload(key, row.uploadId);
       exportUpload(this.sql, row.id, null);
       const sealKey = await this.dataKey();
       const snapshot = storedSnapshot(this.sql, row.id);
