@@ -50,9 +50,20 @@ export class ZipWriter {
    * caller computed it already. Throws on a name it would not read back, or a repeated one.
    */
   entry(name: string, bytes: Uint8Array, crc = crc32(bytes)): Array<Uint8Array> {
+    // Large bytes in 1 MiB views (no copies), so whatever reads the pieces holds a slice at a time, not a file.
+    const slices: Array<Uint8Array> = [this.head(name, bytes.length, crc)];
+    for (let at = 0; at < bytes.length; at += SLICE) slices.push(bytes.subarray(at, at + SLICE));
+    return slices;
+  }
+
+  /**
+   * The local header of an entry of `size` bytes whose CRC is `crc`, for a caller that writes the bytes itself
+   * right after, a piece at a time: exactly `size` of them, or the archive is broken.
+   */
+  head(name: string, size: number, crc: number): Uint8Array {
     if (!safeEntryName(name)) throw new Error(`Not a safe entry name: ${JSON.stringify(name)}`);
     if (this.#names.has(name)) throw new Error(`Two entries named ${name}`);
-    if (bytes.length >= MAX32) throw new Error(`${name} is too large for one entry`);
+    if (size >= MAX32) throw new Error(`${name} is too large for one entry`);
     this.#names.add(name);
     const path = new TextEncoder().encode(name);
     const head = new Uint8Array(30 + path.length);
@@ -63,17 +74,14 @@ export class ZipWriter {
     view.setUint16(8, 0, true);
     view.setUint32(10, 0, true);
     view.setUint32(14, crc, true);
-    view.setUint32(18, bytes.length, true);
-    view.setUint32(22, bytes.length, true);
+    view.setUint32(18, size, true);
+    view.setUint32(22, size, true);
     view.setUint16(26, path.length, true);
     view.setUint16(28, 0, true);
     head.set(path, 30);
-    this.#central.push({ name: path, crc, size: bytes.length, offset: this.#offset });
-    this.#offset += head.length + bytes.length;
-    // Large bytes in 1 MiB views (no copies), so whatever reads the pieces holds a slice at a time, not a file.
-    const slices: Array<Uint8Array> = [head];
-    for (let at = 0; at < bytes.length; at += SLICE) slices.push(bytes.subarray(at, at + SLICE));
-    return slices;
+    this.#central.push({ name: path, crc, size, offset: this.#offset });
+    this.#offset += head.length + size;
+    return head;
   }
 
   /** The central directory and its end records: the archive's last bytes. */
@@ -137,7 +145,8 @@ export class ZipWriter {
   }
 }
 
-const concat = (pieces: ReadonlyArray<Uint8Array>): Uint8Array => {
+/** The pieces joined into one buffer. */
+export const concat = (pieces: ReadonlyArray<Uint8Array>): Uint8Array => {
   const out = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
   let at = 0;
   for (const piece of pieces) {
@@ -202,6 +211,7 @@ export async function* readZip(
 ): AsyncGenerator<ZipEntry> {
   const bytes = new Bytes(source);
   const local: Array<{ name: string; offset: number }> = [];
+  const names = new Set<string>();
   let offset = 0;
   for (;;) {
     const head = await bytes.take(4);
@@ -227,6 +237,8 @@ export async function* readZip(
       await bytes.take(nameLength),
     );
     if (!safeEntryName(name)) throw new Error(`Unsafe entry name: ${JSON.stringify(name)}`);
+    if (names.has(name)) throw new Error(`Two entries are named ${name}.`);
+    names.add(name);
     await bytes.take(extraLength);
     const data = await bytes.take(size);
     if (data.length < size) throw new Error(`The archive ends inside ${name}: it is incomplete.`);

@@ -62,8 +62,8 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
   must never land between a re-upload's write and its row.
 - **A few jobs in flight per record.** Each install makes room for the next, so a fresh upload waits for one job, not
   for every job queued before it.
-- **An export is built by the wake-up timer**, not a job: its snapshot is read in one transaction and staged in file
-  storage, and one wake-up builds the archive from it under a lease another can take over. It sends due jobs and
+- **An export is built by the wake-up timer**, not a job: approval copies its snapshot into the record's own tables
+  in the same transaction, and one wake-up builds the archive from it under a lease another can take over. It sends due jobs and
   yields to requests while it runs ([runbook](../operations/03_exports.md)).
 - **Inbox filing uses leases, not jobs.** An agent takes items with `inbox`, and each item is held by one lease at a
   time, so two agents never file the same item.

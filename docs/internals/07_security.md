@@ -567,15 +567,17 @@ An export carries the whole record, sensitive notes, vault originals and history
 - **Downloading needs a passkey check from the last 10 minutes**, as opening a protected original does. The archive
   comes from the site's origin as an attachment, `no-store` and `nosniff`, with its SHA-256 in `Repr-Digest`, and
   only while it is ready: canceled, replaced or past its 24 hours, it answers 404 and its copies are deleted.
-- **One consistent snapshot.** The record reads every exported table in one transaction, then stages it sealed with
-  the data key before the archive is built. Edits after approval never reach it. An attempt cut off is taken over
-  from the staged snapshot, never a newer one. A file missing from storage fails the export with a reason: a
+- **One consistent snapshot.** The approval's own transaction copies every exported table into `export_rows`, in
+  the record's storage, and the archive is built from that copy. Edits after approval never reach it. An attempt
+  cut off is taken over from the same copy, never a newer one, and the purge keeps the files it names until it is
+  built. A file missing from storage fails the export with a reason: a
   partial archive is never marked ready, and `kipi export verify` fails a cut-short or changed download.
 - **No credentials leave.** Tokens, connections, passkeys, blocked apps, fills and file tokens are left out by name,
   and so is every secret's value, which the vault never hands back even to the person. Their names, domains and
   policies are in it.
-- **Temporary copies don't outlive it.** The staged snapshot goes once the archive is ready. A failed, canceled,
-  replaced or expired export loses everything under its prefix and any unfinished multipart upload. Logs carry
+- **Temporary copies don't outlive it.** The copy in `export_rows` goes the moment the export is ready, failed or
+  canceled. A failed, canceled, replaced or expired export loses its archive and any unfinished multipart upload;
+  an abort that fails keeps the upload's id and is tried again. Logs carry
   errors, never record content.
 
 ## Residency and backups

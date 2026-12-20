@@ -109,6 +109,7 @@ export class TestRecord {
     this.sql.all("DROP INDEX audit_created");
     this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+    this.sql.all("DROP TABLE export_rows");
     this.sql.all("DROP TABLE exports");
     this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 9));
     migrate(this.sql);

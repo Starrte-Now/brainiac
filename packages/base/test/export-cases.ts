@@ -1,6 +1,6 @@
 // Conformance cases for exporting the whole record (export.ts), the record's half: every table is either written or
 // left out for a stated reason, starting one takes the person's passkey over the record, key and snapshot, the
-// snapshot is one consistent read that later edits never reach, it carries every note, revision, file, check,
+// snapshot is one consistent copy that later edits never reach, it carries every note, revision, file, check,
 // question and protected item but no secret value or credential, and the export's lifecycle (build, cancel,
 // expire, retry) never leaves a canceled or expired archive downloadable. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
@@ -15,6 +15,7 @@ import {
   EXPORT_TABLES,
   EXPORT_TTL_MS,
   exportHash,
+  exportHolds,
   exportProgress,
   exportsToClean,
   exportState,
@@ -25,7 +26,7 @@ import {
   recordTables,
   requestExport,
   retryCleanup,
-  stagedExport,
+  storedSnapshot,
 } from "../src/index.ts";
 import type { Context, RecordSnapshot, Sql } from "../src/index.ts";
 import type { Case } from "./cases.ts";
@@ -85,15 +86,19 @@ function start(sql: Sql, now = T0, recipient = KEY) {
     challenge: asked.challenge,
     signature: signature(),
   });
-  ok("snapshot" in started, JSON.stringify(started));
-  return started;
+  ok("export" in started, JSON.stringify(started));
+  const snapshot = storedSnapshot(sql, started.export.id);
+  ok(snapshot);
+  return { export: started.export, snapshot };
 }
 
+const parsed = (lines: Iterable<string>): Array<Record<string, unknown>> =>
+  [...lines].map((line) => JSON.parse(line) as Record<string, unknown>);
+
 const rows = (snapshot: RecordSnapshot, table: string): Array<Record<string, unknown>> =>
-  (snapshot.tables.find((t) => t.table === table)?.text ?? "")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  parsed(snapshot.lines(snapshot.tables.find((t) => t.table === table)?.file ?? ""));
+
+const copied = (sql: Sql) => count(sql, "SELECT count(*) AS n FROM export_rows");
 
 export const exportCases: Record<string, Case> = {
   "export: every table in the record is written or left out for a stated reason": (sql, fixtures) => {
@@ -160,7 +165,7 @@ export const exportCases: Record<string, Case> = {
     const now = requestExport(sql, BASE, KEY, human());
     ok("challenge" in now);
     const signed = { challenge: now.challenge, signature: signature() };
-    ok("snapshot" in requestExport(sql, BASE, KEY, human(), signed));
+    ok("export" in requestExport(sql, BASE, KEY, human(), signed));
     ok("error" in requestExport(sql, BASE, KEY, human(), signed));
     // While one is building, another can't start.
     const again = requestExport(sql, BASE, KEY, human());
@@ -182,9 +187,9 @@ export const exportCases: Record<string, Case> = {
       equal(tables["questions"], 1);
       equal(tables["secrets"], 1);
       equal(tables["schema"], count(sql, "SELECT count(*) AS n FROM schema"));
-      equal(snapshot.notes.length, count(sql, "SELECT count(*) AS n FROM notes WHERE deletedAt IS NULL"));
+      equal(snapshot.notes, count(sql, "SELECT count(*) AS n FROM notes WHERE deletedAt IS NULL"));
       same(
-        snapshot.files.map((f) => [f.sha256, f.class]),
+        parsed(snapshot.lines("@files")).map((f) => [f["sha256"], f["class"]]),
         [
           ["t1", "normal"],
           ["v1", "vault"],
@@ -203,7 +208,11 @@ export const exportCases: Record<string, Case> = {
       ok(rows(snapshot, "meta").every((m) => m["key"] !== "dataKey" && m["key"] !== "vaultKeyId"));
       ok(rows(snapshot, "approvals").length > 0);
       ok(rows(snapshot, "approvals").every((a) => !("assertion" in a) && !("credentialId" in a)));
-      for (const table of snapshot.tables) ok(!/wrapped-key|passkey-1/.test(table.text), table.table);
+      for (const table of snapshot.tables)
+        ok(!/wrapped-key|passkey-1/.test([...snapshot.lines(table.file)].join("\n")), table.table);
+      // A file named by an export being built stays in storage through the purge until it is built.
+      ok(exportHolds(sql, "blobs/base-1/v1"));
+      ok(!exportHolds(sql, "blobs/base-1/elsewhere"));
     },
 
   "export: an edit after approval never reaches the snapshot it approved": (sql, fixtures) => {
@@ -213,7 +222,7 @@ export const exportCases: Record<string, Case> = {
       ids.bsc,
     )[0];
     ok(before);
-    const { snapshot, export: started } = start(sql);
+    const { export: started } = start(sql);
     ok(
       mutate(
         sql,
@@ -226,7 +235,11 @@ export const exportCases: Record<string, Case> = {
         human(),
       ).status === "applied",
     );
-    equal(snapshot.notes.find((n) => n.id === ids.bsc)?.raw, before.raw);
+    // Read back after the edit, as the build reads it, the snapshot still holds what was approved.
+    const snapshot = storedSnapshot(sql, started.id);
+    ok(snapshot);
+    equal(parsed(snapshot.lines("@notes")).find((n) => n["id"] === ids.bsc)?.["raw"], before.raw);
+    ok(rows(snapshot, "notes").every((n) => n["id"] !== ids.bsc || n["raw"] === before.raw));
     equal(started.seq, snapshot.seq);
     ok(snapshot.seq < count(sql, "SELECT max(seq) AS n FROM changes"));
   },
@@ -237,9 +250,8 @@ export const exportCases: Record<string, Case> = {
   ) => {
     filled(sql, fixtures);
     const { export: started } = start(sql);
-    // Not claimed before its snapshot is staged; then claimed once, with a lease.
+    // Claimed once, with a lease.
     equal(downloadableExport(sql, BASE, T0), undefined);
-    stagedExport(sql, started.id);
     const claimed = claimExport(sql, T0);
     equal(claimed?.id, started.id);
     equal(claimExport(sql, T0 + 1), undefined);
@@ -258,16 +270,14 @@ export const exportCases: Record<string, Case> = {
       name: "kipi-export-2026-11-15.zip.age",
     });
     same(exportState(sql).lastBackup, { at: T0, seq: started.seq });
-    // Its staged snapshot is cleaned up at once; the archive stays while it can be downloaded.
-    same(exportsToClean(sql, T0 + 11), [{ id: started.id, archive: false, uploadId: null }]);
-    equal(nextExportWake(sql, T0 + 11), T0 + 11);
-    cleanedExport(sql, started.id, T0 + 12);
-    same(exportsToClean(sql, T0 + 12), []);
+    // Its copy of the record is gone once built; the archive stays while it can be downloaded.
+    equal(copied(sql), 0);
+    same(exportsToClean(sql, T0 + 11), []);
     // Expired, it can't be downloaded, and the archive goes; the last backup's date stays.
     equal(downloadableExport(sql, BASE, T0 + 10 + EXPORT_TTL_MS), undefined);
     equal(nextExportWake(sql, T0 + 13), T0 + 10 + EXPORT_TTL_MS);
     sql.all("UPDATE exports SET status = 'expired' WHERE id = ?", started.id);
-    same(exportsToClean(sql, T0 + EXPORT_TTL_MS), [{ id: started.id, archive: true, uploadId: null }]);
+    same(exportsToClean(sql, T0 + EXPORT_TTL_MS), [{ id: started.id, uploadId: null }]);
     // A cleanup that fails waits a minute, not a loop.
     retryCleanup(sql, started.id, T0 + EXPORT_TTL_MS + 60_000);
     same(exportsToClean(sql, T0 + EXPORT_TTL_MS + 1), []);
@@ -277,15 +287,15 @@ export const exportCases: Record<string, Case> = {
 
     // A second one, canceled while it builds: it never finishes, and everything of it goes.
     const second = start(sql, T0 + 2 * EXPORT_TTL_MS).export;
-    stagedExport(sql, second.id);
     ok(claimExport(sql, T0 + 2 * EXPORT_TTL_MS));
+    ok(copied(sql) > 0);
     same(cancelExport(sql, human(T0 + 2 * EXPORT_TTL_MS)), { canceled: true });
+    equal(copied(sql), 0);
     ok(!finishExport(sql, second.id, { bytes: 1, sha256: "cd".repeat(32) }, T0 + 2 * EXPORT_TTL_MS + 1));
     equal(downloadableExport(sql, BASE, T0 + 2 * EXPORT_TTL_MS + 1), undefined);
-    same(exportsToClean(sql, T0 + 2 * EXPORT_TTL_MS + 1), [{ id: second.id, archive: true, uploadId: null }]);
+    same(exportsToClean(sql, T0 + 2 * EXPORT_TTL_MS + 1), [{ id: second.id, uploadId: null }]);
     // A ready one canceled can't be downloaded either; a new export replaces a ready one.
     const third = start(sql, T0 + 3 * EXPORT_TTL_MS).export;
-    stagedExport(sql, third.id);
     ok(claimExport(sql, T0 + 3 * EXPORT_TTL_MS));
     ok(finishExport(sql, third.id, { bytes: 1, sha256: "ef".repeat(32) }, T0 + 3 * EXPORT_TTL_MS));
     const fourth = start(sql, T0 + 3 * EXPORT_TTL_MS + 5).export;
@@ -306,7 +316,6 @@ export const exportCases: Record<string, Case> = {
   ) => {
     filled(sql, fixtures);
     const { export: started } = start(sql);
-    stagedExport(sql, started.id);
     let now = T0;
     for (let attempt = 1; attempt <= EXPORT_ATTEMPTS; attempt++) {
       const claimed = claimExport(sql, now);
@@ -320,22 +329,17 @@ export const exportCases: Record<string, Case> = {
     equal(failed?.status, "failed");
     ok(failed?.error?.includes(`after ${EXPORT_ATTEMPTS} tries`));
     equal(downloadableExport(sql, BASE, now), undefined);
-
-    // One whose snapshot never reached storage (the record restarted while staging it) fails, rather than build
-    // a different snapshot than the one approved.
-    const unstaged = start(sql, now).export;
-    equal(claimExport(sql, now), undefined);
-    equal(claimExport(sql, now + EXPORT_LEASE_MS), undefined);
-    equal(exportState(sql).current?.status, "failed");
-    ok(exportState(sql).current?.error?.includes("before its snapshot was saved"));
-    // And a failure keeps its reason.
-    const last = start(sql, now + 2 * EXPORT_LEASE_MS).export;
+    equal(copied(sql), 0);
+    // And a failure keeps its reason, and gives up its copy.
+    const last = start(sql, now).export;
     failExport(sql, last.id, "A file was missing from storage.", now);
+    equal(exportState(sql).current?.error, "A file was missing from storage.");
+    equal(copied(sql), 0);
     same(
-      exportsToClean(sql, now + 2 * EXPORT_LEASE_MS)
+      exportsToClean(sql, now)
         .map((c) => c.id)
         .toSorted(),
-      [last.id, started.id, unstaged.id].toSorted(),
+      [last.id, started.id].toSorted(),
     );
   },
 };

@@ -1,6 +1,7 @@
 // The real Base DO and jobs consumer, loaded into workerd by base.test.ts. TestBase adds what a test needs to
 // see and steer: reads, a crash, and running the dispatcher when the test says rather than when it fires.
 import {
+  cancelExport,
   dataKey,
   getNote,
   mutate,
@@ -129,13 +130,21 @@ export class TestBase extends Base {
     this.sql.all("UPDATE blobs_gone SET at = at - ?", ms);
   }
 
-  /** Export file reads left before the one this instance dies on; 0 is none. */
+  /** Export file reads left before the one this instance dies on, or the person cancels during; 0 is none. */
   #dieOnExportRead = 0;
+  #cancelOnExportRead = 0;
 
   protected override exportBlob(r2Key: string): Promise<R2ObjectBody | null> {
+    if (this.#cancelOnExportRead > 0 && --this.#cancelOnExportRead === 0)
+      cancelExport(this.sql, { actor: "human", now: Date.now() });
     if (this.#dieOnExportRead === 0 || --this.#dieOnExportRead > 0) return super.exportBlob(r2Key);
     this.crash();
     return new Promise(() => {});
+  }
+
+  /** The person cancels the export being built while its `n`th file is read. */
+  cancelOnExportRead(n: number): void {
+    this.#cancelOnExportRead = n;
   }
 
   /** The export being built dies reading its `n`th file, as if the runtime evicted the record. */
@@ -244,6 +253,7 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
     this.sql.all("DELETE FROM jobs");
+    this.sql.all("DROP TABLE export_rows");
     this.sql.all("DROP TABLE exports");
     this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 18));
     await this.ctx.storage.deleteAlarm();

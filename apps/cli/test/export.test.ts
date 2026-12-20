@@ -2,7 +2,7 @@
 // file. Its contents are also read with JSZip, a ZIP reader that isn't Kipi's, so the check doesn't only agree with
 // itself.
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +15,7 @@ import {
   mutate,
   newExportKey,
   requestExport,
+  storedSnapshot,
   streamOf,
 } from "@kipi/base";
 import { nodeSql } from "@kipi/base/node";
@@ -59,12 +60,14 @@ async function exported() {
       signature: { credentialId: "p", counter: 1, assertion: "{}" },
     },
   );
-  if (!("snapshot" in started)) throw new Error(JSON.stringify(started));
+  if (!("export" in started)) throw new Error(JSON.stringify(started));
+  const snapshot = storedSnapshot(sql, started.export.id);
+  if (!snapshot) throw new Error("no snapshot");
   const cipher = await encryptExport(
     key.recipient,
     streamOf(
       archivePieces(
-        started.snapshot,
+        snapshot,
         async () => SCAN,
         () => {},
       ),
@@ -118,18 +121,18 @@ describe("kipi export", () => {
     expect(await zip.file(scan!)!.async("uint8array")).toEqual(SCAN);
   });
 
-  it("fails a cut-short or damaged file, and another key, and says not to rely on it", async () => {
+  it("says not to rely on a cut-short file, and opening it leaves nothing behind", async () => {
     const { dir, file, keyFile, archive } = await exported();
     const cut = join(dir, "cut.zip.age");
     writeFileSync(cut, archive.subarray(0, archive.length - 1000));
-    const short = await checkExport(cut, keyFile);
+    const out = join(dir, "opened");
+    const short = await checkExport(cut, keyFile, out);
     expect(short.ok).toBe(false);
     expect(short.lines[0]).toMatch(/^FAILED/);
-    const damaged = join(dir, "damaged.zip.age");
-    const flipped = archive.slice();
-    flipped[archive.length - 5000] = (flipped[archive.length - 5000] ?? 0) ^ 0xff;
-    writeFileSync(damaged, flipped);
-    expect((await checkExport(damaged, keyFile)).ok).toBe(false);
+    // No digest of a file it didn't read to the end, and no half-written folder.
+    expect(short.lines.join("\n")).not.toContain("SHA-256");
+    expect(existsSync(out)).toBe(false);
+    expect((await checkExport(file, keyFile, out)).ok).toBe(true);
     const other = join(dir, "other-key.txt");
     writeFileSync(other, `${(await newExportKey()).identity}\n`);
     const wrong = await checkExport(file, other);

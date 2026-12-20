@@ -34,7 +34,8 @@ export interface ExportView {
 }
 
 export interface BackupState {
-  readonly inventory: Inventory;
+  /** None while an export is being built: the page shows its progress instead. */
+  readonly inventory: Inventory | null;
   readonly current: ExportView | null;
   readonly lastBackup: { readonly at: number; readonly seq: number } | null;
 }
@@ -47,9 +48,14 @@ export async function backupState(): Promise<BackupState | undefined> {
 
 /**
  * Starts an export encrypted to `recipient`: the record answers the challenge for this record, this key and this
- * snapshot, the person signs it with their passkey, and the signed request starts it.
+ * snapshot, the person signs it with their passkey, and the signed request starts it. `shown` is the change the
+ * inventory on the page counted: if the record moved on since, nothing is signed, so the person approves only
+ * what they saw.
  */
-export async function startExport(recipient: string): Promise<{ readonly error: string } | undefined> {
+export async function startExport(
+  recipient: string,
+  shown: number,
+): Promise<{ readonly error: string } | undefined> {
   const ask = (challenge?: string) =>
     api("/api/export", {
       method: "POST",
@@ -61,6 +67,11 @@ export async function startExport(recipient: string): Promise<{ readonly error: 
   const body = await asked.json().catch(() => ({}));
   if (asked.status !== 409 || typeof body?.challenge !== "string")
     return { error: body?.error ?? "The export couldn't start." };
+  if (body.inventory?.seq !== shown)
+    return {
+      error:
+        "Your record changed since this page loaded. Check what the export holds now, then approve again.",
+    };
   const signed = await sign(body.challenge);
   if ("error" in signed) return signed;
   const started = await ask(signed.challenge);
@@ -100,7 +111,19 @@ export function saveFile(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
+const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
+
+/** Whether `recipient` is an age public key, its checksum included, so a mistyped one is caught here. */
+export async function validKey(recipient: string): Promise<boolean> {
+  if (!AGE_RECIPIENT.test(recipient)) return false;
+  const { Encrypter } = await import("age-encryption");
+  try {
+    new Encrypter().addRecipient(recipient);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Bytes as the person reads them. */
 export const size = (bytes: number) =>

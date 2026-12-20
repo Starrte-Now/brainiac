@@ -15,7 +15,7 @@ import { ulid } from "@kipi/core";
 
 import { canonical, recordCheck } from "./approvals.ts";
 import type { Signature } from "./approvals.ts";
-import { crc32, readZip, safeEntryName, SLICE, ZipWriter } from "./archive.ts";
+import { concat, crc32, readZip, safeEntryName, SLICE, ZipWriter } from "./archive.ts";
 import type { Context, Forbidden } from "./mutate.ts";
 import { schemaVersion } from "./schema.ts";
 import type { Sql, SqlValue } from "./sql.ts";
@@ -36,8 +36,10 @@ export type TablePolicy =
       readonly file: string;
       /** What the table is, for the README. */
       readonly about: string;
-      /** The rows, in a stable order; defaults to every row. */
-      readonly select?: string;
+      /** The columns the rows are numbered by, in the order the file lists them. */
+      readonly order: string;
+      /** Which rows, if not every one. */
+      readonly where?: string;
       /** Columns left out: storage details and anything that could stand in for a credential. */
       readonly omit?: ReadonlyArray<string>;
     }
@@ -48,90 +50,91 @@ export const EXPORT_TABLES: Readonly<Record<string, TablePolicy>> = {
   notes: {
     file: "record/notes.jsonl",
     about: "every note, trashed ones included: id, path, revision, class and its Markdown",
-    select: "SELECT * FROM notes ORDER BY id",
+    order: "id",
     // Generated from `fm`, which is parsed from `raw`.
     omit: ["type", "title", "kind", "status", "date", "deadline", "expires"],
   },
   revisions: {
     file: "record/revisions.jsonl",
     about: "every kept revision of every note, with who made it and when",
-    select: "SELECT * FROM revisions ORDER BY noteId, rev",
+    order: "noteId, rev",
   },
   changes: {
     file: "record/changes.jsonl",
     about: "the change feed: each change's sequence number, note and revision",
-    select: "SELECT * FROM changes ORDER BY seq",
+    order: "seq",
   },
   schema: {
     file: "record/schema.jsonl",
     about: "every version of the record's types and custom fields (its manifest)",
-    select: "SELECT * FROM schema ORDER BY version",
+    order: "version",
   },
   files: {
     file: "record/files.jsonl",
     about: "every uploaded file: its id, type, size, class, kind, checks and which note names it",
-    select: "SELECT * FROM files ORDER BY sha256",
+    order: "sha256",
     // Where the server keeps the sealed copy; the original is in files/.
     omit: ["r2Key", "encrypted"],
   },
   proposals: {
     file: "record/proposals.jsonl",
     about: "agents' proposed changes, open and decided",
-    select: "SELECT * FROM proposals ORDER BY id",
+    order: "id",
   },
   questions: {
     file: "record/questions.jsonl",
     about: "questions waiting for an answer",
-    select: "SELECT * FROM questions ORDER BY id",
+    order: "id",
   },
   checks: {
     file: "record/checks.jsonl",
     about: "review checks found in the notes",
-    select: "SELECT * FROM checks ORDER BY id",
+    order: "id",
   },
   approvals: {
     file: "record/approvals.jsonl",
     about: "what the person approved with a passkey, and when (the verification history)",
-    select: "SELECT * FROM approvals ORDER BY at, id",
+    order: "at, id",
     // The passkey's signature and id: no use to anyone reading the export, and not the export's to carry.
     omit: ["assertion", "credentialId"],
   },
   audit: {
     file: "record/audit.jsonl",
     about: "every agent tool call: which connection, which tool, which notes",
-    select: "SELECT * FROM audit ORDER BY id",
+    order: "id",
   },
   jobs: {
     file: "record/jobs.jsonl",
     about: "background work waiting or done (reading files, indexing, lookups)",
-    select: "SELECT * FROM jobs ORDER BY id",
+    order: "id",
   },
   reminders: {
     file: "record/reminders.jsonl",
     about: "expiry reminders and which were sent",
-    select: "SELECT * FROM reminders ORDER BY noteId",
+    order: "noteId",
   },
   github_repos: {
     file: "record/github_repos.jsonl",
     about: "which GitHub repository each imported project came from",
-    select: "SELECT * FROM github_repos ORDER BY repoId",
+    order: "repoId",
   },
   orcid_works: {
     file: "record/orcid_works.jsonl",
     about: "which ORCID work each imported paper came from",
-    select: "SELECT * FROM orcid_works ORDER BY key",
+    order: "key",
   },
   secrets: {
     file: "record/secrets.jsonl",
     about: "each vault secret's name, saved domain and fill policy; never its value",
-    select: "SELECT * FROM secrets ORDER BY name",
+    order: "name",
     omit: ["ciphertext"],
   },
   meta: {
     file: "record/settings.jsonl",
     about: "the record's settings and counters (emails, search sharing, plan)",
     // The data key, wrapped by the server's vault key, opens nothing without it and is the server's to keep.
-    select: "SELECT * FROM meta WHERE key NOT IN ('dataKey', 'vaultKeyId') ORDER BY key",
+    order: "key",
+    where: "key NOT IN ('dataKey', 'vaultKeyId')",
   },
   edges: { excluded: "links between notes are read from the notes' front-matter; this table stays empty" },
   chunks: { excluded: "the search index, rebuilt from the notes and files" },
@@ -154,6 +157,7 @@ export const EXPORT_TABLES: Readonly<Record<string, TablePolicy>> = {
   last_searches: { excluded: "each agent's last search, kept to measure search" },
   blobs_gone: { excluded: "file copies waiting to be deleted from storage" },
   exports: { excluded: "this export's own bookkeeping" },
+  export_rows: { excluded: "the copy of the record an export is built from, deleted once it is built" },
 };
 
 /** The record's tables, less the engine's own (FTS5's shadow tables, the Durable Object's `_cf_` tables). */
@@ -194,9 +198,9 @@ const included = () =>
 
 export function exportInventory(sql: Sql): Inventory {
   const tables = Object.fromEntries(
-    included().map(({ table, select }) => [
+    included().map(({ table, where }) => [
       table,
-      counted(sql, `SELECT count(*) AS n FROM (${select ?? `SELECT * FROM ${table}`})`),
+      counted(sql, `SELECT count(*) AS n FROM ${table}${where ? ` WHERE ${where}` : ""}`),
     ]),
   );
   return {
@@ -236,72 +240,125 @@ export interface SnapshotFile {
   readonly name: string | null;
 }
 
-/** The record as one consistent read: every table the export writes, and the files to fetch. */
+/** A snapshot's notes and files, apart from its tables (whose parts are their files' paths). */
+const NOTES = "@notes";
+const FILES = "@files";
+/** Rows read from a snapshot at a time while the archive is built. */
+const PAGE = 256;
+
+/** A table's rows as JSON objects, in SQL: BLOB columns as `{"$hex": ...}`, the omitted columns left out. */
+const rowJson = (sql: Sql, table: string, omit: ReadonlyArray<string> = []): string => {
+  const columns = sql
+    .all<{ name: string }>(`PRAGMA table_info(${table})`)
+    .map((column) => column.name)
+    .filter((column) => !omit.includes(column));
+  return `json_object(${columns
+    .map(
+      (column) =>
+        `'${column}', CASE WHEN typeof("${column}") = 'blob' THEN json_object('$hex', hex("${column}")) ELSE "${column}" END`,
+    )
+    .join(", ")})`;
+};
+
+/**
+ * Copies the record as it is now into `export_rows` for export `id`: every table the export writes, one JSON line
+ * per row, then the live notes and the files to fetch. Called inside the approval's transaction, so the copy is
+ * one consistent instant; SQLite does the copying, so the record's size never passes through memory.
+ */
+function copySnapshot(sql: Sql, id: string): void {
+  for (const { table, file, order, where, omit } of included())
+    sql.all(
+      `INSERT INTO export_rows (exportId, part, ord, line)
+       SELECT ?, ?, row_number() OVER (ORDER BY ${order}), ${rowJson(sql, table, omit)}
+       FROM ${table}${where ? ` WHERE ${where}` : ""}`,
+      id,
+      file,
+    );
+  sql.all(
+    `INSERT INTO export_rows (exportId, part, ord, line)
+     SELECT ?, ?, row_number() OVER (ORDER BY path),
+       json_object('id', id, 'path', path, 'rev', rev, 'class', class, 'raw', raw)
+     FROM notes WHERE deletedAt IS NULL`,
+    id,
+    NOTES,
+  );
+  // `ref` names the stored copy, so the purge leaves it in storage until the export is built (`exportHolds`).
+  sql.all(
+    `INSERT INTO export_rows (exportId, part, ord, line, ref)
+     SELECT ?, ?, row_number() OVER (ORDER BY sha256),
+       json_object('sha256', sha256, 'r2Key', r2Key, 'bytes', bytes, 'mime', mime, 'class', class, 'path', path,
+         'name', name),
+       r2Key
+     FROM files`,
+    id,
+    FILES,
+  );
+}
+
+/** Deletes the copies of every export no longer being built: a finished, failed or canceled one needs none. */
+const dropSnapshots = (sql: Sql) =>
+  sql.all("DELETE FROM export_rows WHERE exportId IN (SELECT id FROM exports WHERE status <> 'building')");
+
+/** Whether an export being built still needs the stored file `r2Key`, so the purge must not delete it yet. */
+export const exportHolds = (sql: Sql, r2Key: string): boolean =>
+  sql.all(
+    `SELECT 1 FROM export_rows JOIN exports ON exports.id = export_rows.exportId
+     WHERE export_rows.ref = ? AND exports.status = 'building' LIMIT 1`,
+    r2Key,
+  ).length > 0;
+
+/**
+ * The record as one consistent read, as the archive is built from it: what it counts, and its rows read back a
+ * page at a time, so only a page is ever in memory.
+ */
 export interface RecordSnapshot {
   readonly seq: number;
   readonly at: number;
   readonly schemaVersion: number;
-  readonly tables: ReadonlyArray<{
-    readonly table: string;
-    readonly file: string;
-    readonly rows: number;
-    readonly text: string;
-  }>;
-  readonly notes: ReadonlyArray<{
-    readonly id: string;
-    readonly path: string;
-    readonly rev: number;
-    readonly class: string;
-    readonly raw: string;
-  }>;
-  readonly files: ReadonlyArray<SnapshotFile>;
+  readonly tables: ReadonlyArray<{ readonly table: string; readonly file: string; readonly rows: number }>;
+  readonly notes: number;
+  readonly files: number;
+  readonly fileBytes: number;
+  /** The JSON lines of one table (its file's path), of the notes or of the files, in order. */
+  lines(part: string): Iterable<string>;
 }
 
-/** A row as JSON: BLOB columns as base64 (`{"$base64": ...}`), minus the omitted columns. */
-const rowJson = (row: Record<string, unknown>, omit: ReadonlySet<string>): string =>
-  JSON.stringify(
-    Object.fromEntries(
-      Object.entries(row)
-        .filter(([column]) => !omit.has(column))
-        .map(([column, value]) => [
-          column,
-          value instanceof Uint8Array || value instanceof ArrayBuffer
-            ? {
-                $base64: Buffer.from(value instanceof ArrayBuffer ? new Uint8Array(value) : value).toString(
-                  "base64",
-                ),
-              }
-            : value,
-        ]),
-    ),
+/** Export `id`'s snapshot, as `copySnapshot` kept it; undefined once its copy is gone. */
+export function storedSnapshot(sql: Sql, id: string): RecordSnapshot | undefined {
+  const row = rowOf(sql, id);
+  if (!row || row.status !== "building") return undefined;
+  const counts = new Map(
+    sql
+      .all<{ part: string; n: number }>(
+        "SELECT part, count(*) AS n FROM export_rows WHERE exportId = ? GROUP BY part",
+        id,
+      )
+      .map((count) => [count.part, count.n]),
   );
-
-/**
- * The whole record at this instant, in one synchronous read: no change can land between its tables, since the
- * record runs one thing at a time and nothing here awaits.
- */
-export function snapshotRecord(sql: Sql, now: number): RecordSnapshot {
-  return sql.transaction(() => ({
-    seq: currentSeq(sql),
-    at: now,
-    schemaVersion: schemaVersion(sql),
-    tables: included().map(({ table, file, select, omit }) => {
-      const rows = sql.all<Record<string, unknown>>(select ?? `SELECT * FROM ${table}`);
-      const skip = new Set(omit);
-      return {
-        table,
-        file,
-        rows: rows.length,
-        text: rows.map((row) => `${rowJson(row, skip)}\n`).join(""),
-      };
-    }),
-    notes: sql.all<{ id: string; path: string; rev: number; class: string; raw: string }>(
-      "SELECT id, path, rev, class, raw FROM notes WHERE deletedAt IS NULL ORDER BY path",
-    ),
-    files: sql.all<SnapshotFile>(
-      "SELECT sha256, r2Key, bytes, mime, class, path, name FROM files ORDER BY sha256",
-    ),
-  }));
+  return {
+    seq: row.seq,
+    at: row.snapshotAt,
+    schemaVersion: row.schemaVersion,
+    tables: included().map(({ table, file }) => ({ table, file, rows: counts.get(file) ?? 0 })),
+    notes: counts.get(NOTES) ?? 0,
+    files: row.filesTotal,
+    fileBytes: row.bytesTotal,
+    *lines(part: string) {
+      for (let after = 0; ;) {
+        const page = sql.all<{ ord: number; line: string }>(
+          "SELECT ord, line FROM export_rows WHERE exportId = ? AND part = ? AND ord > ? ORDER BY ord LIMIT ?",
+          id,
+          part,
+          after,
+          PAGE,
+        );
+        for (const { line } of page) yield line;
+        const last = page.at(-1);
+        if (!last || page.length < PAGE) return;
+        after = last.ord;
+      }
+    },
+  };
 }
 
 /** Only an age X25519 recipient: every age and rage release reads it. */
@@ -328,7 +385,7 @@ export interface ExportRow {
   readonly recipient: string;
   readonly seq: number;
   readonly snapshotAt: number;
-  readonly staged: number;
+  readonly schemaVersion: number;
   readonly leaseUntil: number | null;
   readonly attempts: number;
   readonly uploadId: string | null;
@@ -381,11 +438,8 @@ const viewOf = (row: ExportRow): ExportView => ({
   error: row.error,
 });
 
-/** Where an export's pieces live in file storage, under its record: the staged snapshot and the archive. */
-export const exportKeys = (base: string, id: string) => ({
-  snapshot: `exports/${base}/${id}/snapshot`,
-  archive: `exports/${base}/${id}/archive.age`,
-});
+/** Where an export's archive lives in file storage, under its record. */
+export const exportKey = (base: string, id: string) => `exports/${base}/${id}/archive.age`;
 
 const rowOf = (sql: Sql, id: string) => sql.all<ExportRow>("SELECT * FROM exports WHERE id = ?", id)[0];
 
@@ -396,7 +450,7 @@ export function exportState(sql: Sql): {
 } {
   const [latest] = sql.all<ExportRow>("SELECT * FROM exports ORDER BY rowid DESC LIMIT 1");
   const [last] = sql.all<{ snapshotAt: number; seq: number }>(
-    "SELECT snapshotAt, seq FROM exports WHERE finishedAt IS NOT NULL AND archiveSha256 IS NOT NULL ORDER BY finishedAt DESC LIMIT 1",
+    "SELECT snapshotAt, seq FROM exports WHERE status IN ('ready', 'expired', 'replaced') ORDER BY finishedAt DESC LIMIT 1",
   );
   return {
     current: latest ? viewOf(latest) : null,
@@ -406,15 +460,15 @@ export function exportState(sql: Sql): {
 
 export type ExportRequested =
   | { readonly status: "needsApproval"; readonly challenge: string; readonly inventory: Inventory }
-  | { readonly export: ExportView; readonly snapshot: RecordSnapshot }
+  | { readonly export: ExportView }
   | { readonly error: string }
   | Forbidden;
 
 /**
  * The person asks for an export encrypted to `recipient`. The first call answers the challenge to sign and what
- * the export would hold; with the signature over it, the record snapshots itself in the same transaction and keeps
- * the export as building. The snapshot goes back to the caller to stage in file storage (`stagedExport`), since
- * no I/O may happen here. Only the person's session asks: no connection exports the record.
+ * the export would hold; with the signature over it, the record copies itself into `export_rows` in the same
+ * transaction and keeps the export as building, for the wake-up timer to build. No I/O happens here. Only the
+ * person's session asks: no connection exports the record.
  */
 export function requestExport(
   sql: Sql,
@@ -443,34 +497,27 @@ export function requestExport(
     );
     // The one before stops being downloadable: its archive is deleted with the next cleanup.
     sql.all("UPDATE exports SET status = 'replaced' WHERE status = 'ready'");
-    const snapshot = snapshotRecord(sql, ctx.now);
     const id = ulid(ctx.now);
     sql.all(
-      `INSERT INTO exports (id, status, recipient, seq, snapshotAt, staged, attempts, filesDone, filesTotal,
-         bytesDone, bytesTotal)
-       VALUES (?, 'building', ?, ?, ?, 0, 0, 0, ?, 0, ?)`,
+      `INSERT INTO exports (id, status, recipient, seq, snapshotAt, schemaVersion, attempts, filesDone,
+         filesTotal, bytesDone, bytesTotal)
+       SELECT ?, 'building', ?, ?, ?, ?, 0, 0, count(*), 0, coalesce(sum(bytes), 0) FROM files`,
       id,
       recipient,
-      snapshot.seq,
-      snapshot.at,
-      snapshot.files.length,
-      snapshot.files.reduce((sum, file) => sum + file.bytes, 0),
+      currentSeq(sql),
+      ctx.now,
+      schemaVersion(sql),
     );
+    copySnapshot(sql, id);
     const row = rowOf(sql, id);
     if (!row) throw new Error("export row vanished");
-    return { export: viewOf(row), snapshot };
+    return { export: viewOf(row) };
   });
-}
-
-/** The snapshot reached file storage: the export can be built from it. */
-export function stagedExport(sql: Sql, id: string): void {
-  sql.all("UPDATE exports SET staged = 1 WHERE id = ? AND status = 'building'", id);
 }
 
 /**
  * The export to build now, if one is waiting and no other attempt holds it: taken for `EXPORT_LEASE_MS`. One whose
- * attempts ran out, or whose snapshot never reached file storage, fails instead: it can't be built as approved,
- * so the person starts again rather than getting a different snapshot.
+ * attempts ran out fails instead, so the person starts again.
  */
 export function claimExport(sql: Sql, now: number): ExportRow | undefined {
   return sql.transaction(() => {
@@ -479,20 +526,6 @@ export function claimExport(sql: Sql, now: number): ExportRow | undefined {
       now,
     );
     if (!row) return undefined;
-    if (row.staged === 0 && row.leaseUntil === null) {
-      // Staging runs right after approval, before any claim: a row never staged was cut off by a restart.
-      sql.all("UPDATE exports SET leaseUntil = ? WHERE id = ?", now + EXPORT_LEASE_MS / 16, row.id);
-      return undefined;
-    }
-    if (row.staged === 0) {
-      failExport(
-        sql,
-        row.id,
-        "The export was interrupted before its snapshot was saved. Start it again.",
-        now,
-      );
-      return undefined;
-    }
     if (row.attempts >= EXPORT_ATTEMPTS) {
       failExport(
         sql,
@@ -547,29 +580,36 @@ export function finishExport(
       now + EXPORT_TTL_MS,
       id,
     );
+    dropSnapshots(sql);
     return true;
   });
 }
 
 export function failExport(sql: Sql, id: string, error: string, now: number): void {
-  sql.all(
-    "UPDATE exports SET status = 'failed', error = ?, finishedAt = ?, leaseUntil = NULL WHERE id = ? AND status = 'building'",
-    error,
-    now,
-    id,
-  );
+  sql.transaction(() => {
+    sql.all(
+      "UPDATE exports SET status = 'failed', error = ?, finishedAt = ?, leaseUntil = NULL WHERE id = ? AND status = 'building'",
+      error,
+      now,
+      id,
+    );
+    dropSnapshots(sql);
+  });
 }
 
 /** The person stops the export being built, or the one ready to download: neither can be downloaded after. */
 export function cancelExport(sql: Sql, ctx: Context): { readonly canceled: boolean } | Forbidden {
   if (ctx.connection !== undefined)
     return { status: "forbidden", reason: "Only you can export your record." };
-  const before = counted(sql, "SELECT count(*) AS n FROM exports WHERE status IN ('building', 'ready')");
-  sql.all(
-    "UPDATE exports SET status = 'canceled', finishedAt = coalesce(finishedAt, ?), leaseUntil = NULL WHERE status IN ('building', 'ready')",
-    ctx.now,
-  );
-  return { canceled: before > 0 };
+  return sql.transaction(() => {
+    const before = counted(sql, "SELECT count(*) AS n FROM exports WHERE status IN ('building', 'ready')");
+    sql.all(
+      "UPDATE exports SET status = 'canceled', finishedAt = coalesce(finishedAt, ?), leaseUntil = NULL WHERE status IN ('building', 'ready')",
+      ctx.now,
+    );
+    dropSnapshots(sql);
+    return { canceled: before > 0 };
+  });
 }
 
 /** Ready exports whose download window closed become expired; their archives go with the next cleanup. */
@@ -578,35 +618,23 @@ export function expireExports(sql: Sql, now: number): void {
 }
 
 /**
- * Exports whose pieces should leave file storage: a finished one's staged snapshot, and everything of one that
- * failed, was canceled, replaced or expired. `uploadId` is an unfinished multipart upload to abort.
+ * Exports whose archive should leave file storage: every one that failed, was canceled, replaced or expired.
+ * `uploadId` is an unfinished multipart upload to abort. These states are final, so nothing changes under a cleanup.
  */
 export function exportsToClean(
   sql: Sql,
   now: number,
-): Array<{ readonly id: string; readonly archive: boolean; readonly uploadId: string | null }> {
-  return sql
-    .all<{ id: string; status: ExportStatus; uploadId: string | null }>(
-      `SELECT id, status, uploadId FROM exports
-       WHERE ((status = 'ready' AND staged = 1) OR (status NOT IN ('building', 'ready') AND cleanedAt IS NULL))
-         AND (leaseUntil IS NULL OR leaseUntil <= ?)`,
-      now,
-    )
-    .map((row) => ({ id: row.id, archive: row.status !== "ready", uploadId: row.uploadId }));
+): Array<{ readonly id: string; readonly uploadId: string | null }> {
+  return sql.all<{ id: string; uploadId: string | null }>(
+    `SELECT id, uploadId FROM exports
+     WHERE status NOT IN ('building', 'ready') AND cleanedAt IS NULL AND (leaseUntil IS NULL OR leaseUntil <= ?)`,
+    now,
+  );
 }
 
-/**
- * The pieces `exportsToClean` named are gone. A ready export's archive stays until it expires, so only its staged
- * snapshot went (`staged` 2).
- */
+/** What `exportsToClean` named is gone from file storage. */
 export function cleanedExport(sql: Sql, id: string, now: number): void {
-  sql.all(
-    `UPDATE exports SET cleanedAt = CASE WHEN status = 'ready' THEN cleanedAt ELSE ? END, uploadId = NULL,
-       leaseUntil = NULL, staged = CASE WHEN status = 'ready' THEN 2 ELSE staged END
-     WHERE id = ?`,
-    now,
-    id,
-  );
+  sql.all("UPDATE exports SET cleanedAt = ?, uploadId = NULL, leaseUntil = NULL WHERE id = ?", now, id);
 }
 
 /** A cleanup that failed (file storage was down) is tried again at `at`, not in a loop. */
@@ -621,9 +649,7 @@ export function nextExportWake(sql: Sql, now: number): number | null {
        SELECT coalesce(leaseUntil, ?) AS at FROM exports WHERE status = 'building'
        UNION ALL SELECT coalesce(leaseUntil, ?) FROM exports
          WHERE cleanedAt IS NULL AND status NOT IN ('building', 'ready')
-       UNION ALL SELECT coalesce(leaseUntil, ?) FROM exports WHERE status = 'ready' AND staged = 1
        UNION ALL SELECT expiresAt FROM exports WHERE status = 'ready')`,
-    now,
     now,
     now,
   );
@@ -645,7 +671,7 @@ export function downloadableExport(
   if (!row || row.archiveBytes === null || row.archiveSha256 === null) return undefined;
   const day = new Date(row.snapshotAt).toISOString().slice(0, 10);
   return {
-    key: exportKeys(base, row.id).archive,
+    key: exportKey(base, row.id),
     bytes: row.archiveBytes,
     sha256: row.archiveSha256,
     name: `kipi-export-${day}.zip.age`,
@@ -714,7 +740,7 @@ const readme = (snapshot: RecordSnapshot): string => {
     "==================",
     "",
     `A snapshot of your record at ${at} (change ${snapshot.seq}).`,
-    `${many(snapshot.notes.length, "note")}, ${many(snapshot.files.length, "file")}, ${many(snapshot.tables.find((t) => t.table === "revisions")?.rows ?? 0, "revision")}.`,
+    `${many(snapshot.notes, "note")}, ${many(snapshot.files, "file")}, ${many(snapshot.tables.find((t) => t.table === "revisions")?.rows ?? 0, "revision")}.`,
     "",
     "What is here",
     "------------",
@@ -746,9 +772,55 @@ const encoder = new TextEncoder();
 const encode = (text: string) => encoder.encode(text);
 
 /**
+ * A table's file as one entry, written from its rows a page at a time: read once for its size and digests, since
+ * the entry's header comes first, then again for its bytes, a slice at a time. The rows are the snapshot's copy,
+ * which nothing changes, so both reads agree; if they somehow didn't, the archive would be broken, so it throws.
+ */
+async function* tableEntry(
+  zip: ZipWriter,
+  path: string,
+  lines: () => Iterable<string>,
+): AsyncGenerator<Uint8Array, { readonly bytes: number; readonly sha256: string }> {
+  const hash = createHash("sha256");
+  let size = 0;
+  let crc = 0;
+  let since = 0;
+  for (const line of lines()) {
+    const bytes = encode(`${line}\n`);
+    hash.update(bytes);
+    crc = crc32(bytes, crc);
+    size += bytes.length;
+    since += bytes.length;
+    if (since >= SLICE) {
+      since = 0;
+      await turn();
+    }
+  }
+  yield zip.head(path, size, crc);
+  let pending: Array<Uint8Array> = [];
+  let held = 0;
+  let written = 0;
+  for (const line of lines()) {
+    const bytes = encode(`${line}\n`);
+    pending.push(bytes);
+    held += bytes.length;
+    if (held >= SLICE) {
+      yield concat(pending);
+      written += held;
+      pending = [];
+      held = 0;
+    }
+  }
+  if (held > 0) yield concat(pending);
+  if (written + held !== size) throw new Error(`${path} changed while the archive was written.`);
+  return { bytes: size, sha256: hash.digest("hex") };
+}
+
+/**
  * The archive's plaintext, one piece at a time: README, tables, notes, each file's original (`original` reads it
  * from storage, opened), then the manifest and the ZIP's directory. `original` answering undefined (the file is
- * gone from storage) throws, so a missing file never yields a whole-looking archive. `onFile` hears progress.
+ * gone from storage) throws, so a missing file never yields a whole-looking archive. `onFile` hears progress. Only
+ * a page of rows, one note or one file is in memory at a time.
  */
 export async function* archivePieces(
   snapshot: RecordSnapshot,
@@ -766,18 +838,23 @@ export async function* archivePieces(
     yield* zip.entry(path, bytes);
   };
   yield* add("README.txt", encode(readme(snapshot)), { kind: "readme" });
-  for (const table of snapshot.tables)
-    yield* add(table.file, encode(table.text), { kind: "table", table: table.table, rows: table.rows });
-  for (const note of snapshot.notes)
+  for (const table of snapshot.tables) {
+    const written = yield* tableEntry(zip, table.file, () => snapshot.lines(table.file));
+    entries.push({ path: table.file, ...written, kind: "table", table: table.table, rows: table.rows });
+  }
+  for (const line of snapshot.lines(NOTES)) {
+    const note = JSON.parse(line) as { id: string; path: string; rev: number; class: string; raw: string };
     yield* add(noteEntry(note), encode(note.raw), {
       kind: "note",
       id: note.id,
       rev: note.rev,
       class: note.class,
     });
+  }
   let filesDone = 0;
   let bytesDone = 0;
-  for (const file of snapshot.files) {
+  for (const line of snapshot.lines(FILES)) {
+    const file = JSON.parse(line) as SnapshotFile;
     const bytes = await original(file);
     if (bytes === undefined)
       throw new Error(`File ${file.sha256} is missing from storage, so the export can't be complete.`);
@@ -816,9 +893,9 @@ export async function* archivePieces(
       schemaVersion: snapshot.schemaVersion,
     },
     counts: {
-      notes: snapshot.notes.length,
-      files: snapshot.files.length,
-      fileBytes: snapshot.files.reduce((sum, file) => sum + file.bytes, 0),
+      notes: snapshot.notes,
+      files: snapshot.files,
+      fileBytes: snapshot.fileBytes,
       tables: Object.fromEntries(snapshot.tables.map((t) => [t.table, t.rows])),
     },
     entries,
@@ -877,6 +954,18 @@ export async function decryptExport(
   const decrypter = new Decrypter();
   decrypter.addIdentity(identity);
   return decrypter.decrypt(ciphertext);
+}
+
+/** Whether `recipient` is an age X25519 public key, its checksum included, so a typo is caught before approval. */
+export async function validRecipient(recipient: string): Promise<boolean> {
+  if (!AGE_RECIPIENT.test(recipient)) return false;
+  const { Encrypter } = await import("age-encryption");
+  try {
+    new Encrypter().addRecipient(recipient);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A fresh age identity and its public key, for tests and for a person with no age key of their own. */
@@ -944,12 +1033,17 @@ export async function verifyExport(
   }
   if (manifest.format !== EXPORT_FORMAT)
     problems.push(`Not a Kipi export (format ${String(manifest.format)}).`);
+  if (!Array.isArray(manifest.entries) || typeof manifest.counts?.tables !== "object") {
+    problems.push("manifest.json is missing its entries or counts.");
+    return { ok: false, problems, manifest, entries: seen.size, bytes: total };
+  }
   if (manifest.version !== EXPORT_VERSION)
     problems.push(
       `Export format version ${String(manifest.version)}; this reader knows version ${String(EXPORT_VERSION)}.`,
     );
   const listed = new Set<string>();
-  for (const entry of manifest.entries ?? []) {
+  for (const entry of manifest.entries) {
+    if (listed.has(entry.path)) problems.push(`The manifest lists ${entry.path} twice.`);
     listed.add(entry.path);
     const found = seen.get(entry.path);
     if (!found) problems.push(`${entry.path} is missing.`);
@@ -959,7 +1053,7 @@ export async function verifyExport(
       problems.push(`${entry.path} has ${found.lines} rows; the manifest says ${String(entry.rows)}.`);
   }
   for (const name of seen.keys()) if (!listed.has(name)) problems.push(`${name} isn't in the manifest.`);
-  const kinds = (kind: ExportEntry["kind"]) => (manifest?.entries ?? []).filter((e) => e.kind === kind);
+  const kinds = (kind: ExportEntry["kind"]) => manifest.entries.filter((e) => e.kind === kind);
   if (kinds("note").length !== manifest.counts.notes)
     problems.push(`${kinds("note").length} notes; the snapshot had ${manifest.counts.notes}.`);
   if (kinds("file").length !== manifest.counts.files)

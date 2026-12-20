@@ -299,7 +299,7 @@ plain and versioned.
   of notes, files and rows per table, every other entry's path, size and SHA-256 with what it is (a note's id,
   revision and class; a file's id, class and type), what was left out and why, and a note on secrets. A reader
   checks entries against it, never against itself (`verifyExport`).
-- **Tables are JSON Lines, one row a line, all columns.** BLOBs are `{"$base64": …}`. Generated columns and anything
+- **Tables are JSON Lines, one row a line, all columns.** BLOBs are `{"$hex": …}`. Generated columns and anything
   that stores or stands for a credential are dropped: a file's storage key, a secret's sealed value, the wrapped
   data key, a passkey's signature.
 - **Every table is named.** `EXPORT_TABLES` says for each table whether it is written and to which file, or why

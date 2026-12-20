@@ -3,7 +3,17 @@
 // every entry checked against the manifest's digests; a damaged, cut-short or foreign file fails. Nothing here
 // talks to the server, so it works after the account, the laptop that made the export, or Kipi itself is gone.
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 
@@ -24,7 +34,8 @@ export function identityIn(text: string): string {
 
 /**
  * Checks the export at `file` with the key in `keyFile`, and with `out` writes every entry under that folder
- * (which must be new or empty). The lines to print, and whether the export is whole.
+ * (which must be new or empty). The entries go to a folder beside it first and move into `out` only once the whole
+ * export checked out, so a damaged one leaves nothing behind. The lines to print, and whether the export is whole.
  */
 export async function checkExport(
   file: string,
@@ -35,6 +46,8 @@ export async function checkExport(
   if (out !== undefined && existsSync(out) && readdirSync(out).length > 0)
     throw new Error(`${out} isn't empty: give a new folder to open the export into.`);
   const root = out === undefined ? undefined : resolve(out);
+  const staging = root === undefined ? undefined : `${root}.opening-${process.pid}`;
+  if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
   const hash = createHash("sha256");
   const source = (Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>).pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -54,13 +67,20 @@ export async function checkExport(
     };
   }
   const verified = await verifyExport(plaintext, (entry) => {
-    if (root === undefined) return;
-    const target = resolve(root, entry.name);
+    if (staging === undefined) return;
+    const target = resolve(staging, entry.name);
     // The archive's names were checked already; this keeps a writer outside the folder impossible regardless.
-    if (!target.startsWith(root + sep)) throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
+    if (!target.startsWith(staging + sep))
+      throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, entry.bytes);
   });
+  if (root !== undefined && staging !== undefined) {
+    if (verified.ok) {
+      if (existsSync(root)) rmdirSync(root);
+      renameSync(staging, root);
+    } else rmSync(staging, { recursive: true, force: true });
+  }
   const manifest = verified.manifest;
   const lines = verified.ok
     ? [
@@ -78,10 +98,13 @@ export async function checkExport(
       ];
   return {
     ok: verified.ok,
-    lines: [
-      ...lines,
-      `SHA-256 of ${file}: ${hash.digest("hex")} (the site shows the same for the download).`,
-      ...(root !== undefined && verified.ok ? [`Opened into ${join(root)}: start with README.txt.`] : []),
-    ],
+    // Only a whole export was read to its end, so only then is the digest the file's.
+    lines: verified.ok
+      ? [
+          ...lines,
+          `SHA-256 of ${file}: ${hash.digest("hex")} (the site shows the same for the download).`,
+          ...(root === undefined ? [] : [`Opened into ${join(root)}: start with README.txt.`]),
+        ]
+      : lines,
   };
 }

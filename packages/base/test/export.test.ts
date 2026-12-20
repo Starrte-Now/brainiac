@@ -21,6 +21,7 @@ import {
   noteEntry,
   readZip,
   requestExport,
+  storedSnapshot,
   streamOf,
   verifyExport,
   ZipWriter,
@@ -33,8 +34,11 @@ import { record, signature } from "./tool-cases.ts";
 const T0 = Date.UTC(2026, 10, 15);
 const human = { actor: "human", now: T0 };
 
-/** The fixture record with an edit, a trashed note and two stored files, one vault-class; and their bytes. */
-async function source() {
+/**
+ * The fixture record with an edit, a trashed note and two stored files, one vault-class; and their bytes. `audit`
+ * adds that many rows of agent activity, about 3 KB each.
+ */
+async function source(audit = 0) {
   const sql = nodeSql(new DatabaseSync(":memory:"));
   const ids = record(sql, fixtures);
   const rev = (id: string) => sql.all<{ rev: number }>("SELECT rev FROM notes WHERE id = ?", id)[0]?.rev ?? 0;
@@ -65,6 +69,12 @@ async function source() {
     originals.get("v1")?.length ?? 0,
   );
   sql.all("INSERT INTO secrets (name, ciphertext, policy) VALUES ('portal.fixture', X'0102', 'ask')");
+  for (let i = 0; i < audit; i++)
+    sql.all(
+      "INSERT INTO audit (at, actor, tool, noteIds) VALUES (?, 'agent', 'search', ?)",
+      T0 + i,
+      JSON.stringify([`${i}`.padStart(3000, "x")]),
+    );
   const key = await newExportKey();
   const asked = requestExport(sql, "b", key.recipient, human);
   if (!("challenge" in asked)) throw new Error(JSON.stringify(asked));
@@ -72,8 +82,10 @@ async function source() {
     challenge: asked.challenge,
     signature: signature(),
   });
-  if (!("snapshot" in started)) throw new Error(JSON.stringify(started));
-  return { sql, snapshot: started.snapshot, originals, key };
+  if (!("export" in started)) throw new Error(JSON.stringify(started));
+  const snapshot = storedSnapshot(sql, started.export.id);
+  if (!snapshot) throw new Error("no snapshot");
+  return { sql, snapshot, originals, key };
 }
 
 const fromMap = (originals: Map<string, Uint8Array>) => async (file: SnapshotFile) =>
@@ -130,7 +142,7 @@ describe("a record export", () => {
     expect(live.some((note) => note.class === "sensitive")).toBe(true);
     for (const note of live) expect(new TextDecoder().decode(entries.get(noteEntry(note)))).toBe(note.raw);
     // Every original, the vault one too, with its digest as stored.
-    for (const file of snapshot.files) {
+    for (const file of sql.all<SnapshotFile>("SELECT sha256, path, name FROM files")) {
       const bytes = entries.get(fileEntry(file));
       expect(bytes && createHash("sha256").update(bytes).digest("hex")).toBe(
         createHash("sha256")
@@ -141,6 +153,21 @@ describe("a record export", () => {
     expect([...entries.keys()].filter((name) => name.startsWith("files/"))).toHaveLength(2);
     expect(verified.manifest?.snapshot.seq).toBe(snapshot.seq);
     expect(entries.has("README.txt")).toBe(true);
+  });
+
+  it("writes a table larger than a page and a slice from the record's copy, row for row", async () => {
+    const { sql, snapshot, originals, key } = await source(700);
+    const { archive } = await encrypted(snapshot, originals, key.recipient);
+    const entries = new Map<string, Uint8Array>();
+    const verified = await verifyExport(await decryptExport(key.identity, streamFrom(archive)), (entry) => {
+      entries.set(entry.name, entry.bytes);
+    });
+    expect(verified.problems).toEqual([]);
+    const audit = new TextDecoder().decode(entries.get("record/audit.jsonl")).split("\n").filter(Boolean);
+    expect(entries.get("record/audit.jsonl")?.length).toBeGreaterThan(2 * 1024 * 1024);
+    expect(audit.map((line) => (JSON.parse(line) as { id: number }).id)).toEqual(
+      sql.all<{ id: number }>("SELECT id FROM audit ORDER BY id").map((row) => row.id),
+    );
   });
 
   it("opens with a stock unzip once decrypted", async () => {

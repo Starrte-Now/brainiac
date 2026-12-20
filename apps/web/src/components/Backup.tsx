@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { fresh, passkey } from "../auth.ts";
 import {
-  AGE_RECIPIENT,
   backupState,
   cancelExport,
   keyFile,
@@ -10,6 +9,7 @@ import {
   saveFile,
   size,
   startExport,
+  validKey,
 } from "../backup.ts";
 import type { BackupState, ExportView } from "../backup.ts";
 import { ApproveButton } from "./Approval.tsx";
@@ -20,8 +20,7 @@ const when = (at: number) =>
 const DOCS = "https://github.com/Starrte-Now/brainiac/blob/main/docs/user/backup.md";
 
 /** What the export would hold, counted by the record, and what it leaves out: shown before the person approves. */
-function Inventory({ state }: { readonly state: BackupState }) {
-  const { inventory: i } = state;
+function Inventory({ inventory: i }: { readonly inventory: NonNullable<BackupState["inventory"]> }) {
   return (
     <div className="inventory">
       <ul>
@@ -121,17 +120,31 @@ function Ready({ current, onCancel }: { readonly current: ExportView; readonly o
 /** The key the export is encrypted to: a new one made here and saved by the person, or their own age key. */
 function KeyChoice({ onKey }: { readonly onKey: (recipient: string | undefined) => void }) {
   const [own, setOwn] = useState(false);
-  const [made, setMade] = useState<string>();
+  // The key made here, kept while the page is open so saving it again saves the same key, never a new one.
+  const [made, setMade] = useState<{ readonly recipient: string; readonly file: string }>();
   const [saved, setSaved] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [pastedOk, setPastedOk] = useState(false);
   useEffect(() => {
-    if (own) onKey(AGE_RECIPIENT.test(pasted.trim()) ? pasted.trim() : undefined);
-    else onKey(made && saved ? made : undefined);
-  }, [own, made, saved, pasted, onKey]);
+    let current = true;
+    void validKey(pasted.trim()).then((valid) => current && setPastedOk(valid));
+    return () => {
+      current = false;
+    };
+  }, [pasted]);
+  useEffect(() => {
+    if (own) onKey(pastedOk ? pasted.trim() : undefined);
+    else onKey(made && saved ? made.recipient : undefined);
+  }, [own, made, saved, pasted, pastedOk, onKey]);
+  const wrong = pasted.trim() !== "" && !pastedOk;
   const make = async () => {
-    const key = await newKey();
-    saveFile("kipi-export-key.txt", keyFile(key, new Date()));
-    setMade(key.recipient);
+    let key = made;
+    if (!key) {
+      const generated = await newKey();
+      key = { recipient: generated.recipient, file: keyFile(generated, new Date()) };
+    }
+    saveFile("kipi-export-key.txt", key.file);
+    setMade(key);
   };
   return (
     <fieldset className="key-choice">
@@ -164,11 +177,18 @@ function KeyChoice({ onKey }: { readonly onKey: (recipient: string | undefined) 
         <input
           className="key-step"
           aria-label="Your age public key"
+          aria-invalid={wrong}
+          aria-describedby={wrong ? "key-wrong" : undefined}
           placeholder="age1…"
           value={pasted}
           spellCheck={false}
           onChange={(e) => setPasted(e.currentTarget.value)}
         />
+      )}
+      {own && wrong && (
+        <p id="key-wrong" className="key-step muted small">
+          That isn't an age public key (age1…): check it was copied whole.
+        </p>
       )}
     </fieldset>
   );
@@ -229,14 +249,14 @@ export function Backup() {
           {!building && (
             <div className="new-export">
               <h2>{current?.status === "ready" ? "Make a new export" : "Export your record"}</h2>
-              <Inventory state={state} />
+              {state.inventory && <Inventory inventory={state.inventory} />}
               <KeyChoice onKey={setRecipient} />
               {recipient ? (
                 <ApproveButton
                   primary
                   online
                   approve={async () => {
-                    const failed = await startExport(recipient);
+                    const failed = await startExport(recipient, state.inventory?.seq ?? -1);
                     load();
                     return failed;
                   }}

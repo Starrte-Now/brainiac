@@ -77,6 +77,7 @@ const ALL_TABLES = [
   "clients",
   "connections",
   "edges",
+  "export_rows",
   "exports",
   "file_tokens",
   "files",
@@ -1270,6 +1271,7 @@ export const cases: Record<string, Case> = {
     sql.all("DROP INDEX audit_created");
     sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+    sql.all("DROP TABLE export_rows");
     sql.all("DROP TABLE exports");
     sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 26));
     // The bug: a fragment matched inside other words.
@@ -1315,6 +1317,7 @@ export const cases: Record<string, Case> = {
     sql.all("DROP INDEX audit_created");
     sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+    sql.all("DROP TABLE export_rows");
     sql.all("DROP TABLE exports");
     sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 13));
     same(hitIds(search(sql, PERSON, "mentoring")), []);

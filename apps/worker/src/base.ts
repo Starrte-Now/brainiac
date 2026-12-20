@@ -127,7 +127,8 @@ import {
   encryptExport,
   expireExports,
   exportInventory,
-  exportKeys,
+  exportHolds,
+  exportKey,
   exportProgress,
   exportsToClean,
   exportState,
@@ -136,8 +137,8 @@ import {
   finishExport,
   requestExport,
   retryCleanup,
-  seal,
-  stagedExport,
+  storedSnapshot,
+  validRecipient,
   stillBuilding,
   streamOf,
 } from "@kipi/base";
@@ -198,7 +199,6 @@ import type {
   ExportView,
   Inventory,
   ExportRequested,
-  RecordSnapshot,
 } from "@kipi/base";
 import { decodeClientMessage } from "@kipi/core";
 import { DEV_CLIENT } from "./mcp/resource.ts";
@@ -1119,6 +1119,8 @@ export class Base extends DurableObject<Env> {
     await Promise.all(
       blobsDue(this.sql, now).map(({ r2Key, sha256 }) =>
         this.#onBlob(r2Key, async () => {
+          // An export being built still reads it: it goes once that export is built, failed or canceled.
+          if (exportHolds(this.sql, r2Key)) return retryBlob(this.sql, r2Key, Date.now() + RETRY_MS);
           if (!getFile(this.sql, sha256)) await this.deleteBlob(r2Key);
           blobGone(this.sql, r2Key);
         }).catch((error: unknown) => {
@@ -1276,10 +1278,13 @@ export class Base extends DurableObject<Env> {
   // Exports of the whole record (export.ts, docs/user/backup.md). Only the site's session route reaches these: no
   // connection, agent or laptop can ask for one.
 
-  /** What an export would hold now, the latest export's state, and when the last backup was taken. */
+  /**
+   * What an export would hold now, the latest export's state, and when the last backup was taken. While one builds,
+   * the page polls this and shows no inventory, so none is counted.
+   */
   exportStatus(caller: Caller):
     | {
-        readonly inventory: Inventory;
+        readonly inventory: Inventory | null;
         readonly current: ExportView | null;
         readonly lastBackup: { readonly at: number; readonly seq: number } | null;
       }
@@ -1289,41 +1294,26 @@ export class Base extends DurableObject<Env> {
     if (ctx.connection) return { status: "forbidden", reason: "Only you can export your record." };
     expireExports(this.sql, ctx.now);
     this.wake();
-    return { inventory: exportInventory(this.sql), ...exportState(this.sql) };
+    const state = exportState(this.sql);
+    return {
+      inventory: state.current?.status === "building" ? null : exportInventory(this.sql),
+      ...state,
+    };
   }
 
   /**
    * The person asks for an export encrypted to the age key `recipient`: the challenge and what it would hold first,
-   * then with their passkey over it the snapshot, staged sealed in file storage before the wake-up timer builds
-   * the archive from it. The approval's transaction commits before the staging write, so no I/O runs inside it.
+   * then with their passkey over it the snapshot, copied into the record's own storage in the approval's
+   * transaction, for the wake-up timer to build the archive from. A key whose checksum is wrong is refused first.
    */
-  async requestExport(
-    recipient: string,
-    caller: Caller,
-    signed?: Signed,
-  ): Promise<
-    Exclude<ExportRequested, { readonly snapshot: RecordSnapshot }> | { readonly export: ExportView }
-  > {
+  async requestExport(recipient: string, caller: Caller, signed?: Signed): Promise<ExportRequested> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
-    const base = this.ctx.id.toString();
-    const asked = requestExport(this.sql, base, recipient, ctx, signed);
-    if (!("snapshot" in asked)) return asked;
-    const { id } = asked.export;
-    try {
-      const sealed = seal(
-        await this.dataKey(),
-        new TextEncoder().encode(JSON.stringify(asked.snapshot)),
-        `export:${id}`,
-      );
-      await this.env.BLOBS.put(exportKeys(base, id).snapshot, sealed);
-      stagedExport(this.sql, id);
-    } catch (error) {
-      console.error("export snapshot staging failed", { error: String(error) });
-      failExport(this.sql, id, "The export's snapshot couldn't be saved. Start it again.", Date.now());
-    }
+    if (!(await validRecipient(recipient)))
+      return { error: "That isn't an age public key (age1…): check it was copied whole." };
+    const asked = requestExport(this.sql, this.ctx.id.toString(), recipient, ctx, signed);
     this.wake();
-    return { export: exportState(this.sql).current ?? asked.export };
+    return asked;
   }
 
   /** The person stops the export being built, or withdraws the one ready to download. */
@@ -1355,11 +1345,11 @@ export class Base extends DurableObject<Env> {
   async #cleanExports(): Promise<void> {
     const base = this.ctx.id.toString();
     expireExports(this.sql, Date.now());
-    for (const { id, archive, uploadId } of exportsToClean(this.sql, Date.now())) {
-      const keys = exportKeys(base, id);
+    for (const { id, uploadId } of exportsToClean(this.sql, Date.now())) {
+      const key = exportKey(base, id);
       try {
-        if (uploadId) await this.#abortUpload(keys.archive, uploadId);
-        await this.env.BLOBS.delete(archive ? [keys.snapshot, keys.archive] : [keys.snapshot]);
+        if (uploadId) await this.#abortUpload(key, uploadId);
+        await this.env.BLOBS.delete(key);
         cleanedExport(this.sql, id, Date.now());
       } catch (error) {
         console.error("export cleanup failed", { error: String(error) });
@@ -1373,38 +1363,41 @@ export class Base extends DurableObject<Env> {
     return this.env.BLOBS.get(r2Key);
   }
 
-  /** Aborts an unfinished multipart upload; one already gone (finished or aborted) is fine. */
+  /**
+   * Aborts an unfinished multipart upload. One already gone (finished or aborted: R2's NoSuchUpload, 10024) is fine;
+   * any other failure throws, so whoever asked keeps the upload's id to try again.
+   */
   async #abortUpload(key: string, uploadId: string): Promise<void> {
-    await this.env.BLOBS.resumeMultipartUpload(key, uploadId)
-      .abort()
-      .catch((error: unknown) => console.warn("export upload abort", { error: String(error) }));
+    try {
+      await this.env.BLOBS.resumeMultipartUpload(key, uploadId).abort();
+    } catch (error) {
+      if (!/10024|NoSuchUpload|does not exist/i.test(String(error))) throw error;
+    }
   }
 
   /**
-   * Builds the export waiting to be built, if any, from its staged snapshot: each file's original read from file
-   * storage and opened one at a time, zipped, encrypted with age to the person's key and written as a multipart
-   * upload, so no more than one file and one part are in memory. A file missing from storage, or any failure,
-   * fails the export with a reason the person sees: a partial archive is never marked ready. The person canceling
-   * stops it at the next file. Runs from the wake-up timer, which allows 15 minutes; an attempt cut off is taken
-   * over once its lease runs out (`claimExport`).
+   * Builds the export waiting to be built, if any, from its snapshot (`export_rows`), read a page at a time: each
+   * file's original read from file storage and opened one at a time, zipped, encrypted with age to the person's key
+   * and written as a multipart upload, so no more than a page of rows, one file and one part are in memory. A file
+   * missing from storage, or any failure, fails the export with a reason the person sees: a partial archive is
+   * never marked ready. The person canceling stops it at the next file. Runs from the wake-up timer, which allows 15
+   * minutes; an attempt cut off is taken over once its lease runs out (`claimExport`).
    */
   async #buildExport(): Promise<void> {
     const row = claimExport(this.sql, Date.now());
     this.wake();
     if (!row) return;
-    const keys = exportKeys(this.ctx.id.toString(), row.id);
+    const key = exportKey(this.ctx.id.toString(), row.id);
     let upload: R2MultipartUpload | undefined;
     let dispatched = Date.now();
     try {
-      if (row.uploadId) await this.#abortUpload(keys.archive, row.uploadId);
+      // The attempt before this one was cut off: its upload goes first. If that fails, the id stays for cleanup.
+      if (row.uploadId) await this.#abortUpload(key, row.uploadId);
       exportUpload(this.sql, row.id, null);
-      const key = await this.dataKey();
-      const staged = await this.env.BLOBS.get(keys.snapshot);
-      if (!staged) throw new Error("The export's snapshot is gone from storage. Start it again.");
-      const snapshot: RecordSnapshot = JSON.parse(
-        new TextDecoder().decode(unseal(key, new Uint8Array(await staged.arrayBuffer()), `export:${row.id}`)),
-      );
-      upload = await this.env.BLOBS.createMultipartUpload(keys.archive);
+      const dataKey = await this.dataKey();
+      const snapshot = storedSnapshot(this.sql, row.id);
+      if (!snapshot) throw new Canceled();
+      upload = await this.env.BLOBS.createMultipartUpload(key);
       exportUpload(this.sql, row.id, upload.uploadId);
       const pieces = archivePieces(
         snapshot,
@@ -1422,16 +1415,18 @@ export class Base extends DurableObject<Env> {
           }
           const object = await this.exportBlob(file.r2Key);
           if (!object) return undefined;
-          return unseal(key, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
+          return unseal(dataKey, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
         },
         (files, bytes) => exportProgress(this.sql, row.id, files, bytes),
       );
       const archive = await uploadParts(upload, await encryptExport(row.recipient, streamOf(pieces)));
       upload = undefined;
-      // Canceled while the last part went up: the archive goes with the next cleanup.
-      finishExport(this.sql, row.id, archive, Date.now());
+      // Canceled while the last file was read or the last part went up: the upload is complete, so there's
+      // nothing to abort, and the archive goes with the next cleanup.
+      if (!finishExport(this.sql, row.id, archive, Date.now())) exportUpload(this.sql, row.id, null);
     } catch (error) {
-      if (!(error instanceof Canceled)) {
+      // Canceled meanwhile, its copy may have gone mid-read: not a failure either way.
+      if (!(error instanceof Canceled) && stillBuilding(this.sql, row.id)) {
         console.error("export failed", { error: String(error) });
         failExport(
           this.sql,
@@ -1442,8 +1437,14 @@ export class Base extends DurableObject<Env> {
           Date.now(),
         );
       }
-      if (upload) await this.#abortUpload(keys.archive, upload.uploadId);
-      exportUpload(this.sql, row.id, null);
+      // Its id is forgotten only once the abort went through; otherwise the cleanup tries again.
+      if (upload) {
+        const unfinished = upload.uploadId;
+        await this.#abortUpload(key, unfinished).then(
+          () => exportUpload(this.sql, row.id, null),
+          (error_: unknown) => console.error("export upload abort failed", { error: String(error_) }),
+        );
+      }
     }
     this.wake();
   }

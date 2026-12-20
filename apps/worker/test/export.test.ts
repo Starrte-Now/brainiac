@@ -237,6 +237,16 @@ describe("exporting the record", () => {
     await base().dispatch();
     const id = (await state("cancel")).current?.id ?? "-";
     expect((await exportObjects()).filter((k) => k.includes(id))).toEqual([]);
+    // Canceled while the build reads its first file: it stops at the next, its upload is aborted, and nothing stays.
+    await start("cancel", key.recipient);
+    await base().cancelOnExportRead(1);
+    await base().dispatch();
+    const midway = await state("cancel");
+    expect(midway.current).toMatchObject({ status: "canceled", error: null });
+    expect((await download("cancel")).status).toBe(404);
+    expect((await base().exportRows()).at(-1)).toMatchObject({ uploadId: null });
+    await base().dispatch();
+    expect((await exportObjects()).filter((k) => k.includes(midway.current?.id ?? "-"))).toEqual([]);
   });
 
   it("an expired export never downloads, its archive goes, and the last backup's date stays", async () => {
@@ -281,7 +291,7 @@ describe("exporting the record", () => {
     // oxlint-disable-next-line vitest/require-to-throw-message -- the abort's message is the runtime's, not ours.
     await expect(base().dispatch()).rejects.toThrow();
     expect((await state("interrupted")).current?.status).toBe("building");
-    // Within its lease nothing takes it over; after, the next wake-up builds it from the staged snapshot.
+    // Within its lease nothing takes it over; after, the next wake-up builds it from the same copy of the record.
     await base().dispatch();
     expect((await state("interrupted")).current?.status).toBe("building");
     await base().ageExports(EXPORT_LEASE_MS);
