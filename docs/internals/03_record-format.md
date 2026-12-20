@@ -283,4 +283,28 @@ come through `organize`.
 - **Tidying is on request.** Folder splits, merges and misfile fixes are suggestions inside `organize`, not a
   background job.
 
+## Exports
+
+An export is the whole record as one file the person keeps ([`export.ts`](../../packages/base/src/export.ts),
+[Backup and export](../user/backup.md)). It must open with tools that aren't Kipi's, years later, so the format is
+plain and versioned.
+
+- **The container is age, then ZIP.** The file (`kipi-export-<date>.zip.age`) is age-encrypted to one X25519
+  recipient, which every age and rage release reads. Inside is a ZIP of stored (not deflated) entries with UTF-8
+  names, ZIP64 when it outgrows 4 GiB or 65,535 entries ([`archive.ts`](../../packages/base/src/archive.ts)). Names
+  are relative paths with no `.`, `..` or empty segments, so no unzip writes outside its folder.
+- **The layout.** `README.txt` first, then `record/*.jsonl` (one table each), `notes/<path>` (each live note's
+  Markdown, byte for byte), `files/<id prefix>-<name>` (each upload's original), and `manifest.json` last.
+- **The manifest is the contract.** `format: "kipi-export"`, `version` (1), the snapshot's change and time, counts
+  of notes, files and rows per table, every other entry's path, size and SHA-256 with what it is (a note's id,
+  revision and class; a file's id, class and type), what was left out and why, and a note on secrets. A reader
+  checks entries against it, never against itself (`verifyExport`).
+- **Tables are JSON Lines, one row a line, all columns.** BLOBs are `{"$base64": …}`. Generated columns and anything
+  that stores or stands for a credential are dropped: a file's storage key, a secret's sealed value, the wrapped
+  data key, a passkey's signature.
+- **Every table is named.** `EXPORT_TABLES` says for each table whether it is written and to which file, or why
+  not. A table the schema adds without an entry there fails the tests, so a new table can't silently miss exports.
+- **A new version for any change a reader would notice:** a renamed or removed entry, file or column meaning, or
+  container. Adding a table file or a column is not one.
+
 See the [glossary](./00_glossary.md) for shared terms.

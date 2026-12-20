@@ -472,6 +472,32 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     "ALTER TABLE audit ADD COLUMN createdNote TEXT",
     "CREATE INDEX audit_created ON audit (createdNote) WHERE createdNote IS NOT NULL",
   ],
+  // Exports of the whole record (export.ts): each one's state, its snapshot's change and progress. `staged` is 0
+  // until its snapshot reaches file storage, 1 while it is there, 2 once a finished export's copy was deleted.
+  [
+    `CREATE TABLE exports (
+      id TEXT PRIMARY KEY,
+      status TEXT NOT NULL
+        CHECK (status IN ('building', 'ready', 'failed', 'canceled', 'expired', 'replaced')),
+      recipient TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      snapshotAt INTEGER NOT NULL,
+      staged INTEGER NOT NULL DEFAULT 0,
+      leaseUntil INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      uploadId TEXT,
+      filesDone INTEGER NOT NULL DEFAULT 0,
+      filesTotal INTEGER NOT NULL,
+      bytesDone INTEGER NOT NULL DEFAULT 0,
+      bytesTotal INTEGER NOT NULL,
+      archiveBytes INTEGER,
+      archiveSha256 TEXT,
+      finishedAt INTEGER,
+      expiresAt INTEGER,
+      error TEXT,
+      cleanedAt INTEGER
+    )`,
+  ],
 ];
 
 /** The SQL schema version this code writes. */

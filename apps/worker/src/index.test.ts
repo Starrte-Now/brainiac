@@ -398,6 +398,9 @@ describe("no route takes a base id from the request", () => {
     `/api/notes/${VICTIM}/handoff`,
     `/api/notes/${VICTIM}/privacy`,
     "/api/connections/claude/sensitive",
+    "/api/export",
+    "/api/export/cancel",
+    "/api/export/download",
   ];
 
   // The list is kept by hand, so this holds it to the routes the code serves: every path index.ts and site.ts

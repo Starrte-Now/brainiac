@@ -62,6 +62,9 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
   must never land between a re-upload's write and its row.
 - **A few jobs in flight per record.** Each install makes room for the next, so a fresh upload waits for one job, not
   for every job queued before it.
+- **An export is built by the wake-up timer**, not a job: its snapshot is read in one transaction and staged in file
+  storage, and one wake-up builds the archive from it under a lease another can take over. It sends due jobs and
+  yields to requests while it runs ([runbook](../operations/03_exports.md)).
 - **Inbox filing uses leases, not jobs.** An agent takes items with `inbox`, and each item is held by one lease at a
   time, so two agents never file the same item.
 - **Connector refreshes are jobs too.** A result writes through the mutation path as `connector:<name>`. A result the
@@ -176,8 +179,9 @@ rules on every other page stop holding:
   signed in through OAuth fail.
 - **Token checks fail.** `/mcp` answers 503 with `Retry-After` rather than 401, so clients don't re-run sign-in over a
   blip ([`handler.ts`](../../apps/worker/src/mcp/handler.ts)).
-- **A Cloudflare-wide incident.** Local copies keep working, and Kipi says so plainly. There is no record export yet. Backups cover
-  bugs and mistakes, not this ([residency and backups](./07_security.md)).
+- **A Cloudflare-wide incident.** Local copies keep working, and Kipi says so plainly. A person's own
+  [export](./07_security.md#exports) is the whole record off the provider. Point-in-time recovery covers bugs and
+  mistakes, not this ([residency and backups](./07_security.md#residency-and-backups)).
 - **Alchemy renames a resource.** Alchemy is pinned to one version. Prod refuses a plan that replaces or deletes a
   resource (`RemovalPolicy.protect` in `alchemy.run.ts`), and CI shows every plan.
 - **Stages never share data.** Each stage gets its own Neon branch, Hyperdrive connection, R2 bucket, jobs queue and

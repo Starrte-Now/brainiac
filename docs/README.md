@@ -18,7 +18,7 @@ every feature guide.
 
 ### Privacy and account
 
-- [Privacy and approvals](user/privacy.md) · [Browser extension](user/extension.md) · [Pricing and plans](user/pricing.md)
+- [Privacy and approvals](user/privacy.md) · [Backup and export](user/backup.md) · [Browser extension](user/extension.md) · [Pricing and plans](user/pricing.md)
 
 ---
 
@@ -46,6 +46,7 @@ When any other page seems to disagree, the contract wins.
 - [00 · Development](operations/00_development.md)
 - [01 · Services](operations/01_services.md)
 - [02 · Observability](operations/02_observability.md)
+- [03 · Exports](operations/03_exports.md)
 
 Plans and open decisions live in GitHub issues and milestones, not here.
 

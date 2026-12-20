@@ -126,6 +126,8 @@ The list:
 - **Filling with a secret whose policy is `ask`, submitting a form, and emailing anyone but the person.**
 - **Every `organize` run, and any change to the manifest** (types, schema merges, new top-level areas), an undo's
   included.
+- **Exporting the whole record**, bound to the record, the key it is encrypted to and the snapshot it takes
+  ([exports](./07_security.md#exports)). Downloading it takes a check from the last ten minutes, as an original does.
 
 **New passkeys sign in and approve at once.** Kipi emails the person when one is added, so someone who takes over
 their email can sign in, add a passkey and approve at once. Removing a passkey takes a check with one of theirs, and

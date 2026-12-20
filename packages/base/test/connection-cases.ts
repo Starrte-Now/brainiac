@@ -310,7 +310,8 @@ export const connectionCases: Record<string, Case> = {
     sql.all("DROP INDEX audit_created");
     sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
+    sql.all("DROP TABLE exports");
+    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 4));
     migrate(sql);
     same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
   },

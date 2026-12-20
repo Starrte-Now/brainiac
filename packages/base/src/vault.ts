@@ -37,11 +37,15 @@ export function seal(key: Uint8Array, plaintext: Uint8Array, context: string): U
 
 /** The plaintext, or a throw if `sealed` was changed or sealed under another key or context. */
 export function unseal(key: Uint8Array, sealed: Uint8Array, context: string): Uint8Array {
-  const bytes = Buffer.from(sealed);
+  // A view, not a copy: a sealed file can be 25 MB, and an export opens one after another.
+  const bytes = Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength);
   const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, IV))
     .setAAD(Buffer.from(context))
     .setAuthTag(bytes.subarray(IV, IV + TAG));
-  return Buffer.concat([decipher.update(bytes.subarray(IV + TAG)), decipher.final()]);
+  const body = decipher.update(bytes.subarray(IV + TAG));
+  // GCM's final() only checks the tag; what it returns is empty, so the body needs no second copy.
+  const rest = decipher.final();
+  return rest.length === 0 ? body : Buffer.concat([body, rest]);
 }
 
 /**

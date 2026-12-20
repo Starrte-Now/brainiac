@@ -38,9 +38,22 @@ export class TestBase extends Base {
   /** Sync messages left before the one this instance dies handling; 0 is none. */
   #dieAt = 0;
 
+  /** Whether the next alarm the runtime fires runs for real (`runNextAlarm`). */
+  #realAlarm = false;
+
   /** Alarms the runtime fires do nothing, as if the process died before dispatching. */
   override async alarm(): Promise<void> {
+    if (this.#realAlarm) {
+      this.#realAlarm = false;
+      return super.alarm();
+    }
     for (const resolve of this.#alarms.splice(0)) resolve();
+  }
+
+  /** The runtime fires the real alarm now, with no caller waiting on it, as in production. */
+  async runNextAlarm(): Promise<void> {
+    this.#realAlarm = true;
+    await this.ctx.storage.setAlarm(Date.now());
   }
 
   /** Resolves when the runtime next fires this record's alarm. Call it before the write that should arm it. */
@@ -114,6 +127,30 @@ export class TestBase extends Base {
   age(ms: number): void {
     this.sql.all("UPDATE notes SET deletedAt = deletedAt - ? WHERE deletedAt IS NOT NULL", ms);
     this.sql.all("UPDATE blobs_gone SET at = at - ?", ms);
+  }
+
+  /** Export file reads left before the one this instance dies on; 0 is none. */
+  #dieOnExportRead = 0;
+
+  protected override exportBlob(r2Key: string): Promise<R2ObjectBody | null> {
+    if (this.#dieOnExportRead === 0 || --this.#dieOnExportRead > 0) return super.exportBlob(r2Key);
+    this.crash();
+    return new Promise(() => {});
+  }
+
+  /** The export being built dies reading its `n`th file, as if the runtime evicted the record. */
+  dieOnExportRead(n: number): void {
+    this.#dieOnExportRead = n;
+  }
+
+  /** Every export's row, oldest first. */
+  exportRows(): Array<{ status: string; attempts: number; uploadId: string | null }> {
+    return this.sql.all("SELECT status, attempts, uploadId FROM exports ORDER BY rowid");
+  }
+
+  /** Moves export leases and download windows back by `ms`, as if that much time had passed. */
+  ageExports(ms: number): void {
+    this.sql.all("UPDATE exports SET leaseUntil = leaseUntil - ?, expiresAt = expiresAt - ?", ms, ms);
   }
 
   /** Ends this instance mid-flight; the next call gets a fresh one over the same storage. */
@@ -207,7 +244,8 @@ export class TestBase extends Base {
     this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
     this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 17));
+    this.sql.all("DROP TABLE exports");
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 18));
     await this.ctx.storage.deleteAlarm();
   }
 

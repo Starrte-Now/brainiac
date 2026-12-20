@@ -192,6 +192,9 @@ export default Alchemy.Stack(
         name: name("worker"),
         ...(domain && usercontent && { domain: { name: domain, aliases: [usercontent] } }),
         main: "apps/worker/src/index.ts",
+        // A record's export is built in one wake-up of its alarm (apps/worker/src/base.ts): about 85 MB of files a
+        // second of CPU, so a Pro record's 10 GB needs minutes, not the default 30 s. Other requests use far less.
+        limits: { cpuMs: 300_000 },
         // The site's own port under `vp run dev`: the dev scripts, usercontent.localhost and the docs all say 1337,
         // or KIPI_PORT where a second checkout runs beside the first,
         // so the helper Workers above, which start first, keep off it and this one fails rather than drift.

@@ -71,7 +71,7 @@ const trusted = (request: Request, pathname: string) => {
  */
 export function routeSite(
   request: Request,
-  env: Pick<Env, "BASE" | "USERCONTENT_ORIGIN" | "TYPST">,
+  env: Pick<Env, "BASE" | "BLOBS" | "USERCONTENT_ORIGIN" | "TYPST">,
   session: Session,
 ): Promise<Response> | undefined {
   if (isUsercontent(request, env)) return serveUsercontent(request, env);
@@ -83,7 +83,7 @@ export function routeSite(
 
 async function serveApi(
   request: Request,
-  env: Pick<Env, "BASE" | "USERCONTENT_ORIGIN" | "TYPST">,
+  env: Pick<Env, "BASE" | "BLOBS" | "USERCONTENT_ORIGIN" | "TYPST">,
   session: Session,
   pathname: string,
 ): Promise<Response> {
@@ -128,6 +128,10 @@ async function serveApi(
   if (draft !== undefined && !post) return draftDownload(await record.draftRendering(draft), env.TYPST);
   const packet = /^\/api\/applications\/([0-9A-HJKMNP-TV-Z]{26})\/packet$/.exec(pathname)?.[1];
   if (packet !== undefined && !post) return packetDownload(await record.packet(packet), env.TYPST);
+  // An encrypted export of the whole record (docs/user/backup.md): what it would hold, starting one with the
+  // person's passkey over the record, the key and the snapshot, canceling it, and downloading the archive.
+  if (pathname === "/api/export" || pathname.startsWith("/api/export/"))
+    return serveExport(request, body, record, person, signedFor, env);
   // The person ends an MCP client's connection (the account page's Disconnect): whatever they granted it is gone,
   // and it starts again from the floor if it calls again.
   if (pathname === "/api/apps/disconnect" && post) {
@@ -355,6 +359,63 @@ async function serveApi(
   if ("status" in minted) return refusal(minted);
   if ("error" in minted) return refusal(minted);
   return json({ url: `${env.USERCONTENT_ORIGIN}/f/${minted.token}`, expiresAt: minted.expiresAt });
+}
+
+/**
+ * `GET /api/export`: what an export would hold, the latest one's state and the last backup's date.
+ * `POST /api/export` (`{ recipient, challenge? }`): the first call answers 409 with the challenge and the inventory;
+ * the second, once the session checked a passkey for that challenge, starts it. `POST /api/export/cancel` stops it
+ * or withdraws a finished one. `GET /api/export/download` streams the encrypted archive while its window is open,
+ * to a session that checked a passkey in the last 10 minutes, as opening a protected original needs.
+ */
+async function serveExport(
+  request: Request,
+  body: unknown,
+  record: ReturnType<Env["BASE"]["get"]>,
+  person: { checked(): Promise<Checked> },
+  signedFor: (named: unknown) => Promise<Signed | "refused" | undefined>,
+  env: Pick<Env, "BLOBS">,
+): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const post = request.method === "POST";
+  if (pathname === "/api/export" && !post) {
+    const state = await record.exportStatus(PERSON);
+    return "status" in state ? refusal(state) : json(state);
+  }
+  if (pathname === "/api/export" && post) {
+    const recipient = field(body, "recipient");
+    if (typeof recipient !== "string" || recipient.length > 100)
+      return failed(400, "Send the age public key (age1…) to encrypt the export to.");
+    const signed = await signedFor(field(body, "challenge"));
+    if (signed === "refused") return refused();
+    const asked = await record.requestExport(recipient, PERSON, signed);
+    if ("status" in asked && asked.status === "needsApproval")
+      return json({ needsApproval: true, challenge: asked.challenge, inventory: asked.inventory }, 409);
+    if ("status" in asked || "error" in asked) return refusal(asked);
+    return json({ export: asked.export });
+  }
+  if (pathname === "/api/export/cancel" && post) {
+    const canceled = await record.cancelExport(PERSON);
+    return "status" in canceled ? refusal(canceled) : json(canceled);
+  }
+  if (pathname === "/api/export/download" && !post) {
+    if (!(await person.checked()).passkey) return refused();
+    const archive = await record.exportDownload(PERSON);
+    if (archive !== undefined && "status" in archive) return refusal(archive);
+    const object = archive && (await env.BLOBS.get(archive.key));
+    if (!archive || !object) return failed(404, "No export is ready to download. Start a new one.");
+    return new Response(object.body, {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-length": String(archive.bytes),
+        "content-disposition": `attachment; filename="${archive.name}"`,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "repr-digest": `sha-256=:${Buffer.from(archive.sha256, "hex").toString("base64")}:`,
+      },
+    });
+  }
+  return failed(404, "Not found");
 }
 
 const field = (body: unknown, key: string): unknown =>

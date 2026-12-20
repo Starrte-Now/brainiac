@@ -184,7 +184,8 @@ select {
   background-repeat: no-repeat;
   background-position: right 7px center;
 }
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   width: auto;
   accent-color: var(--accent);
 }
@@ -2809,4 +2810,65 @@ dialog.evidence {
 }
 .evidence::backdrop {
   background: color-mix(in srgb, var(--fg) 35%, transparent);
+}
+
+/* Backup: the last backup's date, an export in progress or ready, then what a new one holds and the key it needs. */
+.backup {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.backup > p,
+.backup .export-status,
+.backup .new-export {
+  margin: var(--gap) 16px;
+}
+.backup .export-status,
+.backup .new-export {
+  padding: var(--gap);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+.backup .export-status > :last-child,
+.backup .new-export > :last-child {
+  margin-bottom: 0;
+}
+.backup .export-status > :first-child {
+  margin-top: 0;
+}
+.backup h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.backup progress {
+  width: 100%;
+}
+.backup .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.backup .inventory ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.backup .key-choice {
+  display: grid;
+  gap: 6px;
+  margin: var(--gap) 0;
+  padding: 0;
+  border: 0;
+}
+.backup .key-choice legend {
+  font-weight: 500;
+}
+.backup .key-step {
+  margin-left: 22px;
+}
+.backup input.key-step {
+  width: calc(100% - 22px);
+}
+.backup .digest {
+  word-break: break-all;
 }

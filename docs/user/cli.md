@@ -48,3 +48,12 @@ See [Connect an agent](./connect-an-agent.md#local-stdio-server) and [Background
 | `kipi photos [--json]`                                 | List photos and scans waiting to be filed, and which ones your Claude may see. Online only.             |
 
 See [Import your record](./import.md) and [Questions](./questions.md).
+
+## Backups
+
+| Command                                                                      | Description                                                                                                 |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `kipi export verify <export.zip.age> --identity <key file>`                  | Check a downloaded backup with its key: every file inside against its manifest. Offline, no sign-in needed. |
+| `kipi export open <export.zip.age> --identity <key file> --out <new folder>` | Check a backup and unpack it into a new folder: notes as Markdown, your files, and the rest as JSON Lines.  |
+
+See [Backup and export](./backup.md).

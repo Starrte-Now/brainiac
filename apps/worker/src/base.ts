@@ -119,6 +119,27 @@ import {
   undoRun,
   installReminders,
   reminderWork,
+  archivePieces,
+  cancelExport,
+  claimExport,
+  cleanedExport,
+  downloadableExport,
+  encryptExport,
+  expireExports,
+  exportInventory,
+  exportKeys,
+  exportProgress,
+  exportsToClean,
+  exportState,
+  exportUpload,
+  failExport,
+  finishExport,
+  requestExport,
+  retryCleanup,
+  seal,
+  stagedExport,
+  stillBuilding,
+  streamOf,
 } from "@kipi/base";
 import type { Sample } from "@kipi/base";
 import type {
@@ -174,6 +195,10 @@ import type {
   Reminder,
   Waiting,
   Signature,
+  ExportView,
+  Inventory,
+  ExportRequested,
+  RecordSnapshot,
 } from "@kipi/base";
 import { decodeClientMessage } from "@kipi/core";
 import { DEV_CLIENT } from "./mcp/resource.ts";
@@ -182,6 +207,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
 import { polarApp } from "./billing.ts";
+import { uploadParts } from "./export-upload.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
@@ -192,6 +218,10 @@ import { clientOf, writeEvents } from "./telemetry.ts";
 import type { Dataset, Embed } from "./telemetry.ts";
 
 const RETRY_MS = 60_000;
+/** How often a long export's build stops to send due jobs. */
+const DISPATCH_EVERY_MS = 15_000;
+/** The person canceled the export being built. */
+class Canceled extends Error {}
 
 /**
  * Who a sync socket speaks for: the person, or `connection:<id>`. The Worker's `/sync` route (devices.ts) sets it
@@ -1243,6 +1273,181 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : dismissFill(this.sql, fillId, ctx);
   }
 
+  // Exports of the whole record (export.ts, docs/user/backup.md). Only the site's session route reaches these: no
+  // connection, agent or laptop can ask for one.
+
+  /** What an export would hold now, the latest export's state, and when the last backup was taken. */
+  exportStatus(caller: Caller):
+    | {
+        readonly inventory: Inventory;
+        readonly current: ExportView | null;
+        readonly lastBackup: { readonly at: number; readonly seq: number } | null;
+      }
+    | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    if (ctx.connection) return { status: "forbidden", reason: "Only you can export your record." };
+    expireExports(this.sql, ctx.now);
+    this.wake();
+    return { inventory: exportInventory(this.sql), ...exportState(this.sql) };
+  }
+
+  /**
+   * The person asks for an export encrypted to the age key `recipient`: the challenge and what it would hold first,
+   * then with their passkey over it the snapshot, staged sealed in file storage before the wake-up timer builds
+   * the archive from it. The approval's transaction commits before the staging write, so no I/O runs inside it.
+   */
+  async requestExport(
+    recipient: string,
+    caller: Caller,
+    signed?: Signed,
+  ): Promise<
+    Exclude<ExportRequested, { readonly snapshot: RecordSnapshot }> | { readonly export: ExportView }
+  > {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const base = this.ctx.id.toString();
+    const asked = requestExport(this.sql, base, recipient, ctx, signed);
+    if (!("snapshot" in asked)) return asked;
+    const { id } = asked.export;
+    try {
+      const sealed = seal(
+        await this.dataKey(),
+        new TextEncoder().encode(JSON.stringify(asked.snapshot)),
+        `export:${id}`,
+      );
+      await this.env.BLOBS.put(exportKeys(base, id).snapshot, sealed);
+      stagedExport(this.sql, id);
+    } catch (error) {
+      console.error("export snapshot staging failed", { error: String(error) });
+      failExport(this.sql, id, "The export's snapshot couldn't be saved. Start it again.", Date.now());
+    }
+    this.wake();
+    return { export: exportState(this.sql).current ?? asked.export };
+  }
+
+  /** The person stops the export being built, or withdraws the one ready to download. */
+  cancelExport(caller: Caller): { readonly canceled: boolean } | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const canceled = cancelExport(this.sql, ctx);
+    this.wake();
+    return canceled;
+  }
+
+  /** The finished archive's storage key and size, while its download window is open; the Worker streams it. */
+  exportDownload(
+    caller: Caller,
+  ):
+    | { readonly key: string; readonly bytes: number; readonly sha256: string; readonly name: string }
+    | undefined
+    | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    if (ctx.connection) return { status: "forbidden", reason: "Only you can export your record." };
+    return downloadableExport(this.sql, this.ctx.id.toString(), ctx.now);
+  }
+
+  /**
+   * Deletes what finished, failed, canceled, replaced or expired exports left in file storage: a staged snapshot,
+   * an archive, an unfinished multipart upload. A failure is tried again a minute later.
+   */
+  async #cleanExports(): Promise<void> {
+    const base = this.ctx.id.toString();
+    expireExports(this.sql, Date.now());
+    for (const { id, archive, uploadId } of exportsToClean(this.sql, Date.now())) {
+      const keys = exportKeys(base, id);
+      try {
+        if (uploadId) await this.#abortUpload(keys.archive, uploadId);
+        await this.env.BLOBS.delete(archive ? [keys.snapshot, keys.archive] : [keys.snapshot]);
+        cleanedExport(this.sql, id, Date.now());
+      } catch (error) {
+        console.error("export cleanup failed", { error: String(error) });
+        retryCleanup(this.sql, id, Date.now() + RETRY_MS);
+      }
+    }
+  }
+
+  /** A file's sealed original for an export, a seam for tests that cut the build off mid-way. */
+  protected exportBlob(r2Key: string): Promise<R2ObjectBody | null> {
+    return this.env.BLOBS.get(r2Key);
+  }
+
+  /** Aborts an unfinished multipart upload; one already gone (finished or aborted) is fine. */
+  async #abortUpload(key: string, uploadId: string): Promise<void> {
+    await this.env.BLOBS.resumeMultipartUpload(key, uploadId)
+      .abort()
+      .catch((error: unknown) => console.warn("export upload abort", { error: String(error) }));
+  }
+
+  /**
+   * Builds the export waiting to be built, if any, from its staged snapshot: each file's original read from file
+   * storage and opened one at a time, zipped, encrypted with age to the person's key and written as a multipart
+   * upload, so no more than one file and one part are in memory. A file missing from storage, or any failure,
+   * fails the export with a reason the person sees: a partial archive is never marked ready. The person canceling
+   * stops it at the next file. Runs from the wake-up timer, which allows 15 minutes; an attempt cut off is taken
+   * over once its lease runs out (`claimExport`).
+   */
+  async #buildExport(): Promise<void> {
+    const row = claimExport(this.sql, Date.now());
+    this.wake();
+    if (!row) return;
+    const keys = exportKeys(this.ctx.id.toString(), row.id);
+    let upload: R2MultipartUpload | undefined;
+    let dispatched = Date.now();
+    try {
+      if (row.uploadId) await this.#abortUpload(keys.archive, row.uploadId);
+      exportUpload(this.sql, row.id, null);
+      const key = await this.dataKey();
+      const staged = await this.env.BLOBS.get(keys.snapshot);
+      if (!staged) throw new Error("The export's snapshot is gone from storage. Start it again.");
+      const snapshot: RecordSnapshot = JSON.parse(
+        new TextDecoder().decode(unseal(key, new Uint8Array(await staged.arrayBuffer()), `export:${row.id}`)),
+      );
+      upload = await this.env.BLOBS.createMultipartUpload(keys.archive);
+      exportUpload(this.sql, row.id, upload.uploadId);
+      const pieces = archivePieces(
+        snapshot,
+        async (file) => {
+          // A turn of the event loop between files, so the person's edits and syncs are served while it builds
+          // even when file storage answers at once.
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+          if (!stillBuilding(this.sql, row.id)) throw new Canceled();
+          // Background work keeps going while a long export builds in this same wake-up.
+          if (Date.now() - dispatched > DISPATCH_EVERY_MS) {
+            dispatched = Date.now();
+            await this.#dispatchDue(dispatched);
+          }
+          const object = await this.exportBlob(file.r2Key);
+          if (!object) return undefined;
+          return unseal(key, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
+        },
+        (files, bytes) => exportProgress(this.sql, row.id, files, bytes),
+      );
+      const archive = await uploadParts(upload, await encryptExport(row.recipient, streamOf(pieces)));
+      upload = undefined;
+      // Canceled while the last part went up: the archive goes with the next cleanup.
+      finishExport(this.sql, row.id, archive, Date.now());
+    } catch (error) {
+      if (!(error instanceof Canceled)) {
+        console.error("export failed", { error: String(error) });
+        failExport(
+          this.sql,
+          row.id,
+          error instanceof Error && error.message.includes("missing from storage")
+            ? "A file was missing from storage, so the export couldn't be complete. Start it again."
+            : "The export couldn't be built. Start it again.",
+          Date.now(),
+        );
+      }
+      if (upload) await this.#abortUpload(keys.archive, upload.uploadId);
+      exportUpload(this.sql, row.id, null);
+    }
+    this.wake();
+  }
+
   /** The stage's vault keys: reading them is I/O, so it happens before any transaction that uses them. */
   protected async vaultKeys(): Promise<VaultKeys> {
     const [current, previous] = await Promise.all([
@@ -1594,28 +1799,37 @@ export class Base extends DurableObject<Env> {
       this.push((reader, disclosed) => changesSince(this.sql, seq, reader, null, disclosed));
     // Re-armed with the purge, no await between: a crash before the blobs below are deleted leaves the alarm on them.
     this.wake();
-    const due = dueJobs(this.sql, now);
-    if (due.length > 0) {
-      try {
-        await this.env.JOBS.sendBatch(
-          due.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id } })),
-        );
-      } catch (error) {
-        // The queue is down: the jobs stay due. Try again in a minute rather than spinning, and rather than
-        // throwing, since the runtime stops retrying a failing alarm after a few attempts.
-        console.error("job dispatch failed", error);
-        void this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
-        return;
-      }
-      markDispatched(
-        this.sql,
-        due.map((job) => job.id),
-        now,
-      );
-    }
+    if (!(await this.#dispatchDue(now))) return;
     // After the jobs, so a slow R2 never holds up indexing.
     await this.#dropPurgedBlobs(now);
+    await this.#cleanExports();
+    await this.#buildExport();
     this.wake();
+  }
+
+  /**
+   * Sends due jobs to the queue. False when the queue is down: the jobs stay due, and the alarm tries again in a
+   * minute rather than spinning, and rather than throwing, since the runtime stops retrying a failing alarm after a
+   * few attempts.
+   */
+  async #dispatchDue(now: number): Promise<boolean> {
+    const due = dueJobs(this.sql, now);
+    if (due.length === 0) return true;
+    try {
+      await this.env.JOBS.sendBatch(
+        due.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id } })),
+      );
+    } catch (error) {
+      console.error("job dispatch failed", error);
+      void this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
+      return false;
+    }
+    markDispatched(
+      this.sql,
+      due.map((job) => job.id),
+      now,
+    );
+    return true;
   }
 
   /**

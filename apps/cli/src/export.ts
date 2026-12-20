@@ -1,0 +1,87 @@
+// `kipi export verify` and `kipi export open`: check a record export, or unpack it, with no network and no sign-in
+// (docs/user/backup.md). The archive is decrypted with the person's age key file, read one entry at a time, and
+// every entry checked against the manifest's digests; a damaged, cut-short or foreign file fails. Nothing here
+// talks to the server, so it works after the account, the laptop that made the export, or Kipi itself is gone.
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+
+import { decryptExport, verifyExport } from "@kipi/base";
+
+/** `1 file`, `2 files`. */
+const many = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** The age secret key in a key file (`AGE-SECRET-KEY-1…`), skipping the comments age-keygen writes. */
+export function identityIn(text: string): string {
+  const keys = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("AGE-SECRET-KEY-1"));
+  if (keys.length !== 1) throw new Error("The key file must hold one age secret key (AGE-SECRET-KEY-1…).");
+  return keys[0] ?? "";
+}
+
+/**
+ * Checks the export at `file` with the key in `keyFile`, and with `out` writes every entry under that folder
+ * (which must be new or empty). The lines to print, and whether the export is whole.
+ */
+export async function checkExport(
+  file: string,
+  keyFile: string,
+  out?: string,
+): Promise<{ readonly ok: boolean; readonly lines: ReadonlyArray<string> }> {
+  const identity = identityIn(readFileSync(keyFile, "utf8"));
+  if (out !== undefined && existsSync(out) && readdirSync(out).length > 0)
+    throw new Error(`${out} isn't empty: give a new folder to open the export into.`);
+  const root = out === undefined ? undefined : resolve(out);
+  const hash = createHash("sha256");
+  const source = (Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>).pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        hash.update(chunk);
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  let plaintext: ReadableStream<Uint8Array>;
+  try {
+    plaintext = await decryptExport(identity, source);
+  } catch (error) {
+    return {
+      ok: false,
+      lines: [`FAILED: this key doesn't open ${file}, or it isn't an age file (${String(error)}).`],
+    };
+  }
+  const verified = await verifyExport(plaintext, (entry) => {
+    if (root === undefined) return;
+    const target = resolve(root, entry.name);
+    // The archive's names were checked already; this keeps a writer outside the folder impossible regardless.
+    if (!target.startsWith(root + sep)) throw new Error(`Refusing to write outside ${root}: ${entry.name}`);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, entry.bytes);
+  });
+  const manifest = verified.manifest;
+  const lines = verified.ok
+    ? [
+        `OK: the export is whole. Every one of its ${verified.entries} files matches the manifest.`,
+        ...(manifest
+          ? [
+              `Snapshot of ${manifest.snapshot.at} (change ${manifest.snapshot.seq}).`,
+              `${many(manifest.counts.notes, "note")}, ${many(manifest.counts.files, "file")}, ${many(manifest.counts.tables["revisions"] ?? 0, "revision")}.`,
+            ]
+          : []),
+      ]
+    : [
+        "FAILED: don't rely on this copy. Download the export again, or make a new one.",
+        ...verified.problems.map((problem) => `  ${problem}`),
+      ];
+  return {
+    ok: verified.ok,
+    lines: [
+      ...lines,
+      `SHA-256 of ${file}: ${hash.digest("hex")} (the site shows the same for the download).`,
+      ...(root !== undefined && verified.ok ? [`Opened into ${join(root)}: start with README.txt.`] : []),
+    ],
+  };
+}

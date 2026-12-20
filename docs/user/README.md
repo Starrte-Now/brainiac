@@ -70,5 +70,6 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 
 - [Local copy and offline use](./local-copy.md): Cloud and local copy, the daemon, offline answers, background filing, sync safeguards, and feature parity.
 - [Browser extension](./extension.md): Filling portal forms, the secrets vault, and fill policies.
+- [Backup and export](./backup.md): An encrypted copy of your whole record that you keep, checking it, and opening it without Kipi.
 - [Privacy and approvals](./privacy.md): Privacy classes, sensitive notes, passkey approvals, retention, export and deletion, and "Help improve search".
 - [CLI reference (`kipi`)](./cli.md): Every `kipi` command.

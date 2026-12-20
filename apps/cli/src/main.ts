@@ -35,6 +35,8 @@ kipi hook
 kipi resume [--undo]
 kipi repair
 kipi restore <file> [<version>]
+kipi export verify <export.zip.age> --identity <key file>
+kipi export open <export.zip.age> --identity <key file> --out <new folder>
 kipi doctor`;
 
 /** The arguments that run this binary again: the compiled binary alone, or Bun and this script. */
@@ -87,6 +89,8 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       json: { type: "boolean" },
       background: { type: "boolean" },
       "offline-model": { type: "string" },
+      identity: { type: "string" },
+      out: { type: "string" },
     },
   });
   const dir = configDir();
@@ -406,6 +410,23 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     if (why) {
       console.error(why);
       process.exit(2);
+    }
+    return;
+  }
+  // Offline, and before any record or login: an export is checked or opened with nothing but its key.
+  if (command === "export" && (sub === "verify" || sub === "open")) {
+    const [file] = rest;
+    if (!file || !values.identity || (sub === "open" && !values.out))
+      fail(
+        `kipi export ${sub} <export.zip.age> --identity <key file>${sub === "open" ? " --out <new folder>" : ""}`,
+      );
+    const { checkExport } = await import("./export.ts");
+    try {
+      const checked = await checkExport(file, values.identity, sub === "open" ? values.out : undefined);
+      for (const line of checked.lines) console.log(line);
+      if (!checked.ok) process.exitCode = 1;
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
     }
     return;
   }

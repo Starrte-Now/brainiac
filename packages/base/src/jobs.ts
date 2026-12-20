@@ -1,5 +1,6 @@
 import { parseNote, pathKey, ulid } from "@kipi/core";
 
+import { nextExportWake } from "./export.ts";
 import type { Action } from "./hold.ts";
 import { attachmentPath, getNote, otherSidecars, TOMBSTONE_MS } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
@@ -267,6 +268,7 @@ export function nextWake(sql: Sql, now: number): number | null {
     nextProfileCheck(sql, now),
     nextLinkCheck(sql, now),
     nextReminder(sql, now),
+    nextExportWake(sql, now),
   ].filter((at) => typeof at === "number");
   return times.length > 0 ? Math.min(...times) : null;
 }

@@ -109,7 +109,8 @@ export class TestRecord {
     this.sql.all("DROP INDEX audit_created");
     this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
     this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
+    this.sql.all("DROP TABLE exports");
+    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 9));
     migrate(this.sql);
     const pushed = changesSince(this.sql, before, this.reader);
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));

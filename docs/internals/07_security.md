@@ -552,6 +552,32 @@ the token. The token travels in the link's fragment and then a header, never a r
 keep it (browser history may). A wrong token looks like no route, and the comparison is over hashes in constant
 time.
 
+## Exports
+
+An export carries the whole record, sensitive notes, vault originals and history included
+([format](./03_record-format.md#exports), [runbook](../operations/03_exports.md)). So:
+
+- **Only the person, with a passkey.** Only the site's session routes reach it, and no connection, agent or laptop
+  can start, cancel or download one. Starting one takes a passkey over `exportHash`, which names the record, the age
+  key, the change the snapshot is taken at and the record's count of exports, so a signature starts one export of
+  what was shown, once. A change landing between the question and the signature is refused, never folded in.
+- **The server can't read the archive.** It is encrypted with age to a public key the person's browser made (the
+  secret key never leaves it) or that they brought. Lose the key and nobody can open it, which the site says
+  before the person approves.
+- **Downloading needs a passkey check from the last 10 minutes**, as opening a protected original does. The archive
+  comes from the site's origin as an attachment, `no-store` and `nosniff`, with its SHA-256 in `Repr-Digest`, and
+  only while it is ready: canceled, replaced or past its 24 hours, it answers 404 and its copies are deleted.
+- **One consistent snapshot.** The record reads every exported table in one transaction, then stages it sealed with
+  the data key before the archive is built. Edits after approval never reach it. An attempt cut off is taken over
+  from the staged snapshot, never a newer one. A file missing from storage fails the export with a reason: a
+  partial archive is never marked ready, and `kipi export verify` fails a cut-short or changed download.
+- **No credentials leave.** Tokens, connections, passkeys, blocked apps, fills and file tokens are left out by name,
+  and so is every secret's value, which the vault never hands back even to the person. Their names, domains and
+  policies are in it.
+- **Temporary copies don't outlive it.** The staged snapshot goes once the archive is ready. A failed, canceled,
+  replaced or expired export loses everything under its prefix and any unfinished multipart upload. Logs carry
+  errors, never record content.
+
 ## Residency and backups
 
 - **Residency, stated narrowly.** Not built yet. The plan: EU accounts keep their record, files and shared rows
@@ -560,6 +586,8 @@ time.
   embedding models and treg's providers may process data outside the EU. Anything unverified isn't claimed.
 - **Backups, stated honestly.** The record's store keeps 30 days of point-in-time recovery, and file storage is
   durable. Both cover bugs and mistakes, not an outage of the provider itself. A local copy (markdown only)
-  is the real off-provider copy. Not built yet: a record export. Targets: one record restored within 4 hours, losing at most 1 hour. Not built
+  is the real off-provider copy, with a person's own [export](#exports), which holds the whole record. Restoring an
+  export into an account is not built yet ([what it must do](../operations/03_exports.md#the-restore-issue)).
+  Targets: one record restored within 4 hours, losing at most 1 hour. Not built
   yet: a quarterly drill that restores a fixture record (notes, files, schema, secret keys) into staging and runs
   the parity tests.

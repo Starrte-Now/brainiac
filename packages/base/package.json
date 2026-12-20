@@ -16,6 +16,7 @@
   "dependencies": {
     "@kipi/core": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
+    "age-encryption": "0.3.1",
     "arktype": "2.2.9"
   },
   "devDependencies": {

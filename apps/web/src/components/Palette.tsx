@@ -2,6 +2,7 @@ import type { SyncClient } from "@kipi/sync";
 import { Dialog } from "@base-ui/react/dialog";
 import { parseNote } from "@kipi/core";
 import {
+  Archive,
   Compass,
   EnvelopeSimple,
   Fingerprint,
@@ -35,6 +36,7 @@ const PAGES = [
   { to: "/secrets", label: "Secrets", icon: Key },
   { to: "/deleted", label: "Recently deleted", icon: Trash },
   { to: "/emails", label: "Emails", icon: EnvelopeSimple },
+  { to: "/backup", label: "Backup", icon: Archive },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: Icon }>;
 
 /** A note's title and type, from its front-matter; the path stands in when it can't be read. */

@@ -59,7 +59,9 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 
 ## Export and deletion
 
-Kipi has no one-click export or account deletion yet. A [local copy](./local-copy.md) keeps your normal notes as plain markdown files on your laptop, and those files stay yours if you stop using Kipi.
+**Backup** exports your whole record as one encrypted file you keep and can open without Kipi: notes, history, files and the rest. Starting and downloading one takes your passkey. See [Backup and export](./backup.md). A [local copy](./local-copy.md) also keeps your normal notes as plain markdown files on your laptop.
+
+Kipi has no one-click account deletion yet.
 
 ## Help improve search
 
