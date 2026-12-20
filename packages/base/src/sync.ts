@@ -14,7 +14,7 @@ import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
-// The record's side of the sync protocol (docs/internals/sync-engine.md). The DO decodes each message and
+// The record's side of the sync protocol (docs/internals/04_sync-engine.md). The DO decodes each message and
 // hands it to `serve`; tests drive the same function with simulated clients.
 
 export interface Disclosed {

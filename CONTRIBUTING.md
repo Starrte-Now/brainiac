@@ -7,6 +7,6 @@
 5. CI must be green before merge.
 
 Read [`AGENTS.md`](AGENTS.md) for commands and rules, and [`docs/`](docs/README.md) for the design.
-Open questions that need the owner's call are in [docs/product/decisions.md](docs/product/decisions.md).
+Open questions that need the owner's call are GitHub issues titled `decide:`, and plans live in milestones.
 
 Found a security problem? Report it privately ([SECURITY.md](.github/SECURITY.md)), never in an issue.

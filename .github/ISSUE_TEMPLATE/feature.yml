@@ -53,4 +53,4 @@ body:
     id: breaks
     attributes:
       label: How it breaks
-      description: Failure modes this must handle (docs/internals/failure-modes.md).
+      description: Failure modes this must handle, and what handles each.

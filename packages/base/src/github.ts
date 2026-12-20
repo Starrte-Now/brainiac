@@ -1,4 +1,4 @@
-// The GitHub connector's side of the record (docs/product/features/projects-profiles-links.md). The Worker reads
+// The GitHub connector's side of the record (docs/internals/08_connectors.md). The Worker reads
 // GitHub (apps/worker/src/connectors/github.ts) and hands the record what it found; this file decides what that
 // does, with no I/O. Like every connector (contract §3), it proposes new notes and refreshes only its own
 // `synced:` block directly. A repo is known by GitHub's node id (`repo_id`), so a rename changes the block, never

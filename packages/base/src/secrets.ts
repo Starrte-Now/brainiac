@@ -1,4 +1,4 @@
-// Secrets and the fill path (docs/internals/security.md, "Secrets"). A secret is sealed in the vault with the domain
+// Secrets and the fill path (docs/internals/07_security.md, "Secrets"). A secret is sealed in the vault with the domain
 // the person saved it for and a policy: `ask` (their passkey each time, over the page's host), `allow` (on the saved
 // domain without asking) or `never`. An agent asks for a fill with `fill_form`, naming fields and secrets, and gets
 // back only that the fill waits; the values leave the record only to the person, when they press Fill on a page whose

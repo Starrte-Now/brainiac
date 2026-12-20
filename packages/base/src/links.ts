@@ -1,4 +1,4 @@
-// Saved links, the record's half (docs/product/features/projects-profiles-links.md). A Link note names a page the
+// Saved links, the record's half (docs/internals/08_connectors.md). A Link note names a page the
 // person saved; a `link` job reads it outside the record and the record writes what came back into the note's
 // `synced:` block, as the links connector, through the mutation path. The first read at an address also takes the
 // page's text (treg `web.extract`) and a PDF snapshot (Browser Rendering), the evidence of what it said when it was

@@ -1,4 +1,4 @@
-// `vp run bench`: the MCP rows of "Fast, with numbers" (docs/operations/quality-bar.md), measured in workerd through
+// `vp run bench`: the MCP rows of "Fast, with numbers" (docs/internals/10_quality-bar.md), measured in workerd through
 // Miniflare with the real Base DO and jobs consumer (worker.ts), on the fixture student's record and on a record of
 // 20k chunks. Prints p50/p95 per path and exits 1 when a p95 is over its target.
 //
@@ -31,7 +31,7 @@ const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
 const APPLICATIONS = 20;
 const PROPOSALS = 300;
 
-// p95 targets in ms, from docs/operations/quality-bar.md ("Fast, with numbers"). Keep the two in step.
+// p95 targets in ms, from docs/internals/10_quality-bar.md ("Fast, with numbers"). Keep the two in step.
 const CASES = [
   {
     record: FIXTURE,

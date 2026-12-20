@@ -7,7 +7,7 @@ import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 
 // SPA mode: the build prerenders one shell (no record data in it) that the Worker serves for every page, so
-// the edge caches only the shell and static assets (docs/internals/architecture.md) and the client renders the
+// the edge caches only the shell and static assets (docs/internals/02_architecture.md) and the client renders the
 // record from sync.
 export default defineConfig({
   // `@/` is src/, the alias shadcn writes into the components it adds (components.json).

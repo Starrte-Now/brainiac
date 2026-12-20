@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-<!-- Written from AGENTS.md, docs/internals/contract.md, docs/product/features/viewer.md and issue #51. -->
+<!-- Written from AGENTS.md, docs/internals/01_contract.md, docs/user/viewer.md and issue #51. -->
 
 ## Platform
 
@@ -41,8 +41,8 @@ and every risky change approved by you.
 
 - Every number shown comes from a stored field; unchecked values say so.
 - Approvals are passkey signatures; the UI only asks, it never approves for the person.
-- Kipi runs no model, so there is no chat box and no generated copy in the UI.
-- First screen for a returning user under the p95 in docs/operations/quality-bar.md: no heavy hero, no motion on
+- Kipi runs no generative model, so there is no chat box and no generated copy in the UI.
+- First screen for a returning user under the p95 in docs/internals/10_quality-bar.md: no heavy hero, no motion on
   load beyond a short fade and one row stagger.
 
 ## Brand Commitments

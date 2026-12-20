@@ -1,4 +1,4 @@
-// Imports (docs/product/onboarding.md): what `kipi scan` previews and `kipi import` sends, from files on the
+// Imports (docs/user/import.md): what `kipi scan` previews and `kipi import` sends, from files on the
 // person's laptop. Pure: the CLI reads the files, and the record proposes the notes (packages/base/src/imports.ts).
 // Only formats with a fixed structure become notes here, a LinkedIn export and an OKF vault, and never with a value
 // they don't hold. A CV says what it says in prose, so its text goes to the inbox for the person's own Claude to

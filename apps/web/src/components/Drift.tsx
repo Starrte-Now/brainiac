@@ -1,4 +1,4 @@
-// Drift checks on the site (docs/product/features/projects-profiles-links.md): the record's text to paste into a
+// Drift checks on the site (docs/internals/08_connectors.md): the record's text to paste into a
 // profile, and the button that asks the record to read the person's profiles again.
 import { detect } from "@kipi/core";
 import type { Check, Manifest } from "@kipi/core";

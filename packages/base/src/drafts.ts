@@ -1,4 +1,4 @@
-// Drafts as the person takes them away (docs/product/features/applications.md, "CV and resume" and "Packets"): a
+// Drafts as the person takes them away (docs/user/applications.md, "CV and resume" and "Packets"): a
 // saved Draft as Typst source for the Typst Worker, and the files an application's portal takes, each under the
 // name it wants. Only the site's routes call these, for the person: an agent writes and checks a draft with the
 // `draft` tool (tools.ts) and never gets a PDF or a packet.

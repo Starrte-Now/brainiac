@@ -1,5 +1,5 @@
 // `vp run dev:standalone`: the real Worker and site on localhost with no accounts and no secrets, for a contributor
-// or a cloud agent without the maintainers' Doppler (docs/operations/development.md#standalone-dev). Miniflare runs
+// or a cloud agent without the maintainers' Doppler (docs/operations/00_development.md#standalone-dev). Miniflare runs
 // the Worker's own bundle with every binding local: the Base DO, R2, the jobs queue, the Secrets Store, the OCR and
 // Typst Workers, and email printed to this console. Neon is PGlite served over Postgres's protocol (postgres.ts),
 // which the Hyperdrive binding reaches as it would a branch. Workers AI has no local stand-in, so search is keyword

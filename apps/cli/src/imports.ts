@@ -1,4 +1,4 @@
-// `kipi scan` and `kipi import` (docs/product/onboarding.md): read a LinkedIn export, an OKF vault or a CV on
+// `kipi scan` and `kipi import` (docs/user/import.md): read a LinkedIn export, an OKF vault or a CV on
 // this laptop, show what each becomes without sending anything, then send it to the record, which files every note
 // as a proposal for the person (packages/base/src/imports.ts). What each file becomes is packages/core's.
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";

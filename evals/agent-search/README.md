@@ -21,7 +21,7 @@ revision a tool reply showed (`citations` and `unchecked` in `cases.ts`).
 Answered right and complete, and lists complete, each at the tool-use floor (`gates` in `cases.ts`). Each failed
 item is labelled in `results.ndjson`: `unseen` when no tool answer held it (search never reached it) or `dropped`
 when one did and the agent left it out. Each sample's `<case>-<n>-searches.ndjson` shows what each search did, as the
-record's telemetry counts it ([telemetry](../../docs/operations/telemetry.md)).
+record's telemetry counts it ([telemetry](../../docs/internals/09_search-telemetry.md)).
 
 ## Running it
 

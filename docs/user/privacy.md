@@ -1,0 +1,78 @@
+# Privacy and approvals
+
+Your record is yours alone. Kipi sorts every note into a privacy class, checks each agent's access on every request, and asks for your passkey before anything risky happens.
+
+## Privacy classes
+
+| Class         | Examples                                                                 | Who sees it                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Normal**    | Roles, projects, papers, awards                                          | You, and agents you share it with.                                                                                                         |
+| **Sensitive** | Grades, test scores, passport details, health, finance, family           | You, and an agent only after you grant it sensitive access with your passkey. Never in emails or notification previews.                    |
+| **Secret**    | Passport and national ID numbers, portal passwords, bank account numbers | Kept in the secrets vault, never searched. An agent reads a value only with sensitive access plus a separately approved direct-read grant. |
+
+The rules are the same on the site, on a laptop, and for every agent.
+
+> Note: A test score note that your agent or your laptop folder creates isn't made sensitive automatically yet, unless it holds a grade field. Imported ones are. Make it sensitive under **Privacy** on its note.
+
+### Make a note sensitive or normal
+
+Open the note and choose **Make sensitive** or **Make normal** under **Privacy**. Making a note normal loosens privacy, so it needs your passkey. You can make a note normal on its own. Sensitive notes that quote it stay sensitive until you loosen them too. Changing privacy needs the site online.
+
+### Secrets
+
+Save portal logins and numbers on the **Secrets** page, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
+
+### Files and scans
+
+- **Every upload starts unclassified**: No agent sees its text, and your agent gets only "unclassified document, waiting for you".
+- **It clears when you confirm its kind** and Kipi's checks find no ID, passport, or account numbers. Anything the checks detect stays in the vault, whatever kind you chose.
+- **A PDF with a picture or a form** (a CV with a headshot, a transcript with a crest) never clears, because nothing reads its picture. If the checks read all its text and found nothing, confirming its kind makes that text searchable as sensitive while the file stays unclassified. Confirming it needs your passkey.
+- **Vault documents** (passports, national IDs, visas, bank statements) are stored encrypted and never searched. Agents get a redacted summary. A passport's name, nationality, and dates go to its note, and its number goes to the vault. You view the original on the site after a passkey check.
+- **Photos and scans** are never cleared, because Kipi can't vouch it read all of them. Your agent sees one only if you open it on the site and let your Claude see it, with your passkey, and only if the agent has sensitive access. Turning that off takes effect at once and needs no passkey.
+
+## What needs your passkey
+
+One Kipi passkey signs you in and approves changes. An agent's change that touches one of these arrives as a proposal, and you sign it with your passkey when you accept it in **Proposals**. Nothing changes until you do, and an approval covers only that change.
+
+- Changing, clearing, or deleting a value you verified, or marking a value verified, however the change arrives (an edit, a delete, an undo, a move, or a schema change).
+- Deleting more than 5 notes, or an update matching more than 20.
+- Loosening privacy: making a sensitive note normal, or turning **Help improve search** back on.
+- Giving a connection more access: more notes, a higher level, sensitive access, or direct reads of secrets.
+- Filling with a secret set to **Ask for my passkey each time**, or letting a secret fill without asking on a new domain.
+- Every organize run, and any change to your types or top-level folders, including undoing one.
+
+Agents, tokens, settings notes, and chat clients can only link you to the approval page. No agent can approve.
+
+### Passkeys
+
+- Manage passkeys in **Account → Passkeys**. If you have none, your first approval creates one in the same prompt.
+- A new passkey signs in and approves at once. Kipi emails you when one is added.
+- Removing a passkey needs a check with one of yours.
+- Signing in by email, or with a passkey made before Kipi passkeys, works but approves nothing. If you lose every passkey, sign in by email and add a new one.
+
+## How long Kipi keeps things
+
+- **Deleted notes**: Kept in **Recently deleted** for **30 days**, then removed for good. You can restore them until then.
+- **Undo**: Works on changes from the last **30 days**.
+- **Deleted files**: Removed **30 days** after the last note that could restore them is gone.
+- **Search samples**: Kept **30 days**. Turning **Help improve search** off deletes them at once.
+
+## Export and deletion
+
+Kipi has no one-click export or account deletion yet. A [local copy](./local-copy.md) keeps your normal notes as plain markdown files on your laptop, and those files stay yours if you stop using Kipi.
+
+## Help improve search
+
+**Help improve search** is on by default. After each search or ask your agent runs in the cloud, the Kipi team gets a redacted sample:
+
+- The question, with emails, links, logins, long numbers, and IDs removed.
+- Each normal note found, by its type and redacted title. Sensitive notes appear by type only.
+- The notes your agent opened that search hadn't shown, the same way, and how search ranked each one.
+
+A sample never holds a file, a note's text or field values, a secret, or anything from a laptop offline. Turn it off in **Account → Help improve search**. That needs no passkey, takes effect from the next search, and deletes every kept sample. Turning it back on needs your passkey.
+
+## What Kipi can't stop
+
+- Your Claude can pass anything it reads through Kipi to its other connectors. Sensitive access and direct reads start off for that reason.
+- On a laptop, sensitive access binds only Kipi's tools. Other programs that read files can read the folder.
+- An agent with an unrestricted shell can write the vault folder directly. Those edits sync without the 3-day hold, but the approval list still applies. If you let agents loose on the folder, use the cloud only.

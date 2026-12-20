@@ -1,4 +1,4 @@
-// Drift checks (docs/product/features/projects-profiles-links.md): a Profile note names one of the person's own
+// Drift checks (docs/internals/08_connectors.md): a Profile note names one of the person's own
 // public profiles (LinkedIn, X, Google Scholar) and keeps what it should say; the profiles connector fills its
 // `synced:` block with what the site showed. These detectors compare the two, so the site, the record's tools and a
 // laptop copy show the same drift: the exact field, what the site says, and the record's text to paste there.

@@ -1,4 +1,4 @@
-// The record's plan (docs/product/pricing.md). Free holds 300 notes and 200 MB of files; Pro has no note limit and
+// The record's plan (docs/user/pricing.md). Free holds 300 notes and 200 MB of files; Pro has no note limit and
 // holds 10 GB. Limits apply only once the record is told billing is on (`setBilling`, from the Worker when the
 // stage has Polar), so a stage without billing, and a laptop's copy, never refuse. Polar's word on the plan lands
 // with `setPlan`; the record keeps the newest one.

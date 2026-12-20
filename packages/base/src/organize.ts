@@ -1,4 +1,4 @@
-// Versioned types (docs/internals/record-format.md, "Structure that grows"): every change to the record's manifest
+// Versioned types (docs/internals/03_record-format.md, "Structure that grows"): every change to the record's manifest
 // is a new `schema` row in the run that made it, so undoing the run takes it back with the run's notes. A change
 // says which version of each type it was made from: one made from an older version merges with what changed since,
 // or is refused naming the conflict, never a union of the two. mutate.ts applies them inside its runs.

@@ -1,4 +1,4 @@
-// The audit log (docs/internals/security.md): one row per tool call, written in the call's own transaction, naming
+// The audit log (docs/internals/07_security.md): one row per tool call, written in the call's own transaction, naming
 // the notes it showed or changed and the approval it cited. The person reads it per connection on their account
 // page; no tool reads it, so an agent can't learn what another connection did.
 import { project as visible } from "./project.ts";

@@ -1,5 +1,5 @@
 // The review detectors' eval, whole: the detectors are deterministic, so CI runs every case and holds the release
-// gates (docs/operations/quality-bar.md#release-gates) here, not in a paid run.
+// gates (docs/internals/10_quality-bar.md#release-gates) here, not in a paid run.
 import { describe, expect, it } from "vite-plus/test";
 
 import { CASES, DETECT, EVERYDAY, measure } from "./cases.ts";

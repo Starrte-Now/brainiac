@@ -1,4 +1,4 @@
-// Expiry reminders (docs/product/features/applications.md): the person hears about an item 60, 30 and 7 days before
+// Expiry reminders (docs/user/applications.md): the person hears about an item 60, 30 and 7 days before
 // it expires, and on the day. The record's alarm wakes at the start of each of those days (UTC); every item that
 // reached a reminder it hasn't had waits in `reminders` until one `remind` job takes them out in one email, which
 // the Worker sends to the record's owner (apps/worker/src/reminders.ts). The email names only normal notes: a

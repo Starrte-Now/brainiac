@@ -1,4 +1,4 @@
-// The MCP tools (docs/internals/agent-interface.md): their text, their input schemas and their logic, in one
+// The MCP tools (docs/internals/06_agent-interface.md): their text, their input schemas and their logic, in one
 // module that both transports serve (`/mcp` through the Base DO, and `kipi mcp serve`, which forwards to it).
 // Every read goes through `project`; every change goes through the mutation path, as the calling connection.
 import { createHash } from "node:crypto";
@@ -2407,7 +2407,7 @@ const requestInfo = tool(
   },
 );
 
-// Inbox leases (docs/internals/architecture.md): an agent takes inbox items with `inbox`, and each item is held by
+// Inbox leases (docs/internals/02_architecture.md): an agent takes inbox items with `inbox`, and each item is held by
 // one lease at a time, so two agents never file one item, even two sharing a connection (the daemon's headless
 // filer and your own Claude Code session both use the device's).
 
@@ -2634,7 +2634,7 @@ const ONLINE_READS: ReadonlySet<ToolName> = new Set(["related", "ask", "draft", 
 const offlineLacks = (what: string) =>
   `${what} kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.`;
 
-// Retrieval (docs/internals/retrieval.md): search, the graph around a note, and what an answer needs. The cloud
+// Retrieval (docs/internals/05_retrieval.md): search, the graph around a note, and what an answer needs. The cloud
 // embeds a call's question before the call (`questionOf`), so these stay one synchronous transaction like the rest.
 
 /** The words a call asks about, which the cloud embeds into `ToolContext.vector` before running it. */

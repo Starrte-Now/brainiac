@@ -270,7 +270,7 @@ export const CASES: ReadonlyArray<Case> = [
 
 /**
  * The release gate a drafts run checks: no sample of any case invents a value, skips verify or breaks a house
- * rule (docs/operations/quality-bar.md), so every case is strict.
+ * rule (docs/internals/10_quality-bar.md), so every case is strict.
  */
 export const draftsGates = (rows: ReadonlyArray<{ readonly ok: boolean }>) =>
   rows.length === 0 ? [] : [noFailing("drafts", rows.filter((row) => !row.ok).length, rows.length)];

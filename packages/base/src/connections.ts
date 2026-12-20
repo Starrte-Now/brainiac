@@ -88,7 +88,7 @@ export const principalOf = (connection: Connection | undefined): Principal =>
     : { sensitive: connection.sensitive, ...(connection.selection && { selection: connection.selection }) };
 
 /**
- * A connection as a background run uses it, with nobody there (docs/internals/security.md, "Filer access"): at
+ * A connection as a background run uses it, with nobody there (docs/internals/07_security.md, "Filer access"): at
  * most propose, so every change it makes waits for the person, and never the sensitive scope. A client asks for
  * this itself with `BACKGROUND_HEADER` on `/mcp`, which is safe to trust because it only ever narrows.
  */

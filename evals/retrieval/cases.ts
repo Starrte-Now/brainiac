@@ -874,7 +874,7 @@ export const byKind = (cases: ReadonlyArray<Case>, retrieved: ReadonlyArray<Retr
 const HELD = { partial: 0.66, searchGuards: 0.7, searchPrecision: 0.09 } as const;
 
 /**
- * The gates a run is held to (docs/operations/quality-bar.md). At the quality bar's floor for recall@8:
+ * The gates a run is held to (docs/internals/10_quality-bar.md). At the quality bar's floor for recall@8:
  * - `query` finds every answer it can ask for, in either mode: fields need no index.
  * - Keyword-only: `search` and `ask` find every `control` and `variant`, whose words a note holds, as written or in
  *   another form. Offline only `search` answers, so its `ask` row is the cloud's before a record is embedded.

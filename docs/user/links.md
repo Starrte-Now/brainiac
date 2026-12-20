@@ -1,0 +1,39 @@
+# Saved links
+
+Save the pages your applications depend on, such as a scholarship's rules or a program's requirements. Kipi keeps a PDF snapshot of each page as you saved it, and tells you when a page an application relies on is gone.
+
+## Save a link
+
+Tell your Claude to save a page, or paste the link in chat. It files the page as a note in `links/` with its address, and names the application that relies on it in `for`, if one does. On a laptop, you can also add the note in your [local copy](./local-copy.md).
+
+```text
+Save https://www.daad.de/en/scholarships for my DAAD application.
+```
+
+## What Kipi keeps
+
+The first time Kipi reads a page at an address, it keeps:
+
+- The page's title and the start of its text. Kipi skips this for a sensitive note.
+- A PDF snapshot, the evidence of what the page said when you saved it. The snapshot goes into your files like an upload. Its note starts sensitive with its kind unconfirmed, until you say what it is. See [Privacy and approvals](./privacy.md).
+
+Changing the address reads the page again. A snapshot over 10 MB is left out, and the link is still checked.
+
+## Gone links
+
+After the first read, Kipi checks every week that the page is still there. Only a "not found" or "gone" answer from the site marks a page gone. A site that refuses the check, a server error, or no answer leaves the link unchecked with the reason, so a site that turns away automated visitors is never called dead.
+
+When an open application relies on a gone page, the link is flagged **Looks wrong** on the [overview](./review.md), naming the application:
+
+```text
+Gone (404) when checked 2026-11-22, and TUM MSc Informatics, Winter 2027 relies on it
+```
+
+An application relies on a link when the link's `for` names it, or when one of its requirements checks for a link. A link nothing open relies on is only a bookmark and is never flagged.
+
+## Surfaces
+
+- **Site and phone**: Flags on the overview, and the snapshot in your files.
+- **Laptop**: Links sync to your local copy like any note.
+- **Agents**: Your Claude saves links, reads them and their text, and sees the flags.
+- **Browser extension**: Doesn't save links yet.

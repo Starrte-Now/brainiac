@@ -1,4 +1,4 @@
-// Questions (docs/product/features/questions.md): the gaps in a record, found before an application finds them,
+// Questions (docs/user/questions.md): the gaps in a record, found before an application finds them,
 // each as one short question with the smallest input that fits. Pure over parsed notes, like review.ts, so the
 // site, the record's tools and a laptop copy find the same ones. An answer is an ordinary edit to the note it's
 // about, so it spreads like any edit, and the question is gone everywhere once the gap is: nothing stores

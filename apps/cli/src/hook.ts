@@ -1,7 +1,7 @@
 // `kipi hook`: the Claude Code PreToolUse hook the plugin installs (apps/cli/plugin). Agents change the record
 // through the MCP tools, where every change is attributed, held and checked, so this refuses file edits and shell
 // commands on the vault folder, and file reads of the folders that hold sensitive notes, vault documents and raw
-// inbox input. It is advisory (docs/internals/contract.md): other programs can still read and write the folder.
+// inbox input. It is advisory (docs/internals/01_contract.md): other programs can still read and write the folder.
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -10,7 +10,7 @@ import { type } from "arktype";
 
 /**
  * Folders file reads stay out of: the sensitive areas and Education's folder, whose notes hold grades
- * (docs/internals/record-format.md), vault documents, uploads not filed yet, the inbox.
+ * (docs/internals/03_record-format.md), vault documents, uploads not filed yet, the inbox.
  */
 const PRIVATE = [
   "facts/education",

@@ -4,7 +4,7 @@ import type { ESTree } from "@oxlint/plugins";
 import { isTestFile } from "./test-file.ts";
 
 // The record methods that decide an approval or open a review session. The person decides these, so only the
-// site's session route (site.ts) calls them, after checking the session and the passkey (security.md, Approvals).
+// site's session route (site.ts) calls them, after checking the session and the passkey (docs/internals/07_security.md, "Approvals").
 const SESSION_ONLY = new Set([
   "approve",
   "approveWaiting",

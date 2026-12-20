@@ -1,4 +1,4 @@
-// Papers fill from their DOI (docs/product/features/projects-profiles-links.md). A Paper note with a `doi` gets a
+// Papers fill from their DOI (docs/internals/08_connectors.md). A Paper note with a `doi` gets a
 // `synced:` block the DOI connector owns: a `doi` job looks the DOI up outside the record (Crossref for the paper,
 // OpenAlex for its citations), the record writes what came back through the mutation path, and the same happens
 // again a week later so the citation count stays current. Everything else on the note stays the person's. When the

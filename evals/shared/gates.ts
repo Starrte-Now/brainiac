@@ -1,4 +1,4 @@
-// The release gates in docs/operations/quality-bar.md#release-gates that an eval run checks: a run that misses a
+// The release gates in docs/internals/10_quality-bar.md#release-gates that an eval run checks: a run that misses a
 // floor fails the way a failing case does, and its summary says which gate and by how much.
 
 export interface Gate {

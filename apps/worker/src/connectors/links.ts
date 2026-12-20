@@ -1,4 +1,4 @@
-// The links connector's read (docs/product/features/projects-profiles-links.md): whether a page the person saved
+// The links connector's read (docs/internals/08_connectors.md): whether a page the person saved
 // is still there, and on the first read at an address, its text through treg `web.extract` and a PDF of it through
 // Browser Rendering. Only a 404 or a 410 says a page is gone; anything else that isn't an answer is unchecked, with
 // why, so a site that turns robots away is never called dead.

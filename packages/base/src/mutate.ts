@@ -192,7 +192,7 @@ function blindEdge(sql: Sql, reader: Principal, { before, after }: Effect): bool
 const SENT = new Set(["submitted", "interview", "decision"]);
 
 /**
- * The application a change to a Draft would alter after it was sent (docs/product/features/applications.md):
+ * The application a change to a Draft would alter after it was sent (docs/user/applications.md):
  * submitted versions are frozen. A new version is a new Draft; moving the application back to preparing thaws it.
  * The application is read as the run found it, so moving, changing or deleting it in the same run freezes as well.
  */

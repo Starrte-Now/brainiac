@@ -1,4 +1,4 @@
-// Typst for drafts (docs/product/features/applications.md, "CV and resume"): turns a draft's Typst source
+// Typst for drafts (docs/user/applications.md, "CV and resume"): turns a draft's Typst source
 // (packages/core/src/typst.ts) into a PDF. The main Worker calls `pdf` over RPC when the person downloads a draft or
 // a packet; nothing else reaches it.
 //

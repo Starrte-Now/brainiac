@@ -1,6 +1,6 @@
 # review-detectors
 
-How often review's "looks wrong" flags ([review](../../docs/product/features/review.md)) catch a real mistake, and
+How often review's "looks wrong" flags ([review](../../docs/user/review.md)) catch a real mistake, and
 how often they flag something that isn't one. The detectors (`detect` in `packages/core/src/review.ts`) are
 deterministic, so this eval calls no model and runs in CI with the other tests.
 

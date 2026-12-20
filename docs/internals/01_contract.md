@@ -1,0 +1,229 @@
+# The contract
+
+One set of rules for authority, models, permissions, approvals, privacy and retention. When another doc
+disagrees with this page, this page is right and the other doc is the bug. [Security and privacy](./07_security.md)
+says how each rule is enforced. Terms are defined in the [glossary](./00_glossary.md).
+
+## 1. Who holds the truth
+
+- **The record is the authority for every synced note.** A local copy is a working copy, editable offline and
+  synced through the [sync engine](./04_sync-engine.md).
+- **Local-only notes take the disk as their authority.** Not built yet. The plan is an explicit opt-in per note or
+  folder. They never reach the cloud, and the site shows only a count. The disk has no hold window and no approval
+  list, so anything with the person's shell can change a local-only note.
+- **The stored form is the raw markdown text.** Front-matter is parsed from it for queries. An edit changes only the
+  YAML node or markdown block it touches, and every byte outside it stays as it was. A property test checks exactly
+  that.
+
+## 2. Models: the person's subscription, not ours
+
+- **Every model task runs in the person's own agent, on their own subscription.** That covers filing the inbox,
+  reading a hard scan, answering, drafting and organizing. The agent is Claude Code, claude.ai (web, desktop, phone)
+  with the Kipi connector, T3 Code, Codex, or any MCP client.
+- **Kipi runs no generative model and needs no API key.** It runs only cheap, deterministic work: document-to-text
+  and embeddings through the cloud extraction and embedding models, search, and checks.
+- **Kipi needs no model to stay up.** When the person's Claude hits a limit or an outage, the site, sync, search,
+  review and questions keep working, and inbox items wait.
+- **Kipi never stores or proxies anyone's subscription login.**
+- Not built yet: an Ask box and a hosted filer on the site, for people who add their own API key.
+
+## 3. Who may change what
+
+| Actor                                                                                                 | How it writes                                              | Level                                               |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
+| **The person on the site or phone**                                                                   | Direct edits                                               | Everything. The approval list needs a passkey check |
+| **The `kipi` CLI and MCP clients** (the person's or an agent's: one credential can't tell them apart) | Through Kipi's tools                                       | **read**, **propose** or **write**, per connection  |
+| **Unattributed file edits** (anything writing the local copy's folder directly)                       | Synced like a write-level edit                             | write, minus the approval list                      |
+| **Connectors**                                                                                        | Proposals. They may refresh only their own `synced:` block | propose                                             |
+
+### Selected access
+
+- **A selection names notes, not paths.** The person chooses a project by name and adds its supporting notes one by
+  one. Each follows its id across renames, moves and restores. Folder rules match descendants at a path segment
+  boundary, ignoring case and Unicode spelling. Type rules match the current type.
+- **A match includes the whole live note.** Creating, moving, retyping or restoring a note can therefore change
+  access. A link's text is part of its note, and the target needs its own match. An empty selection gives no notes.
+- **The record checks on every request.** It checks the current selection, level and sensitive scope, on both sides
+  of a change. A file needs a selected Document note plus the usual file permissions.
+- **A selected connection gets less.** Selecting notes turns off direct secret reads and named fills, and removing
+  the selection never turns direct reads back on. A selected connection gets no saved secrets, unrelated settings,
+  history or manifest. Editing a linked draft also needs access to its application. The extension gains no new
+  access.
+- **Changes that reach other notes happen on the site.** With selected access, moving notes, managing attachments and
+  changing a note's privacy class (including by adding grades) happen on the site. Inbox leasing and background
+  filing questions need record-wide access, because a hidden decision can lock an item.
+- **Existing grants carry over.** Established connections keep their grants, and the old empty scopes list means all
+  notes within those grants. New remote apps start with an empty selection, chosen in Account or during laptop
+  sign-in.
+- **Narrowing is immediate, widening is approved.** Narrowing and disconnecting take effect at once. Widening needs a
+  passkey over the exact grant and revision. The one exception: a laptop's first selection, chosen on the sign-in page
+  during `kipi login`, is issued after the session is confirmed, without a passkey
+  ([`devices.ts`](../../apps/worker/src/devices.ts)). It stays at propose with no sensitive scope. Whether it should
+  take a passkey is #345.
+- **Revocation can't recall copies.** A disconnected laptop answers from its last sync and shows that time. Older
+  laptop clients must upgrade to sync a selection, and until then files and history disclosed before can stay on
+  disk. At the next sync Kipi drops notes no longer included, and revoking a token can prevent that sync. Kipi can't
+  recall earlier chat messages, copies or downloads.
+
+### Attribution and the hold window
+
+- **Attribution is honest, not total.** Changes through Kipi's tools are attributed and can be held. Kipi's Claude
+  Code hook is advisory. It blocks file edits and shell commands on the local copy's path and file reads of its
+  private folders ([`hook.ts`](../../apps/cli/src/hook.ts)), and points to the tools. An agent with an unrestricted
+  shell or another client can still write files. Those writes are unattributed: they sync without the hold window,
+  and the approval list still binds them. People who let agents loose on the folder should use cloud mode or
+  local-only notes, and Kipi says so rather than promising more.
+- **The hold window is keyed on type.** A write-level change through the tools to an _existing value_ on a note of a
+  held type becomes a held proposal with `autoApplyAt`, 3 days by default and set per connection. Moving a note
+  can't escape the hold, and moving a note out of a held area is held too.
+- **Creating a note is never held**, since new notes start unverified. The exception is a note that `supersedes` a
+  held-type note, which is held like an edit to it.
+- **Held proposals touch nothing until released.** They live in the record, write no file, and release early when
+  the person approves or verifies them.
+- **Only the person decides proposals and conflicts.** An agent can withdraw its own proposals, nothing more.
+- Not built yet: a way to raise a connection above **propose**. Every connection starts at propose
+  ([`connections.ts`](../../packages/base/src/connections.ts)), and the site changes only its scopes, so outside dev
+  stages agent changes arrive as plain proposals, the hold window never starts, and `organize` and named fills (which
+  need write) are refused. Whether to build the control or drop the write level is #344.
+
+## 4. What always needs your approval
+
+One Kipi passkey signs the person in and approves changes. Kipi keeps its public key and checks every signature
+itself, because the sign-in provider can't prove which passkey answered which challenge
+([Passkeys](./07_security.md#passkeys), [Passkey sign-in](./07_security.md#passkey-sign-in)). Email and a passkey
+made with the sign-in provider before still sign in, and approve nothing.
+
+- **Each approval takes a fresh challenge for the change the site shows.** The server binds it to the session and
+  record. The change is named by its plan hash, the record's challenge for the secret, fill or file and its
+  revision, or a review nonce.
+- **The first passkey can approve.** With no Kipi passkey yet, the device creates one over that bound challenge, and
+  the verified registration approves the change in one prompt. With one, the device signs the challenge.
+- **A check is used once.** The request approving that change from that session takes the check once, within two
+  minutes, while the passkey is still on the account. An expired or canceled prompt, a different change, record or
+  session, and a sign-in with any factor approve nothing.
+- **The record keeps proof.** It stores the session, record, change, passkey and time. If the change moves on before
+  the person approves it, the record refuses the old plan or challenge.
+- **Some checks approve no change.** A check for no change in particular opens originals (§5) or removes a passkey.
+  A review session opens with a check for its nonce and covers verify, fix and undo on the items it was opened over
+  (up to 50) for ten minutes. A new check starts the next session. Scope grants, privacy loosening, secret use and bulk deletes take their own
+  checks.
+- **Only the person can answer.** The device prompt identifies Kipi. The site shows the change, so a script running
+  as the person on the site could request a different change, but it can't reuse an existing check for it. Agents,
+  tokens, settings notes and chat clients can only link the person to the approval page.
+
+The list:
+
+- **Any change whose _effect_ alters, clears or deletes a verified value, or sets verification**, however it
+  arrives: an update, a delete, an `undo`, a move or type change, a replacement or a schema change. A verified body
+  counts as a value: the body of a note checked with `body: true`, or any body when the verification doesn't list
+  its fields. The record checks the transaction's result against its own verification records, so clearing
+  `verified` first and then editing doesn't get around this.
+- **Deleting more than 5 notes, or an update matching more than 20.**
+- **Loosening privacy:** making a sensitive note normal or a local-only note synced, or turning "Help improve
+  search" back on.
+- **Granting or raising a connection's level or a token's scope.** Direct reads of saved secrets take a separate
+  passkey check after sensitive access is on, bound to the connection, its revision and the resulting grants.
+- **Filling with a secret whose policy is `ask`, submitting a form, and emailing anyone but the person.**
+- **Every `organize` run, and any change to the manifest** (types, schema merges, new top-level areas), an undo's
+  included.
+
+**New passkeys sign in and approve at once.** Kipi emails the person when one is added, so someone who takes over
+their email can sign in, add a passkey and approve at once. Removing a passkey takes a check with one of theirs, and
+a removed one neither signs in nor approves. A person who loses them all signs in by email and adds one.
+
+## 5. Privacy classes
+
+| Class         | Examples                                                                 | Rule (same in every mode)                                                                                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **normal**    | Roles, projects, papers, awards                                          | Synced, indexed, private by default                                                                                                                                                                                                                  |
+| **sensitive** | Grades, test scores, passport details, health, finance, family           | Synced and indexed in a separate sensitive index. Visible to the person, and to a connection only if the person grants it the `sensitive` scope with a passkey on the site (off by default). Never in emails, notification previews or shared caches |
+| **secret**    | Passport and national ID numbers, portal passwords, bank account numbers | Secrets vault only, never indexed. Direct reads require sensitive access and a separate grant. Identity numbers stay masked                                                                                                                          |
+
+- Not built yet: a TestScore note an agent's `create` or the laptop folder makes starts normal unless it holds a
+  grade field. Sensitive areas such as `facts/tests/` apply to imports and organize runs, not to those writes (#343).
+
+### Saved secrets
+
+- **Sensitive access lists names, not values.** It lets an agent list secret names and read eligible files. Existing
+  connections keep that access and start with direct reads off.
+- **Direct reads are a separate grant.** On the account page the person can allow a connection to receive eligible
+  values in tool output, even for secrets set to ask before filling. Identity numbers show only their last three
+  characters. `never` entries and secrets awaiting proposal acceptance stay withheld. The record logs the decision
+  and each read, by name only.
+- **Turning access off is clean.** Stopping direct reads keeps notes. Stopping sensitive access clears both grants,
+  and restoring it restores only sensitive access. Offline and background calls never receive values.
+- **A fill gives the agent nothing.** A write connection can request a fill by name without either grant. The
+  extension delivers it only when the person presses Fill on the saved domain, after any required passkey approval.
+
+### Vault documents
+
+Vault documents are scans that print secret values (passport, national ID, visa, bank statements). They are stored
+sealed and never indexed. Their text, page images and file URLs never reach agents, which get a redacted summary,
+except a photo or scan the person shares with their Claude (below). A
+summary beyond kind, issuer and dates is offered only where a structured parse (like MRZ) defines exactly what is
+kept. Passport fields come from a deterministic MRZ parse on the server: name, nationality and dates go to the note
+(from a photo or scan, only fields its printed zone confirms), and the number goes to the vault. The person views the
+original on the site after a passkey check.
+
+- **Every upload starts unclassified** and is treated as a vault document: no indexing, and no extracted text or page
+  images for agents. Its summary says only "unclassified document, waiting for you".
+- **A file clears only when the upload checks find nothing _and_ the person confirms its kind.** The checks look for
+  MRZ, IBAN and ID-number patterns. Marking the kind at upload replaces the confirmation tap. The checks always run,
+  and anything they detect stays vaulted whatever kind was chosen.
+- **A PDF with a picture or a form is never cleared**, such as a CV with a headshot or a transcript with a crest,
+  since nothing reads its picture. If the checks read all of its text and found nothing and the person confirms its
+  kind, that text is searched as sensitive, like a cleared file's, while the file stays unclassified. A kind
+  confirmed before this rule isn't that consent. Confirming it again hands agents its text, so it needs a passkey.
+- **A photo or a scan is never cleared**, because OCR can't vouch it read all of it. A scan is a PDF the checks can't
+  clear whose pages are images, including one whose software laid an invisible reading of the page under it. It
+  reaches an agent one way only: the person opens it on the site and lets their Claude see it, with a passkey, vault
+  document or not, since that hands the picture itself to a model. Then a connection with the `sensitive` scope
+  (never a background run) can get the photo as an image, or the scan as page images, to file it, with its kind,
+  upload day and what the checks found (kinds, never values). Turning it off needs no passkey and holds at once. Its
+  class doesn't change, and its text still never reaches search or an agent.
+- **Every upload lands in `unorganized/`** until the person or their agent moves its note, and its file moves with
+  it.
+
+### Search samples ("Help improve search")
+
+On for every record unless the person turns it off on the account page. Each `search` and `ask` context an agent runs
+in the cloud leaves the record as a sample for the Kipi team, redacted inside the record first
+([`sharing.ts`](../../packages/base/src/sharing.ts), [`redact.ts`](../../packages/core/src/redact.ts)). A sample
+holds:
+
+- the question, with emails, links, logins, long numbers and IDs removed;
+- each normal note search found, by its type and redacted title, each other note by its type alone, and a file's
+  page only as a page;
+- the notes the agent opened next that search hadn't shown, the same way;
+- numbers only beside them: how search ranked each, what each cost the answer, why a missed one was left out, and a
+  short hash for the connection so one agent's searches read in order.
+
+A sample never holds a file, a note's text or field values, a secret, an `ask` verify draft, or anything from a laptop
+offline. If the upload checks still find anything in the redacted text, none of it is kept. Turning it off needs no
+passkey, holds from the next call and deletes every kept sample. Turning it on again is privacy loosening (§4).
+Without it, search telemetry is counts and labels only ([search telemetry](./09_search-telemetry.md)).
+
+### What a laptop copy holds
+
+- **Normal notes by default.** Not built yet: their files on disk. The daemon syncs markdown only.
+- **Sensitive notes stay in the cloud** unless the person chooses "keep sensitive notes on this laptop" for a device
+  they marked as theirs.
+- **Vault-document files are never written to disk**, only their sidecar notes.
+- **On disk, the sensitive scope binds only Kipi's tools**, not other programs that read files, and Kipi says so.
+  Kipi's Claude Code hook also blocks agents' file reads of the folders that hold sensitive notes, vault documents
+  and the inbox ([`hook.ts`](../../apps/cli/src/hook.ts)).
+- Not built yet: making any note or folder local-only when a local copy exists. That trades its cloud features for
+  never leaving the disk.
+
+## 6. Retention and deletion
+
+- **Deleted notes are tombstones for 30 days, then purged.** Undo works from revision history (inverse changes) for
+  30 days.
+- **Search samples are kept 30 days**, then purged by the daily sweep. Turning "Help improve search" off deletes them
+  at once.
+- **Deleting an account removes live data within 24 hours.** Not built yet. The plan: it removes the record's store,
+  its files in file storage, indexes, its rows in the shared database and its search samples. Disaster-recovery
+  copies (the record store's point-in-time recovery, the shared database's restore window) expire within 30 days and
+  are never restored into a deleted account.
+- Not built yet: the settings page listing processors and what they keep (email delivery logs, page-reader call
+  logs).

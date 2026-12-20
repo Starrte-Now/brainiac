@@ -1,4 +1,4 @@
-// A zip of a packet's files (docs/product/features/applications.md, "Packets"). Stored, not deflated: the files
+// A zip of a packet's files (docs/user/applications.md, "Packets"). Stored, not deflated: the files
 // are PDFs, already compressed, and a portal only needs them named its way.
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

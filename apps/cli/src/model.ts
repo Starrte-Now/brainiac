@@ -1,4 +1,4 @@
-// A laptop's own embedding model, so offline search finds notes by meaning too (docs/internals/retrieval.md):
+// A laptop's own embedding model, so offline search finds notes by meaning too (docs/internals/05_retrieval.md):
 // EmbeddingGemma 300M (open weights, Gemma licence), 4-bit, run by ONNX Runtime's WebAssembly build. WebAssembly
 // runs inside the compiled binary, where a native addon can't load the library it links to. The CPU and Bun
 // must support WebAssembly SIMD. It is downloaded once, into the CLI's data folder, on first use, from one pinned

@@ -1,4 +1,4 @@
-// Billing, with Polar as merchant of record (docs/operations/services.md, docs/product/pricing.md). The person pays
+// Billing, with Polar as merchant of record (docs/operations/01_services.md, docs/user/pricing.md). The person pays
 // on Polar's checkout as themselves: our user id is Polar's external customer id. Polar's signed
 // `customer.state_changed` webhook then says whether they hold the Pro product, and their record keeps that
 // (packages/base/src/plan.ts), where the limits are enforced. This file only talks to Polar.
