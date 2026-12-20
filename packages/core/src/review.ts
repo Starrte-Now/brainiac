@@ -1,4 +1,4 @@
-// Overview and review (docs/product/features/review.md): a headline and a mark for every item, and the
+// Overview and review (docs/user/review.md): a headline and a mark for every item, and the
 // deterministic detectors that flag what looks wrong. Pure over parsed notes, so the site, the record's tools
 // and a laptop copy all judge alike. Nothing here guesses: a flag names the stored values it compared, and a fix
 // is offered only when the record itself says what the value should be.
@@ -145,7 +145,7 @@ const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 const DAY_MS = 24 * 60 * 60_000;
 
 /**
- * How many days before an item expires the person hears about it (docs/product/features/applications.md), and on
+ * How many days before an item expires the person hears about it (docs/user/applications.md), and on
  * the day itself: the record's alarm wakes at the start of each of these days (UTC), as dates are kept.
  */
 export const REMIND_DAYS = [60, 30, 7, 0] as const;
@@ -996,7 +996,7 @@ export function requirementsOf(
 }
 
 /**
- * The record's `meets` edges (docs/internals/record-format.md, "The knowledge graph"): from each note that meets a
+ * The record's `meets` edges (docs/internals/03_record-format.md, "The knowledge graph"): from each note that meets a
  * requirement of an application to the application, only while the check passes on `notes`.
  */
 export function meetsEdges(

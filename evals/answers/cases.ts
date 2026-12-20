@@ -18,7 +18,7 @@ export interface Case {
   /** Where it comes from: the issue or the mistake. */
   readonly source: string;
   readonly kind: "bad" | "guard" | "control";
-  /** An exact-value case fails on any failing sample (docs/operations/quality-bar.md); the rest when half or more fail. */
+  /** An exact-value case fails on any failing sample (docs/internals/10_quality-bar.md); the rest when half or more fail. */
   readonly exact: boolean;
   /** Whether the record holds the answer, so saying it doesn't counts against answerability. */
   readonly answerable: boolean;

@@ -1,0 +1,78 @@
+# Local copy and offline use
+
+Keep your record in a folder on your laptop, edit it in any editor or Obsidian, and read it offline. A local copy is optional: the cloud is the full product, and tool names, answers, and rules are the same in both.
+
+## Keep a local copy
+
+Sign in once with `kipi login` ([Install Kipi](./install.md#command-line)), then install the daemon:
+
+```sh
+kipi daemon install --vault ~/kipi
+```
+
+The daemon now starts when you log in (launchd on macOS, a systemd user unit on Linux, Task Scheduler on Windows) and keeps the folder in sync both ways. Run `kipi daemon run` instead to sync in the foreground.
+
+- **What's on disk**: Your normal notes as plain markdown files, in an Obsidian-compatible folder. Files you uploaded stay in the cloud.
+- **Sensitive notes**: They stay in the cloud and load when needed. Secrets are never written to disk.
+- **Edits you save**: Sync to the record and to your other devices. A save the daemon has seen is never overwritten.
+- **Edits from the site**: Reach the folder live while the daemon runs, or as soon as it starts or the laptop wakes.
+- **Stop syncing**: `kipi daemon uninstall` stops the daemon and removes its service. The folder, the CLI's settings and sign-in, and offline reads of the last synced copy stay until you delete them.
+
+## Cloud and local copy
+
+| Feature                      | Cloud (nothing on disk)                                     | Local copy                                                                           |
+| ---------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Capture text, files, links   | Site upload, your agent's `add`, `kipi import`              | Same                                                                                 |
+| Filing your inbox            | Your agent ("file my inbox")                                | Same, or [background filing](#background-filing) on your subscription                |
+| Editing                      | Site editor, live                                           | Any editor or Obsidian, live                                                         |
+| Search and answers           | Keyword and meaning search                                  | Same search over the notes this laptop holds; offline, see [below](#offline-answers) |
+| Agents                       | Remote MCP at `https://<domain>/mcp`                        | `kipi mcp serve` (stdio)                                                             |
+| Review, questions, approvals | Site and phone                                              | Same. `kipi questions` lists open questions                                          |
+| Applications, CVs, packets   | Built in the cloud. PDFs and packets download from the site | Same, online only                                                                    |
+| Secrets                      | Cloud vault                                                 | Same vault, never written to disk                                                    |
+| Offline                      | No                                                          | Yes                                                                                  |
+
+## Offline answers
+
+When your record can't be reached, `kipi mcp serve` answers from the local copy.
+
+- Lookups, notes, and search work. Each answer says it is offline and when the copy last synced ("local copy, synced 3 h ago").
+- Every write is refused and nothing is queued. Related notes, `ask`, drafts, and photos are refused too. Proposals and revision history stay in the cloud.
+- An edit you saved on the laptop while offline shows in answers once it syncs.
+- **Meaning search offline**: The daemon downloads a small search model (about 220 MB) once and indexes your notes on the laptop. Until it finishes, offline search is keyword-only and says so. `kipi doctor` shows its progress.
+- **Keyword only**: `kipi search --offline-model off` deletes the model. `kipi search --offline-model on` brings it back. Restart the daemon after either.
+
+## Background filing
+
+The daemon can file new inbox items without you in a chat, using Claude Code on your own subscription.
+
+```sh
+kipi filing on    # needs claude on your PATH; restart the daemon after
+kipi filing now   # one filing run right now
+kipi filing off
+```
+
+- Each run can reach only Kipi's tools: no shell, no files, and no other connectors.
+- It handles normal items only. Sensitive and unclassified items wait for a session you're in.
+- Every change it makes to your notes waits for you as a proposal, whatever the laptop's level. Questions it asks appear at once. Changes to numbers, dates, or verified facts cite the source page.
+- It needs a laptop connection with record-wide access. A laptop limited to selected notes can't take inbox items.
+- At most 3 of its questions wait at once, shown as untrusted text without links.
+- **What your connections did** in **Account** marks its calls as background filing.
+
+## When sync stops to ask
+
+- **Many changes at once**: If more than 50 notes would change from disk at once, or at least 5 that are more than 10% of the record (a bad git checkout, a runaway script), the daemon pauses. `kipi resume` syncs them. `kipi resume --undo` writes the record's versions back over changed files. New files from the same change still sync, and a file whose earlier edit the record refused isn't put back until you resolve that edit.
+- **Deleted folder**: Deleting the whole folder also pauses. Nothing is deleted in the record, and `kipi repair` writes the folder back, unsynced changes included.
+- **Not synced**: A saved edit that conflicts, needs your passkey (such as a verified field edited in Obsidian), or has broken front matter stays in the file, marked "not synced" with the reason. Everything else keeps syncing. Resolve it on the site or fix the file.
+- **Overwritten by mistake**: Versions a sync write replaced are kept for **7 days**. `kipi restore <file>` lists them, and `kipi restore <file> 1` puts the newest back.
+- **Unsaved editor text**: Kipi can't see it. Obsidian reloads changed files, and other editors may warn. An editor that saves an old buffer over a newer edit still leaves both in the record's history.
+- **Other sync tools**: `kipi doctor` warns about iCloud, Dropbox, Google Drive, and Obsidian Sync folders. Don't keep the vault in one.
+- **Some filesystems**: Where a file can't be swapped safely in one step, the daemon never replaces files, and `kipi doctor` says why.
+
+## Troubleshooting
+
+Run `kipi doctor`. It lists everything that keeps the folder from syncing and what to do.
+
+- **"The daemon isn't running"**: `kipi daemon install` keeps it running, or start it with `kipi daemon run`.
+- **"This folder isn't a vault yet"**: `kipi daemon run --vault <dir>` sets it up.
+- **Search or files look wrong**: `kipi repair` compares every file with the record and rebuilds the local index. Nothing is overwritten. Differences become unsynced changes or conflicts for you to settle.

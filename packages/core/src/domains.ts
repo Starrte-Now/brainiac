@@ -1,4 +1,4 @@
-// Where a secret may be filled (docs/internals/security.md): only into a page on the domain saved with it. The
+// Where a secret may be filled (docs/internals/07_security.md): only into a page on the domain saved with it. The
 // guarantee is the exact match in `placement`; `lookalike` only names a refused page that imitates the domain, so
 // the agent and the person are told it may be phishing rather than just "somewhere else".
 

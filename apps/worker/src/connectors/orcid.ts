@@ -1,4 +1,4 @@
-// The ORCID connector (docs/product/features/projects-profiles-links.md): the person signs in to ORCID once
+// The ORCID connector (docs/internals/08_connectors.md): the person signs in to ORCID once
 // (OpenID Connect, https://orcid.org/.well-known/openid-configuration), which proves their iD, and their public
 // works are read in as proposed papers. This file only talks to ORCID; what the iD and the works do is the
 // record's call (packages/base/src/orcid.ts). The iD comes from ORCID's token answer, never from anything typed.

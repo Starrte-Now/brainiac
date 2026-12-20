@@ -1,4 +1,4 @@
-// `vp run bench:offline`: the quality bar's offline search row (docs/operations/quality-bar.md), on this computer. A
+// `vp run bench:offline`: the quality bar's offline search row (docs/internals/10_quality-bar.md), on this computer. A
 // vault's local copy of 20k chunks (1000 notes of a lead and 19 sections, as `vp run bench` builds the cloud's),
 // every chunk with a vector of the laptop's model, searched through `kipi mcp serve`'s offline path
 // (offline.ts `localCopy`) with each question embedded by the real model, which must be downloaded first (the daemon

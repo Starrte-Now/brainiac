@@ -2,7 +2,7 @@
 
 Cloud resources are declared in [`alchemy.run.ts`](../alchemy.run.ts) at the repo root, one stack per stage.
 This folder also holds the Neon migrations for the shared tables, and will hold runbooks for restore drills
-([docs/internals/security.md](../docs/internals/security.md)).
+([docs/internals/07_security.md](../docs/internals/07_security.md)).
 
 ## Stages
 

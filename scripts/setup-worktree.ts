@@ -28,7 +28,7 @@ if (import.meta.main) {
   }
   // Project and config come from doppler.yaml; the login is scoped to the folder above all worktrees.
   if (!run("doppler", ["setup", "--no-interactive"])) {
-    console.warn("WARN: Doppler isn't set up here. See docs/operations/development.md#secrets.");
+    console.warn("WARN: Doppler isn't set up here. See docs/operations/00_development.md#secrets.");
   }
   // The browser the scenarios and browser tests drive, at the build this checkout's Playwright pins: its headless
   // shell, and the full Chromium the extension's scenario loads the extension in. Kept once per machine, so this

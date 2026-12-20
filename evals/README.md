@@ -5,7 +5,7 @@ a unit test can't help: model output changes from run to run, and a small wordin
 
 Write or run an eval when a change affects what a model sees: MCP tool descriptions and schemas, tool
 results, the agent skill, or prompts. The planned evals and their release gates are in
-[docs/operations/quality-bar.md](../docs/operations/quality-bar.md).
+[docs/internals/10_quality-bar.md](../docs/internals/10_quality-bar.md).
 
 The evals so far are [`filing`](filing/README.md), [`answers`](answers/README.md),
 [`photos`](photos/README.md), [`mcp-tool-use`](mcp-tool-use/README.md), [`drafts`](drafts/README.md),
@@ -30,7 +30,7 @@ setup, and throws when a model other than the one asked for answered, rather tha
 
 ## Release gates
 
-A run checks the [release gates](../docs/operations/quality-bar.md#release-gates) its eval measures, through
+A run checks the [release gates](../docs/internals/10_quality-bar.md#release-gates) its eval measures, through
 [`shared/gates.ts`](shared/gates.ts), and fails when one misses its floor, as a failing case does. Filing and photos hold their guards as strict cases instead: any failing
 guard sample fails the run, and their summaries list cases only.
 
@@ -43,7 +43,8 @@ case passed, so a refusal in any wording counts against it.
 - A case reproduces a real bad experience or guards a good one, and names its source.
 - Add a `bad` case before the fix. It must fail on the old text and pass on the new. `guard` and `control` cases pass on both.
 - Add controls: ordinary work where the right action is simple. They catch over-correction.
-- Model output varies: a case fails when half or more of its samples fail, except exact-value and canary
-  cases, which fail on any failing sample.
+- Model output varies: a case fails when half or more of its samples fail, except strict cases, which fail on
+  any failing sample. Each eval's `run.ts` marks which are strict, for example exact-value cases, every drafts
+  case, and every filing and photos case but the controls.
 - Only the fictional fixture student. No real personal data, ever.
 - Run the cases your change touches; a full run per supported model before each release.

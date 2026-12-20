@@ -1,4 +1,4 @@
-// The GitHub connector (docs/product/features/projects-profiles-links.md): our GitHub App, installed on the repos
+// The GitHub connector (docs/internals/08_connectors.md): our GitHub App, installed on the repos
 // the person picks, feeds their record through webhooks and a daily sweep. This file only talks to GitHub and
 // Neon; what a repo does to the record is the record's call (packages/base/src/github.ts).
 //

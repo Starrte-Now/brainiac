@@ -1,4 +1,4 @@
-// Who a request speaks for (docs/internals/security.md, "Auth"). Clerk signs people in: its session token, a
+// Who a request speaks for (docs/internals/07_security.md, "Auth"). Clerk signs people in: its session token, a
 // 60-second JWT in the `__session` cookie that Clerk's script keeps fresh, is checked here against Clerk's keys,
 // with no call to Clerk once an isolate has them. A stage with dev sign-in (dev.ts) also takes a dev session,
 // signed with the dev token, for the fixture accounts agents and scenarios use, so those never reach Clerk.

@@ -1,42 +1,71 @@
 # Kipi docs
 
-Start with [The contract](internals/contract.md). When any other page seems to disagree, the contract wins.
+## Using Kipi
 
-## Product
+New to Kipi? Start with the **[User Guide and index](user/README.md)** for how Kipi works, what you need, and
+every feature guide.
 
-What Kipi is for and what it does.
+### Essentials
 
-- [Overview](product/overview.md): who it's for, what makes it different, the two modes
-- [Onboarding](product/onboarding.md): install, connecting an agent, scan and import
-- Features: [applications](product/features/applications.md), [projects, profiles and links](product/features/projects-profiles-links.md), [viewer](product/features/viewer.md), [overview and review](product/features/review.md), [questions](product/features/questions.md), [customization](product/features/customization.md)
-- [Roadmap](product/roadmap.md), [pricing](product/pricing.md), [open decisions](product/decisions.md)
+- [Install Kipi](user/install.md) · [Connect an agent](user/connect-an-agent.md) · [Import your record](user/import.md)
+- [Overview and review](user/review.md) · [Questions](user/questions.md) · [Viewing and editing notes](user/viewer.md)
+- [Local copy and offline use](user/local-copy.md) · [CLI reference (`kipi`)](user/cli.md)
 
-## Internals
+### Your record
 
-Decisions and constraints that span components, and traps that are hard to see in the code.
+- [Applications](user/applications.md) · [Projects](user/projects.md) · [Papers](user/papers.md)
+- [Profiles and drift checks](user/profiles.md) · [Saved links](user/links.md) · [Customization](user/customization.md)
 
-- [The contract](internals/contract.md): authority, models, permissions, approvals, privacy, retention
-- [Architecture](internals/architecture.md): one Durable Object per record, Neon, R2, the jobs outbox, caching
-- [Record format](internals/record-format.md): the OKF bundle, files, the knowledge graph, structure that grows
-- [Sync engine](internals/sync-engine.md): protocol, merge rules, the local daemon
-- [Retrieval](internals/retrieval.md): authorization projection, ingest, search, verify
-- [Agent interface](internals/agent-interface.md): the MCP tools, the filter, levels
-- [Data model](internals/data-model.md), [Security and privacy](internals/security.md), [Failure modes](internals/failure-modes.md)
+### Privacy and account
 
-## Operations
+- [Privacy and approvals](user/privacy.md) · [Browser extension](user/extension.md) · [Pricing and plans](user/pricing.md)
 
-How we build, check and run it.
+---
 
-- [Development](operations/development.md): setup, commands, worktrees, the dev container, reference repos
-- [Quality bar](operations/quality-bar.md): tests, evals, release gates, cost and latency targets
-- [Services](operations/services.md): what we buy, what goes through treg, what waits
-- [Search telemetry](operations/telemetry.md): how agents search, what it costs them, where it misses
+## Working on Kipi
+
+Start with the [development runbook](operations/00_development.md) and [The contract](internals/01_contract.md).
+When any other page seems to disagree, the contract wins.
+
+### Internals (in reading order)
+
+- [00 · Glossary](internals/00_glossary.md)
+- [01 · The contract](internals/01_contract.md)
+- [02 · Architecture](internals/02_architecture.md)
+- [03 · Record format](internals/03_record-format.md)
+- [04 · Sync engine](internals/04_sync-engine.md)
+- [05 · Retrieval](internals/05_retrieval.md)
+- [06 · Agent interface](internals/06_agent-interface.md)
+- [07 · Security and privacy](internals/07_security.md)
+- [08 · Connectors](internals/08_connectors.md)
+- [09 · Search telemetry](internals/09_search-telemetry.md)
+- [10 · Quality bar](internals/10_quality-bar.md)
+
+### Runbooks
+
+- [00 · Development](operations/00_development.md)
+- [01 · Services](operations/01_services.md)
+- [02 · Observability](operations/02_observability.md)
+
+Plans and open decisions live in GitHub issues and milestones, not here.
 
 ## Writing docs
 
-- Most code changes need no doc change. Agents can read the code.
-- `internals/` holds decisions with their reasons, constraints across components, and traps the source doesn't
-  show. Before adding a paragraph, ask what a maintainer would get wrong without it.
-- Don't list fields or methods, narrate control flow, keep file catalogs, or append PR summaries.
-- When a documented decision changes, rewrite or remove the old text. Don't append a second account.
-- Plain words. Link to source instead of copying it.
+Most code changes need no doc change. Agents can read the code.
+
+- `docs/internals/` holds architectural decisions and their reasons, constraints that span components, and traps
+  that are hard to discover from the source. Before adding a paragraph, ask what a maintainer would get wrong
+  without it. If reading the code answers the question, leave it out.
+- Don't document every feature, enumerate fields, methods, constants, timeouts or migration numbers, narrate
+  control flow, keep file catalogs, or append PR summaries. Types, tests and code already record the
+  implementation. The glossary defines shared words; it is not a feature index.
+- A local reason the code can't show goes in a short comment beside it. Link to source instead of copying it.
+- Say "the record", "the server", "the shared database" and "file storage", as the glossary defines them.
+  [Architecture](internals/02_architecture.md) is the one page that maps those words to today's providers.
+- When a documented decision changes, rewrite or remove the old text. A new internal page needs a distinct,
+  durable reason to exist.
+- `docs/user/` helps people do things in the shipped product's voice: what a feature does, how to start, and
+  what is surprising. No implementation details, contributor tooling or unshipped plans.
+- `docs/operations/` holds maintainer setup and debugging runbooks.
+- Plain words, no em dashes. `scripts/docs-refs.test.ts` checks every link, path and `kipi` command, and that
+  this index lists every page.

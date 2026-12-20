@@ -1,4 +1,4 @@
-// Drafts and packets as the person downloads them (docs/product/features/applications.md): a draft rendered to a
+// Drafts and packets as the person downloads them (docs/user/applications.md): a draft rendered to a
 // PDF by the Typst Worker (apps/typst), and an application's packet as a zip, each file named the portal's way.
 // Only the site's session routes (site.ts) call these, for the person. They answer as attachments, never as a page
 // on the site's origin, though Typst escapes what a draft says and its PDFs carry no script.

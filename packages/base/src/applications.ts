@@ -1,4 +1,4 @@
-// Applications' requirement checks over the record's SQL (docs/product/features/applications.md): the notes a
+// Applications' requirement checks over the record's SQL (docs/user/applications.md): the notes a
 // check reads, as one reader may see them, judged by `requirementsOf` in @kipi/core so every surface agrees.
 import { meetsEdges, requirementsOf } from "@kipi/core";
 import type { ReviewNote } from "@kipi/core";

@@ -1,4 +1,4 @@
-// The MCP prompts (docs/internals/agent-interface.md, "Teaching the agent"): common jobs a person starts in one
+// The MCP prompts (docs/internals/06_agent-interface.md, "Teaching the agent"): common jobs a person starts in one
 // line. Served next to the tools by `/mcp`, so `kipi mcp serve`, which forwards there, serves them too.
 import { type } from "arktype";
 

@@ -1,4 +1,4 @@
-// An application's requirements on the site (docs/internals/record-format.md, "A requirement is met only when..."):
+// An application's requirements on the site (docs/internals/03_record-format.md, "A requirement is met only when..."):
 // judged in the browser by the same `requirementsOf` the record's `query` and `get` use, over this tab's copy, so
 // the site and the person's Claude never disagree. A manual one is ticked through the note's normal edit path.
 import { headline, parseRequirement, requirementsOf } from "@kipi/core";

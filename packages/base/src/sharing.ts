@@ -1,4 +1,4 @@
-// "Help improve search" (docs/internals/contract.md §5): on unless the person turned it off, each search and ask an
+// "Help improve search" (docs/internals/01_contract.md §5): on unless the person turned it off, each search and ask an
 // agent makes leaves the record as a sample for the Kipi team, redacted here, before it leaves: the question with
 // numbers, links and logins taken out, and what search found as each note's type, with a normal note's title. Never a
 // file, a note's text or values, a secret, or an `ask` verify draft. The cloud alone sends them (apps/worker

@@ -1,4 +1,4 @@
-// Text a person's record lets out for "Help improve search" (docs/internals/contract.md §5): a question an agent
+// Text a person's record lets out for "Help improve search" (docs/internals/01_contract.md §5): a question an agent
 // asked, or a normal note's title, with what could identify a document, an account or a login taken out. It errs
 // toward taking out: a lost number only costs a sample some detail, a kept one would leave the record.
 import { scan } from "./checks.ts";

@@ -1,4 +1,4 @@
-// Search telemetry (docs/operations/telemetry.md): one Analytics Engine point per search and per call that follows
+// Search telemetry (docs/internals/09_search-telemetry.md): one Analytics Engine point per search and per call that follows
 // one, so `vp run search-stats` can say how agents search, what reading the answers costs them, and where search
 // misses. Points hold counts and labels only: never a question, a note, a title or an id from the record. The record
 // id is the index, as the usage dataset's is, so Analytics Engine samples per record and one busy record can't drown

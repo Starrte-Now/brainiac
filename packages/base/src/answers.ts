@@ -1,4 +1,4 @@
-// The safety net under `ask {mode: "verify"}` (docs/internals/retrieval.md): numbers and dates a draft states that
+// The safety net under `ask {mode: "verify"}` (docs/internals/05_retrieval.md): numbers and dates a draft states that
 // no checked claim covers. Prose around them isn't checked; Kipi doesn't claim it is.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

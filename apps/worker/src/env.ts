@@ -45,7 +45,7 @@ export interface Env {
   /** The ORCID API client (connectors/orcid.ts); the connector is off until both exist. */
   ORCID_CLIENT_ID?: string;
   ORCID_CLIENT_SECRET?: string;
-  /** treg (docs/operations/services.md), for drift checks of the person's own profiles; off until it exists. */
+  /** treg (docs/operations/01_services.md), for drift checks of the person's own profiles; off until it exists. */
   TREG_TOKEN?: string;
   /** Polar, for Pro (billing.ts); billing and every record's limits are off until all three exist. */
   POLAR_ACCESS_TOKEN?: string;

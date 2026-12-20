@@ -20,7 +20,7 @@ export interface Principal {
 export const PERSON: Principal = { sensitive: true };
 
 /**
- * The one permission check for every read surface (docs/internals/retrieval.md): the note as `principal`
+ * The one permission check for every read surface (docs/internals/05_retrieval.md): the note as `principal`
  * may see it, or `undefined` when it may not see it at all. The sync feed, search and `canSee` use it, and every
  * tool, resource, file URL, cache and proposal (which holds its note's values) must; `getNote` and `listNotes` don't, so whatever answers a reader with
  * their rows passes each one through here.

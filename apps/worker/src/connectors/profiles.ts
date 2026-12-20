@@ -1,5 +1,5 @@
-// The profiles connector's read (docs/product/features/projects-profiles-links.md): what one of the person's own
-// public profiles shows, through treg (docs/operations/services.md), which holds the providers' keys and picks the
+// The profiles connector's read (docs/internals/08_connectors.md): what one of the person's own
+// public profiles shows, through treg (docs/operations/01_services.md), which holds the providers' keys and picks the
 // one that answers. LinkedIn and X are read by the profile's link; Google Scholar is searched for the record's own
 // paper titles. A read that fails in any way comes back `unchecked` with why, never as an empty profile.
 import type { ProfileSeen, ProfileWork } from "@kipi/base";

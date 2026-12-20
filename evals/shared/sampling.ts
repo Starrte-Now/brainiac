@@ -1,4 +1,4 @@
-// Sampling and verdicts (docs/operations/quality-bar.md#evals-model-behavior-t3-codes-shape): 2 samples a case, a
+// Sampling and verdicts (docs/internals/10_quality-bar.md#evals-model-behavior-t3-codes-shape): 2 samples a case, a
 // 3rd when they disagree, and a case fails when half or more fail, except a strict one (exact-value, canary,
 // guard), which fails on any failing sample.
 

@@ -46,7 +46,7 @@ export const checks: Array<Check> = [
     run: () => sh("gh", ["auth", "token"]).status === 0 || "Run `gh auth login` to work with issues and PRs.",
   },
   {
-    // Secrets (Cloudflare, Neon, treg) come from Doppler, scoped to this folder (see docs/operations/development.md).
+    // Secrets (Cloudflare, Neon, treg) come from Doppler, scoped to this folder (see docs/operations/00_development.md).
     name: "Doppler set up for this folder",
     optional: true,
     run: () =>

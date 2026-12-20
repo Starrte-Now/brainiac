@@ -1,4 +1,4 @@
-// The weekly email of questions (docs/product/features/questions.md): links to the site, where each is answered,
+// The weekly email of questions (docs/user/questions.md): links to the site, where each is answered,
 // never by reply. The Worker's cron sends one to each record's owner with something waiting. The record decides
 // what the email may say (packages/base/src/questions.ts); a sensitive or filer question's words never reach it.
 import type { Digest } from "@kipi/base";

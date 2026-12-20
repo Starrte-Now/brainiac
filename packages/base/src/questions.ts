@@ -1,4 +1,4 @@
-// The weekly email of questions (docs/product/features/questions.md): what it may say, from the record itself.
+// The weekly email of questions (docs/user/questions.md): what it may say, from the record itself.
 // A sensitive question's words never leave the record this way, nor background filing's (mail apps make links of
 // them); the email counts them and links to the site.
 import { askNow, findQuestions, questionLine } from "@kipi/core";

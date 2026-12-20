@@ -1,4 +1,4 @@
-// The daemon's background filer (docs/internals/security.md, "Filer access"): a headless Claude Code run on the
+// The daemon's background filer (docs/internals/07_security.md, "Filer access"): a headless Claude Code run on the
 // person's own subscription that files the inbox through Kipi's tools and can reach nothing else. Its bridge
 // is `kipi mcp serve --background`, so the record narrows the device's connection for it: normal items only,
 // and every change waits for the person.

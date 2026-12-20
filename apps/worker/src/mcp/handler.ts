@@ -1,4 +1,4 @@
-// The remote MCP endpoint (`/mcp`), behind Clerk's OAuth server (docs/internals/security.md, "Auth"). It serves the
+// The remote MCP endpoint (`/mcp`), behind Clerk's OAuth server (docs/internals/07_security.md, "Auth"). It serves the
 // tools in packages/base/src/tools.ts, each call answered by the caller's own record as the caller's connection. It
 // takes an MCP client's OAuth access token from Clerk, a CLI token (`kipi mcp serve` forwards here with one), or
 // on a stage with dev sign-in a static dev token (dev.ts).

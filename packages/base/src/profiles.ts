@@ -1,4 +1,4 @@
-// Drift checks, the record's half (docs/product/features/projects-profiles-links.md). A Profile note names one of
+// Drift checks, the record's half (docs/internals/08_connectors.md). A Profile note names one of
 // the person's own public profiles; a `drift` job reads it through treg outside the record, and the record writes
 // what came back into the note's `synced:` block, as the profiles connector, through the mutation path. The
 // detectors in packages/core/src/profiles.ts compare the block with the record. A check costs money, so it runs

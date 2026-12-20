@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-// The sync protocol between a client (tab, phone, daemon) and the record's DO. See docs/internals/sync-engine.md.
+// The sync protocol between a client (tab, phone, daemon) and the record's DO. See docs/internals/04_sync-engine.md.
 
 /**
  * Edits and disk deletes carry their base text for merges. A sensitive delete can name its base revision.

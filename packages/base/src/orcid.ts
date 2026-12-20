@@ -1,4 +1,4 @@
-// The ORCID connector's side of the record (docs/product/features/projects-profiles-links.md). The Worker proves
+// The ORCID connector's side of the record (docs/internals/08_connectors.md). The Worker proves
 // the person's iD through ORCID's own sign-in and reads their public works (apps/worker/src/connectors/orcid.ts);
 // this file keeps the iD and decides what the works do, with no I/O. Like every connector (contract §3), it only
 // proposes: each work the record doesn't have yet becomes a proposed Paper, once. The iD itself only ever comes

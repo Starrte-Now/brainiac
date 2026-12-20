@@ -11,7 +11,7 @@ API key.
 - **Live**: the app at [app.keepkipi.com](https://app.keepkipi.com), the public site at
   [keepkipi.com](https://keepkipi.com).
   Every non-draft PR from this repo gets its own preview, linked in a comment on the PR.
-- **Docs**: [`docs/`](docs/README.md): product, internals, operations. [The contract](docs/internals/contract.md)
+- **Docs**: [`docs/`](docs/README.md): product, internals, operations. [The contract](docs/internals/01_contract.md)
   wins over everything else.
 - **Tracker**: issues grouped by milestone (M0 record + sync, M1 retrieval + filing + trust,
   M2 applications, M3 hands-off) with an epic per milestone.

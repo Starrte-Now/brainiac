@@ -180,7 +180,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
   // `me.md`: who the person is, in their own words. Kipi never writes it; describe puts a summary from the record
   // before it (core me.ts `aboutYou`).
   Me: { version: 1, fields: {} },
-  // The person's preferences (docs/product/features/customization.md), one note per kind in `settings/`. They never
+  // The person's preferences (docs/user/customization.md), one note per kind in `settings/`. They never
   // grant access: levels, scopes and privacy live in the record's own tables. A glossary's `terms` map a word to
   // what it also means (`CGPA: GPA`, or a list), and search reads them both ways (packages/base/src/glossary.ts).
   Settings: {
@@ -291,7 +291,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       synced: { kind: "mapping", example: "{url: https://x.com/nadia, owned: true}" },
     },
   },
-  // A target the person applies to (docs/product/features/applications.md): its requirements are checked against
+  // A target the person applies to (docs/user/applications.md): its requirements are checked against
   // the record (review.ts `requirementsOf`), and an application stops relying on anything once its status is decision.
   Application: {
     version: 1,
@@ -336,7 +336,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       org: { kind: "text", example: "Northvale University, School of Computing" },
     },
   },
-  // Where one letter for one application stands (docs/product/features/applications.md, "Letters, status only");
+  // Where one letter for one application stands (docs/user/applications.md, "Letters, status only");
   // the letter itself goes through the institution's own system. Only `received` (the portal shows it arrived)
   // meets a requirement, and until then a letter an open application waits on is a question (questions.ts).
   Letter: {

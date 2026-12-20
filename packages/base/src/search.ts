@@ -1423,7 +1423,7 @@ function heldNow(
 const quote = (phrase: string) => `"${phrase.replaceAll('"', '""').replaceAll("\0", " ")}"`;
 
 /**
- * The glossary's groups (docs/product/features/customization.md): a term and what it also means, from each
+ * The glossary's groups (docs/user/customization.md): a term and what it also means, from each
  * `settings/` glossary note the reader may see (`terms: {CGPA: GPA, NTU: Northvale Technical University}`).
  */
 function glossary(sql: Sql, principal: Principal): Array<Array<string>> {

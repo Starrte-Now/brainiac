@@ -1,4 +1,4 @@
-// The query filter (docs/internals/agent-interface.md, "The filter"): exact lookups over front-matter. It runs over
+// The query filter (docs/internals/06_agent-interface.md, "The filter"): exact lookups over front-matter. It runs over
 // rows the projection already let through, in the DO and on bun:sqlite alike, so cloud and local answer the same.
 import { createHash } from "node:crypto";
 

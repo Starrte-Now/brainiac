@@ -1,4 +1,4 @@
-// Structure that grows (docs/internals/record-format.md): where a new kind of info goes. An existing type first,
+// Structure that grows (docs/internals/03_record-format.md): where a new kind of info goes. An existing type first,
 // then a vetted one from the shared catalog, and a type of the person's own only when it earns one; each type in
 // the area that holds its kind of info, with that area's privacy class. Pure, so the record and a laptop agree.
 import { deepEqual } from "./patch.ts";
@@ -270,7 +270,7 @@ export const CATALOG: Readonly<Record<string, TypeDraft & { readonly name: strin
   },
 };
 
-/** The folders a record grows into, each with the class its notes take (docs/internals/record-format.md). */
+/** The folders a record grows into, each with the class its notes take (docs/internals/03_record-format.md). */
 const SENSITIVE_AREAS = ["facts/tests", "history", "identity", "health", "finance", "people", "letters"];
 /** Folders that hold what Kipi itself keeps there; no type of the person's own goes in them. */
 const RESERVED_FOLDERS: ReadonlyArray<string> = [
@@ -307,7 +307,7 @@ export function folderIssue(name: string, folder: string | undefined): string | 
   return undefined;
 }
 
-/** The sensitive folder `path` sits in, if any (docs/internals/record-format.md). */
+/** The sensitive folder `path` sits in, if any (docs/internals/03_record-format.md). */
 export const sensitiveArea = (path: string): string | undefined =>
   SENSITIVE_AREAS.find((area) => within(path, area));
 
@@ -315,7 +315,7 @@ export const sensitiveArea = (path: string): string | undefined =>
 export const areaClass = (path: string): "normal" | "sensitive" =>
   sensitiveArea(path) !== undefined ? "sensitive" : "normal";
 
-/** Front-matter fields that hold a grade, on any type (docs/internals/record-format.md, "Grades"). */
+/** Front-matter fields that hold a grade, on any type (docs/internals/03_record-format.md, "Grades"). */
 export const GRADE_FIELDS: ReadonlySet<string> = new Set([
   "cgpa",
   "gpa",
@@ -339,7 +339,7 @@ const gradeTarget = (data: Readonly<Record<string, unknown>>): Readonly<Record<s
 };
 
 /**
- * The grade fields a note's front-matter holds (docs/internals/record-format.md, "Grades"), each by its path
+ * The grade fields a note's front-matter holds (docs/internals/03_record-format.md, "Grades"), each by its path
  * (`grade`, `extracted.cgpa`, `claims:cgpa`), lowercased and deduplicated. Not `type: Education` itself, which is a
  * type rule, and not a glossary's `terms: {CGPA: GPA}`, which name words, not grades.
  */

@@ -53,7 +53,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: ${{ matrix.run }}
 
-  # p95 of the MCP paths in workerd, on the fixture and a 20k-chunk record (docs/operations/quality-bar.md). PRs
+  # p95 of the MCP paths in workerd, on the fixture and a 20k-chunk record (docs/internals/10_quality-bar.md). PRs
   # only, and never between main and the prod deploy: GitHub's runners differ by half again in speed from run to run,
   # so main is measured first on the same runner, and a row fails only when it is over its target and also clearly
   # slower than main there (apps/worker/bench/verdict.ts).

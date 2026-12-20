@@ -1,4 +1,4 @@
-// A draft's markdown as a Typst document (docs/product/features/applications.md, "CV and resume"): the subset a
+// A draft's markdown as a Typst document (docs/user/applications.md, "CV and resume"): the subset a
 // CV or a letter uses (headings, paragraphs, bullet lists, bold, italic, links), on one plain template. Every other
 // character of the person's text is escaped, so nothing they or their Claude wrote runs as Typst code: a `#` or a
 // `//` in a draft prints as itself.
