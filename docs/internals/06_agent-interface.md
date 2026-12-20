@@ -29,8 +29,8 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 - `describe`: the first call in a session. Returns `me` (a summary from the record as this connection may see it,
   then `me.md` in the person's words), the `settings/` notes, the schema and the shared type catalog, counts, open
   questions and proposals. Access, settings and `guide` always come. `sections` asks for only some of the rest, and
-  sections not asked for are not computed. With the sensitive scope alone, `describe {sections: ["secrets"]}` lists
-  secret names.
+  sections not asked for are not computed. On a record-wide connection, the sensitive scope alone lets
+  `describe {sections: ["secrets"]}` list secret names. A selected connection gets none.
 - `query`: exact structured lookup with [the filter](#the-filter). Rows carry `rev`, enough to update what was read.
 - `get`: one or many notes by id or path, with optional body sections, file pages, sources, history and backlinks.
   - A cleared file comes with its text by page, as search holds it. A page that doesn't fit is cut, and `left` says

@@ -5,8 +5,8 @@ Your whole record, ready for every application.
 Kipi keeps everything an application asks for (achievements, projects, papers, grades, test scores,
 CVs, recommendation letters, IDs, profiles and links) as typed markdown notes with sources. It syncs live
 to the site, phones and any laptop that keeps a local copy, and people manage it with the Claude they
-already use (Claude Code, claude.ai, T3 Code) through MCP. Kipi runs no model of its own and needs no
-API key.
+already use (Claude Code, claude.ai, T3 Code) through MCP. Kipi runs no generative model, only text
+extraction and search embeddings, and needs no API key.
 
 - **Live**: the app at [app.keepkipi.com](https://app.keepkipi.com), the public site at
   [keepkipi.com](https://keepkipi.com).

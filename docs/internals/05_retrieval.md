@@ -205,7 +205,7 @@ takes any spelling, both ways, in the cloud and on a laptop. Only glossary notes
 - **In the person's Claude** (MCP: Claude Code, claude.ai, T3 Code), on their subscription. `ask` returns context,
   canonical field values and the citation list, not prose. The skill tells the agent to quote values as given and
   cite them, and `ask {mode: "verify"}` returns mismatches to fix.
-- **On the site, no model.** The command palette jumps to pages and notes by title. Questions go to the person's own
+- **On the site, no model.** The command palette jumps to pages and to notes by title, path or file name. Questions go to the person's own
   Claude through MCP.
 
 The `retrieval` and `answers` evals measure recall, citation precision, exact-field accuracy and refusal

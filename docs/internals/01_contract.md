@@ -144,7 +144,7 @@ a removed one neither signs in nor approves. A person who loses them all signs i
 
 ### Saved secrets
 
-- **Sensitive access lists names, not values.** It lets an agent list secret names and read eligible files. Existing
+- **Sensitive access lists names, not values.** It lets an agent read eligible files and, on a record-wide connection, list secret names. Existing
   connections keep that access and start with direct reads off.
 - **Direct reads are a separate grant.** On the account page the person can allow a connection to receive eligible
   values in tool output, even for secrets set to ask before filling. Identity numbers show only their last three
