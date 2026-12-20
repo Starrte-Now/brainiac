@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
+import { readResults } from "./cli.ts";
 import type { Row } from "./cli.ts";
 
 export function compare(before: ReadonlyArray<Row>, after: ReadonlyArray<Row>) {
@@ -71,14 +69,9 @@ export function compare(before: ReadonlyArray<Row>, after: ReadonlyArray<Row>) {
   return lines.join("\n");
 }
 
-const read = (dir: string): Array<Row> =>
-  readFileSync(join(dir, "results.ndjson"), "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line));
 if (import.meta.main) {
   const [before, after] = process.argv.slice(2);
   if (!before || !after)
     throw new Error("Usage: node evals/shared/compare.ts <baseline-dir> <candidate-dir>");
-  console.log(compare(read(before), read(after)));
+  console.log(compare(readResults(before), readResults(after)));
 }

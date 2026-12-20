@@ -12,6 +12,7 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import { parseRows } from "../../../scripts/search-stats.ts";
+import { recordStub } from "../test/record.ts";
 import { baselineOf, overBudget, parseTable } from "./verdict.ts";
 import type { Row } from "./verdict.ts";
 import type { BenchBase } from "./worker.ts";
@@ -124,10 +125,7 @@ const mf = new Miniflare({
   queueProducers: { JOBS: { queueName: "jobs" } },
   queueConsumers: { jobs: { maxBatchTimeout: 0 } },
 });
-const namespace = await mf.getDurableObjectNamespace("BASE");
-// The stub's RPC methods are the DO's own; Miniflare's types describe only fetch. A new stub after each crash.
-const record = (name: string) =>
-  namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<BenchBase>;
+const record = await recordStub<BenchBase>(mf);
 
 const INDEX_MS = 120_000;
 
@@ -266,9 +264,13 @@ function isHybridWithWords(found: unknown) {
   );
 }
 
-// oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the promise its callback returns, which is the point.
-const { results, work } = await measure().finally(() => mf.dispose());
-
+let measured: Awaited<ReturnType<typeof measure>>;
+try {
+  measured = await measure();
+} finally {
+  await mf.dispose();
+}
+const { results, work } = measured;
 const rows = results.flatMap(({ bench, warm, cold }) =>
   (
     [

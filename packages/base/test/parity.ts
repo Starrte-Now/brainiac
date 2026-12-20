@@ -1,3 +1,5 @@
+import { type } from "arktype";
+
 import {
   changesSince,
   chunkNote,
@@ -13,6 +15,7 @@ import { AGENT } from "./cases.ts";
 import type { Fixture } from "./cases.ts";
 import { record } from "./privacy-cases.ts";
 
+const Search = type({ mode: "string", hits: "unknown[]", neighbors: "unknown[]" });
 export const QUESTIONS = [
   "IELTS",
   "TUM informatics",
@@ -29,8 +32,10 @@ const embed = (text: string) =>
 export function answers(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   const { ids } = record(sql, fixtures);
   const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));
-  const byPath = <T>(value: T): T =>
-    JSON.parse(JSON.stringify(value), (_, v: unknown) => (typeof v === "string" ? (paths.get(v) ?? v) : v));
+  const byPath = (value: ReturnType<typeof search>) =>
+    Search.assert(
+      JSON.parse(JSON.stringify(value), (_, v: unknown) => (typeof v === "string" ? (paths.get(v) ?? v) : v)),
+    );
   const searches = (reader: typeof PERSON, vectors: boolean) =>
     Object.fromEntries(
       QUESTIONS.map((q) => [q, byPath(search(sql, reader, q, vectors ? { vector: embed(q) } : {}))]),

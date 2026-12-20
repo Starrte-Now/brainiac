@@ -1,7 +1,7 @@
-// Overview and review (docs/user/review.md): a headline and a mark for every item, and the
-// deterministic detectors that flag what looks wrong. Pure over parsed notes, so the site, the record's tools
-// and a laptop copy all judge alike. Nothing here guesses: a flag names the stored values it compared, and a fix
-// is offered only when the record itself says what the value should be.
+import { type as arktype } from "arktype";
+
+import { isFields, isYamlList, str } from "./note.ts";
+import type { Fields } from "./note.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
 import { PathError, pathKey, resolveRelation } from "./paths.ts";
 import { BOUNDS as BOUND_KEYS, BUILT_IN_TYPES, parseRequirement } from "./schema.ts";
@@ -11,47 +11,32 @@ import { sameValue, valueAt } from "./question-value.ts";
 import { sectionsOf } from "./sections.ts";
 import { driftChecks } from "./profiles.ts";
 
-/** Only visible notes and proposals enter review. */
 export interface ReviewNote {
   readonly rev?: number;
   readonly body?: string;
   readonly pending?: ReadonlyArray<{ readonly id: string; readonly after: string }>;
   readonly id: string;
   readonly path: string;
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Fields;
 }
 
-/** ✓ checked, ! looks wrong, ? unchecked or unproven, stale (checked over a year ago, or expiring soon), conflict. */
 export type Mark = "checked" | "wrong" | "unproven" | "stale" | "conflict";
 
 export type Detector =
-  /** The note disagrees with what its own document says. */
   | "document"
-  /** Two notes about the same item disagree. */
   | "conflict"
-  /** Two notes are the same item. */
   | "duplicate"
-  /** A value that can't be: an end before its start, a score above the test's maximum. */
   | "impossible"
-  /** A fact with no document or source behind it. */
   | "proof"
-  /** One name written two ways. */
   | "spelling"
-  /** An item an open application relies on runs out before the date it must be valid on; the application too. */
   | "expired"
-  /** An item runs out within `REMIND_DAYS[0]` days; each open application left relying on it alone too. */
   | "expiring"
-  /** Checked, but over a year ago. */
   | "stale"
-  /** One of the person's own profiles (LinkedIn, X, Google Scholar) says something else than the record. */
   | "drift"
-  /** A saved link an open application relies on is gone (404 or 410 at its last check). */
   | "dead"
-  /** A profile couldn't be read, or isn't shown to be the person's yet, so nothing was compared. */
   | "unchecked";
 
 export interface Check {
-  /** The note whose supersedes edge needs confirmation, possibly further back in history. */
   readonly decision?: string;
   readonly citations?: ReadonlyArray<string>;
   readonly proposal?: string;
@@ -59,13 +44,9 @@ export interface Check {
   readonly noteId: string;
   readonly detector: Detector;
   readonly field?: string;
-  /** What was found, from stored values: `transcript p2 says 3.71`. */
   readonly evidence: string;
-  /** The other notes the evidence comes from. */
   readonly related: ReadonlyArray<string>;
-  /** The fix the record itself suggests: set this field to this value. */
   readonly fix?: { readonly field: string; readonly value: YamlValue };
-  /** For drift, the record's text to paste into the outside profile so it says the same. */
   readonly paste?: string;
 }
 
@@ -76,26 +57,19 @@ export interface Item {
   readonly headline: string;
   readonly mark: Mark;
   readonly checks: ReadonlyArray<Check>;
-  /** The fields the person verified. */
   readonly verified: ReadonlyArray<string>;
-  /** The person checked its body (`bodyVerified`). */
   readonly bodyVerified: boolean;
-  /** The open applications that rely on this item. */
   readonly usedBy: ReadonlyArray<string>;
-  /** A newer note supersedes this one: history, not current. */
   readonly superseded: boolean;
-  /** One short line beside the headline: the first flag's evidence, or what proves it. */
   readonly aside: string;
 }
 
 export interface Overview {
-  /** Grouped by type in the manifest's order, then by path. */
   readonly items: ReadonlyArray<Item>;
   readonly counts: Readonly<Record<Mark, number>> & { readonly items: number };
 }
 
 const YEAR_MS = 365 * 24 * 60 * 60_000;
-/** Fields that hold structure, not a value someone could mistype. */
 const STRUCTURAL = new Set([
   "id",
   "type",
@@ -107,16 +81,13 @@ const STRUCTURAL = new Set([
   "proves",
   "requirements",
 ]);
-/** Requirement check keys that aren't field filters. */
 const CHECK_KEYS = new Set(["type", "field", "gte", "lte", "gt", "lt", "valid_on", "count_gte", "for"]);
-/** Pairs of dates where the second can't come before the first. */
 const DATE_ORDER = [
   ["start", "end"],
   ["issued", "expires"],
   ["date", "expires"],
 ] as const;
 
-/** What each test's scores can be: overall and section ranges, and the step bands move in. */
 const TESTS: Readonly<
   Record<
     string,
@@ -124,7 +95,6 @@ const TESTS: Readonly<
       readonly overall: readonly [number, number];
       readonly section: readonly [number, number];
       readonly step: number;
-      /** The essay section, when it is scored on a scale of its own: its bounds and step. */
       readonly writing?: { readonly bounds: readonly [number, number]; readonly step: number };
     }
   >
@@ -132,45 +102,32 @@ const TESTS: Readonly<
   "ielts-academic": { overall: [0, 9], section: [0, 9], step: 0.5 },
   "ielts-general": { overall: [0, 9], section: [0, 9], step: 0.5 },
   "toefl-ibt": { overall: [0, 120], section: [0, 30], step: 1 },
-  // Analytical Writing is scored 0 to 6 in half points, unlike Verbal and Quantitative.
   gre: { overall: [260, 340], section: [130, 170], step: 1, writing: { bounds: [0, 6], step: 0.5 } },
 };
 
-const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 const isDate = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value);
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 const DAY_MS = 24 * 60 * 60_000;
 
-/**
- * How many days before an item expires the person hears about it (docs/user/applications.md), and on
- * the day itself: the record's alarm wakes at the start of each of these days (UTC), as dates are kept.
- */
 export const REMIND_DAYS = [60, 30, 7, 0] as const;
-/** Which reminder an item is in: 60 for 60 to 31 days left, 30, 7, and 0 on the day. */
 export type Stage = (typeof REMIND_DAYS)[number];
 
-/** Whole days from `now`'s day to the day `expires` names; negative once it has passed. */
 const daysLeft = (expires: string, now: number) =>
   Math.round((Date.parse(expires.slice(0, 10)) - Date.parse(today(now))) / DAY_MS);
 
-/** The reminder an item expiring on `expires` is in on `now`'s day, if it expires within 60 days or today. */
 export function stageOf(expires: unknown, now: number): Stage | undefined {
   if (!isDate(expires)) return undefined;
   const left = daysLeft(expires, now);
   return left < 0 ? undefined : REMIND_DAYS.findLast((days) => left <= days);
 }
 
-/** When the next reminder for an item expiring on `expires` starts after `now`, if one is still to come. */
 export function nextStageAt(expires: unknown, now: number): number | undefined {
   if (!isDate(expires)) return undefined;
   const day = Date.parse(expires.slice(0, 10));
   return REMIND_DAYS.map((days) => day - days * DAY_MS).find((at) => at > now);
 }
 
-/** The notes a reminder may name on `now`'s day: current (none supersedes them), expiring within 60 days or today. */
 export function remindable<T extends ReviewNote>(
   notes: ReadonlyArray<T>,
   now: number,
@@ -183,23 +140,20 @@ export function remindable<T extends ReviewNote>(
   });
 }
 
-/** When an item that hasn't expired yet does, as a reminder says it: `2026-12-20, in 35 days`, or `today`. */
 export function expiresIn(expires: string, now: number): string {
   const left = daysLeft(expires, now);
   return `${expires.slice(0, 10)}, ${left === 0 ? "today" : `in ${left} ${left === 1 ? "day" : "days"}`}`;
 }
 
-/** A value as a line of text shows it. */
 export function show(value: unknown): string {
   if (Array.isArray(value)) return value.map(show).join(", ");
-  if (isRecord(value))
+  if (typeof value === "object" && value !== null)
     return Object.entries(value)
       .map(([key, v]) => `${key} ${show(v)}`)
       .join(", ");
   return String(value);
 }
 
-/** A finite number or a numeric string like `"8.0"`, never `null`, booleans, arrays or empty strings. */
 const numeric = (value: unknown): number | undefined =>
   typeof value === "number"
     ? Number.isFinite(value)
@@ -209,7 +163,6 @@ const numeric = (value: unknown): number | undefined =>
       ? Number(value)
       : undefined;
 
-/** Equal as values: numbers as numbers, text ignoring case and spacing, collections item by item. */
 function same(a: unknown, b: unknown): boolean {
   if (typeof a === "number" || typeof b === "number") {
     const [na, nb] = [numeric(a), numeric(b)];
@@ -218,36 +171,38 @@ function same(a: unknown, b: unknown): boolean {
   if (typeof a === "string" && typeof b === "string")
     return a.trim().replaceAll(/\s+/g, " ").toLowerCase() === b.trim().replaceAll(/\s+/g, " ").toLowerCase();
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => same(v, b[i]));
-  if (isRecord(a) && isRecord(b)) {
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-    return [...keys].every((key) => same(a[key], b[key]));
+  if (
+    typeof a === "object" &&
+    a !== null &&
+    typeof b === "object" &&
+    b !== null &&
+    !Array.isArray(a) &&
+    !Array.isArray(b)
+  ) {
+    const aMap = new Map(Object.entries(a));
+    const bMap = new Map(Object.entries(b));
+    const keys = new Set([...aMap.keys(), ...bMap.keys()]);
+    return [...keys].every((key) => same(aMap.get(key), bMap.get(key)));
   }
   return a === b;
 }
 
-/** The fields a note's `verified` block names; every field when it names none (as approvals read it). */
-export function verifiedPaths(data: Readonly<Record<string, unknown>>): Array<string> {
+export function verifiedPaths(data: Partial<Fields>): Array<string> {
   const block = data["verified"];
-  if (!isRecord(block)) return [];
+  if (!isFields(block)) return [];
   const fields = block["fields"];
-  return Array.isArray(fields) && fields.every((f) => typeof f === "string")
-    ? fields
+  return isYamlList(fields) && fields.every((f) => typeof f === "string")
+    ? [...fields]
     : Object.keys(data).filter((key) => key !== "verified");
 }
 
-/** Overview marks roll up to the top-level field. Citations use the exact paths instead. */
-export function verifiedFields(data: Readonly<Record<string, unknown>>): Array<string> {
+export function verifiedFields(data: Partial<Fields>): Array<string> {
   return verifiedPaths(data).map((f) => f.split(".")[0] ?? f);
 }
 
-/** The fields one review covers: the type's own values, never its structure. */
-export function reviewFields(
-  data: Readonly<Record<string, unknown>>,
-  manifest: Manifest | null,
-): Array<string> {
+export function reviewFields(data: Partial<Fields>, manifest: Manifest | null): Array<string> {
   const spec = specOf(manifest, data);
   return Object.keys(data).filter((key) => {
-    // A person checks the record's values, not a connector's snapshot of another site.
     if (key === "synced" || STRUCTURAL.has(key)) return false;
     const kind = spec?.fields[key]?.kind;
     if (spec) return Object.hasOwn(spec.fields, key) && kind !== "list" && kind !== "relation";
@@ -255,32 +210,17 @@ export function reviewFields(
   });
 }
 
-/**
- * Whether the person checked the note's markdown body. A note with no value fields (a `Fact` that is all prose)
- * shows its body on the review card, so Correct writes `body: true` in `verified`, and approvals guard the body
- * from then. A flag of its own rather than a name in `fields`, so no front-matter field can pass for the body.
- */
-export function bodyVerified(data: Readonly<Record<string, unknown>>): boolean {
+export function bodyVerified(data: Partial<Fields>): boolean {
   const block = data["verified"];
-  return isRecord(block) && block["body"] === true;
+  return isFields(block) && block["body"] === true;
 }
 
-/**
- * Whether Correct checks the note's body, so its review card shows it: the note has no value fields, or its body
- * was checked before (it has gained a value field since), whose check Correct renews.
- */
-export function reviewsBody(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): boolean {
+export function reviewsBody(data: Partial<Fields>, manifest: Manifest | null): boolean {
   return reviewFields(data, manifest).length === 0 || bodyVerified(data);
 }
 
-/**
- * The edit "Correct" makes: `verified` for the fields shown, and for the body when the card shows it
- * (`reviewsBody`), at the revision the person saw. `fields` stays a list, empty for a body alone, since a block
- * without one covers every field. Inside a review session the record lets it through on the session's one
- * signature (contract §4).
- */
 export function verifyOps(
-  data: Readonly<Record<string, unknown>>,
+  data: Partial<Fields>,
   manifest: Manifest | null,
   rev: number,
   now: number,
@@ -292,57 +232,45 @@ export function verifyOps(
   ];
 }
 
-const specOf = (manifest: Manifest | null, data: Readonly<Record<string, unknown>>) => {
+const specOf = (manifest: Manifest | null, data: Partial<Fields>) => {
   const type = str(data["type"]);
   if (type === undefined) return undefined;
   if (manifest && Object.hasOwn(manifest.types, type)) return manifest.types[type];
   return Object.hasOwn(BUILT_IN_TYPES, type) ? BUILT_IN_TYPES[type] : undefined;
 };
 
-/**
- * One line for an item from its type's `headline` template: `{field}` is the value, `{field|year}` its year,
- * `{field|month}` its month, `{field|1}` a number to one decimal. Parts are separated by ` · `; a part with a
- * missing value is left out, so a headline never shows a blank or a guess. No template: the title.
- */
-const pathIn = (data: Readonly<Record<string, unknown>>, field: string): unknown =>
-  field.split(".").reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), data);
-
-/**
- * A field's value; for one the person left empty, what a connector found for it in the note's `synced:` block (a
- * paper's author position, matched by ORCID iD). The person's own value always wins.
- */
-export function fieldOf(data: Readonly<Record<string, unknown>>, field: string): unknown {
-  const own = pathIn(data, field);
-  return own === undefined || own === null || own === "" ? pathIn(data, `synced.${field}`) : own;
+export function fieldOf(data: Fields, field: string): YamlValue | undefined {
+  const own = valueAt(data, field);
+  return own === undefined || own === null || own === "" ? valueAt(data, `synced.${field}`) : own;
 }
 
 export function headline(note: ReviewNote, manifest: Manifest | null): string {
   const title = str(fieldOf(note.data, "title")) ?? note.path;
   const template = specOf(manifest, note.data)?.headline;
   if (template === undefined) return title;
+  const placeholder = /\{([\w.]+)(?:\|(\w+))?\}/g;
+  const valueOf = (field: string) => (field === "title" ? title : fieldOf(note.data, field));
   const parts = template.split(" · ").flatMap((part) => {
-    let missing = false;
-    const filled = part.replaceAll(/\{([\w.]+)(?:\|(\w+))?\}/g, (_, field: string, format?: string) => {
-      // `{synced.venue}` reaches into a mapping, such as the block a connector fills.
-      const value = field === "title" ? title : fieldOf(note.data, field);
-      if (value === undefined || value === null || value === "") {
-        missing = true;
-        return "";
-      }
-      // A registry's date may be only a month or a year (`2026-03`, `2026`).
-      if (format === "year" && typeof value === "string" && /^\d{4}(?:-|$)/.test(value))
-        return value.slice(0, 4);
-      if (format === "month" && isDate(value)) return value.slice(0, 7);
-      if (format !== undefined && /^\d$/.test(format) && typeof value === "number")
-        return value.toFixed(Number(format));
-      return show(value);
+    const hasMissing = [...part.matchAll(placeholder)].some(([, field = ""]) => {
+      const value = valueOf(field);
+      return value === undefined || value === null || value === "";
     });
-    return missing ? [] : [filled];
+    if (hasMissing) return [];
+    return [
+      part.replaceAll(placeholder, (_, field: string, format?: string) => {
+        const value = valueOf(field);
+        if (format === "year" && typeof value === "string" && /^\d{4}(?:-|$)/.test(value))
+          return value.slice(0, 4);
+        if (format === "month" && isDate(value)) return value.slice(0, 7);
+        if (format !== undefined && /^\d$/.test(format) && typeof value === "number")
+          return value.toFixed(Number(format));
+        return show(value);
+      }),
+    ];
   });
   return parts.length > 0 ? parts.join(" · ") : title;
 }
 
-/** Finds notes by relation (a path relative to the note, or an id), as the record resolves them. */
 export function resolver(notes: ReadonlyArray<ReviewNote>) {
   const byPath = new Map(notes.map((note) => [pathKey(note.path), note]));
   const byId = new Map(notes.map((note) => [note.id, note]));
@@ -360,10 +288,9 @@ export function resolver(notes: ReadonlyArray<ReviewNote>) {
 }
 
 const labelOf = (note: ReviewNote) => str(note.data["title"]) ?? note.path;
-const listOf = (value: unknown): ReadonlyArray<unknown> =>
-  Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
+  isYamlList(value) ? value : value === undefined || value === null ? [] : [value];
 
-/** Every check on the record, note by note in path order. */
 export function detect(
   notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
@@ -379,7 +306,6 @@ export function detect(
   const verified = new Map(notes.map((note) => [note.id, new Set(verifiedFields(note.data))]));
   const checks: Array<Check> = [];
   const add = (check: Check) => {
-    // A name or value the person checked on this note isn't flagged for disagreeing with another note.
     if (check.detector === "spelling" && check.field !== undefined)
       if (verified.get(check.noteId)?.has(check.field)) return;
     checks.push(check);
@@ -404,22 +330,17 @@ export function detect(
 type Add = (check: Check) => void;
 type Resolve = ReturnType<typeof resolver>;
 
-/**
- * Note vs its own document: each source names a document and the fields it proves; the document's `extracted`
- * mapping is what it says. A document that proves the note and expires must expire when the note does.
- */
 function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: Resolve, add: Add) {
   const seen = new Set<string>();
   for (const source of listOf(note.data["sources"])) {
-    if (!isRecord(source)) continue;
+    if (!isFields(source)) continue;
     const doc = resolve(note, source["resource"]);
     const extracted = doc?.data["extracted"];
-    if (!doc || !isRecord(extracted)) continue;
+    if (!doc || !isFields(extracted)) continue;
     const page = source["page"];
     const where = `${labelOf(doc)}${typeof page === "number" ? ` p${page}` : ""}`;
-    const fields = Array.isArray(source["fields"])
-      ? source["fields"].filter((f) => typeof f === "string")
-      : [];
+    const sourceFields = source["fields"];
+    const fields = isYamlList(sourceFields) ? sourceFields.filter((f) => typeof f === "string") : [];
     for (const field of fields.length > 0 ? fields : Object.keys(extracted)) {
       const said = extracted[field];
       const value = note.data[field];
@@ -431,7 +352,7 @@ function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: 
         field,
         evidence: `${where} says ${show(said)}`,
         related: [doc.id],
-        fix: { field, value: said as YamlValue },
+        fix: { field, value: said },
       });
     }
   }
@@ -454,7 +375,6 @@ function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: 
   }
 }
 
-/** Values that can't be: dates out of order, a grade above its scale, a score outside what the test gives. */
 function impossible(note: ReviewNote, now: number, add: Add) {
   const { data } = note;
   for (const [first, second] of DATE_ORDER) {
@@ -513,7 +433,7 @@ function impossible(note: ReviewNote, now: number, add: Add) {
       related: [],
     });
   const sections = data["sections"];
-  if (!isRecord(sections)) return;
+  if (!isFields(sections)) return;
   const scaleOf = (section: string) =>
     range.writing && /writing|^awa$/i.test(section)
       ? range.writing
@@ -567,12 +487,19 @@ function impossible(note: ReviewNote, now: number, add: Add) {
   }
 }
 
-/** Relative document links and the revision or page references returned by agents. */
+const SourceEntry = arktype({ resource: "string", "page?": "unknown" });
+
 export function sourceReference(source: unknown) {
-  const entry = isRecord(source) ? source : undefined;
-  const resource = typeof source === "string" ? source : entry?.["resource"];
-  if (typeof resource !== "string") return;
-  const page = entry?.["page"];
+  let resource: string;
+  let page: unknown;
+  if (typeof source === "string") {
+    resource = source;
+  } else {
+    const entry = SourceEntry(source);
+    if (entry instanceof arktype.errors) return;
+    resource = entry.resource;
+    page = entry.page;
+  }
   const match = /^([^#]+)#([^@]+)@([1-9]\d*)$/.exec(resource);
   const cite = match?.[1] && isUlid(match[1]) ? match : undefined;
   const file = /^file:([a-f0-9]{64})#p(\d+)$/.exec(resource);
@@ -585,7 +512,6 @@ export function sourceReference(source: unknown) {
   };
 }
 
-/** A held fact (an achievement, a score, a role) with nothing behind it. */
 function proof(
   note: ReviewNote,
   notes: ReadonlyArray<ReviewNote>,
@@ -619,9 +545,7 @@ function proof(
     });
     return;
   }
-  // Review notes alone cannot establish that a file hash still resolves in the vault.
   if (sources.some((source) => !source.sha)) return;
-  // Built-in schemas help check explicit references. Only the record's own schema requires a source.
   const type = str(note.data["type"]);
   if (!sources.length && !(manifest && type && Object.hasOwn(manifest.types, type))) return;
   const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
@@ -640,7 +564,7 @@ function stale(note: ReviewNote, now: number, add: Add) {
   const block = note.data["verified"];
   const date = note.data["date"];
   if (
-    !isRecord(block) &&
+    !isFields(block) &&
     (note.data["type"] === "Settings" || note.data["type"] === "Preference") &&
     isDate(date) &&
     now - Date.parse(date) > YEAR_MS
@@ -653,7 +577,7 @@ function stale(note: ReviewNote, now: number, add: Add) {
       related: [],
     });
   }
-  const at = isRecord(block) ? block["at"] : undefined;
+  const at = isFields(block) ? block["at"] : undefined;
   if (isDate(at) && now - Date.parse(at) > YEAR_MS)
     add({
       noteId: note.id,
@@ -663,10 +587,33 @@ function stale(note: ReviewNote, now: number, add: Add) {
     });
 }
 
-/**
- * Note vs note: notes of a type whose manifest `key` values match are one item. Differing values are a conflict
- * (fixed to the other note's value only when the person verified it there); identical ones are duplicates.
- */
+function reportConflicts(
+  note: ReviewNote,
+  other: ReviewNote,
+  comparable: ReadonlyArray<string>,
+  verified: ReadonlyMap<string, ReadonlySet<string>>,
+  add: Add,
+) {
+  for (const field of comparable) {
+    const a = note.data[field];
+    const b = other.data[field];
+    if (a === undefined || b === undefined || same(a, b)) continue;
+    const pair: ReadonlyArray<readonly [ReviewNote, ReviewNote, YamlValue]> = [
+      [note, other, b],
+      [other, note, a],
+    ];
+    for (const [self, them, theirs] of pair)
+      add({
+        noteId: self.id,
+        detector: "conflict",
+        field,
+        evidence: `${labelOf(them)} says ${show(theirs)}`,
+        related: [them.id],
+        ...(verified.get(them.id)?.has(field) && { fix: { field, value: theirs } }),
+      });
+  }
+}
+
 function sameItems(
   notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
@@ -687,7 +634,6 @@ function sameItems(
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    // The note the person verified most of is the one the others are measured against.
     const ranked = group.toSorted(
       (a, b) => (verified.get(b.id)?.size ?? 0) - (verified.get(a.id)?.size ?? 0),
     );
@@ -701,25 +647,7 @@ function sameItems(
       );
     });
     for (const [i, note] of ranked.entries())
-      for (const other of ranked.slice(i + 1))
-        for (const field of comparable) {
-          const a = note.data[field];
-          const b = other.data[field];
-          if (a === undefined || b === undefined || same(a, b)) continue;
-          const pair: Array<[ReviewNote, ReviewNote, unknown]> = [
-            [note, other, b],
-            [other, note, a],
-          ];
-          for (const [self, them, theirs] of pair)
-            add({
-              noteId: self.id,
-              detector: "conflict",
-              field,
-              evidence: `${labelOf(them)} says ${show(theirs)}`,
-              related: [them.id],
-              ...(verified.get(them.id)?.has(field) && { fix: { field, value: theirs as YamlValue } }),
-            });
-        }
+      for (const other of ranked.slice(i + 1)) reportConflicts(note, other, comparable, verified, add);
     for (const note of rest) {
       const differs = comparable.some((field) => {
         const a = note.data[field];
@@ -737,7 +665,6 @@ function sameItems(
   }
 }
 
-/** Case, accents, spacing and punctuation folded away. */
 const fold = (text: string) =>
   text
     .normalize("NFKD")
@@ -745,7 +672,6 @@ const fold = (text: string) =>
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "");
 
-/** Missing, extra or transposed letter. A substitution alone can name another place. */
 function nearlySame(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let prev2: Array<number> = [];
@@ -765,11 +691,6 @@ function nearlySame(a: string, b: string): boolean {
   return (prev[b.length] ?? 2) <= 1;
 }
 
-/**
- * Two spellings of one name: the same once case, accents and punctuation are folded, or one word apart by a
- * single typo. Only a word of five letters or more, starting with the same letter and holding no digits, may
- * differ, so "BSc" and "MSc", or "2021" and "2022", are never one name.
- */
 function oneName(a: string, b: string): boolean {
   if (a === b) return false;
   if (fold(a) === fold(b)) return fold(a).length > 0;
@@ -788,17 +709,58 @@ function oneName(a: string, b: string): boolean {
   return x.length >= 5 && y.length >= 5 && x[0] === y[0] && !/\d/.test(x + y) && nearlySame(x, y);
 }
 
-/**
- * Names written two ways across the record's text fields (an institution, an employer, an issuer). The spelling
- * most notes use wins, then a verified one; a tie between unverified spellings flags each with no fix.
- */
+interface SpellingUse {
+  readonly note: ReviewNote;
+  readonly field: string;
+  readonly value: string;
+}
+
+function reportSpellingPair(
+  a: string,
+  b: string,
+  spellingsOf: ReadonlyMap<string, ReadonlyArray<SpellingUse>>,
+  verified: ReadonlyMap<string, ReadonlySet<string>>,
+  add: Add,
+) {
+  const usesA = spellingsOf.get(a) ?? [];
+  const usesB = spellingsOf.get(b) ?? [];
+  const checkedA = usesA.some((u) => verified.get(u.note.id)?.has(u.field));
+  const checkedB = usesB.some((u) => verified.get(u.note.id)?.has(u.field));
+  const winner =
+    usesA.length !== usesB.length
+      ? usesA.length > usesB.length
+        ? a
+        : b
+      : checkedA !== checkedB
+        ? checkedA
+          ? a
+          : b
+        : undefined;
+  for (const [mine, theirs, other] of [
+    [usesA, usesB, b],
+    [usesB, usesA, a],
+  ] as const) {
+    const fixable = winner !== undefined && winner !== mine[0]?.value;
+    if (winner !== undefined && !fixable) continue;
+    for (const use of mine)
+      add({
+        noteId: use.note.id,
+        detector: "spelling",
+        field: use.field,
+        evidence: `${labelOf(theirs[0]?.note ?? use.note)} spells it ${other}`,
+        related: [...new Set(theirs.map((u) => u.note.id))],
+        ...(fixable && { fix: { field: use.field, value: other } }),
+      });
+  }
+}
+
 function spellings(
   notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,
   verified: ReadonlyMap<string, ReadonlySet<string>>,
   add: Add,
 ) {
-  const uses: Array<{ note: ReviewNote; field: string; value: string }> = [];
+  const uses: Array<SpellingUse> = [];
   for (const note of notes) {
     const spec = specOf(manifest, note.data);
     if (!spec) continue;
@@ -809,51 +771,12 @@ function spellings(
       uses.push({ note, field, value });
     }
   }
-  const spellingsOf = new Map<string, typeof uses>();
+  const spellingsOf = new Map<string, Array<SpellingUse>>();
   for (const use of uses) spellingsOf.set(use.value, [...(spellingsOf.get(use.value) ?? []), use]);
   const names = [...spellingsOf.keys()];
   for (const [i, a] of names.entries())
     for (const b of names.slice(i + 1)) {
-      if (!oneName(a, b)) continue;
-      const usesA = spellingsOf.get(a) ?? [];
-      const usesB = spellingsOf.get(b) ?? [];
-      const checkedA = usesA.some((u) => verified.get(u.note.id)?.has(u.field));
-      const checkedB = usesB.some((u) => verified.get(u.note.id)?.has(u.field));
-      const winner =
-        usesA.length !== usesB.length
-          ? usesA.length > usesB.length
-            ? a
-            : b
-          : checkedA !== checkedB
-            ? checkedA
-              ? a
-              : b
-            : undefined;
-      for (const [mine, theirs, other] of [
-        [usesA, usesB, b],
-        [usesB, usesA, a],
-      ] as const) {
-        if (winner !== undefined && winner !== mine[0]?.value) {
-          for (const use of mine)
-            add({
-              noteId: use.note.id,
-              detector: "spelling",
-              field: use.field,
-              evidence: `${labelOf(theirs[0]?.note ?? use.note)} spells it ${other}`,
-              related: [...new Set(theirs.map((u) => u.note.id))],
-              fix: { field: use.field, value: other },
-            });
-        }
-        if (winner === undefined)
-          for (const use of mine)
-            add({
-              noteId: use.note.id,
-              detector: "spelling",
-              field: use.field,
-              evidence: `${labelOf(theirs[0]?.note ?? use.note)} spells it ${other}`,
-              related: [...new Set(theirs.map((u) => u.note.id))],
-            });
-      }
+      if (oneName(a, b)) reportSpellingPair(a, b, spellingsOf, verified, add);
     }
 }
 
@@ -862,18 +785,16 @@ const BOUNDS = {
   lte: (value: number, bound: number) => value <= bound,
   gt: (value: number, bound: number) => value > bound,
   lt: (value: number, bound: number) => value < bound,
-} satisfies Record<(typeof BOUND_KEYS)[number], unknown>;
-/** A bound as the person reads it: `at least 6.5`. */
+} satisfies Record<(typeof BOUND_KEYS)[number], (value: number, bound: number) => boolean>;
 const BOUND_WORDS = { gte: "at least", lte: "at most", gt: "over", lt: "under" } satisfies Record<
   keyof typeof BOUNDS,
   string
 >;
 
-/** A requirement check's `field` meets its bounds (`gte: 6.5`): a score too low never stands in for one that counts. */
-function meetsBounds(note: ReviewNote, check: Readonly<Record<string, unknown>>): boolean {
+function meetsBounds(note: ReviewNote, check: Fields): boolean {
   const field = check["field"];
   if (typeof field !== "string") return true;
-  const value = pathIn(note.data, field);
+  const value = valueAt(note.data, field);
   return Object.entries(BOUNDS).every(([key, holds]) => {
     const bound = check[key];
     return typeof bound !== "number" || (typeof value === "number" && holds(value, bound));
@@ -883,7 +804,6 @@ function meetsBounds(note: ReviewNote, check: Readonly<Record<string, unknown>>)
 const isOpen = (note: ReviewNote) =>
   note.data["type"] === "Application" && note.data["status"] !== "decision";
 
-/** The current notes an open application's requirement check matches, for every open application. */
 export function usedBy(notes: ReadonlyArray<ReviewNote>, now: number): Map<string, Array<string>> {
   const resolve = resolver(notes);
   const superseded = new Set(notes.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
@@ -895,27 +815,15 @@ export function usedBy(notes: ReadonlyArray<ReviewNote>, now: number): Map<strin
   return used;
 }
 
-/** One requirement of an application, judged on the current notes by `requirementsOf`. */
 export interface Requirement {
   readonly need: string;
-  /** met: its check passes on stored values, or the person ticked a manual one. */
   readonly status: "met" | "missing";
-  /** The notes that meet it, in path order. */
   readonly by: ReadonlyArray<string>;
-  /** Why it isn't met, from stored values: `IELTS Academic, March 2025: overall 7, needs at least 7.5`. */
   readonly why?: string;
 }
 
-/** A requirement check's keys besides the field filters, such as `test: ielts-academic`. */
-const filtersOf = (check: Readonly<Record<string, unknown>>) =>
-  Object.entries(check).filter(([key]) => !CHECK_KEYS.has(key));
+const filtersOf = (check: Partial<Fields>) => Object.entries(check).filter(([key]) => !CHECK_KEYS.has(key));
 
-/**
- * Each requirement of `application`, met or missing, decided only by its typed check over `notes` (the ones the
- * reader may see) as of `now`: never from the words of its `need`. A superseded note meets nothing; an item
- * counts only while valid on the application's `valid_on` date (today without one), so an application whose
- * `valid_on` date is missing meets nothing rather than guess one.
- */
 export function requirementsOf(
   application: ReviewNote,
   notes: ReadonlyArray<ReviewNote>,
@@ -927,7 +835,7 @@ export function requirementsOf(
   return listOf(application.data["requirements"]).map((item): Requirement => {
     const requirement = parseRequirement(item);
     if ("invalid" in requirement) {
-      const need = isRecord(item) ? str(item["need"]) : undefined;
+      const need = isFields(item) ? str(item["need"]) : undefined;
       return {
         need: need ?? show(item),
         status: "missing",
@@ -968,7 +876,7 @@ export function requirementsOf(
     const reasons: Array<string> = [];
     const valid = candidates.filter((note) => {
       const field = check.field;
-      const value = field === undefined ? undefined : pathIn(note.data, field);
+      const value = field === undefined ? undefined : valueAt(note.data, field);
       const short = BOUND_KEYS.filter((key) => {
         const bound = check[key];
         return bound !== undefined && !(typeof value === "number" && BOUNDS[key](value, bound));
@@ -995,10 +903,6 @@ export function requirementsOf(
   });
 }
 
-/**
- * The record's `meets` edges (docs/internals/03_record-format.md, "The knowledge graph"): from each note that meets a
- * requirement of an application to the application, only while the check passes on `notes`.
- */
 export function meetsEdges(
   notes: ReadonlyArray<ReviewNote>,
   now: number,
@@ -1021,8 +925,8 @@ function* requirements(
 ) {
   for (const application of notes.filter(isOpen))
     for (const requirement of listOf(application.data["requirements"])) {
-      const check = isRecord(requirement) ? requirement["check"] : undefined;
-      if (!isRecord(check) || typeof check["type"] !== "string") continue;
+      const check = isFields(requirement) ? requirement["check"] : undefined;
+      if (!isFields(check) || typeof check["type"] !== "string") continue;
       const matches = current.filter(
         (note) =>
           note.data["type"] === check["type"] &&
@@ -1033,27 +937,19 @@ function* requirements(
             return CHECK_KEYS.has(key) || same(note.data[key], want);
           }),
       );
-      const validOn = check["valid_on"];
+      const validOn = str(check["valid_on"]);
       const on =
-        typeof validOn === "string" && isDate(application.data[validOn])
-          ? application.data[validOn]
-          : undefined;
+        validOn !== undefined && isDate(application.data[validOn]) ? application.data[validOn] : undefined;
       yield {
         application,
         requirement,
         matches,
         on: on ?? today(now),
-        named: on !== undefined ? String(validOn) : undefined,
+        named: on !== undefined ? validOn : undefined,
       };
     }
 }
 
-/**
- * Expiry, flagged on the item and on each open application that relies on it. An item a requirement relies on
- * (no match without an expiry beside it) that runs out before the date it must be valid on is `expired`, on both.
- * Otherwise an item that runs out within `REMIND_DAYS[0]` days is `expiring`, the reminder the record's alarm also
- * emails, and so is each application whose requirement it is the last to meet on today's date.
- */
 function expiries(
   notes: ReadonlyArray<ReviewNote>,
   current: ReadonlyArray<ReviewNote>,
@@ -1063,13 +959,15 @@ function expiries(
 ) {
   const expired = new Set<string>();
   for (const { application, matches, on, named } of requirements(notes, current, resolve, now)) {
-    const expiring = matches.filter((note) => isDate(note.data["expires"]));
+    const expiring = matches.flatMap((note) => {
+      const expires = note.data["expires"];
+      return isDate(expires) ? [{ note, expires }] : [];
+    });
     if (expiring.length === 0 || expiring.length < matches.length) continue;
-    const latest = expiring.toSorted((a, b) =>
-      String(b.data["expires"]).localeCompare(String(a.data["expires"])),
-    )[0];
-    if (!latest) continue;
-    const expires = String(latest.data["expires"]).slice(0, 10);
+    const picked = expiring.toSorted((a, b) => b.expires.localeCompare(a.expires))[0];
+    if (!picked) continue;
+    const latest = picked.note;
+    const expires = picked.expires.slice(0, 10);
     if (expires < on) {
       expired.add(latest.id);
       add({
@@ -1087,7 +985,6 @@ function expiries(
         related: [latest.id],
       });
     } else if (named === undefined && stageOf(expires, now) !== undefined)
-      // Valid on the date its check names, the application is safe; one checked on today's date isn't for long.
       add({
         noteId: application.id,
         detector: "expiring",
@@ -1109,10 +1006,6 @@ function expiries(
   }
 }
 
-/**
- * A saved link an open application relies on, through a requirement check or the link's own `for`, that was gone
- * at its last health check, or couldn't be checked. A link nothing relies on is only the person's bookmark.
- */
 function deadLinks(
   notes: ReadonlyArray<ReviewNote>,
   current: ReadonlyArray<ReviewNote>,
@@ -1131,8 +1024,7 @@ function deadLinks(
   }
   for (const [link, applications] of relies) {
     const synced = link.data["synced"];
-    // A block filled for another address says nothing about this one: it is checked again on its own.
-    if (!isRecord(synced) || synced["url"] !== link.data["url"]) continue;
+    if (!isFields(synced) || synced["url"] !== link.data["url"]) continue;
     const apps = [...applications];
     const names = apps.map(labelOf);
     const who = `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} rely` : `${names[0]} relies`} on it`;
@@ -1167,10 +1059,8 @@ const WRONG = new Set<Detector>([
   "dead",
 ]);
 
-/** Going out of date: checked long ago, or running out soon. */
 const DATED = new Set<Detector>(["stale", "expiring"]);
 
-/** How bad a check is: a conflict, then a value that looks wrong, then staleness, then missing proof. */
 const rankOf = (check: Check) =>
   check.detector === "conflict" ? 0 : WRONG.has(check.detector) ? 1 : DATED.has(check.detector) ? 2 : 3;
 
@@ -1178,17 +1068,16 @@ function markOf(
   checks: ReadonlyArray<Check>,
   verified: ReadonlyArray<string>,
   body: boolean,
-  data: Readonly<Record<string, unknown>>,
+  data: Fields,
 ): Mark {
   if (checks.some((c) => c.detector === "conflict")) return "conflict";
   if (checks.some((c) => WRONG.has(c.detector))) return "wrong";
   if (checks.some((c) => DATED.has(c.detector))) return "stale";
   if (verified.length === 0 && !body) return "unproven";
-  // An outside check that couldn't run doesn't undo the person's own: they checked what the record says.
   const synced = data["synced"];
   const unreadProfile =
     data["type"] === "Profile" &&
-    isRecord(synced) &&
+    isFields(synced) &&
     typeof synced["unchecked"] === "string" &&
     synced["unchecked"].trim() !== "";
   if (checks.some((c) => c.detector === "proof" || (c.detector === "unchecked" && !unreadProfile)))
@@ -1196,24 +1085,21 @@ function markOf(
   return "checked";
 }
 
-/** Every typed note as an item with its headline, mark and checks, grouped by type, and the counts per mark. */
 export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number): Overview {
-  // Inbox items and questions are waiting work, not items of the record.
-  const typed = notes.filter(
-    (note) =>
-      typeof note.data["type"] === "string" &&
-      note.data["type"] !== "InboxItem" &&
-      note.data["type"] !== "Question",
-  );
+  const typed = notes.flatMap((note) => {
+    const type = str(note.data["type"]);
+    return type !== undefined && type !== "InboxItem" && type !== "Question" ? [{ note, type }] : [];
+  });
   const resolve = resolver(notes);
   const checks = detect(notes, manifest, now);
   const used = usedBy(notes, now);
-  const superseded = new Set(typed.flatMap((n) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()));
+  const superseded = new Set(
+    typed.flatMap(({ note: n }) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()),
+  );
   const order = Object.keys(manifest?.types ?? {});
   const rank = (type: string) => (order.includes(type) ? order.indexOf(type) : order.length);
   const items = typed
-    .map((note): Item => {
-      // Worst first, so the line beside the headline names what the mark is for.
+    .map(({ note, type }): Item => {
       const mine = checks.filter((c) => c.noteId === note.id).toSorted((a, b) => rankOf(a) - rankOf(b));
       const verified = verifiedFields(note.data);
       const body = bodyVerified(note.data);
@@ -1221,7 +1107,7 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
       return {
         noteId: note.id,
         path: note.path,
-        type: String(note.data["type"]),
+        type,
         headline: headline(note, manifest),
         mark: markOf(mine, verified, body, note.data),
         checks: mine,
@@ -1235,7 +1121,6 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
     .toSorted(
       (a, b) => rank(a.type) - rank(b.type) || a.type.localeCompare(b.type) || a.path.localeCompare(b.path),
     );
-  // History isn't counted: it's neither checked nor waiting to be.
   const counts = { items: 0, checked: 0, wrong: 0, unproven: 0, stale: 0, conflict: 0 };
   for (const item of items)
     if (!item.superseded) {
@@ -1250,7 +1135,7 @@ function proofOf(note: ReviewNote, resolve: Resolve): string {
     const source = resolve(note, note.data["source"]);
     return source && source.id !== note.id ? "proof: " + labelOf(source) : "";
   }
-  const [source] = listOf(note.data["sources"]).filter(isRecord);
+  const [source] = listOf(note.data["sources"]).filter(isFields);
   const doc = source && resolve(note, source["resource"]);
   if (!source || !doc) return "";
   const page = source["page"];
@@ -1259,10 +1144,6 @@ function proofOf(note: ReviewNote, resolve: Resolve): string {
 
 const SEVERITY: Record<Mark, number> = { conflict: 0, wrong: 1, stale: 2, unproven: 3, checked: 4 };
 
-/**
- * What review mode walks, worst first: flags, then what an open application relies on, then the rest. Checked
- * items and history (a superseded note) are left out.
- */
 export function reviewQueue(items: ReadonlyArray<Item>): Array<Item> {
   const tier = (item: Item) =>
     item.mark === "conflict" || item.mark === "wrong" ? 0 : item.usedBy.length > 0 ? 1 : 2;
@@ -1281,13 +1162,12 @@ function sourceLabel(note: ReviewNote) {
     note.path,
     note.rev !== undefined && `r${note.rev}`,
     isDate(date) && date.slice(0, 10),
-    isRecord(checked) && isDate(checked["at"]) && `checked ${checked["at"].slice(0, 10)}`,
+    isFields(checked) && isDate(checked["at"]) && `checked ${checked["at"].slice(0, 10)}`,
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** Only compare explicit project decisions or Progress, never arbitrary differences in the rest of a body. */
 function projects(notes: ReadonlyArray<ReviewNote>, add: Add) {
   const groups = new Map<string, Array<ReviewNote>>();
   for (const note of notes) {
@@ -1311,7 +1191,7 @@ function projects(notes: ReadonlyArray<ReviewNote>, add: Add) {
     group.push(note);
     groups.set(title, group);
   }
-  const repo = (n: ReviewNote) => (isRecord(n.data["synced"]) ? n.data["synced"]["repo_id"] : undefined);
+  const repo = (n: ReviewNote) => (isFields(n.data["synced"]) ? n.data["synced"]["repo_id"] : undefined);
   for (const group of groups.values()) {
     for (const note of group) {
       for (const field of ["summary", "body"]) {
@@ -1339,7 +1219,6 @@ function projects(notes: ReadonlyArray<ReviewNote>, add: Add) {
   }
 }
 
-/** The evidence a fresh answer needs, without running fuzzy spelling or application checks on each read. */
 export function reviewEvidence(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number) {
   const resolve = resolver(notes);
   const byId = new Map(notes.map((n) => [n.id, n]));
@@ -1371,7 +1250,7 @@ export function reviewEvidence(notes: ReadonlyArray<ReviewNote>, manifest: Manif
       if (
         i &&
         check.detector === "document" &&
-        isRecord(n.data["extracted"]) &&
+        isFields(n.data["extracted"]) &&
         Object.hasOwn(n.data["extracted"], field)
       )
         claim = `extracted.${field}`;
@@ -1392,7 +1271,6 @@ export function reviewEvidence(notes: ReadonlyArray<ReviewNote>, manifest: Manif
     documents(note, notes, resolve, add);
     stale(note, now, add);
   }
-  // An edit deep in the history belongs on the surviving decision, not a card hidden from review.
   for (const note of notes) {
     const old = resolve(note, note.data["supersedes"]);
     const expected = note.data["supersedes_rev"];

@@ -9,19 +9,21 @@ import {
   PathError,
   sameValue,
   splitNote,
+  str,
   ulid,
 } from "@kipi/core";
-import type { PlanItem } from "@kipi/core";
+import type { Fields, PlanItem } from "@kipi/core";
 
 import { principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { manifestOf } from "./hold.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, MutationResult } from "./mutate.ts";
-import { freeAt, freePath, getNote, listNotes } from "./notes.ts";
+import { fieldsOf, freeAt, freePath, getNote, listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export interface ImportNote {
   readonly raw: string;
@@ -49,7 +51,7 @@ const fold = (value: unknown) =>
 
 function identity(
   keys: Readonly<Record<string, ReadonlyArray<string>>>,
-  data: Readonly<Record<string, unknown>>,
+  data: Fields,
   path: string | undefined,
 ) {
   const type = data["type"];
@@ -62,14 +64,14 @@ function identity(
   return path === undefined ? undefined : JSON.stringify([type, "path", fold(path)]);
 }
 
-const sameText = (data: Readonly<Record<string, unknown>>, body: string) => {
+const sameText = (data: Fields, body: string) => {
   const { id: _id, verified: _verified, ...says } = data;
   return JSON.stringify(["text", says, body.trim()]);
 };
 
 const NOT_ITS_VALUES = new Set(["id", "title", "verified"]);
 
-const differing = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) =>
+const differing = (a: Fields, b: Fields) =>
   Object.keys(a).filter(
     (field) =>
       !NOT_ITS_VALUES.has(field) &&
@@ -80,8 +82,12 @@ const differing = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<stri
       !sameValue(fold(a[field]), fold(b[field])),
   );
 
-const after = (item: PlanItem): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(item.patch.fields).map(([field, change]) => [field, change.after]));
+const after = (item: PlanItem): Fields =>
+  Object.fromEntries(
+    Object.entries(item.patch.fields).flatMap(([field, change]) =>
+      change.after === undefined ? [] : [[field, change.after] as const],
+    ),
+  );
 
 export function importInto(
   sql: Sql,
@@ -97,26 +103,26 @@ export function importInto(
   const keys = Object.fromEntries(
     Object.entries(types).flatMap(([name, spec]) => (spec.key ? [[name, spec.key]] : [])),
   );
-  const known = new Map<string, { path: string; data: Readonly<Record<string, unknown>> }>();
-  const learn = (id: string | undefined, path: string, data: Readonly<Record<string, unknown>>) => {
+  const known = new Map<string, { path: string; data: Fields }>();
+  const learn = (id: string | undefined, path: string, data: Fields) => {
     if (id !== undefined && !known.has(id)) known.set(id, { path, data });
   };
   for (const note of listNotes(sql))
     if (project(note, reader)) {
-      const data = JSON.parse(note.fm);
+      const data = fieldsOf(note);
       learn(identity(keys, data, note.path), note.path, data);
       if (identity(keys, data, undefined) === undefined)
         learn(sameText(data, splitNote(note.raw).body), note.path, data);
     }
   const proposedIds = new Set<string>();
-  for (const row of sql.all<{ patch: string }>(
+  for (const row of sql.all<{ patch: Json<ReadonlyArray<PlanItem>> }>(
     "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
   ))
-    for (const item of JSON.parse(row.patch) as Array<PlanItem>) {
+    for (const item of fromJson(row.patch)) {
       if (item.baseRev !== 0 || item.patch.live?.after !== true) continue;
       proposedIds.add(item.noteId);
       const data = after(item);
-      if (!project({ class: item.class, type: String(data["type"]) }, reader)) continue;
+      if (!project({ class: item.class, type: str(data["type"]) ?? null }, reader)) continue;
       learn(identity(keys, data, item.path), item.path, data);
       if (identity(keys, data, undefined) === undefined)
         learn(sameText(data, item.patch.body?.after ?? ""), item.path, data);
@@ -124,7 +130,7 @@ export function importInto(
 
   const results: Array<Imported> = [];
   for (const note of notes) {
-    let data: Readonly<Record<string, unknown>>;
+    let data: Fields;
     try {
       data = parseNote(note.raw).data;
     } catch (error) {
@@ -148,7 +154,7 @@ export function importInto(
     const has =
       seen ??
       (same && same.deletedAt === null && project(same, reader)
-        ? { path: same.path, data: JSON.parse(same.fm) as Readonly<Record<string, unknown>> }
+        ? { path: same.path, data: fieldsOf(same) }
         : undefined);
     if (has !== undefined) {
       const differs = differing(data, has.data);

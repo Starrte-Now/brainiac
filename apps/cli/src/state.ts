@@ -2,7 +2,8 @@ import { Database } from "bun:sqlite";
 import { lstatSync } from "node:fs";
 
 import { bunSql } from "@kipi/base/bun";
-import type { Sql } from "@kipi/base";
+import { fromJson, toJson } from "@kipi/base";
+import type { Json, Sql } from "@kipi/base";
 import { isUlid } from "@kipi/core";
 import type { Grants } from "@kipi/core";
 import { sqlStore } from "@kipi/sync";
@@ -38,6 +39,15 @@ export interface Pause {
   readonly at: number;
 }
 
+type Aside = Displaced & { readonly file: string };
+
+export type Meta = {
+  owner: string;
+  access: Json<Access>;
+  syncedAt: string;
+  pause: Json<Pause>;
+};
+
 export interface State {
   readonly sql: Sql;
   readonly store: Store;
@@ -49,7 +59,7 @@ export interface State {
   forget(path: string): void;
   displace(path: string, text: string, now: number, noteId?: string, file?: string): void;
   displaced(path: string, now: number, noteId?: string): Array<Displaced>;
-  asides(): Array<Displaced>;
+  asides(): Array<Aside>;
   purgeUnmapped(): void;
   cachedIds(): Array<string>;
   pathsOf(noteId: string): Array<string>;
@@ -95,9 +105,9 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
     sql.all("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   });
   const store = sqlStore(sql);
-  const meta = (key: string) =>
-    sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value;
-  const setMeta = (key: string, value: string | undefined) => {
+  const meta = <K extends keyof Meta>(key: K) =>
+    sql.all<{ value: Meta[K] }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value;
+  const setMeta = <K extends keyof Meta>(key: K, value: Meta[K] | undefined) => {
     if (value === undefined) sql.all("DELETE FROM meta WHERE key = ?", key);
     else sql.all("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value);
   };
@@ -143,7 +153,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
           "SELECT noteId FROM files UNION SELECT noteId FROM displaced WHERE noteId IS NOT NULL",
         )
         .map((row) => row.noteId),
-    asides: () => sql.all<Displaced>("SELECT * FROM displaced WHERE file IS NOT NULL ORDER BY id"),
+    asides: () => sql.all<Aside>("SELECT * FROM displaced WHERE file IS NOT NULL ORDER BY id"),
     checked: (id) => void sql.all("UPDATE displaced SET file = NULL WHERE id = ?", id),
     drop: (id) => void sql.all("DELETE FROM displaced WHERE id = ?", id),
     purgeDisplaced: (noteId, except = []) =>
@@ -164,13 +174,13 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       ),
     owner: () => meta(META.owner),
     setOwner: (deviceId) => setMeta(META.owner, deviceId),
-    setAccess: (access) => setMeta(META.access, access && JSON.stringify(access)),
+    setAccess: (access) => setMeta(META.access, access && toJson(access)),
     synced: (at) => setMeta(META.syncedAt, String(at)),
     pause() {
       const value = meta("pause");
-      return value === undefined ? undefined : (JSON.parse(value) as Pause);
+      return value === undefined ? undefined : fromJson(value);
     },
-    setPause: (pause) => setMeta("pause", pause && JSON.stringify(pause)),
+    setPause: (pause) => setMeta("pause", pause && toJson(pause)),
     reset() {
       sql.transaction(() => {
         for (const table of ["sync_client", "sync_remote", "files"]) sql.all(`DELETE FROM ${table}`);

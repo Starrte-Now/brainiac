@@ -6,7 +6,8 @@ import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
-import { api, loadProposals, useRecord } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { noteTitle } from "./Palette.tsx";
@@ -18,17 +19,12 @@ type Answer =
   | { readonly error: string };
 
 async function decide(id: string, decision: "accept" | "reject", approvalId?: string): Promise<Answer> {
-  const res = await api(`/api/proposals/${id}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decision, ...(approvalId !== undefined && { approvalId }) }),
-  }).catch(() => undefined);
-  if (!res) return { error: "You're offline, so nothing was decided." };
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 409 && body?.needsApproval)
-    return { plan: { planHash: body.planHash, items: body.items } };
+  const answer = await ask(`/api/proposals/${id}`, jsonPost({ decision, approvalId }));
+  if (answer.kind === "offline") return { error: "You're offline, so nothing was decided." };
+  if (answer.kind === "refused" && answer.status === 409 && "planHash" in answer)
+    return { plan: { planHash: answer.planHash, items: answer.items } };
   void loadProposals();
-  return res.ok ? { done: true } : { error: body?.error ?? "That didn't go through." };
+  return answer.kind === "ok" ? { done: true } : { error: errorOf(answer, "That didn't go through.") };
 }
 
 export function Headline({
@@ -110,7 +106,6 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
       <p className="what">
         <Headline items={proposal.items} conflict={conflict} />
       </p>
-      {}
       {proposal.items.slice(1).some((item) => item.baseRev > 0) && (
         <p className="notes small">
           {proposal.items

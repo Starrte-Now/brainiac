@@ -1,8 +1,9 @@
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { planHash } from "@kipi/base";
-import type { MutationResult, NeedsApproval } from "@kipi/base";
+import type { NeedsApproval } from "@kipi/base";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
@@ -28,9 +29,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 const proof = (session = "session-1") => ({ credentialId: session, counter: 0, assertion: "{}" });
@@ -39,8 +39,7 @@ const signed = (hash: string, session?: string) => ({ challenge: hash, signature
 const create = { op: "create", path: IELTS, raw, class: "sensitive" } as const;
 
 async function held(base: DurableObjectStub<TestBase>): Promise<NeedsApproval> {
-  // As the DO types it: the stub's RPC types drop a result whose fields hold `unknown` values.
-  const result = (await base.mutate(create, human)) as MutationResult;
+  const result = await base.mutate(create, human);
   if (result.status !== "needsApproval") throw new Error(JSON.stringify(result));
   return result;
 }
@@ -101,7 +100,7 @@ describe("approvals", () => {
     const [id = ""] = await base.seed([{ path: IELTS, raw, class: "normal" }]);
     const edit = (path: string, value: string | number, baseRev: number) =>
       base.mutate({ op: "patch", noteId: id, baseRev, ops: [{ op: "set", path: [path], value }] }, human);
-    const asked = (await edit("overall", 9, 1)) as MutationResult;
+    const asked = await edit("overall", 9, 1);
     if (asked.status !== "needsApproval") throw new Error(JSON.stringify(asked));
     expect(await edit("expires", "2028-12-01", 1)).toMatchObject({ status: "applied", rev: 2 });
     expect(await base.approve(asked.items, signed(asked.planHash))).toEqual({

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import * as S from "effect/Schema";
 import { parseArgs } from "node:util";
 
 import { SampleJson } from "../packages/base/src/index.ts";
@@ -23,12 +24,10 @@ export function parseKept(rows: ReadonlyArray<unknown>): {
   readonly skipped: number;
 } {
   const kept = rows.flatMap((row): Array<Kept> => {
-    if (typeof row !== "object" || row === null) return [];
-    const field = (key: string): unknown => Object.entries(row).find(([k]) => k === key)?.[1];
-    const baseId = field("baseId");
-    const sample = field("sample");
-    return typeof baseId === "string" && SampleJson.allows(sample)
-      ? [{ baseId, createdAt: String(field("createdAt")), sample }]
+    if (!S.is(S.JsonObject)(row)) return [];
+    const { baseId, createdAt, sample } = row;
+    return typeof baseId === "string" && typeof createdAt === "string" && SampleJson.allows(sample)
+      ? [{ baseId, createdAt, sample }]
       : [];
   });
   return { kept, skipped: rows.length - kept.length };

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNote, splitNote } from "./note.ts";
+import { isFields, parseNote, splitNote } from "./note.ts";
 import { patch } from "./patch.ts";
 import type { Path, YamlValue } from "./patch.ts";
 import { resolveRelation } from "./paths.ts";
@@ -52,7 +52,7 @@ describe("the fixture record", () => {
     const proves = Array.isArray(data["proves"]) ? data["proves"] : [];
     const relations = [
       ...(typeof data["supersedes"] === "string" ? [data["supersedes"]] : []),
-      ...sources.map((source: unknown) => Reflect.get(Object(source), "resource")),
+      ...sources.map((source) => (isFields(source) ? source["resource"] : undefined)),
       ...proves,
     ].filter((relation): relation is string => typeof relation === "string");
     const paths = new Set(notes.map((note) => note.path));

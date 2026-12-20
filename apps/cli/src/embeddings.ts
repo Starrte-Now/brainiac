@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { bunSql } from "@kipi/base/bun";
 import { chunkNote, getNote, migrate, putNote, quantize } from "@kipi/base";
 import type { ChunkInput, Sql } from "@kipi/base";
-import { NoteParseError } from "@kipi/core";
+import { must, NoteParseError } from "@kipi/core";
 import type { Remote } from "@kipi/sync";
 
 import type { Index } from "./index-db.ts";
@@ -16,6 +16,7 @@ const MODEL_CHECK_MS = 60_000;
 
 function afterDelay(run: () => void, delay: number): () => void {
   const timer = setTimeout(run, delay);
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- older timers lack unref
   timer.unref?.();
   return () => clearTimeout(timer);
 }
@@ -32,7 +33,7 @@ export function chunksOf(sql: Sql, id: string, note: Remote): Array<ChunkInput> 
     if (error instanceof NoteParseError) return undefined;
     throw error;
   }
-  return chunkNote(getNote(sql, id)!);
+  return chunkNote(must(getNote(sql, id), id));
 }
 
 export interface Embedding {
@@ -56,6 +57,7 @@ export function embedInBackground(options: {
   let initialized = false;
   let running = false;
   let stopped = false;
+  const isStopped = () => stopped;
   let retry: (() => void) | undefined;
   let check: (() => void) | undefined;
   let unsupported = false;
@@ -81,14 +83,18 @@ export function embedInBackground(options: {
         id,
         model,
         keys,
-        new Map(missing.map((document, i) => [keyOf(document), quantize(vectors[i]!)])),
+        new Map(
+          missing.map((document, i) => [keyOf(document), quantize(must(vectors[i], "embedding vector"))]),
+        ),
       );
   }
 
   function saveFailure(failure?: "unsupported" | "error"): void {
     try {
       options.index().embeddingFailure(failure);
-    } catch {}
+    } catch (error) {
+      console.error("kipi: couldn't save the offline model status:", error);
+    }
   }
 
   function failed(error: unknown): void {
@@ -138,9 +144,9 @@ export function embedInBackground(options: {
         return;
       }
       const checkFiles = embedder.prepare !== undefined && (waiting.size > 0 || check !== undefined);
-      if (checkFiles && (!(await embedder.prepare?.()) || stopped)) return;
+      if (checkFiles && (!(await embedder.prepare?.()) || isStopped())) return;
       for (const id of waiting) {
-        if (stopped) return;
+        if (isStopped()) return;
         waiting.delete(id);
         try {
           await one(id);
@@ -150,7 +156,7 @@ export function embedInBackground(options: {
         }
         await new Promise((resolve) => void setImmediate(resolve));
       }
-      if (!stopped && retry === undefined) {
+      if (!isStopped() && retry === undefined) {
         saveFailure();
         failures = 0;
         if (checkFiles) {

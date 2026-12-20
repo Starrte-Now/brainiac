@@ -1,4 +1,5 @@
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 const MB = 1024 * 1024;
 const LIMITS = {
@@ -29,8 +30,8 @@ const put = (sql: Sql, key: string, value: string) =>
   );
 
 function stored(sql: Sql): PlanState | undefined {
-  const value = read(sql, "plan");
-  return value === undefined ? undefined : (JSON.parse(value) as PlanState);
+  const [row] = sql.all<{ value: Json<PlanState> }>("SELECT value FROM meta WHERE key = 'plan'");
+  return row && fromJson(row.value);
 }
 
 function current(sql: Sql, now: number): "free" | "pro" {
@@ -47,7 +48,7 @@ export function setBilling(sql: Sql, on: boolean): void {
 export function setPlan(sql: Sql, state: PlanState): boolean {
   const before = stored(sql);
   if (before && before.at > state.at) return false;
-  put(sql, "plan", JSON.stringify(state));
+  put(sql, "plan", toJson(state));
   return true;
 }
 

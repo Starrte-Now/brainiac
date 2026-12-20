@@ -8,7 +8,8 @@ import type { Signature } from "./approvals.ts";
 import { recordAudit } from "./audit.ts";
 import { getConnection } from "./connections.ts";
 import type { Context, Forbidden } from "./mutate.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 import { seal, unseal } from "./vault.ts";
 
 export type Policy = "ask" | "allow" | "never";
@@ -216,7 +217,7 @@ interface FillRow {
   readonly connectionId: string | null;
   readonly url: string;
   readonly host: string;
-  readonly fields: string;
+  readonly fields: Json<ReadonlyArray<FillField>>;
   readonly expiresAt: number;
 }
 
@@ -286,7 +287,7 @@ export function requestFill(
       ctx.connection?.id ?? null,
       input.url,
       host,
-      JSON.stringify(input.fields),
+      toJson(input.fields),
       expiresAt,
     );
   });
@@ -304,7 +305,7 @@ const fillView = (row: FillRow): FillView => ({
   url: row.url,
   connectionId: row.connectionId,
   expiresAt: row.expiresAt,
-  fields: JSON.parse(row.fields),
+  fields: fromJson(row.fields),
 });
 
 export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillView> | Forbidden {
@@ -370,7 +371,7 @@ export function releaseFill(
       return { error: `This page only imitates ${fill.host}. Don't enter anything here.` };
     if (host === undefined || where !== "on")
       return { error: `This fill is for ${fill.host}, not this page.` };
-    const fields: Array<FillField> = JSON.parse(fill.fields);
+    const fields = fromJson(fill.fields);
     const secrets: Array<SecretRow> = [];
     for (const field of fields) {
       if (!("secret" in field)) continue;

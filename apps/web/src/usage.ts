@@ -5,6 +5,7 @@
 import { BUILT_IN_TYPES } from "@kipi/core";
 import { useSyncExternalStore } from "react";
 
+import { jsonObject, stringField } from "./decode.ts";
 import { fresh } from "./auth.ts";
 
 type Name =
@@ -126,7 +127,7 @@ async function send(leaving = false) {
       keepalive: leaving,
       body,
     });
-    if (res.ok && (await res.json()).on === false) on = false;
+    if (res.ok && jsonObject(await res.json())?.["on"] === false) on = false;
   } catch {
     // Offline: kept for the next send, the oldest going first past the cap.
     queue = [...batch, ...queue].slice(-500);
@@ -244,7 +245,9 @@ export async function sendFeedback(text: string): Promise<string | undefined> {
     body: JSON.stringify({ text, page: pageOf(location.pathname), session }),
   }).catch(() => undefined);
   if (!res) return "You're offline, so this wasn't sent. Try again once you're back.";
-  return res.ok ? undefined : ((await res.json().catch(() => ({}))).error ?? "That didn't send. Try again.");
+  return res.ok
+    ? undefined
+    : (stringField("error")(await res.json().catch(() => undefined)) ?? "That didn't send. Try again.");
 }
 
 // Watching the page itself.
@@ -346,7 +349,7 @@ export function watch() {
       for (const node of addedNodes) {
         const element = node instanceof Element ? node : node.parentElement;
         const alert = element?.closest('[role="alert"]') ?? element?.querySelector('[role="alert"]');
-        if (alert?.textContent?.trim()) alerts.add(alert);
+        if (alert?.textContent.trim()) alerts.add(alert);
       }
     for (const alert of alerts) track("alert", { at: controlOf(alert) });
   }).observe(document.body, { subtree: true, childList: true });

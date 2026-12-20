@@ -75,9 +75,9 @@ export function RecentlyDeleted() {
   const [notes, setNotes] = useState<ReadonlyArray<DeletedNote>>();
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const cursor = client?.state.cursor;
+  const cursor = status === "live" ? (client?.state.cursor ?? 0) : undefined;
   useEffect(() => {
-    if (status !== "live") return;
+    if (cursor === undefined) return;
     const request = new AbortController();
     void loadDeleted(request.signal).then(
       (deleted) => {
@@ -91,14 +91,17 @@ export function RecentlyDeleted() {
       },
     );
     return () => request.abort();
-  }, [status, cursor]);
+  }, [cursor]);
   const expires = notes?.reduce(
     (soonest, note) => (note.expiresAt > now ? Math.min(soonest, note.expiresAt) : soonest),
     Infinity,
   );
   useEffect(() => {
     if (expires === undefined || !Number.isFinite(expires)) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(expires - Date.now(), 2 ** 31 - 1));
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(expires - Math.max(now, Date.now()), 2 ** 31 - 1),
+    );
     return () => clearTimeout(timer);
   }, [expires, now]);
   const visible = notes?.filter((note) => {

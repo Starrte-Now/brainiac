@@ -1,6 +1,8 @@
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 import type { Document } from "yaml";
 
+import type { YamlValue } from "./patch.ts";
+
 export interface NoteParts {
   readonly yaml: string;
   readonly yamlStart: number;
@@ -60,7 +62,11 @@ export function parseFrontMatter(yaml: string): Document.Parsed {
   return doc;
 }
 
-function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = []): void {
+export function assertJson(
+  value: unknown,
+  key: string,
+  path: ReadonlyArray<unknown> = [],
+): asserts value is YamlValue {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error(`${key} must be a finite number.`);
@@ -81,10 +87,30 @@ function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = 
   }
 }
 
+export type Fields = Readonly<Record<string, YamlValue>>;
+
 export interface Note {
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Fields;
   readonly body: string;
 }
+
+export const isYamlList = (
+  value: YamlValue | Partial<Fields> | undefined,
+): value is ReadonlyArray<YamlValue> => Array.isArray(value);
+
+export const isFields = (value: YamlValue | undefined): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const str = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+const childOf = (at: YamlValue | undefined, key: string): YamlValue | undefined => {
+  if (typeof at !== "object" || at === null || !Object.hasOwn(at, key)) return undefined;
+  if (isFields(at)) return at[key];
+  return key === "length" ? at.length : at[Number(key)];
+};
+
+export const valueAt = (data: Fields, path: string): YamlValue | undefined =>
+  path.split(".").reduce<YamlValue | undefined>(childOf, data);
 
 const UNSEARCHED = new Set(["id", "type", "title", "sources", "verified"]);
 
@@ -94,7 +120,14 @@ export function fieldsText(yaml: string): string {
     if (isAlias(node)) return depth > 16 ? "" : render(node.resolve(doc), depth + 1);
     if (isScalar(node)) {
       if (node.value === null || node.value === undefined) return "";
-      const text = String(node.source ?? node.value);
+      const text =
+        typeof node.source === "string"
+          ? node.source
+          : typeof node.value === "string" ||
+              typeof node.value === "number" ||
+              typeof node.value === "boolean"
+            ? String(node.value)
+            : "";
       return text.startsWith("secret:") ? "" : text;
     }
     if (isSeq(node))
@@ -126,17 +159,16 @@ export function fieldsText(yaml: string): string {
 export function parseNote(raw: string): Note {
   const parts = splitNote(raw);
   const doc = parseFrontMatter(parts.yaml);
-  let data: unknown;
+  let data: YamlValue;
   try {
-    data = doc.toJS() ?? {};
-    assertJson(data, "front-matter");
+    const js: unknown = doc.toJS() ?? {};
+    assertJson(js, "front-matter");
+    data = js;
   } catch (error) {
     throw new NoteParseError(
       `Front-matter can't be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (typeof data !== "object" || Array.isArray(data) || data === null) {
-    throw new NoteParseError("Front-matter must be a mapping of fields.");
-  }
+  if (!isFields(data)) throw new NoteParseError("Front-matter must be a mapping of fields.");
   return { data: Object.fromEntries(Object.entries(data)), body: parts.body };
 }

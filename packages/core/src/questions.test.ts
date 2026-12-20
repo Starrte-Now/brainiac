@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { ulid } from "./ids.ts";
-import { parseNote } from "./note.ts";
+import { must } from "./must.ts";
+import { parseNote, str } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { patch } from "./patch.ts";
 import { answerEdits, askNow, findQuestions } from "./questions.ts";
 import type { Question, QuestionNote, Reply } from "./questions.ts";
@@ -24,7 +26,7 @@ const fixture = (): Record_ => new Map([...raws].map(([path, raw]) => [path, { r
 const notesOf = (record: Record_): Array<QuestionNote> =>
   [...record].map(([path, { raw, class: cls }]) => {
     const { data } = parseNote(raw);
-    return { id: String(data["id"]), path, data, ...(cls && { class: cls }) };
+    return { id: must(str(data["id"]), path), path, data, ...(cls && { class: cls }) };
   });
 const ask = (record: Record_, now = NOW) => findQuestions(notesOf(record), manifest, now);
 const ids = (record: Record_) => ask(record).map((q) => q.id);
@@ -33,7 +35,8 @@ const PAPER = "facts/papers/swahili-ner-2026.md";
 const ROLE = "facts/roles/acme-intern-2025.md";
 const BSC = "facts/education/bsc-northvale.md";
 const TUM = "applications/tum-msc-informatics-2027/application.md";
-const idAt = (record: Record_, path: string) => String(parseNote(record.get(path)?.raw ?? "").data["id"]);
+const idAt = (record: Record_, path: string) =>
+  must(str(parseNote(record.get(path)?.raw ?? "").data["id"]), path);
 
 function edit(record: Record_, path: string, ops: Parameters<typeof patch>[1]) {
   const note = record.get(path);
@@ -52,7 +55,7 @@ const one = (record: Record_, id: string) => {
   return question;
 };
 
-function asked(record: Record_, data: Record<string, unknown>, cls?: "sensitive") {
+function asked(record: Record_, data: Fields, cls?: "sensitive") {
   const id = ulid();
   const path = `questions/${id.toLowerCase()}.md`;
   const raw = patch(

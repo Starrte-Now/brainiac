@@ -23,7 +23,8 @@ import {
   Trophy,
   UserCircle,
 } from "@phosphor-icons/react";
-import type { Icon } from "@phosphor-icons/react";
+import { createElement } from "react";
+import type { Icon, IconProps } from "@phosphor-icons/react";
 
 const TYPES: Readonly<Record<string, Icon>> = {
   Education: GraduationCap,
@@ -42,7 +43,9 @@ const TYPES: Readonly<Record<string, Icon>> = {
   Folder: FolderSimple,
 };
 
-export const typeIcon = (type: string): Icon => TYPES[type] ?? Note;
+export function NoteTypeIcon({ type, ...props }: IconProps & { readonly type: string }) {
+  return createElement(TYPES[type] ?? Note, props);
+}
 
 export function fileIcon(mime: string): Icon {
   if (mime === "application/pdf") return FilePdf;

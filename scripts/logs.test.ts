@@ -1,3 +1,4 @@
+import * as S from "effect/Schema";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { allEvents, failed, requestFromTail, requestsFromEvents, sinceMs, stored } from "./logs.ts";
@@ -72,7 +73,9 @@ describe("stored", () => {
     const events = Array.from({ length: 9 }, (_, i) => [summary(i), line(`r${i}`, 10 * i + 12)]).flat();
     const { asked, query } = api(events, 2000);
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      const { offset, limit } = JSON.parse(String(init.body)) as { offset?: string; limit?: number };
+      const { offset, limit } = S.decodeUnknownSync(
+        S.fromJsonString(S.Struct({ offset: S.optionalKey(S.String), limit: S.Finite })),
+      )(init.body);
       return Response.json({ success: true, result: { events: { events: await query(offset, limit) } } });
     });
 
@@ -86,6 +89,18 @@ describe("stored", () => {
 });
 
 describe("allEvents", () => {
+  it("counts an overlapping page once without losing other lines on the same request", async () => {
+    const first = line("a", 20);
+    const duplicate = line("b", 10);
+    const other = {
+      ...duplicate,
+      $metadata: { ...duplicate.$metadata, message: "second failure", id: "next" },
+    };
+    const pages = [[first, duplicate], [structuredClone(duplicate), other], []];
+    const read = await allEvents(async () => pages.shift() ?? [], 2);
+    expect(read).toEqual({ events: [first, duplicate, other], complete: true });
+  });
+
   it("stops at its page budget and says the read is short", async () => {
     const events = Array.from({ length: 200 }, (_, i) => line(`r${i}`, i));
     const { asked, query } = api(events, 2);
@@ -95,8 +110,7 @@ describe("allEvents", () => {
 
   it("stops short when a shared id sends the cursor back to newer events", async () => {
     const events = [line("a", 90), line("b", 80), line("c", 70), line("d", 60), line("e", 50)];
-    events[0]!.$metadata!.id = "x";
-    events[3]!.$metadata!.id = "x";
+    for (const i of [0, 3]) events[i] = { ...events[i], $metadata: { ...events[i]?.$metadata, id: "x" } };
     const { asked, query } = api(events, 2);
     const read = await allEvents(query, 2);
     expect(asked).toEqual([undefined, "b@80", "x"]);

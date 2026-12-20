@@ -1,7 +1,7 @@
-import { splitNote, typstOf } from "@kipi/core";
+import { isFields, splitNote, typstOf } from "@kipi/core";
 
 import { relationTarget } from "./approvals.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 import { checkDraft } from "./tools.ts";
@@ -20,11 +20,7 @@ const fileName = (title: string) =>
 
 function renderingOf(sql: Sql, note: NoteRow, now: number): Rendering | { readonly error: string } {
   const checked = checkDraft(sql, PERSON_CTX(now), note);
-  const status =
-    checked.ok && typeof checked.value === "object" && checked.value !== null && "status" in checked.value
-      ? checked.value.status
-      : undefined;
-  if (status !== "ok")
+  if (checked.value.status !== "ok")
     return { error: `${note.path} doesn't pass verify: ask your Claude to check it with draft {verify}.` };
   const title = note.title ?? note.path;
   return { name: fileName(title), source: typstOf(title, splitNote(note.raw).body) };
@@ -49,14 +45,11 @@ export interface Packet {
 // The zip is built in memory, and the record and the Worker each hold a copy, inside an isolate's 128 MB.
 export const PACKET_BYTES = 30 * 1024 * 1024;
 
-const isMapping = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 export function packetOf(sql: Sql, id: string, now: number): Packet | { readonly error: string } {
   const application = getNote(sql, id);
   if (!application || application.deletedAt !== null || application.type !== "Application")
     return { error: "No such application." };
-  const items = [JSON.parse(application.fm)["packet"] ?? []].flat();
+  const items = [fieldsOf(application)["packet"] ?? []].flat();
   if (items.length === 0)
     return { error: `${application.path} has no packet yet: list its files in packet.` };
   const parts: Array<PacketPart> = [];
@@ -64,9 +57,9 @@ export function packetOf(sql: Sql, id: string, now: number): Packet | { readonly
   const names = new Set<string>();
   let bytes = 0;
   for (const item of items) {
-    const name = isMapping(item) && typeof item["name"] === "string" ? item["name"].trim() : "";
+    const name = isFields(item) && typeof item["name"] === "string" ? item["name"].trim() : "";
     const label = name || "(no name)";
-    const note = isMapping(item) ? relationTarget(sql, application, item["item"]) : undefined;
+    const note = isFields(item) ? relationTarget(sql, application, item["item"]) : undefined;
     if (!/^[^/\\]+\.[A-Za-z0-9]+$/.test(name) || names.has(name.toLowerCase()))
       missing.push({ name: label, why: "needs a file name of its own, like Karim_Nadia_CV.pdf" });
     else if (!note) missing.push({ name, why: "names no note in the record" });

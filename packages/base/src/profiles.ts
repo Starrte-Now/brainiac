@@ -1,10 +1,10 @@
-import { isSite, ownershipCode, paperTitle, titleHash } from "@kipi/core";
-import type { PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@kipi/core";
+import { isFields, isSite, ownershipCode, paperTitle, str, titleHash } from "@kipi/core";
+import type { Fields, PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { enqueue, finishJob } from "./jobs.ts";
 import { mutate } from "./mutate.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
@@ -28,9 +28,6 @@ export type ProfileSeen =
   | {
       readonly papers: Readonly<Record<string, { readonly title: string; readonly says: ScholarSays }>>;
     };
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 interface ProfileRow {
   readonly id: string;
@@ -60,22 +57,22 @@ function scholarPapers(sql: Sql): Array<{ id: string; title: string }> {
       "SELECT id, fm FROM notes WHERE type = 'Paper' AND deletedAt IS NULL AND class = 'normal' ORDER BY path",
     )
     .flatMap((paper) => {
-      const title = paperTitle(JSON.parse(paper.fm));
+      const title = paperTitle(fieldsOf(paper));
       return title === undefined ? [] : [{ id: paper.id, title }];
     })
     .slice(0, SCHOLAR_PAPERS);
 }
 
-function cached(sql: Sql, data: Readonly<Record<string, unknown>>, now: number): boolean {
+function cached(sql: Sql, data: Fields, now: number): boolean {
   const synced = data["synced"];
-  if (!isRecord(synced) || synced["url"] !== data["url"] || synced["unchecked"] !== undefined) return false;
-  const checked = Date.parse(String(synced["checked"]));
+  if (!isFields(synced) || synced["url"] !== data["url"] || synced["unchecked"] !== undefined) return false;
+  const checked = Date.parse(str(synced["checked"]) ?? "");
   if (!(now - checked < CHECK_CACHE_MS)) return false;
   if (data["site"] !== "scholar") return synced["owned"] === true;
-  const searched = isRecord(synced["papers"]) ? synced["papers"] : {};
+  const searched = isFields(synced["papers"]) ? synced["papers"] : {};
   return scholarPapers(sql).every(({ id, title }) => {
     const found = searched[id];
-    return isRecord(found) && found["for"] === titleHash(title);
+    return isFields(found) && found["for"] === titleHash(title);
   });
 }
 
@@ -85,7 +82,7 @@ export function requestChecks(sql: Sql, now: number): { readonly checking: numbe
     let fresh = 0;
     for (const profile of sql.all<ProfileRow>(PROFILES)) {
       if (profile.busy) checking++;
-      else if (cached(sql, JSON.parse(profile.fm), now)) fresh++;
+      else if (cached(sql, fieldsOf(profile), now)) fresh++;
       else {
         sql.all("DELETE FROM jobs WHERE kind = 'drift' AND noteId = ?", profile.id);
         enqueue(sql, "drift", profile.id, profile.rev);
@@ -97,7 +94,7 @@ export function requestChecks(sql: Sql, now: number): { readonly checking: numbe
 }
 
 export function profileWork(sql: Sql, note: NoteRow): ProfileWork | undefined {
-  const data: Readonly<Record<string, unknown>> = JSON.parse(note.fm);
+  const data = fieldsOf(note);
   const { site, url } = data;
   if (!isSite(site) || typeof url !== "string") return undefined;
   return site === "scholar"
@@ -107,25 +104,27 @@ export function profileWork(sql: Sql, note: NoteRow): ProfileWork | undefined {
 
 function blockOf(
   sql: Sql,
-  data: Readonly<Record<string, unknown>>,
+  data: Fields,
   noteId: string,
   seen: ProfileSeen,
   now: number,
 ): Record<string, YamlValue> {
-  const url = String(data["url"]);
+  const url = str(data["url"]) ?? "";
   const checked = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
   if (data["site"] === "scholar") {
     if (!("papers" in seen))
       return { url, unchecked: "unchecked" in seen ? seen.unchecked : "no answer", checked };
     const searchable = new Set(scholarPapers(sql).map((paper) => paper.id));
-    const papers = Object.entries(seen.papers)
-      .filter(([id]) => searchable.has(id))
-      .map(([id, p]) => [id, { for: titleHash(p.title), says: p.says }]);
-    return { url, papers: Object.fromEntries(papers), checked };
+    const papers: Record<string, YamlValue> = Object.fromEntries(
+      Object.entries(seen.papers)
+        .filter(([id]) => searchable.has(id))
+        .map(([id, p]): [string, YamlValue] => [id, { for: titleHash(p.title), says: p.says }]),
+    );
+    return { url, papers, checked };
   }
   const code = ownershipCode(noteId);
   const old = data["synced"];
-  const wasOwned = isRecord(old) && old["url"] === url && old["owned"] === true;
+  const wasOwned = isFields(old) && old["url"] === url && old["owned"] === true;
   if (!("says" in seen))
     return {
       url,
@@ -134,10 +133,8 @@ function blockOf(
       unchecked: "unchecked" in seen ? seen.unchecked : "no answer",
       checked,
     };
-  const says = Object.fromEntries(
-    Object.entries(seen.says).filter((e): e is [string, string] => e[1] !== undefined),
-  );
-  const owned = wasOwned || Object.values(says).some((text) => text.includes(code));
+  const says: Record<string, YamlValue> = Object.fromEntries(Object.entries(seen.says));
+  const owned = wasOwned || Object.values(seen.says).some((text) => text.includes(code));
   return owned ? { url, code, owned, says, checked } : { url, code, owned, checked };
 }
 
@@ -150,9 +147,9 @@ export function installProfile(
   return finishJob(sql, jobId, (job) => {
     const note = getNote(sql, job.noteId);
     if (!note) return "failed";
-    const data: Readonly<Record<string, unknown>> = JSON.parse(note.fm);
+    const data = fieldsOf(note);
     const block = blockOf(sql, data, note.id, seen, now);
-    const old = isRecord(data["synced"]) ? Object.keys(data["synced"]) : [];
+    const old = isFields(data["synced"]) ? Object.keys(data["synced"]) : [];
     const ops: Array<PatchOp> = [
       ...Object.entries(block).map(([key, value]): PatchOp => ({ op: "set", path: ["synced", key], value })),
       ...old.filter((key) => !(key in block)).map((key): PatchOp => ({ op: "unset", path: ["synced", key] })),

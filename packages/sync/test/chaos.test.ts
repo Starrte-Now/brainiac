@@ -254,8 +254,7 @@ describe("sync chaos", () => {
     for (let step = 0; laptop.link.down.length > 0; step++) {
       world.down(laptop);
       expect(laptop.client.working(A), `after message ${step}`).toContain("status: landed");
-      if (laptop.client.state.pending.every((p) => p.noteId !== C))
-        expect(laptop.client.working(C)).toBeDefined();
+      expect(laptop.client.working(C), `after message ${step}`).toContain("title: c");
     }
   });
 

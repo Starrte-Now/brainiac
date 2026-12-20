@@ -1,7 +1,7 @@
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import { BUILT_IN_TYPES, CATALOG, parseManifest, parseNote, STARTER_TYPES } from "@kipi/core";
-import type { PlanItem } from "@kipi/core";
+import { must } from "@kipi/core";
 import fc from "fast-check";
 
 import { getNote, migrate, mutate, recordApproval, search, PERSON, waitingPlans } from "../src/index.ts";
@@ -19,10 +19,10 @@ function fact(sql: Sql, id: string, path: string, title: string): string {
   return id;
 }
 
-function signed(sql: Sql, ctx: ToolContext, args: Record<string, unknown>) {
+function signed(sql: Sql, ctx: ToolContext, args: object) {
   const planned = call(sql, ctx, "organize", args);
   if (planned["status"] !== "needsApproval") return { planned, done: planned };
-  const approved = recordApproval(sql, planned["items"] as Array<PlanItem>, signature(), T0);
+  const approved = recordApproval(sql, must(planned.items, "planned items"), signature(), T0);
   ok("approvalId" in approved, JSON.stringify(approved));
   return { planned, done: call(sql, ctx, "organize", { ...args, approval_id: approved.approvalId }) };
 }
@@ -84,7 +84,7 @@ export const organizeCases: Record<string, Case> = {
     );
     const { planned, done } = signed(sql, writer, args);
     equal(planned["status"], "needsApproval");
-    const items = planned["items"] as Array<PlanItem>;
+    const items = must(planned.items, "planned items");
     same(items.map((item) => item.path).toSorted(), [
       "history/travel/jp-2024-03-acl.md",
       "history/travel/th-2023-12.md",
@@ -104,7 +104,7 @@ export const organizeCases: Record<string, Case> = {
     const undo = { run: done["run"] };
     const asked = call(sql, PERSON_CTX, "undo", undo);
     equal(asked["status"], "needsApproval");
-    const approved = recordApproval(sql, asked["items"] as Array<PlanItem>, signature(), T0);
+    const approved = recordApproval(sql, must(asked.items, "approval items"), signature(), T0);
     ok("approvalId" in approved);
     const undone = call(sql, PERSON_CTX, "undo", { ...undo, approval_id: approved.approvalId });
     equal(undone["status"], "applied", JSON.stringify(undone));
@@ -121,7 +121,9 @@ export const organizeCases: Record<string, Case> = {
     const issues = (types: Array<unknown>) => {
       const answer = call(sql, PERSON_CTX, "organize", { types });
       equal(answer["status"], "invalid", JSON.stringify(answer));
-      return (answer["issues"] as Array<{ message: string }>).map((issue) => issue.message).join(" ");
+      return must(answer.issues, "issues")
+        .map((issue) => issue.message)
+        .join(" ");
     };
     match(
       issues([{ name: "MusicGrade", base: 0, folder: "facts/music", fields: { grade: { kind: "number" } } }]),
@@ -197,8 +199,8 @@ export const organizeCases: Record<string, Case> = {
     }).done;
     equal(changed["status"], "applied", JSON.stringify(changed));
     const undo = { run: changed["run"] };
-    const items = call(sql, PERSON_CTX, "undo", undo)["items"] as Array<PlanItem>;
-    const approved = recordApproval(sql, items, signature(), T0);
+    const items = call(sql, PERSON_CTX, "undo", undo)["items"];
+    const approved = recordApproval(sql, must(items, "undo items"), signature(), T0);
     ok("approvalId" in approved);
     const undone = call(sql, PERSON_CTX, "undo", { ...undo, approval_id: approved.approvalId });
     equal(undone["status"], "applied", JSON.stringify(undone));
@@ -250,7 +252,7 @@ export const organizeCases: Record<string, Case> = {
     });
     equal(done["status"], "applied", JSON.stringify(done));
     same(
-      (done["notes"] as Array<{ rev: number }>).map((note) => note.rev),
+      done.notes?.map((note) => note.rev),
       [th, jp, question, loosened].map((id) => getNote(sql, id)?.rev),
     );
     equal(getNote(sql, loosened)?.class, "normal");
@@ -302,7 +304,7 @@ export const organizeCases: Record<string, Case> = {
     }).done;
     equal(done["status"], "applied", JSON.stringify(done));
     same(done["selfTest"], { asked: 1, missed: [{ question: "Fact Japan, March 2024 for ACL", note: jp }] });
-    match(String(done["message"]), new RegExp(`undo \\{run: "${String(done["run"])}"\\}`));
+    match(must(done.message, "self-test result"), new RegExp(`undo \\{run: "${done.run}"\\}`));
   },
 
   "the glossary feeds search and ask, both ways": (sql, fixtures) => {
@@ -321,7 +323,7 @@ export const organizeCases: Record<string, Case> = {
     equal(search(sql, PERSON, "NTU degree").hits[0]?.matched, "words");
     ok(found("GPA").includes(n.bsc));
     const context = call(sql, PERSON_CTX, "ask", { mode: "context", question: "What was my GPA at NTU?" });
-    ok((context["notes"] as Array<{ id: string }>).some((note) => note.id === n.bsc));
+    ok(context.notes?.some((note) => note.id === n.bsc));
   },
 
   "describe gives me from the record and in the person's words, settings, and never more than the caller sees":
@@ -345,7 +347,7 @@ export const organizeCases: Record<string, Case> = {
       match(text, /# In your words\n\nI want to study NLP in Germany\./);
       ok(!text.includes("IELTS"), text);
       same(
-        (floor["settings"] as Array<{ path: string }>).map((s) => s.path),
+        floor["settings"].map((s) => s.path),
         ["settings/agents.md"],
       );
       same(floor["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
@@ -367,7 +369,9 @@ export const organizeCases: Record<string, Case> = {
       const writer = as(connection(sql, { level: "write", holdDays: 0 }));
       equal(manifest(sql), undefined);
       same(
-        Object.keys(call(sql, writer, "describe")["types"] as object).filter((name) => name in STARTER_TYPES),
+        Object.keys(must(call(sql, writer, "describe").types, "types")).filter(
+          (name) => name in STARTER_TYPES,
+        ),
         ["Education", "Role", "TestScore"],
       );
       const role = { title: "Engineer", org: "Acme Robotics" };
@@ -474,7 +478,7 @@ export const organizeCases: Record<string, Case> = {
     same(Object.keys(typesNow(sql)), ["Visa"]);
 
     const gone = call(sql, writer, "update", { id: permit["id"], rev: permit["rev"], delete: true });
-    ok(["applied", "proposed", "needsApproval"].includes(String(gone["status"])), JSON.stringify(gone));
+    ok(["applied", "proposed", "needsApproval"].includes(gone.status), JSON.stringify(gone));
   },
 
   "once a record has types of its own, no write adds a note of a type it doesn't have, and the ones it has stay editable":
@@ -497,7 +501,7 @@ export const organizeCases: Record<string, Case> = {
         sql
           .all<{ type: string | null }>("SELECT DISTINCT type FROM notes WHERE deletedAt IS NULL")
           .map((row) => row.type)
-          .filter((type) => type !== null && !["Role", "Visa", "Fact"].includes(type))
+          .filter((type): type is string => type !== null && !["Role", "Visa", "Fact"].includes(type))
           .toSorted();
       same(unschooled(), ["Decision"]);
       const rev = (id: string) => getNote(sql, id)?.rev ?? 0;
@@ -541,11 +545,9 @@ export const organizeCases: Record<string, Case> = {
       }
       equal(call(sql, writer, "create", { type: "Signal", fields: { title: "New" } })["status"], "invalid");
       equal(
-        (
-          call(sql, writer, "import", {
-            notes: [{ path: "signals/a.md", raw: "---\ntype: Signal\ntitle: A\n---\n" }],
-          })["results"] as Array<{ status: string }>
-        )[0]?.status,
+        call(sql, writer, "import", {
+          notes: [{ path: "signals/a.md", raw: "---\ntype: Signal\ntitle: A\n---\n" }],
+        })["results"]?.[0]?.status,
         "invalid",
       );
       same(unschooled(), ["Decision"]);
@@ -646,10 +648,10 @@ export const organizeCases: Record<string, Case> = {
       mapping: { key: "value" },
       requirements: [],
     };
-    const through = (ctx: ToolContext, name: string, args: Record<string, unknown>) => {
+    const through = (ctx: ToolContext, name: "organize" | "create" | "undo", args: object) => {
       const asked = call(sql, ctx, name, args);
       if (asked["status"] !== "needsApproval") return asked;
-      const approved = recordApproval(sql, asked["items"] as Array<PlanItem>, signature(), T0);
+      const approved = recordApproval(sql, must(asked.items, "approval items"), signature(), T0);
       ok("approvalId" in approved, JSON.stringify(approved));
       return call(sql, ctx, name, { ...args, approval_id: approved.approvalId });
     };

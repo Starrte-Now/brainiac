@@ -51,6 +51,7 @@ export function inWorker(
         if (worker === started) worker = undefined;
         started.terminate();
       }, idleMs);
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- older timers lack unref
       idle.unref?.();
     });
     started.unref();

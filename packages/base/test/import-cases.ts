@@ -1,8 +1,7 @@
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import fc from "fast-check";
-
 import { fromLinkedIn, fromVault, parseNote } from "@kipi/core";
+import fc from "fast-check";
 
 import {
   callTool,
@@ -68,16 +67,17 @@ type Result = {
   status: string;
   path?: string;
   of?: string;
-  differs?: Array<string>;
+  differs?: ReadonlyArray<string>;
+  message?: string;
   proposal?: string;
   issues?: unknown;
 };
 
-function importing(sql: Sql, ctx: ToolContext, args: Record<string, unknown>): Array<Result> {
+function importing(sql: Sql, ctx: ToolContext, args: object): Array<Result> {
   const answer = callTool(sql, "import", args, ctx);
   ok(answer.ok, JSON.stringify(answer));
-  const value = answer.value as { results?: Array<Result>; status?: string };
-  ok(value.results, JSON.stringify(value));
+  const value = answer.value;
+  ok("results" in value, JSON.stringify(value));
   return value.results;
 }
 
@@ -343,7 +343,10 @@ export const importCases: Record<string, Case> = {
       const notes = listNotes(sql).length;
       for (const ctx of [as(connection(sql, "read")), as(connection(sql, "write"), { background: true })]) {
         const answer = callTool(sql, "import", args, ctx);
-        ok(answer.ok && (answer.value as { status?: string }).status === "forbidden", JSON.stringify(answer));
+        ok(
+          answer.ok && "status" in answer.value && answer.value.status === "forbidden",
+          JSON.stringify(answer),
+        );
       }
       equal(listNotes(sql).length, notes);
       same(openProposals(sql), []);
@@ -359,11 +362,12 @@ export const importCases: Record<string, Case> = {
     equal(importing(sql, ctx, cv)[0]?.status, "applied");
     const taken = callTool(sql, "inbox", {}, ctx);
     ok(taken.ok, JSON.stringify(taken));
-    const { lease, items } = taken.value as { lease: string; items: Array<{ id: string; path: string }> };
+    ok("items" in taken.value);
+    const { lease, items } = taken.value;
     ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
     equal(listNotes(sql, { type: "InboxItem" }).length, 0);
 
-    const [again] = importing(sql, ctx, cv) as Array<Result & { message?: string }>;
+    const [again] = importing(sql, ctx, cv);
     same([again?.status, again?.of], ["duplicate", items[0]?.path]);
     match(String(again?.message), /filed or deleted since/);
     equal(listNotes(sql, { type: "InboxItem" }).length, 0);
@@ -439,7 +443,8 @@ export const importCases: Record<string, Case> = {
             againChangesNothing("after she accepted");
             const taken = callTool(sql, "inbox", { take: 20 }, ctx);
             ok(taken.ok, JSON.stringify(taken));
-            const { lease, items } = taken.value as { lease: string; items: Array<{ id: string }> };
+            ok("items" in taken.value);
+            const { lease, items } = taken.value;
             if (items.length > 0)
               ok(callTool(sql, "inbox", { lease, done: items.map((item) => item.id) }, ctx).ok);
             againChangesNothing("after the inbox was filed");

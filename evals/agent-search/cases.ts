@@ -1,5 +1,5 @@
 import { uncited } from "../../packages/base/src/answers.ts";
-import { valueAt } from "../../packages/core/src/index.ts";
+import { isFields, isYamlValue, valueAt } from "../../packages/core/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 import type { Call } from "../shared/runners.ts";
@@ -234,12 +234,18 @@ export function citations(c: Case, said: string, calls: ReadonlyArray<Call>) {
     const notes = "rows" in result ? result.rows : "notes" in result ? result.notes : undefined;
     if (!Array.isArray(notes)) continue;
     for (const note of notes) {
-      if (typeof note?.id !== "string" || typeof note.rev !== "number") continue;
-      const fields = note.fields ?? note.values;
-      if (!fields || typeof fields !== "object") continue;
+      if (
+        !isYamlValue(note) ||
+        !isFields(note) ||
+        typeof note["id"] !== "string" ||
+        typeof note["rev"] !== "number"
+      )
+        continue;
+      const fields = note["fields"] ?? note["values"];
+      if (!isFields(fields)) continue;
       for (const [path, field] of c.evidence) {
-        if (note.path === path && (Object.hasOwn(fields, field) || valueAt(fields, field) !== undefined))
-          read.set(`${path}#${field}`, `${note.id}#${field}@${note.rev}`);
+        if (note["path"] === path && (Object.hasOwn(fields, field) || valueAt(fields, field) !== undefined))
+          read.set(`${path}#${field}`, `${note["id"]}#${field}@${note["rev"]}`);
       }
     }
   }
@@ -265,7 +271,9 @@ export function unchecked(said: string, calls: ReadonlyArray<Call>) {
       !Array.isArray(result.claims)
     )
       return [];
-    return result.claims.flatMap((claim) => (claim?.status === "match" ? [[claim.value]] : []));
+    return result.claims.flatMap((claim) =>
+      isYamlValue(claim) && isFields(claim) && claim["status"] === "match" ? [[claim["value"]]] : [],
+    );
   });
   const text = said.replaceAll(/^\s*\d+[.)]\s+/gm, "").replaceAll(/\b[A-Za-z]+\d+-\d+\b/g, "");
   return uncited(text, claims).map((item) => item.text);

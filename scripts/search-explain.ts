@@ -120,7 +120,9 @@ async function main() {
       actor: `connection:${reader.id}`,
       connection: reader,
       now: Date.now(),
-      observe: (event) => seen.push(event),
+      observe: (event) => {
+        seen.push(event);
+      },
       ...(vector && { vector, model: EMBED_MODEL }),
     },
   );

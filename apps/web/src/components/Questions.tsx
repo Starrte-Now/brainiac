@@ -88,7 +88,6 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
         {question.why}
         {question.sensitive && <span className="badge sensitive">sensitive</span>}
         {question.filer && <span className="badge filer">from background filing</span>}
-        {}
         {target && (
           <Link to="/n/$noteId" params={{ noteId: target }}>
             Open {noteTitle(client, target, client?.state.remote.get(target)?.path ?? "the note")}
@@ -142,8 +141,8 @@ export function Questions() {
   const hash = useLocation({ select: (location) => location.hash });
   const [all, setAll] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [now] = useState(Date.now);
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
-  const now = Date.now();
   const open = questionsOf(client, manifest, now);
   const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
   return (
@@ -175,7 +174,6 @@ export function Questions() {
         </div>
       )}
       <ul>
-        {}
         {asked.map((question) => (
           <Card key={`${question.id} ${question.text}`} question={question} onSaved={() => setSaved(true)} />
         ))}

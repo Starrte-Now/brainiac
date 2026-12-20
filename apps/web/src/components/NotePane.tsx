@@ -1,4 +1,5 @@
 import { parseNote } from "@kipi/core";
+import type { Fields } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
@@ -55,7 +56,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         )}
       </div>
     );
-  let data: Readonly<Record<string, unknown>>;
+  let data: Fields;
   try {
     data = parseNote(raw).data;
   } catch (error) {
@@ -97,7 +98,6 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         )}
       </header>
       <div className="note-grid">
-        {}
         <FieldForm
           fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
           client={client}
@@ -131,7 +131,6 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             />
           )}
           {file && <KindForm key={file.sha256} file={file} />}
-          {}
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
             <ShareForm file={file} />
           )}

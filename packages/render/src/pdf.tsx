@@ -77,6 +77,7 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
     void (async () => {
       const page = await pdf.getPage(index + 1);
       loaded = page;
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup may run while getPage is pending.
       if (cancelled || !canvas.current || !text.current) return;
       const natural = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: width / natural.width });

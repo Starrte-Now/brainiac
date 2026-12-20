@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+
 import {
   chunkNote,
   EMBED_MODEL,
@@ -11,6 +13,13 @@ import type { ChunkInput, Sql } from "../../packages/base/src/index.ts";
 export type Embed = (as: "document" | "query", texts: ReadonlyArray<string>) => Promise<Array<Array<number>>>;
 
 const BATCH = 100;
+const decodeEmbeddings = Schema.decodeUnknownSync(
+  Schema.Struct({
+    result: Schema.Struct({
+      data: Schema.Array(Schema.Struct({ embedding: Schema.mutable(Schema.Array(Schema.Finite)) })),
+    }),
+  }),
+);
 
 export const cloud: Embed = async (as, texts) => {
   const account = process.env["CLOUDFLARE_ACCOUNT_ID"];
@@ -30,7 +39,7 @@ export const cloud: Embed = async (as, texts) => {
       },
     );
     if (!response.ok) throw new Error(`${EMBED_MODEL}: ${response.status} ${await response.text()}`);
-    const { result } = (await response.json()) as { result: { data: Array<{ embedding: Array<number> }> } };
+    const { result } = decodeEmbeddings(await response.json());
     vectors.push(...result.data.map(({ embedding }) => embedding));
   }
   if (vectors.length !== texts.length) throw new Error(`${EMBED_MODEL} returned ${vectors.length} vectors`);

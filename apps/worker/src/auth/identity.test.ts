@@ -222,6 +222,8 @@ async function ticketsFor(host: string, portal: () => Promise<Response>) {
   const minted: Array<unknown> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
+    const portalRequest = new URL(request.url).pathname === "/sign-in";
+    expect(portalRequest ? request.redirect : undefined).toBe(portalRequest ? "manual" : undefined);
     requests.push(`${request.method} ${request.url}`);
     if (request.url === "https://api.clerk.com/v1/sign_in_tokens") {
       minted.push(await request.json());
@@ -236,10 +238,7 @@ async function ticketsFor(host: string, portal: () => Promise<Response>) {
         updated_at: 0,
       });
     }
-    if (new URL(request.url).pathname === "/sign-in") {
-      expect(request.redirect).toBe("manual");
-      return portal();
-    }
+    if (portalRequest) return portal();
     return new Response(null, { status: 500 });
   });
   const tickets = (await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}` }))

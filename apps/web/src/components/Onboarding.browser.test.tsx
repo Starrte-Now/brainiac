@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
-import { save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
+import { reopenChecklist, save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
 
 vi.mock(import("../record.ts"), async (importOriginal) => {
@@ -114,13 +114,13 @@ it("Escape skips the tour, but not an Escape something else already handled", as
 it("an established record starts with the checklist put away, and reopening it sticks", async () => {
   await using screen = await render(<Checklist items={[]} files={1} />);
   await vi.waitFor(() => expect(savedFor().dismissed).toBe(true));
-  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+  reopenChecklist();
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);
 });
 
 it("⌘K's Getting started from another page still shows the checklist on an established record", async () => {
-  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+  reopenChecklist();
   await using screen = await render(<Checklist items={[]} files={1} />);
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);

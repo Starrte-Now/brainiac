@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TABLE_PAGE_ROWS } from "./table-protocol.ts";
 import type { TableResult } from "./table-protocol.ts";
@@ -15,7 +15,6 @@ export function TableViewer(props: {
   readonly delimiter: "," | "\t";
   readonly name: string;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker>(null);
   const asked = useRef(new Set<number>());
   const [opened, setOpened] = useState<Opened>();
@@ -35,22 +34,21 @@ export function TableViewer(props: {
         setPages(new Map([[0, result.first]]));
       } else setPages((old) => new Map(old).set(result.index, result.rows));
     });
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin
-    parser.postMessage({ type: "open", bytes: props.bytes.slice(), delimiter: props.delimiter });
+    const bytes = props.bytes.slice();
+    parser.postMessage({ type: "open", bytes, delimiter: props.delimiter }, [bytes.buffer]);
     return () => {
       parser.terminate();
       worker.current = null;
     };
   }, [props.bytes, props.delimiter]);
-  useLayoutEffect(() => {
-    const node = scroller.current;
+  const scroller = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const measure = () => setView((old) => ({ ...old, width: node.clientWidth, height: node.clientHeight }));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [opened]);
+  }, []);
   const body = Math.max(0, (opened?.count ?? 0) - 1);
   const columns = opened?.columns ?? 0;
   const firstRow = Math.max(0, Math.floor(view.top / ROW) - OVERSCAN);

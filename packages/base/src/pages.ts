@@ -47,7 +47,7 @@ export function needsReading(page: string): boolean {
   return table.length >= 2 && !table.some((line) => /\p{N}/u.test(line));
 }
 
-const SHOWN = new Set([
+const SUBTYPES_WITHOUT_HIDDEN_TEXT = new Set([
   "Link",
   "Popup",
   "Form",
@@ -62,7 +62,7 @@ const SHOWN = new Set([
   "CIDFontType0C",
   "OpenType",
 ]);
-const HIDING = new Set([
+const UNOPENABLE_STREAM_NAMES = new Set([
   "EmbeddedFile",
   "EmbeddedFiles",
   "AcroForm",
@@ -258,8 +258,9 @@ function names(text: string): boolean {
   if (lexed.lost) return true;
   const plain = unescaped(lexed.syntax);
   if (inlineImage(plain)) return true;
-  for (const [, name = ""] of plain.matchAll(NAME)) if (HIDING.has(name)) return true;
-  for (const [, subtype = ""] of plain.matchAll(SUBTYPE)) if (!SHOWN.has(subtype)) return true;
+  for (const [, name = ""] of plain.matchAll(NAME)) if (UNOPENABLE_STREAM_NAMES.has(name)) return true;
+  for (const [, subtype = ""] of plain.matchAll(SUBTYPE))
+    if (!SUBTYPES_WITHOUT_HIDDEN_TEXT.has(subtype)) return true;
   return false;
 }
 
@@ -638,16 +639,16 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   if (lost) return true;
   for (const [, name = ""] of unescaped(syntax).matchAll(NAME)) if (name === "Encrypt") return true;
   let budget = INFLATED_MAX;
-  let contents: Set<number> | undefined = new Set<number>();
+  const contents = { known: true, ids: new Set<number>() };
   const named = (plain: string) => {
     for (const key of plain.matchAll(CONTENTS)) {
-      if (contents === undefined) return;
+      if (!contents.known) return;
       let at = key.index + "/Contents".length;
       const reference = () => {
         CONTENT_REF.lastIndex = at;
         const found = CONTENT_REF.exec(plain);
         if (!found) return false;
-        contents?.add(Number(found[1]));
+        contents.ids.add(Number(found[1]));
         at = CONTENT_REF.lastIndex;
         return true;
       };
@@ -660,8 +661,8 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
         at = ARRAY_OPEN.lastIndex;
         while (reference());
         ARRAY_CLOSE.lastIndex = at;
-        if (!ARRAY_CLOSE.exec(plain)) contents = undefined;
-      } else if (!reference()) contents = undefined;
+        if (!ARRAY_CLOSE.exec(plain)) contents.known = false;
+      } else if (!reference()) contents.known = false;
     }
   };
   const decoded = (data: Uint8Array, filters: ReadonlyArray<string>): string | undefined => {
@@ -718,7 +719,7 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
       dictionary !== undefined &&
       (subtype === undefined || (subtype.length === 1 && subtype[0] !== "/Form" && subtype[0] !== "R")) &&
       !dictionary.has("/PatternType");
-    const attachment = fileLike && dictionary?.get("/Type")?.join() === "/EmbeddedFile";
+    const attachment = fileLike && dictionary.get("/Type")?.join() === "/EmbeddedFile";
     const picture = dictionary !== undefined && isPicture(dictionary);
     const filter = dictionary?.get("/Filter") ?? [];
     const opened =
@@ -743,14 +744,14 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
     if (text !== undefined && members) {
       const lexed = lex(text, false);
       const keys = unescaped(lexed.syntax);
-      if (lexed.lost || !membersRead(text, dictionary, lexed.skipped)) contents = undefined;
+      if (lexed.lost || !membersRead(text, dictionary, lexed.skipped)) contents.known = false;
       else {
         named(keys);
         attach(keys);
       }
       indirect ||= INDIRECT_SUBTYPE.test(keys);
     }
-    if ((!opened || (predicted && !xref)) && !picture) contents = undefined;
+    if ((!opened || (predicted && !xref)) && !picture) contents.known = false;
     return {
       number,
       objects,
@@ -775,14 +776,14 @@ export function pdfTextUnseen(bytes: Uint8Array): boolean {
   const repeated = new Set<number>();
   for (const { number } of all) (known.has(number) ? repeated : known).add(number);
   const sure =
-    contents !== undefined &&
-    contents.size > 0 &&
-    [...contents].every((n) => known.has(n)) &&
+    contents.known &&
+    contents.ids.size > 0 &&
+    [...contents.ids].every((n) => known.has(n)) &&
     [...repeated].every(
-      (n) => !contents?.has(n) && all.every(({ number, picture }) => number !== n || picture),
+      (n) => !contents.ids.has(n) && all.every(({ number, picture }) => number !== n || picture),
     ) &&
     !indirect;
-  const pages = sure ? contents : undefined;
+  const pages = sure ? contents.ids : undefined;
   return all.some((stream) => {
     const { number, members, opened, drawn, text, data, filters } = stream;
     if (pages && !pages.has(number) && (!drawn || isAttached(stream))) return false;

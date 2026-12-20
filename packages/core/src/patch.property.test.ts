@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { isMap, isNode, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNote, splitNote } from "./note.ts";
+import { isFields, isYamlList, parseNote, splitNote } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { patch } from "./patch.ts";
 import type { Path, PatchOp, YamlValue } from "./patch.ts";
 
@@ -120,11 +121,12 @@ function editedPath(yaml: string, op: Exclude<PatchOp, { op: "section" }>): Path
   return op.path;
 }
 
-const read = (data: unknown, path: Path): unknown =>
-  path.reduce<unknown>(
-    (node, segment) => (typeof node === "object" && node !== null ? Reflect.get(node, segment) : undefined),
-    data,
-  );
+const read = (data: Fields, path: Path): YamlValue | undefined =>
+  path.reduce<YamlValue | undefined>((node, segment) => {
+    if (typeof node !== "object" || node === null) return undefined;
+    if (isFields(node)) return node[String(segment)];
+    return typeof segment === "number" ? node[segment] : undefined;
+  }, data);
 
 const noteFrom = (entries: ReadonlyArray<Entry>) =>
   `---\n${entries.map((e) => e.decoration + e.text).join("")}---\n# Body\n`;
@@ -205,72 +207,83 @@ describe("patch (property)", () => {
     );
   });
 
-  it("changes only the bytes of the edited node, and the edit reads back", () => {
-    const cases = frontMatter.chain((entries) => {
-      const yaml = splitNote(noteFrom(entries)).yaml;
-      const paths = leaves(yaml).map((leaf) => leaf.path);
-      const topKeys = Object.keys(parseNote(noteFrom(entries)).data);
-      const target = fc.oneof(
-        fc.constantFrom(...(paths.length > 0 ? paths : [[topKeys[0] ?? "a"]])),
-        fc.constantFrom(...topKeys).map((key): Path => [key]),
-        word.map((key): Path => [key]),
-      );
-      const op: fc.Arbitrary<Exclude<PatchOp, { op: "section" }>> = fc.oneof(
-        fc.tuple(target, value).map(([path, v]) => ({ op: "set" as const, path, value: v })),
-        target.map((path) => ({ op: "unset" as const, path })),
-        fc
-          .tuple(fc.constantFrom(...topKeys), value)
-          .map(([key, v]) => ({ op: "append" as const, path: [key], value: v })),
-      );
-      return fc.tuple(fc.constant(entries), op);
-    });
+  const targets = frontMatter.chain((entries) => {
+    const raw = noteFrom(entries);
+    const paths = leaves(splitNote(raw).yaml).map((leaf) => leaf.path);
+    const topKeys = Object.keys(parseNote(raw).data);
+    const target = fc.oneof(
+      fc.constantFrom(...(paths.length > 0 ? paths : [[topKeys[0] ?? "a"]])),
+      fc.constantFrom(...topKeys).map((key): Path => [key]),
+      word.map((key): Path => [key]),
+    );
+    return fc.tuple(fc.constant(entries), target);
+  });
 
+  it("sets the chosen value without changing unrelated bytes", () => {
     fc.assert(
-      fc.property(cases, ([entries, op]) => {
-        const raw = noteFrom(entries);
-        const before = parseNote(raw).data;
-        let out: string;
-        try {
-          out = patch(raw, [op]);
-        } catch (error) {
-          expect(error).toHaveProperty("name", "PatchError");
-          return;
-        }
-        const after = parseNote(out).data;
-        const target = read(after, op.path);
-        if (op.op === "set") expect(target).toEqual(op.value);
-        const index = op.path.at(-1);
-        if (op.op === "unset" && typeof index === "number") {
-          const list = read(before, op.path.slice(0, -1));
-          expect(read(after, op.path.slice(0, -1))).toEqual(
-            Array.isArray(list) ? list.filter((_, i) => i !== index) : list,
-          );
-        } else if (op.op === "unset") {
-          expect(target).toBeUndefined();
-        }
-        if (op.op === "append") expect(Array.isArray(target) ? target.at(-1) : target).toEqual(op.value);
-
-        const edited = editedPath(splitNote(raw).yaml, op);
-        let from = 0;
-        for (const entry of entries) {
-          const kept = entry.key === String(edited[0]) ? entry.decoration : entry.decoration + entry.text;
-          const at = out.indexOf(kept, from);
-          expect(at, `kept: ${JSON.stringify(kept)}`).toBeGreaterThanOrEqual(from);
-          from = at + kept.length;
-        }
-
-        const kept = new Map(
-          leaves(splitNote(out).yaml).map((leaf) => [JSON.stringify(leaf.path), leaf.source]),
-        );
-        for (const leaf of leaves(splitNote(raw).yaml)) {
-          if (startsWith(leaf.path, edited) || startsWith(edited, leaf.path)) continue;
-          expect(kept.get(JSON.stringify(leaf.path)), `leaf ${JSON.stringify(leaf.path)}`).toBe(leaf.source);
-        }
-        for (const key of Object.keys(before)) {
-          if (key !== String(edited[0])) expect(after[key]).toEqual(before[key]);
-        }
+      fc.property(targets, value, ([entries, path], next) => {
+        const { after } = edit(entries, { op: "set", path, value: next });
+        expect(read(after, path)).toEqual(next);
       }),
-      { numRuns: 2000 },
+      { numRuns: 700 },
+    );
+  });
+
+  it("removes the chosen field or list item without changing unrelated bytes", () => {
+    fc.assert(
+      fc.property(targets, ([entries, path]) => {
+        const { before, after } = edit(entries, { op: "unset", path });
+        const index = path.at(-1);
+        const target = typeof index === "number" ? path.slice(0, -1) : path;
+        const previous = read(before, target);
+        const expected =
+          typeof index === "number" && isYamlList(previous)
+            ? previous.filter((_, i) => i !== index)
+            : undefined;
+        expect(read(after, target)).toEqual(expected);
+      }),
+      { numRuns: 700 },
+    );
+  });
+
+  it("appends to a list without changing unrelated bytes", () => {
+    const lists = frontMatter.chain((entries) => {
+      const data = parseNote(noteFrom(entries)).data;
+      const keys = Object.keys(data).filter((key) => data[key] === null || isYamlList(data[key]));
+      return fc.tuple(fc.constant(entries), fc.constantFrom(...keys, "new_list"));
+    });
+    fc.assert(
+      fc.property(lists, value, ([entries, key], next) => {
+        const { before, after } = edit(entries, { op: "append", path: [key], value: next });
+        const previous = before[key];
+        expect(after[key]).toEqual([...(isYamlList(previous) ? previous : []), next]);
+      }),
+      { numRuns: 700 },
     );
   });
 });
+
+function edit(entries: ReadonlyArray<Entry>, op: Exclude<PatchOp, { op: "section" }>) {
+  const raw = noteFrom(entries);
+  const out = patch(raw, [op]);
+  const before = parseNote(raw).data;
+  const after = parseNote(out).data;
+  const edited = editedPath(splitNote(raw).yaml, op);
+  let from = 0;
+  for (const entry of entries) {
+    const kept = entry.key === String(edited[0]) ? entry.decoration : entry.decoration + entry.text;
+    const at = out.indexOf(kept, from);
+    expect(at, `kept: ${JSON.stringify(kept)}`).toBeGreaterThanOrEqual(from);
+    from = at + kept.length;
+  }
+
+  const kept = new Map(leaves(splitNote(out).yaml).map((leaf) => [JSON.stringify(leaf.path), leaf.source]));
+  for (const leaf of leaves(splitNote(raw).yaml)) {
+    if (startsWith(leaf.path, edited) || startsWith(edited, leaf.path)) continue;
+    expect(kept.get(JSON.stringify(leaf.path)), `leaf ${JSON.stringify(leaf.path)}`).toBe(leaf.source);
+  }
+  for (const key of Object.keys(before).filter((field) => field !== String(edited[0]))) {
+    expect(after[key]).toEqual(before[key]);
+  }
+  return { before, after };
+}

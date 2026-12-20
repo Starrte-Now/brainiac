@@ -13,14 +13,17 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
 import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
 import type { Activity, Step, StepId } from "../onboarding.ts";
-import { api, useRecord } from "../record.ts";
+import { ask } from "../ask.ts";
+import { activityOf } from "../decode.ts";
+import { useLoad } from "../load.ts";
+import { useRecord } from "../record.ts";
 import { track } from "../usage.ts";
 
 const ICONS: Record<StepId, Icon> = {
@@ -229,33 +232,25 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   const { status, schemaLoaded, proposals, client } = useRecord();
   const { saved, row, offered } = useOnboarding();
   const shut = saved.hidden === true || saved.dismissed === true;
-  const [activity, setActivity] = useState<Activity>();
   const [request, reload] = useState(0);
   const cursor = client?.state.cursor;
   const online = status === "live" && !shut;
   const pending =
     proposals?.some((p) => p.items.some((item) => item.patch.fields["type"]?.after === "Project")) ?? false;
+  const activity = useLoad(
+    online ? `${request}:${cursor}:${pending}` : undefined,
+    async (signal) => {
+      const answer = await ask("/api/onboarding", { signal }, activityOf);
+      return answer.kind === "ok" ? answer.value : undefined;
+    },
+    online ? "activity" : undefined,
+  );
   useEffect(() => {
-    if (!online) {
-      setActivity(undefined);
-      return;
-    }
-    const controller = new AbortController();
+    if (!online) return;
     const refresh = () => reload((n) => n + 1);
     addEventListener("focus", refresh);
-    void api("/api/onboarding", { signal: controller.signal })
-      .then(async (res) => {
-        const result: Activity | undefined = res.ok ? await res.json() : undefined;
-        if (!controller.signal.aborted) setActivity(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setActivity(undefined);
-      });
-    return () => {
-      controller.abort();
-      removeEventListener("focus", refresh);
-    };
-  }, [online, request, cursor, pending]);
+    return () => removeEventListener("focus", refresh);
+  }, [online]);
   const established = items.length > 0 || files > 0;
   const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
@@ -400,12 +395,12 @@ const shown = (name: string) => {
 };
 
 function useBox(target: string | undefined) {
-  const [box, setBox] = useState<DOMRect>();
+  const [box, setBox] = useState<{ target: string; rect: DOMRect }>();
   useLayoutEffect(() => {
     const element = targetOf(target);
-    if (!element) return setBox(undefined);
+    if (!element || !target) return;
     element.scrollIntoView({ block: "nearest" });
-    const measure = () => setBox(element.getBoundingClientRect());
+    const measure = () => setBox({ target, rect: element.getBoundingClientRect() });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -417,7 +412,7 @@ function useBox(target: string | undefined) {
       removeEventListener("scroll", measure, true);
     };
   }, [target]);
-  return box;
+  return box?.target === target ? box?.rect : undefined;
 }
 
 const CARD = 288;
@@ -452,9 +447,10 @@ function spotOf(box: DOMRect) {
   return { left, top, width: right - left, height: bottom - top };
 }
 
+const measureStops = () => STOPS.filter((stop) => shown(stop.target));
+
 function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: boolean }) {
   const [stops, setStops] = useState<ReadonlyArray<(typeof STOPS)[number]>>([]);
-  const measure = () => STOPS.filter((stop) => shown(stop.target));
   const [at, setAt] = useState(intro ? -1 : 0);
   const [tuck, setTuck] = useState<{ x: number; y: number }>();
   const [height, setHeight] = useState(180);
@@ -466,13 +462,25 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   const pos = phone ? { x: 0, y: 0 } : place(box, height);
 
   const [before] = useState(() => document.activeElement);
-  // oxlint-disable-next-line react/exhaustive-deps -- measures the card after every render, as its content changes.
-  useLayoutEffect(() => setHeight(card.current?.offsetHeight ?? 180));
-  useLayoutEffect(() => {
-    if (!intro) setStops(measure());
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, []);
-  useEffect(() => primary.current?.focus({ preventScroll: true }), [at]);
+  const attachCard = useCallback(
+    (element: HTMLDivElement | null) => {
+      card.current = element;
+      if (!element) return;
+      if (!intro) setStops(measureStops());
+      const measure = () => setHeight(element.offsetHeight);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        card.current = null;
+      };
+    },
+    [intro],
+  );
+  useEffect(() => {
+    if (at < 0 || stop) primary.current?.focus({ preventScroll: true });
+  }, [at, stop]);
   useEffect(
     () => () => {
       if (
@@ -512,7 +520,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     });
   };
   const go = (next: number) => {
-    const list = at < 0 ? measure() : stops;
+    const list = at < 0 ? measureStops() : stops;
     if (at < 0) setStops(list);
     if (next >= list.length) return finish();
     if (list[next]?.target === "checklist") {
@@ -522,13 +530,11 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
     setAt(next);
   };
 
-  const latest = useRef(skip);
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  latest.current = skip;
+  const skipOnEscape = useEffectEvent(skip);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !tourOpen()) return;
-      if (event.key === "Escape") return latest.current();
+      if (event.key === "Escape") return skipOnEscape();
       if (event.key !== "Tab") return;
       const buttons = [...(card.current?.querySelectorAll("button") ?? [])];
       if (buttons.length === 0) return;
@@ -565,7 +571,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         transition={glide}
       />
       <motion.div
-        ref={card}
+        ref={attachCard}
         inert={tuck !== undefined}
         className={phone ? "coach sheet" : "coach"}
         role="dialog"
@@ -583,7 +589,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       >
         <div className="coach-who">
           <PipDetectiveSticker size={38} aria-hidden className="pip-sticker" />
-          {}
           <div aria-live="polite">
             <motion.div key={at} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
               <h2 id="coach-title">{title}</h2>
@@ -600,7 +605,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
             </span>
           )}
           <span className="grow" />
-          {}
           {(at < 0 || at < stops.length - 1) && (
             <button type="button" className="ghost" onClick={skip}>
               {at < 0 ? "Not now" : "Skip"}

@@ -1,3 +1,4 @@
+import { Buffer } from "../bytes.ts";
 // Kipi's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
 // answered which challenge: its session token records only a factor's age, and no Backend API hands over a Clerk
 // passkey's public key. So the Worker keeps the keys and checks each WebAuthn signature itself, whatever Clerk says.
@@ -47,26 +48,27 @@ interface Row {
 // SimpleWebAuthn reads; it checks every byte. Plain checks, not a schema library's: this loads during a request, and
 // workerd refuses the code one compiles then.
 const text = (value: unknown) => (typeof value === "string" && value.length <= 16_384 ? value : undefined);
-const member = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null
-    ? Object.entries(value).find(([k]) => k === key)?.[1]
-    : undefined;
+function fields(value: unknown) {
+  if (!value || typeof value !== "object") return new Map<string, unknown>();
+  return new Map<string, unknown>(Object.entries(value));
+}
 const TRANSPORTS = ["ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"] as const;
 
 function credentialOf(body: unknown) {
-  const id = text(member(body, "id"));
-  const rawId = text(member(body, "rawId"));
-  const response = member(body, "response");
-  const clientDataJSON = text(member(response, "clientDataJSON"));
-  if (!id || !rawId || !clientDataJSON || member(body, "type") !== "public-key") return undefined;
+  const input = fields(body);
+  const id = text(input.get("id"));
+  const rawId = text(input.get("rawId"));
+  const response = fields(input.get("response"));
+  const clientDataJSON = text(response.get("clientDataJSON"));
+  if (!id || !rawId || !clientDataJSON || input.get("type") !== "public-key") return undefined;
   return { id, rawId, type: "public-key" as const, clientExtensionResults: {}, response, clientDataJSON };
 }
 
 export function registrationOf(body: unknown): RegistrationResponseJSON | undefined {
   const credential = credentialOf(body);
-  const attestationObject = text(member(credential?.response, "attestationObject"));
+  const attestationObject = text(credential?.response.get("attestationObject"));
   if (!credential || !attestationObject) return undefined;
-  const listed = member(credential.response, "transports");
+  const listed: unknown = credential.response.get("transports");
   const transports = (Array.isArray(listed) ? listed : []).flatMap((named: unknown) =>
     TRANSPORTS.filter((transport) => transport === named),
   );
@@ -76,9 +78,9 @@ export function registrationOf(body: unknown): RegistrationResponseJSON | undefi
 
 export function assertionOf(body: unknown): AuthenticationResponseJSON | undefined {
   const credential = credentialOf(body);
-  const authenticatorData = text(member(credential?.response, "authenticatorData"));
-  const signature = text(member(credential?.response, "signature"));
-  const userHandle = text(member(credential?.response, "userHandle"));
+  const authenticatorData = text(credential?.response.get("authenticatorData"));
+  const signature = text(credential?.response.get("signature"));
+  const userHandle = text(credential?.response.get("userHandle"));
   if (!credential || !authenticatorData || !signature) return undefined;
   const { clientDataJSON, response: _, ...rest } = credential;
   return {
@@ -203,9 +205,9 @@ export async function standInApproval(db: Db, asker: Asker, bound: Bound, now: n
  */
 function answered(clientDataJSON: string): string | undefined {
   try {
-    const data: unknown = JSON.parse(Buffer.from(clientDataJSON, "base64url").toString());
-    if (member(data, "crossOrigin") === true) return undefined;
-    return text(member(data, "challenge"));
+    const data = fields(JSON.parse(Buffer.from(clientDataJSON, "base64url").toString()));
+    if (data.get("crossOrigin") === true) return undefined;
+    return text(data.get("challenge"));
   } catch {
     return undefined;
   }

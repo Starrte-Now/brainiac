@@ -1,3 +1,4 @@
+import { Buffer } from "../src/bytes.ts";
 import { createServer } from "node:net";
 import type { Server, Socket } from "node:net";
 

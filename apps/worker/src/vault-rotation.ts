@@ -1,7 +1,5 @@
 import type { Db } from "./registry.ts";
 
-export const VAULT_SWEEP_CRON = "*/10 * * * *";
-
 type Records = (baseId: string) => { rewrapDataKey(): Promise<string> };
 
 export async function rewrapRecords(db: Db, current: string, records: Records) {

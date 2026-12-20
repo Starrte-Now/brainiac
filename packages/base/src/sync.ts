@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
 
 import { pathKey, merge, NoteParseError, parseNote } from "@kipi/core";
-import type { ClientMessage, Diff, Hello, Mutate, NoteState, Result, ServerMessage } from "@kipi/core";
+import type {
+  ClientMessage,
+  Diff,
+  Fields,
+  Hello,
+  Mutate,
+  NoteState,
+  Result,
+  ServerMessage,
+} from "@kipi/core";
 
 import { alsoRequested, unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
@@ -12,7 +21,8 @@ import type { NoteRow } from "./notes.ts";
 import { proposalNotes } from "./proposals.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export interface Disclosed {
   seq: number;
@@ -114,7 +124,7 @@ function asSeen(sql: Sql, result: Result, about: string | null, reader: Principa
     (result.needsApproval
       ? !proposalNotes(
           sql,
-          { kind: "change", patch: JSON.stringify(result.needsApproval.items), noteId: about },
+          { kind: "change", patch: toJson(result.needsApproval.items), noteId: about },
           reader,
         )
       : (replay && (!result.ok || result.conflict)) ||
@@ -198,7 +208,7 @@ export function hello(
     );
     acknowledge(sql, message.clientId, message.ackedUpTo);
     const [client] = sql.all<ClientRow>("SELECT * FROM clients WHERE clientId = ?", message.clientId);
-    const results = sql.all<{ result: string; noteId: string | null }>(
+    const results = sql.all<{ result: Json<Result>; noteId: string | null }>(
       "SELECT result, noteId FROM results WHERE clientId = ? ORDER BY clientSeq",
       message.clientId,
     );
@@ -224,7 +234,7 @@ export function hello(
         }),
       },
       changesSince(sql, before?.reader === key ? message.cursor : null, reader, message.attempt),
-      ...results.map((row) => asSeen(sql, JSON.parse(row.result), row.noteId, reader)),
+      ...results.map((row) => asSeen(sql, fromJson(row.result), row.noteId, reader)),
       ...(approvals.length > 0 ? [{ type: "approved", approvals } as const] : []),
     ];
   });
@@ -242,12 +252,12 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
     }
     acknowledge(sql, message.clientId, message.ackedUpTo);
     if (message.clientSeq <= client.highWater) {
-      const [stored] = sql.all<{ digest: string; result: string; noteId: string | null }>(
+      const [stored] = sql.all<{ digest: string; result: Json<Result>; noteId: string | null }>(
         "SELECT digest, result, noteId FROM results WHERE clientId = ? AND clientSeq = ?",
         message.clientId,
         message.clientSeq,
       );
-      if (stored?.digest === digest) return asSeen(sql, JSON.parse(stored.result), stored.noteId, reader);
+      if (stored?.digest === digest) return asSeen(sql, fromJson(stored.result), stored.noteId, reader);
       return reset(message, "Another device is using this client id.");
     }
     if (message.clientSeq > client.highWater + 1) {
@@ -256,7 +266,7 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
     const change = createHash("sha256")
       .update(JSON.stringify([message.changeId, message.noteId, message.change]))
       .digest("hex");
-    const [landed] = sql.all<{ result: string; noteId: string | null; digest: string | null }>(
+    const [landed] = sql.all<{ result: Json<Result>; noteId: string | null; digest: string | null }>(
       "SELECT result, noteId, digest FROM landed WHERE changeId = ?",
       message.changeId,
     );
@@ -273,7 +283,7 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
       };
       about = null;
     } else if (landed) {
-      result = { ...JSON.parse(landed.result), clientId: message.clientId, clientSeq: message.clientSeq };
+      result = { ...fromJson(landed.result), clientId: message.clientId, clientSeq: message.clientSeq };
       about = landed.noteId;
     } else {
       result = apply(
@@ -286,7 +296,7 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
       sql.all(
         "INSERT INTO landed (changeId, result, at, noteId, digest) VALUES (?, ?, ?, ?, ?)",
         message.changeId,
-        JSON.stringify(result),
+        toJson(result),
         ctx.now,
         about,
         change,
@@ -298,14 +308,14 @@ export function receive(sql: Sql, message: Mutate, ctx: Context, reader: Princip
       message.clientId,
       message.clientSeq,
       digest,
-      JSON.stringify(result),
+      toJson(result),
       about,
     );
     return asSeen(sql, result, about, reader, !!landed);
   });
 }
 
-const side = (data: Readonly<Record<string, unknown>>, key: string, name: "before" | "after") =>
+const side = (data: Fields, key: string, name: "before" | "after") =>
   Object.hasOwn(data, key) ? { [name]: data[key] } : {};
 
 function conflictDiff(theirs: string, mine: string, fields: ReadonlyArray<string>, body: boolean): Diff {

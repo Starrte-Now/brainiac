@@ -1,9 +1,12 @@
+import { Approved, Plan, Items } from "./answers.ts";
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tokenBase } from "@kipi/base";
 import type { Answer } from "@kipi/base";
-import type { PlanItem, ServerMessage } from "@kipi/core";
+import { ServerMessage } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -58,8 +61,9 @@ async function device(name: string, auth: Record<string, string> = session(), st
   });
   const received: Array<string> = [];
   ws.addEventListener("message", (event) => {
-    received.push(String(event.data));
-    const message: ServerMessage = JSON.parse(String(event.data));
+    if (typeof event.data !== "string") throw new Error("Expected a text sync message");
+    received.push(event.data);
+    const message = ServerMessage.assert(JSON.parse(event.data));
     client.receive(message);
     for (const [i, [matches, resolve]] of waiting.entries()) {
       if (matches(message)) {
@@ -74,9 +78,8 @@ async function device(name: string, auth: Record<string, string> = session(), st
 }
 
 async function record(user = "sync") {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(user)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(user);
 }
 
 async function cliToken(base: DurableObjectStub<TestBase>, level: "read" | "propose" = "propose") {
@@ -518,12 +521,12 @@ describe("approving a blocked edit on the site", () => {
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     const landed = tab.next((m) => m.type === "result" && m.ok);
     const approved = await approve("approve", { items: plan.items, challenge: plan.planHash });
-    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const { approvalId } = Approved.assert(await approved.json());
     expect(approved.status).toBe(200);
 
     const result = await landed;
     expect(tab.client.approved(id, plan.planHash, approvalId)).toBe(false);
-    const sent = tab.received.map((text): ServerMessage => JSON.parse(text));
+    const sent = tab.received.map((text) => ServerMessage.assert(JSON.parse(text)));
     expect(sent.filter((m) => m.type === "approved")).toEqual([
       { type: "approved", approvals: [{ planHash: plan.planHash, approvalId }] },
     ]);
@@ -565,6 +568,7 @@ describe("approving a blocked edit on the site", () => {
     expect(elsewhere.status).toBe(403);
     expect(await base.rev(id)).toBe(1);
     expect((await approve("approve-own", { items: [] })).status).toBe(400);
+    expect((await approve("approve-own", { items: [null], challenge: plan.planHash })).status).toBe(400);
     expect(await (await approve("approve-own", { items: plan.items })).json()).toEqual({
       error: "Reload Kipi, then approve this again.",
     });
@@ -581,7 +585,7 @@ describe("approving a blocked edit on the site", () => {
     const plan = laptop.client.state.blocked.get(id)?.at(-1)?.needsApproval;
     if (!plan || first.type !== "result") throw new Error("not blocked for approval");
 
-    const listed = (await (await waitingOn("approve-laptop")).json()) as { approvals: Array<Waiting> };
+    const listed = Waiting.assert(await (await waitingOn("approve-laptop")).json());
     const [waiting] = listed.approvals;
     expect(listed.approvals).toHaveLength(1);
     expect(waiting).toMatchObject({
@@ -602,12 +606,10 @@ describe("approving a blocked edit on the site", () => {
     expect(laptop.client.state.blocked.get(id)).toBeUndefined();
     expect(await base.noteRaw(id)).toContain("overall: 8.5");
     const resent = laptop.received
-      .map((text): ServerMessage => JSON.parse(text))
+      .map((text) => ServerMessage.assert(JSON.parse(text)))
       .find((m) => m.type === "result" && m.ok);
     expect(resent?.type === "result" && resent.changeId).not.toBe(first.changeId);
-    expect(
-      ((await (await waitingOn("approve-laptop")).json()) as { approvals: Array<Waiting> }).approvals,
-    ).toEqual([]);
+    expect(Waiting.assert(await (await waitingOn("approve-laptop")).json()).approvals).toEqual([]);
   });
 
   it("gives an agent's held change a link; approving there lets its retry with approval_id land it", async () => {
@@ -617,15 +619,19 @@ describe("approving a blocked edit on the site", () => {
     await base.setGrants(connectionId, { level: "write", sensitive: false, holdDays: 0 });
     const call = { id, rev: 1, set: { overall: 8.5 } };
     const tool = async (args: object) => {
-      // As the DO types it: the stub's RPC types drop an answer whose fields hold `unknown` values.
       const answer = (await base.tool({ connectionId, origin: ORIGIN }, "update", args)) as Answer;
       if (!answer.ok) throw new Error(answer.error);
-      return answer.value as Record<string, unknown>;
+      return type({
+        status: "string",
+        "approval_id?": "string",
+        "link?": "string",
+        "planHash?": "string",
+      }).assert(answer.value);
     };
     const held = await tool(call);
     expect(held).toMatchObject({ status: "needsApproval" });
-    const approvalId = String(held["approval_id"]);
-    expect(held["link"]).toBe(`${ORIGIN}/approvals/${approvalId}`);
+    const approvalId = type("string").assert(held.approval_id);
+    expect(held.link).toBe(`${ORIGIN}/approvals/${approvalId}`);
     expect(await tool({ ...call, approval_id: approvalId })).toMatchObject({
       status: "needsApproval",
       approval_id: approvalId,
@@ -643,10 +649,8 @@ describe("approving a blocked edit on the site", () => {
         ).status,
       ).toBe(401);
 
-    const [waiting] = (
-      (await (await waitingOn("approve-agent", approvalId)).json()) as { approvals: Array<Waiting> }
-    ).approvals;
-    expect(waiting).toMatchObject({ approvalId, planHash: held["planHash"] });
+    const [waiting] = Waiting.assert(await (await waitingOn("approve-agent", approvalId)).json()).approvals;
+    expect(waiting).toMatchObject({ approvalId, planHash: held.planHash });
     expect(waiting?.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
     expect((await approve("approve-agent", { approvalId, challenge: waiting?.planHash })).status).toBe(200);
 
@@ -667,7 +671,7 @@ describe("approving a blocked edit on the site", () => {
       rev: 1,
       set: { overall: 6 },
     })) as Answer;
-    const approvalId = answer.ok ? String((answer.value as Record<string, unknown>)["approval_id"]) : "";
+    const approvalId = answer.ok ? type({ approval_id: "string" }).assert(answer.value).approval_id : "";
     const decline = () =>
       mf.dispatchFetch(`${ORIGIN}/api/approvals/decline`, {
         method: "POST",
@@ -676,9 +680,7 @@ describe("approving a blocked edit on the site", () => {
       });
     expect((await decline()).status).toBe(200);
     expect((await decline()).status).toBe(404);
-    expect(
-      ((await (await waitingOn("approve-decline")).json()) as { approvals: Array<Waiting> }).approvals,
-    ).toEqual([]);
+    expect(Waiting.assert(await (await waitingOn("approve-decline")).json()).approvals).toEqual([]);
     expect(await base.rev(id)).toBe(1);
   });
 });
@@ -690,20 +692,16 @@ const siteCall = (user: string, path: string, body?: unknown) =>
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
 
-interface Listed {
-  readonly proposals: ReadonlyArray<{
-    readonly id: string;
-    readonly kind: string;
-    readonly by: string;
-    readonly autoApplyAt: number | null;
-    readonly items: ReadonlyArray<{
-      readonly noteId: string;
-      readonly path: string;
-      readonly baseRev: number;
-    }>;
-  }>;
-}
-const listed = async (user: string) => (await (await siteCall(user, "/api/proposals")).json()) as Listed;
+const Listed = type({
+  proposals: type({
+    id: "string",
+    kind: "string",
+    by: "string",
+    autoApplyAt: "number | null",
+    items: type({ noteId: "string", path: "string", baseRev: "number" }).array(),
+  }).array(),
+});
+const listed = async (user: string) => Listed.assert(await (await siteCall(user, "/api/proposals")).json());
 
 describe("deciding proposals on the site", () => {
   it("a GitHub project accepted on one tab reaches every device, and leaves every tab's list", async () => {
@@ -751,7 +749,9 @@ describe("deciding proposals on the site", () => {
       expect(copy.client.working(noteId)).toContain("library-seat-finder");
     expect(await listed(user)).toEqual({ proposals: [] });
     expect((await siteCall(user, `/api/proposals/${proposal?.id}`, { decision: "reject" })).status).toBe(400);
-    expect(agent.received.some((text) => JSON.parse(text).type === "proposals")).toBe(false);
+    expect(agent.received.some((text) => ServerMessage.assert(JSON.parse(text)).type === "proposals")).toBe(
+      false,
+    );
   });
 
   it("a file changing tells the person's open tabs to read their file list again, and never an agent's", async () => {
@@ -768,7 +768,9 @@ describe("deciding proposals on the site", () => {
       },
     );
     await told;
-    expect(agent.received.some((text) => JSON.parse(text).type === "files")).toBe(false);
+    expect(agent.received.some((text) => ServerMessage.assert(JSON.parse(text)).type === "files")).toBe(
+      false,
+    );
   });
 
   it("a connection coming, or what one may see changing, tells the person's open tabs, whose file pages show it", async () => {
@@ -801,12 +803,12 @@ describe("deciding proposals on the site", () => {
     const path = `/api/proposals/${proposal?.id}`;
     const asked = await siteCall(user, path, { decision: "accept" });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: Array<unknown> };
+    const plan = Plan.assert(await asked.json());
     expect(plan.needsApproval).toBe(true);
     expect(await base.rev(id)).toBe(1);
 
     const approved = await approve(user, { items: plan.items, challenge: plan.planHash });
-    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const { approvalId } = Approved.assert(await approved.json());
     expect(approved.status).toBe(200);
     expect(await (await siteCall(user, path, { decision: "accept", approvalId })).json()).toEqual({
       status: "applied",
@@ -847,13 +849,15 @@ describe("the person's emails, on the site", () => {
   });
 });
 
-interface Waiting {
-  readonly approvalId: string;
-  readonly planHash: string;
-  readonly items: Array<PlanItem>;
-  readonly from: string;
-  readonly stale: boolean;
-}
+const Waiting = type({
+  approvals: type({
+    approvalId: "string",
+    planHash: "string",
+    items: Items,
+    from: "string",
+    stale: "boolean",
+  }).array(),
+});
 
 const waitingOn = (user: string, id?: string) =>
   mf.dispatchFetch(`${ORIGIN}/api/approvals${id === undefined ? "" : `?id=${id}`}`, {
@@ -861,7 +865,7 @@ const waitingOn = (user: string, id?: string) =>
   });
 
 const heard = (d: { received: Array<string> }) =>
-  d.received.filter((text) => JSON.parse(text).type === "manifest").length;
+  d.received.filter((text) => ServerMessage.assert(JSON.parse(text)).type === "manifest").length;
 
 describe("the manifest", () => {
   it("a type organize adds reaches every open tab and laptop live, and nothing else carries the manifest", async () => {
@@ -880,7 +884,7 @@ describe("the manifest", () => {
     const args = { types: [{ name: "Trip", base: 0, catalog: "trip@2" }] };
     const planned = (await base.tool({ connectionId: agent.id }, "organize", args)) as Answer;
     if (!planned.ok) throw new Error(planned.error);
-    const { items } = planned.value as { items: Array<PlanItem> };
+    const { items } = type({ items: Items }).assert(planned.value);
     const told = [tab, laptop].map((d) => d.next((m) => m.type === "manifest"));
     const approval_id = await base.sign(items);
     const done = (await base.tool({ connectionId: agent.id }, "organize", {
@@ -890,7 +894,9 @@ describe("the manifest", () => {
     expect(done).toMatchObject({ ok: true, value: { status: "applied" } });
     await Promise.all(told);
 
-    const schema = (await (await siteCall(user, "/api/schema")).json()) as { manifest: { types: object } };
+    const schema = type({ manifest: { types: "object" } }).assert(
+      await (await siteCall(user, "/api/schema")).json(),
+    );
     expect(Object.keys(schema.manifest.types)).toContain("Trip");
     const welcomed = laptop.next((m) => m.type === "welcome");
     laptop.client.connect();
@@ -929,7 +935,7 @@ describe("note privacy on the site", () => {
 
     const asked = await siteCall(user, `/api/notes/${roleId}/classify`, { class: "normal", baseRev: 1 });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as { needsApproval: true; planHash: string; items: Array<PlanItem> };
+    const plan = Plan.assert(await asked.json());
     expect(plan.needsApproval).toBe(true);
 
     const tab = await online("privacy-tab", session(user));
@@ -937,7 +943,7 @@ describe("note privacy on the site", () => {
 
     const approved = await approve(user, { items: plan.items, challenge: plan.planHash });
     expect(approved.status).toBe(200);
-    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const { approvalId } = Approved.assert(await approved.json());
     const loosened = await siteCall(user, `/api/notes/${roleId}/classify`, {
       class: "normal",
       baseRev: 1,

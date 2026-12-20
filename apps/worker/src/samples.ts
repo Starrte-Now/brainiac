@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 
 import type { Sample } from "@kipi/base";
 
-import type { Db } from "./registry.ts";
+interface SampleDb {
+  query(text: string, values: Array<unknown>): Promise<{ rows: Array<{ n: string }> }>;
+}
 
 export const connectionTag = (baseId: string, connectionId: string): string =>
   createHash("sha256").update(`${baseId}:${connectionId}`).digest("base64url").slice(0, 10);
@@ -15,7 +17,7 @@ export interface Samples {
   count(baseId: string): Promise<number>;
 }
 
-export function samplesIn(db: Db): Samples {
+export function samplesIn(db: SampleDb): Samples {
   return {
     async add(baseId, rev, samples) {
       await db.query(
@@ -30,7 +32,7 @@ export function samplesIn(db: Db): Samples {
       if (rev === null) await db.query(`delete from "search_samples" where "baseId" = $1`, [baseId]);
     },
     async count(baseId) {
-      const { rows } = await db.query<{ n: string }>(
+      const { rows } = await db.query(
         `select count(*) as n from "search_samples" where "baseId" = $1 and "createdAt" > now() - make_interval(days => $2)`,
         [baseId, SAMPLE_DAYS],
       );
@@ -39,8 +41,8 @@ export function samplesIn(db: Db): Samples {
   };
 }
 
-export async function sweepSamples(db: Db): Promise<number> {
-  const { rows } = await db.query<{ n: string }>(
+export async function sweepSamples(db: SampleDb): Promise<number> {
+  const { rows } = await db.query(
     `with gone as (
        delete from "search_samples" s
        where s."createdAt" <= now() - make_interval(days => $1)

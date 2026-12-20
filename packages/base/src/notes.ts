@@ -1,10 +1,20 @@
-import { BUILT_IN_TYPES, findClash, parseNote, PathError, pathKey, resolveFile } from "@kipi/core";
-import type { DeletedNote, PlanItem } from "@kipi/core";
+import {
+  BUILT_IN_TYPES,
+  findClash,
+  isFields,
+  isYamlValue,
+  parseNote,
+  PathError,
+  pathKey,
+  resolveFile,
+} from "@kipi/core";
+import type { DeletedNote, Fields, PlanItem } from "@kipi/core";
 
 import { manifestOf } from "./hold.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export type NoteClass = "normal" | "sensitive";
 export const TOMBSTONE_MS = 30 * 24 * 60 * 60_000;
@@ -63,8 +73,15 @@ export function getNoteByPath(sql: Sql, path: string): NoteRow | undefined {
   return sql.all<NoteRow>(`SELECT ${COLUMNS} FROM notes WHERE path = ? AND deletedAt IS NULL`, path)[0];
 }
 
+const asFields = (value: unknown): Fields => {
+  if (!isYamlValue(value) || !isFields(value)) throw new Error("Stored note front-matter is not a mapping.");
+  return value;
+};
+
+export const fieldsOf = (note: Pick<NoteRow, "fm">): Fields => asFields(JSON.parse(note.fm));
+
 export function attachmentPath(note: Pick<NoteRow, "path" | "fm">): string | undefined {
-  const file: unknown = JSON.parse(note.fm)["file"];
+  const file = fieldsOf(note)["file"];
   if (typeof file !== "string") return undefined;
   try {
     return resolveFile(note.path, file);
@@ -131,8 +148,10 @@ const slug = (text: string) =>
 function takenPaths(sql: Sql): Array<string> {
   const live = sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((r) => r.path);
   const proposed = sql
-    .all<{ patch: string }>("SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'")
-    .flatMap((row) => (JSON.parse(row.patch) as Array<PlanItem>).map((item) => item.path));
+    .all<{ patch: Json<ReadonlyArray<PlanItem>> }>(
+      "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
+    )
+    .flatMap((row) => fromJson(row.patch).map((item) => item.path));
   return [...live, ...proposed];
 }
 

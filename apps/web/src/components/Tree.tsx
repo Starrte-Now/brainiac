@@ -1,6 +1,6 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { NoteView } from "../record.ts";
 
@@ -16,10 +16,10 @@ export function Tree({
   const navigate = useNavigate();
   const byPath = useRef(new Map<string, string>());
   const open = useRef(selected);
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  open.current = selected;
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  byPath.current = new Map(notes.map((note) => [note.path, note.id]));
+  useLayoutEffect(() => {
+    open.current = selected;
+    byPath.current = new Map(notes.map((note) => [note.path, note.id]));
+  }, [notes, selected]);
   const { model } = useFileTree({
     paths: notes.map((note) => note.path),
     search: true,

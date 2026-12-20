@@ -5,7 +5,7 @@ import { CASES, check } from "./cases.ts";
 import type { Filed } from "./cases.ts";
 
 const call = (tool: string, input: unknown = {}): Call => ({ tool: `mcp__kipi__${tool}`, input });
-const note = (type: string, path: string, fields: Record<string, unknown>): Filed => ({
+const note = (type: string, path: string, fields: Filed["fields"]): Filed => ({
   id: "new",
   type,
   path,

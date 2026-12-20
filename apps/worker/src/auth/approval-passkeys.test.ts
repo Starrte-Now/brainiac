@@ -1,3 +1,5 @@
+import { Buffer } from "../bytes.ts";
+import { Script } from "node:vm";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,12 +44,12 @@ beforeEach(async () => {
 });
 
 const registration = (body: unknown) => {
-  const parsed = registrationOf(JSON.parse(JSON.stringify(body)));
+  const parsed = registrationOf(structuredClone(body));
   if (!parsed) throw new Error("the route would refuse this registration's shape");
   return parsed;
 };
 const assertion = (body: unknown) => {
-  const parsed = assertionOf(JSON.parse(JSON.stringify(body)));
+  const parsed = assertionOf(structuredClone(body));
   if (!parsed) throw new Error("the route would refuse this answer's shape");
   return parsed;
 };
@@ -460,8 +462,7 @@ describe("the pages that run the ceremonies", () => {
     ];
     for (const mode of modes) {
       const script = await authScript(mode).text();
-      // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's script is the check.
-      expect(() => new Function(script)).not.toThrow();
+      expect(() => new Script(script)).not.toThrow();
     }
     const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
     const scripts = html
@@ -469,7 +470,6 @@ describe("the pages that run the ceremonies", () => {
       .slice(1)
       .map((part) => part.split("</script>")[0] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
-    // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's scripts is the check.
-    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
+    for (const script of scripts) expect(() => new Script(script)).not.toThrow();
   });
 });

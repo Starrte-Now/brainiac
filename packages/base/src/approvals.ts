@@ -1,16 +1,25 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { bodyVerified, deepEqual, isUlid, PathError, pathKey, resolveRelation, splitNote } from "@kipi/core";
-import type { PlanItem } from "@kipi/core";
+import {
+  bodyVerified,
+  deepEqual,
+  isUlid,
+  PathError,
+  pathKey,
+  resolveRelation,
+  REVIEW_MS,
+  splitNote,
+} from "@kipi/core";
+import type { Fields, PlanItem } from "@kipi/core";
 
 import { connectionName, connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { MANIFEST, manifestVersion } from "./organize.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
-export const REVIEW_MS = 10 * 60 * 1000;
 const BULK_DELETE = 5;
 const BULK_UPDATE = 20;
 const DELETES_MS = 24 * 60 * 60_000;
@@ -34,17 +43,17 @@ export const canonical = (value: unknown): string =>
   Array.isArray(value)
     ? `[${value.map(canonical).join(",")}]`
     : typeof value === "object" && value !== null
-      ? `{${Object.keys(value)
-          .toSorted()
-          .map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`)
+      ? `{${Object.entries(value)
+          .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
           .join(",")}}`
       : JSON.stringify(value);
 
 export const planHash = (items: ReadonlyArray<PlanItem>): string =>
   createHash("sha256").update(canonical(items)).digest("base64url");
 
-const liveData = (note: NoteRow | undefined): Readonly<Record<string, unknown>> | undefined =>
-  note && note.deletedAt === null ? JSON.parse(note.fm) : undefined;
+const liveData = (note: NoteRow | undefined): Fields | undefined =>
+  note && note.deletedAt === null ? fieldsOf(note) : undefined;
 
 function verifiedFields(verified: unknown): Array<string> | "all" {
   const fields =
@@ -58,15 +67,33 @@ export function relationTarget(sql: Sql, from: NoteRow | undefined, relation: un
   return id === undefined ? undefined : getNote(sql, id);
 }
 
+function livePathIndex(sql: Sql, started?: ReadonlyMap<string, NoteRow | undefined>): Map<string, string> {
+  const byId = new Map<string, string>(
+    sql
+      .all<{ id: string; path: string }>("SELECT id, path FROM notes WHERE deletedAt IS NULL")
+      .map((note) => [note.id, note.path]),
+  );
+  if (started) {
+    for (const [noteId, prev] of started) {
+      if (prev && prev.deletedAt === null) byId.set(noteId, prev.path);
+      else byId.delete(noteId);
+    }
+  }
+  return new Map([...byId].map(([noteId, path]) => [pathKey(path), noteId]));
+}
+
 export function relationResolver(
   sql: Sql,
+  started?: ReadonlyMap<string, NoteRow | undefined>,
 ): (from: Pick<NoteRow, "id" | "path">, relation: unknown) => string | undefined {
   let byKey: Map<string, string> | undefined;
   return (from, relation) => {
     if (typeof relation !== "string") return undefined;
     let id: string | undefined;
-    if (isUlid(relation)) id = getNote(sql, relation)?.deletedAt === null ? relation : undefined;
-    else {
+    if (isUlid(relation)) {
+      const target = started?.has(relation) ? started.get(relation) : getNote(sql, relation);
+      id = target?.deletedAt === null ? relation : undefined;
+    } else {
       let key: string;
       try {
         key = pathKey(resolveRelation(from.path, relation));
@@ -74,11 +101,7 @@ export function relationResolver(
         if (error instanceof PathError) return undefined;
         throw error;
       }
-      byKey ??= new Map(
-        sql
-          .all<{ id: string; path: string }>("SELECT id, path FROM notes WHERE deletedAt IS NULL")
-          .map((note) => [pathKey(note.path), note.id]),
-      );
+      byKey ??= livePathIndex(sql, started);
       id = byKey.get(key);
     }
     return id === from.id ? undefined : id;
@@ -117,7 +140,7 @@ function needsApproval(sql: Sql, { before, after }: Effect): boolean {
   if (!is || before?.path !== after.path) return true;
   const fields = verifiedFields(was["verified"]);
   const bodyGuarded = fields === "all" || bodyVerified(was);
-  if (bodyGuarded && splitNote(before?.raw ?? "").body !== splitNote(after.raw).body) return true;
+  if (bodyGuarded && splitNote(before.raw).body !== splitNote(after.raw).body) return true;
   const guarded = fields === "all" ? [...Object.keys(was), ...Object.keys(is)] : fields;
   return ["verified", "type", "supersedes", ...guarded].some(
     (key) => Object.hasOwn(was, key) !== Object.hasOwn(is, key) || !deepEqual(was[key], is[key]),
@@ -127,17 +150,17 @@ function needsApproval(sql: Sql, { before, after }: Effect): boolean {
 interface ApprovalRow {
   readonly id: string;
   readonly planHash: string;
-  readonly items: string;
+  readonly items: Json<ReadonlyArray<PlanItem>>;
   readonly assertion: string;
   readonly actor: string;
-  readonly requesters: string;
+  readonly requesters: Json<ReadonlyArray<string>>;
   readonly at: number;
   readonly usedAt: number | null;
 }
 
 interface ReviewRow {
   readonly actor: string;
-  readonly items: string;
+  readonly items: Json<ReadonlyArray<string>>;
   readonly assertion: string;
   readonly expiresAt: number;
 }
@@ -203,7 +226,7 @@ export function settle(
       !loosening &&
       !structural
     ) {
-      const shown = new Set<string>(JSON.parse(review.items));
+      const shown = new Set<string>(fromJson(review.items));
       const covered = needing.every(
         ({ before, after }) =>
           shown.has(after.id) &&
@@ -246,7 +269,7 @@ function advance(sql: Sql, signature: Signature): boolean {
 export function recordCheck(
   sql: Sql,
   challenge: string,
-  change: Readonly<Record<string, unknown>>,
+  change: object,
   signature: Signature,
   now: number,
 ): boolean {
@@ -289,7 +312,7 @@ export function pend(sql: Sql, plan: Unsigned, actor: string, now: number): Need
     "INSERT INTO approvals (id, planHash, items, assertion, credentialId, at, actor) VALUES (?, ?, ?, '', '', ?, ?)",
     approvalId,
     plan.planHash,
-    JSON.stringify(plan.items),
+    toJson(plan.items),
     now,
     actor,
   );
@@ -322,7 +345,7 @@ function revisionOf(sql: Sql, noteId: string): number {
 }
 
 const pendingOf = (sql: Sql, row: ApprovalRow): WaitingPlan => {
-  const items: Array<PlanItem> = JSON.parse(row.items);
+  const items = fromJson(row.items);
   return {
     approvalId: row.id,
     planHash: row.planHash,
@@ -353,7 +376,7 @@ export function decline(sql: Sql, approvalId: string): boolean {
 }
 
 export const alsoRequested = (row: ApprovalRow, actor: string): boolean =>
-  (JSON.parse(row.requesters) as Array<string>).includes(actor);
+  fromJson(row.requesters).includes(actor);
 
 export function unused(
   sql: Sql,
@@ -400,7 +423,7 @@ export function recordApproval(
       "INSERT INTO approvals (id, planHash, items, assertion, credentialId, at) VALUES (?, ?, ?, ?, ?, ?)",
       approvalId,
       hash,
-      JSON.stringify(items),
+      toJson(items),
       signature.assertion,
       signature.credentialId,
       now,
@@ -414,7 +437,7 @@ export function startReview(sql: Sql, noteIds: ReadonlyArray<string>, actor: str
   sql.all(
     "INSERT INTO review_runs (nonce, items, assertion, credentialId, expiresAt, actor) VALUES (?, ?, '', '', ?, ?)",
     nonce,
-    JSON.stringify([...new Set(noteIds)]),
+    toJson([...new Set(noteIds)]),
     now + REVIEW_MS,
     actor,
   );

@@ -28,7 +28,7 @@ import type { PointerEvent, ReactNode } from "react";
 import { PipDetectiveSticker } from "stick-it-up";
 import { Drawer } from "vaul";
 
-import { BASE, calm, SPRING } from "../motion.ts";
+import { BASE, calm, PHONE, SPRING } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
@@ -61,7 +61,6 @@ const NAV: ReadonlyArray<{
   { to: "/secrets", label: "Secrets", icon: Key },
 ];
 
-const PHONE = "(max-width: 760px)";
 const onPhoneChange = (listener: () => void) => {
   const query = matchMedia(PHONE);
   query.addEventListener("change", listener);
@@ -122,7 +121,9 @@ export function Shell({
   const dot = useRef<HTMLSpanElement>(null);
   useEffect(() => void start(), []);
   // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
-  useEffect(() => viewed(pathname), [pathname, status]);
+  useEffect(() => {
+    if (status !== "loading" && status !== "signed-out") viewed(pathname);
+  }, [pathname, status]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;
@@ -228,7 +229,6 @@ export function Shell({
             <span className="dot" ref={dot} />
             <span>
               {STATUS[status]}
-              {}
               {status === "offline" && <span className="status-more">: showing this device's copy</span>}
             </span>
           </span>

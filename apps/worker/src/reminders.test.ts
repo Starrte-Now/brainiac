@@ -1,3 +1,4 @@
+import { jobRecord } from "../test/job-record.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -5,10 +6,8 @@ import type { Reminder } from "@kipi/base";
 import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
-import type { JobMessage, JobWork } from "./base.ts";
-import type { Env } from "./env.ts";
+import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
-import type { Models, Ocr } from "./jobs.ts";
 import { remind, reminderEmail } from "./reminders.ts";
 
 const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
@@ -54,16 +53,18 @@ it("names only normal items, and its subject names nothing", () => {
 it("the queue hands a remind job's email over, then marks what it covered sent", async () => {
   const calls: Array<unknown> = [];
   const record = {
+    ...jobRecord,
     jobInput: async (): Promise<JobWork> => ({ kind: "remind", reminder: REMINDER }),
-    installReminders: async (jobId: string, covered: unknown) => void calls.push(["install", jobId, covered]),
+    installReminders: async (jobId: string, covered: unknown) => {
+      calls.push(["install", jobId, covered]);
+      return "installed" as const;
+    },
   };
   const env = {
     BASE: { idFromString: (id: string) => id, get: () => record },
-    TREG_TOKEN: undefined,
-    BROWSER: undefined,
-    AI: {} as Models,
-    OCR: {} as Ocr,
-  } as unknown as Pick<Env, "BASE" | "TREG_TOKEN" | "BROWSER"> & { readonly AI: Models; readonly OCR: Ocr };
+    STAGE: "standalone",
+    OCR: { read: async () => undefined },
+  };
   const acked: Array<string> = [];
   const batch = {
     messages: [
@@ -73,7 +74,7 @@ it("the queue hands a remind job's email over, then marks what it covered sent",
         retry: () => void acked.push("retry"),
       },
     ],
-  } as unknown as MessageBatch<JobMessage>;
+  };
   await consume(batch, env, fetch, async (base, reminder) => void calls.push(["remind", base, reminder]));
   expect(calls).toEqual([
     ["remind", "ada", REMINDER],

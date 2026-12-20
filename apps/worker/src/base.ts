@@ -176,8 +176,9 @@ import type {
   Waiting,
   Signature,
 } from "@kipi/base";
+import { type as schema } from "arktype";
 import { decodeClientMessage } from "@kipi/core";
-import { DEV_CLIENT } from "./mcp/resource.ts";
+import { DEV_CLIENT, NEW_AGENT_SELECTION } from "./mcp/resource.ts";
 import type { Selection, DeletedNote, Manifest, PlanItem, ServerMessage } from "@kipi/core";
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
@@ -186,8 +187,8 @@ import { polarApp } from "./billing.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
-import type { Db } from "./registry.ts";
 import { connectionTag, samplesIn } from "./samples.ts";
+import type { Db } from "./registry.ts";
 import type { Samples } from "./samples.ts";
 import { clientOf, writeEvents } from "./telemetry.ts";
 import type { Dataset, Embed } from "./telemetry.ts";
@@ -196,42 +197,24 @@ import type { Usage } from "./usage.ts";
 
 const RETRY_MS = 60_000;
 
-/**
- * Who a sync socket speaks for: the person, or `connection:<id>`. The Worker's `/sync` route (devices.ts) sets it
- * on the upgrade request from the session or a CLI token, after dropping any the client sent; nothing outside the
- * Worker can reach a DO. What the socket may read, and whether it may write, comes from the connection's own row,
- * read again for every message and push, so narrowing a connection reaches its open sockets at once.
- */
 export const ACTOR_HEADER = "x-kipi-actor";
 
-/**
- * The person's passkey check for one change: the `challenge` a first call answered (a plan's hash, or the record's
- * challenge for a secret, a fill or a file), which names the exact change and the state it was asked in, and proof
- * their session signed a passkey challenge handed out for that one change on this record, which the Worker took so
- * no other request can (auth/approval-passkeys.ts `approvalOf`). The record refuses it if the challenge no longer
- * matches, so what they were shown is what lands.
- */
 export interface Signed {
   readonly challenge: string;
   readonly signature: Signature;
 }
 
-/** What a socket remembers across hibernation. */
-interface Socket {
-  readonly actor: string;
-  /** Set by the socket's hello; a mutate under another id is refused. */
-  readonly clientId: string | null;
-  readonly attempt?: number;
-  readonly supportsSelection?: boolean;
-  readonly disclosed?: { readonly digest: string; readonly seq: number };
-}
+const Socket = schema({
+  actor: "string",
+  clientId: "string | null",
+  "attempt?": "number",
+  "supportsSelection?": "boolean",
+  "disclosed?": { digest: "string", seq: "number" },
+});
+type Socket = typeof Socket.infer;
+const Attachment = Socket.or("null");
+const DoiNote = schema({ doi: "string" });
 
-/**
- * What a job works on, for the jobs consumer: a note to index, a file to extract (and index once cleared), or a
- * paper's DOI to look up, a profile to read, or a saved link to check. A lookup leaves with the DOI alone, a
- * profile read with its link (and for Google Scholar, paper titles), and a link check with its address, never the
- * note. A reminder leaves as the email's words, which name only normal notes.
- */
 export type JobWork =
   | { readonly kind: "index"; readonly note: NoteRow }
   | { readonly kind: "doi"; readonly doi: string }
@@ -244,72 +227,40 @@ export type JobWork =
       readonly mime: string;
       readonly fileKind: string | null;
       readonly bytes: Uint8Array;
-      /** Whether to embed its pages: it is cleared if the checks come out clean. */
       readonly embed: boolean;
-      /** Whether the person consented to search its text if it shows more than that text (`textConsent`). */
       readonly consent: boolean;
     };
 
-/** What the outbox puts on the jobs queue: the record (this DO's own id, never from a request) and the job. */
 export interface JobMessage {
   readonly base: string;
   readonly jobId: string;
 }
 
-/** Who asks for a change. Set by the transport from the session or token, never from the request body. */
 export interface Caller {
-  /** For the person on the site; a connection's actor is always `connection:<id>`. */
   readonly actor: string;
-  /**
-   * The connection a tool call comes through (a CLI token's, or an MCP client's consent): its level, sensitive
-   * scope and hold window apply. Absent only on the site's session route, which speaks for the person.
-   */
   readonly connectionId?: string;
   readonly runId?: string;
-  /** An approval the person gave for this exact change (from `approve`); used up when the change lands. */
   readonly approvalId?: string;
-  /** A review session the person opened (`openReview`) over the notes this change touches. */
   readonly review?: string;
 }
 
-/**
- * One instance per person's record: the authority for its notes, its change feed and its job dispatcher.
- * Every change goes through `mutate`, `undoRun` or a sync client's `mutate` message (`@kipi/base`), one
- * SQL transaction each with no I/O; each one is pushed to every sync socket, and follow-up work leaves
- * through the jobs outbox, dispatched by the alarm.
- */
 export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
-  /** Dev scenarios waiting for the index consumer, never for a search result. */
   readonly #indexWaiters = new Set<() => void>();
-  /**
-   * R2 work running on a blob, by its key: an upload's or snapshot's put through its recording, or a purged blob's
-   * delete. Blobs are named by their bytes, so a delete must never land between a re-upload's put and its row.
-   */
   readonly #blobWork = new Map<string, Promise<void>>();
-  /** The record's data key, unwrapped once per instance; reading the vault key is the only I/O it costs. */
   #dataKey: Promise<Uint8Array> | undefined;
-  /** The proposals and files counters the person's sockets last heard about (`proposalsRev`, `filesRev`). */
   #heard: Record<"proposals" | "files", number>;
-  /** The manifest version every socket last heard about (`manifestVersion`). */
   #manifest: number;
-  // Scoped sockets have a private sequence. After hibernation the next push replaces their snapshot.
   readonly #disclosed = new WeakMap<WebSocket, Disclosed>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = doSql(ctx.storage);
-    // Every wake: a record migrates the first time it is used after a deploy, and re-indexes in the background
-    // when chunking or the embedding model changed. A migration can add background work (expiry reminders), so the
-    // alarm is re-armed after one; the weekly questions email wakes every record, so none waits longer than a week.
     const { from, to } = migrate(this.sql);
     this.#heard = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
     this.#manifest = manifestVersion(this.sql);
-    if (reindex(this.sql) || from !== to) this.wake();
-    // Plan limits apply only on a stage that can take payment (billing.ts), so nobody is refused before Pro exists.
+    if (reindex(this.sql) || from !== to) this.#scheduleAndNotify();
     setBilling(this.sql, polarApp(env) !== undefined);
-    // While a rotation runs (infra/README.md#rotating-the-vault-key), the record moves its data key onto the new
-    // vault key the first time it wakes, off the request it woke for.
     if (env.VAULT_KEY_PREVIOUS)
       this.rewrapDataKey().catch((error: unknown) =>
         console.error("vault key rewrap failed", { error: String(error) }),
@@ -320,17 +271,14 @@ export class Base extends DurableObject<Env> {
     return schemaVersion(this.sql);
   }
 
-  /** The record's plan and what it holds, for the account page. */
   plan(): PlanView {
     return planOf(this.sql, Date.now());
   }
 
-  /** Polar's word on the plan (billing.ts), from its signed webhook; an older word arriving late changes nothing. */
   setPlan(state: PlanState): boolean {
     return setPlan(this.sql, state);
   }
 
-  /** The caller as the record knows it: a connection's grants come from its own table, never the caller. */
   private context(caller: Caller): Context | Forbidden {
     const { connectionId, ...rest } = caller;
     const now = Date.now();
@@ -349,10 +297,6 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /**
-   * The dev seed (dev.ts): creates `mutations` as one change, all or none, only while the record holds no notes, so
-   * it never adds to a record someone uses. One synchronous call, so two seeds at once can't interleave.
-   */
   seedIfEmpty(
     mutations: ReadonlyArray<Mutation>,
     caller: Caller,
@@ -376,26 +320,20 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** Live notes the caller may see: a connection sees sensitive ones only with the scope granted. */
   notes(caller: Caller): Array<NoteRow> | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     return listNotes(this.sql).filter((note) => canSee(ctx.connection, note));
   }
 
-  /**
-   * One MCP tool call, as the connection it comes through: an MCP client's, found by its OAuth client id (and
-   * connected at the floor on its first call), or the CLI connection whose token the Worker checked here. Which
-   * record answers is the Worker's choice from the token; nothing in the call names one. A background call
-   * (nobody there) runs narrowed: normal notes only, and every change waits for the person. A call that asks a
-   * question (`questionOf`) has it embedded first, and one that reads secrets (`readsSecrets`) gets the data key;
-   * its grants are read after both, so a scope narrowed while the model works applies to the answer. What the call
-   * came to goes to the team as "Help improve Kipi" events, a failure of the record itself included.
-   */
+  #currentGrant(found: Connection, question: string | undefined, key: Uint8Array | undefined) {
+    if (question === undefined && key === undefined) return found;
+    return getConnection(this.sql, found.id);
+  }
+
   async tool(
     via: ({ readonly oauthClientId: string } | { readonly connectionId: string }) & {
       readonly background?: boolean;
-      /** The site's origin the call came in on, for the links an answer gives the person. */
       readonly origin?: string;
     },
     name: string,
@@ -456,23 +394,17 @@ export class Base extends DurableObject<Env> {
       "oauthClientId" in via
         ? this.addConnection(
             { kind: "oauth", oauthClientId: via.oauthClientId },
-            this.env.STAGE !== "prod" && via.oauthClientId === DEV_CLIENT
-              ? undefined
-              : { notes: [], folders: [], types: [] },
+            this.env.STAGE !== "prod" && via.oauthClientId === DEV_CLIENT ? undefined : NEW_AGENT_SELECTION,
           )
         : getConnection(this.sql, via.connectionId);
     if (!found) return { ok: false, error: "This connection was disconnected." };
     const question = questionOf(name, args);
     const embedded = question === undefined ? undefined : await this.#embed(question);
     const vector = embedded?.vector;
-    // Only a call that reads secrets has the record's data key, so no other call can unseal one.
     const key =
       found.directReads && !via.background && readsSecrets(name, args) ? await this.dataKey() : undefined;
-    // Read again after embedding or loading the key, by id: a grant narrowed meanwhile applies, and an app disconnected meanwhile
-    // stays disconnected (`connect` would make it a new connection).
     const now = Date.now();
-    const connection =
-      question === undefined && key === undefined ? found : getConnection(this.sql, found.id);
+    const connection = this.#currentGrant(found, question, key);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
     const observed: Array<Observed> = [];
@@ -480,7 +412,7 @@ export class Base extends DurableObject<Env> {
       actor: `connection:${connection.id}`,
       connection,
       now,
-      observe: (event) => observed.push(event),
+      observe: (event) => void observed.push(event),
       ...(via.background && { background: true }),
       ...(vector && { vector }),
       ...(key && { key }),
@@ -509,10 +441,6 @@ export class Base extends DurableObject<Env> {
     return answer.ok && answer.attach !== undefined ? this.#withPhoto(answer, via) : answer;
   }
 
-  /**
-   * Sends a call's searches as "Help improve search" samples (packages/base sharing.ts), while it's on, after the
-   * answer: Neon is never awaited on a tool call, and a sample that fails to go is only logged.
-   */
   #share(observed: ReadonlyArray<Observed>, call: Parameters<typeof samplesOf>[2]): void {
     const { on, rev } = sharing(this.sql);
     const store = on ? this.samples() : undefined;
@@ -520,7 +448,6 @@ export class Base extends DurableObject<Env> {
     try {
       samples = store ? samplesOf(this.sql, observed, call) : [];
     } catch (error) {
-      // A sample is never worth failing the call it describes.
       console.error("search samples weren't made", error);
     }
     if (!store || samples.length === 0) return;
@@ -531,11 +458,6 @@ export class Base extends DurableObject<Env> {
     );
   }
 
-  /**
-   * A `photos` answer with the photo or scan it names, read from R2 and opened, as images. The bytes are read after the call decided
-   * it may have them, so it is decided again by the connection's row as it is now: a share the person turned off,
-   * or a grant narrowed, while R2 answered holds.
-   */
   async #withPhoto(
     answer: Extract<Answer, { readonly ok: true }>,
     via: Parameters<Base["tool"]>[0],
@@ -564,53 +486,32 @@ export class Base extends DurableObject<Env> {
     return { ...rest, value, images: shown.images };
   }
 
-  /**
-   * The person disconnects an MCP client (the account page): its connection ends, and the record refuses it until
-   * `allowApp`, whatever tokens it still holds.
-   */
   disconnectApp(oauthClientId: string): void {
     const ended = blockApp(this.sql, oauthClientId, Date.now());
     if (ended) this.resync(ended.id, 4001, "This connection was disconnected.");
   }
 
-  /** The person lets a disconnected app back in, to connect again from the floor. */
   allowApp(oauthClientId: string): boolean {
     return allowApp(this.sql, oauthClientId);
   }
 
-  /** The apps the person disconnected and hasn't let back in, for the account page. */
   blockedApps(): Array<BlockedApp> {
     return blockedApps(this.sql);
   }
 
-  /** The record's manifest (its types and their fields), for the site's forms; null until it has one. */
   manifest(): Manifest | null {
     return manifestOf(this.sql) ?? null;
   }
 
-  /**
-   * This week's email of questions (packages/base/src/questions.ts), for the Worker's weekly cron to send to the
-   * record's owner; `undefined` when there is nothing to send. A sensitive question is only counted.
-   */
   questionDigest(): Digest | undefined {
     return digest(this.sql, Date.now());
   }
 
-  /**
-   * Which emails go out (packages/base/src/emails.ts), the weekly questions and expiry reminders, after turning
-   * `email` on or off if given. Each has its own switch, and only the site's session route changes one.
-   */
   emails(email?: Email, on?: boolean): Record<Email, boolean> {
     if (email !== undefined && on !== undefined) setEmail(this.sql, email, on);
     return emails(this.sql);
   }
 
-  /**
-   * "Help improve search": whether the record's searches go to the Kipi team as redacted samples, and how many
-   * are kept now, after turning it on or off if asked (packages/base sharing.ts). Only the site's session route may
-   * call this. Off holds at once and deletes every sample kept; on again needs the person's passkey over the
-   * `challenge` a first call returns. Neon is told either way, so asking again mends a change it missed.
-   */
   async searchSharing(
     caller: Caller,
     change?: { readonly on: boolean; readonly signed?: Signed },
@@ -641,25 +542,16 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /**
-   * A saved Draft as Typst source, for the site's download route (the person's session only): it renders only
-   * while every claim in it matches the record.
-   */
   draftRendering(id: string): Rendering | { readonly error: string } {
     return draftRendering(this.sql, id, Date.now());
   }
 
-  /**
-   * An application's packet for the site's download route (the person's session only): its drafts as Typst
-   * source and its cleared files' bytes, in the packet's order, and what the person adds by hand.
-   */
   async packet(id: string): Promise<PacketFiles> {
     const packet = packetOf(this.sql, id, Date.now());
     if ("error" in packet) return packet;
     const key = await this.dataKey();
     const parts: PacketParts = [];
     const missing = [...packet.missing];
-    // One file at a time, so only one sealed copy is in memory beside what the zip will hold.
     for (const part of packet.parts) {
       if (part.kind === "draft") {
         parts.push({ name: part.name, source: part.source });
@@ -667,7 +559,6 @@ export class Base extends DurableObject<Env> {
       }
       const object = await this.env.BLOBS.get(part.file.r2Key);
       if (!object) {
-        // A bug, not a state: logged, and the packet still goes out with the file listed for the person.
         console.error("packet file missing from R2", part.file.sha256);
         missing.push({
           name: part.name,
@@ -681,20 +572,12 @@ export class Base extends DurableObject<Env> {
     return { name: packet.name, parts, missing };
   }
 
-  /**
-   * The person asks for their profiles to be checked for drift (packages/base/src/profiles.ts). Only the site's
-   * signed-in person reaches it: a check is paid, so no connection starts one.
-   */
   checkProfiles(): { readonly checking: number; readonly cached: number } {
     const asked = requestChecks(this.sql, Date.now());
-    this.wake();
+    this.#scheduleAndNotify();
     return asked;
   }
 
-  // The GitHub connector (connectors/github.ts reads GitHub; packages/base/src/github.ts decides). The Worker calls
-  // these for an installation the record's owner linked, never from a request that names the record.
-
-  /** What GitHub says about some repos: projects' `synced:` blocks refresh, new repos become proposals. */
   githubRepos(repos: ReadonlyArray<Repo>): Synced {
     const before = currentSeq(this.sql);
     const result = syncRepos(this.sql, repos, Date.now());
@@ -702,17 +585,12 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** A repo deleted on GitHub: its project keeps its snapshot, marked archived. */
   githubRepoDeleted(repoId: string): void {
     const before = currentSeq(this.sql);
     repoDeleted(this.sql, repoId, Date.now());
     this.changed(before);
   }
 
-  // The ORCID connector (connectors/orcid.ts proves the iD; packages/base/src/orcid.ts decides). Only the Worker's
-  // ORCID routes call these, for the signed-in owner, with an iD from ORCID's own answer.
-
-  /** Links the iD ORCID proved: its works become proposals, and every paper is looked up again for its position. */
   linkOrcid(orcid: string, works: ReadonlyArray<Work>): { readonly proposed: number } {
     const before = currentSeq(this.sql);
     const result = linkOrcid(this.sql, orcid, works, Date.now());
@@ -720,34 +598,25 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** Forgets the linked iD; papers are looked up again without it. */
   unlinkOrcid(): void {
     unlinkOrcid(this.sql, Date.now());
-    this.wake();
+    this.#scheduleAndNotify();
   }
 
-  /** The linked ORCID iD, for the account page. */
   orcid(): string | null {
     return linkedOrcid(this.sql) ?? null;
   }
 
-  /**
-   * Search over the families the caller may see (`search` in @kipi/base). The question is embedded here, in
-   * the cloud, so a laptop online gets the same ranking by forwarding its call; when Workers AI can't embed it,
-   * the answer is keyword-only and says so.
-   */
   async search(text: string, caller: Caller): Promise<Results | Forbidden> {
     const asked = this.context(caller);
     if ("status" in asked) return asked;
     const embedded = await this.#embed(text);
-    // Read again after the model call: a grant narrowed meanwhile applies to this answer.
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const vector = embedded.vector;
     return search(this.sql, principalOf(ctx.connection), text, { ...(vector && { vector }), now: ctx.now });
   }
 
-  /** Where "Help improve search" samples are kept (samples.ts): Neon, through Hyperdrive, a connection a query. */
   protected samples(): Samples | undefined {
     return samplesIn(this.#db());
   }
@@ -760,7 +629,8 @@ export class Base extends DurableObject<Env> {
   #db(): Db {
     const { HYPERDRIVE } = this.env;
     return {
-      async query<Row>(text: string, values: Array<unknown>) {
+      // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Db callers specify the row shape for each pg query.
+      async query<Row>(text: string, values: Array<unknown>): Promise<{ rows: Array<Row> }> {
         const client = new Client({ connectionString: HYPERDRIVE.connectionString });
         await client.connect();
         try {
@@ -773,21 +643,14 @@ export class Base extends DurableObject<Env> {
     };
   }
 
-  /** Where search telemetry goes (telemetry.ts); the bench reads it back to show what each search did. */
   protected telemetry(): Dataset | undefined {
     return this.env.SEARCH;
   }
 
-  /** Workers AI, for questions' embeddings (the jobs consumer embeds chunks with its own). */
   protected models(): Pick<Models, "run"> | undefined {
     return this.env.AI;
   }
 
-  /**
-   * The question's embedding with `EMBED_MODEL`, and how getting it went for telemetry: `skipped`, with no vector,
-   * when there is no question or nothing to compare it with (a record not embedded yet doesn't wait on the model for
-   * a keyword-only answer), `failed` when Workers AI is missing or fails.
-   */
   async #embed(text: string): Promise<{ vector?: Array<number>; embed: Embed; ms: number }> {
     if (text.trim() === "") return { embed: "skipped", ms: 0 };
     const embedded = this.sql.all("SELECT 1 FROM vectors WHERE model = ? LIMIT 1", EMBED_MODEL);
@@ -814,17 +677,14 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  // Proposals. A connection may withdraw its own; only the site's session route may decide one.
-
   withdraw(proposalId: string, caller: Caller): Decided {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const result = withdraw(this.sql, proposalId, ctx);
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /** The open proposals the caller may see, with what each would change: the site's list to decide from. */
   listProposals(caller: Caller): Array<Pending> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : pending(this.sql, principalOf(ctx.connection));
@@ -839,20 +699,14 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  // Connections. Only the site's session routes may call these, for the record's owner; the Worker routes a CLI
-  // token to its record by the id inside it (`tokenBase`), and `authenticate` decides whether it is good.
-
-  /** A new connection at the floor (propose, no sensitive notes, a 3-day hold), or an MCP client's existing one. */
   // Not `connect`: a Durable Object's `connect` is its TCP socket handler.
   addConnection(input: Parameters<typeof connect>[1], selection?: Selection): Connection {
     const now = Date.now();
     const connection = connect(this.sql, input, now, selection);
-    // A new one shows on every open file's page, as one more agent the file could reach.
     if (connection.createdAt === now) this.#toPerson("files");
     return connection;
   }
 
-  /** Owner session only. Send just what the picker shows, never the notes’ bodies. */
   selectionOptions(id?: string) {
     const connection = id ? getConnection(this.sql, id) : undefined;
     if (id && !connection) return null;
@@ -872,7 +726,6 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** A new token for a CLI connection, naming this record. Shown once. */
   mintToken(connectionId: string): string {
     return mintToken(this.sql, this.ctx.id.toString(), connectionId, Date.now());
   }
@@ -881,44 +734,32 @@ export class Base extends DurableObject<Env> {
     return authenticate(this.sql, token, Date.now()) ?? null;
   }
 
-  /** `kipi login`: a new CLI connection at the floor and its token, for the person's session route. Shown once. */
   login(selection?: Selection): string {
     return this.mintToken(this.addConnection({ kind: "cli" }, selection).id);
   }
 
-  /** `kipi logout`: ends the connection a CLI token belongs to, closing its sockets. False if the token is no good here. */
   logout(token: string): boolean {
     const connection = authenticate(this.sql, token, Date.now());
     if (connection) this.disconnect(connection.id);
     return connection !== undefined;
   }
 
-  /**
-   * Loosens a connection with the person's passkey check for exactly this plan (contract §4, `grantHash`). The plan
-   * names the connection's rev.
-   */
   grant(plan: GrantPlan, signed: Signed): Granted {
     if (signed.challenge !== grantHash(plan))
       return { error: "This isn't the grant you approved. Approve it again." };
     const result = grant(this.sql, plan, signed.signature);
-    // A grant can move or clear waiting releases: the alarm follows them.
-    this.wake();
+    this.#scheduleAndNotify();
     if ("connection" in result) this.resync(plan.connectionId);
     return result;
   }
 
-  /** Tightens a connection; no passkey needed. */
   restrict(connectionId: string, change: Parameters<typeof restrict>[2]): Granted {
     const result = restrict(this.sql, connectionId, change);
-    this.wake();
+    this.#scheduleAndNotify();
     if ("connection" in result) this.resync(connectionId);
     return result;
   }
 
-  /**
-   * The person changes a connection's access to sensitive notes or direct reads. Only the
-   * site's session route may call this. Letting it needs their passkey over the `challenge` a first call returns.
-   */
   allowScope(
     connectionId: string,
     scope: "sensitive" | "directReads",
@@ -931,21 +772,18 @@ export class Base extends DurableObject<Env> {
     if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you can grant that." };
     const before = getConnection(this.sql, connectionId)?.sensitive;
     const result = allowScope(this.sql, connectionId, scope, on, signed);
-    // Its sockets close only when what it may see changed, so they sync again with the new grant.
     if ("connection" in result && result.connection.sensitive !== before) {
-      this.wake();
+      this.#scheduleAndNotify();
       this.resync(connectionId);
     }
     return result;
   }
 
-  /** How a note's file reaches each of the person's connections, and the prompt that hands it over (`handoff`). */
   handoff(noteId: string, caller: Caller): Handoff | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : handoff(this.sql, noteId, ctx);
   }
 
-  /** Only the owner can inspect old text. A connection's current scopes cannot authorize past content. */
   citedRevision(noteId: string, rev: number, caller: Caller) {
     if (caller.connectionId !== undefined) return null;
     const note = getNote(this.sql, noteId);
@@ -959,7 +797,6 @@ export class Base extends DurableObject<Env> {
     );
   }
 
-  /** Why a note is sensitive, and which other sensitive notes quote it (`notePrivacy`). */
   notePrivacy(noteId: string, caller: Caller): NotePrivacy | Forbidden | { readonly error: string } {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : notePrivacy(this.sql, noteId, ctx);
@@ -969,7 +806,6 @@ export class Base extends DurableObject<Env> {
     return onboardingActivity(this.sql);
   }
 
-  /** Each connection and its most recent tool calls (the audit log), for the person's account page. */
   activity(): ReturnType<typeof activity> {
     return activity(this.sql);
   }
@@ -985,34 +821,19 @@ export class Base extends DurableObject<Env> {
     this.resync(connectionId, 4001, "This connection was disconnected.");
   }
 
-  /**
-   * Closes a connection's open sockets after its grants change. A push re-reads only notes that changed, so a
-   * narrowed one would keep notes it may no longer hold; its client says hello again and, its principal having
-   * changed, gets a snapshot that names them as withheld.
-   */
   private resync(connectionId: string, code = 4002, reason = "This connection's access changed."): void {
     for (const ws of this.ctx.getWebSockets()) {
-      const socket: Socket | null = ws.deserializeAttachment();
+      const socket = Attachment.assert(ws.deserializeAttachment());
       if (socket?.actor === `connection:${connectionId}`) ws.close(code, reason);
     }
-    // What each file's page says reaches this connection changed too, so the person's open tabs read it again.
     this.#toPerson("files");
   }
 
-  // Approvals. Only the site's session route may call these, with proof the person's session checked a passkey for
-  // that one change (`Signed`, from auth/approval-passkeys.ts `approvalOf`); no agent, token or MCP tool reaches them,
-  // so none can approve. The site's routes (site.ts) call approve (`/api/approve`), startReview and openReview.
-
-  /**
-   * Records the person's passkey check against `planHash(items)`, for the change with that exact effect to cite once
-   * as `approvalId`. The items are the ones a `needsApproval` result returned, and the check must be for their hash.
-   */
   approve(items: ReadonlyArray<PlanItem>, signed: Signed): Approved {
     if (signed.challenge !== planHash(items))
       return { error: "This isn't the change you approved. Look at it again and approve it." };
     const approved = recordApproval(this.sql, items, signed.signature, Date.now());
     if ("approvalId" in approved)
-      // Every sync client (a laptop's daemon, another tab) resends a blocked edit with this plan.
       this.push(() => ({
         type: "approved",
         approvals: [{ planHash: planHash(items), approvalId: approved.approvalId }],
@@ -1020,48 +841,29 @@ export class Base extends DurableObject<Env> {
     return approved;
   }
 
-  /**
-   * Approves a plan the record kept waiting (`pend`) for an agent's or another device's change: the items are the
-   * record's own, never the page's, so the approval covers exactly what the change will do.
-   */
   approveWaiting(approvalId: string, signed: Signed): Approved {
     const items = waitingItems(this.sql, approvalId);
     if (!items) return { error: "This approval isn't waiting any more. Ask again for a new one." };
     return this.approve(items, signed);
   }
 
-  /** The plans waiting for the person's passkey (or the one `approvalId` names), for the site's Approvals page. */
   pendingApprovals(approvalId?: string): Array<WaitingPlan> {
     return waitingPlans(this.sql, approvalId);
   }
 
-  /** The person turns a waiting plan down; false if it wasn't waiting. */
   declineApproval(approvalId: string): boolean {
     return decline(this.sql, approvalId);
   }
 
-  /** A nonce for the person to sign, opening a review session over the notes shown, for them alone. */
   startReview(noteIds: ReadonlyArray<string>, caller: Caller): string {
     return startReview(this.sql, noteIds, caller.actor, Date.now());
   }
 
-  /**
-   * Opens a review session with the person's passkey check made for its nonce: 10 minutes of verify, fix and undo on
-   * its notes.
-   */
   openReview(nonce: string, signed: Signed, caller: Caller): Opened {
     if (signed.challenge !== nonce) return { error: "This isn't the review you approved. Start it again." };
     return openReview(this.sql, nonce, caller.actor, signed.signature, Date.now());
   }
 
-  // The vault (contract §5). Every upload is sealed with the record's data key before it reaches R2 and starts
-  // unclassified; only the person confirms what a file is. The site's file routes (files.ts) call these.
-
-  /**
-   * Seals a file into R2, then records it, runs the checks over its text and writes its sidecar note, in one
-   * transaction after the only awaits. `kind` from the person is their confirmation; from a connection, a
-   * suggestion. `name` is the uploader's filename, which only the person is ever shown.
-   */
   async upload(
     bytes: Uint8Array,
     input: { readonly mime: string; readonly kind?: string; readonly name?: string },
@@ -1069,16 +871,13 @@ export class Base extends DurableObject<Env> {
   ): Promise<Uploaded> {
     const allowed = this.context(caller);
     if ("status" in allowed) return allowed;
-    // Refused before anything reaches R2, so a refused upload leaves no blob behind.
     const refused = refuseUpload(allowed, input.kind);
     if (refused) return refused;
     const key = await this.dataKey();
     const { sha256, sealed } = sealFile(key, bytes);
     const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
-    // Held through the recording, so a purged blob's delete can't land between this put and its row.
     return this.#onBlob(r2Key, async (): Promise<Uploaded> => {
       if (!getFile(this.sql, sha256)) {
-        // A file the plan can't hold, or its sidecar note, never reaches R2.
         const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
         if (full !== undefined) return { error: full };
         await this.env.BLOBS.put(r2Key, sealed);
@@ -1088,7 +887,6 @@ export class Base extends DurableObject<Env> {
           doubles: [bytes.byteLength],
         });
       }
-      // The puts awaited: the connection may have changed meanwhile, so it is loaded again.
       const ctx = this.context(caller);
       if ("status" in ctx) return ctx;
       const before = currentSeq(this.sql);
@@ -1102,7 +900,6 @@ export class Base extends DurableObject<Env> {
         ...(input.kind !== undefined && { kind: input.kind }),
         ...(input.name !== undefined && { name: input.name }),
       };
-      // Checked again with no await before recording: another upload may have filled the plan while R2 answered.
       const fresh = !getFile(this.sql, sha256);
       if (fresh) {
         const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
@@ -1113,17 +910,12 @@ export class Base extends DurableObject<Env> {
       }
       const result = recordUpload(this.sql, key, upload, ctx);
       this.changed(before);
-      // A new file the record didn't keep (a passport's second note past the plan's cap, say) leaves no blob behind.
       if (fresh && "error" in result && !getFile(this.sql, sha256))
         await this.#dropBlob(r2Key, sha256, sealed);
       return result;
     });
   }
 
-  /**
-   * Runs `work` once no other work on the same blob is running, so a purged blob's delete and a re-upload of the
-   * same bytes never interleave.
-   */
   async #onBlob<T>(r2Key: string, work: () => Promise<T>): Promise<T> {
     for (let running = this.#blobWork.get(r2Key); running; running = this.#blobWork.get(r2Key)) await running;
     const done = work();
@@ -1139,10 +931,6 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /**
-   * Deletes the blobs of files the purge removed, after it committed. One a re-upload of the same bytes owns again
-   * stays; a failed delete is tried again a minute later (`nextWake` follows `blobs_gone`).
-   */
   async #dropPurgedBlobs(now: number): Promise<void> {
     await Promise.all(
       blobsDue(this.sql, now).map(({ r2Key, sha256 }) =>
@@ -1157,19 +945,15 @@ export class Base extends DurableObject<Env> {
     );
   }
 
-  /** R2's delete, a seam for tests that make it fail. */
   protected deleteBlob(r2Key: string): Promise<void> {
     return this.env.BLOBS.delete(r2Key);
   }
 
-  /** Deletes a blob the record didn't keep. Blobs are named by their bytes: a same-file upload that recorded while the
-   * delete ran gets its blob back. */
   async #dropBlob(r2Key: string, sha256: string, sealed: Uint8Array): Promise<void> {
     await this.env.BLOBS.delete(r2Key);
     if (getFile(this.sql, sha256)) await this.env.BLOBS.put(r2Key, sealed);
   }
 
-  /** What the caller may know about a file: a connection gets only a summary of one that isn't cleared. */
   file(sha256: string, caller: Caller): FileView | undefined | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
@@ -1177,58 +961,40 @@ export class Base extends DurableObject<Env> {
     return file && viewFile(ctx.connection, file, this.sql);
   }
 
-  /**
-   * The person says what a file is. Only the site's session route may call this. Loosening a kind they confirmed
-   * before needs their passkey over the `challenge` a first call returns.
-   */
   classifyFile(sha256: string, kind: string, caller: Caller, signed?: Signed): Classified {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const result = classifyFile(this.sql, sha256, kind, ctx, signed);
-    // A confirmation can enqueue a file job: the alarm dispatches it.
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /**
-   * The person lets their agents see a photo itself, or stops them. Only the site's session route may call this.
-   * Letting them needs the person's passkey over the `challenge` a first call returns (contract §4).
-   */
   shareFile(sha256: string, on: boolean, caller: Caller, signed?: Signed): Classified {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const result = shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
-    // Other tabs on this file hear that sharing changed.
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /** The person asks Kipi to read a file again after its reading gave up. */
   retryFile(sha256: string, caller: Caller): ReturnType<typeof retryFile> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const result = retryFile(this.sql, sha256, ctx);
-    // The job it queues waits for the alarm.
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /** The notes still available to restore, as the caller may see them. */
   deleted(caller: Caller): Array<DeletedNote> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listDeleted(this.sql, principalOf(ctx.connection), ctx.now);
   }
 
-  /** Every file, as the caller may know it. */
   files(caller: Caller): Array<FileView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listFiles(this.sql, ctx.connection);
   }
 
-  /**
-   * A single-use token that opens a file's original from the usercontent origin, for the person only. The Worker
-   * says whether their session proved a passkey lately (`passkey`), which an unclassified or vault file needs.
-   */
   fileToken(
     sha256: string,
     caller: Caller,
@@ -1239,10 +1005,6 @@ export class Base extends DurableObject<Env> {
     return mintFileToken(this.sql, this.ctx.id.toString(), sha256, ctx, opts);
   }
 
-  /**
-   * The original a file token opens, once: the token is used up before the read, so a second request gets
-   * nothing even while the first is still loading. Null for a token that is unknown, used or expired.
-   */
   async openFile(
     token: string,
   ): Promise<{ readonly bytes: Uint8Array; readonly mime: string; readonly origin: string } | null> {
@@ -1255,18 +1017,11 @@ export class Base extends DurableObject<Env> {
     return { bytes, mime: file.mime, origin };
   }
 
-  // Secrets and the fill path (secrets.ts). Only the site's session routes call these, for the person; an agent asks
-  // for a fill with the `fill_form` tool and never gets a value back.
-
   secrets(caller: Caller): Array<SecretView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listSecrets(this.sql, ctx);
   }
 
-  /**
-   * The person saves a secret or changes its domain or policy. Letting it fill without asking where it didn't
-   * before needs their passkey over the `challenge` a first call returns.
-   */
   async saveSecret(input: SecretInput, caller: Caller, signed?: Signed): Promise<SavedSecret> {
     const key = await this.dataKey();
     const ctx = this.context(caller);
@@ -1279,16 +1034,11 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : forgetSecret(this.sql, name, ctx);
   }
 
-  /** The fills waiting for the page the person's extension is on. */
   fills(url: string, caller: Caller): Array<FillView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : pendingFills(this.sql, url, ctx);
   }
 
-  /**
-   * The person presses Fill on the page at `url`: the fields' values, once, if the page is on every secret's saved
-   * domain. An `ask` secret needs their passkey over the `challenge` a first call returns.
-   */
   async fill(fillId: string, url: string, caller: Caller, signed?: Signed): Promise<Released> {
     const key = await this.dataKey();
     const ctx = this.context(caller);
@@ -1301,7 +1051,6 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : dismissFill(this.sql, fillId, ctx);
   }
 
-  /** The stage's vault keys: reading them is I/O, so it happens before any transaction that uses them. */
   protected async vaultKeys(): Promise<VaultKeys> {
     const [current, previous] = await Promise.all([
       this.env.VAULT_KEY.get(),
@@ -1310,10 +1059,6 @@ export class Base extends DurableObject<Env> {
     return { current, previous };
   }
 
-  /**
-   * Moves the record's data key onto the current vault key if the previous one wraps it; makes none if it has none.
-   * The id of the vault key that wraps it now, for the registry (the rotation sweep, vault-rotation.ts).
-   */
   async rewrapDataKey(): Promise<string> {
     return rewrapDataKey(this.sql, await this.vaultKeys());
   }
@@ -1321,14 +1066,12 @@ export class Base extends DurableObject<Env> {
   private dataKey(): Promise<Uint8Array> {
     if (!this.#dataKey) {
       const loading = this.vaultKeys().then((keys) => dataKey(this.sql, keys));
-      // A failed read of the vault key is tried again by the next call, not remembered.
       loading.catch(() => (this.#dataKey = undefined));
       this.#dataKey = loading;
     }
     return this.#dataKey;
   }
 
-  /** Accepts a sync socket (hibernatable, so idle connections cost nothing). */
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected a WebSocket", { status: 426 });
@@ -1344,10 +1087,9 @@ export class Base extends DurableObject<Env> {
     const send = (message: ServerMessage) => ws.send(JSON.stringify(message));
     const message = decodeClientMessage(typeof data === "string" ? data : new TextDecoder().decode(data));
     if ("error" in message) return send({ type: "error", message: message.error });
-    const socket: Socket = ws.deserializeAttachment();
+    const socket = Socket.assert(ws.deserializeAttachment());
     const sender = this.sender(socket.actor);
     if (!sender) return ws.close(4001, "This connection was disconnected.");
-    // An older laptop treats omissions as ordinary deletes and keeps recoverable history.
     const supportsSelection =
       message.type === "hello" ? !!message.supportsSelection : socket.supportsSelection;
     if (sender.reader.selection && !supportsSelection) {
@@ -1368,8 +1110,6 @@ export class Base extends DurableObject<Env> {
       const ctx = { actor: socket.actor, now: Date.now(), readOnly: sender.readOnly };
       served = serve(this.sql, message, ctx, sender.reader);
     } catch (error) {
-      // A bug, not a refusal (refusals come back as results): the transaction rolled back and the change
-      // keeps its number, so the client resends it once the bug is fixed. Say so rather than going quiet.
       console.error("sync message failed", error);
       return send({ type: "error", message: "The record could not apply that message." });
     }
@@ -1378,33 +1118,26 @@ export class Base extends DurableObject<Env> {
       send(reply);
     }
     if (served.push) this.push(served.push);
-    this.wake();
+    this.#scheduleAndNotify();
   }
 
-  /**
-   * What a socket's actor may do now: the person reads and writes everything; a connection reads what its grants
-   * allow and, above read level, syncs file edits as unattributed ones (contract §3). `undefined` once it is gone.
-   */
   private sender(actor: string): { readonly reader: Principal; readonly readOnly: boolean } | undefined {
     if (!actor.startsWith("connection:")) return { reader: PERSON, readOnly: false };
     const connection = connectionOf(this.sql, actor);
     return connection && { reader: principalOf(connection), readOnly: connection.level === "read" };
   }
 
-  /** After a change from anywhere: re-arm the alarm and push what changed to every sync socket. */
   private changed(before: number): void {
-    this.wake();
+    this.#scheduleAndNotify();
     if (currentSeq(this.sql) > before)
       this.push((reader, disclosed) => changesSince(this.sql, before, reader, null, disclosed));
   }
 
-  // Hibernation discards the in-memory map. Keep only a bounded fingerprint in the socket
-  // attachment so an edit outside this selection never causes a visible refresh on wake.
   private remember(
     ws: WebSocket,
     message: Extract<ServerMessage, { type: "snapshot" }> | Disclosed,
   ): boolean {
-    const socket: Socket = ws.deserializeAttachment();
+    const socket = Socket.assert(ws.deserializeAttachment());
     const state =
       "notes" in message
         ? {
@@ -1415,8 +1148,9 @@ export class Base extends DurableObject<Env> {
     const fingerprint = createHash("sha256")
       .update(JSON.stringify([...state.revisions].toSorted(([a], [b]) => a.localeCompare(b))))
       .digest("base64url");
-    const unchanged = socket.disclosed?.digest === fingerprint;
-    if (unchanged && "notes" in message && message.attempt === null) state.seq = socket.disclosed?.seq ?? 0;
+    const previous = socket.disclosed;
+    const unchanged = previous?.digest === fingerprint;
+    if (unchanged && "notes" in message && message.attempt === null) state.seq = previous.seq;
     this.#disclosed.set(ws, state);
     ws.serializeAttachment({
       ...socket,
@@ -1425,7 +1159,6 @@ export class Base extends DurableObject<Env> {
     return !unchanged;
   }
 
-  /** Sends `text` to one socket; a closed or broken socket never stops fan-out to others or `wake()`. */
   #send(ws: WebSocket, text: string): void {
     try {
       ws.send(text);
@@ -1436,12 +1169,10 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /** Sends each socket that said hello what changed, as its principal may see it now. */
   private push(feed: (reader: Principal, disclosed?: Disclosed) => ServerMessage): void {
-    // Most sockets of a record read as the person, so each distinct principal's message is built once.
     const built = new Map<string, string>();
     for (const ws of this.ctx.getWebSockets()) {
-      const socket: Socket | null = ws.deserializeAttachment();
+      const socket = Attachment.assert(ws.deserializeAttachment());
       if (!socket?.clientId) continue;
       const reader = this.sender(socket.actor)?.reader;
       if (!reader) {
@@ -1478,25 +1209,19 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /**
-   * What a job works on, or `null` when the job is done or stale (its note or file has moved on): a note, or a
-   * file's opened bytes. For the jobs consumer only: it returns sensitive text and unclassified files with no
-   * connection check, so no transport may expose it.
-   */
   async jobInput(jobId: string): Promise<JobWork | null> {
     const input = jobInput(this.sql, jobId);
     if (!input) {
-      // A stale job was dropped, which makes room on the queue like an install does.
-      this.wake();
+      this.#scheduleAndNotify();
       return null;
     }
     if ("note" in input) {
-      if (input.job.kind === "doi") return { kind: "doi", doi: String(JSON.parse(input.note.fm)["doi"]) };
+      if (input.job.kind === "doi")
+        return { kind: "doi", doi: DoiNote.assert(JSON.parse(input.note.fm)).doi };
       if (input.job.kind === "index") return { kind: "index", note: input.note };
       if (input.job.kind === "link") {
         const work = linkWork(input.note);
         if (work) return { kind: "link", work };
-        // An address we may not fetch (not http or https) is never fetched: the link says so, as a check would.
         const before = currentSeq(this.sql);
         installLink(
           this.sql,
@@ -1510,13 +1235,11 @@ export class Base extends DurableObject<Env> {
       }
       const work = profileWork(this.sql, input.note);
       if (work) return { kind: "drift", work };
-      // Only a profile with a site and a link gets a job, at a revision that still has them; this can't happen.
       throw new Error(`drift job ${jobId} has no profile to read`);
     }
     if (!("file" in input)) return { kind: "remind", reminder: reminderWork(this.sql, Date.now()) };
     const { file } = input;
     const object = await this.env.BLOBS.get(file.r2Key);
-    // Gone from R2 is a bug, not a state: fail the job loudly rather than mark the file read.
     if (!object) throw new Error(`file ${file.sha256} is missing from R2`);
     const sealed = new Uint8Array(await object.arrayBuffer());
     return {
@@ -1530,23 +1253,19 @@ export class Base extends DurableObject<Env> {
     };
   }
 
-  /** Marks the expiry reminders an email answered as sent (packages/base/src/reminders.ts). */
   installReminders(jobId: string, covered: ReadonlyArray<Waiting>): "installed" | "dropped" {
     const result = installReminders(this.sql, jobId, covered);
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /** Installs an index job's chunks, only while the note is still at the job's revision. */
   installIndex(jobId: string, chunks: ReadonlyArray<ChunkInput>): "installed" | "dropped" {
     const result = finishJob(this.sql, jobId, (job) => putChunks(this.sql, job.noteId, job.rev, chunks));
     for (const check of this.#indexWaiters) check();
-    // The job made room on the queue for the next one.
-    this.wake();
+    this.#scheduleAndNotify();
     return result;
   }
 
-  /** The dev route's barrier: an exact revision's index job has finished, regardless of what search returns. */
   async waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout"> {
     const state = () => {
       const note = getNote(this.sql, id);
@@ -1578,10 +1297,6 @@ export class Base extends DurableObject<Env> {
     });
   }
 
-  /**
-   * Writes what a paper's DOI lookup found into its `synced:` block, as the DOI connector, while the paper is still
-   * at the job's revision (packages/base/src/papers.ts).
-   */
   installLookup(jobId: string, found: Found): "installed" | "dropped" {
     const before = currentSeq(this.sql);
     const result = installLookup(this.sql, jobId, found, Date.now());
@@ -1589,7 +1304,6 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /** Writes what a profile showed into its `synced:` block, as the profiles connector (packages/base/src/profiles.ts). */
   installProfile(jobId: string, seen: ProfileSeen): "installed" | "dropped" {
     const before = currentSeq(this.sql);
     const result = installProfile(this.sql, jobId, seen, Date.now());
@@ -1597,12 +1311,7 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /**
-   * Writes what a link check found into its `synced:` block, as the links connector (packages/base/src/links.ts). A
-   * snapshot is sealed into R2 first, the only await, and recorded with its sidecar in the install's transaction.
-   */
   async installLink(jobId: string, seen: LinkSeen, pdf?: Uint8Array): Promise<"installed" | "dropped"> {
-    // A plan with no room for the snapshot (or its sidecar note) gets the link check without it.
     if (pdf && overLimit(this.sql, Date.now(), { notes: 1, bytes: pdf.byteLength }) === undefined) {
       const key = await this.dataKey();
       const { sha256, sealed } = sealFile(key, pdf);
@@ -1622,10 +1331,6 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /**
-   * Installs a file job's extraction while the file is still at the job's revision: the checks run over it, a
-   * passport's MRZ is written, and a cleared file's pages are indexed with `vectors` (vault.ts `installFile`).
-   */
   async installFile(
     jobId: string,
     extracted: Extracted,
@@ -1638,11 +1343,6 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
-  /**
-   * Dispatches due jobs, purges expired tombstones and applies held changes whose hold ran out. A job is marked dispatched only after the queue has
-   * it, so a crash at any point sends it again; a dispatched job nobody acknowledges is sent again after its
-   * lease. Both sides drop stale results, so a duplicate delivery costs work, not correctness.
-   */
   override async alarm(): Promise<void> {
     const now = Date.now();
     purge(this.sql, now);
@@ -1650,8 +1350,7 @@ export class Base extends DurableObject<Env> {
     releaseDue(this.sql, now);
     if (currentSeq(this.sql) > seq)
       this.push((reader, disclosed) => changesSince(this.sql, seq, reader, null, disclosed));
-    // Re-armed with the purge, no await between: a crash before the blobs below are deleted leaves the alarm on them.
-    this.wake();
+    this.#scheduleAndNotify();
     const due = dueJobs(this.sql, now);
     if (due.length > 0) {
       try {
@@ -1671,28 +1370,25 @@ export class Base extends DurableObject<Env> {
         now,
       );
     }
-    // After the jobs, so a slow R2 never holds up indexing.
     await this.#dropPurgedBlobs(now);
-    this.wake();
+    this.#scheduleAndNotify();
   }
 
   /**
    * Points the alarm at the next background work, or clears it. No await separates it from the write it
    * follows, so the runtime commits both together.
    */
-  private wake(): void {
+  #scheduleAlarm(): void {
     const at = nextWake(this.sql, Date.now());
     void (at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at));
+  }
+
+  #scheduleAndNotify(): void {
+    this.#scheduleAlarm();
     this.#tellPerson();
     this.#tellManifest();
   }
 
-  /**
-   * Tells the person's open tabs their proposals or their files changed, once per change, after the write that
-   * changed them. Every write is followed by `wake`, so these reads cover every way a proposal comes, goes or turns
-   * into a conflict, and every way a file is uploaded, checked, read or confirmed. Connections' sockets never hear
-   * them: an agent has no proposals to decide and no file list on screen.
-   */
   #tellPerson(): void {
     const now = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
     for (const type of ["proposals", "files"] as const) {
@@ -1705,24 +1401,18 @@ export class Base extends DurableObject<Env> {
   #toPerson(type: "proposals" | "files"): void {
     const text = JSON.stringify({ type } satisfies ServerMessage);
     for (const ws of this.ctx.getWebSockets()) {
-      const socket: Socket | null = ws.deserializeAttachment();
+      const socket = Attachment.assert(ws.deserializeAttachment());
       if (socket?.clientId && !socket.actor.startsWith("connection:")) this.#send(ws, text);
     }
   }
 
-  /**
-   * Tells every open socket the manifest changed, once per change, after the write that changed it (`wake` follows
-   * every write, as for proposals). Only that it changed: the manifest itself goes to whoever asks again.
-   * Sockets that haven't said hello hear it too, since a tab reads the manifest over HTTP while its hello is
-   * on the way and could otherwise keep the one from before.
-   */
   #tellManifest(): void {
     const version = manifestVersion(this.sql);
     if (version === this.#manifest) return;
     this.#manifest = version;
     const text = JSON.stringify({ type: "manifest" } satisfies ServerMessage);
     for (const ws of this.ctx.getWebSockets()) {
-      const socket: Socket | null = ws.deserializeAttachment();
+      const socket = Attachment.assert(ws.deserializeAttachment());
       if (socket && !this.sender(socket.actor)?.reader.selection) this.#send(ws, text);
     }
   }

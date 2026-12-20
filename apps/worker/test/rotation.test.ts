@@ -1,10 +1,11 @@
+import { Token, Uploaded } from "./answers.ts";
+import { recordStub } from "./record.ts";
 import { vaultKeyId } from "@kipi/base";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { MiniflareOptions } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
 const USERCONTENT = "https://usercontent.kipi.test";
@@ -39,7 +40,7 @@ async function upload(user: string): Promise<string> {
     headers: { cookie: `user=${user}`, origin: SITE, "content-type": "text/plain" },
     body: TRANSCRIPT,
   });
-  const body = (await res.json()) as { file: { sha256: string } };
+  const body = Uploaded.assert(await res.json());
   if (res.status !== 200) throw new Error(JSON.stringify(body));
   return body.file.sha256;
 }
@@ -49,14 +50,13 @@ async function open(user: string, sha256: string) {
     method: "POST",
     headers: { cookie: `user=${user}; passkey=1`, origin: SITE },
   });
-  const { url } = (await res.json()) as { url: string };
+  const { url } = Token.assert(await res.json());
   return mf.dispatchFetch(url);
 }
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 it("keeps every file sealed before a rotation readable, and a record that missed it fails without a new key", async () => {

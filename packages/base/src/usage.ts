@@ -14,7 +14,7 @@ export interface UsageEvent {
   readonly session?: string;
   /** Milliseconds before it is written that it happened. */
   readonly ago?: number;
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Readonly<Record<string, string | number | boolean | ReadonlyArray<string>>>;
 }
 
 /** The outcomes an answer names itself; any other answer is `ok`, or `empty` when it found nothing. */
@@ -59,10 +59,11 @@ function troubleOf(error: string, args: unknown): string {
   );
 }
 
-const field = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null
-    ? Object.entries(value).find(([k]) => k === key)?.[1]
-    : undefined;
+function field(value: unknown, key: string): string | ReadonlyArray<unknown> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const item: unknown = Object.entries(value).find(([k]) => k === key)?.[1];
+  return typeof item === "string" || Array.isArray(item) ? item : undefined;
+}
 
 /** What an answer that isn't an error came to, and why, when it says so. */
 function outcomeOf(value: unknown, args: unknown): { readonly outcome: string; readonly why?: string } {
@@ -111,7 +112,7 @@ export function usageOf({ tool, args, answer, client, conn, background }: AgentC
       args: Object.keys(typeof args === "object" && args !== null ? args : {})
         .filter((key) => /^\w{1,40}$/.test(key))
         .slice(0, 20),
-      ...(answer?.ok && { chars: JSON.stringify(answer.value)?.length ?? 0 }),
+      ...(answer?.ok && { chars: answer.value === undefined ? 0 : JSON.stringify(answer.value).length }),
       ...(background && { background }),
     },
   };

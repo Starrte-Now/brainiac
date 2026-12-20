@@ -1,10 +1,21 @@
-import { fresh } from "./auth.ts";
-import { parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
-import type { DeletedNote, Manifest, PlanItem, ServerMessage } from "@kipi/core";
+import { decodeServerMessage, parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
+import type { DeletedNote, Manifest } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
+import { fresh } from "./auth.ts";
+import type { FileItem, ProposalItem } from "./decode.ts";
+import {
+  decodeResponse,
+  deletedListOf,
+  errorOf,
+  filesListOf,
+  manifestOf,
+  proposalsListOf,
+  revOf,
+  stringField,
+} from "./decode.ts";
 import type { Saved, SaveOnline } from "./fields.ts";
 import { timed, track, watch } from "./usage.ts";
 
@@ -17,30 +28,7 @@ export interface NoteView {
   readonly class: "normal" | "sensitive";
 }
 
-export interface FileItem {
-  readonly sha256: string;
-  readonly class: "unclassified" | "vault" | "normal" | "sensitive";
-  readonly kind: string | null;
-  readonly mime: string;
-  readonly bytes: number;
-  readonly checks: "clean" | "found" | "unreadable";
-  readonly findings: ReadonlyArray<string>;
-  readonly confirmed: boolean;
-  readonly path: string | null;
-  readonly name: string | null;
-  readonly shared: boolean;
-  readonly text?: "searched" | "waiting";
-  readonly pageImages?: boolean | "pending";
-  readonly unreadable?: "type" | "size" | "pages";
-}
-
-export interface ProposalItem {
-  readonly id: string;
-  readonly kind: "change" | "conflict";
-  readonly by: string;
-  readonly items: ReadonlyArray<PlanItem>;
-  readonly autoApplyAt: number | null;
-}
+export type { FileItem, ProposalItem } from "./decode.ts";
 
 const LAST_USER = "kipi:user";
 const STORE_PREFIX = "kipi:";
@@ -101,6 +89,7 @@ async function openStore(user: string) {
   socket?.close();
   if (stopped) return;
   const slot = await openTabStore(`${STORE_PREFIX}${user}`);
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Sign-out can stop the record during the await.
   if (stopped) return slot.release();
   const opened = await SyncClient.open({
     store: slot.store,
@@ -109,12 +98,26 @@ async function openStore(user: string) {
     schemaVersion: 0,
     appVersion: "web",
   });
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Sign-out can stop the record during the await.
   if (stopped) return slot.release();
   release = slot.release;
   client = opened;
   client.subscribe(changed);
   changed();
 }
+
+const isOnline = () => navigator.onLine;
+
+function subscribeOnline(listener: () => void) {
+  addEventListener("online", listener);
+  addEventListener("offline", listener);
+  return () => {
+    removeEventListener("online", listener);
+    removeEventListener("offline", listener);
+  };
+}
+
+export const useOnline = () => useSyncExternalStore(subscribeOnline, isOnline, () => false);
 
 function connect() {
   if (
@@ -124,7 +127,7 @@ function connect() {
     socket?.readyState === WebSocket.CONNECTING
   )
     return;
-  if (!navigator.onLine) return setStatus("offline");
+  if (!isOnline()) return setStatus("offline");
   const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/sync`);
   socket = ws;
   setStatus("connecting");
@@ -135,7 +138,8 @@ function connect() {
   });
   ws.addEventListener("message", (event) => {
     if (socket !== ws || typeof event.data !== "string") return;
-    const message: ServerMessage = JSON.parse(event.data);
+    const message = decodeServerMessage(event.data);
+    if ("invalid" in message) return ws.close();
     if (message.type === "proposals") return void loadProposals();
     if (message.type === "manifest" || message.type === "files") return void refresh();
     client?.receive(message);
@@ -214,20 +218,24 @@ function post(
       }),
     }).catch(() => undefined);
     if (!res) return { error: "You're offline, so this edit wasn't saved." };
-    const body = await res.json().catch(() => ({}));
-    if (review !== undefined && body.needsApproval) return { error: body.error, ended: true };
-    if (body.needsApproval && typeof body.planHash === "string" && Array.isArray(body.items))
+    const answer = await decodeResponse(res, revOf);
+    if (answer.kind === "ok") {
+      const saved = { rev: answer.value, raw };
+      accepted.set(noteId, saved);
+      return saved;
+    }
+    const error = errorOf(answer, "This edit wasn't saved.");
+    if (review !== undefined && "needsApproval" in answer) return { error, ended: true };
+    if ("planHash" in answer)
       return {
-        error: body.error,
+        error,
         approval: {
-          planHash: body.planHash,
-          items: body.items,
+          planHash: answer.planHash,
+          items: answer.items,
           resend: (id: string) => post(noteId, () => raw, base, undefined, id),
         },
       };
-    if (!res.ok) return { error: body.error ?? "This edit wasn't saved." };
-    accepted.set(noteId, { rev: body.rev, raw });
-    return { rev: body.rev, raw };
+    return { error };
   };
   const next = (saving.get(noteId) ?? Promise.resolve()).then(run).finally(changed);
   saving.set(noteId, next);
@@ -236,27 +244,31 @@ function post(
 
 export async function refresh() {
   const asked = ++refreshAsked;
-  const next = await Promise.all([api("/api/schema"), api("/api/files")])
-    .then(async ([schema, list]) => ({
-      manifest: schema.ok ? (await schema.json()).manifest : manifest,
-      schemaLoaded: schema.ok || schemaLoaded,
-      files: list.ok ? (await list.json()).files : files,
-      filesLoaded: list.ok || filesLoaded,
-    }))
-    .catch(() => undefined);
+  const next = await Promise.all([
+    api("/api/schema").then((res) => decodeResponse(res, manifestOf)),
+    api("/api/files").then((res) => decodeResponse(res, filesListOf)),
+  ]).catch(() => undefined);
   if (stopped || asked !== refreshAsked) return;
   refreshFailed = !next;
   if (!next) return;
-  ({ manifest, files, filesLoaded, schemaLoaded } = next);
+  const [schema, list] = next;
+  if (schema.kind === "ok") {
+    manifest = schema.value.manifest;
+    schemaLoaded = true;
+  }
+  if (list.kind === "ok") {
+    files = list.value;
+    filesLoaded = true;
+  }
   changed();
 }
 
 export async function loadProposals() {
   const asked = ++proposalsAsked;
   const res = await api("/api/proposals").catch(() => undefined);
-  const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
+  const answer = res && (await decodeResponse(res, proposalsListOf));
   if (stopped || asked !== proposalsAsked) return;
-  proposals = Array.isArray(body?.proposals) ? body.proposals : null;
+  proposals = answer?.kind === "ok" ? answer.value : null;
   changed();
 }
 
@@ -302,7 +314,7 @@ export async function start() {
       client = undefined;
       return setStatus("signed-out");
     }
-    user = (await res.json()).user;
+    user = stringField("user")(await res.json());
   } catch {
     return setStatus(client ? "offline" : "signed-out");
   }
@@ -315,12 +327,13 @@ export async function start() {
     } catch {}
     await openStore(user);
   }
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Sign-out can stop the record while openStore awaits storage.
   if (stopped) return;
   connect();
-  addEventListener("online", connect);
   // A socket can sit open for a while after the network goes; offline is offline now (sensitive notes go read-only).
-  addEventListener("offline", () => {
+  subscribeOnline(() => {
     if (stopped) return;
+    if (isOnline()) return connect();
     const closing = socket;
     socket = undefined;
     client?.disconnect();
@@ -400,8 +413,9 @@ export function afterNoteChange(sync: SyncClient, id: string, kind: "delete" | "
 
 export async function loadDeleted(signal: AbortSignal): Promise<ReadonlyArray<DeletedNote>> {
   const response = await api("/api/deleted", { signal });
-  if (!response.ok) throw new Error("Recently deleted notes couldn't be loaded.");
-  return (await response.json()).deleted;
+  const answer = await decodeResponse(response, deletedListOf);
+  if (answer.kind !== "ok") throw new Error("Recently deleted notes couldn't be loaded.");
+  return answer.value;
 }
 
 const noteTypes = new WeakMap<

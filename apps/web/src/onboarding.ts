@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import type { Activity } from "./decode.ts";
+import { jsonObject } from "./decode.ts";
 import { remembered } from "./record.ts";
 
 const STEPS = [
@@ -18,11 +20,7 @@ export interface Saved {
   readonly confirmed?: string;
 }
 
-export interface Activity {
-  readonly connected: boolean;
-  readonly observed: boolean;
-  readonly project: { readonly id: string; readonly rev: number } | null;
-}
+export type { Activity } from "./decode.ts";
 
 export function stepsOf({
   saved,
@@ -66,9 +64,9 @@ function readRaw(key: string) {
 const parse = (raw: string | undefined): Saved => {
   if (!raw) return EMPTY;
   try {
-    const data: unknown = JSON.parse(raw);
-    if (typeof data !== "object" || data === null) return EMPTY;
-    const { tour, hidden, dismissed, confirmed } = data as Record<string, unknown>;
+    const data = jsonObject(JSON.parse(raw));
+    if (!data) return EMPTY;
+    const { tour, hidden, dismissed, confirmed } = data;
     return {
       ...((tour === "done" || tour === "skipped") && { tour }),
       hidden: hidden === true,
@@ -100,6 +98,9 @@ export function save(change: (saved: Saved) => Saved, user = remembered()) {
   }
   changed();
 }
+
+export const reopenChecklist = () =>
+  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
 
 interface Live {
   readonly tour: "intro" | "run" | undefined;

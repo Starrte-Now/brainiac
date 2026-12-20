@@ -1,3 +1,4 @@
+import * as S from "effect/Schema";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
@@ -17,15 +18,15 @@ const READING_MS = 60_000;
 
 let noteId: string | undefined;
 
-async function fileFor(agent: Agent, id: string): Promise<unknown> {
+async function fileFor(agent: Agent, id: string) {
   const answer: ToolAnswer = await agent.call("get", { ids: [id] });
   if (!answer.ok || !answer.value || typeof answer.value !== "object")
     throw new Error(`get answered ${JSON.stringify(answer)}`);
   const { value } = answer;
   if ("missing" in value && Array.isArray(value.missing) && value.missing.includes(id)) return "missing";
-  const notes: unknown = "notes" in value ? value.notes : undefined;
-  const note: unknown = Array.isArray(notes) ? notes[0] : undefined;
-  return note && typeof note === "object" && "file" in note ? note.file : undefined;
+  const notes = "notes" in value ? value.notes : undefined;
+  if (!S.is(S.Array(S.JsonObject))(notes)) throw new Error("Expected notes from get");
+  return notes[0]?.["file"];
 }
 
 const yourClaude = (page: Page) => page.getByRole("region", { name: "Your Claude" });
@@ -112,9 +113,10 @@ export default {
           .waitFor({ timeout: READING_MS })
           .catch(async (error: unknown) => {
             const said = noteId === undefined ? undefined : await fileFor(agent, noteId);
-            const record = JSON.stringify(said)?.includes("overall band 7.5")
-              ? "has read the file"
-              : "is still reading";
+            const record =
+              said !== undefined && JSON.stringify(said).includes("overall band 7.5")
+                ? "has read the file"
+                : "is still reading";
             const shown = (await rail.textContent())?.replaceAll(/\s+/g, " ").slice(0, 400);
             throw new Error(
               `no prompt after ${READING_MS / 1000} s; the record ${record}: ${JSON.stringify(said)}; the page says: ${shown}`,

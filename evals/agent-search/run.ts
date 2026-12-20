@@ -43,7 +43,7 @@ mkdirSync(options.out, { recursive: true });
 const { sql } = fixtureRecord(RECORD);
 addFiles(sql, Date.now());
 await embedRecord(sql, cloud, EMBED_MODEL);
-const traced: Array<Record<string, unknown>> = [];
+const traced: Array<string> = [];
 const titleOf = (id: string) =>
   sql.all<{ path: string }>("SELECT path FROM notes WHERE id = ?", id)[0]?.path ?? id;
 const mcp = await serve(
@@ -54,23 +54,25 @@ const mcp = await serve(
     model: EMBED_MODEL,
   },
   ({ name, args, observed }) =>
-    traced.push({
-      tool: name,
-      args,
-      observed: observed.map((event) =>
-        event.kind === "search"
-          ? {
-              ...event.results.trace,
-              mode: event.results.mode,
-              hits: event.results.hits.map((hit) =>
-                "noteId" in hit
-                  ? `${titleOf(hit.noteId)} (${hit.matched})`
-                  : `file p${hit.page} (${hit.matched})`,
-              ),
-            }
-          : event,
-      ),
-    }),
+    traced.push(
+      JSON.stringify({
+        tool: name,
+        args,
+        observed: observed.map((event) =>
+          event.kind === "search"
+            ? {
+                ...event.results.trace,
+                mode: event.results.mode,
+                hits: event.results.hits.map((hit) =>
+                  "noteId" in hit
+                    ? `${titleOf(hit.noteId)} (${hit.matched})`
+                    : `file p${hit.page} (${hit.matched})`,
+                ),
+              }
+            : event,
+        ),
+      }),
+    ),
 );
 const rows: Array<Row> = [];
 try {
@@ -107,7 +109,7 @@ try {
         );
         const base = join(options.out, `${c.id}-${sample}`);
         writeFileSync(`${base}.ndjson`, done.events.map((e) => JSON.stringify(e)).join("\n"));
-        writeFileSync(`${base}-searches.ndjson`, traced.map((t) => JSON.stringify(t)).join("\n"));
+        writeFileSync(`${base}-searches.ndjson`, traced.join("\n"));
         writeFileSync(
           `${base}-said.txt`,
           `${done.text}\n\n---\n${kipi.map((call) => `${call.tool} ${JSON.stringify(call.input)}`).join("\n")}\n`,

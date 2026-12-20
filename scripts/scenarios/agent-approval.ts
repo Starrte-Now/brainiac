@@ -27,7 +27,7 @@ async function notes(agent: Agent): Promise<Array<{ id: string; rev: number }>> 
   );
 }
 
-const statusOf = (answer: ToolAnswer): unknown =>
+const statusOf = (answer: ToolAnswer) =>
   answer.ok && answer.value && typeof answer.value === "object" && "status" in answer.value
     ? answer.value.status
     : undefined;

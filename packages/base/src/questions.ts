@@ -2,7 +2,7 @@ import { askNow, findQuestions, questionLine } from "@kipi/core";
 
 import { emailOn } from "./emails.ts";
 import { manifestOf } from "./hold.ts";
-import { listNotes } from "./notes.ts";
+import { fieldsOf, listNotes } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 export interface Digest {
@@ -17,7 +17,7 @@ export function digest(sql: Sql, now: number): Digest | undefined {
   const notes = listNotes(sql).map((note) => ({
     id: note.id,
     path: note.path,
-    data: JSON.parse(note.fm),
+    data: fieldsOf(note),
     class: note.class,
   }));
   const open = findQuestions(notes, manifestOf(sql) ?? null, now);

@@ -10,7 +10,8 @@ import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";
 const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
@@ -34,12 +35,12 @@ export interface Connection {
 
 interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads"> {
   readonly directReads: number;
-  readonly scopes: string;
+  readonly scopes: "[]" | Json<Selection>;
   readonly sensitive: number;
 }
 
 const fromRow = (row: ConnectionRow): Connection => ({
-  ...(row.scopes !== "[]" && { selection: JSON.parse(row.scopes) }),
+  ...(row.scopes !== "[]" && { selection: fromJson(row.scopes) }),
   id: row.id,
   kind: row.kind,
   oauthClientId: row.oauthClientId,
@@ -108,7 +109,7 @@ export function connect(
       id,
       input.kind,
       oauthClientId,
-      JSON.stringify(selection ?? []),
+      selection ? toJson(selection) : "[]",
       HOLD_DAYS,
       now,
     );
@@ -263,7 +264,7 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     grants.sensitive ? 1 : 0,
     grants.directReads ? 1 : 0,
     grants.holdDays,
-    JSON.stringify(selection ?? []),
+    selection ? toJson(selection) : "[]",
     id,
   );
   const connection = getConnection(sql, id);

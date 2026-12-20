@@ -1,6 +1,7 @@
 import { scan } from "./checks.ts";
 import { areaClass, holdsGrades } from "./growth.ts";
 import { NoteParseError, parseNote } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { PathError } from "./paths.ts";
 import { patch } from "./patch.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
@@ -174,7 +175,7 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
         const title = `${role}, ${org}`;
         const body = periodSaid(started, finished) + (row["Description"] ?? "");
         notes.push({
-          path: `facts/roles/${slug(`${title} ${(start ?? started).slice(0, 4)}`)}.md`,
+          path: `facts/roles/${slug(`${title} ${start.slice(0, 4)}`)}.md`,
           // An empty "Finished On" is how LinkedIn says the person works there now.
           raw: draft("Role", { title, org, start, end, current: finished === "" || undefined }, body),
         });
@@ -253,7 +254,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
       attachments++;
       continue;
     }
-    let data: Readonly<Record<string, unknown>>;
+    let data: Fields;
     try {
       data = parseNote(raw).data;
     } catch (error) {

@@ -1,3 +1,4 @@
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -39,9 +40,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE", "main");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  const base = namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf, "main");
+  const base = stub(name);
   await base.setManifest(readFileSync(join(FIXTURES, "nadia/okf-base.yaml"), "utf8"));
   return base;
 }

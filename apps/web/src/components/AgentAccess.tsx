@@ -1,11 +1,14 @@
 import { CheckCircle, Circle } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { sign } from "../approve.ts";
 import { ready, SENSITIVE_EXAMPLES, showsConnections, stepsFor, unreachable } from "../handoff.ts";
 import type { Access, HandoffView, Step } from "../handoff.ts";
 import { calm } from "../motion.ts";
-import { api, useRecord } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import { handoffViewOf } from "../decode.ts";
+import { useLoad } from "../load.ts";
+import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 
@@ -26,20 +29,14 @@ function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, strin
 }
 
 async function post(path: string, body: object) {
-  const res = await api(path, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch(() => undefined);
-  const answer: unknown = await res?.json().catch(() => ({}));
-  const said = typeof answer === "object" && answer !== null ? answer : {};
+  const answer = await ask(path, jsonPost(body));
   return {
-    ok: res?.ok === true,
+    ok: answer.kind === "ok",
     challenge:
-      res?.status === 409 && "challenge" in said && typeof said.challenge === "string"
-        ? said.challenge
+      answer.kind === "refused" && answer.status === 409 && "challenge" in answer
+        ? answer.challenge
         : undefined,
-    error: "error" in said && typeof said.error === "string" ? said.error : "That didn't save.",
+    error: answer.kind === "ok" ? undefined : errorOf(answer, "That didn't save."),
   };
 }
 
@@ -93,7 +90,6 @@ function Steps({
 export function AgentAccess({ noteId, file }: { readonly noteId: string; readonly file: FileItem }) {
   const { files, status } = useRecord();
   const offline = status !== "live";
-  const [view, setView] = useState<HandoffView | "offline" | "error">();
   const [picked, setPicked] = useState<string>();
   const [asked, setAsked] = useState<{ readonly id: string; readonly challenge: string }>();
   const grant = useRef<HTMLDivElement>(null);
@@ -105,25 +101,21 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   const [message, setMessage] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [changes, setChanges] = useState(0);
-  useEffect(() => {
-    if (offline) {
-      setView(undefined);
-      setAsked(undefined);
-      setMessage(undefined);
-      return;
-    }
-    let current = true;
-    void api(`/api/notes/${noteId}/handoff`)
-      .then(
-        async (res): Promise<HandoffView | "error"> =>
-          res.ok ? await res.json().catch(() => "error" as const) : "error",
-        () => "offline" as const,
-      )
-      .then((answer) => current && setView(answer));
-    return () => {
-      current = false;
-    };
-  }, [noteId, file.sha256, files, changes, offline]);
+  const key = useMemo(
+    () => ({ noteId, sha256: file.sha256, files, changes }),
+    [noteId, file.sha256, files, changes],
+  );
+  const view = useLoad<HandoffView | "offline" | "error">(
+    offline ? undefined : key,
+    async (signal) => {
+      const answer = await ask(`/api/notes/${noteId}/handoff`, { signal }, handoffViewOf);
+      if (answer.kind === "offline") return "offline";
+      return answer.kind === "ok" ? answer.value : "error";
+    },
+    offline ? undefined : `${noteId}:${file.sha256}`,
+  );
+  if (offline && asked) setAsked(undefined);
+  if (offline && message !== undefined) setMessage(undefined);
 
   if (offline || view === "offline" || view === "error")
     return (
@@ -227,7 +219,7 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       </Section>
     );
   const prompt = ready(steps, view.prompt) ? view.prompt : undefined;
-  const ask = view.reach.via === "text" && !view.reach.whole;
+  const partial = view.reach.via === "text" && !view.reach.whole;
   return (
     <Section>
       {picker}
@@ -238,7 +230,6 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       </p>
       {checklist}
       {connection.selected === false && <a href="/account#connection-permissions">Choose notes</a>}
-      {}
       {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
         <div className="approval" role="status" ref={grant}>
           <p>
@@ -268,7 +259,7 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
               {copied ? "Copied" : "Copy prompt"}
             </button>
             <span className="small muted">
-              {ask ? "Add what you need at the end. " : ""}Names the note, not your file's name.
+              {partial ? "Add what you need at the end. " : ""}Names the note, not your file's name.
             </span>
           </div>
         </div>

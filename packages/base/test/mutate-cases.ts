@@ -1,6 +1,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { parseNote, ulid } from "@kipi/core";
+import type { Diff } from "@kipi/core";
 
 import {
   CHANGES_MS,
@@ -26,6 +27,8 @@ import {
   undoRun,
 } from "../src/index.ts";
 import type { Context, Job, MutationResult, Sql } from "../src/index.ts";
+import { fromJson } from "../src/sql.ts";
+import type { Json } from "../src/sql.ts";
 import { hitIds } from "./cases.ts";
 import type { Case, Fixture } from "./cases.ts";
 
@@ -62,8 +65,12 @@ function withIelts(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   return applied(mutate(sql, { op: "create", path: IELTS, raw, class: "sensitive" }, by()));
 }
 
-const rows = (sql: Sql, table: string, noteId: string) =>
-  sql.all<Record<string, unknown>>(`SELECT * FROM ${table} WHERE noteId = ? ORDER BY rev`, noteId);
+const rows = <T extends "revisions" | "changes">(sql: Sql, table: T, noteId: string) =>
+  sql.all<
+    T extends "revisions"
+      ? { patch: Json<Diff>; raw: string }
+      : { seq: number; rev: number; op: string; actor: string }
+  >(`SELECT * FROM ${table} WHERE noteId = ? ORDER BY rev`, noteId);
 const stored = (sql: Sql, id: string) => {
   const note = getNote(sql, id);
   ok(note, id);
@@ -100,7 +107,7 @@ export const mutateCases: Record<string, Case> = {
         { seq: 3, rev: 3, op: "delete", actor: "human" },
       ],
     );
-    const patches = rows(sql, "revisions", created.noteId).map((row) => JSON.parse(String(row["patch"])));
+    const patches = rows(sql, "revisions", created.noteId).map((row) => fromJson(row.patch));
     same(patches[1], { fields: { overall: { before: 8, after: 8.5 } } });
     same(patches[2], { fields: {}, live: { before: true, after: false } });
     equal(getNote(sql, created.noteId)?.deletedAt, T0 + 2);

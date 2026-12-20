@@ -1,6 +1,3 @@
-// `.kipi/index.db`: the local copy's search index, in the record's own schema (packages/base), so local
-// answers run the same queries as the cloud, and the vectors the laptop's own model made (`embeddings`). Derived
-// from the files and the record's notes, so it is never repaired, only rebuilt.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
@@ -8,12 +5,12 @@ import { existsSync, rmSync } from "node:fs";
 import { bunSql } from "@kipi/base/bun";
 import { chunkNote, CHUNKS, getNote, migrate, putChunks, putNote } from "@kipi/base";
 import type { NoteClass, Sql } from "@kipi/base";
-import { NoteParseError } from "@kipi/core";
+import { must, NoteParseError } from "@kipi/core";
 
+import { codeOf } from "./errors.ts";
 import { refuseSymlinks } from "./state.ts";
 
 export const EMBEDDING_FAILURE = "offline-model-failure";
-/** Distinct from `search.ts`'s `meta['chunks']` cache invalidation UUID so edits don't force a rebuild on restart. */
 const CHUNKS_VERSION_KEY = "chunks_version";
 
 export interface Index {
@@ -24,26 +21,19 @@ export interface Index {
     readonly raw: string;
     readonly class: NoteClass;
   }): void;
-  /** The privacy class currently indexed for `id`, or undefined if not indexed. */
   classOf(id: string): NoteClass | undefined;
   drop(id: string): void;
-  /** Forgets only the synced note's vectors, even if the daemon has paused changes to the files. */
   dropVectors(id: string): void;
   embeddingFailure(failure?: "unsupported" | "error"): void;
-  /** The keys (`keyOf`) of the note's chunks with a vector of `model`. */
   embedded(noteId: string, model: string): Set<string>;
-  /** Adds the note's new vectors and forgets the ones of `model` whose key isn't in `keep`, in one transaction. */
   embed(
     noteId: string,
     model: string,
     keep: ReadonlyArray<string>,
     add: ReadonlyMap<string, Uint8Array>,
   ): void;
-  /** The notes that have any vector. */
   vectorNotes(): Array<string>;
-  /** Forgets every vector of any model but `keep` (a new model), or all of them (the model turned off). */
   forgetVectors(keep?: string): void;
-  /** Records that every file is indexed with this release's chunking, after a fresh index is filled. */
   built(): void;
   close(): void;
 }
@@ -56,12 +46,9 @@ function open(path: string): Database {
     const [check] = db.query<{ quick_check: string }, []>("PRAGMA quick_check").all();
     if (check?.quick_check !== "ok") throw new Error(`index check: ${check?.quick_check}`);
     migrate(bunSql(db), { data: false });
-    // By the text a chunk was embedded from, so the offline copy (offline.ts) finds a vector for the record's
-    // version of a note, and by note, so a note leaving the device takes its vectors with it.
     db.run(`CREATE TABLE IF NOT EXISTS embeddings (
       noteId TEXT NOT NULL, model TEXT NOT NULL, key TEXT NOT NULL, q BLOB NOT NULL,
       PRIMARY KEY (noteId, model, key)) WITHOUT ROWID`);
-    // A dropped note's text is overwritten in the full-text index too, not left in its old segments.
     for (const table of ["chunks_fts_normal", "chunks_fts_sensitive"]) {
       db.run(`INSERT INTO ${table} (${table}, rank) VALUES ('secure-delete', 1)`);
     }
@@ -72,13 +59,18 @@ function open(path: string): Database {
   }
 }
 
-/**
- * Opens the index at `path`. One that is missing, or fails its integrity check or its migration, is made again
- * empty; `fresh` is then true and the caller re-indexes every file. So it is when the index was built with
- * another chunking (`CHUNKS`), so local keyword search finds what the cloud's does.
- */
+export function checkpoint(sql: Sql): boolean {
+  try {
+    const [result] = sql.all<{ busy: number }>("PRAGMA wal_checkpoint(TRUNCATE)");
+    return result?.busy === 0;
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") return false;
+    throw error;
+  }
+}
+
 export function openIndex(path: string): { readonly index: Index; readonly fresh: boolean } {
-  // Derived, so a symlink in its place (SQLite would write where it leads) is just removed, the link itself.
   try {
     refuseSymlinks(path);
   } catch {
@@ -94,12 +86,6 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
     fresh = true;
   }
   const sql = bunSql(db);
-  const truncateLog = () => {
-    try {
-      sql.all("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {} // a reader holds it: the next drop or close clears it
-  };
-  // Recorded only once a rebuild is done (`built`), so one cut short starts over.
   const [built] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", CHUNKS_VERSION_KEY);
   if (built?.value !== CHUNKS) fresh = true;
   return {
@@ -111,10 +97,9 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
         try {
           sql.transaction(() => {
             putNote(sql, { id, path: notePath, raw, rev: 0, seq: 0, hash, class: cls });
-            putChunks(sql, id, 0, chunkNote(getNote(sql, id)!));
+            putChunks(sql, id, 0, chunkNote(must(getNote(sql, id), id)));
           });
         } catch (error) {
-          // Front-matter that doesn't parse keeps its last good entry; the record says what is wrong with it.
           if (!(error instanceof NoteParseError)) throw error;
         }
       },
@@ -126,11 +111,11 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
           putChunks(sql, id, 0, []);
           sql.all("DELETE FROM notes WHERE id = ?", id);
         });
-        truncateLog();
+        checkpoint(sql);
       },
       dropVectors(id) {
         const { changes } = db.query("DELETE FROM embeddings WHERE noteId = ?").run(id);
-        if (changes > 0) truncateLog();
+        if (changes > 0) checkpoint(sql);
       },
       embeddingFailure(failure) {
         if (failure === undefined) sql.all("DELETE FROM meta WHERE key = ?", EMBEDDING_FAILURE);
@@ -171,7 +156,7 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
       },
       forgetVectors(keep) {
         const { changes } = db.query("DELETE FROM embeddings WHERE model IS NOT ?").run(keep ?? null);
-        if (changes > 0) truncateLog();
+        if (changes > 0) checkpoint(sql);
       },
       built() {
         sql.all(

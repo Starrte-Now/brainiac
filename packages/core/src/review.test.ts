@@ -3,8 +3,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { ulid } from "./ids.ts";
-import { parseNote } from "./note.ts";
+import { must } from "./must.ts";
+import { parseNote, str } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { patch } from "./patch.ts";
+import type { YamlValue } from "./patch.ts";
 import { ownershipCode, titleHash } from "./profiles.ts";
 import {
   detect,
@@ -28,7 +31,7 @@ const fixture: Array<ReviewNote> = readdirSync(ROOT, { recursive: true, encoding
   .toSorted()
   .map((path) => {
     const { data } = parseNote(readFileSync(join(ROOT, path), "utf8"));
-    return { id: String(data["id"]), path, data };
+    return { id: must(str(data["id"]), path), path, data };
   });
 const NOW = Date.UTC(2026, 10, 15);
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
@@ -46,12 +49,15 @@ const TRF = at("documents/ielts-trf-2026.md");
 const PAPER = at("facts/papers/swahili-ner-2026.md");
 const LINKEDIN = at("profiles/linkedin.md");
 
-/** A fictional note at `path`, of the fixture's types. */
-const note = (path: string, data: Record<string, unknown>): ReviewNote => {
+const fieldsOf = (data: Partial<Fields>): Fields =>
+  Object.fromEntries(
+    Object.entries(data).filter((entry): entry is [string, YamlValue] => entry[1] !== undefined),
+  );
+
+const note = (path: string, data: Partial<Fields>): ReviewNote => {
   const id = ulid();
-  return { id, path, data: { id, ...data } };
+  return { id, path, data: { id, ...fieldsOf(data) } };
 };
-/** A GRE score whose essay section says `writing`. */
 const gre = (writing: number) =>
   note("facts/tests/gre.md", {
     type: "TestScore",
@@ -62,14 +68,14 @@ const gre = (writing: number) =>
     sources: [{ resource: "../../documents/ielts-trf-2026.md" }],
   });
 
-/** What the detectors call impossible in the fixture record with that GRE score added. */
 const impossibleGre = (writing: number) =>
   detect([...fixture, gre(writing)], manifest, NOW).filter((c) => c.detector === "impossible");
 
-/** A copy of a fixture note with some fields changed (undefined removes one). */
-const edited = (base: ReviewNote, changes: Record<string, unknown>): ReviewNote => ({
+const edited = (base: ReviewNote, changes: Readonly<Record<string, YamlValue | undefined>>): ReviewNote => ({
   ...base,
-  data: Object.fromEntries(Object.entries({ ...base.data, ...changes }).filter(([, v]) => v !== undefined)),
+  data: Object.fromEntries(
+    Object.entries({ ...base.data, ...changes }).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])),
+  ),
 });
 const replace = (notes: ReadonlyArray<ReviewNote>, next: ReviewNote) =>
   notes.map((n) => (n.id === next.id ? next : n));
@@ -85,21 +91,17 @@ describe("headlines", () => {
     expect(headline(edited(ROLE, { end: undefined }), manifest)).toBe(
       "Software Engineering Intern, Acme Robotics · Acme Robotics",
     );
-    // Starter/built-in types still carry their template when no manifest exists yet.
     expect(headline(BSC, null)).toBe("BSc Computer Science · Northvale University · 2021–2025");
-    // No template (e.g. Fact or undeclared type): the title.
     expect(headline(edited(BSC, { type: "Fact" }), null)).toBe("BSc Computer Science, Northvale University");
   });
 
   it("reach into a connector's block, and take the year of a date that has only a year", () => {
     const title = "Named Entity Recognition for Low-Resource Swahili News";
-    // Nothing looked up yet: no venue or year to show.
     expect(headline(PAPER, manifest)).toBe(`${title} · author 1`);
     const synced = { venue: "Journal of Fictional Linguistics", published: "2026" };
     expect(headline(edited(PAPER, { synced }), manifest)).toBe(
       `${title} · Journal of Fictional Linguistics · 2026 · author 1`,
     );
-    // The person left the position empty and their linked ORCID iD says which author they are; their own wins.
     expect(headline(edited(PAPER, { position: undefined, synced: { position: 2 } }), manifest)).toBe(
       `${title} · author 2`,
     );
@@ -109,7 +111,6 @@ describe("headlines", () => {
 
 describe("the fixture record", () => {
   it("has no flags, only what is really true of it", () => {
-    // The paper and the role have no source; the old IELTS score is superseded, so it isn't asked for proof.
     expect(found(fixture)).toEqual([`${PAPER.id}:proof:`, `${ROLE.id}:proof:`]);
     const { items, counts } = overview(fixture, manifest, NOW);
     const ielts = items.find((i) => i.noteId === IELTS.id);
@@ -196,7 +197,6 @@ describe("detectors", () => {
     const checks = detect([...fixture, edited(copy, { verified: undefined })], manifest, NOW).filter(
       (c) => c.detector === "conflict",
     );
-    // The verified note isn't flagged on its verified field; the copy is, toward it.
     expect(checks).toEqual([
       expect.objectContaining({ noteId: copy.id, field: "overall", fix: { field: "overall", value: 8 } }),
     ]);
@@ -226,7 +226,6 @@ describe("detectors", () => {
       { field: "sections", evidence: expect.stringContaining("0 to 6") },
     ]);
     expect(impossibleGre(4.3)).toHaveLength(1);
-    // Every score the essay can have, and every one beside them.
     for (let tenths = -10; tenths <= 80; tenths++) {
       const writing = tenths / 10;
       expect(impossibleGre(writing).length, String(writing)).toBe(
@@ -259,14 +258,11 @@ describe("detectors", () => {
       field: "org",
       fix: { field: "org", value: "Northvale University" },
     });
-    // BSc and MSc are different degrees, not a typo.
     expect(found([...fixture, masters])).not.toContain(`${masters.id}:spelling:degree`);
   });
 
   it("an expired item an open application relies on, when nothing valid stands beside it", () => {
-    // Without the November score, only the March one (expiring 2027-03-15) meets TUM's IELTS requirement.
     const notes = fixture.filter((n) => n.id !== IELTS.id && n.id !== TRF.id);
-    // Flagged on the item and on the application that relies on it.
     expect(detect(notes, manifest, NOW).filter((c) => c.detector === "expired")).toEqual([
       {
         noteId: TUM.id,
@@ -284,7 +280,6 @@ describe("detectors", () => {
         related: [TUM.id],
       },
     ]);
-    // A valid score below the requirement's 6.5 doesn't stand in for the expiring one.
     const low = note("facts/tests/ielts-low.md", {
       ...OLD_IELTS.data,
       overall: 5,
@@ -295,13 +290,11 @@ describe("detectors", () => {
       `${TUM.id}:expired:requirements`,
       `${OLD_IELTS.id}:expired:expires`,
     ]);
-    // A decided application relies on nothing.
     const decided = replace(notes, edited(TUM, { status: "decision" }));
     expect(found(decided).filter((c) => c.includes(":expired:"))).toEqual([]);
   });
 
   it("an item expiring within 60 days is flagged, and so is an application it alone keeps valid today", () => {
-    // TUM checks the score on its deadline; a passport check that only asks for one valid today doesn't.
     const passport = note("identity/passport-uto.md", {
       type: "IdDocument",
       title: "Passport, Utopia",
@@ -336,16 +329,13 @@ describe("detectors", () => {
         related: [passport.id],
       },
     ]);
-    // A reminder, not a mistake: the mark is stale, and the item comes before anything merely unproven.
     const { items } = overview([...fixture, passport, visa], manifest, NOW);
     expect(items.find((i) => i.noteId === passport.id)?.mark).toBe("stale");
     expect(items.find((i) => i.noteId === visa.id)?.aside).toBe(checks[1]?.evidence);
-    // A second valid passport beside it keeps the visa safe; the expiring one is still flagged.
     const renewed = note("identity/passport-uto-2036.md", { ...passport.data, expires: "2036-12-01" });
     expect(found([...fixture, passport, renewed, visa]).filter((c) => c.includes(":expiring:"))).toEqual([
       `${passport.id}:expiring:expires`,
     ]);
-    // Superseded by the renewal, it is history: nothing is flagged.
     const superseding = note("identity/passport-uto-2036.md", {
       ...renewed.data,
       supersedes: "passport-uto.md",
@@ -353,7 +343,6 @@ describe("detectors", () => {
     expect(found([...fixture, passport, superseding, visa]).filter((c) => c.includes(":expiring:"))).toEqual(
       [],
     );
-    // 61 days out, and past it, are outside the window.
     for (const expires of ["2027-01-15", "2026-11-14"])
       expect(
         found([...fixture, edited(passport, { expires })]).filter((c) => c.includes(":expiring:")),
@@ -388,11 +377,9 @@ describe("detectors", () => {
   });
 });
 
-/** The seeded errors: each one changes the fixture, and names the one flag it should raise. */
 interface Seed {
   readonly why: string;
   readonly notes: (base: ReadonlyArray<ReviewNote>) => Array<ReviewNote>;
-  /** The flags it should raise: note, detector. Empty for a control, which should raise none. */
   readonly expect: (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<string>;
 }
 
@@ -405,15 +392,13 @@ const flag = (path: string, detector: Detector) => (notes: ReadonlyArray<ReviewN
   `${by(notes, path)}:${detector}`,
 ];
 const none = () => [];
-// A source that proves only the institution: the transcript says nothing else about a seeded note.
 const PROOF = [{ resource: "../../documents/transcript-bsc.md", fields: ["institution"] }];
-const role = (path: string, data: Record<string, unknown>) =>
+const role = (path: string, data: Partial<Fields>) =>
   note(path, { type: "Role", kind: "job", sources: PROOF, ...data });
-const score = (path: string, data: Record<string, unknown>) =>
+const score = (path: string, data: Partial<Fields>) =>
   note(path, { type: "TestScore", sources: [{ resource: "../../documents/ielts-trf-2026.md" }], ...data });
 
 const SEEDS: Array<Seed> = [
-  // Note vs its document.
   { why: "CGPA mistyped", notes: swap(edited(BSC, { cgpa: 3.71 })), expect: flag(BSC.path, "document") },
   { why: "scale mistyped", notes: swap(edited(BSC, { scale: 5 })), expect: flag(BSC.path, "document") },
   {
@@ -422,7 +407,6 @@ const SEEDS: Array<Seed> = [
     expect: flag(IELTS.path, "document"),
   },
   { why: "CGPA rounded up", notes: swap(edited(BSC, { cgpa: 3.9 })), expect: flag(BSC.path, "document") },
-  // Impossible values.
   {
     why: "ends before it starts",
     notes: swap(edited(ROLE, { end: "2024-09-30", sources: PROOF })),
@@ -472,7 +456,6 @@ const SEEDS: Array<Seed> = [
     notes: swap(edited(TRF, { issued: "2029-01-01" })),
     expect: flag(TRF.path, "impossible"),
   },
-  // Missing proof.
   {
     why: "a role with no source",
     notes: add(
@@ -497,7 +480,6 @@ const SEEDS: Array<Seed> = [
     ),
     expect: flag("facts/roles/lab.md", "proof"),
   },
-  // Note vs note, and duplicates.
   {
     why: "two end dates for one degree",
     notes: add(note("facts/education/bsc-copy.md", { ...BSC.data, end: "2025-08-30" })),
@@ -513,7 +495,6 @@ const SEEDS: Array<Seed> = [
     notes: add(note("facts/tests/ielts-copy.md", { ...IELTS.data, verified: undefined })),
     expect: flag("facts/tests/ielts-copy.md", "duplicate"),
   },
-  // Name spellings.
   {
     why: "employer misspelt",
     notes: add(
@@ -543,8 +524,6 @@ const SEEDS: Array<Seed> = [
     ),
     expect: flag("documents/ielts-2.md", "spelling"),
   },
-  // Expired but used.
-  // Without the November score, the March one is current again, and nothing proves it.
   {
     why: "the only IELTS expires before the deadline",
     notes: (base) => base.filter((n) => n.id !== IELTS.id && n.id !== TRF.id),
@@ -559,7 +538,6 @@ const SEEDS: Array<Seed> = [
       ),
     expect: flag(IELTS.path, "expired"),
   },
-  // Controls: ordinary records that must raise nothing new.
   {
     why: "control: a second degree",
     notes: add(
@@ -636,12 +614,14 @@ const drift = (notes: ReadonlyArray<ReviewNote>) =>
     .map(({ noteId, detector, field, evidence, paste }) => ({ noteId, detector, field, evidence, paste }));
 
 describe("drift", () => {
-  const URL = String(LINKEDIN.data["url"]);
+  const URL = must(str(LINKEDIN.data["url"]), "linkedin url");
   const CODE = ownershipCode(LINKEDIN.id);
-  const read = (synced: Record<string, unknown>) =>
+  const read = (synced: Partial<Fields>) =>
     replace(
       fixture,
-      edited(LINKEDIN, { synced: { url: URL, code: CODE, checked: "2026-11-15T00:00:00Z", ...synced } }),
+      edited(LINKEDIN, {
+        synced: { url: URL, code: CODE, checked: "2026-11-15T00:00:00Z", ...fieldsOf(synced) },
+      }),
     );
 
   it("names the exact field LinkedIn shows differently, what it says, and the record's text to paste", () => {
@@ -649,7 +629,6 @@ describe("drift", () => {
       owned: true,
       says: {
         name: "Nadia Karim",
-        // The ownership code is the person's to leave in or take out; it is never drift.
         headline: `BSc student at Northvale   ${CODE}`,
         location: "Dhaka, Bangladesh",
       },
@@ -690,15 +669,15 @@ describe("drift", () => {
       location: "Dhaka, Bangladesh",
       about: "NLP for Swahili.",
     });
-    const read = edited(x, {
+    const xRead = edited(x, {
       synced: {
-        url: x.data["url"],
+        url: must(x.data["url"], "the profile's url"),
         owned: true,
         says: { name: "Nadia Karim", about: "BSc student." },
         checked: "2026-11-15T00:00:00Z",
       },
     });
-    expect(drift([...fixture, read]).map((c) => c.field)).toEqual(["about"]);
+    expect(drift([...fixture, xRead]).map((c) => c.field)).toEqual(["about"]);
   });
 
   it.each([undefined, "", "  "])(
@@ -739,7 +718,6 @@ describe("drift", () => {
       manifest,
       NOW,
     ).items.find((i) => i.noteId === LINKEDIN.id);
-    // The flag still says the site wasn't read; the mark says the person checked the record's values.
     expect(item?.checks.map((c) => c.detector)).toEqual(["unchecked"]);
     expect(item?.mark).toBe("checked");
   });
@@ -775,16 +753,16 @@ describe("drift", () => {
       site: "scholar",
       url: "https://scholar.google.com/citations?user=fixture",
     });
-    const title = String(PAPER.data["title"]);
-    const searched = (says: unknown, searchedFor = title) =>
+    const title = must(str(PAPER.data["title"]), "paper title");
+    const searched = (says: YamlValue, searchedFor = title) =>
       edited(scholar, {
         synced: {
-          url: scholar.data["url"],
+          url: must(scholar.data["url"], "the profile's url"),
           papers: { [PAPER.id]: { for: titleHash(searchedFor), says } },
           checked: "2026-11-15T00:00:00Z",
         },
       });
-    const notes = (says: unknown, searchedFor?: string) => [
+    const notes = (says: YamlValue, searchedFor?: string) => [
       ...replace(fixture, paper),
       searched(says, searchedFor),
     ];
@@ -810,7 +788,6 @@ describe("drift", () => {
       },
     ]);
     expect(drift(notes("unchecked"))[0]).toMatchObject({ noteId: PAPER.id, detector: "unchecked" });
-    // Searched under its old title: that answer isn't this paper's.
     expect(drift(notes(2025, "An older working title"))).toEqual([]);
   });
 });
@@ -822,7 +799,7 @@ const linkChecks = (notes: ReadonlyArray<ReviewNote>) =>
 
 describe("links", () => {
   const URL = "https://example.org/scholarships/daad";
-  const link = (data: Record<string, unknown>) =>
+  const link = (data: Partial<Fields>) =>
     note("links/daad-scholarship-database.md", {
       type: "Link",
       url: URL,
@@ -844,12 +821,11 @@ describe("links", () => {
     expect(
       overview([...fixture, forTum], manifest, NOW).items.find((i) => i.noteId === forTum.id)?.mark,
     ).toBe("wrong");
-    // A requirement that names links is relied on the same way, and one application is named once.
+    const existingRequirements: ReadonlyArray<YamlValue> = Array.isArray(TUM.data["requirements"])
+      ? TUM.data["requirements"]
+      : [];
     const needs = edited(TUM, {
-      requirements: [
-        ...(TUM.data["requirements"] as Array<unknown>),
-        { need: "Funding page", check: { type: "Link" } },
-      ],
+      requirements: [...existingRequirements, { need: "Funding page", check: { type: "Link" } }],
     });
     const required = link({ synced: dead });
     expect(
@@ -866,7 +842,10 @@ describe("links", () => {
     expect(linkChecks([...fixture, link({ synced: dead })])).toEqual([]);
     expect(linkChecks([...decided, link({ ...forTum, synced: dead })])).toEqual([]);
     expect(
-      linkChecks([...fixture, link({ ...forTum, synced: { ...dead, status: "live", code: undefined } })]),
+      linkChecks([
+        ...fixture,
+        link({ ...forTum, synced: { url: URL, status: "live", checked: dead.checked } }),
+      ]),
     ).toEqual([]);
     expect(
       linkChecks([...fixture, link({ ...forTum, synced: { ...dead, url: "https://example.org/old" } })]),
@@ -892,9 +871,8 @@ describe("links", () => {
 const TRANSCRIPT = at("documents/transcript-bsc.md");
 const judged = (notes: ReadonlyArray<ReviewNote>, application = TUM) =>
   requirementsOf(application, notes, NOW).map(({ need, status, why }) => ({ need, status, why }));
-const withRequirements = (requirements: Array<unknown>) => edited(TUM, { requirements });
-/** A fictional letter, received for TUM unless `data` says otherwise. */
-const letter = (path: string, data: Record<string, unknown>) =>
+const withRequirements = (requirements: ReadonlyArray<YamlValue>) => edited(TUM, { requirements });
+const letter = (path: string, data: Partial<Fields>) =>
   note(path, {
     type: "Letter",
     status: "received",
@@ -914,7 +892,6 @@ describe("requirements", () => {
   it("the fixture TUM application lacks exactly the letters and the manual motivation", () => {
     expect(requirementsOf(TUM, fixture, NOW)).toEqual([
       { need: "Bachelor transcript", status: "met", by: [TRANSCRIPT.id] },
-      // The March score is superseded, so only November's meets it.
       { need: "IELTS 6.5 or higher, valid on the deadline", status: "met", by: [IELTS.id] },
       {
         need: "Two recommendation letters",
@@ -936,10 +913,8 @@ describe("requirements", () => {
   });
 
   it("thresholds, counts and validity come from the check, never from the words of its need", () => {
-    // The words say 9.0; the check says 6.5, and only the check counts.
     const words = withRequirements([{ need: "IELTS 9.0 overall", check: IELTS_CHECK }]);
     expect(judged(fixture, words)).toEqual([{ need: "IELTS 9.0 overall", status: "met", why: undefined }]);
-    // A need with no typed check is no requirement Kipi can judge: it says so instead of reading the text.
     const untyped = withRequirements([{ need: "IELTS 6.5 or higher", check: "IELTS 6.5 or higher" }]);
     const [only] = judged(fixture, untyped);
     expect(only?.status).toBe("missing");
@@ -951,7 +926,6 @@ describe("requirements", () => {
     expect(judged(fixture, strict)[0]?.why).toBe(
       "IELTS Academic, November 2026: overall 8, needs at least 8.5",
     );
-    // A field inside a mapping is read where it sits: November's writing band is 7.
     const writing = { ...IELTS_CHECK, field: "sections.writing" };
     expect(
       judged(fixture, withRequirements([{ need: "Writing 7", check: { ...writing, gte: 7 } }]))[0]?.status,
@@ -959,14 +933,12 @@ describe("requirements", () => {
     expect(
       judged(fixture, withRequirements([{ need: "Writing 7.5", check: { ...writing, gte: 7.5 } }]))[0]?.why,
     ).toBe("IELTS Academic, November 2026: sections.writing 7, needs at least 7.5");
-    // Without the November score, the March one runs out before the deadline.
     const march = fixture.filter((n) => n.id !== IELTS.id);
     expect(judged(march)[1]).toEqual({
       need: "IELTS 6.5 or higher, valid on the deadline",
       status: "missing",
       why: "IELTS Academic, March 2025: expires 2027-03-15, before deadline 2027-05-31",
     });
-    // An application without the date its check is valid on meets nothing, rather than guess a date.
     expect(judged(fixture, edited(TUM, { deadline: undefined }))[1]?.why).toBe(
       "TUM MSc Informatics, Winter 2027 has no deadline to check it on",
     );
@@ -991,7 +963,7 @@ describe("requirements", () => {
   });
 
   it("the manifest refuses a check that isn't typed", () => {
-    const issues = (requirements: unknown) =>
+    const issues = (requirements: YamlValue | undefined) =>
       validate(manifest, { ...TUM.data, requirements }).map((issue) => issue.message);
     expect(issues(TUM.data["requirements"])).toEqual([]);
     expect(issues([{ need: "IELTS 6.5", check: "IELTS 6.5" }])).toEqual([
@@ -1009,7 +981,6 @@ describe("requirements", () => {
 
 describe("seeded errors", () => {
   it("are found with precision and recall of at least 0.90", () => {
-    // What the clean fixture already raises is true of it, not a seed: it doesn't count either way.
     const baseline = new Set(found(fixture).map((f) => f.split(":").slice(0, 2).join(":")));
     let truePositives = 0;
     let falsePositives = 0;
@@ -1062,12 +1033,10 @@ describe("review", () => {
   });
 
   it("leaves out already-checked items, empties when all are checked, and keeps partially verified notes with checks", () => {
-    // IELTS is already checked in the fixture: it stays in the overview, not in the review queue.
     const { items } = overview(fixture, manifest, NOW);
     expect(items.find((i) => i.noteId === IELTS.id)?.mark).toBe("checked");
     expect(reviewQueue(items).some((i) => i.noteId === IELTS.id)).toBe(false);
 
-    // An all-checked record (with superseded history beside it) leaves nothing to review.
     const allChecked = [
       IELTS,
       OLD_IELTS,
@@ -1077,7 +1046,6 @@ describe("review", () => {
     expect(checkedOverview.counts).toMatchObject({ items: 2, checked: 2 });
     expect(reviewQueue(checkedOverview.items)).toEqual([]);
 
-    // Partially verified notes with unresolved checks still enter the queue (conflict, wrong, stale, unproven).
     const wrong = edited(BSC, {
       cgpa: 3.71,
       verified: { by: "human", at: "2026-11-15", rev: 2, fields: ["degree"] },
@@ -1119,7 +1087,6 @@ describe("review", () => {
       rev: 3,
       fields: ["org", "kind", "start", "end"],
     });
-    // Only the new line: every other byte stays.
     expect(next.replace(/\nverified: .*/, "")).toBe(raw);
   });
 
@@ -1132,25 +1099,21 @@ describe("review", () => {
       path: ["verified"],
       value: { by: "human", at: "2026-11-15", rev: 2, fields: [], body: true },
     });
-    const markWith = (verified: unknown) =>
+    const markWith = (verified: YamlValue | undefined) =>
       overview([...fixture, edited(fact, { verified }), cert], manifest, NOW).items.find(
         (i) => i.noteId === fact.id,
       )?.mark;
     expect(markWith(op?.op === "set" ? op.value : undefined)).toBe("checked");
-    // Written before the body was shown on the card: nothing the person saw was checked.
     expect(markWith({ by: "human", at: "2026-11-15", rev: 2, fields: [] })).toBe("unproven");
-    // Given a value field since, Correct checks it and keeps the body checked.
     const dated = { ...fact.data, date: "2024-06-20", verified: op?.op === "set" ? op.value : undefined };
     expect(verifyOps(dated, manifest, 3, NOW)[0]).toMatchObject({ value: { fields: ["date"], body: true } });
   });
 
   it("falls back to built-in/starter types when manifest is null, avoids falsy-zero coercion, and uses Link synced.title", () => {
-    // On a fresh record with no manifest, duplicate detection still catches two Role notes with the same key.
     const a = note("facts/roles/a.md", { type: "Role", title: "Intern", org: "Acme", start: "2025-01-01" });
     const b = note("facts/roles/b.md", { type: "Role", title: "Intern", org: "Acme", start: "2025-01-01" });
     expect(detect([a, b], null, NOW).some((c) => c.detector === "duplicate")).toBe(true);
 
-    // 0 must not compare equal to null, empty string, or false against an extracted document value.
     const doc = note("documents/doc.md", { type: "Document", extracted: { overall: 0 } });
     const zeroScore = note("facts/tests/s.md", {
       type: "TestScore",
@@ -1163,7 +1126,6 @@ describe("review", () => {
       detect([doc, zeroScore], null, NOW).some((c) => c.detector === "document" && c.field === "overall"),
     ).toBe(true);
 
-    // Link headline falls back to synced.title when title is absent.
     const link = note("links/daad.md", {
       type: "Link",
       url: "https://example.org",
@@ -1171,8 +1133,6 @@ describe("review", () => {
     });
     expect(headline(link, null)).toBe("DAAD Scholarships");
 
-    // A built-in Fact verified by the person doesn't stay permanently unproven for lacking a document,
-    // while an explicit broken source on a Fact is still flagged.
     const checkedFact = note("facts/piano.md", {
       type: "Fact",
       title: "Grade 8 piano",

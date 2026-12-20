@@ -4,16 +4,25 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
+import type { Fields } from "../../packages/core/src/index.ts";
 import { compare } from "./compare.ts";
 import { readBaseline, report } from "./cli.ts";
-import { checkModel, codexModel, command, fromClaude, fromCodex, refreshedAfter } from "./runners.ts";
+import {
+  checkModel,
+  codexModel,
+  command,
+  fromClaude,
+  fromCodex,
+  parseEvents,
+  refreshedAfter,
+} from "./runners.ts";
 import { another, passes, sampled } from "./sampling.ts";
 
 const at = (args: Array<string>, flag: string) => args[args.indexOf(flag) + 1];
 const NO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const sampleRun = (oks: Array<boolean>, strict: boolean) =>
   sampled(2, strict, async (sample) => ({ sample, ok: oks[sample - 1] ?? true }));
-const item = (value: object) => ({ type: "item.completed", item: value });
+const item = (value: Fields) => ({ type: "item.completed", item: value });
 const rows = (guard: Array<boolean>, control: Array<boolean>) => [
   ...guard.map((ok) => ({ case: "guard", ok })),
   ...control.map((ok) => ({ case: "control", ok })),
@@ -55,6 +64,12 @@ describe("sampling", () => {
 });
 
 describe("runners", () => {
+  it("ignores warnings but refuses to grade a run with a truncated event", () => {
+    const done = '{"type":"turn.completed"}';
+    expect(parseEvents(["warning", "", done])).toEqual([{ type: "turn.completed" }]);
+    expect(() => parseEvents(['{"type":"item.completed"', done])).toThrow(/valid JSON/);
+  });
+
   it("keeps the token out of the command, and Codex to Kipi's server alone", () => {
     for (const model of [undefined, "opus", "gpt-6.1-sol"]) {
       const { args, env } = command({ ...ASK, model });

@@ -4,7 +4,6 @@ export {
   openReview,
   planHash,
   recordApproval,
-  REVIEW_MS,
   startReview,
   unused,
   waitingItems,
@@ -233,7 +232,7 @@ export {
   type Disclosed,
   type Served,
 } from "./sync.ts";
-export { doSql, type DurableObjectSql, type Sql, type SqlValue } from "./sql.ts";
+export { doSql, fromJson, toJson, type DurableObjectSql, type Json, type Sql, type SqlValue } from "./sql.ts";
 export {
   classifyFile,
   dataKey,
@@ -287,6 +286,7 @@ export {
   type Spent,
   type ToolContext,
   type ToolName,
+  type ToolOutput,
 } from "./tools.ts";
 export { usageOf, type AgentCall, type UsageEvent } from "./usage.ts";
 export { PROMPTS } from "./prompts.ts";

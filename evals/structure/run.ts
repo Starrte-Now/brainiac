@@ -3,12 +3,13 @@ import { join } from "node:path";
 
 import { listNotes } from "../../packages/base/src/index.ts";
 import type { Sql } from "../../packages/base/src/index.ts";
-import type { PlanItem } from "../../packages/core/src/index.ts";
+import { fieldsOf } from "../../packages/base/src/notes.ts";
+import { str } from "../../packages/core/src/index.ts";
 import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
-import { connection, fixtureRecord, serve, SKILL } from "../shared/world.ts";
+import { connection, fixtureRecord, openChanges, serve, SKILL } from "../shared/world.ts";
 import { CASES, check } from "./cases.ts";
 import type { Filed } from "./cases.ts";
 
@@ -23,16 +24,13 @@ const ask = (prompt: string, url: string, token: string) => ({
 function filedSince(sql: Sql, before: ReadonlySet<string>): Array<Filed> {
   const filed: Array<Filed> = listNotes(sql)
     .filter((note) => note.deletedAt === null && !before.has(note.id))
-    .map((note) => ({ id: note.id, type: note.type ?? "", path: note.path, fields: JSON.parse(note.fm) }));
-  const plans = sql.all<{ patch: string }>(
-    "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
-  );
-  for (const item of plans.flatMap(({ patch }): Array<PlanItem> => JSON.parse(patch))) {
+    .map((note) => ({ id: note.id, type: note.type ?? "", path: note.path, fields: fieldsOf(note) }));
+  for (const item of openChanges(sql)) {
     if (before.has(item.noteId) || filed.some((note) => note.id === item.noteId)) continue;
     const fields = Object.fromEntries(
       Object.entries(item.patch.fields).map(([key, change]) => [key, change.after]),
     );
-    filed.push({ id: item.noteId, type: String(fields["type"] ?? ""), path: item.path, fields });
+    filed.push({ id: item.noteId, type: str(fields["type"]) ?? "", path: item.path, fields });
   }
   return filed;
 }

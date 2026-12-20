@@ -1,22 +1,18 @@
+import { Challenge } from "./answers.ts";
+import { Script } from "node:vm";
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { grantHash } from "@kipi/base";
-import type {
-  Answer,
-  Connection,
-  Forbidden,
-  GrantPlan,
-  MutationResult,
-  Results,
-  UsageEvent,
-} from "@kipi/base";
+import type { Answer, Connection, Forbidden, GrantPlan, Results, UsageEvent } from "@kipi/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import { accountPage, LABELS } from "../src/auth/pages.ts";
+import { accountPage, consentPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
@@ -59,16 +55,12 @@ const shareSearches = (on: boolean, challenge?: string, proved = false) =>
   });
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 async function created(base: DurableObjectStub<TestBase>, path: string, cls: "normal" | "sensitive") {
-  const result = (await base.mutate(
-    { op: "create", path, raw: fixture(path), class: cls },
-    human,
-  )) as MutationResult;
+  const result = await base.mutate({ op: "create", path, raw: fixture(path), class: cls }, human);
   if (result.status !== "applied") throw new Error(JSON.stringify(result));
   return result.noteId;
 }
@@ -170,7 +162,8 @@ describe("connections", () => {
     const tool = async (name: string, args: unknown) => {
       const answer = (await base.tool({ connectionId: connection.id }, name, args)) as Answer;
       if (!answer.ok) throw new Error(answer.error);
-      return answer.value as { mode: string; hits?: Array<{ id: string }>; notes?: Array<{ id: string }> };
+      const entries = type({ id: "string" }).array();
+      return type({ mode: "string", "hits?": entries, "notes?": entries }).assert(answer.value);
     };
     const searched = await tool("search", { text: "held the score back" });
     expect([searched.mode, searched.hits?.map((hit) => hit.id)]).toEqual(["hybrid", [ielts, tum]]);
@@ -201,11 +194,21 @@ describe("connections", () => {
     expect(await base.blockedApps()).toMatchObject([{ oauthClientId: app.oauthClientId }]);
     expect(await base.allowApp(app.oauthClientId)).toBe(true);
     expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
-    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({
+    const initial = await base.connectionFor(app.oauthClientId);
+    expect(initial).toMatchObject({
       level: "propose",
       sensitive: false,
       selection: { notes: [], folders: [], types: [] },
     });
+    if (!initial) throw new Error("Expected the new connection");
+    const consent = await consentPage().text();
+    expect(await base.notes({ actor: "human", connectionId: initial.id })).toEqual([]);
+    expect(consent).toContain("Starts with no notes.");
+    expect(consent.toLowerCase()).toContain(`${initial.level}s changes`);
+    expect(await base.allowScope(initial.id, "sensitive", true, human)).toMatchObject({
+      status: "needsApproval",
+    });
+    expect(consent).toContain("Needs your passkey");
     expect(await base.blockedApps()).toEqual([]);
     expect(await base.allowApp(app.oauthClientId)).toBe(false);
 
@@ -227,26 +230,34 @@ describe("connections", () => {
         const run = ++round;
         const out = new Set<string>();
         const raised = new Set<string>();
+        const disconnected = {
+          answer: { ok: false, error: expect.stringContaining("disconnected this app") },
+          row: null,
+        };
         for (const { app, does } of steps) {
           const id = `https://${app}.example/${run}/metadata.json`;
+          let actual: object = {};
+          let expected: object = {};
           if (does === "calls") {
             const answer = await base.tool({ oauthClientId: id }, "describe", {});
-            if (out.has(id)) {
-              expect(answer).toEqual({ ok: false, error: expect.stringContaining("disconnected this app") });
-              expect(await base.connectionFor(id)).toBeNull();
-            } else {
-              expect(answer).toHaveProperty("ok", true);
-              expect(await base.connectionFor(id)).toMatchObject(
-                raised.has(id) ? { level: "write", sensitive: true } : { level: "propose", sensitive: false },
-              );
-            }
+            actual = { answer, row: await base.connectionFor(id) };
+            expected = out.has(id)
+              ? disconnected
+              : {
+                  answer: { ok: true },
+                  row: raised.has(id)
+                    ? { level: "write", sensitive: true }
+                    : { level: "propose", sensitive: false },
+                };
           } else if (does === "is disconnected") {
             await base.disconnectApp(id);
             out.add(id);
             raised.delete(id);
-            expect(await base.connectionFor(id)).toBeNull();
+            actual = { row: await base.connectionFor(id) };
+            expected = { row: null };
           } else if (does === "is let back") {
-            expect(await base.allowApp(id)).toBe(out.delete(id));
+            actual = { allowed: await base.allowApp(id) };
+            expected = { allowed: out.delete(id) };
           } else {
             const connection = await base.connectionFor(id);
             if (connection) {
@@ -254,6 +265,7 @@ describe("connections", () => {
               raised.add(id);
             }
           }
+          expect(actual).toMatchObject(expected);
           const kept = (await base.blockedApps()).map((blocked) => blocked.oauthClientId);
           expect(kept.filter((blocked) => blocked.includes(`/${run}/`)).toSorted()).toEqual(
             [...out].toSorted(),
@@ -301,12 +313,13 @@ describe("connections", () => {
     await base.tool({ connectionId: cli.id, background: true }, "describe", {});
 
     const activity = await base.activity();
-    expect(activity.map((a) => [a.connection.id, a.calls.map((c) => c.tool)]).toSorted()).toEqual(
-      [
+    expect(activity.map((a) => [a.connection.id, a.calls.map((c) => c.tool)])).toEqual(
+      expect.arrayContaining([
         [app.id, ["describe"]],
         [cli.id, ["describe", "get"]],
-      ].toSorted(),
+      ]),
     );
+    expect(activity).toHaveLength(2);
     const cliCalls = activity.find((a) => a.connection.id === cli.id)?.calls;
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
@@ -351,7 +364,7 @@ describe("connections", () => {
 
     const asked = await send(before.on);
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     const granted = await send(true, challenge, true);
     expect([granted.status, await granted.json()]).toEqual([200, { sensitive: true }]);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [{ id: ielts }], missing: [] } });
@@ -388,7 +401,7 @@ describe("connections", () => {
 
     const asked = await shareSearches(true);
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     expect((await shareSearches(true, challenge)).status).toBe(403);
     const on = await shareSearches(true, challenge, true);
     expect([on.status, await on.json()]).toEqual([200, { on: true, samples: 0 }]);
@@ -466,8 +479,7 @@ describe("connections", () => {
     const document = {
       querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
     };
-    // oxlint-disable-next-line typescript/no-implied-eval -- runs the page's inline script against a stand-in document.
-    new Function("document", LABELS)(document);
+    new Script(LABELS).runInNewContext({ document });
 
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
     const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -491,7 +503,7 @@ describe("connections", () => {
       baseRev: 1,
       ops: [{ op: "set", path: ["end"], value: "2025-10-31" }],
     } as const;
-    const held = (await base.mutate(edit, caller)) as MutationResult;
+    const held = await base.mutate(edit, caller);
     if (held.status !== "proposed") throw new Error(JSON.stringify(held));
     expect(held.autoApplyAt).toBeGreaterThan(Date.now() + 2 * 24 * 60 * 60_000);
     expect(await base.rev(role)).toBe(1);

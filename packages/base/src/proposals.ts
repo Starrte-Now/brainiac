@@ -1,6 +1,6 @@
 import { purgeFiles } from "./jobs.ts";
 import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
-import type { Diff, PatchOp, PlanItem, YamlValue } from "@kipi/core";
+import type { Diff, Fields, PatchOp, PlanItem } from "@kipi/core";
 
 import type { NeedsApproval } from "./approvals.ts";
 import { connectionName, connectionOf, principalOf } from "./connections.ts";
@@ -10,25 +10,43 @@ import { caughtUp, GITHUB_ACTOR } from "./github.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { mutate, release, releaseBatch, releaseUndo } from "./mutate.ts";
 import type { BatchApplied, Context, Forbidden, MutationResult, UndoResult } from "./mutate.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { ORCID_ACTOR } from "./orcid.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 import { forgetProposed } from "./vault.ts";
 
-interface ProposalRow {
+interface ProposalBase {
   readonly id: string;
   readonly noteId: string | null;
-  readonly patch: string;
   readonly actor: string;
   readonly autoApplyAt: number | null;
   readonly status: "open" | "applied" | "rejected" | "withdrawn";
-  readonly kind: "change" | "conflict" | "schema";
-  readonly action: string | null;
   readonly runId: string | null;
 }
+
+type ChangeProposalRow = ProposalBase & {
+  readonly kind: "change";
+  readonly patch: Json<ReadonlyArray<PlanItem>>;
+  readonly action: Json<Action> | null;
+};
+
+type ConflictProposalRow = ProposalBase & {
+  readonly kind: "conflict";
+  readonly patch: Json<Diff>;
+  readonly action: null;
+};
+
+type SchemaProposalRow = ProposalBase & {
+  readonly kind: "schema";
+  readonly patch: string;
+  readonly action: null;
+};
+
+type ProposalRow = ChangeProposalRow | ConflictProposalRow | SchemaProposalRow;
 
 export type Decided =
   | MutationResult
@@ -76,21 +94,22 @@ function rebases(note: NoteRow, ops: ReadonlyArray<PatchOp>, held: Diff): boolea
   let raw: string;
   try {
     raw = patch(note.raw, ops);
-    const data: unknown = JSON.parse(JSON.stringify(parseNote(raw).data));
-    const after = diff(stateOf(note), { data: data as State["data"], body: splitNote(raw).body, live: true });
+    const data = fromJson(toJson(parseNote(raw).data));
+    const after = diff(stateOf(note), { data, body: splitNote(raw).body, live: true });
     const { class: _class, ...edit } = held;
-    return deepEqual(JSON.parse(JSON.stringify(after)), edit);
+    return deepEqual(fromJson(toJson(after)), edit);
   } catch (error) {
     if (error instanceof PatchError || error instanceof NoteParseError) return false;
     throw error;
   }
 }
 
-function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
+function apply(sql: Sql, proposal: ChangeProposalRow, ctx: Context): Decided {
   return sql.transaction((): Decided => {
-    const action: Action = JSON.parse(proposal.action ?? "null");
+    if (proposal.action === null) return refused("This proposal has no action to apply.");
+    const action = fromJson(proposal.action);
     const run: Context = { ...ctx, ...(proposal.runId !== null && { runId: proposal.runId }) };
-    const items: Array<PlanItem> = JSON.parse(proposal.patch);
+    const items = fromJson(proposal.patch);
     let result: Decided;
     if (action.op === "undo") result = releaseUndo(sql, action, items, run);
     else if (action.op === "batch") result = releaseBatch(sql, action.mutations, items, run);
@@ -109,7 +128,7 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
           sql.all(
             "UPDATE proposals SET kind = 'conflict', noteId = ?, patch = ?, action = NULL, autoApplyAt = NULL WHERE id = ?",
             note.id,
-            JSON.stringify(towards(stateOf(note), d)),
+            toJson(towards(stateOf(note), d)),
             proposal.id,
           );
           return { status: "conflict", noteId: note.id, rev: note.rev };
@@ -123,11 +142,11 @@ function apply(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
   });
 }
 
-function pick(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
+function pick(sql: Sql, proposal: ConflictProposalRow, ctx: Context): Decided {
   return sql.transaction((): Decided => {
     const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
     if (!note) return refused("This conflict's note is gone.");
-    const d: Diff = JSON.parse(proposal.patch);
+    const d = fromJson(proposal.patch);
     if (!at(stateOf(note), d)) return refused("The note changed since this conflict. Look at it again.");
     let result: MutationResult;
     if (d.live?.after === false)
@@ -136,8 +155,8 @@ function pick(sql: Sql, proposal: ProposalRow, ctx: Context): Decided {
       let raw = patch(
         note.raw,
         Object.entries(d.fields).map(([key, change]) =>
-          has(change, "after")
-            ? { op: "set", path: [key], value: change.after as YamlValue }
+          change.after !== undefined
+            ? { op: "set", path: [key], value: change.after }
             : { op: "unset", path: [key] },
         ),
       );
@@ -172,18 +191,21 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
 
 export function proposalNotes(
   sql: Sql,
-  proposal: Pick<ProposalRow, "kind" | "patch" | "noteId">,
+  proposal:
+    | Pick<ChangeProposalRow, "kind" | "patch" | "noteId">
+    | Pick<ConflictProposalRow, "kind" | "patch" | "noteId">
+    | Pick<SchemaProposalRow, "kind" | "patch" | "noteId">,
   reader: Principal,
 ): Array<string> | undefined {
   if (proposal.kind === "conflict") {
     if (reader.selection) return undefined;
     const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
-    return note && project({ ...note, class: conflictClass(note, JSON.parse(proposal.patch)) }, reader)
+    return note && project({ ...note, class: conflictClass(note, fromJson(proposal.patch)) }, reader)
       ? [note.id]
       : undefined;
   }
   if (proposal.kind !== "change") return undefined;
-  const items: Array<PlanItem> = JSON.parse(proposal.patch);
+  const items = fromJson(proposal.patch);
   const seen = items.every((item) => {
     const note = getNote(sql, item.noteId);
     if (reader.selection && item.baseRev > 0 && note?.rev !== item.baseRev) return false;
@@ -224,9 +246,11 @@ function proposer(sql: Sql, actor: string): string {
 
 function conflictClass(note: NoteRow, kept: Diff): NoteRow["class"] {
   if (note.class === "sensitive") return "sensitive";
-  const data = JSON.parse(note.fm);
-  const valuesOn = (key: "before" | "after") =>
-    Object.fromEntries(Object.entries(kept.fields).map(([field, c]) => [field, c[key]]));
+  const data = fieldsOf(note);
+  const valuesOn = (key: "before" | "after"): Fields =>
+    Object.fromEntries(
+      Object.entries(kept.fields).flatMap(([field, c]) => (c[key] === undefined ? [] : [[field, c[key]]])),
+    );
   return holdsGrades({ ...data, ...valuesOn("before") }) || holdsGrades({ ...data, ...valuesOn("after") })
     ? "sensitive"
     : "normal";
@@ -237,12 +261,12 @@ export function pending(sql: Sql, reader: Principal): Array<Pending> {
     .all<ProposalRow>("SELECT * FROM proposals WHERE status = 'open' ORDER BY id")
     .flatMap((proposal): Array<Pending> => {
       if (proposal.kind === "schema" || !proposalNotes(sql, proposal, reader)) return [];
-      let items: Array<PlanItem>;
-      if (proposal.kind === "change") items = JSON.parse(proposal.patch);
+      let items: ReadonlyArray<PlanItem>;
+      if (proposal.kind === "change") items = fromJson(proposal.patch);
       else {
         const note = proposal.noteId === null ? undefined : getNote(sql, proposal.noteId);
         if (!note) return [];
-        const kept: Diff = JSON.parse(proposal.patch);
+        const kept = fromJson(proposal.patch);
         const cls = conflictClass(note, kept);
         items = [{ noteId: note.id, baseRev: note.rev, path: note.path, class: cls, patch: kept }];
       }
@@ -285,7 +309,7 @@ export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
 }
 
 export function releaseDue(sql: Sql, now: number): void {
-  const due = sql.all<ProposalRow>(
+  const due = sql.all<ChangeProposalRow>(
     `SELECT * FROM proposals WHERE status = 'open' AND kind = 'change' AND autoApplyAt <= ?
      ORDER BY autoApplyAt, id`,
     now,

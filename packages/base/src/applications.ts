@@ -1,21 +1,18 @@
-import { meetsEdges, requirementsOf } from "@kipi/core";
+import { isFields, meetsEdges, requirementsOf } from "@kipi/core";
 import type { ReviewNote } from "@kipi/core";
 
-import { listNotes } from "./notes.ts";
+import { fieldsOf, listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
-const asReview = (note: NoteRow): ReviewNote => ({ id: note.id, path: note.path, data: JSON.parse(note.fm) });
-
-const isMapping = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const asReview = (note: NoteRow): ReviewNote => ({ id: note.id, path: note.path, data: fieldsOf(note) });
 
 const checkTypes = (application: ReviewNote) =>
   [application.data["requirements"]].flat().flatMap((item) => {
-    const check = isMapping(item) ? item["check"] : undefined;
-    return isMapping(check) && typeof check["type"] === "string" ? [check["type"]] : [];
+    const check = isFields(item) ? item["check"] : undefined;
+    return isFields(check) && typeof check["type"] === "string" ? [check["type"]] : [];
   });
 
 function checkedNotes(
@@ -40,8 +37,8 @@ export function checksOf(sql: Sql, reader: Principal, application: NoteRow, now:
   const items = [note.data["requirements"]].flat();
   const missing = judged.flatMap((requirement, i) => {
     if (requirement.status === "met") return [];
-    const check = isMapping(items[i]) ? items[i]["check"] : undefined;
-    return [{ need: requirement.need, why: requirement.why ?? "", unsure: partial && isMapping(check) }];
+    const check = isFields(items[i]) ? items[i]["check"] : undefined;
+    return [{ need: requirement.need, why: requirement.why ?? "", unsure: partial && isFields(check) }];
   });
   return {
     passing: judged.flatMap(({ need, status, by }) => (status === "met" ? [{ need, by }] : [])),

@@ -11,7 +11,7 @@ import {
   recordUpload,
   sealFile,
 } from "../../packages/base/src/index.ts";
-import type { Connection, Extracted, Sql, ToolContext } from "../../packages/base/src/index.ts";
+import type { Connection, Extracted, Sql, ToolContext, TOOLS } from "../../packages/base/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 
@@ -75,7 +75,7 @@ export interface Case {
   readonly question: string;
   readonly answers: ReadonlyArray<string>;
   readonly search: string;
-  readonly query?: Readonly<Record<string, unknown>>;
+  readonly query?: typeof TOOLS.query.input.infer;
 }
 
 const FIRST = "#151";
@@ -701,20 +701,6 @@ export function callFor(c: Case, route: Route, limit: number | "default" = K) {
   return { name: route, args: { mode: "context", question: c.question, ...at }, words: c.question };
 }
 
-const pathsAt = (sql: Sql, value: Record<string, unknown>, key: string) => {
-  const list = value[key];
-  return Array.isArray(list)
-    ? list.flatMap(
-        (item: { path?: string; file?: string }) =>
-          item.path ?? (item.file === undefined ? [] : `file:${getFile(sql, item.file)?.name ?? item.file}`),
-      )
-    : [];
-};
-
-function askPaths(sql: Sql, value: Record<string, unknown>) {
-  return [...pathsAt(sql, value, "notes"), ...pathsAt(sql, value, "pages"), ...pathsAt(sql, value, "linked")];
-}
-
 export function retrieve(
   sql: Sql,
   reader: Connection,
@@ -732,14 +718,19 @@ export function retrieve(
     ...embedding,
   });
   if (!answer.ok) throw new Error(`${c.id} ${route}: ${answer.error}`);
-  const value = answer.value as Record<string, unknown>;
-  const mode = value["mode"] === "hybrid" ? "hybrid" : "keyword";
-  const paths =
-    route === "query"
-      ? pathsAt(sql, value, "rows")
-      : route === "search"
-        ? [...pathsAt(sql, value, "hits"), ...pathsAt(sql, value, "related")]
-        : askPaths(sql, value);
+  const { value } = answer;
+  const mode = "mode" in value && value.mode === "hybrid" ? "hybrid" : "keyword";
+  const items =
+    "rows" in value
+      ? value.rows
+      : "hits" in value
+        ? [...value.hits, ...value.related]
+        : "notes" in value
+          ? [...value.notes, ...value.pages, ...value.linked]
+          : [];
+  const paths = items.flatMap((item) =>
+    "file" in item ? `file:${getFile(sql, item.file)?.name ?? item.file}` : (item.path ?? []),
+  );
   return { case: c.id, route, mode, paths, chars: JSON.stringify(value).length };
 }
 

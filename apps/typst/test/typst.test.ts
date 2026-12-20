@@ -1,4 +1,7 @@
-import { typstOf } from "@kipi/core";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+
+import { TYPST_FONT, typstOf } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { Miniflare } from "../../../scripts/miniflare.ts";
@@ -66,5 +69,12 @@ describe("typst", () => {
     const out = await pdf("#let x = (");
     expect(out.status).toBe(422);
     expect(new TextDecoder().decode(out.bytes)).toMatch(/unclosed delimiter/);
+  });
+
+  it("ships the font family that core's template names", async () => {
+    const files = await readdir(join(import.meta.dirname, "../fonts"));
+    const prefix = TYPST_FONT.replaceAll(" ", "");
+    const expected = ["Bold", "BoldItalic", "Italic", "Regular"].map((style) => `${prefix}-${style}.otf`);
+    expect(files.filter((file) => file.endsWith(".otf")).toSorted()).toEqual(expected);
   });
 });

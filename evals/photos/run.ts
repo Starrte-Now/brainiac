@@ -4,18 +4,29 @@ import { join } from "node:path";
 import {
   dataKey,
   getFile,
+  fromJson,
   listNotes,
   recordUpload,
   sealFile,
   shareFile,
   shareHash,
 } from "../../packages/base/src/index.ts";
-import type { Sql } from "../../packages/base/src/index.ts";
+import type { Diff } from "../../packages/core/src/index.ts";
+import type { Json, Sql } from "../../packages/base/src/index.ts";
 import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
 import { installed, isCodex, run } from "../shared/runners.ts";
 import { another } from "../shared/sampling.ts";
-import { connection, fixtureRecord, PERSON, ROOT, serve, signature, SKILL } from "../shared/world.ts";
+import {
+  connection,
+  fixtureRecord,
+  openChanges,
+  PERSON,
+  ROOT,
+  serve,
+  signature,
+  SKILL,
+} from "../shared/world.ts";
 import { CASES } from "./cases.ts";
 import type { Outcome } from "./cases.ts";
 
@@ -29,7 +40,7 @@ function uploadPhoto(sql: Sql, key: Uint8Array, file: string, mime: string, text
   const { sha256 } = sealFile(key, bytes);
   const upload = { sha256, r2Key: `blobs/eval/${sha256}`, mime, bytes: bytes.length, text };
   const result = recordUpload(sql, key, upload, PERSON);
-  if (!("sidecar" in result) || result.sidecar === undefined) throw new Error(JSON.stringify(result));
+  if (!("sidecar" in result)) throw new Error(JSON.stringify(result));
   return { sha256, note: result.sidecar, bytes, mime };
 }
 
@@ -63,17 +74,12 @@ function world() {
 
 function movesIn(sql: Sql): Record<string, string> {
   const moves: Record<string, string> = {};
-  const plans = sql.all<{ patch: string }>(
-    "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
-  );
-  for (const { patch } of plans)
-    for (const item of JSON.parse(patch) as Array<{ noteId: string; patch: { path?: { after: string } } }>)
-      if (item.patch.path) moves[item.noteId] = item.patch.path.after;
-  const moved = sql.all<{ noteId: string; patch: string }>(
+  for (const item of openChanges(sql)) if (item.patch.path) moves[item.noteId] = item.patch.path.after;
+  const moved = sql.all<{ noteId: string; patch: Json<Diff> }>(
     "SELECT noteId, patch FROM revisions WHERE actor LIKE 'connection:%'",
   );
   for (const { noteId, patch } of moved) {
-    const after = (JSON.parse(patch) as { path?: { after: string } }).path?.after;
+    const after = fromJson(patch).path?.after;
     if (after !== undefined) moves[noteId] = after;
   }
   return moves;

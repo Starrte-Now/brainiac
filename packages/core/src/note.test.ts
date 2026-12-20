@@ -1,8 +1,20 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNote, splitNote } from "./note.ts";
+import { parseNote, splitNote, valueAt } from "./note.ts";
 import { patch } from "./patch.ts";
+
+describe("valueAt", () => {
+  it("reads own properties of mappings and lists along a dotted path", () => {
+    const data = { sources: [{ resource: "../documents/trf.md" }], scores: { overall: 7.5 } };
+    expect(valueAt(data, "sources.0.resource")).toBe("../documents/trf.md");
+    expect(valueAt(data, "sources.length")).toBe(1);
+    expect(valueAt(data, "sources.1")).toBeUndefined();
+    expect(valueAt(data, "sources.map")).toBeUndefined();
+    expect(valueAt(data, "scores.overall")).toBe(7.5);
+    expect(valueAt(data, "__proto__")).toBeUndefined();
+  });
+});
 
 describe("parseNote", () => {
   it("reads front-matter as YAML 1.2 whatever its %YAML line says, as other readers show it", () => {
@@ -51,15 +63,25 @@ describe("splitNote (property)", () => {
         const parts = splitNote(raw);
         expect(raw.slice(parts.bodyStart)).toBe(parts.body);
         expect(raw.slice(parts.yamlStart, parts.yamlStart + parts.yaml.length)).toBe(parts.yaml);
-        if (!parts.hasFrontMatter)
-          expect(`${raw.startsWith("\ufeff") ? "\ufeff" : ""}${parts.body}`).toBe(raw);
-        else {
-          expect(parts.yamlStart + parts.yaml.length).toBeLessThanOrEqual(parts.bodyStart);
-          expect(raw.slice(0, parts.yamlStart).replace("\ufeff", "")).toMatch(/^---\r?\n$/);
-          expect(raw.slice(parts.yamlStart + parts.yaml.length, parts.bodyStart)).toMatch(
-            /^---[ \t]*(\r?\n)?$/,
-          );
-        }
+        const bom = raw.startsWith("\ufeff") ? "\ufeff" : "";
+        const checked = parts.hasFrontMatter
+          ? {
+              hasFrontMatter: true as const,
+              ordered: parts.yamlStart + parts.yaml.length <= parts.bodyStart,
+              open: /^---\r?\n$/.test(raw.slice(0, parts.yamlStart).replace("\ufeff", "")),
+              close: /^---[ \t]*(\r?\n)?$/.test(
+                raw.slice(parts.yamlStart + parts.yaml.length, parts.bodyStart),
+              ),
+            }
+          : {
+              hasFrontMatter: false as const,
+              whole: `${bom}${parts.body}`,
+            };
+        expect(checked).toEqual(
+          parts.hasFrontMatter
+            ? { hasFrontMatter: true, ordered: true, open: true, close: true }
+            : { hasFrontMatter: false, whole: raw },
+        );
       }),
       { numRuns: 5000 },
     );

@@ -1,10 +1,10 @@
-import { expiresIn, nextStageAt, remindable, stageOf } from "@kipi/core";
+import { expiresIn, nextStageAt, remindable, stageOf, str } from "@kipi/core";
 import type { Stage } from "@kipi/core";
 
 import { emailOn } from "./emails.ts";
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";
-import { listNotes } from "./notes.ts";
+import { fieldsOf, listNotes } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 export const REMINDERS = "reminders";
@@ -85,7 +85,7 @@ export function reminderWork(sql: Sql, now: number): Reminder {
   const notes = listNotes(sql).map((note) => ({
     id: note.id,
     path: note.path,
-    data: JSON.parse(note.fm),
+    data: fieldsOf(note),
     class: note.class,
   }));
   const due = new Map(remindable(notes, now).map((item) => [item.note.id, item]));
@@ -98,7 +98,7 @@ export function reminderWork(sql: Sql, now: number): Reminder {
       .filter((note) => note.class === "normal")
       .map(
         (note) =>
-          `${note.data["title"] ?? note.path} expires ${expiresIn(String(note.data["expires"]), now)}`,
+          `${str(note.data["title"]) ?? note.path} expires ${expiresIn(str(note.data["expires"]) ?? "", now)}`,
       ),
     private: named.filter((note) => note.class === "sensitive").length,
     covered,

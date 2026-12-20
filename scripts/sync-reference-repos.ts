@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import pkg from "../package.json" with { type: "json" };
 import { referenceRepos } from "./reference-repos.ts";
 import type { ReferenceRepo } from "./reference-repos.ts";
 
@@ -25,9 +26,7 @@ if (import.meta.main) {
   if (only && repos.length === 0) {
     throw new Error(`Unknown repo "${only}". Known: ${referenceRepos.map((r) => r.id).join(", ")}`);
   }
-  const versions: Record<string, string> = JSON.parse(
-    readFileSync(join(ROOT, "package.json"), "utf8"),
-  ).devDependencies;
+  const versions = pkg.devDependencies;
   const git = (a: Array<string>) => spawnSync("git", a, { cwd: root, stdio: "inherit" }).status === 0;
   for (const repo of repos) {
     const dir = join(root, ".repos", repo.id);

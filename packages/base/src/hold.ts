@@ -1,11 +1,13 @@
 import { BUILT_IN_TYPES, deepEqual, parseManifest, pathKey, PathError, splitNote } from "@kipi/core";
-import type { Manifest, PlanItem } from "@kipi/core";
+import type { Fields, Manifest, PlanItem } from "@kipi/core";
 
 import { relationTarget } from "./approvals.ts";
 import type { Effect } from "./approvals.ts";
 import type { Mutation } from "./mutate.ts";
+import { fieldsOf } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export type Action =
   | Mutation
@@ -21,13 +23,25 @@ export interface Proposed {
 
 export const DAY_MS = 24 * 60 * 60_000;
 
+const PARSED_MANIFEST = new WeakMap<
+  Sql,
+  { readonly version: number; readonly raw: string; readonly manifest: Manifest }
+>();
+
 export function manifestOf(sql: Sql): Manifest | undefined {
-  const [schema] = sql.all<{ manifest: string }>("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1");
-  return schema && parseManifest(schema.manifest);
+  const [schema] = sql.all<{ version: number; manifest: string }>(
+    "SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 1",
+  );
+  if (!schema) return undefined;
+  const cached = PARSED_MANIFEST.get(sql);
+  if (cached?.version === schema.version && cached.raw === schema.manifest) return cached.manifest;
+  const manifest = parseManifest(schema.manifest);
+  PARSED_MANIFEST.set(sql, { version: schema.version, raw: schema.manifest, manifest });
+  return manifest;
 }
 
-const liveData = (note: NoteRow | undefined): Readonly<Record<string, unknown>> | undefined =>
-  note && note.deletedAt === null ? JSON.parse(note.fm) : undefined;
+const liveData = (note: NoteRow | undefined): Fields | undefined =>
+  note && note.deletedAt === null ? fieldsOf(note) : undefined;
 
 const keyOf = (path: string) => {
   try {
@@ -48,8 +62,7 @@ function heldOf(manifest: Manifest | undefined) {
     if (area !== undefined) areas.push(area);
   }
   return {
-    type: (data: Readonly<Record<string, unknown>> | undefined) =>
-      typeof data?.["type"] === "string" && types.has(data["type"]),
+    type: (data: Fields | undefined) => typeof data?.["type"] === "string" && types.has(data["type"]),
     area: (path: string) => {
       const key = keyOf(path);
       return key !== undefined && areas.some((area) => key.startsWith(`${area}/`));
@@ -82,7 +95,7 @@ export function holds(sql: Sql, manifest: Manifest | undefined, { before, after 
     held.type(liveData(relationTarget(sql, after, supersedes)));
   if (edge) return true;
   if (!before) return false;
-  const prior: Readonly<Record<string, unknown>> = JSON.parse(before.fm);
+  const prior = fieldsOf(before);
   if (before.path !== after.path && (held.area(before.path) || held.type(prior))) return true;
   if (!held.type(prior)) return false;
   if (!is) return was !== undefined;
@@ -104,13 +117,13 @@ export function recordHeld(
   id: string,
 ): Proposed {
   const [waiting] = sql
-    .all<{ id: string; autoApplyAt: number | null; action: string }>(
+    .all<{ id: string; autoApplyAt: number | null; action: Json<Action> }>(
       `SELECT id, autoApplyAt, action FROM proposals
        WHERE status = 'open' AND kind = 'change' AND actor = ? AND patch = ?`,
       ctx.actor,
-      JSON.stringify(items),
+      toJson(items),
     )
-    .filter((row) => sameAction(JSON.parse(row.action), action));
+    .filter((row) => sameAction(fromJson(row.action), action));
   if (waiting) {
     if (autoApplyAt === null && waiting.autoApplyAt !== null) {
       sql.all("UPDATE proposals SET autoApplyAt = NULL WHERE id = ?", waiting.id);
@@ -123,10 +136,10 @@ export function recordHeld(
      VALUES (?, ?, ?, ?, ?, 'open', 'change', ?, ?)`,
     id,
     items.length === 1 ? (items[0]?.noteId ?? null) : null,
-    JSON.stringify(items),
+    toJson(items),
     ctx.actor,
     autoApplyAt,
-    JSON.stringify(action),
+    toJson(action),
     ctx.runId ?? null,
   );
   return { status: "proposed", proposalId: id, autoApplyAt };

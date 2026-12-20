@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,7 +16,13 @@ import { localCopy, tokenKey } from "../src/offline.ts";
 import { openState } from "../src/state.ts";
 import { inWorker } from "../src/offline-model.ts";
 
-const TARGET = 250;
+const qualityBar = readFileSync(
+  new URL("../../../docs/internals/10_quality-bar.md", import.meta.url),
+  "utf8",
+);
+const target = /^\| Offline `search`, warm, 20k chunks\s*\| < (\d+) ms/m.exec(qualityBar)?.[1];
+if (!target) throw new Error("Missing offline search target in the quality bar");
+const TARGET = Number(target);
 const NOTES = 1000;
 const CHUNKS = 20_000;
 const DIMS = 768;
@@ -30,7 +36,8 @@ const QUESTIONS = [
   "my robotics seminar award",
   "What did the thesis draft measure?",
   "python kernel tokens",
-];
+] as const;
+const question = (i: number) => QUESTIONS[i % QUESTIONS.length] ?? QUESTIONS[0];
 
 function bigNotes() {
   const words =
@@ -111,24 +118,24 @@ try {
   const ask = async (text: string) => {
     const answer = await copy.call("search", { text });
     if (!answer.ok) throw new Error(answer.error);
-    const { mode } = answer.value as { mode: string };
+    const { mode } = answer.value;
     if (mode !== "hybrid") throw new Error(`answered ${mode}, not by meaning`);
   };
   let start = performance.now();
-  await ask(QUESTIONS[0]!);
+  await ask(QUESTIONS[0]);
   const first = performance.now() - start;
-  for (let i = 0; i < WARMUP; i++) await ask(QUESTIONS[i % QUESTIONS.length]!);
+  for (let i = 0; i < WARMUP; i++) await ask(question(i));
   const samples: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();
-    await ask(QUESTIONS[i % QUESTIONS.length]!);
+    await ask(question(i));
     samples.push(performance.now() - start);
   }
   copy.close();
   const embedding: Array<number> = [];
   for (let i = 0; i < SAMPLES; i++) {
     start = performance.now();
-    await model.embed([embedText("query", QUESTIONS[i % QUESTIONS.length]!)]);
+    await model.embed([embedText("query", question(i))]);
     embedding.push(performance.now() - start);
   }
   const p95 = percentile(samples, 0.95);

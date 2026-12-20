@@ -1,13 +1,9 @@
+import { isFields, isYamlValue } from "@kipi/core";
 import { type } from "arktype";
 
 import { mcpUrl, messagesIn, post } from "./mcp.ts";
 
-export async function callRecord(
-  server: string,
-  token: string,
-  name: string,
-  args: unknown,
-): Promise<unknown> {
+export async function callRecord(server: string, token: string, name: string, args: unknown) {
   const url = mcpUrl(server);
   const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
   let response: Response;
@@ -24,7 +20,9 @@ export async function callRecord(
   if (parsed instanceof type.errors) throw new Error("Kipi's answer had no result. Try again.");
   const [{ text }] = parsed.result.content;
   if (parsed.result.isError) throw new Error(text);
-  return JSON.parse(text);
+  const value: unknown = JSON.parse(text);
+  if (!isYamlValue(value) || !isFields(value)) throw new Error("Kipi's answer had no result. Try again.");
+  return value;
 }
 
 const ToolResult = type({

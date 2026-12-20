@@ -15,10 +15,9 @@ import {
   principalOf,
   recordApproval,
   restrict,
-  SCHEMA_VERSION,
   serve,
 } from "@kipi/base";
-import type { Connection, NoteClass, NoteRow, Principal } from "@kipi/base";
+import type { Connection, NoteClass, NoteRow, Principal, Sql } from "@kipi/base";
 import type { PlanItem } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 
@@ -27,6 +26,20 @@ import type { Connect } from "../src/daemon.ts";
 interface Peer {
   readonly on: Parameters<Connect>[0];
   open: boolean;
+}
+
+const BEFORE_GRADES = 30;
+
+export function restoreBeforeGrades(sql: Sql) {
+  sql.all("ALTER TABLE files DROP COLUMN pageImages");
+  sql.all("ALTER TABLE audit DROP COLUMN searched");
+  sql.all("DROP TABLE last_searches");
+  sql.all("ALTER TABLE approvals DROP COLUMN requesters");
+  sql.all("ALTER TABLE connections DROP COLUMN directReads");
+  sql.all("DROP INDEX audit_created");
+  sql.all("ALTER TABLE audit DROP COLUMN createdNote");
+  sql.all("ALTER TABLE audit DROP COLUMN successSeq");
+  sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(BEFORE_GRADES));
 }
 
 export class TestRecord {
@@ -86,15 +99,7 @@ export class TestRecord {
 
   migrateGrades(): void {
     const before = currentSeq(this.sql);
-    this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    this.sql.all("ALTER TABLE audit DROP COLUMN searched");
-    this.sql.all("DROP TABLE last_searches");
-    this.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    this.sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    this.sql.all("DROP INDEX audit_created");
-    this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
+    restoreBeforeGrades(this.sql);
     migrate(this.sql);
     const pushed = changesSince(this.sql, before, this.reader);
     for (const peer of this.#peers) this.#later(peer, () => peer.on.message(pushed));

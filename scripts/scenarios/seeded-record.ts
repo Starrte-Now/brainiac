@@ -2,8 +2,6 @@ import type { Scenario } from "./scenario.ts";
 
 const score = "ielts-academic · 8.0 · 2026-11-02";
 
-// A new dev account opens on the fixture student's record (scripts/dev-auth.ts seeds it), not an empty one: the
-// overview lists her notes, the newer IELTS score supersedes the older, and a note opens with its fields.
 export default {
   next: "/",
   steps: [

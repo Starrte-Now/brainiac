@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import * as S from "effect/Schema";
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
@@ -74,6 +75,9 @@ export function problems(
       ),
     })),
     ...[...groups].map(([kind, group]) => {
+      const first = group[0];
+      const last = group.at(-1);
+      if (!first || !last) throw new Error("Empty request group");
       const refs = group
         .slice(-5)
         .map((r) => `\`${/^[0-9a-f]{16}$/.test(r.ray) ? r.ray : "-"}\``)
@@ -81,8 +85,8 @@ export function problems(
       return {
         title: `prod: ${kind}`,
         body: brief(
-          `${group.length} failed request${group.length === 1 ? "" : "s"} between ${utc(group[0]!.time)} and ` +
-            `${utc(group.at(-1)!.time)} UTC:\n\n\`\`\`\n${kind}\n\`\`\`\n\nLatest refs: ${refs}. ` +
+          `${group.length} failed request${group.length === 1 ? "" : "s"} between ${utc(first.time)} and ` +
+            `${utc(last.time)} UTC:\n\n\`\`\`\n${kind}\n\`\`\`\n\nLatest refs: ${refs}. ` +
             "`vp run logs --stage prod --ray <ref>` shows each one's lines.",
           "`vp run logs --stage prod --since 24h` no longer lists it.",
         ),
@@ -91,11 +95,12 @@ export function problems(
   ];
 }
 
-interface Issue {
-  title: string;
-  state: "OPEN" | "CLOSED";
-  stateReason: string;
-}
+const Issue = S.Struct({
+  title: S.String,
+  state: S.Literals(["OPEN", "CLOSED"]),
+  stateReason: S.NullOr(S.String),
+});
+type Issue = typeof Issue.Type;
 
 export const filed = (issues: ReadonlyArray<Issue>) =>
   new Set(issues.filter((i) => i.state === "OPEN" || i.stateReason === "NOT_PLANNED").map((i) => i.title));
@@ -115,12 +120,12 @@ async function main() {
   const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);
   if (!token || !accountId)
     throw new Error(`Couldn't read Cloudflare secrets from Doppler config ${config}.`);
-  const fails = (await runChecks(await stageCheckList("prod")))
-    .filter(({ check, result }) => result !== true && !check.optional)
-    .map(({ check, result }) => ({ name: check.name, fix: String(result) }));
+  const fails = (await runChecks(await stageCheckList("prod"))).flatMap(({ check, result }) =>
+    result !== true && !check.optional ? [{ name: check.name, fix: result.fix }] : [],
+  );
   const requests = await stored(accountId, token, workerName("prod"), { since: "24h", ray: undefined });
   const found = problems(fails, requests);
-  const issues = JSON.parse(
+  const issues = S.decodeSync(S.fromJsonString(S.Array(Issue)))(
     gh([
       "issue",
       "list",
@@ -133,7 +138,7 @@ async function main() {
       "--json",
       "title,state,stateReason",
     ]),
-  ) as Array<Issue>;
+  );
   const fresh = found.filter((p) => !filed(issues).has(p.title));
   for (const problem of fresh.slice(0, MAX_NEW)) {
     if (values["dry-run"]) console.log(`# ${problem.title}\n\n${problem.body}\n`);

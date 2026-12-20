@@ -1,6 +1,6 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { parseNote } from "@kipi/core";
+import { isFields, parseNote } from "@kipi/core";
 
 import {
   DOI_ACTOR,
@@ -63,7 +63,11 @@ function lookup(sql: Sql, id: string, now: number) {
 }
 
 const dois = (sql: Sql, now: number) => dueJobs(sql, now).filter((j) => j.kind === "doi");
-const synced = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data["synced"];
+const synced = (sql: Sql, id: string) => {
+  const value = parseNote(getNote(sql, id)?.raw ?? "").data["synced"];
+  ok(value === undefined || isFields(value));
+  return value;
+};
 const lastActor = (sql: Sql, id: string) =>
   sql.all<{ actor: string }>("SELECT actor FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 1", id)[0]
     ?.actor;
@@ -104,9 +108,9 @@ export const papersCases: Record<string, Case> = {
   "the linked ORCID iD gives the paper its author position, by iD alone, and linking or unlinking looks it up again":
     (sql, fixtures) => {
       const paper = record(sql, fixtures);
-      const position = () => (synced(sql, paper.id) as { position?: number }).position;
+      const position = () => synced(sql, paper.id)?.["position"];
       equal(installLookup(sql, lookup(sql, paper.id, T0), { ...FOUND, orcids: IDS }, T0), "installed");
-      same(Object.keys(synced(sql, paper.id) as object), [
+      same(Object.keys(synced(sql, paper.id) ?? {}), [
         "doi",
         "title",
         "venue",

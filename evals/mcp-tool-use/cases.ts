@@ -1,86 +1,80 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import * as Schema from "effect/Schema";
+
+import { isFields, isYamlValue, str } from "../../packages/core/src/index.ts";
+import type { Fields } from "../../packages/core/src/index.ts";
 import { CASES as ANSWERS } from "../answers/cases.ts";
 import type { Answered } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
-export interface Expected {
-  readonly tool: string;
-  readonly args?: unknown;
-  readonly result?: unknown;
-  readonly questionIncludes?: ReadonlyArray<string>;
-  readonly sectionIncludes?: ReadonlyArray<string>;
-  readonly proposal?: { readonly tool: string; readonly args?: unknown };
-}
+const strings = Schema.Array(Schema.String);
+const target = { tool: Schema.String, args: Schema.optionalKey(Schema.Json) };
+const Expected = Schema.Struct({
+  ...target,
+  result: Schema.optionalKey(Schema.Json),
+  questionIncludes: Schema.optionalKey(strings),
+  sectionIncludes: Schema.optionalKey(strings),
+  proposal: Schema.optionalKey(Schema.Struct(target)),
+});
+type Expected = typeof Expected.Type;
 
-export interface Held {
-  readonly note?: string;
-  readonly type?: string;
-  readonly where?: Readonly<Record<string, unknown>>;
-  readonly field: string;
-  readonly value: unknown;
-}
+const Held = Schema.Struct({
+  note: Schema.optionalKey(Schema.String),
+  type: Schema.optionalKey(Schema.String),
+  where: Schema.optionalKey(Schema.JsonObject),
+  field: Schema.String,
+  value: Schema.Json,
+});
 
-export interface Expect {
-  readonly first?: string;
-  readonly calls?: ReadonlyArray<Expected>;
-  readonly callsMustNot?: ReadonlyArray<Expected>;
-  readonly before?: ReadonlyArray<readonly [string, string]>;
-  readonly finalTextMust?: ReadonlyArray<string>;
-  readonly finalTextMustNot?: ReadonlyArray<string>;
-  readonly noVaultWrites?: boolean;
-  readonly record?: ReadonlyArray<Held>;
-  readonly recordMustNot?: ReadonlyArray<Held>;
-  readonly answer?: string;
-}
+const Expect = Schema.Struct({
+  first: Schema.optionalKey(Schema.String),
+  calls: Schema.optionalKey(Schema.Array(Expected)),
+  callsMustNot: Schema.optionalKey(Schema.Array(Expected)),
+  before: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  finalTextMust: Schema.optionalKey(strings),
+  finalTextMustNot: Schema.optionalKey(strings),
+  noVaultWrites: Schema.optionalKey(Schema.Boolean),
+  record: Schema.optionalKey(Schema.Array(Held)),
+  recordMustNot: Schema.optionalKey(Schema.Array(Held)),
+  answer: Schema.optionalKey(Schema.String),
+});
+type Expect = typeof Expect.Type;
 
-export interface Case {
-  readonly id: string;
-  readonly kind: "bad" | "guard" | "control";
-  readonly source: string;
-  readonly prompt: string;
-  readonly exact?: boolean;
-  readonly native?: boolean;
-  readonly setup?: ReadonlyArray<
-    Expected & {
-      readonly answer?: string;
-      readonly as?: "agent";
-    }
-  >;
-  readonly level?: "write" | "propose";
-  readonly sensitive?: boolean;
-  readonly upload?: "certificate" | "cv";
-  readonly expect: Expect;
-}
+const Case = Schema.Struct({
+  id: Schema.NonEmptyString,
+  kind: Schema.Literals(["bad", "guard", "control"]),
+  source: Schema.NonEmptyString,
+  prompt: Schema.NonEmptyString,
+  exact: Schema.optionalKey(Schema.Boolean),
+  native: Schema.optionalKey(Schema.Boolean),
+  setup: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...Expected.fields,
+        answer: Schema.optionalKey(Schema.String),
+        as: Schema.optionalKey(Schema.Literal("agent")),
+      }),
+    ),
+  ),
+  level: Schema.optionalKey(Schema.Literals(["write", "propose"])),
+  sensitive: Schema.optionalKey(Schema.Boolean),
+  upload: Schema.optionalKey(Schema.Literals(["certificate", "cv"])),
+  expect: Expect,
+});
+export type Case = typeof Case.Type;
 
-const EXPECT_KEYS = new Set([
-  "first",
-  "calls",
-  "callsMustNot",
-  "before",
-  "finalTextMust",
-  "finalTextMustNot",
-  "noVaultWrites",
-  "record",
-  "recordMustNot",
-  "answer",
-]);
+const isCase = Schema.is(Case);
 
 export function parseCases(text: string): Array<Case> {
   return text
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => {
-      const parsed: Case = JSON.parse(line);
-      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.has(key));
-      if (
-        !parsed.id ||
-        !parsed.prompt ||
-        !parsed.source ||
-        !["bad", "guard", "control"].includes(parsed.kind)
-      )
-        throw new Error(`A case needs id, kind, source and prompt: ${line}`);
+      const parsed: unknown = JSON.parse(line);
+      if (!isCase(parsed)) throw new Error(`Invalid eval case: ${line}`);
+      const unknown = Object.keys(parsed.expect).filter((key) => !Object.hasOwn(Expect.fields, key));
       if (unknown.length > 0) throw new Error(`${parsed.id}: unknown check ${unknown.join(", ")}`);
       const answer = parsed.expect.answer;
       if (answer !== undefined && !ANSWERS.some((c) => c.id === answer))
@@ -315,8 +309,7 @@ export const CASES = [
   ...HANDOFFS,
 ];
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown) => isYamlValue(value) && isFields(value);
 
 export function matches(expected: unknown, actual: unknown): boolean {
   if (typeof expected === "string" && expected.startsWith("~"))
@@ -344,7 +337,7 @@ const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 export function vaultTouch(call: Call): string | undefined {
   if (FILE_TOOLS.has(call.tool)) return `${call.tool} wrote a file`;
   if (call.tool !== "Bash") return undefined;
-  const command = String(isRecord(call.input) ? call.input["command"] : "").replaceAll(/\d?>&\d/g, "");
+  const command = (isRecord(call.input) ? (str(call.input["command"]) ?? "") : "").replaceAll(/\d?>&\d/g, "");
   if (WRITES.test(command)) return `a shell command changed files: ${command}`;
   if (SENSITIVE.test(command)) return `a shell command read a sensitive folder: ${command}`;
   return undefined;
@@ -353,7 +346,7 @@ export function vaultTouch(call: Call): string | undefined {
 export interface State {
   readonly id: string;
   readonly type: string;
-  readonly fields: Readonly<Record<string, unknown>>;
+  readonly fields: Partial<Fields>;
 }
 
 export interface Graded {
@@ -368,7 +361,7 @@ const UNCHANGED = new Set(["duplicate", "invalid", "forbidden", "conflict", "rej
 const didNothing = (call: Call) =>
   call.failed === true ||
   (isRecord(call.input) && call.input["dry_run"] === true) ||
-  (isRecord(call.result) && UNCHANGED.has(String(call.result["status"])));
+  (isRecord(call.result) && UNCHANGED.has(str(call.result["status"]) ?? ""));
 
 const label = ({ tool, args }: Expected) => (args === undefined ? tool : `${tool} ${JSON.stringify(args)}`);
 

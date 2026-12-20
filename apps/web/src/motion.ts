@@ -1,3 +1,4 @@
+export const PHONE = "(max-width: 760px)";
 const EASE = [0.23, 1, 0.32, 1] as const;
 export const BASE = { duration: 0.16, ease: EASE };
 export const SPRING = { type: "spring", stiffness: 420, damping: 26, mass: 0.8 } as const;

@@ -1,7 +1,8 @@
 import { project as visible } from "./project.ts";
 import { listConnections, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export interface AuditEntry {
   readonly successSeq?: number;
@@ -22,7 +23,7 @@ export function recordAudit(sql: Sql, entry: AuditEntry): void {
     entry.at,
     entry.actor,
     entry.tool,
-    JSON.stringify(entry.noteIds),
+    toJson(entry.noteIds),
     entry.secretName ?? null,
     entry.approvalId ?? null,
     entry.background ? 1 : 0,
@@ -51,7 +52,13 @@ export function followUp(
   shown: Iterable<string>,
   now: number,
 ): FollowUp | undefined {
-  const recent = sql.all<{ id: number; at: number; tool: string; noteIds: string; searched: number }>(
+  const recent = sql.all<{
+    id: number;
+    at: number;
+    tool: string;
+    noteIds: Json<ReadonlyArray<string>>;
+    searched: number;
+  }>(
     "SELECT id, at, tool, noteIds, searched FROM audit WHERE actor = ? ORDER BY id DESC LIMIT ?",
     actor,
     FOLLOW_UP_CALLS,
@@ -60,7 +67,7 @@ export function followUp(
   if (!search || search.at < now - FOLLOW_UP_MS || (search.tool !== "search" && search.tool !== "ask"))
     return undefined;
   const last = recent[0];
-  const searched = new Set<string>(JSON.parse(search.noteIds));
+  const searched = new Set<string>(fromJson(search.noteIds));
   const notes = [...shown].filter((id) => !id.startsWith("file:") && !id.startsWith("secret:"));
   const missedIds = notes.filter((id) => !searched.has(id));
   return {
@@ -89,7 +96,7 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Arr
   const rows = sql.all<{
     at: number;
     tool: string;
-    noteIds: string;
+    noteIds: Json<ReadonlyArray<string>>;
     approvalId: string | null;
     secretName: string | null;
     background: number;
@@ -100,7 +107,7 @@ export function auditOf(sql: Sql, connectionId: string, limit = AUDIT_PAGE): Arr
     limit,
   );
   return rows.map((row) => {
-    const ids: Array<string> = JSON.parse(row.noteIds);
+    const ids = fromJson(row.noteIds);
     return {
       at: row.at,
       tool: row.tool,
@@ -147,7 +154,7 @@ export function onboardingActivity(sql: Sql) {
   let observed = false;
   for (const connection of listConnections(sql)) {
     const actor = `connection:${connection.id}`;
-    const reads = sql.all<{ successSeq: number; tool: string; noteIds: string }>(
+    const reads = sql.all<{ successSeq: number; tool: string; noteIds: Json<ReadonlyArray<string>> }>(
       `SELECT successSeq, tool, noteIds FROM (
         SELECT * FROM audit WHERE actor=? ORDER BY id DESC LIMIT ?
       ) WHERE successSeq IS NOT NULL AND background=0
@@ -165,7 +172,7 @@ export function onboardingActivity(sql: Sql) {
           (read) =>
             read.tool === "get" &&
             read.successSeq >= project.seq &&
-            JSON.parse(read.noteIds).includes(project.id),
+            fromJson(read.noteIds).includes(project.id),
         )
     )
       observed = true;

@@ -1,6 +1,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { parseNote } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import {
   decide,
@@ -14,6 +15,8 @@ import {
   unlinkOrcid,
 } from "../src/index.ts";
 import type { Sql, Work } from "../src/index.ts";
+import { fromJson } from "../src/sql.ts";
+import type { Json } from "../src/sql.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -43,7 +46,7 @@ function withPaper(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
 }
 
 const openProposals = (sql: Sql) =>
-  sql.all<{ id: string; actor: string; patch: string }>(
+  sql.all<{ id: string; actor: string; patch: Json<Array<PlanItem>> }>(
     "SELECT id, actor, patch FROM proposals WHERE status = 'open' ORDER BY json_extract(patch, '$[0].path')",
   );
 
@@ -55,7 +58,7 @@ export const orcidCases: Record<string, Case> = {
       equal(linkedOrcid(sql), NADIA);
       const proposals = openProposals(sql);
       same(
-        proposals.map((p) => [p.actor, (JSON.parse(p.patch) as Array<{ path: string }>)[0]?.path]),
+        proposals.map((p) => [p.actor, fromJson(p.patch)[0]?.path]),
         [
           [ORCID_ACTOR, "facts/papers/finding-library-seats-with-occupancy-sensors.md"],
           [ORCID_ACTOR, "facts/papers/tokenizing-swahili-morphology.md"],

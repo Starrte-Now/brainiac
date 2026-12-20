@@ -1,3 +1,5 @@
+import { type } from "arktype";
+import { Buffer } from "../bytes.ts";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +47,7 @@ const apiRepo = (name: string, stars: number, extra: object = {}) => ({
 });
 
 class FakeGithub {
-  repos: Array<object> = [apiRepo("library-seat-finder", 214)];
+  repos = [apiRepo("library-seat-finder", 214)];
   reachable = [INSTALLATION];
   limited = new Set<number>();
   organizations = new Set<number>();
@@ -59,7 +61,7 @@ class FakeGithub {
     `W/"${page}-${createHash("sha256").update(JSON.stringify(this.repos)).digest("hex").slice(0, 12)}"`;
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = new URL(String(input));
+    const url = new URL(input instanceof Request ? input.url : input);
     const headers = new Headers(init?.headers);
     this.requests.push({ url: url.toString(), headers });
     const auth = headers.get("authorization") ?? "";
@@ -69,7 +71,9 @@ class FakeGithub {
       return Response.json({ token: `inst-${tokenFor[1]}` });
     }
     if (url.pathname === "/login/oauth/access_token") {
-      const body = JSON.parse(String(init?.body)) as { code?: string; refresh_token?: string };
+      const body = type({ "code?": "string", "refresh_token?": "string" }).assert(
+        await new Request(input, init).json(),
+      );
       if (body.refresh_token !== undefined) {
         this.refreshes.push(body.refresh_token);
         if (body.refresh_token !== `refresh-${this.refresh}`)
@@ -92,7 +96,7 @@ class FakeGithub {
     if (url.pathname === `/user/installations/${INSTALLATION}/repositories`) {
       if (auth !== "Bearer user-token" || !this.reachable.includes(INSTALLATION))
         return new Response("not found", { status: 404 });
-      const visible = this.repos.filter((repo) => !this.hidden.has((repo as { node_id: string }).node_id));
+      const visible = this.repos.filter((repo) => !this.hidden.has(repo.node_id));
       return Response.json({ total_count: visible.length, repositories: visible });
     }
     if (url.pathname === "/installation/repositories") {

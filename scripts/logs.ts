@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+import * as S from "effect/Schema";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
+import { name as resourceName } from "../infra/names.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -18,27 +21,37 @@ export interface RequestLog {
 
 export const failed = (r: RequestLog) => r.errored || r.outcome !== "ok" || (r.status ?? 0) >= 500;
 
-export interface StoredEvent {
-  timestamp?: number;
-  $metadata?: {
-    /**
-     * Cloudflare's cursor for the page after this event. Not unique: one prod day held 3,350 events under 2,979 ids
-     * (December 5, 2026), so never key or dedupe events by it.
-     */
-    id?: string;
-    requestId?: string;
-    rayId?: string;
-    level?: string;
-    message?: string;
-    error?: string;
-    statusCode?: number;
-  };
-  $workers?: {
-    requestId?: string;
-    outcome?: string;
-    event?: { request?: { method?: string; url?: string }; response?: { status?: number } };
-  };
-}
+const StoredEvent = S.Struct({
+  timestamp: S.optionalKey(S.Finite),
+  $metadata: S.optionalKey(
+    S.Struct({
+      id: S.optionalKey(S.String),
+      requestId: S.optionalKey(S.String),
+      rayId: S.optionalKey(S.String),
+      level: S.optionalKey(S.String),
+      message: S.optionalKey(S.String),
+      error: S.optionalKey(S.String),
+      statusCode: S.optionalKey(S.Finite),
+    }),
+  ),
+  $workers: S.optionalKey(
+    S.Struct({
+      requestId: S.optionalKey(S.String),
+      outcome: S.optionalKey(S.String),
+      event: S.optionalKey(
+        S.NullOr(
+          S.Struct({
+            request: S.optionalKey(
+              S.Struct({ method: S.optionalKey(S.String), url: S.optionalKey(S.String) }),
+            ),
+            response: S.optionalKey(S.Struct({ status: S.optionalKey(S.Finite) })),
+          }),
+        ),
+      ),
+    }),
+  ),
+});
+export type StoredEvent = typeof StoredEvent.Type;
 
 export function requestsFromEvents(events: ReadonlyArray<StoredEvent>): Array<RequestLog> {
   const byRequest = new Map<string, RequestLog>();
@@ -72,16 +85,23 @@ export function requestsFromEvents(events: ReadonlyArray<StoredEvent>): Array<Re
   return [...byRequest.values()].toSorted((a, b) => a.time - b.time);
 }
 
-export interface TailEvent {
-  eventTimestamp?: number;
-  outcome: string;
-  event?: {
-    request?: { method: string; url: string; headers?: Record<string, string> };
-    response?: { status: number };
-  } | null;
-  logs: Array<{ level: string; message: Array<unknown> }>;
-  exceptions: Array<{ name: string; message: string; stack?: string }>;
-}
+const TailEvent = S.Struct({
+  eventTimestamp: S.optionalKey(S.Finite),
+  outcome: S.String,
+  event: S.optionalKey(
+    S.NullOr(
+      S.Struct({
+        request: S.optionalKey(
+          S.Struct({ method: S.String, url: S.String, headers: S.optionalKey(S.Record(S.String, S.String)) }),
+        ),
+        response: S.optionalKey(S.Struct({ status: S.Finite })),
+      }),
+    ),
+  ),
+  logs: S.Array(S.Struct({ level: S.String, message: S.Array(S.Json) })),
+  exceptions: S.Array(S.Struct({ name: S.String, message: S.String, stack: S.optionalKey(S.String) })),
+});
+export type TailEvent = typeof TailEvent.Type;
 
 export const requestFromTail = (t: TailEvent): RequestLog => ({
   time: t.eventTimestamp ?? Date.now(),
@@ -109,7 +129,7 @@ export const format = (r: RequestLog) => {
 export function sinceMs(value: string): number {
   const match = /^(\d+)([mhd])$/.exec(value);
   if (!match) throw new Error(`--since takes a number and m, h or d, like 30m or 2d; got "${value}".`);
-  return Number(match[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as "m" | "h" | "d"];
+  return Number(match[1]) * (match[2] === "m" ? 60_000 : match[2] === "h" ? 3_600_000 : 86_400_000);
 }
 
 export function secret(name: string, config: string): string | undefined {
@@ -124,18 +144,20 @@ export function secret(name: string, config: string): string | undefined {
 
 export const dopplerConfig = (stage: string) => (stage === "prod" ? "prd" : "dev");
 
-export const workerName = (stage: string) => `kipi-worker-${stage.replaceAll("_", "-")}`;
+export const workerName = (stage: string) => resourceName(stage, "worker");
 
 export async function cloudflare(path: string, token: string, init: RequestInit = {}) {
   const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
     ...init,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
   });
-  const body = (await res.json()) as {
-    success: boolean;
-    errors?: Array<{ message: string }>;
-    result?: unknown;
-  };
+  const body = S.decodeUnknownSync(
+    S.Struct({
+      success: S.Boolean,
+      errors: S.optionalKey(S.Array(S.Struct({ message: S.String }))),
+      result: S.optionalKey(S.Json),
+    }),
+  )(await res.json());
   if (!body.success) {
     const message = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
     throw new Error(
@@ -161,7 +183,13 @@ export async function allEvents(
   for (let pages = 0; pages < MAX_PAGES; pages++) {
     const page = await query(offset);
     if ((page[0]?.timestamp ?? 0) > (events.at(-1)?.timestamp ?? Infinity)) break;
-    events.push(...page);
+    // Workers Logs cursor ids repeat. Even one request can log several lines in the same millisecond.
+    const boundary = events.at(-1)?.timestamp;
+    const seen = new Set<string>();
+    for (let i = events.length - 1; i >= 0 && events[i]?.timestamp === boundary; i--)
+      seen.add(JSON.stringify(events[i]));
+    for (const event of page)
+      if (event.timestamp !== boundary || !seen.has(JSON.stringify(event))) events.push(event);
     if (page.length < limit) return { events, complete: true };
     offset = page.at(-1)?.$metadata?.id;
     if (!offset) break;
@@ -183,17 +211,23 @@ export async function stored(
   ];
   const from = now - sinceMs(opts.since);
   const query = async (offset: string | undefined) => {
-    const result = (await cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        queryId: "kipi-logs",
-        view: "events",
-        timeframe: { from, to: now },
-        limit,
-        ...(offset && { offset }),
-        parameters: { filters },
+    const result = S.decodeUnknownSync(
+      S.Struct({
+        events: S.optionalKey(S.Struct({ events: S.optionalKey(S.Array(StoredEvent)) })),
       }),
-    })) as { events?: { events?: Array<StoredEvent> } };
+    )(
+      await cloudflare(`/accounts/${accountId}/workers/observability/telemetry/query`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          queryId: "kipi-logs",
+          view: "events",
+          timeframe: { from, to: now },
+          limit,
+          ...(offset && { offset }),
+          parameters: { filters },
+        }),
+      }),
+    );
     return result.events?.events ?? [];
   };
   const { events, complete } = await allEvents(query, limit);
@@ -206,19 +240,21 @@ export async function stored(
 
 async function tail(accountId: string, token: string, script: string, show: (r: RequestLog) => void) {
   const base = `/accounts/${accountId}/workers/scripts/${script}/tails`;
-  const { id, url } = (await cloudflare(base, token, { method: "POST", body: "{}" })) as {
-    id: string;
-    url: string;
-  };
+  const { id, url } = S.decodeUnknownSync(S.Struct({ id: S.String, url: S.String }))(
+    await cloudflare(base, token, { method: "POST", body: "{}" }),
+  );
   const close = () => cloudflare(`${base}/${id}`, token, { method: "DELETE" }).finally(() => process.exit(0));
   process.on("SIGINT", () => void close());
   const socket = new WebSocket(url, ["trace-v1"]);
   socket.addEventListener("open", () => console.error(`Tailing ${script}. Ctrl-C to stop.`));
-  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
-  socket.addEventListener("message", async (message) => {
-    // Frames arrive as Blobs in Node; Response reads a Blob or an ArrayBuffer alike.
-    const text = typeof message.data === "string" ? message.data : await new Response(message.data).text();
-    show(requestFromTail(JSON.parse(text) as TailEvent));
+  const decode = S.decodeUnknownSync(S.fromJsonString(TailEvent));
+  async function receive(data: unknown) {
+    if (typeof data !== "string" && !(data instanceof Blob) && !(data instanceof ArrayBuffer))
+      throw new Error("Unexpected Workers Tail frame");
+    show(requestFromTail(decode(typeof data === "string" ? data : await new Response(data).text())));
+  }
+  socket.addEventListener("message", (message) => {
+    void receive(message.data).catch((error: unknown) => console.error("Invalid Workers Tail event", error));
   });
   socket.addEventListener("close", () => void close());
 }

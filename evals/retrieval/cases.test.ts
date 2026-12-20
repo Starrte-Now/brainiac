@@ -119,17 +119,18 @@ describe("retrieval golden set", () => {
   it("calls a case a control or a guard only when the keyword index agrees", () => {
     const { sql, ids } = keyword();
     const paths = new Map(Object.entries(ids).map(([path, id]) => [id, path]));
-    for (const c of CASES) {
+    const matches = (c: Case) => {
       const hits = new Map<string | undefined, string>();
       for (const hit of search(sql, PERSON, c.search, { limit: 100 }).hits) {
         const path = "noteId" in hit ? paths.get(hit.noteId) : `file:${getFile(sql, hit.fileSha)?.name}`;
         if (!hits.has(path)) hits.set(path, hit.matched);
       }
-      const matched = c.answers.map((path) => hits.get(path));
-      if (c.kind === "control") expect(matched, c.id).toContain("words");
-      if (c.kind === "guard") expect(matched, c.id).toEqual(c.answers.map(() => undefined));
-    }
+      return c.answers.map((path) => hits.get(path));
+    };
+    const controls = CASES.filter((c) => c.kind === "control");
     const guards = CASES.filter((c) => c.kind === "guard");
+    for (const c of controls) expect(matches(c), c.id).toContain("words");
+    for (const c of guards) expect(matches(c), c.id).toEqual(c.answers.map(() => undefined));
     expect(guards.length).toBeGreaterThanOrEqual(CASES.length / 3);
   });
 

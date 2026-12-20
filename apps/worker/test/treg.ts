@@ -1,3 +1,4 @@
+import type { YamlValue } from "@kipi/core";
 import type { Web } from "../src/connectors/doi.ts";
 
 export const FIXTURE_LINKEDIN = "https://www.linkedin.com/in/kipi-fixture-nadia";
@@ -17,11 +18,11 @@ export interface Asked {
   readonly headers: Readonly<Record<string, string>>;
 }
 
-export function treg(answers: Readonly<Record<string, unknown>> = {}) {
+export function treg(answers: Readonly<Record<string, YamlValue>> = {}) {
   const asked: Array<Asked> = [];
   const web: Web = async (url, init) => {
     const endpoint = url.replace("https://treg.to/call/", "");
-    const body: unknown = JSON.parse(String(init.body));
+    const body: unknown = await new Response(init.body).json();
     asked.push({ endpoint, body, headers: Object.fromEntries(new Headers(init.headers)) });
     const answer = answers[endpoint];
     if (typeof answer === "number") return Response.json({ error: "refused" }, { status: answer });

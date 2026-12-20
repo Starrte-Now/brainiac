@@ -3,6 +3,7 @@
 // startup takes over a second of CPU, so the Worker loads the MCP SDK, Clerk and dev sign-in on first use (#171);
 // and `kipi mcp serve` must answer an agent in milliseconds, so the CLI's entry loads none of its commands
 // (#185). Neither had a check, and the first came back unnoticed when a constant was imported from the MCP handler.
+import * as S from "effect/Schema";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -21,15 +22,11 @@ function workspaceFile(specifier: string): string | undefined {
   const [, name, sub = ""] = /^@kipi\/([^/]+)(\/.*)?$/.exec(specifier) ?? [];
   if (!name) return undefined;
   const dir = join(ROOT, "packages", name);
-  const pkg: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-  const exports: unknown = pkg && typeof pkg === "object" && "exports" in pkg ? pkg.exports : undefined;
-  const entry: unknown = exports && typeof exports === "object" ? Reflect.get(exports, `.${sub}`) : undefined;
-  const file: unknown =
-    typeof entry === "string"
-      ? entry
-      : entry && typeof entry === "object"
-        ? Reflect.get(entry, "default")
-        : undefined;
+  const pkg = S.decodeSync(S.fromJsonString(S.Struct({ exports: S.JsonObject })))(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  );
+  const entry = pkg.exports[`.${sub}`];
+  const file = S.is(S.JsonObject)(entry) ? entry["default"] : entry;
   if (typeof file !== "string")
     throw new Error(`${specifier} names no source file in ${name}'s package.json.`);
   return resolve(dir, file);

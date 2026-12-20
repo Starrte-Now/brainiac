@@ -9,6 +9,7 @@ export function nodeSql(db: DatabaseSync): Sql {
     all: <Row>(query: string, ...params: Array<SqlValue>) => {
       let statement = statements.get(query);
       if (!statement) statements.set(query, (statement = db.prepare(query)));
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller names the SQL row shape
       return statement.all(...params) as Array<Row>;
     },
     transaction: (fn) => {

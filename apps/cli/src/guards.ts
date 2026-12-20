@@ -36,9 +36,7 @@ export function otherSyncTools(root: string): Array<string> {
     const plugins: unknown = JSON.parse(readFileSync(join(vault, ".obsidian", "core-plugins.json"), "utf8"));
     const enabled = Array.isArray(plugins)
       ? plugins.includes("sync")
-      : typeof plugins === "object" &&
-        plugins !== null &&
-        (plugins as Record<string, unknown>)["sync"] === true;
+      : typeof plugins === "object" && plugins !== null && "sync" in plugins && plugins.sync === true;
     if (enabled)
       found.push("Obsidian Sync is on for this vault; turn it off, Kipi already syncs every device.");
   } catch {}

@@ -13,3 +13,17 @@ it("the manifest's key gives the extension the origin the site trusts", () => {
   const id = [...hex].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16))).join("");
   expect(`chrome-extension://${id}`).toBe(EXTENSION_ORIGIN);
 });
+
+const tokens = (path: string) => {
+  const css = readFileSync(new URL(path, import.meta.url), "utf8");
+  const root = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? "";
+  return new Map([...root.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+};
+
+it("shares the site's token names and spacing across the two palettes", () => {
+  const extension = tokens("./extension.css");
+  const site = tokens("../../web/src/styles.css");
+  expect([...site.keys()]).toEqual(expect.arrayContaining([...extension.keys()]));
+  expect(extension.get("--gap")).toBeDefined();
+  expect(extension.get("--gap")).toBe(site.get("--gap"));
+});

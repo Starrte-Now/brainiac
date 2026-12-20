@@ -65,9 +65,9 @@ export function parseDelimitedPreview(
 }
 
 function csvPreviewDelimiter(text: string) {
-  const commas = [0, 0];
-  const semicolons = [0, 0];
-  let record = 0;
+  const commas: [number, number] = [0, 0];
+  const semicolons: [number, number] = [0, 0];
+  let record: 0 | 1 = 0;
   let second = false;
   let quoted = false;
   let fieldStart = true;
@@ -84,13 +84,13 @@ function csvPreviewDelimiter(text: string) {
       record = 1;
       fieldStart = true;
       continue;
-    } else if (char === ",") commas[record]!++;
-    else if (char === ";") semicolons[record]!++;
+    } else if (char === ",") commas[record]++;
+    else if (char === ";") semicolons[record]++;
     second ||= record === 1;
     fieldStart = char === "," || char === ";";
   }
-  if (semicolons[0]! <= commas[0]!) return ",";
+  if (semicolons[0] <= commas[0]) return ",";
   if (!second) return ";";
-  const consistentCommas = commas[0]! > 0 && commas[1] === commas[0];
+  const consistentCommas = commas[0] > 0 && commas[1] === commas[0];
   return semicolons[1] === semicolons[0] && !consistentCommas ? ";" : ",";
 }

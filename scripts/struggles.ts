@@ -9,6 +9,7 @@
 //   --json           the summary, or the person's events, as JSON for an agent
 // Events hold no note content, but reports and messages are people's and agents' own words, so keep this output out
 // of public issues.
+import * as S from "effect/Schema";
 import { parseArgs } from "node:util";
 
 import { dopplerConfig, secret, sinceMs } from "./logs.ts";
@@ -21,24 +22,25 @@ export interface Event {
   readonly source: "site" | "agent" | "person";
   readonly name: string;
   readonly session: string | null;
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: S.JsonObject;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isObject = S.is(S.JsonObject);
 
 /** Whether a row Neon gave back is an event, checked rather than trusted. */
 const isEvent = (row: unknown): row is Event =>
   isObject(row) &&
   ["baseId", "ownerId", "name"].every((key) => typeof row[key] === "string") &&
   typeof row["at"] === "number" &&
-  ["site", "agent", "person"].includes(String(row["source"])) &&
+  typeof row["source"] === "string" &&
+  ["site", "agent", "person"].includes(row["source"]) &&
   (row["session"] === null || typeof row["session"] === "string") &&
   isObject(row["data"]);
 
 export const parseEvents = (rows: ReadonlyArray<unknown>): Array<Event> => rows.filter(isEvent);
 
-const word = (value: unknown) => (value === undefined || value === null ? "" : String(value));
+const word = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 
 /** What went wrong in an event, as one line two people's same problem share; undefined when nothing did. */
 export function problemOf({ name, data }: Event): string | undefined {

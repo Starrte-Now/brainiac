@@ -1,3 +1,4 @@
+import { str } from "./note.ts";
 import { empty, sameValue, valueAt } from "./question-value.ts";
 import { deepEqual } from "./patch.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
@@ -46,18 +47,14 @@ const SOON_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
 const NOT_APPLICABLE = "not_applicable";
 
-const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 export { sameValue, valueAt };
 const words = (field: string) => field.replaceAll("_", " ");
 const labelOf = (note: ReviewNote) => str(note.data["title"]) ?? note.path;
 function fill(template: string, note: ReviewNote, field: string): string {
-  let missing = false;
-  const text = template.replaceAll(/\{([\w.]+)\}/g, (_, name: string) => {
-    const value = name === "title" ? labelOf(note) : note.data[name];
-    if (empty(value)) missing = true;
-    return show(value);
-  });
-  return missing ? `What's the ${words(field)} for ${labelOf(note)}?` : text;
+  const valueOf = (name: string) => (name === "title" ? labelOf(note) : note.data[name]);
+  const names = [...template.matchAll(/\{([\w.]+)\}/g)].map((m) => m[1] ?? "");
+  if (names.some((name) => empty(valueOf(name)))) return `What's the ${words(field)} for ${labelOf(note)}?`;
+  return template.replaceAll(/\{([\w.]+)\}/g, (_, name: string) => show(valueOf(name)));
 }
 
 type Spec = Manifest["types"][string];
@@ -126,6 +123,7 @@ export function findQuestions(
     if (about && field !== undefined && !sameValue(valueAt(about.data, field), question.data["was"]))
       continue;
     if (about && field !== undefined) covered.add(`${about.id}.${field}`);
+    const was = question.data["was"];
     const suggested = question.data["suggested"];
     const why = str(question.data["why"]);
     const context = about && reason(about);
@@ -141,8 +139,8 @@ export function findQuestions(
         about && field !== undefined
           ? askedInput(specOf(about), field, valueAt(about.data, field) ?? suggested)
           : { kind: "text" },
-      ...(!empty(question.data["was"]) && { current: question.data["was"] as YamlValue }),
-      ...(!empty(suggested) && { suggested: suggested as YamlValue }),
+      ...(!empty(was) && { current: was }),
+      ...(!empty(suggested) && { suggested }),
       ...(context && { deadline: context.deadline }),
       sensitive: sensitive(question, about, why ? undefined : context?.from),
       ...(question.data["from"] === "filer" && { filer: true }),

@@ -2,6 +2,10 @@
 // which costs startup CPU Cloudflare caps (docs/internals/02_architecture.md), so index.ts loads it on the first
 // `/mcp` request; anything index.ts needs before that lives here.
 
+import type { Selection } from "@kipi/core";
+
+export const NEW_AGENT_SELECTION: Selection = { notes: [], folders: [], types: [] };
+
 export const DEV_CLIENT = "kipi-dev";
 
 export const mcpResource = (origin: string) => `${origin}/mcp`;

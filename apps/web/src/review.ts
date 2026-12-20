@@ -4,7 +4,8 @@ import type { SyncClient } from "@kipi/sync";
 
 import { sign } from "./approve.ts";
 import type { ProposalItem } from "./record.ts";
-import { api } from "./record.ts";
+import { ask, errorOf, jsonPost } from "./ask.ts";
+import { stringField } from "./decode.ts";
 
 const SESSION_MS = 10 * 60 * 1000 - 30_000;
 export const SESSION_ITEMS = 50;
@@ -20,22 +21,16 @@ export const endSession = () => {
   session = undefined;
 };
 
-const postJson = (path: string, body: unknown) =>
-  api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-
 export async function openSession(
   noteIds: ReadonlyArray<string>,
 ): Promise<string | { readonly error: string }> {
-  const started = await postJson("/api/review", { noteIds }).catch(() => undefined);
-  const body = await started?.json().catch(() => ({}));
-  if (!started?.ok || typeof body?.nonce !== "string")
-    return { error: body?.error ?? "Review couldn't start. Are you online?" };
-  const nonce: string = body.nonce;
+  const started = await ask("/api/review", jsonPost({ noteIds }), stringField("nonce"));
+  if (started.kind !== "ok") return { error: errorOf(started, "Review couldn't start. Are you online?") };
+  const nonce = started.value;
   const signed = await sign(nonce);
   if ("error" in signed) return signed;
-  const opened = await postJson("/api/review/open", { nonce }).catch(() => undefined);
-  const answer = await opened?.json().catch(() => ({}));
-  if (!opened?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
+  const opened = await ask("/api/review/open", jsonPost({ nonce }));
+  if (opened.kind !== "ok") return { error: errorOf(opened, "Your passkey's answer didn't check out.") };
   session = { nonce, until: Date.now() + SESSION_MS, items: new Set(noteIds) };
   return nonce;
 }

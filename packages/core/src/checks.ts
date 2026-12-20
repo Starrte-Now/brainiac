@@ -4,8 +4,17 @@ export function scan(text: string, read: "text" | "ocr" = "text"): Array<Finding
   const found = new Set<Finding>();
   if (mrzRuns(text).some(isMrz)) found.add("mrz");
   if (hasIban(text, read === "ocr")) found.add("iban");
-  if (hasLabelled(ID_NUMBER, text) || SSN.test(text)) found.add("id-number");
-  if (hasLabelled(ACCOUNT_NUMBER, text)) found.add("account-number");
+  if (
+    hasLabelledNumber(text, ID_LABEL, 0, matchId) ||
+    hasLabelledNumber(text, VISA_LABEL, 1, matchId) ||
+    SSN.test(text)
+  )
+    found.add("id-number");
+  if (
+    hasLabelledNumber(text, ACCOUNT_LABEL, 0, matchAccount) ||
+    hasLabelledNumber(text, ACCT_LABEL, 1, matchAccount)
+  )
+    found.add("account-number");
   return FINDINGS.filter((finding) => found.has(finding));
 }
 
@@ -32,38 +41,130 @@ function mrzRuns(raw: string): Array<string> {
   ];
 }
 
-const EM_DASH = String.fromCodePoint(0x2014);
-const GAP = `[\\s:.()*_"'\`,|=/\\-\u2018\u2019\u201c\u201d\u2013${EM_DASH}]*`;
-const FILLER = "(?:(?:no|nos|number|num|nr|id|is)\\b|n\\.?[\u00b0\u00ba]|#)\\.?";
-const SPACE = String.raw`[^\S\r\n]+`;
-const labelled = (label: string, number: string, fillers = 0) =>
-  new RegExp(
-    `\\b(?=(?:${label})(?:['\u2019]s)?\\b${GAP}(?:\\([a-z ]{1,20}\\)${GAP})?(?:${FILLER}${GAP}){${fillers},2}(${number}))`,
-    "gi",
-  );
-const ID_DIGITS = `(?:[A-Z]{1,3}(?:${SPACE}|-)?)?\\d[\\dA-Z-]{0,24}(?:${SPACE}\\d[\\dA-Z-]{0,24}){0,5}|[A-Z0-9][A-Z0-9-]{5,24}`;
-const ID_LABEL = labelled(
-  "passport|passeport|passaporte|pasaporte|reisepass(?:nummer)?|national\\s+id(?:entity)?(?:\\s+card)?|nid|identity\\s+card|id\\s+card|social\\s+security|ssn|aadhaar|personalausweis|residence\\s+permit|tax\\s+id|driv(?:er['\u2019]?s|ing)\\s+licen[cs]e",
-  ID_DIGITS,
-);
-const ID_NUMBER = [ID_LABEL, labelled("visa", ID_DIGITS, 1)];
-const ACCOUNT_DIGITS = String.raw`\d{2,}(?:\.\d{2,}){2,}|\d(?:[^\S\r\n]|[\d-]){4,}\d`;
-const ACCOUNT_NUMBER = [
-  labelled(String.raw`account|a\/c|acct(?=[^\S\r\n]*:)`, ACCOUNT_DIGITS),
-  labelled("acct", ACCOUNT_DIGITS, 1),
-];
+const GAP_RUN = /[\s:.()*_"'`,|=/\-\u2018\u2019\u201c\u201d\u2013\u2014]+/y;
+const PAREN_TAG = /\([a-z ]{1,20}\)/iy;
+const FILLER = /(?:(?:no|nos|number|num|nr|id|is)\b|n\.?[\u00b0\u00ba]|#)\.?/iy;
+const HSPACE = /[^\S\r\n]+/y;
+const LETTERS_1_3 = /[A-Z]{1,3}/iy;
+const ID_CHUNK = /\d[\dA-Z-]{0,24}/iy;
+const ID_ALNUM = /[A-Z0-9][A-Z0-9-]{5,24}/iy;
+const DOTTED_ACCOUNT = /\d{2,}(?:\.\d{2,}){2,}/y;
+const PLAIN_ACCOUNT = /\d(?:[^\S\r\n]|[\d-])*/y;
+const IBAN_AFTER_LABEL = /[A-Z]{2}\d{2}[A-Z0-9 \t.\u00a0-]{11,50}/y;
+
+const ID_LABEL =
+  /\b(?:passport|passeport|passaporte|pasaporte|reisepass(?:nummer)?|national\s+id(?:entity)?(?:\s+card)?|nid|identity\s+card|id\s+card|social\s+security|ssn|aadhaar|personalausweis|residence\s+permit|tax\s+id|driv(?:er['\u2019]?s|ing)\s+licen[cs]e)(?:['\u2019]s)?\b/gi;
+const VISA_LABEL = /\bvisa(?:['\u2019]s)?\b/gi;
+const ACCOUNT_LABEL = /\b(?:account|a\/c|acct(?=[^\S\r\n]*:))(?:['\u2019]s)?\b/gi;
+const ACCT_LABEL = /\bacct(?:['\u2019]s)?\b/gi;
+const IBAN_LABEL = /\biban(?:[\s/-]*(?:bic|code|nummer))?(?:['\u2019]s)?\b/gi;
+
 const YEARS = /^(?:19|20)\d\d\s*[-\u2013]\s*(?:\d\d|(?:19|20)\d\d)$/;
-const hasLabelled = (patterns: RegExp | ReadonlyArray<RegExp>, text: string) =>
-  [patterns]
-    .flat()
-    .flatMap((pattern) => [...text.matchAll(pattern)])
-    .some(
-      ([, number = ""]) =>
-        (number.match(/\d/g)?.length ?? 0) >= 4 &&
-        number.replaceAll(/[\s.-]/g, "").length >= 6 &&
-        !YEARS.test(number.trim()),
-    );
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/;
+
+const isDigit = (code: number) => code >= 48 && code <= 57;
+
+function skipGap(text: string, from: number): number {
+  GAP_RUN.lastIndex = from;
+  return GAP_RUN.test(text) ? GAP_RUN.lastIndex : from;
+}
+
+type ReadNumber = (text: string, pos: number) => string | undefined;
+
+function afterFillers(text: string, start: number, minFillers: number, read: ReadNumber) {
+  const positions = [start];
+  let pos = start;
+  while (positions.length <= 2) {
+    FILLER.lastIndex = pos;
+    if (!FILLER.test(text)) break;
+    pos = skipGap(text, FILLER.lastIndex);
+    positions.push(pos);
+  }
+  while (positions.length > minFillers) {
+    const candidate = positions.pop();
+    if (candidate === undefined) break;
+    const number = read(text, candidate);
+    if (number !== undefined) return number;
+  }
+}
+
+function* labelled(text: string, label: RegExp, minFillers: number, read: ReadNumber) {
+  for (const match of text.matchAll(label)) {
+    const start = match.index + match[0].length;
+    const pos = skipGap(text, start);
+    const number = afterFillers(text, pos, minFillers, read);
+    if (number !== undefined) {
+      yield number;
+      continue;
+    }
+    const gap = text.slice(start, pos);
+    const open = gap.lastIndexOf("(");
+    if (open < 0) continue;
+    PAREN_TAG.lastIndex = start + open;
+    if (!PAREN_TAG.test(text)) continue;
+    const tagged = afterFillers(text, skipGap(text, PAREN_TAG.lastIndex), minFillers, read);
+    if (tagged !== undefined) yield tagged;
+  }
+}
+
+function matchId(text: string, pos: number): string | undefined {
+  let at = pos;
+  LETTERS_1_3.lastIndex = at;
+  const letters = LETTERS_1_3.exec(text);
+  if (letters) {
+    let after = at + letters[0].length;
+    if (text[after] === "-") {
+      after++;
+    } else {
+      HSPACE.lastIndex = after;
+      const space = HSPACE.exec(text);
+      if (space) after += space[0].length;
+    }
+    if (isDigit(text.charCodeAt(after))) at = after;
+  }
+  ID_CHUNK.lastIndex = at;
+  const first = ID_CHUNK.exec(text);
+  if (first) {
+    let end = at + first[0].length;
+    for (let group = 0; group < 5; group++) {
+      HSPACE.lastIndex = end;
+      const space = HSPACE.exec(text);
+      if (!space) break;
+      const nextStart = end + space[0].length;
+      ID_CHUNK.lastIndex = nextStart;
+      const next = ID_CHUNK.exec(text);
+      if (!next) break;
+      end = nextStart + next[0].length;
+    }
+    return text.slice(pos, end);
+  }
+  ID_ALNUM.lastIndex = pos;
+  return ID_ALNUM.exec(text)?.[0];
+}
+
+function matchAccount(text: string, pos: number): string | undefined {
+  DOTTED_ACCOUNT.lastIndex = pos;
+  const dotted = DOTTED_ACCOUNT.exec(text);
+  if (dotted) return dotted[0];
+  PLAIN_ACCOUNT.lastIndex = pos;
+  const plain = PLAIN_ACCOUNT.exec(text);
+  if (!plain) return undefined;
+  let end = plain[0].length;
+  while (end > 0 && !isDigit(plain[0].charCodeAt(end - 1))) end--;
+  return end >= 6 ? plain[0].slice(0, end) : undefined;
+}
+
+const isNumber = (number: string) =>
+  (number.match(/\d/g)?.length ?? 0) >= 4 &&
+  number.replaceAll(/[\s.-]/g, "").length >= 6 &&
+  !YEARS.test(number.trim());
+
+function hasLabelledNumber(text: string, label: RegExp, minFillers: number, read: ReadNumber): boolean {
+  for (const number of labelled(text, label, minFillers, read)) {
+    if (isNumber(number)) return true;
+  }
+  return false;
+}
 
 // IBAN lengths by country (the SWIFT registry). An unlisted country may be any legal length, 15 to 34.
 const IBAN_LENGTHS = new Map(
@@ -75,15 +176,15 @@ const IBAN_LENGTHS = new Map(
 const IBAN =
   /\b(?=([A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}\b|(?:[\s.-]+[A-Z0-9]{4}\b){2,8}(?:[\s.-]+[A-Z0-9]{1,3}\b)?)))/g;
 
-const LABELLED_IBAN = labelled(
-  String.raw`iban(?:[\s/-]*(?:bic|code|nummer))?`,
-  String.raw`[A-Z]{2}\d{2}[A-Z0-9 \t.\u00a0-]{11,50}`,
-);
+const readIban: ReadNumber = (text, pos) => {
+  IBAN_AFTER_LABEL.lastIndex = pos;
+  return IBAN_AFTER_LABEL.exec(text)?.[0];
+};
 
 function hasIban(text: string, misread: boolean): boolean {
   const checks = (iban: string) => misread || mod97(iban) === 1;
   const upper = text.toUpperCase();
-  for (const [, afterLabel = ""] of upper.matchAll(LABELLED_IBAN)) {
+  for (const afterLabel of labelled(upper, IBAN_LABEL, 0, readIban)) {
     const compact = afterLabel.replaceAll(/[^A-Z0-9]/g, "");
     const listed = IBAN_LENGTHS.get(compact.slice(0, 2));
     const lengths = listed === undefined ? Array.from({ length: 20 }, (_, i) => i + 15) : [listed];

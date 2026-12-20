@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseManifest, parseNote, requirementsOf } from "@kipi/core";
+import { must, parseManifest, parseNote, requirementsOf, str } from "@kipi/core";
 import type { ClientMessage, Manifest, ReviewNote } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 import type { Store, Write } from "@kipi/sync";
@@ -182,7 +182,7 @@ const notesWith = (tum: string): Array<ReviewNote> =>
     .filter((path) => path.endsWith(".md"))
     .map((path) => {
       const { data } = parseNote(path === TUM_PATH ? tum : fixture(path));
-      return { id: String(data["id"]), path, data };
+      return { id: must(str(data["id"]), path), path, data };
     });
 const judged = (tum: string) => {
   const notes = notesWith(tum);

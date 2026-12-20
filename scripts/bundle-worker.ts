@@ -23,7 +23,7 @@ export async function bundleWorker(entry: string): Promise<string> {
     },
   });
   const [result] = Array.isArray(output) ? output : [output];
-  const chunk = result && "output" in result ? result.output[0] : undefined;
+  const chunk = "output" in result ? result.output[0] : undefined;
   if (!chunk) throw new Error(`${entry} did not bundle`);
   return chunk.code;
 }

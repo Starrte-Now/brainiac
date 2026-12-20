@@ -1,3 +1,7 @@
+import { Approved, Challenge, Plan, Token, Uploaded } from "./answers.ts";
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
+import { Buffer } from "../src/bytes.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -5,8 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
+const WithSidecar = type({ file: { sha256: "string" }, sidecar: "string" });
+const Images = type({ images: type({ data: "string", mimeType: "string" }).array() });
 const SITE = "https://kipi.test";
 const USERCONTENT = "https://usercontent.kipi.test";
 const HTML = new TextEncoder().encode("<script>document.title='pwned'</script><p>hello</p>");
@@ -41,7 +46,7 @@ async function upload(user: string, bytes: Uint8Array, mime: string): Promise<st
     headers: { ...tab(user), "content-type": mime },
     body: bytes,
   });
-  const body = (await res.json()) as { file: { sha256: string } };
+  const body = Uploaded.assert(await res.json());
   if (res.status !== 200) throw new Error(JSON.stringify(body));
   return body.file.sha256;
 }
@@ -53,15 +58,14 @@ const askToken = (user: string, sha256: string, passkey = false) =>
 
 async function tokenUrl(user: string, sha256: string, passkey = true): Promise<string> {
   const res = await askToken(user, sha256, passkey);
-  const body = (await res.json()) as { url?: string };
+  const body = Token.assert(await res.json());
   if (!body.url) throw new Error(JSON.stringify(body));
   return body.url;
 }
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 describe("files", () => {
@@ -153,10 +157,10 @@ describe("files", () => {
       },
       body: new TextEncoder().encode("%PDF-Northvale University transcript\n"),
     });
-    const body = (await res.json()) as {
-      file: { sha256: string; name: string; path: string };
-      sidecar: string;
-    };
+    const body = type({
+      file: { sha256: "string", name: "string", path: "string" },
+      sidecar: "string",
+    }).assert(await res.json());
     expect(res.status).toBe(200);
     expect(body.file).toMatchObject({ name, class: "unclassified" });
     expect(body.file.path).toMatch(
@@ -188,16 +192,16 @@ describe("files", () => {
         body: JSON.stringify(body),
       });
     const classOf = async () => {
-      const { files } = (await (
-        await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("relabel") })
-      ).json()) as { files: Array<{ class: string }> };
+      const { files } = type({ files: type({ class: "string" }).array() }).assert(
+        await (await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("relabel") })).json(),
+      );
       return files[0]?.class;
     };
     expect((await kind({ kind: "passport" })).status).toBe(200);
     expect(await classOf()).toBe("vault");
     const asked = await kind({ kind: "transcript" });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     const unproved = await kind({ kind: "transcript", challenge });
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
@@ -228,7 +232,7 @@ describe("files", () => {
       headers: { ...tab("photos"), "content-type": "image/jpeg" },
       body: photo,
     });
-    const { file, sidecar } = (await res.json()) as { file: { sha256: string }; sidecar: string };
+    const { file, sidecar } = WithSidecar.assert(await res.json());
     const base = await record("photos");
     const agent = await base.addConnection({ kind: "cli" });
     await base.setGrants(agent.id, { level: "write", sensitive: true, holdDays: 0 });
@@ -243,33 +247,32 @@ describe("files", () => {
       });
     const asked = await share({ on: true });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     const shared = await share({ on: true, challenge }, true);
     expect(shared.status).toBe(200);
     expect(await shared.json()).toMatchObject({ file: { shared: true, class: "unclassified" } });
 
-    // The RPC stub's mapped type drops the success arm (its value is `unknown`), so it's read as a plain object.
-    const answer: object = await ask();
+    const answer = await ask();
     expect(answer).toMatchObject({ ok: true, images: [{ mimeType: "image/jpeg" }] });
-    const images = "images" in answer && Array.isArray(answer.images) ? answer.images : [];
+    const { images } = Images.assert(answer);
     expect(images.map((image) => Uint8Array.from(Buffer.from(image.data, "base64")))).toEqual([photo]);
     expect(answer).not.toHaveProperty("attach");
 
     expect((await share({ on: false })).status).toBe(200);
     expect(await ask()).toMatchObject({ ok: false });
 
-    const [note] = (await base.notes({ actor: "human" })) as Array<{ id: string; rev: number }>;
+    const notes = await base.notes({ actor: "human" });
+    if ("status" in notes) throw new Error(notes.reason);
+    const [note] = notes;
     const moved = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/move`, {
       method: "POST",
       headers: { ...tab("photos"), "content-type": "application/json" },
       body: JSON.stringify({ path: "documents/merit-certificate.md", baseRev: note?.rev }),
     });
     expect(moved.status).toBe(200);
-    const { files } = (await (
-      await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("photos") })
-    ).json()) as {
-      files: Array<{ path: string }>;
-    };
+    const { files } = type({ files: type({ path: "string" }).array() }).assert(
+      await (await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("photos") })).json(),
+    );
     expect(files[0]?.path).toMatch(/^documents\/files\/upload-/);
   });
 
@@ -283,7 +286,7 @@ describe("files", () => {
       },
       body: TRANSCRIPT,
     });
-    const { sidecar, file } = (await res.json()) as { sidecar: string; file: { sha256: string } };
+    const { sidecar, file } = WithSidecar.assert(await res.json());
     const base = await record("handoff");
     const retried = await mf.dispatchFetch(`${SITE}/api/files/${file.sha256}/retry`, {
       method: "POST",
@@ -300,7 +303,9 @@ describe("files", () => {
         headers: tab("handoff"),
       });
       expect(answer.status).toBe(200);
-      return (await answer.json()) as { connections: Array<{ id: string; sees: boolean }>; prompt: string };
+      return type({ connections: type({ id: "string", sees: "boolean" }).array(), prompt: "string" }).assert(
+        await answer.json(),
+      );
     };
     const before = await handoff();
     expect(before.connections).toMatchObject([
@@ -317,7 +322,7 @@ describe("files", () => {
       });
     const asked = await allow({ on: true });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     expect((await allow({ on: true, challenge })).status).toBe(403);
     const granted = await allow({ on: true, challenge }, true);
     expect(granted.status).toBe(200);
@@ -344,7 +349,7 @@ describe("files", () => {
       headers: { ...tab("scans"), "content-type": "application/pdf" },
       body: scan,
     });
-    const { file, sidecar } = (await res.json()) as { file: { sha256: string }; sidecar: string };
+    const { file, sidecar } = WithSidecar.assert(await res.json());
     const base = await record("scans");
     const agent = await base.addConnection({ kind: "cli" });
     await base.setGrants(agent.id, { level: "write", sensitive: true, holdDays: 0 });
@@ -357,12 +362,12 @@ describe("files", () => {
         headers: { ...(proved ? proving("scans") : tab("scans")), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    const { challenge } = (await (await share({ on: true })).json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await (await share({ on: true })).json());
     expect((await share({ on: true, challenge }, true)).status).toBe(200);
 
-    const answer: object = await ask();
+    const answer = await ask();
     expect(answer).toMatchObject({ ok: true, value: { photo: { mime: "application/pdf", shared: true } } });
-    const images = "images" in answer && Array.isArray(answer.images) ? answer.images : [];
+    const { images } = Images.assert(answer);
     expect(images.map((image) => Buffer.from(image.data, "base64").subarray(0, 3))).toEqual([
       Buffer.from([0xff, 0xd8, 0xff]),
     ]);
@@ -417,11 +422,7 @@ describe("sensitive note edits", () => {
     const edited = ielts.replace("overall: 8.0", "overall: 8.5");
     const asked = await save("verified", { raw: edited, baseRev: 1 });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as {
-      needsApproval: boolean;
-      planHash: string;
-      items: Array<{ patch: { fields: Record<string, unknown> } }>;
-    };
+    const plan = Plan.assert(await asked.json());
     expect(plan.needsApproval).toBe(true);
     expect(plan.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
     expect(await base.rev(ID)).toBe(1);
@@ -436,7 +437,7 @@ describe("sensitive note edits", () => {
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     const approved = await approve(proving("verified"));
-    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const { approvalId } = Approved.assert(await approved.json());
     expect(approved.status).toBe(200);
 
     const other = await save("verified", {

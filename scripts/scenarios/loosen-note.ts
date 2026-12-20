@@ -1,3 +1,4 @@
+import * as S from "effect/Schema";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,8 +18,7 @@ async function readNote(agent: Agent, id: string): Promise<object | "missing"> {
     throw new Error(`get answered ${JSON.stringify(answer)}`);
   const { value } = answer;
   if ("missing" in value && Array.isArray(value.missing) && value.missing.includes(id)) return "missing";
-  const notes = "notes" in value && Array.isArray(value.notes) ? value.notes : [];
-  const note = notes[0];
+  const note = "notes" in value && S.is(S.Array(S.Json))(value.notes) ? value.notes[0] : undefined;
   if (!note || typeof note !== "object") throw new Error(`unexpected get result: ${JSON.stringify(answer)}`);
   return note;
 }
@@ -31,7 +31,7 @@ async function saveRole(page: Page, raw: string, baseRev: number): Promise<numbe
     headers: { origin: url.origin, "content-type": "application/json" },
     data: { raw, baseRev },
   });
-  const body = (await res.json()) as { rev?: number; error?: string };
+  const body = S.decodeUnknownSync(S.JsonObject)(await res.json());
   if (!res.ok() || typeof body.rev !== "number")
     throw new Error(`saving role answered ${res.status()}: ${JSON.stringify(body)}`);
   return body.rev;

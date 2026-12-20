@@ -1,25 +1,15 @@
 import type { PlanItem } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 
 import { approvePlan } from "../approve.ts";
-import { api } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import type { NotePrivacyView, PrivacyNoteRef } from "../decode.ts";
+import { privacyViewOf } from "../decode.ts";
+import { useLoad } from "../load.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
-export interface PrivacyNoteRef {
-  readonly id: string;
-  readonly path: string;
-  readonly title: string;
-}
-
-export interface NotePrivacyView {
-  readonly class: "normal" | "sensitive";
-  readonly folder: string | null;
-  readonly type: string | null;
-  readonly gradeFields: ReadonlyArray<string>;
-  readonly quotes: ReadonlyArray<PrivacyNoteRef>;
-  readonly quotedBy: ReadonlyArray<PrivacyNoteRef>;
-}
+export type { NotePrivacyView } from "../decode.ts";
 
 function NoteLinks({ notes }: { readonly notes: ReadonlyArray<PrivacyNoteRef> }) {
   return (
@@ -103,7 +93,6 @@ export function NotePrivacy({
   readonly hasFile: boolean;
   readonly online: boolean;
 }) {
-  const [loaded, setLoaded] = useState<Loaded>();
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -114,59 +103,36 @@ export function NotePrivacy({
     readonly items: ReadonlyArray<PlanItem>;
   }>();
 
-  useEffect(() => {
-    if (noteClass !== "sensitive") return;
-    if (!online) {
-      setLoaded("offline");
-      return;
-    }
-    let current = true;
-    void api(`/api/notes/${noteId}/privacy`)
-      .then(
-        async (res): Promise<Loaded> =>
-          res.ok
-            ? await res.json().then(
-                (data: NotePrivacyView) => data,
-                () => "error" as const,
-              )
-            : "error",
-        () => "offline" as const,
-      )
-      .then((answer) => current && setLoaded(answer));
-    return () => {
-      current = false;
-    };
-  }, [noteId, rev, noteClass, online, attempt]);
+  const source = online && noteClass === "sensitive" ? noteId : undefined;
+  const details = useLoad<Loaded>(
+    source && `${source}:${rev}:${attempt}`,
+    async (signal) => {
+      const answer = await ask(`/api/notes/${noteId}/privacy`, { signal }, privacyViewOf);
+      if (answer.kind === "offline") return "offline";
+      return answer.kind === "ok" ? answer.value : "error";
+    },
+    source,
+  );
+  const loaded = online ? details : "offline";
 
-  const send = async (next: "normal" | "sensitive", baseRev: number, approvalId?: string) => {
-    const res = await api(`/api/notes/${noteId}/classify`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        class: next,
-        baseRev,
-        ...(approvalId !== undefined && { approvalId }),
-      }),
-    }).catch(() => undefined);
-    const answer = await res?.json().catch(() => ({}));
-    return { res, answer };
-  };
+  const send = (next: "normal" | "sensitive", baseRev: number, approvalId?: string) =>
+    ask(`/api/notes/${noteId}/classify`, jsonPost({ class: next, baseRev, approvalId }));
 
   const classify = async (next: "normal" | "sensitive") => {
     setBusy(true);
     setPlan(undefined);
     setMessage(undefined);
     try {
-      const { res, answer } = await send(next, rev);
-      if (res?.status === 409 && answer?.needsApproval) {
+      const answer = await send(next, rev);
+      if (answer.kind === "refused" && answer.status === 409 && "planHash" in answer) {
         setPlan({ baseRev: rev, next, planHash: answer.planHash, items: answer.items });
         return;
       }
-      if (!res?.ok)
+      if (answer.kind !== "ok")
         setMessage(
-          res
-            ? (answer?.error ?? "Its privacy didn't change.")
-            : "You're offline, so its privacy didn't change.",
+          answer.kind === "offline"
+            ? "You're offline, so its privacy didn't change."
+            : errorOf(answer, "Its privacy didn't change."),
         );
     } finally {
       setBusy(false);
@@ -177,10 +143,10 @@ export function NotePrivacy({
     if (!plan) return undefined;
     const approved = await approvePlan(plan.planHash, plan.items);
     if ("error" in approved) return approved;
-    const { res, answer } = await send(plan.next, plan.baseRev, approved.approvalId);
-    if (!res?.ok) {
-      const error = answer?.error ?? "Its privacy didn't change.";
-      if (res?.status === 409) {
+    const answer = await send(plan.next, plan.baseRev, approved.approvalId);
+    if (answer.kind !== "ok") {
+      const error = errorOf(answer, "Its privacy didn't change.");
+      if (answer.kind === "refused" && answer.status === 409) {
         setPlan(undefined);
         setMessage(error);
         return undefined;

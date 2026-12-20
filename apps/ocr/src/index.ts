@@ -93,7 +93,13 @@ export default class Ocr extends WorkerEntrypoint<Env> {
   }
 }
 
-const stream = (bytes: Uint8Array) => new Blob([bytes]).stream();
+const stream = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
 
 function signed(bytes: Uint8Array): boolean {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));

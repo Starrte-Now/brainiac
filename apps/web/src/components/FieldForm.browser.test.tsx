@@ -42,7 +42,7 @@ it("keeps what the person is typing when another tab's change lands, and saves i
 
 it("saves a date only once the person leaves it, never the wrong years it passes through while typed", async () => {
   const { client } = tab(IELTS_2026);
-  const expiresOf = () => String(parseNote(client.working(IELTS_2026.id) ?? "").data["expires"]);
+  const expiresOf = () => parseNote(client.working(IELTS_2026.id) ?? "").data["expires"];
   const form = () => (
     <FieldForm
       fields={fieldsOf(parseNote(client.working(IELTS_2026.id) ?? "").data, manifest)}
@@ -55,11 +55,16 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   );
   await using screen = await render(form());
   const expires = screen.getByLabelText(/^expires/);
+  const dateInput = () => {
+    const input = expires.element();
+    if (!(input instanceof HTMLInputElement)) throw new Error("Expected a date input");
+    return input;
+  };
   await userEvent.click(expires);
   // What Chromium reports after the first digit of a new year, as the person types it over the old one.
   await userEvent.fill(expires, "0002-11-02");
   expect(expiresOf()).toBe("2028-11-02");
-  (expires.element() as HTMLInputElement).blur();
+  dateInput().blur();
   await expect.element(expires).toHaveValue("2028-11-02");
   expect(expiresOf()).toBe("2028-11-02");
   await userEvent.fill(expires, "2029-11-02");
@@ -69,9 +74,9 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   // A partial date in an empty input never fires change in Chromium.
   await userEvent.fill(expires, "");
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(expiresOf()).toBe("undefined"));
+  await vi.waitFor(() => expect(expiresOf()).toBeUndefined());
   await screen.rerender(form());
-  const input = expires.element() as HTMLInputElement;
+  const input = dateInput();
   input.focus();
   await userEvent.keyboard("{Home}05");
   expect(input.validity.badInput).toBe(true);

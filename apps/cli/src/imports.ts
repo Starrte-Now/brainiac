@@ -1,10 +1,13 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
-import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote } from "@kipi/core";
-import type { Plan } from "@kipi/core";
+import type { ToolOutput } from "@kipi/base";
+import { fromCv, fromLinkedIn, fromVault, isLinkedIn, parseNote, str } from "@kipi/core";
+import type { Fields, Plan } from "@kipi/core";
 import { type } from "arktype";
 import JSZip from "jszip";
+
+export const Scan = type({ paths: "string[]" });
 
 export interface Source {
   readonly path: string;
@@ -34,7 +37,6 @@ async function pdfjs() {
   try {
     const [pdf, worker] = await Promise.all([
       import("pdfjs-dist/legacy/build/pdf.mjs"),
-      // @ts-expect-error pdf.js ships its worker without types; it is only handed back to pdf.js.
       import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
     ]);
     Object.assign(globalThis, { pdfjsWorker: worker });
@@ -107,8 +109,8 @@ export function scanReport(source: Source): Array<string> {
   const lines = [`${source.path}: ${source.as}`];
   const rows = source.plan.notes.map((note) => {
     const data = parseNote(note.raw).data;
-    const title = typeof data["title"] === "string" ? data["title"] : "";
-    return [String(data["type"]), title, note.path, note.sensitive ? " (sensitive)" : ""] as const;
+    const title = str(data["title"]) ?? "";
+    return [str(data["type"]) ?? "", title, note.path, note.sensitive ? " (sensitive)" : ""] as const;
   });
   const typeWidth = Math.max(9, ...rows.map(([kind]) => kind.length));
   const titleWidth = Math.max(0, ...rows.map(([, title]) => title.length));
@@ -144,7 +146,7 @@ const Refusal = type({ status: "string", message: "string" });
 
 export async function importSources(
   sources: ReadonlyArray<Source>,
-  call: (args: unknown) => Promise<unknown>,
+  call: (args: unknown) => Promise<Fields | ToolOutput<"import">>,
 ): Promise<{ readonly lines: Array<string>; readonly failed: boolean }> {
   const notes = sources.flatMap((source) => source.plan.notes);
   const inbox = sources

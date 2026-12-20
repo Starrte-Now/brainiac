@@ -1,5 +1,6 @@
 import { dlopen, FFIType, read } from "bun:ffi";
-import type { Pointer } from "bun:ffi";
+
+import { must } from "@kipi/core";
 
 export type Outcome = "done" | "missing" | "unsupported";
 
@@ -27,7 +28,7 @@ function posix(): Swap | undefined {
     });
     call = {
       rename: (from, to) => symbols.renamex_np(from, to, 0x2), // RENAME_SWAP
-      errno: () => read.i32(symbols["__error"]() as Pointer, 0),
+      errno: () => read.i32(must(symbols["__error"](), "errno"), 0),
       unsupported: [22, 45, 78], // EINVAL, ENOTSUP, ENOSYS
     };
   } else if (process.platform === "linux") {
@@ -41,7 +42,7 @@ function posix(): Swap | undefined {
     const AT_FDCWD = -100;
     call = {
       rename: (from, to) => symbols.renameat2(AT_FDCWD, from, AT_FDCWD, to, 2), // RENAME_EXCHANGE
-      errno: () => read.i32(symbols["__errno_location"]() as Pointer, 0),
+      errno: () => read.i32(must(symbols["__errno_location"](), "errno"), 0),
       unsupported: [22, 38, 95], // EINVAL, ENOSYS, EOPNOTSUPP
     };
   } else return undefined;

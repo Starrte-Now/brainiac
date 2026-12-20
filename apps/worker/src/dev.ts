@@ -1,5 +1,5 @@
 import { grantHash } from "@kipi/base";
-import type { GrantPlan, Level, NoteClass, Signature } from "@kipi/base";
+import type { Answer, GrantPlan, Level, NoteClass, Signature } from "@kipi/base";
 import { jwtVerify, SignJWT } from "jose";
 
 import { ACTION_LENGTH, devUserId } from "./auth/identity.ts";
@@ -21,7 +21,7 @@ export interface DevRecord {
     mutations: ReadonlyArray<{ readonly op: "create" } & SeedNote>,
     caller: { readonly actor: string },
   ): Promise<{ readonly status: string; readonly notes?: unknown }>;
-  tool(via: { readonly oauthClientId: string }, name: string, args: unknown): Promise<unknown>;
+  tool(via: { readonly oauthClientId: string }, name: string, args: unknown): Promise<Answer | void>;
   activity(): Promise<
     ReadonlyArray<{
       readonly connection: Grants &
@@ -79,8 +79,10 @@ function seedNotes(body: unknown): Array<SeedNote> | undefined {
   if (!body || typeof body !== "object" || !("notes" in body) || !Array.isArray(body.notes)) return undefined;
   if (body.notes.length > MAX_SEED_NOTES) return undefined;
   const notes: Array<SeedNote> = [];
-  for (const note of body.notes) {
-    if (!note || typeof note !== "object") return undefined;
+  const entries: ReadonlyArray<unknown> = body.notes;
+  for (const note of entries) {
+    if (!note || typeof note !== "object" || !("path" in note) || !("raw" in note) || !("class" in note))
+      return undefined;
     const { path, raw, class: cls } = note;
     if (typeof path !== "string" || typeof raw !== "string") return undefined;
     if (cls !== "normal" && cls !== "sensitive") return undefined;
@@ -111,14 +113,16 @@ const notFound = () => new Response("Not found", { status: 404 });
 const digest = async (text: string) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
-async function matches(given: string, expected: string) {
+async function constantTimeMatches(given: string, expected: string) {
   const [a, b] = await Promise.all([digest(given), digest(expected)]);
   return a.reduce((diff, byte, i) => diff | (byte ^ (b[i] ?? 0)), 0) === 0;
 }
 
+export const TAG_MAX = 40;
+
 const fixtureEmail = (tag: string | null) => {
   if (!tag) return FIXTURE_STUDENT.email;
-  if (!/^[a-z0-9-]{1,40}$/i.test(tag)) return undefined;
+  if (tag.length > TAG_MAX || !/^[a-z0-9-]+$/i.test(tag)) return undefined;
   const [local, domain] = FIXTURE_STUDENT.email.split("@");
   return `${local}+${tag}@${domain}`;
 };
@@ -142,7 +146,9 @@ export async function mcpTokenUser(given: string, devToken: string): Promise<str
   if (!found) return undefined;
   const tag = found[1] ?? null;
   const email = fixtureEmail(tag);
-  return email && (await matches(given, await mcpToken(devToken, tag, email))) ? devUserId(email) : undefined;
+  return email && (await constantTimeMatches(given, await mcpToken(devToken, tag, email)))
+    ? devUserId(email)
+    : undefined;
 }
 
 /** The dev session's cookie. Not Clerk's `__session`, which Clerk's script rewrites on every page it runs on. */
@@ -198,6 +204,21 @@ fetch(location.href, { method: "POST", headers: { authorization: "Bearer " + tok
   .catch((error) => { document.getElementById("status").textContent = error.message; });
 </script>`;
 
+type DevRoute =
+  | { method: "non-POST"; auth: "public"; handler: "page" }
+  | { method: "POST"; auth: "session"; handler: "passkey" | "signOut" }
+  | { method: "POST"; auth: "token"; handler: "signIn" | "mint" | "seed" | "index" };
+
+const ROUTES = [
+  { path: "/dev/sign-in", method: "non-POST", auth: "public", handler: "page" },
+  { path: "/dev/sign-in", method: "POST", auth: "token", handler: "signIn" },
+  { path: "/dev/passkey", method: "POST", auth: "session", handler: "passkey" },
+  { path: "/dev/sign-out", method: "POST", auth: "session", handler: "signOut" },
+  { path: "/dev/token", method: "POST", auth: "token", handler: "mint" },
+  { path: "/dev/seed", method: "POST", auth: "token", handler: "seed" },
+  { path: "/dev/wait-for-index", method: "POST", auth: "token", handler: "index" },
+] satisfies Array<DevRoute & { path: string }>;
+
 export async function serveDev(
   request: Request,
   token: string,
@@ -205,8 +226,10 @@ export async function serveDev(
   standIn: (action: string) => Promise<boolean>,
 ): Promise<Response> {
   const url = new URL(request.url);
-  const post = request.method === "POST";
-  if (url.pathname === "/dev/sign-in" && !post) {
+  const method = request.method === "POST" ? "POST" : "non-POST";
+  const route = ROUTES.find((r) => r.path === url.pathname && r.method === method);
+  if (!route) return notFound();
+  if (route.auth === "public") {
     return new Response(SIGN_IN_PAGE, {
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -214,34 +237,29 @@ export async function serveDev(
       },
     });
   }
-  if (post && (url.pathname === "/dev/passkey" || url.pathname === "/dev/sign-out")) {
+  if (route.auth === "session") {
     const who = await devSession(request, token);
     if (!who || request.headers.get("origin") !== url.origin) return notFound();
     const body: unknown = await request.json().catch(() => null);
     const action = body && typeof body === "object" && "action" in body ? body.action : undefined;
-    if (url.pathname === "/dev/passkey" && action !== undefined) {
+    if (route.handler === "passkey" && action !== undefined) {
       if (typeof action !== "string" || !action || action.length > ACTION_LENGTH)
         return Response.json({ error: "action names one change" }, { status: 400 });
       return (await standIn(action)) ? new Response(null, { status: 204 }) : notFound();
     }
     const cookie =
-      url.pathname === "/dev/passkey"
+      route.handler === "passkey"
         ? await sessionCookie(token, request, who.userId, Date.now())
         : `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
     return new Response(null, { status: 204, headers: { "set-cookie": cookie } });
   }
-  const signIn = url.pathname === "/dev/sign-in" && post;
-  const mint = url.pathname === "/dev/token" && post;
-  const seeding = url.pathname === "/dev/seed" && post;
-  const indexing = url.pathname === "/dev/wait-for-index" && post;
   const given = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   const tag = url.searchParams.get("as");
   const email = fixtureEmail(tag);
-  if (!(signIn || mint || seeding || indexing) || !given || !email || !(await matches(given, token)))
-    return notFound();
+  if (!given || !email || !(await constantTimeMatches(given, token))) return notFound();
   const userId = devUserId(email);
 
-  if (indexing) {
+  if (route.handler === "index") {
     const body: unknown = await request.json().catch(() => null);
     if (
       !body ||
@@ -264,7 +282,7 @@ export async function serveDev(
     );
   }
 
-  if (seeding) {
+  if (route.handler === "seed") {
     const notes = seedNotes(await request.json().catch(() => undefined));
     if (!notes)
       return Response.json({ error: "expected { notes: [{ path, raw, class }] }" }, { status: 400 });
@@ -273,7 +291,7 @@ export async function serveDev(
     return seed(record, notes);
   }
 
-  if (mint) {
+  if (route.handler === "mint") {
     let connection: Grants | undefined;
     if (["level", "sensitive", "hold"].some((name) => url.searchParams.has(name))) {
       const record = await recordOf(userId);

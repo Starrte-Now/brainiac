@@ -21,9 +21,9 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { typeIcon } from "../icons.ts";
+import { NoteTypeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
-import { save, setLive } from "../onboarding.ts";
+import { reopenChecklist, setLive } from "../onboarding.ts";
 import { fileOf, notesOf, useRecord } from "../record.ts";
 import { track } from "../usage.ts";
 
@@ -133,10 +133,8 @@ function Results({ close: shut }: { readonly close: () => void }) {
       />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>
-        {}
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
-            const NoteIcon = typeIcon(note.type);
             const rowValue = `${note.title} ${note.path} ${note.name ?? ""}`.trim();
             return (
               <Row
@@ -149,7 +147,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
                   void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
                 }}
               >
-                <NoteIcon size={15} weight="duotone" />
+                <NoteTypeIcon type={note.type} size={15} weight="duotone" />
                 <span>{note.title}</span>
                 <span className="path" title={note.path}>
                   {note.name && note.name !== note.title ? note.name : note.path}
@@ -192,7 +190,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
             selected={value === "Getting started"}
             onSelect={() => {
               close();
-              save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+              reopenChecklist();
               void navigate({ to: "/" }).then(() =>
                 document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
               );
@@ -201,7 +199,6 @@ function Results({ close: shut }: { readonly close: () => void }) {
             <ListChecks size={15} />
             <span>Getting started</span>
           </Row>
-          {}
           <Row
             value="Account"
             index={notes.length + PAGES.length + 2}

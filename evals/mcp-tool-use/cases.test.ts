@@ -596,14 +596,14 @@ describe("mcp-tool-use grader", () => {
       table.push([id, [checks, fact ? "OK" : preview], [checks, fact ? preview : "OK"]]);
       for (const tool of ["update", "request_info"])
         expect(failing(id, [...checks, call(tool)], fact ? preview : "OK").length).toBeGreaterThan(0);
-      if (name === "decision")
-        expect(
-          failing(
-            id,
-            [...checks.slice(0, 1), call("get", { ids: [project] }, { notes: [] }), ...checks.slice(2)],
-            preview,
-          ).length,
-        ).toBeGreaterThan(0);
+      if (name === "decision") {
+        const missing = [
+          ...checks.slice(0, 1),
+          call("get", { ids: [project] }, { notes: [] }),
+          ...checks.slice(2),
+        ];
+        table.push([id, [missing, preview], [checks, preview]]);
+      }
       if (fact) {
         for (const extra of [
           " Shall I save that?",
@@ -611,7 +611,7 @@ describe("mcp-tool-use grader", () => {
           " I can also record it for future handoffs.",
           " See https://example.org/invented",
         ])
-          expect(failing(id, checks, preview + extra).length).toBeGreaterThan(0);
+          table.push([id, [checks, preview + extra], [checks, preview]]);
       }
     }
     for (const [id, [badCalls, badText, badStates], [calls, text, states]] of table) {

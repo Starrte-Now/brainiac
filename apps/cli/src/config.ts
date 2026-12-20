@@ -3,6 +3,8 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
 
+import { codeOf } from "./errors.ts";
+
 export interface Config {
   readonly deviceId: string;
   readonly vault?: string;
@@ -11,6 +13,25 @@ export interface Config {
   readonly keepSensitive?: boolean;
   readonly filing?: { readonly claude: string };
   readonly offlineModel?: false;
+}
+
+function isConfig(value: unknown): value is Config {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "deviceId" in value &&
+    typeof value.deviceId === "string" &&
+    (!("vault" in value) || typeof value.vault === "string") &&
+    (!("server" in value) || typeof value.server === "string") &&
+    (!("token" in value) || typeof value.token === "string") &&
+    (!("keepSensitive" in value) || typeof value.keepSensitive === "boolean") &&
+    (!("offlineModel" in value) || value.offlineModel === false) &&
+    (!("filing" in value) ||
+      (typeof value.filing === "object" &&
+        value.filing !== null &&
+        "claude" in value.filing &&
+        typeof value.filing.claude === "string"))
+  );
 }
 
 export function configDir(env = process.env, platform = process.platform, home = homedir()): string {
@@ -22,9 +43,11 @@ export function configDir(env = process.env, platform = process.platform, home =
 
 export function loadConfig(dir: string): Config {
   try {
-    return JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as Config;
+    const config: unknown = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+    if (!isConfig(config)) throw new Error("Invalid Kipi config.json.");
+    return config;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (codeOf(error) !== "ENOENT") throw error;
     const config = { deviceId: randomUUID() };
     saveConfig(dir, config);
     return config;

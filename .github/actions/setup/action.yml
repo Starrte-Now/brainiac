@@ -1,5 +1,5 @@
 name: setup
-description: Node 26 and the locked dependencies, with node_modules/.bin on PATH so jobs call vp, knip and alchemy directly.
+description: Node 26 and the locked dependencies.
 runs:
   using: composite
   steps:
@@ -33,5 +33,3 @@ runs:
           packages/*/node_modules
           oxlint-plugin-kipi/node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}
-    - run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH" # zizmor: ignore[github-env]
-      shell: bash

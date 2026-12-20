@@ -22,12 +22,13 @@ export function Requirements({
   readonly live: boolean;
   readonly disabled: boolean;
 }) {
+  const [now] = useState(Date.now);
   const [issue, setIssue] = useState<string>();
   const notes = parsedNotes(client);
   const items = [application.data["requirements"]].flat();
   if (items.length === 0) return null;
   const byId = new Map(notes.map((note) => [note.id, note]));
-  const judged = requirementsOf(application, notes, Date.now());
+  const judged = requirementsOf(application, notes, now);
   const met = judged.filter((r) => r.status === "met").length;
   const tick = async (index: number, need: string, done: boolean) => {
     setIssue(

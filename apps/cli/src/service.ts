@@ -3,13 +3,15 @@ import { posix, win32 } from "node:path";
 const LABEL = "dev.kipi.daemon";
 const TASK = "Kipi daemon";
 
+type Step = readonly [command: string, ...args: Array<string>];
+
 export interface Service {
   readonly path: string;
   readonly content: string;
   readonly encoding?: "utf16le";
-  readonly unload?: ReadonlyArray<string>;
-  readonly start: ReadonlyArray<ReadonlyArray<string>>;
-  readonly stop: ReadonlyArray<ReadonlyArray<string>>;
+  readonly unload?: Step;
+  readonly start: ReadonlyArray<Step>;
+  readonly stop: ReadonlyArray<Step>;
 }
 
 const xml = (text: string) =>

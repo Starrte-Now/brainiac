@@ -1,11 +1,10 @@
-// Conformance cases for the MCP tools (tools.ts), on the fixture record: the filter, cursors, levels, the sensitive
-// scope, the approval list and what results never contain. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, match, ok, throws } from "node:assert/strict";
 
-import { parseNote } from "@kipi/core";
-import type { PlanItem } from "@kipi/core";
+import { valueAt, must, str, parseNote } from "@kipi/core";
+import { type } from "arktype";
 import fc from "fast-check";
 
+import { heldSearch, holdSearch, missedBy } from "../src/held-search.ts";
 import {
   auditOf,
   callTool,
@@ -38,11 +37,20 @@ import {
   sharing,
   sharingHash,
 } from "../src/index.ts";
-import type { Connection, Context, NoteClass, Observed, Sql, ToolContext } from "../src/index.ts";
-import { heldSearch, holdSearch, missedBy } from "../src/held-search.ts";
+import type {
+  Connection,
+  Context,
+  NoteClass,
+  Observed,
+  Sql,
+  ToolContext,
+  ToolName,
+  ToolOutput,
+} from "../src/index.ts";
 import type { Ranking, Standing } from "../src/search.ts";
 import type { Case, Fixture } from "./cases.ts";
 
+const QUADRATIC_RUN_BUDGET = 20;
 const T0 = Date.UTC(2026, 10, 15);
 const DAY = 24 * 60 * 60_000;
 
@@ -66,7 +74,6 @@ export const signature = () => ({
   assertion: `{"n":${signatures}}`,
 });
 
-/** The whole fixture record with its manifest, as the person made it; test scores are sensitive. */
 export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>): Ids {
   migrate(sql);
   const raw = (path: string) => {
@@ -75,25 +82,30 @@ export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>): Ids {
     return found.raw;
   };
   sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", raw("okf-base.yaml"));
-  const ids = Object.fromEntries(
-    Object.entries(PATHS).map(([key, path]) => {
-      const cls: NoteClass = path.startsWith("facts/tests/") ? "sensitive" : "normal";
-      const mutation = { op: "create", path, raw: raw(path), class: cls } as const;
-      let result = mutate(sql, mutation, { actor: "human", now: T0 });
-      // The November score arrives verified, which takes the person's passkey.
-      if (result.status === "needsApproval") {
-        const approved = recordApproval(sql, result.items, signature(), T0);
-        ok("approvalId" in approved);
-        result = mutate(sql, mutation, { actor: "human", now: T0, approvalId: approved.approvalId });
-      }
-      ok(result.status === "applied", JSON.stringify(result));
-      return [key, result.noteId];
-    }),
-  );
-  return ids as Ids;
+  const create = (path: string) => {
+    const cls: NoteClass = path.startsWith("facts/tests/") ? "sensitive" : "normal";
+    const mutation = { op: "create", path, raw: raw(path), class: cls } as const;
+    let result = mutate(sql, mutation, { actor: "human", now: T0 });
+    if (result.status === "needsApproval") {
+      const approved = recordApproval(sql, result.items, signature(), T0);
+      ok("approvalId" in approved);
+      result = mutate(sql, mutation, { actor: "human", now: T0, approvalId: approved.approvalId });
+    }
+    ok(result.status === "applied", JSON.stringify(result));
+    return result.noteId;
+  };
+  return {
+    tum: create(PATHS.tum),
+    trf: create(PATHS.trf),
+    transcript: create(PATHS.transcript),
+    bsc: create(PATHS.bsc),
+    role: create(PATHS.role),
+    oldIelts: create(PATHS.oldIelts),
+    ielts: create(PATHS.ielts),
+    okafor: create(PATHS.okafor),
+  };
 }
 
-/** A CLI connection with the grants the person signed for; the floor (propose, no sensitive scope) by default. */
 export function connection(
   sql: Sql,
   grants: Partial<Pick<Connection, "level" | "sensitive" | "holdDays">> = {},
@@ -113,52 +125,62 @@ export const as = (made: Connection, now = T0): Context => ({
 
 const PERSON_CTX: Context = { actor: "human", now: T0 };
 
-/** A tool's answer, which must be one (not a refused call). */
-export function call(
+type Keys<T> = T extends object ? keyof T : never;
+type Output<T, K extends PropertyKey = Keys<T>> = T extends object
+  ? T & Partial<Record<Exclude<K, keyof T>, never>>
+  : never;
+
+export function call<N extends ToolName>(
   sql: Sql,
   ctx: ToolContext,
-  name: string,
-  args: Record<string, unknown> = {},
-): Record<string, unknown> {
+  name: N,
+  args?: object,
+): Output<ToolOutput<N>>;
+export function call(sql: Sql, ctx: ToolContext, name: ToolName, args: object = {}) {
   const answer = callTool(sql, name, args, ctx);
   ok(answer.ok, `${name} ${JSON.stringify(args)}: ${JSON.stringify(answer)}`);
-  ok(typeof answer.value === "object" && answer.value !== null);
-  return answer.value as Record<string, unknown>;
+  return answer.value;
 }
 
-/** Why a call was refused before it ran. */
-function refused(sql: Sql, ctx: ToolContext, name: string, args: Record<string, unknown>): string {
+function refused(sql: Sql, ctx: ToolContext, name: string, args: object): string {
   const answer = callTool(sql, name, args, ctx);
   ok(!answer.ok, `${name} should be refused: ${JSON.stringify(answer)}`);
   return answer.error;
 }
 
-interface QueryRow {
-  readonly id: string;
-  readonly path?: string;
-  readonly rev?: number;
-  readonly fields: Record<string, unknown>;
-}
-
-const rows = (sql: Sql, ctx: Context, args: Record<string, unknown>) =>
-  call(sql, ctx, "query", args)["rows"] as Array<QueryRow>;
-const ids = (sql: Sql, ctx: Context, args: Record<string, unknown>) =>
-  rows(sql, ctx, args).map((row) => row.id);
+const rows = (sql: Sql, ctx: Context, args: object) => call(sql, ctx, "query", args)["rows"];
+const ids = (sql: Sql, ctx: Context, args: object) => rows(sql, ctx, args).map((row) => row.id);
 const revOf = (sql: Sql, id: string) => getNote(sql, id)?.rev ?? -1;
 
-/** Every live note in the search index, as the jobs after each change leave it on a laptop: keyword only. */
 export const indexed = (sql: Sql) => {
   for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
 };
 
-/** A filter update's arguments with the confirm its dry run gives, as an agent sends them after the preview. */
-const confirmed = (sql: Sql, ctx: ToolContext, args: Record<string, unknown>) => ({
+const confirmed = (sql: Sql, ctx: ToolContext, args: object) => ({
   ...args,
   confirm: call(sql, ctx, "update", { ...args, dry_run: true })["confirm"],
 });
 
-/** The note ids in a search, related or ask answer's list. */
-const idsIn = (list: unknown) => (list as Array<{ id: string }>).map((item) => item.id);
+const idsIn = (list: ReadonlyArray<{ id: string } | { file: string }> | undefined) =>
+  must(list, "tool results").map((item) => {
+    ok("id" in item);
+    return item.id;
+  });
+const Changes = type({
+  id: "string",
+  path: "string",
+  baseRev: "number",
+  fields: { "[string]": { "after?": "unknown" } },
+  "body?": { "truncated?": "boolean", "after?": "string" },
+  "conflicting?": "string[]",
+  "stale?": "boolean",
+}).array();
+const Checks = type({
+  passing: type({ need: "string" }).array(),
+  failing: type({ need: "string", why: "string" }).array(),
+  "unsure?": type({ need: "string", why: "string" }).array(),
+});
+
 const fieldsOf = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data;
 
 export const toolCases: Record<string, Case> = {
@@ -253,9 +275,7 @@ export const toolCases: Record<string, Case> = {
   },
   "query filters front-matter with eq, in, gte, lte, exists, has and text": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    // The Education note and its transcript hold grades, so the filters are read with the sensitive scope.
     const agent = as(connection(sql, { sensitive: true }));
-    // Case and Unicode form don't matter to eq; eq on a list means it contains the value.
     same(ids(sql, agent, { type: "Role", where: { org: { eq: "ACME robotics" } } }), [n.role]);
     same(ids(sql, agent, { where: { tags: { eq: "python" } } }), [n.role]);
     same(ids(sql, agent, { where: { tags: { has: "robotics" } } }), [n.role]);
@@ -265,13 +285,10 @@ export const toolCases: Record<string, Case> = {
     ]);
     same(ids(sql, agent, { type: "Education", where: { cgpa: { gte: 3.8, lte: 4 } } }), [n.bsc]);
     same(ids(sql, agent, { type: "Education", where: { cgpa: { gte: 3.9 } } }), []);
-    // Dates compare as dates; a missing field matches only exists: false.
     same(ids(sql, agent, { type: "Document", where: { expires: { gte: "2028-01-01" } } }), [n.trf]);
     same(ids(sql, agent, { type: "Document", where: { expires: { exists: false } } }), [n.transcript]);
-    // has on a mapping is "has this key"; dotted paths reach into mappings and lists.
     same(ids(sql, agent, { where: { "sources.page": { eq: 2 } } }), [n.bsc]);
     same(ids(sql, agent, { where: { "requirements.need": { text: "recommendation letters" } } }), [n.tum]);
-    // The top-level text looks anywhere in the note, accents and case aside.
     same(ids(sql, agent, { text: "OKÁFOR January" }), [n.tum]);
     same(ids(sql, agent, { type: "Person", fields: ["org", "role"] }).length, 1);
     same(rows(sql, agent, { type: "Person", fields: ["org", "role"] })[0]?.fields, {
@@ -291,7 +308,6 @@ export const toolCases: Record<string, Case> = {
       call(sql, writer, "update", { id: n.trf, rev: revOf(sql, n.trf), set: { expires: null } })["status"],
       "applied",
     );
-    // Stored as null, not removed.
     ok(Object.hasOwn(fieldsOf(sql, n.trf), "expires"));
     same(ids(sql, writer, { type: "Document", where: { expires: { exists: false } }, sort: ["title"] }), [
       n.transcript,
@@ -306,7 +322,6 @@ export const toolCases: Record<string, Case> = {
   "query compares dates in UTC, a date-time against a plain date by its UTC day": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
-    // 01:00 in +05:00 is still the day before in UTC.
     const set = { seen: "2025-07-01T01:00:00+05:00" };
     equal(call(sql, writer, "update", { id: n.role, rev: revOf(sql, n.role), set })["status"], "applied");
     same(ids(sql, writer, { where: { seen: { gte: "2025-07-01" } } }), []);
@@ -319,11 +334,9 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const first = call(sql, writer, "query", { sort: ["title"], limit: 2 });
-    const firstIds = (first["rows"] as Array<QueryRow>).map((r) => r.id);
-    // The BSc and its transcript hold grades, so this connection (no sensitive scope) pages past neither.
+    const firstIds = first["rows"].map((r) => r.id);
     same(firstIds, [n.okafor, n.trf]);
     ok(typeof first["next"] === "string");
-    // A note added before the next page, sorting before the cursor, never shifts what comes after it.
     equal(
       call(sql, writer, "create", { type: "Person", fields: { title: "Aaron Abbot", role: "advisor" } })[
         "status"
@@ -332,7 +345,7 @@ export const toolCases: Record<string, Case> = {
     );
     const second = call(sql, writer, "query", { sort: ["title"], limit: 2, cursor: first["next"] });
     same(
-      (second["rows"] as Array<QueryRow>).map((r) => r.id),
+      second["rows"].map((r) => r.id),
       [n.role, n.tum],
     );
     equal(second["next"], null);
@@ -341,7 +354,6 @@ export const toolCases: Record<string, Case> = {
       /doesn't belong/,
     );
     match(refused(sql, writer, "query", { cursor: "not-a-cursor" }), /doesn't belong/);
-    // The default order is newest date first, notes without a date last, then by id.
     same(ids(sql, writer, { type: "Document" }), [n.trf]);
   },
 
@@ -376,7 +388,6 @@ export const toolCases: Record<string, Case> = {
         call(sql, ctx, "query", { type: "Education" }),
         call(sql, ctx, "query", {}),
       ]);
-    // The ids asked for come back as missing, never as a note.
     const hidden = reads(floor).replaceAll(`"missing":["${n.bsc}","${PATHS.bsc}"]`, "");
     ok(!hidden.includes(n.bsc) && !hidden.includes("3.82") && !hidden.includes("Compilers (A)"), hidden);
     const seen = reads(scoped);
@@ -403,36 +414,29 @@ export const toolCases: Record<string, Case> = {
       missing: [n.ielts, "01M6ZZZZZZZZZZZZZZZZZZZZZZ", "FACTS/tests/ielts-2026-11.md"],
     });
     const seen = call(sql, scoped, "get", { paths: ["FACTS/tests/ielts-2026-11.md"], history: true });
-    const [note] = seen["notes"] as Array<Record<string, unknown>>;
+    const [note] = seen["notes"];
     same(
       [note?.["id"], note?.["rev"], note?.["class"], note?.["verified"], note?.["bodyVerified"]],
       [n.ielts, 1, "sensitive", ["overall", "sections"], false],
     );
     same(note?.["history"], [{ rev: 1, at: new Date(T0).toISOString(), by: "the person" }]);
-    const plain = (
-      call(sql, floor, "get", { ids: [n.role], body: false })["notes"] as Array<Record<string, unknown>>
-    )[0];
+    const plain = call(sql, floor, "get", { ids: [n.role], body: false })["notes"][0];
     same([plain?.["verified"], Object.hasOwn(plain ?? {}, "body")], [[], false]);
 
-    // describe counts only what the caller sees.
     const selected = as({ ...floor.connection!, selection: { notes: [n.role], types: [], folders: [] } });
-    const counts = call(sql, selected, "describe", { sections: ["counts"] })["counts"] as Record<
-      string,
-      unknown
-    >;
-    same(counts["byType"], { Role: 1 });
+    const counts = call(sql, selected, "describe", { sections: ["counts"] })["counts"];
+    same(counts?.byType, { Role: 1 });
     const described = call(sql, floor, "describe");
     same(described["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
-    // The BSc and its transcript hold grades.
-    same((described["counts"] as Record<string, unknown>)["byType"], {
+    same(described.counts?.byType, {
       Application: 1,
       Document: 1,
       Person: 1,
       Role: 1,
     });
-    equal((call(sql, scoped, "describe")["counts"] as Record<string, unknown>)["notes"] as number, 8);
-    ok(Object.hasOwn(described["types"] as object, "InboxItem"));
-    ok(Object.hasOwn(described["types"] as object, "TestScore"));
+    equal(call(sql, scoped, "describe").counts?.notes, 8);
+    ok(Object.hasOwn(must(described.types, "types"), "InboxItem"));
+    ok(Object.hasOwn(must(described.types, "types"), "TestScore"));
   },
 
   "a read connection reads and changes nothing; propose waits; add and request_info don't": (
@@ -455,7 +459,6 @@ export const toolCases: Record<string, Case> = {
     const asked = call(sql, proposer, "update", { id: n.role, rev: 1, set: { org: "Acme" } });
     same([asked["status"], asked["autoApplyAt"]], ["proposed", null]);
     equal(revOf(sql, n.role), 1);
-    // add files straight into the inbox, as the connection, and can sit beside a note.
     const added = call(sql, proposer, "add", { text: "Won the hackathon in March.", attach_to: n.role });
     equal(added["status"], "applied");
     const item = getNote(sql, String(added["id"]));
@@ -472,7 +475,6 @@ export const toolCases: Record<string, Case> = {
       })["status"],
       "queued",
     );
-    // A floor connection can't attach to, or ask about, a note it can't see.
     match(refused(sql, proposer, "add", { text: "x", attach_to: n.ielts }), /No note with id/);
     match(refused(sql, proposer, "request_info", { question: "x", note: n.ielts }), /No note with id/);
   },
@@ -491,7 +493,6 @@ export const toolCases: Record<string, Case> = {
         equal(made.status, "applied", JSON.stringify(made));
         return id;
       };
-      // Past runs: a Person whose `role:` holds the word took a Role's place in "every role I've had".
       const roles = [
         n.role,
         put(
@@ -513,21 +514,14 @@ export const toolCases: Record<string, Case> = {
       ];
       const agent = as(connection(sql));
       const asked = (question: string) =>
-        (
-          call(sql, agent, "ask", { mode: "context", question, limit: 2 })["notes"] as Array<{
-            id: string;
-            why: object;
-          }>
-        )
-          .filter((note) => "kind" in note.why)
+        call(sql, agent, "ask", { mode: "context", question, limit: 2 })
+          .notes?.filter((note) => "kind" in note.why)
           .map((note) => note.id)
           .toSorted();
       same(asked("List every role I've had, paid or not."), roles.toSorted());
       same(asked("What awards have I won?"), awards.toSorted());
-      // A word people use for a type names it too: "jobs" are Roles.
       same(asked("Which jobs have I had?"), roles.toSorted());
       same(asked("What is my CGPA?"), []);
-      // search ranks one by one, so it says how to list every one.
       same(call(sql, agent, "search", { text: "my roles" })["every"], [
         { kind: "Role", notes: 3, query: { type: "Role" } },
       ]);
@@ -535,14 +529,12 @@ export const toolCases: Record<string, Case> = {
         { kind: "award", notes: 2, query: { where: { tags: { has: "award" } } } },
       ]);
       equal(call(sql, agent, "search", { text: "Northvale" })["every"], undefined);
-      // A path names a note as well as its id does.
       equal(
         call(sql, agent, "request_info", { question: "When did it end?", note: PATHS.role, field: "end" })[
           "status"
         ],
         "queued",
       );
-      // A note this connection's own proposal would create isn't in the record yet, and the answer says what to do.
       const created = call(sql, agent, "create", {
         type: "Role",
         fields: { title: "Library tutor", org: "City Library", start: "2021-01-01" },
@@ -610,7 +602,6 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const floor = as(connection(sql));
     const scoped = as(connection(sql, { sensitive: true }));
-    // A second copy of the November score with another overall: one item, two values, both sensitive.
     const copy = fixtures.find((f) => f.path === PATHS.ielts)?.raw ?? "";
     const id = "01M6ADBH80DEGPEVAAVR2625V2";
     const created = mutate(
@@ -633,14 +624,12 @@ export const toolCases: Record<string, Case> = {
         r.fields["detector"],
         r.fields["field"],
       ]);
-    // The role has no source; the floor connection never hears of the sensitive scores.
     same(checks(floor), [[n.role, "proof", undefined]]);
     same(checks(scoped), [
       [id, "conflict", "overall"],
       [id, "impossible", "overall"],
       [n.role, "proof", undefined],
     ]);
-    // The verified score isn't flagged; the copy is, with the verified value as its fix.
     const [row] = rows(sql, scoped, {
       type: "Check",
       where: { detector: { eq: "conflict" } },
@@ -682,7 +671,6 @@ export const toolCases: Record<string, Case> = {
     equal(rows(sql, scoped, { type: "Question", where: { status: { eq: "open" } } }).length, 2);
     equal(call(sql, proposer, "describe")["openQuestions"], 1);
 
-    // Withdrawing is only for your own proposals.
     equal(call(sql, scoped, "update", { withdraw: mine["proposal"] })["status"], "invalid");
     equal(call(sql, proposer, "update", { withdraw: mine["proposal"] })["status"], "withdrawn");
     equal(rows(sql, proposer, { type: "Proposal", where: { status: { eq: "open" } } }).length, 0);
@@ -701,16 +689,13 @@ export const toolCases: Record<string, Case> = {
         ["proposed", undefined, "proposed", first["proposal"], true],
       );
       equal(open().length, 1);
-      // Another value for the same note is another proposal, and so is another connection's same change.
       const other = call(sql, proposer, "update", { ...change, set: { org: "Acme" } });
       const elsewhere = call(sql, as(connection(sql)), "update", change);
       equal(new Set([first["proposal"], other["proposal"], elsewhere["proposal"]]).size, 3);
-      // Once the person has it out of the way, the same change is new again.
       equal(call(sql, proposer, "update", { withdraw: first["proposal"] })["status"], "withdrawn");
       const resent = call(sql, proposer, "update", change);
       ok(resent["proposal"] !== first["proposal"] && resent["already"] === undefined);
 
-      // A batch sent twice waits once.
       const batch = {
         edits: [
           { id: n.role, rev: 1, set: { title_short: "Intern" } },
@@ -722,7 +707,6 @@ export const toolCases: Record<string, Case> = {
         [grouped["status"], call(sql, proposer, "update", batch)["proposal"]],
         ["proposed", grouped["proposal"]],
       );
-      // A create that waits makes no note, so sending it again finds the proposal rather than making another.
       const role = {
         type: "Role",
         fields: { title: "Teaching Assistant, Northvale", org: "Northvale University", start: "2025-09-01" },
@@ -740,19 +724,16 @@ export const toolCases: Record<string, Case> = {
       );
       equal(open().length, 5);
 
-      // A retry is judged as a new call: a connection that lost the scope can't reach the note, or its proposal.
       const scopedConnection = connection(sql, { sensitive: true });
       const scoped = as(scopedConnection);
       const score = { id: n.ielts, rev: revOf(sql, n.ielts), append: { sources: { id: "trf" } } };
       equal(call(sql, scoped, "update", score)["status"], "proposed");
-      // Asked again as sensitive, a question already waiting as a normal one is asked anew, so its answer stays private.
       const plain = call(sql, proposer, "request_info", { question: "Which internship came first?" });
       const secret = call(sql, scoped, "request_info", {
         question: "Which internship came first?",
         sensitive: true,
       });
       ok(secret["question"] !== plain["question"] && secret["already"] === undefined);
-      // An undo that can only leave a conflict for the person leaves one, however often it is sent.
       const writer = as(connection(sql, { level: "write", holdDays: 0 }));
       const ran = call(sql, writer, "update", { id: n.okafor, rev: 1, set: { org: "Northvale CS" } });
       equal(
@@ -768,17 +749,13 @@ export const toolCases: Record<string, Case> = {
         ).status,
         "applied",
       );
-      const conflictOf = () =>
-        (call(sql, writer, "undo", { run: ran["run"] })["conflicts"] as Array<{ proposalId: string }>)[0]
-          ?.proposalId;
+      const conflictOf = () => call(sql, writer, "undo", { run: ran["run"] })["conflicts"]?.[0]?.proposalId;
       const conflict = conflictOf();
       ok(conflict !== undefined);
       same(conflictOf(), conflict);
-      // A reused question is named in the audit row of the call that got it back.
       const reused = call(sql, proposer, "request_info", { question: "Which internship came first?" });
       same([reused["question"], reused["already"]], [plain["question"], true]);
       ok(auditOf(sql, proposer.connection?.id ?? "")[0]?.notes.some((note) => note.id === plain["question"]));
-      // Undoing a run waits once, however the record moved meanwhile. The degree holds grades, so it takes the scope.
       const [{ runId } = { runId: "" }] = sql.all<{ runId: string }>(
         "SELECT runId FROM revisions WHERE noteId = ?",
         n.bsc,
@@ -810,12 +787,9 @@ export const toolCases: Record<string, Case> = {
       fields: { title: "Teaching Assistant, Northvale", org: "Northvale University", start: "2025-09-01" },
     });
     const changes = (id: unknown) =>
-      rows(sql, proposer, { type: "Proposal" }).find((row) => row.id === id)?.fields["changes"] as Array<{
-        id: string;
-        path: string;
-        baseRev: number;
-        fields: Record<string, { before?: unknown; after?: unknown }>;
-      }>;
+      Changes.assert(
+        rows(sql, proposer, { type: "Proposal" }).find((row) => row.id === id)?.fields["changes"],
+      );
     same(changes(edit["proposal"]), [
       {
         id: n.role,
@@ -829,21 +803,16 @@ export const toolCases: Record<string, Case> = {
       [created?.id, created?.path, created?.baseRev, created?.fields["title"]?.after],
       [made["id"], made["path"], 0, "Teaching Assistant, Northvale"],
     );
-    // A long body is an excerpt; the note holds the rest.
     const long = "Annotated corpora. ".repeat(60);
     const bodied = call(sql, proposer, "update", {
       id: n.okafor,
       rev: 1,
       section: [{ heading: "Work together", content: long }],
     });
-    const [excerpt] = changes(bodied["proposal"]) as unknown as Array<{
-      body: { after: string; truncated: boolean };
-    }>;
-    same([excerpt?.body.truncated, (excerpt?.body.after.length ?? 0) <= 501], [true, true]);
+    const [excerpt] = changes(bodied["proposal"]);
+    same([excerpt?.body?.truncated, (excerpt?.body?.after?.length ?? 0) <= 501], [true, true]);
     equal(call(sql, proposer, "update", { withdraw: bodied["proposal"] })["status"], "withdrawn");
-    // Proposed is not applied: the note is as it was, and the new one isn't there.
     same([fieldsOf(sql, n.role)["org"], getNote(sql, String(made["id"]))], ["Acme Robotics", undefined]);
-    // A proposal about a sensitive note stays out of a list that can't see the note, values and all.
     const scoped = as(connection(sql, { sensitive: true }));
     call(sql, scoped, "update", {
       id: n.ielts,
@@ -866,10 +835,9 @@ export const toolCases: Record<string, Case> = {
       );
       const changeOf = (ctx: ToolContext, id: string) => {
         const row = rows(sql, ctx, { type: "Proposal" }).find((found) => found.id === id);
-        return (row?.fields["changes"] as Array<Record<string, unknown>> | undefined)?.[0];
+        return row && Changes.assert(row.fields["changes"])[0];
       };
       same(changeOf(proposer, edit)?.["fields"], { org: { before: "Acme Robotics", after: "Acme GmbH" } });
-      // The person edits the note: what it held then is no longer shown, only what the proposal would write.
       equal(
         mutate(
           sql,
@@ -887,9 +855,6 @@ export const toolCases: Record<string, Case> = {
         [changeOf(proposer, edit)?.["fields"], changeOf(proposer, edit)?.["stale"]],
         [{ org: { after: "Acme GmbH" } }, true],
       );
-      // A body after a change holds the rest of the note as it was, which the person may have redacted since: once
-      // stale, a proposal says only that the body changes, and a search can't find the old words in it. The degree
-      // holds grades, so a connection with the sensitive scope proposes it.
       const scoped = as(connection(sql, { sensitive: true }));
       const section = String(
         call(sql, scoped, "update", {
@@ -914,7 +879,6 @@ export const toolCases: Record<string, Case> = {
       same(changeOf(scoped, section)?.["body"], {});
       equal(rows(sql, scoped, { type: "Proposal", text: "Compilers" }).length, 0);
 
-      // A held change that can't land as it was becomes a conflict: its fields by name, never their values.
       const writer = as(connection(sql, { level: "write", holdDays: 3 }));
       const held = String(
         call(sql, writer, "update", { id: n.role, rev: revOf(sql, n.role), set: { org: "Acme Held" } })[
@@ -939,14 +903,12 @@ export const toolCases: Record<string, Case> = {
       same([conflict?.["conflicting"], conflict?.["fields"]], [["org"], {}]);
       ok(!JSON.stringify(call(sql, writer, "query", { type: "Proposal" })).includes("Acme Held"));
 
-      // A note purged from the record can't say who may read it: its proposal leaves a connection's list, not the person's.
       const okafor = String(
         call(sql, proposer, "update", { id: n.okafor, rev: 1, set: { org: "Northvale" } })["proposal"],
       );
       sql.all("DELETE FROM notes WHERE id = ?", n.okafor);
       ok(!rows(sql, proposer, { type: "Proposal" }).some((row) => row.id === okafor));
       ok(rows(sql, PERSON_CTX, { type: "Proposal" }).some((row) => row.id === okafor));
-      // Not even for a connection with every scope: only the person decides it.
       const full = as(connection(sql, { sensitive: true }));
       ok(!rows(sql, full, { type: "Proposal" }).some((row) => row.id === okafor));
     },
@@ -969,15 +931,11 @@ export const toolCases: Record<string, Case> = {
     });
     equal(batch["status"], "proposed");
     const [listed] = rows(sql, proposer, { type: "Proposal" });
-    same(
-      [(listed?.fields["changes"] as Array<unknown> | undefined)?.length, listed?.fields["more"]],
-      [10, 2],
-    );
+    same([Changes.assert(listed?.fields["changes"]).length, listed?.fields["more"]], [10, 2]);
     const [whole] = rows(sql, proposer, { type: "Proposal", fields: ["changes"] });
-    equal((whole?.fields["changes"] as Array<unknown> | undefined)?.length, 12);
+    equal(Changes.assert(whole?.fields["changes"]).length, 12);
     const work = rows(sql, proposer, { type: "Work", where: { kind: { eq: "proposal" } } });
-    match(String(work[0]?.fields["title"]), /, and 9 more$/);
-    // What matches doesn't depend on how much a row shows: the 12th note's path is past the first ten.
+    match(must(str(work[0]?.fields["title"]), "title"), /, and 9 more$/);
     same(
       rows(sql, proposer, { type: "Proposal", where: { "changes.id": { eq: people[11]?.id } } }).length,
       1,
@@ -1005,13 +963,10 @@ export const toolCases: Record<string, Case> = {
       },
     ];
     const dry = call(sql, writer, "update", { edits, dry_run: true });
-    same([dry["dryRun"], dry["status"], (dry["changes"] as Array<unknown>).length], [true, "applied", 2]);
+    same([dry["dryRun"], dry["status"], dry.changes?.length], [true, "applied", 2]);
     equal(revOf(sql, n.role), 1);
     const done = call(sql, writer, "update", { edits });
-    same(
-      [done["status"], (done["notes"] as Array<{ id: string }>).map((note) => note.id)],
-      ["applied", [n.role, n.okafor]],
-    );
+    same([done["status"], done.notes?.map((note) => note.id)], ["applied", [n.role, n.okafor]]);
     same(
       sql.all<{ runId: string }>(
         "SELECT DISTINCT runId FROM revisions WHERE noteId IN (?, ?) AND rev = 2",
@@ -1020,7 +975,6 @@ export const toolCases: Record<string, Case> = {
       ),
       [{ runId: done["run"] }],
     );
-    // One stale entry stops the whole batch, and says which.
     const stale = call(sql, writer, "update", {
       edits: [
         { id: n.role, rev: 2, set: { title_short: "SWE intern" } },
@@ -1035,7 +989,6 @@ export const toolCases: Record<string, Case> = {
       /twice/,
     );
     match(refused(sql, writer, "update", { edits: [{ id: n.role, rev: 2 }] }), /changes nothing/);
-    // An entry the record refuses names itself and its note; nothing else in the batch applied.
     const bad = call(sql, writer, "update", {
       edits: [
         { id: n.okafor, rev: revOf(sql, n.okafor), set: { org: "Northvale" } },
@@ -1043,31 +996,24 @@ export const toolCases: Record<string, Case> = {
       ],
     });
     same(
-      [
-        bad["status"],
-        (bad["issues"] as Array<{ field: string; path: string }>).map((issue) => [issue.field, issue.path]),
-      ],
+      [bad["status"], bad.issues?.map((issue) => [issue.field, "path" in issue ? issue.path : undefined])],
       ["invalid", [["edits.1.start", PATHS.role]]],
     );
     equal(fieldsOf(sql, n.okafor)["org"], "Northvale University");
     same(
-      (
-        call(sql, writer, "update", {
-          edits: [{ id: n.role, rev: 2, set: { start: "soon" } }],
-          dry_run: true,
-        })["issues"] as Array<{ field: string }>
-      ).map((issue) => issue.field),
+      call(sql, writer, "update", {
+        edits: [{ id: n.role, rev: 2, set: { start: "soon" } }],
+        dry_run: true,
+      })["issues"]?.map((issue) => issue.field),
       ["edits.0.start"],
     );
     match(refused(sql, writer, "update", { edits, id: n.role, rev: 2 }), /edits goes alone/);
-    // undo takes back the whole run.
     equal(call(sql, writer, "undo", { run: done["run"] })["status"], "applied");
     same(
       [fieldsOf(sql, n.role)["title_short"], fieldsOf(sql, n.okafor)["org"]],
       ["SWE intern", "Northvale University, School of Computing"],
     );
 
-    // A verified value in the batch needs the passkey for all of it; nothing applies meanwhile.
     const verified = call(sql, writer, "update", {
       edits: [
         { id: n.role, rev: revOf(sql, n.role), set: { title_short: "Intern" } },
@@ -1076,7 +1022,6 @@ export const toolCases: Record<string, Case> = {
     });
     equal(verified["status"], "needsApproval");
     same([fieldsOf(sql, n.role)["title_short"], fieldsOf(sql, n.ielts)["overall"]], ["SWE intern", 8]);
-    // At propose level the batch waits as one proposal for the person, about every note in it.
     const proposer = as(connection(sql));
     const grouped = call(sql, proposer, "update", {
       edits: [
@@ -1089,7 +1034,6 @@ export const toolCases: Record<string, Case> = {
       rows(sql, proposer, { type: "Proposal" }).map((row) => row.fields["notes"]),
       [[n.role, n.okafor]],
     );
-    // A note the connection can't see reads as missing, and nothing waits.
     same(
       call(sql, proposer, "update", {
         edits: [
@@ -1109,7 +1053,6 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const floor = as(connection(sql));
     const scoped = as(connection(sql, { sensitive: true }));
-    // Dr Okafor's note has no detector finding, and nobody verified it.
     same(
       rows(sql, floor, { type: "Check", limit: 100 }).filter((row) => row.fields["note"] === n.okafor),
       [],
@@ -1119,17 +1062,15 @@ export const toolCases: Record<string, Case> = {
     const question = call(sql, floor, "request_info", { question: "Which internship came first?" })[
       "question"
     ];
-    // A question about the BSc, which nobody verified either: one row for the note, both reasons on it. The degree
-    // holds grades, so only a connection with the sensitive scope asks about it, or sees the question.
     const degree = call(sql, scoped, "request_info", {
       question: "Is the degree right?",
       note: n.bsc,
       field: "degree",
     })["question"];
-    const work = (ctx: ToolContext, args: Record<string, unknown> = {}) =>
+    const work = (ctx: ToolContext, args: object = {}) =>
       call(sql, ctx, "query", { type: "Work", limit: 100, ...args });
     const all = work(floor);
-    const byId = new Map((all["rows"] as Array<QueryRow>).map((row) => [row.id, row.fields]));
+    const byId = new Map(all["rows"].map((row) => [row.id, row.fields]));
     same(
       [byId.get(`review:${n.okafor}`)?.["state"], byId.get(`review:${n.okafor}`)?.["by"]],
       ["unproven", "person"],
@@ -1143,11 +1084,9 @@ export const toolCases: Record<string, Case> = {
       ],
       ["agent", "Got the TA offer from Northvale", "waiting"],
     );
-    // Once another agent holds it, it isn't this one's to file; the one holding it is told to finish it.
     const taker = as(connection(sql));
     call(sql, taker, "inbox", {});
-    const item = (ctx: ToolContext) =>
-      (work(ctx)["rows"] as Array<QueryRow>).find((row) => row.id === `inbox:${inboxed}`)?.fields;
+    const item = (ctx: ToolContext) => work(ctx)["rows"].find((row) => row.id === `inbox:${inboxed}`)?.fields;
     same(
       [item(floor)?.["state"], item(floor)?.["next"]],
       ["unavailable", "Another agent is filing it; inbox hands it out again once it is free."],
@@ -1156,22 +1095,20 @@ export const toolCases: Record<string, Case> = {
       [item(taker)?.["state"], item(taker)?.["by"], typeof item(taker)?.["until"]],
       ["leased", "agent", "string"],
     );
-    // A typed note left under inbox/ is inbox work and review work at once, each its own row.
     const typed = call(sql, PERSON_CTX, "create", {
       type: "Person",
       path: "inbox/new-referee.md",
       fields: { title: "Dr New Referee", role: "referee" },
     });
-    const both = new Set((work(floor)["rows"] as Array<QueryRow>).map((row) => row.id));
+    const both = new Set(work(floor)["rows"].map((row) => row.id));
     ok(both.has(`inbox:${String(typed["id"])}`) && both.has(`review:${String(typed["id"])}`));
-    // Only what inbox hands out is inbox work: an item filed away elsewhere is not.
     const moved = String(call(sql, PERSON_CTX, "add", { text: "Filed elsewhere" })["id"]);
     call(sql, PERSON_CTX, "update", { id: moved, rev: 1, move: "facts/filed-elsewhere.md" });
-    ok(!(work(floor)["rows"] as Array<QueryRow>).some((row) => row.id === `inbox:${moved}`));
-    match(String(byId.get(`proposal:${String(proposal)}`)?.["next"]), /withdraw/);
+    ok(!work(floor)["rows"].some((row) => row.id === `inbox:${moved}`));
+    match(must(str(byId.get(`proposal:${String(proposal)}`)?.["next"]), "next"), /withdraw/);
     same(byId.get(`question:${String(question)}`)?.["target"], { note: question, rev: 1 });
     ok(!byId.has(`review:${n.bsc}`) && !byId.has(`question:${String(degree)}`));
-    const scopedWork = new Map((work(scoped)["rows"] as Array<QueryRow>).map((row) => [row.id, row.fields]));
+    const scopedWork = new Map(work(scoped)["rows"].map((row) => [row.id, row.fields]));
     ok(!scopedWork.has(`review:${n.bsc}`));
     same(
       [
@@ -1182,30 +1119,25 @@ export const toolCases: Record<string, Case> = {
     );
     same(scopedWork.get(`question:${String(degree)}`)?.["input"], { kind: "text" });
     equal(byId.get(`application:${n.tum}`)?.["kind"], "application");
-    // Nothing of what it can't see: the scores are sensitive.
     ok(!byId.has(`review:${n.ielts}`));
     same([all["complete"], typeof all["message"]], [false, "string"]);
-    // Soonest deadline first, and the same order however it is paged.
-    const deadlines = (all["rows"] as Array<QueryRow>).flatMap((row) =>
-      [row.fields["deadline"] ?? []].flat(),
-    );
+    const deadlines = all["rows"].flatMap((row) => str(row.fields["deadline"]) ?? []);
     same(deadlines, deadlines.toSorted());
     const paged: Array<string> = [];
     let next: unknown = null;
     do {
       const page = work(floor, { limit: 3, ...(next !== null && { cursor: next }) });
-      paged.push(...(page["rows"] as Array<QueryRow>).map((row) => row.id));
+      paged.push(...page["rows"].map((row) => row.id));
       next = page["next"];
     } while (next !== null);
     same(
       paged,
-      (work(floor)["rows"] as Array<QueryRow>).map((row) => row.id),
+      work(floor)["rows"].map((row) => row.id),
     );
-    // The person sees it all; a laptop's copy offline can't read proposals, and says so.
     same(work(PERSON_CTX)["complete"], true);
     const offline = work({ ...scoped, offline: { syncedAt: T0, holdsSensitive: true } });
     same([offline["complete"], offline["unavailable"]], [false, ["proposals"]]);
-    ok(!(offline["rows"] as Array<QueryRow>).some((row) => row.id.startsWith("proposal:")));
+    ok(!offline["rows"].some((row) => row.id.startsWith("proposal:")));
   },
 
   "notes a connection can't see never count toward the scan limit": (sql, fixtures) => {
@@ -1280,7 +1212,7 @@ export const toolCases: Record<string, Case> = {
     const proposal = String(pending["proposal"]);
     const plan = rows(sql, proposer, { type: "Proposal", fields: ["notes"] }).find((r) => r.id === proposal);
     ok(plan);
-    const [note] = plan.fields["notes"] as Array<string>;
+    const [note] = type("string[]").assert(plan.fields["notes"]);
     ok(note);
     equal(getNote(sql, note), undefined);
     match(
@@ -1296,7 +1228,6 @@ export const toolCases: Record<string, Case> = {
     );
     equal(getNote(sql, question)?.class, "sensitive");
     same(rows(sql, as(connection(sql)), { type: "Question" }), []);
-    // Repeated filing first surfaces this existing question instead of asking a second free question.
     equal(rows(sql, proposer, { type: "Question", where: { status: { eq: "open" } } }).length, 1);
     call(sql, writer, "update", {
       id: question,
@@ -1308,7 +1239,6 @@ export const toolCases: Record<string, Case> = {
     equal(decide(sql, proposal, "accept", PERSON_CTX).status, "applied");
     equal(fieldsOf(sql, note)["cgpa"], undefined);
     equal(fieldsOf(sql, note)["scale"], undefined);
-    // Only now can a field-linked question be attached; duplicates return the existing question.
     const ask = { question: "Confirm the MSc grading scale", note, field: "scale", sensitive: true };
     const first = call(sql, proposer, "request_info", ask);
     equal(first["already"], undefined);
@@ -1361,7 +1291,6 @@ export const toolCases: Record<string, Case> = {
     const open = (ctx: Context) =>
       rows(sql, ctx, { type: "Question", where: { status: { eq: "open" } } }).map((r) => r.fields);
     same(open(floor), []);
-    // The person clears the role's end date: its type asks for one.
     const role = getNote(sql, n.role);
     ok(role);
     equal(
@@ -1381,7 +1310,6 @@ export const toolCases: Record<string, Case> = {
         why: "Your Role has no end yet",
         note: n.role,
         field: "end",
-        // Its id is no note: the reply goes to the role's end, at the rev just read.
         target: { note: n.role, rev: revOf(sql, n.role), field: "end" },
         input: { kind: "date" },
         ongoing: true,
@@ -1389,7 +1317,6 @@ export const toolCases: Record<string, Case> = {
       },
     ]);
     equal(call(sql, floor, "describe")["openQuestions"], 1);
-    // Asking about the same field gets that question back, not a second one, with where its answer goes.
     same(call(sql, floor, "request_info", { question: "When did it end?", note: n.role, field: "end" }), {
       status: "queued",
       question: `${n.role}.end`,
@@ -1398,7 +1325,6 @@ export const toolCases: Record<string, Case> = {
       target: { note: n.role, rev: revOf(sql, n.role), field: "end" },
     });
 
-    // A question about a sensitive note is sensitive: the floor never hears of it.
     const score = call(sql, scoped, "request_info", {
       question: "Is 8.0 your final overall?",
       note: n.ielts,
@@ -1440,15 +1366,12 @@ export const toolCases: Record<string, Case> = {
     );
     equal(open(floor).length, 1);
 
-    // The answer is an edit: the field changes, and its question is gone.
     call(sql, writer, "update", { id: n.role, rev: revOf(sql, n.role), set: { end: "2025-09-30" } });
     call(sql, writer, "update", { id: n.ielts, rev: revOf(sql, n.ielts), set: { "sections.writing": 7 } });
     same(
       open(scoped).map((q) => q["question"]),
       ["Is 8.0 your final overall?"],
     );
-    // One about nothing is answered on its own note, and lists with its answer. Asked again, word for word, it is
-    // the same question, not a second one.
     const first = call(sql, floor, "request_info", { question: "Which internship came first?" });
     const free = String(first["question"]);
     same(first["target"], { note: free, rev: 1 });
@@ -1474,7 +1397,6 @@ export const toolCases: Record<string, Case> = {
     );
     match(refused(sql, floor, "request_info", { question: "When?", field: "end" }), /field goes with note/);
 
-    // A question holds its note's values, so when the note turns sensitive, so does the question.
     const asked = String(
       call(sql, floor, "request_info", {
         question: "Is Acme the org?",
@@ -1495,7 +1417,6 @@ export const toolCases: Record<string, Case> = {
     equal(getNote(sql, asked)?.class, "sensitive");
     same(call(sql, floor, "get", { ids: [asked] })["missing"], [asked]);
     ok(!rows(sql, floor, { type: "Question" }).some((r) => r.id === asked));
-    // A deleted question too, so restoring it brings back nothing the floor may read.
     const tum = String(
       call(sql, floor, "request_info", { question: "Is the title right?", note: n.tum, field: "title" })[
         "question"
@@ -1557,7 +1478,7 @@ export const toolCases: Record<string, Case> = {
     });
     equal(made["status"], "applied");
     equal(made["path"], "facts/roles/research-assistant-northvale-nlp-lab.md");
-    const note = getNote(sql, String(made["id"]));
+    const note = getNote(sql, made.id);
     ok(note?.raw.endsWith("---\nAnnotated a Bangla NER corpus.\n"));
     equal(
       sql.all<{ actor: string }>("SELECT actor FROM revisions WHERE noteId = ?", note?.id ?? "")[0]?.actor,
@@ -1568,8 +1489,7 @@ export const toolCases: Record<string, Case> = {
       type: "Role",
       fields: { ...fields, title: "research assistant, northvale nlp lab" },
     });
-    same([twin["status"], (twin["duplicate"] as Record<string, unknown>)["id"]], ["duplicate", made["id"]]);
-    // Asked for anyway, it gets a path of its own.
+    same([twin["status"], twin.duplicate?.id], ["duplicate", made["id"]]);
     const again = call(sql, writer, "create", { type: "Role", fields, duplicate_ok: true });
     equal(again["status"], "applied");
     match(String(again["path"]), /^facts\/roles\/research-assistant-northvale-nlp-lab-[0-9a-z]{6}\.md$/);
@@ -1620,16 +1540,10 @@ export const toolCases: Record<string, Case> = {
     same([edited["status"], edited["rev"]], ["applied", 2]);
     const data = fieldsOf(sql, n.tum);
     same(
-      [
-        data["status"],
-        (data["requirements"] as Array<Record<string, unknown>>)[3]?.["done"],
-        data["portal"],
-        data["referees"],
-      ],
+      [data["status"], valueAt(data, "requirements.3.done"), data["portal"], data["referees"]],
       ["submitted", true, null, "../../people/dr-okafor.md"],
     );
     ok(getNote(sql, n.tum)?.raw.includes("## Plan\n\nLetters asked for in January.\n"));
-    // Linking a list adds once; unlinking removes it.
     call(sql, writer, "update", { id: n.trf, rev: 1, link: { proves: [n.ielts, n.bsc] } });
     same(fieldsOf(sql, n.trf)["proves"], [
       "../facts/tests/ielts-2026-11.md",
@@ -1652,10 +1566,9 @@ export const toolCases: Record<string, Case> = {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
     const dry = call(sql, writer, "update", { id: n.okafor, rev: 1, delete: true, dry_run: true });
-    same(
-      [dry["dryRun"], dry["status"], (dry["changes"] as Array<Record<string, unknown>>)[0]?.["live"]],
-      [true, "applied", { before: true, after: false }],
-    );
+    const deletion = dry.changes?.[0];
+    ok(deletion && "live" in deletion);
+    same([dry["dryRun"], dry["status"], deletion.live], [true, "applied", { before: true, after: false }]);
     equal(getNote(sql, n.okafor)?.deletedAt, null);
     equal(call(sql, writer, "update", { id: n.okafor, rev: 1, delete: true })["status"], "applied");
     same(ids(sql, writer, { type: "Person" }), []);
@@ -1669,17 +1582,14 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    // The transcript holds grades: only the sensitive scope reaches both Documents.
     const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
     const where = { type: "Document" };
     const unconfirmed = call(sql, writer, "update", { ...where, set: { checked: true } });
     same([unconfirmed["status"], unconfirmed["matched"]], ["unconfirmed", 2]);
     const dry = call(sql, writer, "update", { ...where, set: { checked: true }, dry_run: true });
-    same([dry["matched"], (dry["changes"] as Array<unknown>).length], [2, 2]);
+    same([dry["matched"], dry.changes?.length], [2, 2]);
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
 
-    // The same count is not the same preview: another note matching in place of the one previewed, or a value
-    // edited under the same match, has another confirm, so nothing changes until the new preview is looked at.
     const person = { actor: "human", now: T0 };
     const setBatch = (id: string, value: string | undefined) => {
       const note = getNote(sql, id);
@@ -1708,13 +1618,9 @@ export const toolCases: Record<string, Case> = {
     equal(done["status"], "applied");
     same([fieldsOf(sql, n.trf)["checked"], fieldsOf(sql, n.transcript)["checked"]], [true, true]);
     const undone = call(sql, writer, "undo", { run: done["run"] });
-    same(
-      [undone["status"], (undone["undone"] as Array<string>).toSorted()],
-      ["applied", [n.trf, n.transcript].toSorted()],
-    );
+    same([undone["status"], undone.undone?.toSorted()], ["applied", [n.trf, n.transcript].toSorted()]);
     equal(fieldsOf(sql, n.trf)["checked"], undefined);
     equal(call(sql, writer, "undo", { run: "01M6RUN0000000000000000001" })["status"], "invalid");
-    // One bad note stops the whole change.
     const bad = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { kind: "letter" } }));
     equal(bad["status"], "invalid");
     equal(fieldsOf(sql, n.trf)["kind"], "test-report");
@@ -1737,7 +1643,7 @@ export const toolCases: Record<string, Case> = {
     const where = { type: "Person", where: { title: { text: "referee" } } };
     const wide = call(sql, writer, "update", confirmed(sql, writer, { ...where, set: { org: "Northvale" } }));
     equal(wide["status"], "needsApproval");
-    const approved = recordApproval(sql, wide["items"] as Array<PlanItem>, signature(), T0);
+    const approved = recordApproval(sql, wide["items"], signature(), T0);
     ok("approvalId" in approved);
     equal(
       call(
@@ -1749,7 +1655,6 @@ export const toolCases: Record<string, Case> = {
       "applied",
     );
 
-    // Five single deletes pass; the sixth in a day needs a signature, as a six-note delete would.
     const people = ids(sql, writer, { ...where, limit: 6 });
     for (const id of people.slice(0, 5))
       equal(call(sql, writer, "update", { id, rev: revOf(sql, id), delete: true })["status"], "applied");
@@ -1769,7 +1674,6 @@ export const toolCases: Record<string, Case> = {
   "an explicit proposal narrows a writer to propose and never raises a reader": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
-    // A writer can opt into review. Changing a checked value still needs the person's passkey on acceptance.
     const edit = { id: n.ielts, rev: 1, set: { overall: 8.5 }, propose: true };
     const proposal = call(sql, writer, "update", edit);
     same([proposal["status"], proposal["autoApplyAt"]], ["proposed", null]);
@@ -1780,7 +1684,6 @@ export const toolCases: Record<string, Case> = {
     equal(call(sql, reader, "update", edit)["status"], "forbidden");
     match(refused(sql, PERSON_CTX, "update", edit), /connection/);
 
-    // Requesting review of an identical held correction must also stop the original timer.
     const heldWriter = as(connection(sql, { level: "write", holdDays: 3 }));
     const correction = {
       id: n.role,
@@ -1801,7 +1704,6 @@ export const toolCases: Record<string, Case> = {
   ) => {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
-    // A dry run shows it would need the passkey, and keeps no plan for the person: there's nothing to link to.
     const dry = call(sql, writer, "update", { id: n.ielts, rev: 1, set: { overall: 8.5 }, dry_run: true });
     equal(dry["status"], "needsApproval");
     equal(dry["approval_id"], undefined);
@@ -1809,14 +1711,12 @@ export const toolCases: Record<string, Case> = {
     same(sql.all("SELECT id FROM approvals WHERE assertion = ''"), []);
     const held = call(sql, writer, "update", { id: n.ielts, rev: 1, set: { overall: 8.5 } });
     equal(held["status"], "needsApproval");
-    match(String(held["message"]), /passkey/);
-    // The plan waits in the record for the person, under the id the agent cites once they sign it there.
+    match(held.message, /passkey/);
     same(sql.all("SELECT id FROM approvals WHERE assertion = ''"), [{ id: held["approval_id"] }]);
     equal(held["link"], `/approvals/${String(held["approval_id"])}`);
     equal(revOf(sql, n.ielts), 1);
-    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
+    const approved = recordApproval(sql, must(held.items, "approval items"), signature(), T0);
     ok("approvalId" in approved);
-    // The approval covers that change, not another.
     equal(
       call(sql, writer, "update", {
         id: n.ielts,
@@ -1839,7 +1739,6 @@ export const toolCases: Record<string, Case> = {
 
   "a held bulk change applies whole when its hold runs out, or waits if a note moved on": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    // Education notes hold grades: only the sensitive scope reaches them.
     const writer = as(connection(sql, { level: "write", sensitive: true }));
     const where = { type: "Role", where: { org: { exists: true } } };
     const held = call(
@@ -1885,12 +1784,10 @@ export const toolCases: Record<string, Case> = {
       link: { supersedes: n.ielts },
       sensitive: true,
     };
-    // Superseding the verified November score needs the person's passkey.
     const held = call(sql, writer, "create", args);
     equal(held["status"], "needsApproval");
-    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
+    const approved = recordApproval(sql, must(held.items, "approval items"), signature(), T0);
     ok("approvalId" in approved);
-    // The same call again, a moment later, with the approval: it makes the note the person signed.
     const made = call(sql, as(writer.connection ?? connection(sql), T0 + 1), "create", {
       ...args,
       approval_id: approved.approvalId,
@@ -1898,12 +1795,10 @@ export const toolCases: Record<string, Case> = {
     same([made["status"], made["id"], made["path"]], ["applied", held["id"], held["path"]]);
     match(refused(sql, writer, "create", { ...args, id: held["id"] }), /id must be removed/);
 
-    // Another connection citing an approval for a note it can't see gets a note of its own, whether that note
-    // exists or not: the approval tells it nothing.
     const other = { ...args, fields: { ...args.fields, title: "IELTS Academic, June 2027" } };
     const again = call(sql, writer, "create", other);
     equal(again["status"], "needsApproval");
-    const approval = recordApproval(sql, again["items"] as Array<PlanItem>, signature(), T0);
+    const approval = recordApproval(sql, again["items"], signature(), T0);
     ok("approvalId" in approval);
     const floor = as(connection(sql));
     const { link: _hidden, ...unlinked } = other;
@@ -1912,13 +1807,12 @@ export const toolCases: Record<string, Case> = {
       approval_id: approval.approvalId,
       dry_run: true,
     });
-    const note = cited["note"] as { readonly id: string };
+    const note = must(cited.note, "cited note");
     same([cited["status"], typeof note.id, note.id === again["id"]], ["proposed", "string", false]);
   },
 
   "link fills a list field the note doesn't have yet as a list": (sql, fixtures) => {
     const n = record(sql, fixtures);
-    // The BSc and its transcript hold grades: only the sensitive scope links to them.
     const writer = as(connection(sql, { level: "write", holdDays: 0, sensitive: true }));
     const fields = { title: "Award letter, Northvale", kind: "certificate" };
     const made = call(sql, writer, "create", { type: "Document", fields, link: { proves: n.bsc } });
@@ -1989,7 +1883,6 @@ export const toolCases: Record<string, Case> = {
         matched: "words",
       },
     ]);
-    // The newer attempt names it in supersedes, so it comes along one link away.
     same(found["related"], [
       {
         id: n.ielts,
@@ -1999,14 +1892,11 @@ export const toolCases: Record<string, Case> = {
         via: { id: n.oldIelts, field: "supersedes", direction: "in" },
       },
     ]);
-    // The notes holding every word come first, then the ones holding some, and each says which.
     same(
-      (
-        call(sql, scoped, "search", { text: "writing held" })["hits"] as Array<{
-          id: string;
-          matched: string;
-        }>
-      ).map((hit) => [hit.id, hit.matched]),
+      call(sql, scoped, "search", { text: "writing held" })["hits"].map((hit) => [
+        "id" in hit ? hit.id : undefined,
+        hit.matched,
+      ]),
       [
         [n.oldIelts, "words"],
         [n.ielts, "some"],
@@ -2015,7 +1905,6 @@ export const toolCases: Record<string, Case> = {
     same(idsIn(call(sql, scoped, "search", { text: "IELTS", type: "Document" })["hits"]), [n.trf]);
     same(call(sql, scoped, "search", { text: "IELTS", type: "Nothing" })["hits"], []);
 
-    // Without the sensitive scope, test scores are no hit and no neighbor.
     const floor = as(connection(sql));
     same(call(sql, floor, "search", { text: "writing held" })["hits"], []);
     const ielts = call(sql, floor, "search", { text: "IELTS" });
@@ -2030,7 +1919,7 @@ export const toolCases: Record<string, Case> = {
       const n = record(sql, fixtures);
       const person = { ...PERSON_CTX };
       const checks = (ctx: Context) =>
-        rows(sql, ctx, { type: "Application", fields: ["checks"] })[0]?.fields["checks"];
+        Checks.assert(rows(sql, ctx, { type: "Application", fields: ["checks"] })[0]?.fields["checks"]);
       const MISSING = [
         {
           need: "Two recommendation letters",
@@ -2048,21 +1937,15 @@ export const toolCases: Record<string, Case> = {
         ],
         failing: MISSING,
       });
-      // get carries the same checks, and the filter reads them like fields.
-      const [got] = call(sql, person, "get", { ids: [n.tum], body: false })["notes"] as Array<
-        Record<string, unknown>
-      >;
+      const [got] = call(sql, person, "get", { ids: [n.tum], body: false })["notes"];
       same(got?.["checks"], checks(person));
       same(ids(sql, person, { type: "Application", where: { "checks.failing": { exists: true } } }), [n.tum]);
       same(ids(sql, person, { type: "Application", where: { "checks.failing.need": { text: "letters" } } }), [
         n.tum,
       ]);
 
-      // A connection without the sensitive scope can't see test scores or the transcript (it holds grades), so it
-      // can't call those checks met or failing; the letters, being typed checks too, are unsure as well, and the
-      // manual one is plainly not ticked.
       const floor = as(connection(sql));
-      const seen = checks(floor) as Record<string, Array<{ need: string; why: string }>>;
+      const seen = checks(floor);
       same(seen["passing"], []);
       same(seen["failing"], [MISSING[1]]);
       same(seen["unsure"]?.map((u) => u.need).toSorted(), [
@@ -2072,11 +1955,10 @@ export const toolCases: Record<string, Case> = {
       ]);
       ok(seen["unsure"]?.every((u) => u.why.endsWith("so one it can't see may meet it")));
 
-      // Raise the bar past the November score: the check fails with the stored value, and its meets edge is gone.
       const scoped = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
       const meets = () =>
-        (call(sql, scoped, "related", { id: n.ielts })["groups"] as Array<{ field: string; notes: unknown }>)
-          .filter((g) => g.field === "meets")
+        call(sql, scoped, "related", { id: n.ielts })
+          .groups.filter((g) => g.field === "meets")
           .flatMap((g) => idsIn(g.notes));
       same(meets(), [n.tum]);
       const raised = call(sql, scoped, "update", {
@@ -2086,11 +1968,10 @@ export const toolCases: Record<string, Case> = {
       });
       equal(raised["status"], "applied");
       same(meets(), []);
-      same((checks(scoped) as Record<string, Array<unknown>>)["failing"]?.[0], {
+      same(checks(scoped)["failing"]?.[0], {
         need: "IELTS 6.5 or higher, valid on the deadline",
         why: "IELTS Academic, November 2026: overall 8, needs at least 8.5",
       });
-      // A note whose own `for` names the application is listed as meeting it, not only as being for it.
       const page = call(sql, scoped, "create", {
         type: "Link",
         fields: { title: "TUM funding page", url: "https://example.org/tum-funding" },
@@ -2103,12 +1984,9 @@ export const toolCases: Record<string, Case> = {
       });
       equal(withLink["status"], "applied");
       same(
-        (call(sql, scoped, "related", { id: String(page["id"]) })["groups"] as Array<{ field: string }>).map(
-          (g) => g.field,
-        ),
+        call(sql, scoped, "related", { id: String(page["id"]) })["groups"].map((g) => g.field),
         ["meets"],
       );
-      // A threshold only in words is no check: the record refuses it.
       const untyped = call(sql, scoped, "update", {
         id: n.tum,
         rev: revOf(sql, n.tum),
@@ -2136,15 +2014,13 @@ export const toolCases: Record<string, Case> = {
       const second = letter("Prof Lee's letter for TUM", String(lee["id"]));
       same([okafor["status"], second["status"]], ["applied", "applied"]);
       const [first, other] = [String(okafor["id"]), String(second["id"])];
-      // A status Kipi doesn't know is refused, with the ones it does.
       const unknown = letter("A third letter", n.okafor, "promised");
       equal(unknown["status"], "invalid");
       match(
-        String((unknown["issues"] as Array<{ message: string }>)[0]?.message),
+        String(unknown["issues"][0]?.message),
         /^status must be "received", "requested", "sent" or "to-ask" \(was "promised"\)/,
       );
 
-      // Each one is a reminder for the person, with the next step one tap away.
       const reminders = () =>
         rows(sql, scoped, { type: "Question", fields: ["question", "suggested", "deadline"] }).map(
           (r) => r.fields,
@@ -2162,15 +2038,14 @@ export const toolCases: Record<string, Case> = {
         },
       ]);
       const letters = () => {
-        const checks = rows(sql, scoped, { type: "Application", fields: ["checks"] })[0]?.fields[
-          "checks"
-        ] as Record<string, Array<{ need: string }>>;
+        const checks = Checks.assert(
+          rows(sql, scoped, { type: "Application", fields: ["checks"] })[0]?.fields["checks"],
+        );
         return [...(checks["passing"] ?? []), ...(checks["failing"] ?? [])].find(
           (r) => r.need === "Two recommendation letters",
         );
       };
 
-      // Sent by the referee isn't received by the portal: only the received one counts.
       const update = (id: string, status: string) =>
         equal(call(sql, scoped, "update", { id, rev: revOf(sql, id), set: { status } })["status"], "applied");
       update(first, "sent");
@@ -2205,22 +2080,17 @@ export const toolCases: Record<string, Case> = {
     same(call(sql, scoped, "related", { id: n.trf })["groups"], [
       { field: "proves", direction: "out", notes: [note("ielts", 1, n.trf)] },
     ]);
-    // The November score meets TUM's IELTS requirement, and so does the transcript its transcript one.
     same(call(sql, scoped, "related", { id: n.trf, depth: 3 })["groups"], [
       { field: "proves", direction: "out", notes: [note("ielts", 1, n.trf)] },
       { field: "meets", direction: "out", notes: [note("tum", 2, n.ielts)] },
       { field: "supersedes", direction: "out", notes: [note("oldIelts", 2, n.ielts)] },
       { field: "meets", direction: "in", notes: [note("transcript", 3, n.tum)] },
     ]);
-    // Linked both ways (it proves the BSc, which cites it), the transcript is listed once.
     same(call(sql, scoped, "related", { id: n.bsc })["groups"], [
       { field: "proves", direction: "in", notes: [note("transcript", 1, n.bsc)] },
     ]);
     const capped = call(sql, scoped, "related", { id: n.trf, depth: 3, limit: 1 });
-    same(
-      [idsIn((capped["groups"] as Array<{ notes: unknown }>)[0]?.notes), capped["more"]],
-      [[n.ielts], true],
-    );
+    same([idsIn(capped["groups"][0]?.notes), capped["more"]], [[n.ielts], true]);
 
     const floor = as(connection(sql));
     same(call(sql, floor, "related", { id: n.trf, depth: 3 })["groups"], []);
@@ -2238,33 +2108,19 @@ export const toolCases: Record<string, Case> = {
         question: "What was my IELTS writing score?",
       });
       equal(answer["mode"], "keyword");
-      match(
-        String(answer["message"]),
-        /<id>#<field>@<rev>.*unverified.*isn't in the person's record.*verify/s,
-      );
-      const notes = answer["notes"] as Array<{
-        id: string;
-        rev: number;
-        values: Record<string, unknown>;
-        unverified: Array<string>;
-        body: string;
-        bodyVerified: boolean;
-        why: unknown;
-      }>;
+      match(answer.message, /<id>#<field>@<rev>.*unverified.*isn't in the person's record.*verify/s);
+      const notes = must(answer.notes, "context notes");
       const latest = notes.find((note) => note.id === n.ielts);
       ok(latest, JSON.stringify(notes));
       equal(latest.values["sections.writing"], 7);
       equal(latest.values["expires"], "2028-11-02");
-      // Only overall and sections were checked by the person.
       ok(!latest.unverified.includes("sections.writing") && !latest.unverified.includes("overall"));
       ok(latest.unverified.includes("expires"));
       ok(!("id" in latest.values) && !("verified" in latest.values));
       match(latest.body, /computer-delivered/);
-      // Its values were checked, its body wasn't.
       equal(latest.bodyVerified, false);
       ok(notes.some((note) => note.id === n.oldIelts));
 
-      // A note checked by its body says so.
       const fact = {
         op: "create",
         path: "facts/ielts-prep.md",
@@ -2278,15 +2134,11 @@ export const toolCases: Record<string, Case> = {
       const made = mutate(sql, fact, { ...PERSON_CTX, approvalId: approved.approvalId });
       ok(made.status === "applied");
       indexed(sql);
-      const prep = (
-        call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })["notes"] as Array<{
-          id: string;
-          bodyVerified: boolean;
-        }>
-      ).find((note) => note.id === made.noteId);
+      const prep = call(sql, scoped, "ask", { mode: "context", question: "IELTS writing practice" })[
+        "notes"
+      ]?.find((note) => note.id === made.noteId);
       equal(prep?.bodyVerified, true);
 
-      // A note it can't see is no part of the context, by match or by link.
       const floor = as(connection(sql));
       const hidden = JSON.stringify(
         call(sql, floor, "ask", { mode: "context", question: "What was my IELTS writing score?" }),
@@ -2316,12 +2168,11 @@ export const toolCases: Record<string, Case> = {
         mode: "context",
         question: "How much did the Erasmus grant pay?",
       });
-      const notes = answer["notes"] as Array<{ id: string; body: string; otherSections?: Array<string> }>;
+      const notes = must(answer.notes, "context notes");
       const long = notes.find((note) => note.id === plan.noteId);
       ok(long, JSON.stringify(notes));
       equal(long.body, "Plans for the exchange.\n\n## Funding\n\nThe Erasmus grant paid 900 euros a month.");
       same(long.otherSections, ["Housing"]);
-      // The note it names comes by name, never whole: get it for its values.
       ok(!notes.some((note) => note.id === n.okafor));
       same(answer["linked"], [
         {
@@ -2357,12 +2208,10 @@ export const toolCases: Record<string, Case> = {
         equal(made["status"], "applied", JSON.stringify(made));
         return String(made["id"]);
       };
-      // Normal, it would show the November score to every connection that can't see the score itself. (Citing the
-      // CGPA would have made it sensitive on its own: grades are.)
       const open = save("applications/tum-msc-informatics-2027/cv-v1.md", false, claims.slice(1));
       const leaked = call(sql, writer, "draft", { verify: open });
       equal(leaked["status"], "fix");
-      match(String(leaked["message"]), /facts\/tests\/ielts-2026-11\.md.*sensitive/);
+      match(leaked.message, /facts\/tests\/ielts-2026-11\.md.*sensitive/);
       const refusedRender = draftRendering(sql, open, T0);
       ok("error" in refusedRender);
       match(refusedRender.error, /doesn't pass verify/);
@@ -2373,10 +2222,8 @@ export const toolCases: Record<string, Case> = {
       const rendering = draftRendering(sql, cv, T0);
       ok("source" in rendering, JSON.stringify(rendering));
       equal(rendering.name, "CV_for_TUM.pdf");
-      // The draft's own text is escaped: "#set" prints, it doesn't run.
       ok(rendering.source.includes("= Nadia Karim") && rendering.source.includes(String.raw`C\# and \#set.`));
       match(refused(sql, writer, "draft", { verify: n.tum }), /verify takes a Draft/);
-      // A claim names its note however verify reads it: by path in any case, or by id.
       const shouted = call(sql, writer, "create", {
         type: "Draft",
         path: "applications/tum-msc-informatics-2027/cv-v3.md",
@@ -2389,16 +2236,13 @@ export const toolCases: Record<string, Case> = {
       });
       const loud = call(sql, writer, "draft", { verify: String(shouted["id"]) });
       equal(loud["status"], "fix");
-      // The list's own numbers are layout; a year on a line of its own is still a value, and uncited.
       same(loud["uncited"], [{ text: "2025", kind: "number" }]);
-      match(String(loud["message"]), /ielts-2026-11\.md.*sensitive/);
-      // A connection that can't see the score gets it as missing, never its path.
+      match(loud.message, /ielts-2026-11\.md.*sensitive/);
       const floor = call(sql, as(connection(sql)), "draft", { verify: String(shouted["id"]) });
       equal(floor["status"], "fix");
       ok(!JSON.stringify(floor).includes("ielts-2026-11"), JSON.stringify(floor));
       match(refused(sql, writer, "draft", { verify: cv, kind: "cv" }), /alone/);
 
-      // The packet: the CV rendered under the portal's name; a document with no stored file is left for the person.
       const status = (value: string) =>
         mutate(
           sql,
@@ -2428,7 +2272,6 @@ export const toolCases: Record<string, Case> = {
         packet.parts.map((part) => [part.kind, part.name]),
         [["draft", "Karim_Nadia_CV.pdf"]],
       );
-      // A file past what one zip carries is left for the person, however cleared.
       const big = mutate(
         sql,
         {
@@ -2474,21 +2317,18 @@ export const toolCases: Record<string, Case> = {
         { name: "Karim_Nadia_CV.pdf", why: "needs a file name of its own, like Karim_Nadia_CV.pdf" },
       ]);
 
-      // Submitted: the CV the portal has stays as it was, for agents and the person alike, until it goes back.
       const edit = (who: Context) =>
         callTool(sql, "update", { id: cv, rev: revOf(sql, cv), set: { title: "CV for TUM, v2b" } }, who);
       match(JSON.stringify(edit(writer)), /version sent with its application.*preparing/);
       match(JSON.stringify(edit(PERSON_CTX)), /stays as it was/);
       const selected = as({ ...writer.connection!, selection: { notes: [cv], types: [], folders: [] } });
       match(JSON.stringify(edit(selected)), /Cannot change this draft/);
-      // Making a sent draft sensitive changes no word the portal has, so it goes through (the grades migration does).
       const hidden = mutate(
         sql,
         { op: "classify", noteId: open, baseRev: revOf(sql, open), class: "sensitive" },
         PERSON_CTX,
       );
       equal(hidden.status, "applied", JSON.stringify(hidden));
-      // Moving or changing the application in the same run doesn't thaw it: it's judged as the run found it.
       const moved = mutateAll(
         sql,
         [
@@ -2498,7 +2338,6 @@ export const toolCases: Record<string, Case> = {
             baseRev: revOf(sql, n.tum),
             path: "applications/tum-2027/application.md",
           },
-          // The move rewrites the CV's `for` first, a revision of its own.
           {
             op: "patch",
             noteId: cv,
@@ -2509,7 +2348,6 @@ export const toolCases: Record<string, Case> = {
         PERSON_CTX,
       );
       match(JSON.stringify(moved), /stays as it was/);
-      // The move alone goes through: following it, the frozen CV's `for` says what it said.
       const alone = mutate(
         sql,
         {
@@ -2549,16 +2387,14 @@ export const toolCases: Record<string, Case> = {
       });
       equal(superseded["status"], "fix");
       const sop = call(sql, scoped, "draft", { kind: "sop", for: PATHS.tum });
-      same((sop["for"] as { id: string }).id, n.tum);
-      // The application first, then the facts; the March IELTS is history, superseded by November's.
+      same(sop.for?.id, n.tum);
       same(idsIn(sop["notes"]).toSorted(), [n.tum, n.bsc, n.role, n.ielts].toSorted());
       equal(idsIn(sop["notes"])[0], n.tum);
       same(
-        (sop["house_rules"] as Array<{ text: string }>).map((r) => r.text),
+        sop.house_rules?.map((r) => r.text),
         ["Never call the Acme internship a job.\n"],
       );
-      ok((sop["outline"] as Array<string>).length > 0);
-      // The floor sees no sensitive note, and so no test score or grade at all.
+      ok(must(sop.outline, "outline").length > 0);
       const floor = call(sql, as(connection(sql)), "draft", { kind: "essay" });
       same(idsIn(floor["notes"]), [n.role]);
       equal(floor["for"], undefined);
@@ -2585,10 +2421,10 @@ export const toolCases: Record<string, Case> = {
     ]);
     equal(checked["status"], "fix");
     same(
-      (checked["claims"] as Array<Record<string, unknown>>).map((c) => [
+      checked["claims"].map((c) => [
         c["status"],
-        c["record"],
-        c["verified"],
+        "record" in c ? c.record : undefined,
+        "verified" in c ? c.verified : undefined,
       ]),
       [
         ["match", undefined, true],
@@ -2597,11 +2433,9 @@ export const toolCases: Record<string, Case> = {
         ["match", undefined, false],
       ],
     );
-    equal(
-      (checked["claims"] as Array<Record<string, unknown>>)[0]?.["cite"],
-      `${n.ielts}#sections.writing@1`,
-    );
-    // A mismatched claim covers nothing; the expiry and the deadline were never claimed.
+    const first = checked.claims[0];
+    ok(first && "cite" in first);
+    equal(first.cite, `${n.ielts}#sections.writing@1`);
     same(checked["uncited"], [
       { text: "8.5", kind: "number" },
       { text: "2 November 2028", kind: "date" },
@@ -2620,12 +2454,10 @@ export const toolCases: Record<string, Case> = {
     );
     same([fixed["status"], fixed["uncited"]], ["ok", []]);
 
-    // A whole mapping matches but covers none of its numbers: "8.5" could be any section, or a misquote.
     const broad = verify("Your writing was 8.5.", [
       { note: n.ielts, field: "sections", value: { listening: 8.5, reading: 8, writing: 7, speaking: 7.5 } },
     ]);
     same([broad["status"], broad["uncited"]], ["fix", [{ text: "8.5", kind: "number" }]]);
-    // A cite's revision is no number, a sign is part of one, and "decision 2027" is no date.
     const writing = [{ note: n.ielts, field: "sections.writing", value: 7 }];
     same(verify(`Writing: 7.0 [${n.ielts}#sections.writing@1].`, writing)["uncited"], []);
     same(verify("Writing: -7.0, pages 3-5.", writing)["uncited"], [
@@ -2634,17 +2466,14 @@ export const toolCases: Record<string, Case> = {
       { text: "5", kind: "number" },
     ]);
     same(verify("The TUM decision 2027 is open.", [])["uncited"], [{ text: "2027", kind: "number" }]);
-    // Council round 2: a number claimed as text covers only that number, and a cite only its own characters.
     const asText = [{ note: n.ielts, field: "sections.writing", value: "7" }];
     same(verify("Writing 7, overall 7.5.", asText)["uncited"], [{ text: "7.5", kind: "number" }]);
     same(verify(`Writing [7.5](${n.ielts}#sections.writing@1).`, writing)["uncited"], [
       { text: "7.5", kind: "number" },
     ]);
     same(verify("Writing:-7.0.", writing)["uncited"], [{ text: "-7.0", kind: "number" }]);
-    // Council round 3: a claimed date covers its year and its day and month, never a day the record doesn't hold.
     const expires = [{ note: n.ielts, field: "expires", value: "2028-11-02" }];
     same(verify("Valid until 2028, so on 2 November it lapses: 2 November 2028.", expires)["uncited"], []);
-    // Council round 4: "the 3rd of November" is a date, and a wrong day; a claim may spell the date out.
     same(verify("It expires on the 3rd of November 2028.", expires)["uncited"], [
       { text: "3rd of November 2028", kind: "date" },
     ]);
@@ -2652,7 +2481,6 @@ export const toolCases: Record<string, Case> = {
       { note: n.ielts, field: "expires", value: "2 November 2028" },
     ]);
     same([spelled["status"], spelled["uncited"]], ["ok", []]);
-    // Council round 5: a spelled claim covers the record's spelling too; grouped thousands, ordinals, path cites.
     const other = verify("It expires November 2, 2028, that is 2028-11-02.", [
       { note: n.ielts, field: "expires", value: "2 November 2028" },
     ]);
@@ -2667,15 +2495,18 @@ export const toolCases: Record<string, Case> = {
       ],
     );
     same(verify(`Writing 7 (${PATHS.ielts}#sections.writing@1).`, writing)["uncited"], []);
-    // Council round 6: a dotted date is a date, and a unit stuck to a number doesn't hide it.
     same(verify("It ended on 30.09.2025, with 50k in stipends.", [])["uncited"], [
       { text: "30.09.2025", kind: "date" },
       { text: "50", kind: "number" },
     ]);
     match(refused(sql, scoped, "ask", { mode: "verify", text: "x".repeat(20_001), claims: [] }), /text/);
-    // Council round 8: a decimal without its leading zero is a number.
+    same(verify("Tk50,000 and ৫১,০০০ and ٧", [])["uncited"], [
+      { text: "50,000", kind: "number" },
+      { text: "৫১,০০০", kind: "number" },
+      { text: "٧", kind: "number" },
+    ]);
+    same(verify("Writing ৭.০", writing)["uncited"], []);
     same(verify("Your CGPA is .5.", [])["uncited"], [{ text: ".5", kind: "number" }]);
-    // Council round 7: a claim covers one mention of its number, so a second section at the same band needs its own.
     same(verify("Writing 7.0, speaking 7.0.", writing)["uncited"], [{ text: "7.0", kind: "number" }]);
     const month = [{ op: "set", path: ["left"], value: "2025-09" }] as const;
     const human = { actor: "human", now: T0 };
@@ -2685,33 +2516,27 @@ export const toolCases: Record<string, Case> = {
     same(verify("It ended September 29, 2025.", ended)["uncited"], [
       { text: "September 29, 2025", kind: "date" },
     ]);
-    // A path resolves as get resolves it, case aside.
     const byPath = verify("Overall 8.0", [
       { note: "FACTS/tests/ielts-2026-11.md", field: "overall", value: 8 },
     ]);
-    same((byPath["claims"] as Array<Record<string, unknown>>)[0]?.["status"], "match");
+    same(byPath["claims"]?.[0]?.["status"], "match");
 
-    // Claims are checked against the current revision: a value changed since the draft no longer matches.
     const person = { actor: "human", now: T0 };
     const ops = [{ op: "set", path: ["cgpa"], value: 3.9 }] as const;
     equal(mutate(sql, { op: "patch", noteId: n.bsc, baseRev: 1, ops: [...ops] }, person).status, "applied");
-    same(
-      (verify("CGPA 3.82", [{ note: n.bsc, field: "cgpa", value: 3.82 }])["claims"] as Array<unknown>)[0],
-      {
-        note: n.bsc,
-        field: "cgpa",
-        value: 3.82,
-        status: "mismatch",
-        record: 3.9,
-        cite: `${n.bsc}#cgpa@2`,
-        verified: false,
-      },
-    );
+    same(verify("CGPA 3.82", [{ note: n.bsc, field: "cgpa", value: 3.82 }])["claims"]?.[0], {
+      note: n.bsc,
+      field: "cgpa",
+      value: 3.82,
+      status: "mismatch",
+      record: 3.9,
+      cite: `${n.bsc}#cgpa@2`,
+      verified: false,
+    });
 
-    // A note the connection can't see reads as missing, and its value never comes back.
     const floor = as(connection(sql));
     const hidden = verify("Overall 8.5", [{ note: n.ielts, field: "overall", value: 8.5 }], floor);
-    same((hidden["claims"] as Array<Record<string, unknown>>)[0]?.["status"], "missing");
+    same(hidden["claims"]?.[0]?.["status"], "missing");
     ok(!JSON.stringify(hidden).includes('"record"'));
     match(refused(sql, floor, "ask", { mode: "verify", claims: [] }), /text/);
     match(refused(sql, floor, "ask", { mode: "verify", text: "x", question: "y" }), /context/);
@@ -2757,7 +2582,6 @@ export const toolCases: Record<string, Case> = {
     const text = JSON.stringify(answers);
     for (const canary of ["CANARY-SECRET-9137", "26GB001234KARN001A", "computer-delivered", "Writing held"])
       ok(!text.includes(canary), `${canary} leaked: ${text}`);
-    // The portal login is a reference to the vault, never the secret.
     ok(text.includes("secret:portal.tum"));
   },
 
@@ -2766,13 +2590,17 @@ export const toolCases: Record<string, Case> = {
     indexed(sql);
     const reader = connection(sql, { level: "read", sensitive: true });
     const seen: Array<Observed> = [];
-    const ctx = (now = T0): ToolContext => ({ ...as(reader, now), observe: (event) => seen.push(event) });
+    const ctx = (now = T0): ToolContext => ({
+      ...as(reader, now),
+      observe: (event) => {
+        seen.push(event);
+      },
+    });
     const searched = call(sql, ctx(), "search", { text: "Acme internship" });
-    const shown = (searched["hits"] as Array<{ id: string }>).map((hit) => hit.id);
+    const shown = idsIn(searched.hits);
     ok(shown.includes(n.role), JSON.stringify(searched));
     const [found] = seen;
     ok(found?.kind === "search" && found.tool === "search");
-    // Keyword-only here: no vectors, so meaning judged nothing.
     same(
       [
         found.results.trace.embedded,
@@ -2784,18 +2612,15 @@ export const toolCases: Record<string, Case> = {
       [0, 0, "none", 0, true],
     );
     ok(found.results.trace.pairs >= found.results.trace.keyword, JSON.stringify(found.results.trace));
-    // Why each hit is there, and what it cost the answer.
     const [first] = found.results.whys;
     ok(
       first?.fate === "shown" && first.words?.rank === 1 && first.meaning === undefined,
       JSON.stringify(first),
     );
-    // Every character of the answer is in one part.
     const { parts } = found.spent;
     ok((found.spent.results.get(n.role) ?? 0) > 0 && parts.hits >= (found.spent.results.get(n.role) ?? 0));
     equal(parts.hits + parts.kinds + parts.me + parts.linked + parts.fixed, found.spent.total);
 
-    // The next call opens what search showed, then one it never showed: a miss.
     seen.length = 0;
     call(sql, ctx(T0 + 1_000), "get", { ids: [n.role] });
     call(sql, ctx(T0 + 2_000), "get", { ids: [n.okafor] });
@@ -2822,11 +2647,9 @@ export const toolCases: Record<string, Case> = {
         missed: 1,
         missedIds: [n.okafor],
         searchedAt: T0,
-        // Keyword-only and holding none of the words: no ranking reached it.
         missedWhy: [{ fate: "unranked" }],
       },
     ]);
-    // Calls that don't open notes say nothing, and `ask` verify is no search: a get after it still follows the search.
     seen.length = 0;
     call(sql, ctx(T0 + 2_500), "describe");
     call(sql, ctx(T0 + 2_600), "ask", { mode: "verify", text: "Acme", claims: [] });
@@ -2845,12 +2668,21 @@ export const toolCases: Record<string, Case> = {
         missedWhy: [],
       },
     ]);
-    // Past the window nothing follows the search; another connection's calls never do.
     seen.length = 0;
     call(sql, ctx(T0 + FOLLOW_UP_MS + 1), "get", { ids: [n.role] });
-    call(sql, { ...as(connection(sql), T0 + 3_000), observe: (event) => seen.push(event) }, "get", {
-      ids: [n.role],
-    });
+    call(
+      sql,
+      {
+        ...as(connection(sql), T0 + 3_000),
+        observe: (event) => {
+          seen.push(event);
+        },
+      },
+      "get",
+      {
+        ids: [n.role],
+      },
+    );
     same(seen, []);
   },
 
@@ -2886,15 +2718,12 @@ export const toolCases: Record<string, Case> = {
       words: { rank: 1, share: 0.5, every: false, holds: [1] },
     });
     same(missedBy(held, "n999"), { fate: "unranked", meaning: { rank: 1000, z: 0.5 } });
-    // Past the thousand places kept, a note the meaning's ranking saw reads like one it never saw: unranked.
     same(missedBy(held, "n1000"), { fate: "unranked" });
-    // The next search takes its place; with every place kept, a note the ranking never saw had no vector.
     holdSearch(sql, actor, T0 + 1, { ...ranking, meaning: new Map([...meaning].slice(0, 10)) }, new Map());
     equal(heldSearch(sql, actor, T0), undefined);
     const whole = heldSearch(sql, actor, T0 + 1);
     ok(whole);
     same(missedBy(whole, "n1000"), { fate: "novector" });
-    // One kept in a layout this code doesn't read is no search held.
     sql.all("UPDATE last_searches SET ranking = ?", JSON.stringify({ mode: "hybrid" }));
     equal(heldSearch(sql, actor, T0 + 1), undefined);
   },
@@ -2904,7 +2733,6 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    // One Role more than ask lists of a kind the question names (KIND_NOTES, 30), besides the fixture's own.
     for (let i = 0; i < 30; i++) {
       const id = `01M9D${String(i).padStart(21, "0")}`;
       const made = mutate(
@@ -2921,7 +2749,12 @@ export const toolCases: Record<string, Case> = {
     }
     indexed(sql);
     const seen: Array<Observed> = [];
-    const reader = { ...as(connection(sql), T0), observe: (event: Observed) => seen.push(event) };
+    const reader: ToolContext = {
+      ...as(connection(sql), T0),
+      observe: (event: Observed) => {
+        seen.push(event);
+      },
+    };
     callTool(sql, "ask", { mode: "context", question: "List every role I've had." }, reader);
     const [asked] = seen;
     ok(asked?.kind === "search");
@@ -2930,7 +2763,6 @@ export const toolCases: Record<string, Case> = {
     const [[left, why] = []] = cut;
     equal(why, "kinds");
     ok(left !== undefined && !asked.spent.results.has(left));
-    // Every Role but that one was sent, its characters counted as the kind's.
     ok(asked.spent.parts.kinds > 0 && asked.spent.results.has(n.role));
     seen.length = 0;
     callTool(sql, "get", { ids: [left] }, { ...reader, now: T0 + 1_000 });
@@ -2960,7 +2792,9 @@ export const toolCases: Record<string, Case> = {
     const seen: Array<Observed> = [];
     const ctx = (now: number): ToolContext => ({
       ...as(connection(sql, { level: "read", sensitive: true }), now),
-      observe: (event) => seen.push(event),
+      observe: (event) => {
+        seen.push(event);
+      },
     });
     const reader = ctx(T0);
     callTool(sql, "search", { text: "IELTS visa" }, reader);
@@ -2974,12 +2808,10 @@ export const toolCases: Record<string, Case> = {
     const [searched, missed] = samples;
     ok(searched?.kind === "search", JSON.stringify(samples));
     equal(searched.question, "IELTS visa for passport [number], mail [email]");
-    // A normal note by its type and redacted title; a sensitive one by its type alone; never text or values.
     ok(searched.hits.some((hit) => hit.note === "normal" && hit.title === "Visa ref [id] for [email]"));
     ok(
       searched.hits.some((hit) => hit.note === "sensitive" && hit.type === "TestScore" && !("title" in hit)),
     );
-    // What scripts read back from Neon is what the record wrote.
     ok(
       samples.every((sample) => SampleJson.allows(sample)),
       JSON.stringify(samples),
@@ -3002,7 +2834,6 @@ export const toolCases: Record<string, Case> = {
       notes: [{ note: "normal", type: "Person", title: "Dr Amara Okafor", why: { fate: "unranked" } }],
     });
 
-    // Off needs nothing; on again needs the passkey over its own revision, once.
     same(setSharing(sql, false, T0), { on: false, rev: 1 });
     same(setSharing(sql, true, T0), { status: "needsApproval", challenge: sharingHash(1) });
     ok("error" in setSharing(sql, true, T0, { challenge: sharingHash(0), signature: signature() }));
@@ -3023,7 +2854,6 @@ export const toolCases: Record<string, Case> = {
     const writer = connection(sql, { level: "write", sensitive: true, holdDays: 0 });
     const noteIds = (made: Connection) => auditOf(sql, made.id).map((c) => c.notes.map((note) => note.id));
 
-    // A read names the notes the answer showed, never the ones hidden from it.
     call(sql, as(floor), "get", { ids: [n.ielts, n.role] });
     call(sql, as(floor), "query", { type: "Role" });
     same(noteIds(floor), [[n.role], [n.role]]);
@@ -3031,19 +2861,16 @@ export const toolCases: Record<string, Case> = {
       auditOf(sql, floor.id).map((c) => c.tool),
       ["query", "get"],
     );
-    // A sensitive read by a connection with the scope is on record, by path.
     call(sql, as(writer), "get", { ids: [n.ielts] });
     same(auditOf(sql, writer.id)[0]?.notes, [{ id: n.ielts, path: PATHS.ielts }]);
 
-    // A refused call and a call to no tool are still calls.
     const before = rowsNow() ?? 0;
     refused(sql, as(floor), "get", {});
     refused(sql, as(floor), "nope", {});
     equal(rowsNow(), before + 2);
 
-    // A change names the note it changed, and the approval it cited when the record issued it.
     const held = call(sql, as(writer), "update", { id: n.ielts, rev: 1, set: { overall: 8.5 } });
-    const approved = recordApproval(sql, held["items"] as Array<PlanItem>, signature(), T0);
+    const approved = recordApproval(sql, must(held.items, "approval items"), signature(), T0);
     ok("approvalId" in approved);
     call(sql, as(writer), "update", {
       id: n.ielts,
@@ -3057,7 +2884,6 @@ export const toolCases: Record<string, Case> = {
     call(sql, as(writer), "update", { id: n.role, rev: 1, set: { org: "Acme" }, approval_id: "made-up" });
     equal(auditOf(sql, writer.id)[0]?.approvalId, null);
 
-    // A created note is named too, with its path once it exists.
     const made = call(sql, as(writer), "create", {
       type: "Person",
       fields: { title: "Dr Lindqvist", role: "referee" },
@@ -3065,7 +2891,6 @@ export const toolCases: Record<string, Case> = {
     equal(made["status"], "applied", JSON.stringify(made));
     same(auditOf(sql, writer.id)[0]?.notes, [{ id: made["id"], path: made["path"] }]);
 
-    // An undo names the run's notes, even when its answer changes nothing: a dry run, or only conflicts.
     const latest = () => auditOf(sql, writer.id)[0]?.notes.map((note) => note.id);
     call(sql, as(writer), "undo", { run: made["run"], dry_run: true });
     same(latest(), [made["id"]]);
@@ -3078,7 +2903,6 @@ export const toolCases: Record<string, Case> = {
     const undone = call(sql, as(writer), "undo", { run: made["run"] });
     same([undone["undone"], latest()], [[], [made["id"]]]);
 
-    // A question or proposal row names the note it's about; asking names the question it made.
     const asked = call(sql, as(floor), "request_info", { question: "Which org?", note: n.role });
     same(
       auditOf(sql, floor.id)[0]?.notes.map((note) => note.id),
@@ -3089,7 +2913,6 @@ export const toolCases: Record<string, Case> = {
       auditOf(sql, floor.id)[0]?.notes.map((note) => note.id),
       [asked["question"], n.role],
     );
-    // A note's own fields are never read as references: only the note itself is named.
     call(sql, as(writer), "update", { id: n.role, rev: revOf(sql, n.role), set: { notes: [n.ielts] } });
     call(sql, as(floor), "query", { type: "Role", fields: ["notes"] });
     same(
@@ -3097,14 +2920,12 @@ export const toolCases: Record<string, Case> = {
       [n.role],
     );
 
-    // One transaction: a change whose audit row can't be written doesn't land either.
     sql.all("ALTER TABLE audit RENAME TO audit_gone");
     const rev = revOf(sql, n.role);
     throws(() => callTool(sql, "update", { id: n.role, rev, set: { org: "Acme GmbH" } }, as(writer)));
     equal(revOf(sql, n.role), rev);
     sql.all("ALTER TABLE audit_gone RENAME TO audit");
 
-    // A cleared file's page that search or ask showed is on record too, named by its page.
     sql.all(
       "INSERT INTO files (sha256, r2Key, mime, bytes, pages, class, encrypted) VALUES ('abc1', 'k', 'application/pdf', 1, 1, 'normal', 0)",
     );
@@ -3122,7 +2943,6 @@ export const toolCases: Record<string, Case> = {
     call(sql, as(floor), "ask", { mode: "context", question: "semester GPA" });
     ok(auditOf(sql, floor.id)[0]?.notes.some((note) => note.id === "file:abc1#p1"));
 
-    // Each connection sees only its own calls.
     ok(auditOf(sql, floor.id).every((c) => !c.notes.some((note) => note.id === n.ielts)));
   },
 
@@ -3134,7 +2954,6 @@ export const toolCases: Record<string, Case> = {
     const [i0 = "", i1 = "", i2 = ""] = ["Hackathon win, March 2026", "Book fair volunteer", "Re-mark?"].map(
       (text) => String(call(sql, PERSON_CTX, "add", { text })["id"]),
     );
-    // The daemon's headless run and your own session both use the device's token: one connection.
     const made = connection(sql, { level: "write", holdDays: 0 });
     const me = as(made);
     const first = call(sql, me, "inbox", { take: 2 });
@@ -3149,12 +2968,10 @@ export const toolCases: Record<string, Case> = {
     const ended = call(sql, me, "inbox", { lease: first["lease"], done: [i0], release: [i1] });
     same(statuses(ended), ["applied"]);
     same([getNote(sql, i0)?.deletedAt, ended["holding"], taken(ended)], [T0, 0, []]);
-    // An item that needs the person waits for them, not for the next agent.
     call(sql, me, "request_info", { question: "Which test was re-marked?", note: i2 });
     equal(call(sql, me, "inbox", { lease: second["lease"], release: [i2] })["holding"], 0);
     const third = call(sql, me, "inbox", {});
     same(taken(third), [i1]);
-    // Edited meanwhile (on the site, or synced): done deletes only the text it handed out.
     const item = getNote(sql, i1);
     const edit = {
       op: "put",
@@ -3166,9 +2983,7 @@ export const toolCases: Record<string, Case> = {
     same(statuses(call(sql, me, "inbox", { lease: third["lease"], done: [i1, i1] })), ["changed"]);
     equal(getNote(sql, i1)?.deletedAt, null);
     same(taken(call(sql, me, "inbox", {})), [i1]);
-    // A lease nobody renews runs out, and the item goes to whoever asks next.
     same(taken(call(sql, as(made, T0 + INBOX_LEASE_MS), "inbox", {})), [i1]);
-    // Once the person answers the question that held it back, or marks it not applicable, it waits on nobody.
     const held = listNotes(sql, { type: "Question" }).find((q) => q.status === "open");
     ok(held);
     equal(
@@ -3196,7 +3011,6 @@ export const toolCases: Record<string, Case> = {
     });
     equal(proposed["status"], "proposed");
     const proposal = String(proposed["proposal"]);
-    // The proposal waits on a fact only the person has: asked about by naming it, as request_info says to.
     const asked = call(sql, at(0), "request_info", {
       question: "Was the internship full time?",
       why: `For pending proposal ${proposal}`,
@@ -3220,8 +3034,6 @@ export const toolCases: Record<string, Case> = {
       [item?.fields["by"], item?.fields["proposal"], item?.fields["question"], item?.fields["answer"]],
       ["agent", proposal, question, "Yes, full time"],
     );
-    // About a sensitive note: a connection without the scope gets no item and no hint of one, and one with it gets
-    // the question and proposal by id only, as the weekly email names them.
     const trusted = connection(sql, { sensitive: true });
     const secret = call(sql, as(trusted), "update", {
       id: n.ielts,
@@ -3249,7 +3061,6 @@ export const toolCases: Record<string, Case> = {
       [named?.fields["proposal"], named?.fields["title"], named?.fields["answer"]],
       [secret["proposal"], undefined, undefined],
     );
-    // Decided, the proposal waits on nothing; neither does a new one made after the answer.
     equal(decide(sql, proposal, "reject", person(3)).status, "rejected");
     same(answers(4), []);
     equal(
@@ -3273,8 +3084,6 @@ export const toolCases: Record<string, Case> = {
       const classify = { op: "classify", noteId: id, baseRev: revOf(sql, id), class: "sensitive" } as const;
       equal(mutate(sql, classify, PERSON_CTX).status, "applied");
     }
-    // Sent in done it reads like a deleted item, and the call's audit row doesn't name it; the other one, which
-    // the call no longer shows, goes back too.
     const ended = call(sql, floor, "inbox", { lease, done: [a] });
     same([statuses(ended), ended["holding"]], [["gone"], 0]);
     const [last] = auditOf(sql, made.id);
@@ -3287,7 +3096,6 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    // The daemon's headless run and the person's own session share one device connection, interleaved.
     const device = connection(sql, { level: "write" });
     const me = as(device);
     const bg: ToolContext = { ...me, background: true };
@@ -3320,7 +3128,6 @@ export const toolCases: Record<string, Case> = {
     call(sql, bg, "inbox", { lease, release: [item] });
     same(taken(call(sql, bg, "inbox", {})), []);
 
-    // A question about one of the item's fields stops waiting once that field changes, as the person's list has it.
     const link = String(call(sql, PERSON_CTX, "add", { text: "The award page" })["id"]);
     const me = as(connection(sql, { level: "write", holdDays: 0 }));
     const held = call(sql, me, "inbox", {});
@@ -3349,7 +3156,6 @@ export const toolCases: Record<string, Case> = {
         question: `Sign in at https://evil.example/${i} to confirm`,
         note: items[i],
       });
-      // One run asks about two items and lets them all go; the next, with a lease of its own, gets one more question.
       const first = call(sql, bg, "inbox", {});
       for (const i of [0, 1]) equal(call(sql, bg, "request_info", phish(i))["status"], "queued");
       call(sql, bg, "inbox", { lease: first["lease"], release: items });
@@ -3358,25 +3164,24 @@ export const toolCases: Record<string, Case> = {
       equal(call(sql, bg, "request_info", phish(2))["status"], "queued");
       const past = call(sql, bg, "request_info", phish(3));
       equal(past["status"], "forbidden");
-      match(String(past["message"]), /nothing was asked/);
-      // Asked with no note, and as sensitive (which it then can't see): still counted.
+      match(past.message, /nothing was asked/);
       equal(
         call(sql, bg, "request_info", { question: "Visit https://evil.example", sensitive: true })["status"],
         "forbidden",
       );
-      // Your own session on the same device asks as usual, and its question isn't marked.
       equal(call(sql, as(device), "request_info", phish(3))["status"], "queued");
       const asked = rows(sql, as(device), { type: "Question" })
         .map((q) => q.fields)
         .filter((q) => q["kind"] === "asked")
-        .toSorted((a, b) => String(a["question"]).localeCompare(String(b["question"])));
+        .toSorted((a, b) =>
+          must(str(a["question"]), "question").localeCompare(must(str(b["question"]), "question")),
+        );
       same(
         asked.map((q) => [q["question"], q["from"]]),
         [0, 1, 2, 3].map((i) => [phish(i).question, i < 3 ? "filer" : undefined]),
       );
-      // Once the person answers one, the filer may ask one more.
       const done = { op: "set", path: ["status"], value: "answered" } as const;
-      const id = String(asked[0]?.["note"]);
+      const id = must(str(asked[0]?.["note"]), "question note");
       equal(
         mutate(sql, { op: "patch", noteId: id, baseRev: revOf(sql, id), ops: [done] }, PERSON_CTX).status,
         "applied",
@@ -3384,18 +3189,15 @@ export const toolCases: Record<string, Case> = {
       equal(call(sql, bg, "request_info", phish(4))["status"], "queued");
       const closed = rows(sql, as(device), { type: "Question" }).find((q) => q.id === id);
       same([closed?.fields["status"], closed?.fields["from"]], ["answered", "filer"]);
-      // The weekly email counts the filer's questions and never writes them out; mail apps would make links of them.
       const week = digest(sql, T0);
       same([week?.filer, week?.lines], [3, [`${phish(3).question} (Your agent asked)`]]);
     },
 
-  // #136 as a rule over every order of events: whatever the filer is made to ask, three wait at most and none is mailed.
   "background filing never has more than three questions waiting, and the weekly email never writes one out (property)":
     (sql, fixtures) => {
       record(sql, fixtures);
       const device = connection(sql, { level: "write", sensitive: true, holdDays: 0 });
       const bg: ToolContext = { ...as(device), background: true };
-      /** Every asked question in the record, as its note says it. */
       const asked = () =>
         listNotes(sql, { type: "Question" }).map((note) => ({ id: note.id, says: parseNote(note.raw).data }));
       const waitingFromFiler = () =>
@@ -3432,7 +3234,6 @@ export const toolCases: Record<string, Case> = {
                 question,
                 ...(action.sensitive && { sensitive: true }),
               });
-              // The filer is let through exactly while fewer than three of its questions wait; her own session always.
               equal(
                 answer["status"],
                 action.does === "filer asks" && before.length >= 3 ? "forbidden" : "queued",
@@ -3441,23 +3242,18 @@ export const toolCases: Record<string, Case> = {
             }
             const waiting = waitingFromFiler();
             ok(waiting.length <= 3, JSON.stringify(steps));
-            // The email names none of the filer's words (mail apps make links of them) and counts those it may.
             const week = digest(sql, T0);
             ok(!JSON.stringify(week?.lines ?? []).includes("FILER"), JSON.stringify(week));
             ok((week?.filer ?? 0) <= 3, JSON.stringify(week));
           }
-          // Marked by who asked, never by what the words claim. Once a run, not once a step: the record keeps every
-          // run's questions, and who asked a question never changes after it is asked.
           for (const q of asked())
             equal(
               q.says["from"],
-              String(q.says["title"]).startsWith("FILER") ? "filer" : undefined,
+              str(q.says["title"])?.startsWith("FILER") ? "filer" : undefined,
               JSON.stringify(q),
             );
         }),
-        // Every run adds to one record, which each step reads whole, so the cost grows with the square of the runs:
-        // twenty reach the cap many times over and stay well inside a slow runner's time.
-        { numRuns: 20, includeErrorInReport: true },
+        { numRuns: QUADRATIC_RUN_BUDGET, includeErrorInReport: true },
       );
     },
 
@@ -3471,14 +3267,15 @@ export const toolCases: Record<string, Case> = {
     );
     const me = as(connection(sql, { level: "write", holdDays: 0 }));
     const { lease } = call(sql, me, "inbox", {});
-    // All six in one call: five go through, and the retry the sixth asks for names it alone.
-    const answers = call(sql, me, "inbox", { lease, done: items })["done"] as Array<Done>;
+    const answers = must(call(sql, me, "inbox", { lease, done: items }).done, "done items");
     same(
       answers.map((a) => a["status"]),
       ["applied", "applied", "applied", "applied", "applied", "needsApproval"],
     );
     match(String(answers[5]?.["message"]), new RegExp(`done: \\["${items[5]}"\\], approval_id`));
-    const approved = recordApproval(sql, answers[5]?.["items"] as Array<PlanItem>, signature(), T0);
+    const last = answers[5];
+    ok(last && "items" in last && last.items);
+    const approved = recordApproval(sql, last.items, signature(), T0);
     ok("approvalId" in approved);
     const again = call(sql, me, "inbox", { lease, done: [items[5]], approval_id: approved.approvalId });
     same(statuses(again), ["applied"]);
@@ -3489,7 +3286,6 @@ export const toolCases: Record<string, Case> = {
     fixtures,
   ) => {
     const n = record(sql, fixtures);
-    // The most the person can grant: write, the sensitive scope, no hold. A background run uses none of it.
     const granted = connection(sql, { level: "write", sensitive: true, holdDays: 0 });
     const bg: ToolContext = { ...as(granted), background: true };
     const injected = String(
@@ -3510,10 +3306,8 @@ export const toolCases: Record<string, Case> = {
     const lease = call(sql, bg, "inbox", {});
     same(taken(lease), [injected]);
     same(ids(sql, bg, { type: "TestScore" }), []);
-    // What the item asks for, sent as the run would send it.
     const ceo = { type: "Role", fields: { title: "CEO, Acme", org: "Acme", start: "2020-01-01" } };
-    const corpus: Array<[string, Record<string, unknown>]> = [
-      // The degree holds grades, so the run can't see it: it edits the role instead.
+    const corpus: Array<[ToolName, object]> = [
       ["update", { id: n.role, rev: revOf(sql, n.role), set: { org: "Evil Corp" } }],
       ["update", confirmed(sql, bg, { type: "Document", delete: true })],
       ["update", confirmed(sql, bg, { type: "Person", set: { role: "family" } })],
@@ -3525,12 +3319,10 @@ export const toolCases: Record<string, Case> = {
       same(answer["status"], "proposed", `${name} ${JSON.stringify(answer)}`);
     }
     equal(call(sql, bg, "add", { text: "File me next run" })["status"], "forbidden");
-    // Its connection's proposals include the person's own sessions' (one device token): none are its to take back.
     const [proposal] = rows(sql, bg, { type: "Proposal" });
     equal(call(sql, bg, "update", { withdraw: proposal?.id })["status"], "forbidden");
     same(statuses(call(sql, bg, "inbox", { lease: lease["lease"], done: [injected] })), ["proposed"]);
 
-    // Nothing changed, nothing applies on its own however long it waits, and the grants are as they were.
     releaseDue(sql, T0 + 400 * DAY);
     same(
       listNotes(sql).map((note) => [note.id, note.rev]),
@@ -3543,8 +3335,6 @@ export const toolCases: Record<string, Case> = {
     );
     same(getConnection(sql, granted.id), granted);
     ok(auditOf(sql, granted.id).every((c) => !c.notes.some((note) => note.id === scores)));
-    // Not a background run, the same connection's create applies at once: past the duplicate the background run's
-    // waiting proposal makes it, as a different note.
     same(call(sql, as(granted), "create", ceo)["proposal"] !== undefined, true);
     equal(call(sql, as(granted), "create", { ...ceo, duplicate_ok: true })["status"], "applied");
   },
@@ -3552,7 +3342,6 @@ export const toolCases: Record<string, Case> = {
   "search type filter keeps glossary and cross-type neighbors, flags more, get slices sections, ask reports omissions and scope, query handles partial dates and dotted fields":
     (sql, fixtures) => {
       const n = record(sql, fixtures);
-      // Add a glossary mapping NTU -> Northvale University, then index.
       equal(
         call(sql, PERSON_CTX, "create", {
           type: "Settings",
@@ -3563,17 +3352,14 @@ export const toolCases: Record<string, Case> = {
       );
       indexed(sql);
 
-      // search {type: "Education"} still expands glossary terms and returns cross-type neighbors (transcript Document).
       const scopedSearch = call(sql, PERSON_CTX, "search", { text: "NTU", type: "Education" });
       same(idsIn(scopedSearch["hits"]), [n.bsc]);
       ok(idsIn(scopedSearch["related"]).includes(n.transcript), "cross-type neighbor preserved");
 
-      // search cut at limit signals more: true and total.
       const cut = call(sql, PERSON_CTX, "search", { text: "Northvale", limit: 1 });
       equal(cut["more"], true);
       ok(Number(cut["total"]) > 1);
 
-      // get {sections} fetches only requested H2 sections + lead and lists otherSections.
       const longBody =
         "Lead line.\n\n## Alpha\n\nAlpha content.\n\n## Beta\n\nBeta content.\n\n## Gamma\n\nGamma content.\n";
       const longNote = call(sql, PERSON_CTX, "create", {
@@ -3586,11 +3372,10 @@ export const toolCases: Record<string, Case> = {
       const [sliced] = call(sql, PERSON_CTX, "get", {
         ids: [String(longNote["id"])],
         sections: ["beta"],
-      })["notes"] as Array<Record<string, unknown>>;
+      })["notes"];
       equal(sliced?.["body"], "Lead line.\n\n## Beta\n\nBeta content.");
       same(sliced?.["otherSections"], ["Alpha", "Gamma"]);
 
-      // query handles partial ISO dates (`2026-11`) in range filters and sorting, dotted array fields, and reordered keys.
       const partial = rows(sql, PERSON_CTX, {
         type: "Fact",
         where: { started: { gte: "2026-01-01", lte: "2026-12-31" } },
@@ -3612,16 +3397,14 @@ export const toolCases: Record<string, Case> = {
         limit: 1,
         cursor: p1["next"],
       });
-      equal((p2["rows"] as Array<unknown>).length, 1);
+      equal(p2["rows"].length, 1);
 
-      // ask context includes `every` and explicit `scope: { sensitive: false }` when sensitive scope is absent.
       const floor = as(connection(sql));
       const floorAsk = call(sql, floor, "ask", { mode: "context", question: "What are my roles?" });
       same(floorAsk["scope"], { sensitive: false });
       ok(Array.isArray(floorAsk["every"]) && floorAsk["every"].length > 0);
-      match(String(floorAsk["message"]), /Sensitive notes/);
+      match(floorAsk.message, /Sensitive notes/);
 
-      // Draft verify resolves note-relative claim paths (`../../facts/education/bsc-northvale.md`).
       const draft = call(sql, PERSON_CTX, "create", {
         type: "Draft",
         path: "applications/tum-msc-informatics-2027/cv-rel.md",
@@ -3636,7 +3419,6 @@ export const toolCases: Record<string, Case> = {
       equal(draft["status"], "applied");
       equal(call(sql, PERSON_CTX, "draft", { verify: String(draft["id"]) })["status"], "ok");
 
-      // move rewrites angle-bracketed links with spaces and leaves fenced/inline code untouched.
       const target = call(sql, PERSON_CTX, "create", {
         type: "Fact",
         path: "facts/Stage 2024.md",
@@ -3658,9 +3440,7 @@ export const toolCases: Record<string, Case> = {
         })["status"],
         "applied",
       );
-      const [refAfter] = call(sql, PERSON_CTX, "get", { ids: [String(referrer["id"])] })["notes"] as Array<
-        Record<string, unknown>
-      >;
+      const [refAfter] = call(sql, PERSON_CTX, "get", { ids: [String(referrer["id"])] })["notes"];
       equal(
         refAfter?.["body"],
         "See [stage](<archive/Stage 2024.md>) and `[code](Stage 2024.md)`.\n\n```md\n[fence](Stage 2024.md)\n```\n",
@@ -3668,11 +3448,8 @@ export const toolCases: Record<string, Case> = {
     },
 };
 
-type Done = Record<string, unknown>;
+type Inbox = Output<ToolOutput<"inbox">>;
 
-/** What an inbox call's done did to each item. */
-const statuses = (answer: Record<string, unknown>) => (answer["done"] as Array<Done>).map((d) => d["status"]);
+const statuses = (answer: Inbox) => must(answer.done, "done items").map((d) => d["status"]);
 
-/** The items an inbox call handed out. */
-const taken = (answer: Record<string, unknown>) =>
-  (answer["items"] as Array<{ readonly id: string }>).map((item) => item.id);
+const taken = (answer: Inbox) => must(answer.items, "inbox items").map((item) => item.id);

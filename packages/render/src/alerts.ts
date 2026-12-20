@@ -1,10 +1,12 @@
 // Copied from T3 Code (apps/web/src/markdownGithubAlerts.ts), MIT License, Copyright (c) 2026 T3 Tools Inc.
 // See packages/render/NOTICE.md.
 
+import type { Properties } from "hast";
+
 interface MarkdownAstNode {
   type?: string | undefined;
   value?: unknown;
-  data?: { hProperties?: Record<string, unknown> | undefined } | undefined;
+  data?: { hProperties?: Properties | undefined } | undefined;
   children?: Array<MarkdownAstNode> | undefined;
 }
 

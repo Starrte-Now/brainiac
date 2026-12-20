@@ -1,4 +1,5 @@
-import type { Sql } from "@kipi/base";
+import { fromJson, toJson } from "@kipi/base/sql";
+import type { Json, Sql } from "@kipi/base/sql";
 
 import type { Blocked, Pending, Remote, State } from "./client.ts";
 
@@ -63,11 +64,11 @@ export function sqlStore(sql: Sql): Store {
   return {
     async load() {
       return sql.transaction(() => {
-        const [row] = sql.all<{ saved: string }>("SELECT saved FROM sync_client");
+        const [row] = sql.all<{ saved: Json<Saved> }>("SELECT saved FROM sync_client");
         if (!row) return undefined;
         const notes = sql.all<Remote & { noteId: string }>("SELECT * FROM sync_remote");
         return fromSaved(
-          JSON.parse(row.saved),
+          fromJson(row.saved),
           notes.map(({ noteId, ...note }) => [noteId, note]),
         );
       });
@@ -76,7 +77,7 @@ export function sqlStore(sql: Sql): Store {
       sql.transaction(() => {
         sql.all(
           "INSERT INTO sync_client (id, saved) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET saved = excluded.saved",
-          JSON.stringify(saved),
+          toJson(saved),
         );
         if (clear) sql.all("DELETE FROM sync_remote");
         for (const [noteId, note] of remote) {

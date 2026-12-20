@@ -1,4 +1,4 @@
-import type { ServerMessage } from "@kipi/core";
+import { decodeServerMessage } from "@kipi/core";
 
 import type { Connect } from "./daemon.ts";
 
@@ -24,14 +24,9 @@ export function socketLink(server: string, token: string | undefined): Connect {
         on.open();
       });
       socket.addEventListener("message", (event) => {
-        let message: unknown;
-        try {
-          message = JSON.parse(String(event.data));
-        } catch {
-          return console.error("Not a message from the record:", String(event.data).slice(0, 200));
-        }
-        if (typeof message === "object" && message !== null && "type" in message)
-          on.message(message as ServerMessage);
+        const message = decodeServerMessage(String(event.data));
+        if ("invalid" in message) return console.error("Not a message from the record:", message.invalid);
+        on.message(message);
       });
       socket.addEventListener("close", (event) => {
         on.close(event.code);

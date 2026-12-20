@@ -13,7 +13,7 @@ import {
   isLinkedIn,
   linkedInDate,
 } from "./imports.ts";
-import { parseNote } from "./note.ts";
+import { parseNote, str } from "./note.ts";
 
 const EXPORT = join(import.meta.dirname, "../../../fixtures/imports/linkedin-export");
 const exported = new Map(readdirSync(EXPORT).map((name) => [name, readFileSync(join(EXPORT, name), "utf8")]));
@@ -329,7 +329,7 @@ describe("reading a LinkedIn export (property)", () => {
         for (const note of plan.notes) {
           const { data } = parseNote(note.raw);
           expect(data).toMatchObject({ type: "Role", org: expect.any(String), title: expect.any(String) });
-          expect(String(data["start"])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          expect(str(data["start"])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
           expect(note.raw).not.toContain("GB29NWBK60161331926819");
         }
         for (const item of plan.inbox) expect(item.text).not.toContain("GB29NWBK60161331926819");
@@ -368,22 +368,29 @@ describe("naming a note's file (property)", () => {
       fc.property(name, name, (org, title) => {
         const csv = `Company Name,Title,Description,Location,Started On,Finished On\n${org},${title},,Northvale,Jun 2025,Aug 2025\n`;
         const { notes, left } = fromLinkedIn(new Map([["Positions.csv", csv]]));
-        if (org.trim() === "" || title.trim() === "") {
-          expect([notes.length, left.length]).toEqual([0, 1]);
-          return;
-        }
-        if (notes.length === 0) {
-          expect(left.map((item) => item.why)).toEqual([
-            expect.stringMatching(/longer than one note can be/),
-          ]);
-          expect(org.length + title.length).toBeGreaterThan(IMPORT_CHARS / 4);
-          return;
-        }
-        expect(notes).toHaveLength(1);
+        const empty = org.trim() === "" || title.trim() === "";
         const [, file] = /^facts\/roles\/(.*)\.md$/.exec(notes[0]?.path ?? "") ?? [];
-        expect(file).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-        expect(file?.length).toBeLessThanOrEqual(60);
-        if ((file?.length ?? 60) < 59) expect(file).toMatch(/(^|-)2025$/);
+        const checked = empty
+          ? { kind: "empty" as const, counts: [notes.length, left.length] }
+          : notes.length === 0
+            ? {
+                kind: "long" as const,
+                tooLong: left.length === 1 && /longer than one note can be/.test(left[0]?.why ?? ""),
+                bigInput: org.length + title.length > IMPORT_CHARS / 4,
+              }
+            : {
+                kind: "note" as const,
+                count: notes.length,
+                validName: file !== undefined && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(file) && file.length <= 60,
+                hasYearWhenShort: file !== undefined && (file.length >= 59 || /(^|-)2025$/.test(file)),
+              };
+        expect(checked).toEqual(
+          empty
+            ? { kind: "empty", counts: [0, 1] }
+            : notes.length === 0
+              ? { kind: "long", tooLong: true, bigInput: true }
+              : { kind: "note", count: 1, validName: true, hasYearWhenShort: true },
+        );
       }),
       { numRuns: 300 },
     );

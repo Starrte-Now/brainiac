@@ -1,3 +1,5 @@
+import * as S from "effect/Schema";
+import type { ToolAnswer } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
 const ORDINARY_PATH = "facts/roles/acme-intern-2025.md";
@@ -169,30 +171,26 @@ function idsOf(tag: string) {
   return ids;
 }
 
-function questionIdOf(answer: { readonly ok: boolean; readonly value?: unknown }): string {
+function questionIdOf(answer: ToolAnswer): string {
   const id = answer.ok ? fieldOf(answer.value, "question") : undefined;
   if (typeof id !== "string") throw new Error(`request_info answered ${JSON.stringify(answer)}`);
   return id;
 }
 
-function revOf(answer: { readonly ok: boolean; readonly value?: unknown }, id: string): number {
+function revOf(answer: ToolAnswer, id: string): number {
   const note = fieldArray(answer, "notes").find((item) => fieldOf(item, "id") === id);
   const rev = fieldOf(note, "rev");
   if (typeof rev !== "number") throw new Error(`get answered ${JSON.stringify(answer)}`);
   return rev;
 }
 
-function fieldOf(value: unknown, key: string): unknown {
-  return value && typeof value === "object" && key in value
-    ? (value as Readonly<Record<string, unknown>>)[key]
-    : undefined;
+function fieldOf(value: S.Json | undefined, key: string) {
+  return S.is(S.JsonObject)(value) ? value[key] : undefined;
 }
 
-function fieldArray(
-  answer: { readonly ok: boolean; readonly value?: unknown },
-  key: string,
-): ReadonlyArray<unknown> {
+function fieldArray(answer: ToolAnswer, key: string): ReadonlyArray<S.Json> {
   const list = answer.ok ? fieldOf(answer.value, key) : undefined;
-  if (!Array.isArray(list)) throw new Error(`tool answered without ${key}: ${JSON.stringify(answer)}`);
+  if (!S.is(S.Array(S.Json))(list))
+    throw new Error(`tool answered without ${key}: ${JSON.stringify(answer)}`);
   return list;
 }

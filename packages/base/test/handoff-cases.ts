@@ -101,10 +101,14 @@ function fileJob(sql: Sql, sha256: string) {
 function getFileOf(sql: Sql, ctx: ToolContext, id: string, args: object = {}) {
   const answer = callTool(sql, "get", { ids: [id], ...args }, ctx);
   ok(answer.ok, JSON.stringify(answer));
-  const value = answer.value as { notes: Array<{ file?: Record<string, unknown> }>; missing: Array<string> };
+  const value = answer.value;
   return value.missing.includes(id) ? "missing" : value.notes[0]?.file;
 }
 
+function fileMessage(file: ReturnType<typeof getFileOf>) {
+  ok(file && file !== "missing" && "message" in file);
+  return file.message;
+}
 function shown(sql: Sql, noteId: string) {
   const view = handoff(sql, noteId, human);
   ok("reach" in view, JSON.stringify(view));
@@ -112,6 +116,14 @@ function shown(sql: Sql, noteId: string) {
 }
 
 export const handoffCases: Record<string, Case> = {
+  "a PDF stored before the pageImages column has no page image verdict": (sql) => {
+    migrate(sql, { to: 31 });
+    sql.all(
+      "INSERT INTO files(sha256,r2Key,mime,bytes,encrypted) VALUES ('legacy','blobs/legacy','application/pdf',1,1)",
+    );
+    same(migrate(sql), { from: 31, to: SCHEMA_VERSION });
+    equal(getFile(sql, "legacy")?.pageImages, null);
+  },
   "selected documents gate attached text and later uploads even with sensitive access": (sql, fixtures) => {
     const key = record(sql, fixtures);
     const add = (text: string) => {
@@ -215,7 +227,7 @@ export const handoffCases: Record<string, Case> = {
         whole: true,
       });
       equal(
-        (getFileOf(sql, agentCtx, sidecar) as Record<string, unknown>)["message"],
+        fileMessage(getFileOf(sql, agentCtx, sidecar)),
         "Kipi is still reading this file. Try again in a minute.",
       );
       const pages = [CERTIFICATE];
@@ -262,9 +274,10 @@ export const handoffCases: Record<string, Case> = {
     const read = (ids: Array<string>) => {
       const answer = callTool(sql, "get", { ids }, via(granted.connection));
       ok(answer.ok, JSON.stringify(answer));
-      return (answer.value as { notes: Array<{ file: Record<string, unknown> }> }).notes.map(
-        (note) => note.file,
-      );
+      return answer.value.notes.map(({ file }) => {
+        ok(file && "pages" in file);
+        return file;
+      });
     };
     const cleared = (text: string, pages: Array<string>, mime = "text/plain") => {
       const made = upload(
@@ -321,7 +334,7 @@ export const handoffCases: Record<string, Case> = {
     );
     const emoji = `a${"📄".repeat(30_000)}`;
     const [wide] = read([cleared(emoji, [emoji])]);
-    const widePage = (wide?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text ?? "";
+    const widePage = wide?.["pages"]?.[0]?.text ?? "";
     equal(widePage.length, FILE_TEXT_CHARS - 1);
     equal(
       Array.from(widePage.slice(1)).every((c) => c === "📄"),
@@ -329,13 +342,10 @@ export const handoffCases: Record<string, Case> = {
     );
     const edge = `${"ä".repeat(FILE_TEXT_CHARS - 200)} ${"ö".repeat(1_000)}`;
     const [atEdge] = read([cleared(edge, [edge])]);
-    equal(
-      (atEdge?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length,
-      FILE_TEXT_CHARS - 200,
-    );
+    equal(atEdge?.["pages"]?.[0]?.text.length, FILE_TEXT_CHARS - 200);
     const dense = `abc ${"漢".repeat(50_000)}`;
     const [han] = read([cleared(dense, [dense])]);
-    equal((han?.["pages"] as Array<{ text: string }> | undefined)?.[0]?.text.length, FILE_TEXT_CHARS);
+    equal(han?.["pages"]?.[0]?.text.length, FILE_TEXT_CHARS);
     const [first, second] = read([long, long]);
     ok(Array.isArray(first?.["pages"]) && first["pages"].length === 1, JSON.stringify(first));
     same([second?.["pages"], second?.["left"]], [[], 1]);
@@ -486,7 +496,7 @@ export const handoffCases: Record<string, Case> = {
 
       const offline = { ...ctx, offline: { syncedAt: T0, holdsSensitive: true } };
       equal(
-        (getFileOf(sql, offline, pdf.sidecar) as Record<string, unknown>)["message"],
+        fileMessage(getFileOf(sql, offline, pdf.sidecar)),
         "A file's text isn't kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
       );
     },
@@ -663,16 +673,7 @@ export const handoffCases: Record<string, Case> = {
         installFile(sql, key, fileJob(sql, legacy.sha256), { text: "\n", pages: ["\n"], more: true }, [], T0),
         "installed",
       );
-      sql.all("ALTER TABLE files DROP COLUMN pageImages");
-      sql.all("ALTER TABLE audit DROP COLUMN searched");
-      sql.all("DROP TABLE last_searches");
-      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-      sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      sql.all("DROP INDEX audit_created");
-      sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-      sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 7));
-      same(migrate(sql), { from: SCHEMA_VERSION - 7, to: SCHEMA_VERSION });
+      sql.all("UPDATE files SET pageImages = NULL WHERE sha256 = ?", legacy.sha256);
       equal(getFile(sql, legacy.sha256)?.pageImages, null);
       const legacyRow = getFile(sql, legacy.sha256);
       ok(legacyRow);

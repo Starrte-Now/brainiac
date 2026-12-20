@@ -3,18 +3,21 @@ import {
   gradeFields,
   gradeOccurrences,
   holdsGrades,
+  isFields,
   isUlid,
   normalizePath,
   PathError,
   pathKey,
   resolveRelation,
   sensitiveArea,
+  str,
 } from "@kipi/core";
+import type { Fields, YamlValue } from "@kipi/core";
 
 import { relationResolver } from "./approvals.ts";
 import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
@@ -91,35 +94,16 @@ function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undef
     }
     return found && found.id !== from.id ? found : undefined;
   };
-  const relation = (from: Pick<NoteRow, "id" | "path">, ref: unknown): string | undefined => {
-    if (!started) return relationResolver(sql)(from, ref);
-    if (typeof ref !== "string") return undefined;
-    let id: string | undefined;
-    if (isUlid(ref)) {
-      if (started.has(ref)) id = started.get(ref)?.deletedAt === null ? ref : undefined;
-      else id = getNote(sql, ref)?.deletedAt === null ? ref : undefined;
-    } else {
-      try {
-        id = load().byKey.get(pathKey(resolveRelation(from.path, ref)))?.id;
-      } catch (error) {
-        if (!(error instanceof PathError)) throw error;
-      }
-    }
-    return id === from.id ? undefined : id;
-  };
+  const relation = relationResolver(sql, started);
   return { claim, relation };
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isYamlList = (value: YamlValue | undefined): value is ReadonlyArray<YamlValue> => Array.isArray(value);
 
-function claimsOf(data: Readonly<Record<string, unknown>>): Array<Readonly<Record<string, unknown>>> {
+function claimsOf(data: Fields): Array<Fields> {
   const claims = data["claims"];
-  if (!Array.isArray(claims)) return [];
-  return claims.filter(
-    (entry): entry is Readonly<Record<string, unknown>> =>
-      isRecord(entry) && typeof entry["note"] === "string",
-  );
+  if (!isYamlList(claims)) return [];
+  return claims.filter((entry): entry is Fields => isFields(entry) && typeof entry["note"] === "string");
 }
 
 /** Reject unsafe citations in the same transaction, before the draft reaches the change feed.
@@ -130,10 +114,10 @@ export function resumeIssue(
   before: NoteRow | undefined,
   reader: Principal,
 ): string | undefined {
-  const data = JSON.parse(note.fm);
-  if (data.kind !== "resume") return;
-  const prior = before && JSON.parse(before.fm);
-  const changed = prior?.kind !== "resume" || !deepEqual(prior.claims, data.claims);
+  const data = fieldsOf(note);
+  if (data["kind"] !== "resume") return;
+  const prior = before && fieldsOf(before);
+  const changed = prior?.["kind"] !== "resume" || !deepEqual(prior["claims"], data["claims"]);
   const targets = targetResolvers(sql);
   for (const claim of claimsOf(data)) {
     if (changed && !Number.isInteger(claim["rev"]))
@@ -149,7 +133,7 @@ const bump = (counts: Map<string, number>, key: string) => counts.set(key, (coun
 
 function gradeTriggers(
   note: Pick<NoteRow, "id" | "path">,
-  data: Readonly<Record<string, unknown>>,
+  data: Fields,
   targets: ReturnType<typeof targetResolvers> | undefined,
 ): Map<string, number> {
   const triggers = new Map<string, number>();
@@ -159,7 +143,7 @@ function gradeTriggers(
   for (const claim of claimsOf(data)) {
     const slots = gradeOccurrences(claim);
     if (slots.length === 0) continue;
-    const rawNote = String(claim["note"]);
+    const rawNote = str(claim["note"]) ?? "";
     const target = targets ? (targets.claim(note, rawNote)?.id ?? rawNote.toLowerCase()) : rawNote;
     for (const slot of slots) bump(triggers, `claim:${target}:${slot}`);
   }
@@ -180,12 +164,12 @@ export function gainsGrades(
   literalLinks = false,
 ): boolean {
   if (after.class !== "normal") return false;
-  const afterData: Readonly<Record<string, unknown>> = JSON.parse(after.fm);
+  const afterData = fieldsOf(after);
   if (!holdsGrades(afterData)) return false;
   if (before === undefined || before.deletedAt !== null) return true;
   const beforeTriggers = gradeTriggers(
     before,
-    JSON.parse(before.fm),
+    fieldsOf(before),
     literalLinks ? undefined : targetResolvers(sql, started),
   );
   const afterTriggers = gradeTriggers(after, afterData, literalLinks ? undefined : targetResolvers(sql));
@@ -209,7 +193,7 @@ export function notePrivacy(
   if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you see this." };
   const note = getNote(sql, noteId);
   if (!note || note.deletedAt !== null) return { error: "No such note." };
-  const data: Readonly<Record<string, unknown>> = JSON.parse(note.fm);
+  const data = fieldsOf(note);
   const { claim: claimTarget, relation: resolveRel } = targetResolvers(sql);
 
   const quoted = new Map<string, PrivacyNoteRef>();
@@ -232,7 +216,7 @@ export function notePrivacy(
      ORDER BY path`,
     note.id,
   )) {
-    const otherData: Readonly<Record<string, unknown>> = JSON.parse(other.fm);
+    const otherData = fieldsOf(other);
     const cites =
       other.type === "Draft"
         ? claimsOf(otherData).some((claim) => claimTarget(other, claim["note"])?.id === note.id)

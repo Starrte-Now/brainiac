@@ -1,3 +1,5 @@
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -6,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
 const FIXTURE = join(import.meta.dirname, "../../../fixtures/nadia");
@@ -28,9 +29,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 function person(user: string) {
@@ -45,7 +45,7 @@ function person(user: string) {
       body: JSON.stringify(body),
     });
   const start = async (noteIds: ReadonlyArray<string>) => {
-    const { nonce } = (await (await post("/api/review", { noteIds })).json()) as { nonce: string };
+    const { nonce } = type({ nonce: "string" }).assert(await (await post("/api/review", { noteIds })).json());
     return nonce;
   };
   const open = async (noteIds: ReadonlyArray<string>) => {
@@ -59,6 +59,11 @@ function person(user: string) {
 const verified = (raw: string, rev: number) => patch(raw, verifyOps(parseNote(raw).data, null, rev, NOW));
 
 describe("review mode", () => {
+  it("rejects a nested array even when it stringifies to a note id", async () => {
+    const { post } = person("invalid-review");
+    expect((await post("/api/review", { noteIds: [["01M7AAAAAAAAAAAAAAAAAAAAAA"]] })).status).toBe(400);
+  });
+
   it("one passkey check lets Correct verify, and undo, each note it was opened over", async () => {
     const base = await record("correct");
     const [role = ""] = await base.seed([

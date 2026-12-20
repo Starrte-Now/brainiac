@@ -1,3 +1,4 @@
+import { recordStub } from "./record.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +9,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
-import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
@@ -41,9 +41,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(user: string, cv: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE", "main");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  const base = namespace.get(namespace.idFromName(user)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf, "main");
+  const base = stub(user);
   await base.setManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
   const created: Array<{ noteId: string; rev: number }> = [];
   for (const path of [TUM, BSC]) {

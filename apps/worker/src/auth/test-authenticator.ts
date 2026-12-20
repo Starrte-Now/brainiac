@@ -1,3 +1,4 @@
+import { Buffer } from "../bytes.ts";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 
 type Cbor = number | string | Uint8Array | Map<Cbor, Cbor>;

@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
 
+import { TAG_MAX } from "../apps/worker/src/dev.ts";
 import { seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
@@ -31,7 +32,8 @@ async function runScenario(
   evidence: string | undefined,
 ): Promise<Outcome> {
   const scenario: Scenario = SCENARIOS[name];
-  const tag = `${name.slice(0, 30)}-${Date.now().toString(36)}`;
+  const suffix = `-${Date.now().toString(36)}`;
+  const tag = name.slice(0, TAG_MAX - suffix.length) + suffix;
   const { origin, url, token } = await signInLink(stage, { as: tag, next: scenario.next });
   // Playwright quotes the URL it was loading in errors, and CI logs are public; the link carries the token.
   const redact = (text: string) => text.replaceAll(token, "***");

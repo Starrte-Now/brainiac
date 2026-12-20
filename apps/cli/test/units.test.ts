@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { configDir, loadConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
 import { isMassChange, isNote, otherSyncTools } from "../src/guards.ts";
+import type { ToolCall } from "../src/hook.ts";
 import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
 import type { Waiting } from "../src/login.ts";
@@ -181,11 +182,11 @@ describe("kipi hook", () => {
   mkdirSync(code);
   symlinkSync(join(vault, "identity"), join(code, "ids"), "junction");
   afterAll(() => rmSync(home, { recursive: true, force: true }));
-  const check = (tool_name: string, tool_input: Record<string, unknown>, cwd = code) =>
+  const check = (tool_name: string, tool_input: ToolCall["tool_input"], cwd = code) =>
     refusal({ tool_name, tool_input, cwd }, vault, home);
 
   it("refuses edits and shell commands anywhere in the vault", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Edit", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["MultiEdit", { file_path: "~/kipi/me.md" }],
       ["Write", { file_path: join(vault, "new/folder/a.md") }],
@@ -222,7 +223,7 @@ describe("kipi hook", () => {
   });
 
   it("refuses reads of sensitive folders, vault documents and the inbox, and searches that reach them", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Read", { file_path: join(vault, "identity/passport.md") }],
       ["Read", { file_path: join(vault, "facts/tests/ielts-2026-11.md") }],
       ["Read", { file_path: join(vault, "facts/education/bsc-northvale.md") }],
@@ -245,7 +246,7 @@ describe("kipi hook", () => {
   });
 
   it("lets everything else through", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
       ["Edit", { file_path: join(code, "main.ts") }],

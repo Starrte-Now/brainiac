@@ -11,7 +11,6 @@ import { configDir, loadConfig, saveConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import type { Bridge } from "./filing.ts";
 import type { Source } from "./imports.ts";
-import { socketLink } from "./link.ts";
 import { serveStdio } from "./mcp.ts";
 import { service } from "./service.ts";
 
@@ -134,14 +133,21 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
 
   if (command === "daemon" && sub === "run") {
     if (!vault || !config.server) fail("kipi daemon run needs --vault <dir> and --server <url> once.");
-    const [{ lockVault, watchRequests }, { Daemon }, { fileable, filer }, { tokenKey }, { modelDir }] =
-      await Promise.all([
-        import("./commands.ts"),
-        import("./daemon.ts"),
-        import("./filing.ts"),
-        import("./offline.ts"),
-        import("./model.ts"),
-      ]);
+    const [
+      { lockVault, watchRequests },
+      { Daemon },
+      { fileable, filer },
+      { tokenKey },
+      { modelDir },
+      { socketLink },
+    ] = await Promise.all([
+      import("./commands.ts"),
+      import("./daemon.ts"),
+      import("./filing.ts"),
+      import("./offline.ts"),
+      import("./model.ts"),
+      import("./link.ts"),
+    ]);
     let unlock: () => void;
     try {
       unlock = lockVault(dir, vault);
@@ -192,9 +198,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     const { path, content, encoding, unload, start } = unit();
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, encoding ?? "utf8");
-    if (unload) spawnSync(unload[0]!, unload.slice(1), { stdio: "ignore" });
+    if (unload) spawnSync(unload[0], unload.slice(1), { stdio: "ignore" });
     for (const step of start) {
-      const run = spawnSync(step[0]!, step.slice(1), { stdio: "inherit" });
+      const run = spawnSync(step[0], step.slice(1), { stdio: "inherit" });
       if (run.status !== 0) fail(`${step.join(" ")} failed.`);
     }
     console.log(`Installed ${path}: the daemon now starts when you log in.`);
@@ -202,7 +208,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   }
   if (command === "daemon" && sub === "uninstall") {
     const { path, stop } = unit();
-    for (const step of stop) spawnSync(step[0]!, step.slice(1), { stdio: "inherit" });
+    for (const step of stop) spawnSync(step[0], step.slice(1), { stdio: "inherit" });
     rmSync(path, { force: true });
     console.log(`Removed ${path}.`);
     return;
@@ -252,12 +258,12 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       ...[sub, ...rest].filter((path) => path !== undefined),
       ...(values.vault ? [values.vault] : []),
     ];
-    const { importSources, readSource, scanReport } = await import("./imports.ts");
+    const { importSources, readSource, scanReport, Scan } = await import("./imports.ts");
     let paths = named.map((path) => resolve(path));
     if (command === "scan" && paths.length === 0) fail("kipi scan <file or folder>...");
     if (paths.length === 0) {
       if (!existsSync(last)) fail("Nothing to import: kipi scan <file or folder> first, or name them.");
-      paths = JSON.parse(readFileSync(last, "utf8")).paths;
+      paths = Scan.assert(JSON.parse(readFileSync(last, "utf8"))).paths;
     }
     const sources: Array<Source> = [];
     for (const path of paths) {

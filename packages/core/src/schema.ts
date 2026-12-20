@@ -4,6 +4,8 @@ import { parse, parseDocument } from "yaml";
 
 import { CATALOG } from "./growth.ts";
 import { isUlid } from "./ids.ts";
+import { str } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { isRelationPath } from "./paths.ts";
 
 export const FieldSpec = type({
@@ -312,7 +314,7 @@ export const NO_MANIFEST: Manifest = { schema_version: 1, types: {} };
 
 export function validate(
   manifest: Manifest,
-  data: Readonly<Record<string, unknown>>,
+  data: Partial<Fields>,
   { undeclared = false }: { readonly undeclared?: boolean } = {},
 ): Array<Issue> {
   const issues = [check("id", ID, data["id"], ULID)];
@@ -334,10 +336,10 @@ export function validate(
     issues.push(check(field, fieldSpec, data[field], reference ? ULID : undefined));
   }
   if (spec === BUILT_IN_TYPES["ProjectClaim"]) {
-    const unit = String(data["unit"] ?? "").trim();
+    const unit = (str(data["unit"]) ?? "").trim();
     if (typeof data["value"] === "number" && !unit)
       issues.push({ field: "unit", message: "Give the unit for this result." });
-    if (/percent|%/i.test(unit) && !String(data["denominator"] ?? "").trim())
+    if (/percent|%/i.test(unit) && !(str(data["denominator"]) ?? "").trim())
       issues.push({ field: "denominator", message: "What is this percentage of?" });
   }
   return issues.filter((issue) => issue !== undefined);

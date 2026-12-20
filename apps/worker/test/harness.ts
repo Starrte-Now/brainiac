@@ -1,10 +1,12 @@
+import { Buffer } from "../src/bytes.ts";
 import {
   dataKey,
   getNote,
   mutate,
   oauthConnection,
   recordApproval,
-  SCHEMA_VERSION,
+  INDEX_VERSION,
+  migrate,
   search,
   unseal,
 } from "@kipi/base";
@@ -131,13 +133,7 @@ export class TestBase extends Base {
 
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     if (this.#dieAt === 0 || --this.#dieAt > 0) return super.webSocketMessage(ws, data);
-    const dying = new Proxy(ws, {
-      get: (target, key) => {
-        if (key === "send") return () => this.crash();
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    const dying = Object.assign(ws, { send: () => this.crash() });
     return super.webSocketMessage(dying, data);
   }
 
@@ -179,31 +175,32 @@ export class TestBase extends Base {
   }
 
   async beforeReminders(): Promise<void> {
-    this.sql.all("DROP TABLE reminders");
-    this.sql.all("DROP TRIGGER proposals_added");
-    this.sql.all("DROP TRIGGER proposals_changed");
-    this.sql.all("DROP INDEX schema_run");
-    for (const column of ["runId", "actor", "at"]) this.sql.all(`ALTER TABLE schema DROP COLUMN ${column}`);
-    this.sql.all("DROP INDEX approvals_plan");
-    this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
-    this.sql.all("DROP TABLE blocked_apps");
-    this.sql.all("ALTER TABLE files DROP COLUMN textRead");
-    this.sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    for (const trigger of ["files_added", "files_changed", "files_removed"])
-      this.sql.all(`DROP TRIGGER ${trigger}`);
-    this.sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
-    this.sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    this.sql.all("DROP TABLE blobs_gone");
-    this.sql.all("ALTER TABLE audit DROP COLUMN searched");
-    this.sql.all("DROP TABLE last_searches");
-    this.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    this.sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    this.sql.all("DROP INDEX audit_created");
-    this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 17));
+    const [note] = this.sql.all<{
+      id: string;
+      path: string;
+      raw: string;
+      fm: string;
+      rev: number;
+      hash: string;
+      seq: number;
+      class: NoteClass;
+    }>("SELECT id,path,raw,fm,rev,hash,seq,class FROM notes");
+    if (!note) throw new Error("Expected a seeded note");
+    await this.ctx.storage.deleteAll();
+    const beforeReminders = 21;
+    migrate(this.sql, { to: beforeReminders });
+    this.sql.all(
+      "INSERT INTO notes (id,path,raw,fm,rev,hash,seq,class) VALUES (?,?,?,?,?,?,?,?)",
+      note.id,
+      note.path,
+      note.raw,
+      note.fm,
+      note.rev,
+      note.hash,
+      note.seq,
+      note.class,
+    );
+    this.sql.all("INSERT OR REPLACE INTO meta (key,value) VALUES ('index',?)", INDEX_VERSION);
     await this.ctx.storage.deleteAlarm();
   }
 

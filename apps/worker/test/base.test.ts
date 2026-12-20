@@ -1,3 +1,4 @@
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -33,10 +34,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  const id = namespace.idFromName(name);
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return () => namespace.get(id) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return () => stub(name);
 }
 
 async function create(base: DurableObjectStub<TestBase>) {

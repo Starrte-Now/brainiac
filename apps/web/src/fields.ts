@@ -1,13 +1,15 @@
 import {
   BUILT_IN_TYPES,
   NO_MANIFEST,
+  isFields,
   parseNote,
   patch,
   splitNote,
+  str,
   validate,
   verifiedFields,
 } from "@kipi/core";
-import type { Manifest, PlanItem, YamlValue } from "@kipi/core";
+import type { Fields, Manifest, PlanItem, YamlValue } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
 type Types = Manifest["types"];
@@ -17,7 +19,7 @@ type Kind = NonNullable<FieldSpec["kind"]>;
 export interface Field {
   readonly name: string;
   readonly spec: FieldSpec;
-  readonly value: unknown;
+  readonly value: YamlValue | undefined;
   readonly editable: boolean;
   readonly checked: boolean;
   readonly reference?: "project" | "source";
@@ -42,7 +44,7 @@ export function typeSpec(manifest: Manifest | null, type: unknown): Types[string
   return typeof type === "string" && Object.hasOwn(types, type) ? types[type] : undefined;
 }
 
-export function fieldsOf(data: Readonly<Record<string, unknown>>, manifest: Manifest | null): Array<Field> {
+export function fieldsOf(data: Fields, manifest: Manifest | null): Array<Field> {
   const declared = typeSpec(manifest, data["type"])?.fields ?? {};
   const names = [
     ...(Object.hasOwn(declared, "title") ? [] : ["title"]),
@@ -72,12 +74,9 @@ export function inputOf(value: unknown): string {
   return JSON.stringify(value);
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export function shownOf(value: unknown): string {
-  if (Array.isArray(value)) return value.map(shownOf).join(value.some(isRecord) ? "\n" : ", ");
-  if (isRecord(value)) {
+export function shownOf(value: YamlValue | undefined): string {
+  if (Array.isArray(value)) return value.map(shownOf).join(value.some(isFields) ? "\n" : ", ");
+  if (isFields(value)) {
     const { resource, page } = value;
     if (typeof resource === "string")
       return `${resource.split("/").at(-1)}${typeof page === "number" ? `, page ${page}` : ""}`;
@@ -88,7 +87,10 @@ export function shownOf(value: unknown): string {
   return inputOf(value);
 }
 
-function valueOf(spec: FieldSpec, input: string | boolean): YamlValue | undefined | { issue: string } {
+function valueOf(
+  spec: FieldSpec,
+  input: string | boolean,
+): string | boolean | number | undefined | { issue: string } {
   if (typeof input === "boolean") return input;
   const text = input.trim();
   if (text === "") return undefined;
@@ -106,17 +108,16 @@ export function editField(
   input: string | boolean,
 ): Edited {
   const value = valueOf(field.spec, input);
-  if (typeof value === "object" && value !== null && "issue" in value)
-    return { issue: `${field.name} ${String(value.issue)}.` };
+  if (typeof value === "object") return { issue: `${field.name} ${value.issue}.` };
   const { data } = parseNote(raw);
-  const next: Record<string, unknown> = { ...data };
+  const next: Record<string, YamlValue> = { ...data };
   if (value === undefined) delete next[field.name];
   else next[field.name] = value;
   const schema: Manifest = typeSpec(manifest, data["type"])
     ? (manifest ?? NO_MANIFEST)
     : {
         schema_version: 1,
-        types: { [String(data["type"] ?? "Note")]: { version: 1, fields: { [field.name]: field.spec } } },
+        types: { [str(data["type"]) ?? "Note"]: { version: 1, fields: { [field.name]: field.spec } } },
       };
   const issue = validate(schema, { ...next, type: next["type"] ?? "Note" }).find(
     (i) => i.field === field.name,

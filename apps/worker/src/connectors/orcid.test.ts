@@ -68,11 +68,11 @@ const WORKS = {
 function orcid(answers: { token?: object | number; works?: object | number } = {}) {
   const asked: Array<{ url: string; body?: string; authorization?: string | null }> = [];
   const fetch: Deps["fetch"] = async (input, init) => {
-    const url = String(input);
+    const url = new URL(input instanceof Request ? input.url : input).href;
     const headers = new Headers(init?.headers);
     asked.push({
       url,
-      ...(init?.body && { body: String(init.body) }),
+      ...(init?.body && { body: await new Request(input, init).text() }),
       authorization: headers.get("authorization"),
     });
     const answer =

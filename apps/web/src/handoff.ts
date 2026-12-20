@@ -1,35 +1,8 @@
-export type Reach =
-  | {
-      readonly via: "text";
-      readonly confirmed: boolean;
-      readonly reading: "pending" | "failed" | "done";
-      readonly pages: number;
-      readonly whole: boolean;
-    }
-  | {
-      readonly via: "photo";
-      readonly scan: boolean;
-      readonly shared: boolean;
-      readonly unreadable?: "type" | "size" | "pages";
-      readonly reading?: "pending" | "failed";
-    }
-  | { readonly via: "none"; readonly why: "secret" | "unsupported" };
+import type { HandoffView } from "./decode.ts";
 
-export interface Access {
-  readonly id: string;
-  readonly name: string;
-  readonly connectedAt: number;
-  readonly lastUsed: number | null;
-  readonly sensitive: boolean;
-  readonly sees: boolean;
-  readonly selected?: boolean;
-}
-
-export interface HandoffView {
-  readonly reach: Reach;
-  readonly prompt?: string;
-  readonly connections: ReadonlyArray<Access>;
-}
+export type { HandoffView } from "./decode.ts";
+export type Access = HandoffView["connections"][number];
+export type Reach = HandoffView["reach"];
 
 export interface Step {
   readonly done: boolean;

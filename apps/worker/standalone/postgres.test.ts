@@ -1,6 +1,7 @@
+import { Buffer } from "../src/bytes.ts";
 import { once } from "node:events";
 import { connect as dial } from "node:net";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "pg";
@@ -10,8 +11,12 @@ import { servePostgres } from "./postgres.ts";
 
 const db = new PGlite();
 const server = servePostgres(db);
-const port = () => (server.address() as AddressInfo).port;
-const closing: Array<() => unknown> = [];
+const port = () => {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("server is not listening on TCP");
+  return address.port;
+};
+const closing: Array<() => Promise<void> | void> = [];
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
@@ -57,7 +62,7 @@ const describeExecuteSync = Buffer.concat([
 
 async function raw() {
   const socket: Socket = dial(port(), "127.0.0.1");
-  closing.push(() => socket.destroy());
+  closing.push(() => void socket.destroy());
   let received = Buffer.alloc(0);
   let waiting: ((types: string) => void) | undefined;
   socket.on("data", (data) => {
@@ -136,7 +141,8 @@ async function seenAfterCommit(ids: ReadonlyArray<string>, insert: string) {
   await b.connect();
   await b.query(`insert into "user" ("id", "name") values ($1, 'Next')`, [insert]);
   const list = ids.map((id) => `'${id}'`).join(", ");
-  return (await b.query(`select "id" from "user" where "id" in (${list}) order by "id"`)).rows;
+  return (await b.query<{ id: string }>(`select "id" from "user" where "id" in (${list}) order by "id"`))
+    .rows;
 }
 
 it("rolls back the transaction of a connection that goes away in the middle of it, whoever read inside it", async () => {

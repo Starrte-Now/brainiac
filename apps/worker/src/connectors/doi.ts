@@ -52,11 +52,11 @@ function dateOf(parts: ReadonlyArray<number | null> = []): string | undefined {
 
 const encode = (doi: string) => doi.split("/").map(encodeURIComponent).join("/");
 
-async function get(web: Web, url: string): Promise<unknown> {
+async function get(web: Web, url: string): Promise<Response | undefined> {
   const response = await web(url, { headers: { "user-agent": USER_AGENT, accept: "application/json" } });
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
-  return response.json();
+  return response;
 }
 
 export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> {
@@ -67,7 +67,7 @@ export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> 
     get(web, `https://api.openalex.org/works/doi:${encode(doi)}`),
   ]);
   if (crossref === undefined) return "missing";
-  const { message: work } = CrossrefWork.assert(crossref);
+  const { message: work } = CrossrefWork.assert(await crossref.json());
   const authors = work.author
     ?.map((author) => plain(author.name ?? [author.given, author.family].join(" ")))
     .filter((name) => name !== undefined);
@@ -81,6 +81,6 @@ export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> 
     ...(published && { published }),
     ...(authors?.length && { authors }),
     ...(orcids?.some((id) => id !== null) && { orcids }),
-    ...(openalex !== undefined && { citations: OpenAlexWork.assert(openalex).cited_by_count }),
+    ...(openalex !== undefined && { citations: OpenAlexWork.assert(await openalex.json()).cited_by_count }),
   };
 }

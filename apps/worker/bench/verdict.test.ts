@@ -50,9 +50,7 @@ it("never fails a row under its target, and without main's numbers lets the targ
   fc.assert(
     fc.property(ms, ms, ms, ms, fc.boolean(), (p50, p95, was50, was95, known) => {
       const judged = overBudget(row(p50, p95), known ? main(was50, was95) : undefined);
-      if (p95 < 150) expect(judged).toBe(false);
-      else if (!known) expect(judged).toBe(true);
-      else expect(judged).toBe(p50 > was50 * SLOWER.p50 || p95 > was95 * SLOWER.p95);
+      expect(judged).toBe(p95 >= 150 && (!known || p50 > was50 * SLOWER.p50 || p95 > was95 * SLOWER.p95));
     }),
     { numRuns: 2000 },
   );

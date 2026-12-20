@@ -108,10 +108,9 @@ export interface Check {
 }
 
 function canSwap(vault: string): boolean {
-  const [a, b] = ["a", "b"].map((x) => join(vault, ".kipi", `.~kipi-probe-${process.pid}-${x}`)) as [
-    string,
-    string,
-  ];
+  const prefix = join(vault, ".kipi", `.~kipi-probe-${process.pid}-`);
+  const a = `${prefix}a`;
+  const b = `${prefix}b`;
   for (const [path, text] of [
     [a, "a"],
     [b, "b"],

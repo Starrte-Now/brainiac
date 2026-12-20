@@ -1,9 +1,10 @@
 // Adapted from T3 Code (packages/shared/src/markdownPipeline.ts and apps/web/src/components/chat/markdownRenderer.ts),
 // MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
-import type { Element, ElementContent, Root } from "hast";
+import type { Element, Root } from "hast";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
-import type { Components } from "hast-util-to-jsx-runtime";
-import type { ReactElement } from "react";
+import type { ExtraProps } from "hast-util-to-jsx-runtime";
+import { isValidElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
@@ -40,20 +41,21 @@ const classOf = (node: Element | undefined) => {
   return Array.isArray(value) ? value.map(String) : [];
 };
 
-const COMPONENTS: Partial<Components> = {
-  code: ({ node, children, ...props }) => {
+const COMPONENTS = {
+  code: ({ node, children, ...props }: ComponentProps<"code"> & ExtraProps) => {
     const classes = classOf(node);
     const display = classes.includes("math-display");
     if (display || classes.includes("math-inline")) {
-      const tex = (node?.children ?? [])
-        .map((child: ElementContent) => ("value" in child ? child.value : ""))
-        .join("");
+      const tex = (node?.children ?? []).map((child) => ("value" in child ? child.value : "")).join("");
       return <Formula tex={tex} display={display} />;
     }
     return <code {...props}>{children}</code>;
   },
-  // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the link's text arrives in props.children.
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer nofollow" />,
+  a: ({ node: _node, children, ...props }: ComponentProps<"a"> & ExtraProps) => (
+    <a {...props} target="_blank" rel="noopener noreferrer nofollow">
+      {children}
+    </a>
+  ),
 };
 
 const MAX_CACHED_CHARS = 500_000;
@@ -83,7 +85,7 @@ export function renderMarkdown(text: string): ReactElement {
   }
   const file = new VFile(text);
   const tree: Root = processor.runSync(processor.parse(file), file);
-  const element = toJsxRuntime(tree, {
+  const element: unknown = toJsxRuntime(tree, {
     Fragment,
     components: COMPONENTS,
     ignoreInvalidStyle: true,
@@ -92,6 +94,7 @@ export function renderMarkdown(text: string): ReactElement {
     passKeys: true,
     passNode: true,
   });
+  if (!isValidElement(element)) throw new Error("Expected a React element for the Markdown root.");
   remember(text, element);
   return element;
 }

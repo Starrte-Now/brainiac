@@ -2,12 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import * as Schema from "effect/Schema";
+
 import { TOOLS } from "../../packages/base/src/index.ts";
 import { INSTRUCTIONS } from "../../packages/base/src/mcp.ts";
 import { gateTable } from "./gates.ts";
 import type { Gate } from "./gates.ts";
-import { command } from "./runners.ts";
-import type { Ask, Usage } from "./runners.ts";
+import { command, Usage } from "./runners.ts";
+import type { Ask } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
 export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, defaults = all) {
@@ -41,29 +43,38 @@ export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, 
   };
 }
 
-export interface Row {
-  readonly case: string;
-  readonly sample: number;
-  readonly ok: boolean;
-  readonly why?: string;
-  readonly model: string;
-  readonly usage: Usage;
-  readonly costUsd?: number;
-  readonly calls?: number;
-  readonly rounds?: number;
-  readonly bytes?: number;
-  readonly elapsedMs?: number;
-  readonly complete?: boolean;
-  readonly cites?: { readonly of: number; readonly missing: ReadonlyArray<string> };
-  readonly unseen?: ReadonlyArray<string>;
-  readonly dropped?: ReadonlyArray<string>;
-}
+const verdict = { case: Schema.String, ok: Schema.Boolean };
+const Row = Schema.Struct({
+  ...verdict,
+  sample: Schema.Finite,
+  why: Schema.optionalKey(Schema.String),
+  model: Schema.String,
+  usage: Usage,
+  costUsd: Schema.optionalKey(Schema.Finite),
+  calls: Schema.optionalKey(Schema.Finite),
+  rounds: Schema.optionalKey(Schema.Finite),
+  bytes: Schema.optionalKey(Schema.Finite),
+  elapsedMs: Schema.optionalKey(Schema.Finite),
+  complete: Schema.optionalKey(Schema.Boolean),
+  cites: Schema.optionalKey(Schema.Struct({ of: Schema.Finite, missing: Schema.Array(Schema.String) })),
+  unseen: Schema.optionalKey(Schema.Array(Schema.String)),
+  dropped: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type Row = typeof Row.Type;
 
-export function readBaseline(file: string): Map<string, number> {
-  const rows: Array<{ case: string; ok: boolean }> = readFileSync(file, "utf8")
+const parseVerdict = Schema.decodeSync(Schema.fromJsonString(Schema.Struct(verdict)));
+const parseRow = Schema.decodeSync(Schema.fromJsonString(Row));
+
+const readLines = <T>(file: string, parse: (line: string) => T) =>
+  readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line));
+    .map((line) => parse(line));
+
+export const readResults = (dir: string) => readLines(join(dir, "results.ndjson"), parseRow);
+
+export function readBaseline(file: string): Map<string, number> {
+  const rows = readLines(file, parseVerdict);
   return new Map(
     [...Map.groupBy(rows, (row) => row.case)].map(([id, mine]) => [
       id,

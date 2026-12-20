@@ -177,9 +177,11 @@ describe("search-stats", () => {
   });
 
   it("never lays out more columns than Analytics Engine takes, which it would refuse", () => {
+    const columnLimit = 20;
+    const kindBlob = 1;
     for (const layout of Object.values(LAYOUT)) {
-      expect(layout.blobs.length + 1).toBeLessThanOrEqual(20);
-      expect(layout.doubles.length).toBeLessThanOrEqual(20);
+      expect(layout.blobs.length + kindBlob).toBeLessThanOrEqual(columnLimit);
+      expect(layout.doubles.length).toBeLessThanOrEqual(columnLimit);
     }
   });
 

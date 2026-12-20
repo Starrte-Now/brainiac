@@ -1,3 +1,5 @@
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
 import { EXTENSION_ORIGIN } from "@kipi/core";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -5,6 +7,7 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import type { TestBase } from "./harness.ts";
 
+const FillReply = type({ "challenge?": "string", "error?": "string" });
 const SITE = "https://kipi.test";
 const PAGE = "https://campus.tum.de/apply";
 const PASSWORD = "nadia-PORTAL-canary-4471";
@@ -27,9 +30,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 function person(user: string, origin = SITE) {
@@ -40,18 +42,16 @@ function person(user: string, origin = SITE) {
       headers: proved ? { ...headers, cookie: `${headers.cookie}; proof=1` } : headers,
       body: JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    return { status: res.status, body: FillReply.assert(await res.json()) };
   };
-  const get = async (path: string) =>
-    (await (await mf.dispatchFetch(`${SITE}${path}`, { headers })).json()) as Record<string, unknown>;
+  const get = async (path: string) => await (await mf.dispatchFetch(`${SITE}${path}`, { headers })).json();
   return { post, get };
 }
 
 async function agentOf(base: DurableObjectStub<TestBase>) {
   const agent = await base.addConnection({ kind: "cli" });
   await base.setGrants(agent.id, { level: "write", sensitive: false, holdDays: 0 });
-  return async (args: unknown): Promise<unknown> =>
-    JSON.parse(JSON.stringify(await base.tool({ connectionId: agent.id }, "fill_form", args)));
+  return (args: unknown) => base.tool({ connectionId: agent.id }, "fill_form", args);
 }
 
 function fillOf(answer: unknown): string {
@@ -78,7 +78,7 @@ describe("form filling", () => {
     await base.setGrants(id, { level: "read", sensitive: true, holdDays: 3 });
     const asked = await you.post(path, { on: true });
     expect(asked.status).toBe(409);
-    const approve = { on: true, challenge: asked.body["challenge"] };
+    const approve = { on: true, challenge: asked.body.challenge };
     expect((await person("direct", EXTENSION_ORIGIN).post(path, approve, true)).status).toBe(403);
     expect((await you.post(path, approve)).status).toBe(403);
     expect((await read()).ok).toBe(false);
@@ -114,10 +114,10 @@ describe("form filling", () => {
 
     const phish = await you.post(`/api/fills/${fill}`, { url: "https://campus.tum.de.login-check.example/" });
     expect(phish.status).toBe(400);
-    expect(phish.body["error"]).toMatch(/only imitates campus\.tum\.de/);
+    expect(phish.body.error).toMatch(/only imitates campus\.tum\.de/);
     const ask = await you.post(`/api/fills/${fill}`, { url: PAGE });
     expect(ask).toMatchObject({ status: 409, body: { needsApproval: true, host: "campus.tum.de" } });
-    const challenge = String(ask.body["challenge"]);
+    const challenge = String(ask.body.challenge);
     expect(listed).toMatchObject({ fills: [{ id: fill, challenge }] });
     const filled = await you.post(`/api/fills/${fill}`, { url: PAGE, challenge }, true);
     expect(filled).toEqual({
@@ -141,7 +141,7 @@ describe("form filling", () => {
     const fill = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
     const other = fillOf(await fillForm({ url: PAGE, fields: FIELDS }));
     const { body } = await you.post(`/api/fills/${fill}`, { url: PAGE });
-    const challenge = String(body["challenge"]);
+    const challenge = String(body.challenge);
 
     const unproved = await you.post(`/api/fills/${fill}`, { url: PAGE, challenge });
     expect(unproved).toMatchObject({ status: 403, body: { needsPasskey: true } });
@@ -187,7 +187,7 @@ describe("form filling", () => {
     expect(ask).toMatchObject({ status: 409, body: { needsApproval: true, host: "campus.tum.de" } });
     const filled = await extension.post(
       `/api/fills/${fill}`,
-      { url: PAGE, challenge: String(ask.body["challenge"]) },
+      { url: PAGE, challenge: String(ask.body.challenge) },
       true,
     );
     expect(filled.body).toMatchObject({ fields: [{}, { field: "Password", value: PASSWORD }] });
@@ -217,7 +217,7 @@ describe("form filling", () => {
     expect(loosen).toMatchObject({ status: 409, body: { needsApproval: true } });
     const allowed = await you.post(
       "/api/secrets",
-      { name: "portal.tum", policy: "allow", challenge: String(loosen.body["challenge"]) },
+      { name: "portal.tum", policy: "allow", challenge: String(loosen.body.challenge) },
       true,
     );
     expect(allowed.body).toEqual({

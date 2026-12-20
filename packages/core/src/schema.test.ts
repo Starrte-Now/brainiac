@@ -159,12 +159,21 @@ describe("validate (property)", () => {
         const lenient = validate(types, data, { undeclared: true });
         const declared =
           typeof data.type === "string" && Object.hasOwn({ ...BUILT_IN_TYPES, ...types.types }, data.type);
-        if (declared) expect(lenient).toEqual(strict);
-        else {
-          expect(fieldsOf(lenient)).toEqual(fieldsOf(strict).filter((field) => field !== "type"));
-          expect(fieldsOf(strict).filter((field) => field === "type")).toEqual(["type"]);
-          expect(fieldsOf(lenient).every((field) => field === "id")).toBe(true);
-        }
+        const [actual, expected] = declared
+          ? [lenient, strict]
+          : [
+              {
+                lenientFields: fieldsOf(lenient),
+                strictTypeIssues: fieldsOf(strict).filter((field) => field === "type"),
+                lenientOnlyId: fieldsOf(lenient).every((field) => field === "id"),
+              },
+              {
+                lenientFields: fieldsOf(strict).filter((field) => field !== "type"),
+                strictTypeIssues: ["type"],
+                lenientOnlyId: true,
+              },
+            ];
+        expect(actual).toEqual(expected);
       }),
       { numRuns: 3000 },
     );

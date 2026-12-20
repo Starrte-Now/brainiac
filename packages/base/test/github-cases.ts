@@ -1,6 +1,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { patch, splitNote } from "@kipi/core";
+import { patch, isFields, parseNote, splitNote } from "@kipi/core";
+import type { PlanItem } from "@kipi/core";
 
 import {
   canSee,
@@ -15,6 +16,8 @@ import {
   syncRepos,
 } from "../src/index.ts";
 import type { Repo, Sql } from "../src/index.ts";
+import { fromJson } from "../src/sql.ts";
+import type { Json } from "../src/sql.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -49,7 +52,7 @@ function withManifest(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
 }
 
 const openProposals = (sql: Sql) =>
-  sql.all<{ id: string; actor: string; patch: string }>(
+  sql.all<{ id: string; actor: string; patch: Json<Array<PlanItem>> }>(
     "SELECT id, actor, patch FROM proposals WHERE status = 'open' ORDER BY json_extract(patch, '$[0].path')",
   );
 
@@ -63,7 +66,11 @@ function acceptAll(sql: Sql, now = T0) {
 
 const lines = (text: string) => splitNote(text).yaml.split("\n");
 
-const synced = (sql: Sql, noteId: string) => JSON.parse(getNote(sql, noteId)?.fm ?? "{}")["synced"];
+const synced = (sql: Sql, noteId: string) => {
+  const value = parseNote(getNote(sql, noteId)?.raw ?? "").data["synced"];
+  ok(isFields(value));
+  return value;
+};
 
 export const githubCases: Record<string, Case> = {
   "a new repo is proposed once, never written, and a private repo's project is sensitive": (
@@ -75,7 +82,7 @@ export const githubCases: Record<string, Case> = {
     same(listNotes(sql), []);
     const proposals = openProposals(sql);
     same(
-      proposals.map((p) => [p.actor, JSON.parse(p.patch)[0].path, JSON.parse(p.patch)[0].class]),
+      proposals.map((p) => [p.actor, fromJson(p.patch)[0]?.path, fromJson(p.patch)[0]?.class]),
       [
         [GITHUB_ACTOR, "facts/projects/library-seat-finder.md", "normal"],
         [GITHUB_ACTOR, "facts/projects/thesis-notes.md", "sensitive"],
@@ -199,7 +206,7 @@ export const githubCases: Record<string, Case> = {
     equal(synced(sql, project.id).archived, false);
     const proposals = openProposals(sql);
     equal(proposals.length, 1);
-    same(JSON.parse(proposals[0]?.patch ?? "[]")[0].class, "sensitive");
+    same(proposals[0] && fromJson(proposals[0].patch)[0]?.class, "sensitive");
     acceptAll(sql, T0 + 3);
     equal(getNote(sql, project.id)?.class, "sensitive");
     same(
@@ -232,7 +239,7 @@ export const githubCases: Record<string, Case> = {
     withManifest(sql, fixtures);
     const fork = { ...SEATS, id: "R_kgDOJxFork", name: "seat-team/library-seat-finder" };
     syncRepos(sql, [SEATS, fork], T0);
-    const paths = openProposals(sql).map((p) => JSON.parse(p.patch)[0].path);
+    const paths = openProposals(sql).map((p) => fromJson(p.patch)[0]?.path);
     equal(new Set(paths).size, 2);
     equal(acceptAll(sql).length, 2);
   },

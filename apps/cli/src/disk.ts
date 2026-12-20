@@ -18,7 +18,10 @@ import { basename, dirname, join, posix, sep } from "node:path";
 
 import { isUlid, normalizePath } from "@kipi/core";
 
+import { codeOf } from "./errors.ts";
 import { exchange } from "./swap.ts";
+
+const NAME_MAX = 255;
 
 export type Step = "temp" | "swapped" | "read";
 
@@ -43,7 +46,7 @@ const read = (path: string): string | undefined => {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (codeOf(error) === "ENOENT") return undefined;
     throw error;
   }
 };
@@ -55,7 +58,7 @@ export function inVault(disk: Disk, path: string): boolean {
     return false;
   }
   if ([...path].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f)) return false;
-  if (path.split("/").some((part) => Buffer.byteLength(part) > 255)) return false;
+  if (path.split("/").some((part) => Buffer.byteLength(part) > NAME_MAX)) return false;
   const root = realpathSync(disk.root);
   let dir = dirname(join(disk.root, path));
   while (!existsSync(dir)) dir = dirname(dir);
@@ -68,7 +71,7 @@ export function readNote(disk: Disk, path: string): string | undefined | null {
   try {
     if (!lstatSync(full).isFile()) return null;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (codeOf(error) === "ENOENT") return undefined;
     throw error;
   }
   return read(full);
@@ -107,7 +110,7 @@ export function tempTarget(path: string): string | undefined {
 
 function tempName(full: string): string {
   const name = `${TEMP}${randomBytes(4).toString("hex")}-${basename(full)}`;
-  return join(dirname(full), Buffer.byteLength(name) > 255 ? name.slice(0, TEMP.length + 8) : name);
+  return join(dirname(full), Buffer.byteLength(name) > NAME_MAX ? name.slice(0, TEMP.length + 8) : name);
 }
 
 function temp(full: string, text: string): string {
@@ -139,7 +142,7 @@ export function asideFolder(disk: Disk): string | undefined {
     try {
       mkdirSync(disk.aside);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (codeOf(error) !== "EEXIST") throw error;
     }
     return realFolder(disk.aside) ? disk.aside : undefined;
   } catch {
@@ -151,7 +154,7 @@ function kind(path: string): "file" | "none" | "other" {
   try {
     return lstatSync(path).isFile() ? "file" : "other";
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "none";
+    if (codeOf(error) === "ENOENT") return "none";
     throw error;
   }
 }
@@ -192,7 +195,7 @@ export function place(
         linkSync(staged, full);
         return { disk: text };
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (codeOf(error) !== "EEXIST") throw error;
         return kind(full) === "none" ? place(disk, path, text, undefined, noteId) : TAKEN;
       }
     }
@@ -230,7 +233,7 @@ export function remove(disk: Disk, path: string, expected: string, noteId?: stri
   try {
     renameSync(full, moved);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { disk: undefined };
+    if (codeOf(error) === "ENOENT") return { disk: undefined };
     throw error;
   }
   if (kind(moved) !== "file") {
@@ -246,7 +249,7 @@ export function remove(disk: Disk, path: string, expected: string, noteId?: stri
       linkSync(moved, full);
       back = true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (codeOf(error) !== "EEXIST") throw error;
     }
   }
   let kept: string | undefined;

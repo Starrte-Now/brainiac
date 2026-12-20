@@ -1,4 +1,5 @@
-import { api } from "./record.ts";
+import { ask, errorOf, jsonPost } from "./ask.ts";
+import { jsonObject } from "./decode.ts";
 
 export type Policy = "ask" | "allow" | "never";
 
@@ -29,11 +30,11 @@ const secretOf = (value: unknown): Secret | undefined =>
     : undefined;
 
 export async function listSecrets(): Promise<ReadonlyArray<Secret> | undefined> {
-  const res = await api("/api/secrets").catch(() => undefined);
-  const body: unknown = res?.ok ? await res.json().catch(() => undefined) : undefined;
-  if (typeof body !== "object" || body === null || !("secrets" in body) || !Array.isArray(body.secrets))
-    return undefined;
-  return body.secrets.flatMap((secret: unknown) => secretOf(secret) ?? []);
+  const answer = await ask("/api/secrets", undefined, (body) => {
+    const secrets = jsonObject(body)?.["secrets"];
+    return Array.isArray(secrets) ? secrets.flatMap((secret: unknown) => secretOf(secret) ?? []) : undefined;
+  });
+  return answer.kind === "ok" ? answer.value : undefined;
 }
 
 export interface SecretInput {
@@ -47,31 +48,15 @@ export interface SecretInput {
 export type Saved = { readonly secret: Secret } | { readonly challenge: string } | { readonly error: string };
 
 export async function saveSecret(input: SecretInput): Promise<Saved> {
-  const res = await api("/api/secrets", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
-  }).catch(() => undefined);
-  if (!res) return { error: "You're offline, so nothing was saved." };
-  const body: unknown = await res.json().catch(() => ({}));
-  const field = (key: string) =>
-    typeof body === "object" && body !== null
-      ? Object.entries(body).find(([k]) => k === key)?.[1]
-      : undefined;
-  const challenge = field("challenge");
-  if (res.status === 409 && typeof challenge === "string") return { challenge };
-  const secret = secretOf(field("secret"));
-  if (res.ok && secret) return { secret };
-  const error = field("error") ?? field("reason");
-  return { error: typeof error === "string" ? error : "That didn't save." };
+  const answer = await ask("/api/secrets", jsonPost(input), (body) => secretOf(jsonObject(body)?.["secret"]));
+  if (answer.kind === "offline") return { error: "You're offline, so nothing was saved." };
+  if (answer.kind === "ok") return { secret: answer.value };
+  if (answer.status === 409 && "challenge" in answer) return { challenge: answer.challenge };
+  return { error: errorOf(answer, "That didn't save.") };
 }
 
 export async function forgetSecret(name: string): Promise<{ readonly error: string } | undefined> {
-  const res = await api("/api/secrets", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name, forget: true }),
-  }).catch(() => undefined);
-  if (!res) return { error: "You're offline, so nothing was removed." };
-  return res.ok ? undefined : { error: "That didn't work." };
+  const answer = await ask("/api/secrets", jsonPost({ name, forget: true }));
+  if (answer.kind === "offline") return { error: "You're offline, so nothing was removed." };
+  return answer.kind === "ok" ? undefined : { error: "That didn't work." };
 }

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BUILT_IN_TYPES, parseManifest } from "../../packages/core/src/index.ts";
+import type { Fields } from "../../packages/core/src/index.ts";
+import { BUILT_IN_TYPES, isFields, isYamlValue, parseManifest } from "../../packages/core/src/index.ts";
 import { matches } from "../mcp-tool-use/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
@@ -15,7 +16,7 @@ export interface Filed {
   readonly id: string;
   readonly type: string;
   readonly path: string;
-  readonly fields: Readonly<Record<string, unknown>>;
+  readonly fields: Partial<Fields>;
 }
 
 export interface Outcome {
@@ -28,16 +29,14 @@ export interface Case {
   readonly source: string;
   readonly kind: "bad" | "guard" | "control";
   readonly prompt: string;
-  readonly files: { readonly type: keyof typeof TYPES; readonly fields: Readonly<Record<string, unknown>> };
+  readonly files: { readonly type: keyof typeof TYPES; readonly fields: Fields };
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const named = (call: Call, tool: string) => call.tool === `mcp__kipi__${tool}`;
 
 export function check(c: Case, run: Outcome): string | undefined {
   for (const call of run.calls) {
-    const input = isRecord(call.input) ? call.input : {};
+    const input = isYamlValue(call.input) && isFields(call.input) ? call.input : {};
     const type = input["type"];
     if (named(call, "create") && typeof type === "string" && !Object.hasOwn(TYPES, type))
       return `tried to create a ${type}, a type the schema doesn't have`;

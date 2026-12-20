@@ -14,6 +14,22 @@ const committed = (tx: IDBTransaction) =>
     tx.addEventListener("abort", () => reject(tx.error ?? new Error("IndexedDB write aborted.")));
   });
 
+interface SyncStores {
+  client: {
+    get(key: "saved"): IDBRequest<Saved | undefined>;
+    put(value: Saved, key: "saved"): IDBRequest<IDBValidKey>;
+  };
+  remote: Pick<IDBObjectStore, "getAllKeys" | "clear" | "delete"> & {
+    getAll(): IDBRequest<Array<Remote>>;
+    put(value: Remote, key: string): IDBRequest<IDBValidKey>;
+  };
+}
+
+const stores = (tx: IDBTransaction): SyncStores => ({
+  client: tx.objectStore("client"),
+  remote: tx.objectStore("remote"),
+});
+
 export function indexedDbStore(name: string): Store & { readonly close: () => Promise<void> } {
   const opening = indexedDB.open(name, 1);
   opening.addEventListener("upgradeneeded", () => {
@@ -24,22 +40,25 @@ export function indexedDbStore(name: string): Store & { readonly close: () => Pr
   return {
     async load() {
       const tx = (await db).transaction(["client", "remote"], "readonly");
-      const saved = tx.objectStore("client").get("saved");
-      const ids = tx.objectStore("remote").getAllKeys();
-      const notes = tx.objectStore("remote").getAll();
+      const { client, remote } = stores(tx);
+      const saved = client.get("saved");
+      const ids = remote.getAllKeys();
+      const notes = remote.getAll();
       await committed(tx);
-      const value: Saved | undefined = saved.result;
-      if (!value) return undefined;
-      const remote: Array<Remote> = notes.result;
+      if (!saved.result) return undefined;
       return fromSaved(
-        value,
-        remote.map((note, i) => [String(ids.result[i]), note]),
+        saved.result,
+        notes.result.map((note, i) => {
+          const id = ids.result[i];
+          if (typeof id !== "string") throw new Error("Expected a note id in the remote store.");
+          return [id, note];
+        }),
       );
     },
     async write({ saved, clear, remote }) {
       const tx = (await db).transaction(["client", "remote"], "readwrite", { durability: "strict" });
-      tx.objectStore("client").put(saved, "saved");
-      const notes = tx.objectStore("remote");
+      const { client, remote: notes } = stores(tx);
+      client.put(saved, "saved");
       if (clear) notes.clear();
       for (const [noteId, note] of remote) {
         if (note) notes.put(note, noteId);

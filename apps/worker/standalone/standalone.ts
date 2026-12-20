@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -25,7 +24,9 @@ for (const file of readdirSync(migrations).toSorted())
   await db.exec(readFileSync(join(migrations, file), "utf8"));
 const postgres = servePostgres(db);
 await new Promise<void>((resolve) => void postgres.listen(0, "127.0.0.1", resolve));
-const { port: postgresPort } = postgres.address() as AddressInfo;
+const address = postgres.address();
+if (!address || typeof address === "string") throw new Error("Postgres is not listening on TCP");
+const postgresPort = address.port;
 
 /**
  * A helper Worker (OCR, Typst) with its ASSETS served from its folder by Node. Miniflare backs every Worker's assets

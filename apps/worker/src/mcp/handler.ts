@@ -47,7 +47,7 @@ async function caller(
   }
   const client = token === undefined ? undefined : await options.oauth?.(request);
   const record = client && (await records.of(client.userId));
-  return record && client && { record, via: { oauthClientId: client.clientId } };
+  return record && { record, via: { oauthClientId: client.clientId } };
 }
 
 export async function serveMcp(request: Request, records: Records, options: McpOptions): Promise<Response> {

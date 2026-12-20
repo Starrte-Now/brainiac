@@ -3,8 +3,6 @@ import type { Digest } from "@kipi/base";
 import type { Mailer } from "./auth/email.ts";
 import type { Db } from "./registry.ts";
 
-export const DIGEST_CRON = "0 8 * * 1";
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function digestEmail(to: string, digest: Digest, origin: string) {

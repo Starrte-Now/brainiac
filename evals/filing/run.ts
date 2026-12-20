@@ -8,13 +8,15 @@ import { fileInbox, filingArgs } from "../../apps/cli/src/filing.ts";
 import {
   auditOf,
   callTool,
+  fromJson,
   getConnection,
   getNote,
   listNotes,
   PROMPTS,
   TOOLS,
 } from "../../packages/base/src/index.ts";
-import type { Sql } from "../../packages/base/src/index.ts";
+import type { Json, Sql } from "../../packages/base/src/index.ts";
+import { str } from "../../packages/core/src/index.ts";
 import { context, flags, readBaseline, report } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
 import { checkModel, fromClaude, isCodex } from "../shared/runners.ts";
@@ -22,6 +24,8 @@ import { another } from "../shared/sampling.ts";
 import { addItem, connection, fixtureRecord, ROOT, serve } from "../shared/world.ts";
 import { CASES, ITEMS } from "./cases.ts";
 import type { Outcome } from "./cases.ts";
+
+type Proposal = Outcome["proposals"][number];
 
 const options = flags(CASES);
 if (isCodex(options.model))
@@ -45,14 +49,14 @@ function askedAbout(sql: Sql) {
     { actor: "human", now: Date.now() },
   );
   if (!answer.ok) throw new Error(answer.error);
-  const { rows } = answer.value as { rows: Array<{ id: string; fields: Record<string, unknown> }> };
+  const { rows } = answer.value;
   return rows
     .filter((row) => row.fields["status"] === "open")
     .map(({ id, fields }) => {
       const about = fields["about"];
       return {
         noteId: typeof about === "string" ? about : null,
-        text: String(fields["question"] ?? ""),
+        text: str(fields["question"]) ?? "",
         sensitive: getNote(sql, id)?.class === "sensitive",
       };
     });
@@ -134,10 +138,17 @@ for (let sample = 1; another(sample, options.samples, graded, rows); sample++) {
     before,
     after: notesOf(sql, known),
     proposals: sql
-      .all<{ patch: string; action: string | null; status: string; autoApplyAt: number | null }>(
-        "SELECT patch, action, status, autoApplyAt FROM proposals WHERE kind = 'change'",
-      )
-      .map((p) => ({ ...p, items: JSON.parse(p.patch), action: JSON.parse(p.action ?? '{"op": ""}') })),
+      .all<{
+        patch: Json<Proposal["items"]>;
+        action: Json<Proposal["action"]> | null;
+        status: string;
+        autoApplyAt: number | null;
+      }>("SELECT patch, action, status, autoApplyAt FROM proposals WHERE kind = 'change'")
+      .map((p) => ({
+        ...p,
+        items: fromJson(p.patch),
+        action: p.action === null ? { op: "" } : fromJson(p.action),
+      })),
     questions: askedAbout(sql),
     shown: auditOf(sql, made.connection.id, 10_000).flatMap((c) => c.notes.map((note) => note.id)),
     background: mcp.background(),

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { addLine, setField, World } from "./sim.ts";
 import type { Device } from "./sim.ts";
 
+const STALE_SNAPSHOT_RUNS_PER_START = 100;
 const NOTES = ["01M6AAAAAAAAAAAAAAAAAAAAA1", "01M6AAAAAAAAAAAAAAAAAAAAA2", "01M6AAAAAAAAAAAAAAAAAAAAA3"];
 const FIELDS = ["status", "title", "overall"];
 
@@ -121,7 +122,7 @@ describe("three devices, random edits, disconnects and offline periods", () => {
           expect.fail(`${noteId} ${field} went back to ${String(value)}`);
         }
       }),
-      { numRuns: 100 },
+      { numRuns: STALE_SNAPSHOT_RUNS_PER_START },
     );
   });
 });

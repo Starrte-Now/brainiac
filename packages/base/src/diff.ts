@@ -1,10 +1,11 @@
 import { deepEqual, splitNote } from "@kipi/core";
-import type { Diff } from "@kipi/core";
+import type { Diff, Fields, YamlValue } from "@kipi/core";
 
+import { fieldsOf } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 
 export interface State {
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Fields;
   readonly body: string;
   readonly live: boolean;
   readonly class?: NoteClass;
@@ -18,7 +19,7 @@ export const stateOf = (
 ): State =>
   note
     ? {
-        data: JSON.parse(note.fm),
+        data: fieldsOf(note),
         body: splitNote(note.raw).body,
         live: note.deletedAt === null,
         class: note.class,
@@ -26,11 +27,15 @@ export const stateOf = (
       }
     : NOTHING;
 
-export const side = <K extends "before" | "after", T>(key: K, has: boolean, value: T) =>
-  (has ? { [key]: value } : {}) as Partial<Record<K, T>>;
+export const side = <T>(
+  key: "before" | "after",
+  has: boolean,
+  value: T | undefined,
+): { readonly before?: T; readonly after?: T } =>
+  !has || value === undefined ? {} : key === "before" ? { before: value } : { after: value };
 
 export function diff(before: State, after: State): Diff {
-  const fields: Record<string, { before?: unknown; after?: unknown }> = {};
+  const fields: Record<string, { before?: YamlValue; after?: YamlValue }> = {};
   for (const key of new Set([...Object.keys(before.data), ...Object.keys(after.data)])) {
     const had = Object.hasOwn(before.data, key);
     const has = Object.hasOwn(after.data, key);

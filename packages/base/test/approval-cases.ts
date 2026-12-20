@@ -1,6 +1,6 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { findClash, parseNote, resolveRelation, ulid } from "@kipi/core";
+import { must, str, findClash, isFields, parseNote, resolveRelation, REVIEW_MS, ulid } from "@kipi/core";
 import type { ClientMessage, Hello, PatchOp, YamlValue } from "@kipi/core";
 import fc from "fast-check";
 
@@ -17,7 +17,6 @@ import {
   planHash,
   purge,
   recordApproval,
-  REVIEW_MS,
   serve,
   startReview,
   TOMBSTONE_MS,
@@ -25,6 +24,7 @@ import {
   unused,
 } from "../src/index.ts";
 import type { Context, Mutation, MutationResult, NeedsApproval, Signature, Sql } from "../src/index.ts";
+import { fieldsOf } from "../src/notes.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -120,14 +120,16 @@ function verifiedSet(sql: Sql) {
   return {
     supersede,
     notes: checked.map(({ id, path, fm }) => {
-      const data: Record<string, unknown> = JSON.parse(fm);
-      const verified = data["verified"] as { fields?: Array<string> };
+      const data = fieldsOf({ fm });
+      const verified = data["verified"];
+      ok(isFields(verified));
+      const fields = verified["fields"];
       return {
         id,
         path,
         type: data["type"],
         verified,
-        values: Array.isArray(verified.fields) ? verified.fields.map((field) => data[field]) : [],
+        values: Array.isArray(fields) ? fields.map((field: string) => data[field]) : [],
       };
     }),
   };
@@ -210,7 +212,7 @@ verified: {by: human, rev: 1, fields: [value]}
     migrate(sql);
     const create: Mutation = { op: "create", path: IELTS, raw: raw(fixtures, IELTS), class: "sensitive" };
     const verdict = untouched(sql, () => mutate(sql, create, human()));
-    const id = String(parseNote(raw(fixtures, IELTS)).data["id"]);
+    const id = must(str(parseNote(raw(fixtures, IELTS)).data["id"]), "fixture field");
     same(
       verdict.items.map(({ noteId, baseRev, path, patch }) => [noteId, baseRev, path, patch.live]),
       [[id, 0, IELTS, { before: false, after: true }]],
@@ -431,7 +433,7 @@ verified: {by: human, rev: 1, fields: [value]}
         clientSeq: 3,
         changeId: "c3",
         ackedUpTo: 2,
-        noteId: String(parseNote(draft).data["id"]),
+        noteId: must(str(parseNote(draft).data["id"]), "fixture field"),
         baseRev: 0,
         change: { kind: "create", path: "facts/tests/ielts-2027.md", raw: draft, class: "sensitive" },
       },

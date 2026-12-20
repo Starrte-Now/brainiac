@@ -1,26 +1,18 @@
+import type { Fields } from "./note.ts";
 import { headline, resolver } from "./review.ts";
 import type { ReviewNote } from "./review.ts";
 import { BUILT_IN_TYPES } from "./schema.ts";
 import type { Manifest } from "./schema.ts";
 
-/** The most items `aboutYou` lists for one type, newest first. */
 const PER_TYPE = 10;
 
-/** When an item happened, for newest first: ongoing (`current: true` without `end`) leads, then end/date/start/deadline. */
-const whenOf = (data: Readonly<Record<string, unknown>>) => {
+const whenOf = (data: Fields) => {
   if (data["current"] === true && typeof data["end"] !== "string") return "9999-99-99";
   return (
     ["end", "date", "start", "deadline"].map((key) => data[key]).find((v) => typeof v === "string") ?? ""
   );
 };
 
-/**
- * The generated part of me.md: who the person is to whoever reads it, from the notes `notes` holds (the caller's
- * own view, so it never says what they can't see). One section per fact type (a held type) and the applications
- * still open, each item its headline linking to its note, the current item only when one supersedes another.
- * Values come from stored fields through the type's headline, never guessed; empty when there is nothing yet.
- * `notes` lists the ids it shows, for the reader's audit.
- */
 export function aboutYou(
   notes: ReadonlyArray<ReviewNote>,
   manifest: Manifest | null,

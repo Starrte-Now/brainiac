@@ -8,8 +8,9 @@ import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
 import { nextProfileCheck, profilesDue } from "./profiles.ts";
 import { nextReminder, REMINDERS, remindersDue } from "./reminders.ts";
-import { CHUNKS, EMBED_MODEL, fileOwner, putChunks } from "./search.ts";
-import type { Sql } from "./sql.ts";
+import { CHUNKS, EMBED_MODEL, fileOwner, isFileOwner, putChunks } from "./search.ts";
+import { fromJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 import { getFile, needsJob } from "./vault.ts";
 import type { FileRow } from "./vault.ts";
 
@@ -107,7 +108,7 @@ export function jobInput(sql: Sql, jobId: string): JobInput | undefined {
     if (note) return { job: { ...job, kind: job.kind }, note };
   }
   if (job?.kind === "remind") return { job: { ...job, kind: job.kind } };
-  if (job?.kind === "file") {
+  if (job?.kind === "file" && isFileOwner(job.noteId)) {
     const file = getFile(sql, job.noteId.slice("file:".length));
     if (file) return { job: { ...job, kind: job.kind }, file };
   }
@@ -257,8 +258,10 @@ export function purgeFiles(sql: Sql, now: number): void {
 
 function proposedFiles(sql: Sql): Set<string> {
   const actions = sql
-    .all<{ action: string }>("SELECT action FROM proposals WHERE status = 'open' AND action IS NOT NULL")
-    .map((row): Action => JSON.parse(row.action));
+    .all<{ action: Json<Action> }>(
+      "SELECT action FROM proposals WHERE status = 'open' AND action IS NOT NULL",
+    )
+    .map((row) => fromJson(row.action));
   const creates: Array<{ readonly path: string; readonly raw: string }> = [];
   for (const action of actions)
     for (const mutation of action.op === "batch" ? action.mutations : [action])

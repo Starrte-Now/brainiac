@@ -28,16 +28,11 @@ export function fillPage(fields: ReadonlyArray<Released>, url: string): Filled {
       !(el instanceof HTMLInputElement && SKIP.has(el.type)) &&
       !el.disabled &&
       !(el instanceof HTMLSelectElement ? false : el.readOnly) &&
-      // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- older Chrome lacks checkVisibility, and undefined counts as visible.
-      el.checkVisibility?.() !== false,
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- older Chrome lacks checkVisibility.
+      (el.checkVisibility?.() ?? true),
   );
   const namesOf = (el: Control) =>
-    [
-      el.id,
-      el.name,
-      el.getAttribute("aria-label") ?? "",
-      ...[...(el.labels ?? [])].map((l) => l.textContent ?? ""),
-    ]
+    [el.id, el.name, el.getAttribute("aria-label") ?? "", ...[...(el.labels ?? [])].map((l) => l.textContent)]
       .map(norm)
       .filter((name) => name !== "");
   const named = new Map(controls.map((el) => [el, namesOf(el)]));

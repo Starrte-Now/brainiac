@@ -33,6 +33,14 @@ describe("mergeType", () => {
     });
   });
 
+  it("keeps field order and removes a field even when its name exists on Object", () => {
+    const original = { fields: { country: {}, constructor: {} } };
+    const mine = { fields: { country: {}, visa: {} } };
+    const theirs = { fields: { city: {}, ...original.fields } };
+    const result = mergeType(original, mine, theirs);
+    expect("merged" in result && Object.keys(result.merged.fields)).toEqual(["city", "country", "visa"]);
+  });
+
   it("refuses the same field changed two ways, and never unions a field's values", () => {
     const values = (v: Array<string>) => ({ ...base, fields: { ...base.fields, purpose: { values: v } } });
     expect(mergeType(base, values(["study", "work"]), values(["study", "family"]))).toEqual({

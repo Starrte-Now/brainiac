@@ -8,7 +8,7 @@ import {
   splitNote,
   verifyOps,
 } from "@kipi/core";
-import type { Check, Item, PatchOp } from "@kipi/core";
+import type { Check, Fields, Item, PatchOp } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
 import {
@@ -25,12 +25,12 @@ import type { Icon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
 import { typeLabel } from "../fields.ts";
-import { typeIcon } from "../icons.ts";
+import { NoteTypeIcon } from "../icons.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
 import { Burst } from "./Burst.tsx";
@@ -207,7 +207,7 @@ function resumeReview() {
 export function Review() {
   const { client, manifest, status, schemaLoaded, proposals } = useRecord();
   const navigate = useNavigate();
-  const now = Date.now();
+  const [now] = useState(Date.now);
   const health = overviewOf(client, manifest, now, proposals);
   const items = new Map(health.items.map((item) => [item.noteId, item]));
   const [resumed] = useState(() => resumeReview());
@@ -340,9 +340,7 @@ export function Review() {
     }
   }
 
-  const latest = useRef(act);
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  latest.current = act;
+  const onAction = useEffectEvent(act);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
@@ -355,7 +353,7 @@ export function Review() {
       const key = KEYS.find(([k]) => k === event.key)?.[0];
       if (key === undefined) return;
       event.preventDefault();
-      void latest.current(key);
+      void onAction(key);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -404,7 +402,7 @@ export function Review() {
   }
 
   const raw = reviewBase(item.noteId)?.raw ?? client.working(item.noteId) ?? "";
-  let data: Readonly<Record<string, unknown>> = {};
+  let data: Fields = {};
   try {
     data = parseNote(raw).data;
   } catch {}
@@ -419,7 +417,6 @@ export function Review() {
         ? "the body shown"
         : "every value and the body shown";
   const fix = fixOf(item)?.fix;
-  const TypeIcon = typeIcon(item.type);
   const behind = order.slice(at + 1, at + 3).flatMap((id) => items.get(id) ?? []);
   return (
     <section className="review">
@@ -442,8 +439,7 @@ export function Review() {
             <header>
               <MarkIcon mark={item.mark} />
               <span className="badge">
-                {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
-                <TypeIcon size={12} weight="duotone" /> {typeLabel(item.type)}
+                <NoteTypeIcon type={item.type} size={12} weight="duotone" /> {typeLabel(item.type)}
               </span>
               {item.usedBy.length > 0 && (
                 <span className="badge used">

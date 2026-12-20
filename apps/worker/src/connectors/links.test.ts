@@ -14,7 +14,7 @@ function outside(status: number | "down", extract: unknown = { output: { pages: 
     asked.push({
       url,
       headers: Object.fromEntries(new Headers(init.headers)),
-      ...(init.body !== undefined && { body: JSON.parse(String(init.body)) }),
+      ...(init.body !== undefined && { body: await new Response(init.body).json() }),
     });
     if (url.startsWith("https://treg.to/")) return Response.json(extract);
     if (status === "down") throw new Error("offline");

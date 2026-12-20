@@ -1,6 +1,6 @@
 import { deepStrictEqual as same, equal, notEqual, ok, throws } from "node:assert/strict";
 
-import { parseNote, resolveFile, ulid } from "@kipi/core";
+import { must, str, parseNote, resolveFile, ulid } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -47,6 +47,8 @@ import {
   withdraw,
 } from "../src/index.ts";
 import type { Classified, Connection, Context, Signature, Sql, Uploaded } from "../src/index.ts";
+import { fromJson } from "../src/sql.ts";
+import type { Json } from "../src/sql.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -168,6 +170,11 @@ const photosOf = (sql: Sql, ctx: Context, args: object = {}) => {
   return answer;
 };
 
+const photoList = (sql: Sql, ctx: Context) => {
+  const { value } = photosOf(sql, ctx);
+  ok("photos" in value);
+  return value.photos;
+};
 export const vaultCases: Record<string, Case> = {
   "an upload starts unclassified, and an agent's kind is only a suggestion": (sql, fixtures) => {
     const key = record(sql, fixtures);
@@ -180,7 +187,8 @@ export const vaultCases: Record<string, Case> = {
     });
     same(getFile(sql, sha256)?.kind, "transcript");
     equal(getFile(sql, sha256)?.confirmedAt, null);
-    equal((classifyFile(sql, sha256, "transcript", via(agent)) as { status: string }).status, "forbidden");
+    const refused = classifyFile(sql, sha256, "transcript", via(agent));
+    ok("status" in refused && refused.status === "forbidden");
     equal(classOf(sql, sha256), "unclassified");
   },
 
@@ -477,7 +485,7 @@ export const vaultCases: Record<string, Case> = {
       const sidecar = getNote(sql, result.sidecar);
       ok(sidecar);
       equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
-      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${String(parseNote(sidecar.raw).data["file"])}\n---\n`;
+      const raw = `---\nid: ${ulid(T0)}\ntype: Document\ntitle: Copy\nfile: ${must(str(parseNote(sidecar.raw).data["file"]), "fixture field")}\n---\n`;
       equal(
         mutate(
           sql,
@@ -492,35 +500,30 @@ export const vaultCases: Record<string, Case> = {
       same(blobsDue(sql, T0 + TOMBSTONE_MS), []);
     },
 
-  "a migrated upload gets a sidecar, and an older deleted sidecar keeps its file hidden": (sql, fixtures) => {
-    const key = record(sql, fixtures);
-    const old = upload(sql, key, TRANSCRIPT, human);
-    const archived = upload(sql, key, "A different upload", human);
-    const purged = upload(sql, key, "An upload whose note was purged", human);
-    ok("sidecar" in purged.result && purged.result.sidecar);
-    ok(
-      "sidecar" in old.result &&
-        old.result.sidecar &&
-        "sidecar" in archived.result &&
-        archived.result.sidecar,
+  "a migrated upload gets a sidecar, and an older deleted sidecar keeps its file hidden": (sql) => {
+    migrate(sql, { to: 29 });
+    const old = { sha256: "1".repeat(64) };
+    const archived = { sha256: "2".repeat(64) };
+    const purged = { sha256: "3".repeat(64) };
+    for (const file of [old, archived, purged])
+      sql.all(
+        "INSERT INTO files(sha256,r2Key,mime,bytes,encrypted,path,uploadedAt) VALUES(?,?,'text/plain',1,1,?,?)",
+        file.sha256,
+        "blobs/" + file.sha256,
+        file === old ? null : file.sha256 + ".txt",
+        T0,
+      );
+    const archivedId = ulid(T0);
+    const raw = `---\nid: ${archivedId}\ntype: Document\ntitle: Archived\nfile: ${archived.sha256}.txt\n---\n`;
+    sql.all(
+      "INSERT INTO notes (id,path,raw,fm,rev,hash,seq,class,deletedAt) VALUES(?,'archived.md',?,?,1,'old',1,'sensitive',?)",
+      archivedId,
+      raw,
+      JSON.stringify(parseNote(raw).data),
+      T0,
     );
-    sql.all("DELETE FROM notes WHERE id = ?", old.result.sidecar);
-    sql.all("DELETE FROM notes WHERE id = ?", purged.result.sidecar);
-    sql.all("UPDATE files SET path = NULL WHERE sha256 = ?", old.sha256);
-    sql.all("UPDATE notes SET deletedAt = ? WHERE id = ?", T0, archived.result.sidecar);
-    sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
-    sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("DROP TABLE last_searches");
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 9));
-    same(migrate(sql), { from: SCHEMA_VERSION - 9, to: SCHEMA_VERSION });
-    const deleted = [archived.result.sidecar];
+    same(migrate(sql), { from: 29, to: SCHEMA_VERSION });
+    const deleted = [archivedId];
     for (const stored of [old, purged]) {
       const file = getFile(sql, stored.sha256);
       ok(file?.path);
@@ -541,7 +544,7 @@ export const vaultCases: Record<string, Case> = {
         .toSorted(),
       deleted.toSorted(),
     );
-    equal(getFile(sql, archived.sha256)?.deletedBy, archived.result.sidecar);
+    equal(getFile(sql, archived.sha256)?.deletedBy, archivedId);
   },
 
   "a case-insensitive sidecar keeps its file when a re-upload is moved and the old note is restored": (
@@ -576,7 +579,7 @@ export const vaultCases: Record<string, Case> = {
     ok(restored);
     equal(restored.path, old.path);
     equal(
-      resolveFile(restored.path, String(parseNote(restored.raw).data["file"])),
+      resolveFile(restored.path, must(str(parseNote(restored.raw).data["file"]), "fixture field")),
       getFile(sql, sha256)?.path,
     );
 
@@ -588,7 +591,10 @@ export const vaultCases: Record<string, Case> = {
     ok(root.status === "applied");
     const atRoot = getNote(sql, old.id);
     ok(atRoot);
-    equal(resolveFile(atRoot.path, String(parseNote(atRoot.raw).data["file"])), getFile(sql, sha256)?.path);
+    equal(
+      resolveFile(atRoot.path, must(str(parseNote(atRoot.raw).data["file"]), "fixture field")),
+      getFile(sql, sha256)?.path,
+    );
     const realPath = getFile(sql, sha256)?.path;
     ok(realPath);
     const unrelated = upload(
@@ -611,7 +617,10 @@ export const vaultCases: Record<string, Case> = {
     ok(movedAgain.status === "applied");
     const linked = getNote(sql, old.id);
     ok(linked);
-    equal(resolveFile(linked.path, String(parseNote(linked.raw).data["file"])), getFile(sql, sha256)?.path);
+    equal(
+      resolveFile(linked.path, must(str(parseNote(linked.raw).data["file"]), "fixture field")),
+      getFile(sql, sha256)?.path,
+    );
     equal(mutate(sql, { op: "delete", noteId: newer.id, baseRev: movedAgain.rev }, human).status, "applied");
     equal(getFile(sql, sha256)?.deletedBy, null);
   },
@@ -784,25 +793,16 @@ export const vaultCases: Record<string, Case> = {
 
   "a record whose sidecar tombstone was purged before files went with it loses the file when it migrates": (
     sql,
-    fixtures,
   ) => {
-    const key = record(sql, fixtures);
-    const { sha256, result } = upload(sql, key, TRANSCRIPT, human);
-    ok("sidecar" in result && result.sidecar);
-    const sidecar = getNote(sql, result.sidecar);
-    ok(sidecar);
-    equal(mutate(sql, { op: "delete", noteId: sidecar.id, baseRev: sidecar.rev }, human).status, "applied");
-    sql.all("DELETE FROM notes WHERE id = ?", sidecar.id);
-    sql.all("DROP TABLE blobs_gone");
-    sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("DROP TABLE last_searches");
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 6));
-    same(migrate(sql), { from: SCHEMA_VERSION - 6, to: SCHEMA_VERSION });
+    migrate(sql, { to: 32 });
+    const sha256 = "4".repeat(64);
+    sql.all(
+      "INSERT INTO files(sha256,r2Key,mime,bytes,encrypted,deletedBy) VALUES(?,?,'text/plain',1,1,?)",
+      sha256,
+      "blobs/" + sha256,
+      ulid(T0),
+    );
+    same(migrate(sql), { from: 32, to: SCHEMA_VERSION });
     equal(getFile(sql, sha256), undefined);
     same(
       blobsDue(sql, Infinity).map((blob) => blob.sha256),
@@ -819,12 +819,12 @@ export const vaultCases: Record<string, Case> = {
     const secrets = () =>
       sql.all<{ name: string }>("SELECT name FROM secrets ORDER BY name").map((s) => s.name);
     const proposalOf = (sha256: string) => {
-      const [row] = sql.all<{ id: string; action: string }>(
+      const [row] = sql.all<{ id: string; action: Json<{ raw: string }> }>(
         "SELECT id, action FROM proposals WHERE status = 'open' AND action LIKE ?",
         `%passport.uto.${sha256.slice(0, 12)}%`,
       );
       ok(row);
-      return { id: row.id, raw: (JSON.parse(row.action) as { raw: string }).raw };
+      return { id: row.id, raw: fromJson(row.action).raw };
     };
     const first = upload(sql, key, PASSPORT, via(agent)).sha256;
     same(secrets(), [`passport.uto.${first.slice(0, 12)}`]);
@@ -905,11 +905,11 @@ export const vaultCases: Record<string, Case> = {
     const agent = connectionFor(sql);
     const { sha256 } = upload(sql, key, PASSPORT, via(agent));
     const name = `passport.uto.${sha256.slice(0, 12)}`;
-    const [proposal] = sql.all<{ id: string; action: string }>(
+    const [proposal] = sql.all<{ id: string; action: Json<{ raw: string }> }>(
       "SELECT id, action FROM proposals WHERE status = 'open'",
     );
     ok(proposal);
-    const { raw } = JSON.parse(proposal.action) as { raw: string };
+    const { raw } = fromJson(proposal.action);
     const own = mutate(
       sql,
       { op: "create", path: "identity/my-passport.md", raw, class: "sensitive" },
@@ -1226,8 +1226,9 @@ export const vaultCases: Record<string, Case> = {
       via(agent),
     );
     ok(answer.ok);
-    const value = answer.value as { status: string; proposal: string };
+    const value = answer.value;
     equal(value.status, "proposed");
+    ok("proposal" in value);
     equal(getNote(sql, sidecar)?.path, note.path);
     ok("status" in decide(sql, value.proposal, "accept", human));
     equal(getNote(sql, sidecar)?.path, "documents/merit.md");
@@ -1248,7 +1249,8 @@ export const vaultCases: Record<string, Case> = {
     ok(!waiting.includes("mrz") && !waiting.includes("vault"), waiting);
     const refused = callTool(sql, "photos", { id: passport.sidecar }, ctx);
     ok(!refused.ok && refused.error.includes("hasn't let you see"), JSON.stringify(refused));
-    equal((shareFile(sql, passport.sha256, true, ctx) as { status: string }).status, "forbidden");
+    const denied = shareFile(sql, passport.sha256, true, ctx);
+    ok("status" in denied && denied.status === "forbidden");
     const file = getFile(sql, passport.sha256);
     ok(file);
     const asked = shareFile(sql, passport.sha256, true, human);
@@ -1310,10 +1312,10 @@ export const vaultCases: Record<string, Case> = {
     );
     const floorConnection = connectionFor(sql);
     const floor = via(floorConnection);
-    same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
+    same(photoList(sql, floor), []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, floor).ok);
     const background = { ...ctx, background: true };
-    same((photosOf(sql, background).value as { photos: Array<unknown> }).photos, []);
+    same(photoList(sql, background), []);
     ok(!callTool(sql, "photos", { id: passport.sidecar }, background).ok);
     const stand = mutate(
       sql,
@@ -1369,7 +1371,7 @@ export const vaultCases: Record<string, Case> = {
       const got = photosOf(sql, ctx, { id: sidecar });
       ok(got.ok && got.attach?.sha256 === sha256, JSON.stringify(got));
       const floor = via(connectionFor(sql));
-      same((photosOf(sql, floor).value as { photos: Array<unknown> }).photos, []);
+      same(photoList(sql, floor), []);
       ok(!callTool(sql, "photos", { id: sidecar }, floor).ok);
       ok(!callTool(sql, "photos", { id: sidecar }, { ...ctx, background: true }).ok);
 

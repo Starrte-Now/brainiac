@@ -1,9 +1,10 @@
-import type { PatchOp, YamlValue } from "@kipi/core";
+import { isFields, str } from "@kipi/core";
+import type { Fields, PatchOp, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";
 import { mutate } from "./mutate.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import { bareOrcid, linkedOrcid, orcidChangedAt } from "./orcid.ts";
 import type { Sql } from "./sql.ts";
 
@@ -58,29 +59,21 @@ export function nextLookup(sql: Sql, now: number): number | null {
   return times.length > 0 ? Math.max(now, Math.min(...times)) : null;
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 function positionOf(orcids: ReadonlyArray<string | null> | undefined, orcid: string | undefined) {
   const matches = (orcids ?? []).flatMap((id, i) => (orcid && id && bareOrcid(id) === orcid ? [i + 1] : []));
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function syncedOps(
-  data: Readonly<Record<string, unknown>>,
-  found: Found,
-  orcid: string | undefined,
-  now: number,
-): Array<PatchOp> {
+function syncedOps(data: Fields, found: Found, orcid: string | undefined, now: number): Array<PatchOp> {
   const { orcids, ...facts } = found === "missing" ? {} : found;
   const block: Record<string, YamlValue | undefined> = {
-    doi: String(data["doi"]),
+    doi: str(data["doi"]) ?? "",
     ...(found === "missing"
       ? { missing: true }
       : { ...facts, authors: facts.authors && [...facts.authors], position: positionOf(orcids, orcid) }),
     checked: new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z"),
   };
-  const old = isRecord(data["synced"]) ? Object.keys(data["synced"]) : [];
+  const old = isFields(data["synced"]) ? Object.keys(data["synced"]) : [];
   return [
     ...Object.entries(block)
       .filter((entry): entry is [string, YamlValue] => entry[1] !== undefined)
@@ -95,7 +88,7 @@ export function installLookup(sql: Sql, jobId: string, found: Found, now: number
   return finishJob(sql, jobId, (job) => {
     const note = getNote(sql, job.noteId);
     if (!note) return "failed";
-    const ops = syncedOps(JSON.parse(note.fm), found, linkedOrcid(sql), now);
+    const ops = syncedOps(fieldsOf(note), found, linkedOrcid(sql), now);
     const result = mutate(
       sql,
       { op: "patch", noteId: note.id, baseRev: job.rev, ops },

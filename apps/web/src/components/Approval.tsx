@@ -19,7 +19,6 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             {item.baseRev === 0 && " (new)"}
           </div>
           <dl>
-            {}
             {Object.entries(item.patch.fields)
               .filter(([key]) => key !== "id")
               .map(([key, side]) => (
@@ -50,7 +49,6 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
                 </dd>
               </div>
             )}
-            {}
             {item.patch.live && item.baseRev > 0 && (
               <div>
                 <dt>note</dt>

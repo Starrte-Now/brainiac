@@ -1,6 +1,8 @@
+export const TYPST_FONT = "Libertinus Serif";
+
 const TEMPLATE = `#set document(title: TITLE)
 #set page(paper: "a4", margin: (x: 2.2cm, y: 2cm))
-#set text(font: "Libertinus Serif", size: 10.5pt)
+#set text(font: "${TYPST_FONT}", size: 10.5pt)
 #set par(justify: true, leading: 0.6em)
 #show heading.where(level: 1): set text(size: 18pt)
 #show heading.where(level: 2): it => block(above: 1.2em, below: 0.6em, text(size: 12pt, weight: "bold", upper(it.body)))

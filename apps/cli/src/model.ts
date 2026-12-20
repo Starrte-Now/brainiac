@@ -14,6 +14,8 @@ import {
 import { join } from "node:path";
 
 import { embedText } from "@kipi/base";
+import { must } from "@kipi/core";
+import { type } from "arktype";
 
 export const LOCAL_MODEL = "embeddinggemma-300m-q4@5090578";
 
@@ -85,6 +87,7 @@ export async function download(
       const hash = createHash("sha256");
       let size = 0;
       for await (const chunk of response.body) {
+        if (!(chunk instanceof Uint8Array)) throw new Error("expected binary data");
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(new Error(`${file.url}: no bytes for a minute`)), STALLED_MS);
         size += chunk.byteLength;
@@ -142,17 +145,24 @@ export async function openModel(
   ]);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmBinary = wasm;
-  const session = await ort.InferenceSession.create(bytes.get("model_q4.onnx")!, {
-    externalData: [{ path: "model_q4.onnx_data", data: bytes.get("model_q4.onnx_data")! }],
+  const session = await ort.InferenceSession.create(must(bytes.get("model_q4.onnx"), "model_q4.onnx"), {
+    externalData: [
+      { path: "model_q4.onnx_data", data: must(bytes.get("model_q4.onnx_data"), "model_q4.onnx_data") },
+    ],
   });
-  const tokenizer = new Tokenizer(JSON.parse(new TextDecoder().decode(bytes.get("tokenizer.json"))), {});
+  const tokenizer = new Tokenizer(
+    type("object").assert(
+      JSON.parse(new TextDecoder().decode(must(bytes.get("tokenizer.json"), "tokenizer.json"))),
+    ),
+    {},
+  );
   bytes.clear();
   return {
     async embed(texts) {
       const vectors: Array<Array<number>> = [];
       for (const text of texts) {
         const ids = tokenizer.encode(text).ids;
-        const cut = ids.length <= MAX_TOKENS ? ids : [...ids.slice(0, MAX_TOKENS - 1), ids.at(-1)!];
+        const cut = ids.length <= MAX_TOKENS ? ids : [...ids.slice(0, MAX_TOKENS - 1), ...ids.slice(-1)];
         const shape = [1, cut.length];
         const out = await session.run({
           input_ids: new ort.Tensor("int64", BigInt64Array.from(cut, BigInt), shape),

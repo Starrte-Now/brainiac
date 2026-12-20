@@ -1,54 +1,87 @@
+import * as S from "effect/Schema";
 import { mcpToken } from "../dev-auth.ts";
 import type { Grants } from "./scenario.ts";
 
 export type ToolAnswer =
-  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: true; readonly value: S.Json }
   | { readonly ok: false; readonly error: string };
 
 export interface Agent {
   waitForIndex(id: string, rev: number): Promise<void>;
-  call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
+  call(name: string, args: S.JsonObject): Promise<ToolAnswer>;
 }
 
 /**
  * The JSON-RPC response to request `id` in a /mcp answer, which streams as server-sent events (one message per
  * `data:` field, other messages such as notifications possible) or comes back as plain JSON.
  */
-function responseTo(id: number, contentType: string | null, text: string): unknown {
-  const messages: Array<unknown> = contentType?.includes("text/event-stream")
+const parseMessage = S.decodeSync(S.fromJsonString(S.JsonObject));
+function responseTo(id: number, contentType: string | null, text: string) {
+  const messages = contentType?.includes("text/event-stream")
     ? text
         .split("\n")
         .filter((line) => line.startsWith("data:"))
-        .map((line) => JSON.parse(line.slice("data:".length)))
-    : [JSON.parse(text)];
-  const response = messages.find(
-    (message) => !!message && typeof message === "object" && "id" in message && message.id === id,
-  );
-  if (!response) throw new Error(`/mcp answered no response to request ${id}: ${text.slice(0, 200)}`);
-  return response;
+        .map((line) => parseMessage(line.slice(5)))
+    : [parseMessage(text)];
+  const response = messages.find((message) => message["id"] === id);
+  if (!response) throw new Error(`/mcp answered no response to request ${id}`);
+  if ("error" in response) throw new Error(`/mcp refused the call: ${JSON.stringify(response["error"])}`);
+  return S.decodeUnknownSync(S.JsonObject)(response["result"]);
 }
 
-function answerOf(response: unknown): ToolAnswer {
-  if (!response || typeof response !== "object") throw new Error("/mcp answered no JSON-RPC response");
-  if ("error" in response) throw new Error(`/mcp refused the call: ${JSON.stringify(response.error)}`);
-  if (!("result" in response) || !response.result || typeof response.result !== "object")
-    throw new Error(`/mcp answered no result: ${JSON.stringify(response)}`);
-  const { result } = response;
-  const content: unknown = "content" in result ? result.content : undefined;
-  const first: unknown = Array.isArray(content) ? content[0] : undefined;
-  const text: unknown = first && typeof first === "object" && "text" in first ? first.text : undefined;
-  if (typeof text !== "string") throw new Error(`/mcp answered no text: ${JSON.stringify(result)}`);
-  if ("isError" in result && result.isError) return { ok: false, error: text };
+const toolResult = S.decodeUnknownSync(
+  S.Struct({
+    content: S.Array(S.Struct({ text: S.String })),
+    isError: S.optionalKey(S.Boolean),
+  }),
+);
+
+function answerOf(result: S.JsonObject): ToolAnswer {
+  const { content, isError } = toolResult(result);
+  const text = content[0]?.text;
+  if (text === undefined) throw new Error("/mcp answered no text");
+  if (isError) return { ok: false, error: text };
   try {
-    return { ok: true, value: JSON.parse(text) };
+    return { ok: true, value: S.decodeSync(S.fromJsonString(S.Json))(text) };
   } catch {
     return { ok: true, value: text };
   }
 }
 
 export function scriptedAgent(origin: string, devToken: string, as: string, grants: Grants = {}): Agent {
-  let accessToken: Promise<string> | undefined;
+  let ready: Promise<string> | undefined;
   let id = 0;
+  const protocolVersion = "2025-06-18";
+  async function send(token: string, method: string, params: object, requestId?: number) {
+    const res = await fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": protocolVersion,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
+    });
+    if (!res.ok) throw new Error(`/mcp answered ${res.status} to ${method}`);
+    return res;
+  }
+  async function request(token: string, method: string, params: object) {
+    const next = ++id;
+    const res = await send(token, method, params, next);
+    return responseTo(next, res.headers.get("content-type"), await res.text());
+  }
+  async function initialize() {
+    const { access_token: token } = await mcpToken(origin, devToken, as, grants);
+    const result = await request(token, "initialize", {
+      protocolVersion,
+      capabilities: {},
+      clientInfo: { name: "kipi-scenarios", version: "1" },
+    });
+    if (result["protocolVersion"] !== protocolVersion) throw new Error("Unsupported MCP version");
+    await send(token, "notifications/initialized", {});
+    return token;
+  }
   return {
     async waitForIndex(noteId, rev) {
       const res = await fetch(`${origin}/dev/wait-for-index?${String(new URLSearchParams({ as }))}`, {
@@ -60,24 +93,8 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
       if (!res.ok) throw new Error(`index wait answered ${res.status}: ${await res.text()}`);
     },
     async call(name, args) {
-      accessToken ??= mcpToken(origin, devToken, as, grants).then((minted) => minted.access_token);
-      const request = ++id;
-      const res = await fetch(`${origin}/mcp`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${await accessToken}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: request,
-          method: "tools/call",
-          params: { name, arguments: args },
-        }),
-      });
-      if (!res.ok) throw new Error(`/mcp answered ${res.status} to ${name}`);
-      return answerOf(responseTo(request, res.headers.get("content-type"), await res.text()));
+      ready ??= initialize();
+      return answerOf(await request(await ready, "tools/call", { name, arguments: args }));
     },
   };
 }

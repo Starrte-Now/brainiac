@@ -3,6 +3,7 @@
 // build with that permission already in its manifest. Nothing else differs from what ships. It needs Playwright's
 // full Chromium (`pnpm exec playwright install chromium`): the headless shell the other scenarios use loads no
 // extensions. Never prod: it has no dev sign-in.
+import * as S from "effect/Schema";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,9 @@ function build(): string {
   execFileSync("vp", ["build"], { cwd: EXTENSION, stdio: "inherit" });
   const dir = mkdtempSync(join(tmpdir(), "kipi-extension-"));
   cpSync(join(EXTENSION, "dist"), dir, { recursive: true });
-  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const manifest = S.decodeSync(S.fromJsonString(S.JsonObject))(
+    readFileSync(join(dir, "manifest.json"), "utf8"),
+  );
   writeFileSync(
     join(dir, "manifest.json"),
     JSON.stringify({ ...manifest, host_permissions: manifest.optional_host_permissions }),
@@ -33,9 +36,8 @@ function build(): string {
   return dir;
 }
 
-const textOf = (value: unknown, key: string): string | undefined => {
-  const found: unknown =
-    value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
+const textOf = (value: S.Json, key: string): string | undefined => {
+  const found = S.is(S.JsonObject)(value) ? value[key] : undefined;
   return typeof found === "string" ? found : undefined;
 };
 
@@ -101,11 +103,13 @@ async function main() {
     await options.locator("#address").fill(origin);
     await options.getByRole("button", { name: "Connect" }).click();
     await options.getByText(`Connected to ${origin}`).waitFor();
-    const ask = (message: object): Promise<unknown> =>
-      options.evaluate(
-        `chrome.tabs.query({ url: "https://portal.northvale.example/*" }).then(([tab]) =>
+    const ask = (message: object) =>
+      options
+        .evaluate(
+          `chrome.tabs.query({ url: "https://portal.northvale.example/*" }).then(([tab]) =>
            chrome.runtime.sendMessage({ ...${JSON.stringify(message)}, tabId: tab?.id }))`,
-      );
+        )
+        .then(S.decodeUnknownSync(S.Json));
     const listed: unknown = await ask({ kind: "fills" });
     if (!JSON.stringify(listed).includes(fillId))
       throw new Error(`the extension lists ${JSON.stringify(listed)}`);

@@ -1,3 +1,5 @@
+import { isFields } from "./note.ts";
+import type { Fields } from "./note.ts";
 import type { Check, ReviewNote } from "./review.ts";
 
 export const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar" } as const;
@@ -15,9 +17,7 @@ export const ownershipCode = (noteId: string) => `kipi-${noteId.slice(-8).toLowe
 
 export type ScholarSays = number | "listed" | "missing" | "unchecked";
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const str = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 export const isSite = (value: unknown): value is Site =>
   typeof value === "string" && Object.hasOwn(SITES, value);
 
@@ -34,32 +34,34 @@ export function titleHash(title: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
-export function paperTitle(data: Readonly<Record<string, unknown>>): string | undefined {
+export function paperTitle(data: Partial<Fields>): string | undefined {
   const synced = data["synced"];
-  return str(data["title"]) ?? (isRecord(synced) ? str(synced["title"]) : undefined);
+  return nonEmpty(data["title"]) ?? (isFields(synced) ? nonEmpty(synced["title"]) : undefined);
 }
 
-function yearOf(data: Readonly<Record<string, unknown>>): { field: string; year: number } | undefined {
+function yearOf(data: Partial<Fields>): { field: string; year: number } | undefined {
   const synced = data["synced"];
   const candidates: Array<[string, unknown]> = [
-    ["synced.published", isRecord(synced) ? synced["published"] : undefined],
+    ["synced.published", isFields(synced) ? synced["published"] : undefined],
     ["published", data["published"]],
     ["year", data["year"]],
     ["date", data["date"]],
   ];
   for (const [field, value] of candidates) {
-    const year = /^(\d{4})(?:-|$)/.exec(typeof value === "number" ? String(value) : (str(value) ?? ""))?.[1];
+    const year = /^(\d{4})(?:-|$)/.exec(
+      typeof value === "number" ? String(value) : (nonEmpty(value) ?? ""),
+    )?.[1];
     if (year) return { field, year: Number(year) };
   }
   return undefined;
 }
 
-function citation(data: Readonly<Record<string, unknown>>, title: string): string {
-  const synced = isRecord(data["synced"]) ? data["synced"] : {};
+function citation(data: Partial<Fields>, title: string): string {
+  const synced = isFields(data["synced"]) ? data["synced"] : {};
   const authors = Array.isArray(synced["authors"])
     ? synced["authors"].filter((a) => typeof a === "string")
     : [];
-  const venue = str(synced["venue"]);
+  const venue = nonEmpty(synced["venue"]);
   const year = yearOf(data)?.year;
   return [authors.join(", "), title, [venue, year].filter((part) => part !== undefined).join(", ")]
     .filter((part) => part !== "")
@@ -74,10 +76,10 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
     const { data } = note;
     const site = data["site"];
     const synced = data["synced"];
-    if (data["type"] !== "Profile" || !isSite(site) || !isRecord(synced) || synced["url"] !== data["url"])
+    if (data["type"] !== "Profile" || !isSite(site) || !isFields(synced) || synced["url"] !== data["url"])
       continue;
     const label = SITES[site];
-    const unchecked = str(synced["unchecked"]);
+    const unchecked = nonEmpty(synced["unchecked"]);
     if (unchecked !== undefined) {
       checks.push({
         noteId: note.id,
@@ -102,11 +104,11 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
       });
       continue;
     }
-    const says = isRecord(synced["says"]) ? synced["says"] : {};
+    const says = isFields(synced["says"]) ? synced["says"] : {};
     for (const field of SITE_FIELDS[site]) {
-      const ours = str(data[field]);
+      const ours = nonEmpty(data[field]);
       if (ours === undefined) continue;
-      const theirs = str(says[field]);
+      const theirs = nonEmpty(says[field]);
       const shown = theirs === undefined ? "" : plain(theirs, code);
       if (shown === plain(ours, code)) continue;
       checks.push({
@@ -122,16 +124,12 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
   return checks;
 }
 
-function scholar(
-  profile: ReviewNote,
-  synced: Readonly<Record<string, unknown>>,
-  byId: ReadonlyMap<string, ReviewNote>,
-): Array<Check> {
-  const papers = isRecord(synced["papers"]) ? synced["papers"] : {};
+function scholar(profile: ReviewNote, synced: Fields, byId: ReadonlyMap<string, ReviewNote>): Array<Check> {
+  const papers = isFields(synced["papers"]) ? synced["papers"] : {};
   return Object.entries(papers).flatMap(([id, found]): Array<Check> => {
     const paper = byId.get(id);
     const title = paper && paperTitle(paper.data);
-    if (paper?.data["type"] !== "Paper" || title === undefined || !isRecord(found)) return [];
+    if (paper?.data["type"] !== "Paper" || title === undefined || !isFields(found)) return [];
     if (found["for"] !== titleHash(title)) return [];
     const says = found["says"];
     const related = [profile.id];

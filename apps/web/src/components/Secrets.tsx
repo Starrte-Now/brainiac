@@ -86,10 +86,6 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
   const [forgetting, setForgetting] = useState(false);
   const [forgetError, setForgetError] = useState<string>();
   const { asked, error, save, approve, cancel } = useSave(onChange);
-  useEffect(() => {
-    setDomain(secret.domain ?? "");
-    setPolicy(secret.policy);
-  }, [secret.domain, secret.policy]);
   const changed = domain.trim() !== (secret.domain ?? "") || policy !== secret.policy;
   const forget = async () => {
     const failed = await forgetSecret(secret.name);
@@ -241,7 +237,11 @@ export function Secrets() {
           ) : (
             <ul>
               {secrets.map((secret) => (
-                <SecretRow key={secret.name} secret={secret} onChange={reload} />
+                <SecretRow
+                  key={JSON.stringify([secret.name, secret.domain, secret.policy])}
+                  secret={secret}
+                  onChange={reload}
+                />
               ))}
             </ul>
           )}

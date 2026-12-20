@@ -178,31 +178,22 @@ describe("the base registry", () => {
             expect(new Set(after.map((row) => row.ownerId)).size).toBe(after.length);
             const mine = after.filter((row) => row.ownerId === user);
             expect(mine).toHaveLength(1);
-            const [got] = mine;
-            if (!got || before.some((row) => row.ownerId === user)) {
-              expect(after).toEqual(before);
-              continue;
-            }
-            const claimed = records.get(got.id);
-            if (claimed) {
-              expect(claimed.proved).toBe(true);
-              expect(spelt === undefined ? "" : address(spelt).toLowerCase()).toBe(
-                claimed.email.toLowerCase(),
-              );
-              expect(taken.has(got.id)).toBe(false);
-              taken.set(got.id, user);
-              expect(after).toHaveLength(before.length);
-            } else {
-              const free = [...records].filter(
+            const prior = before.find((row) => row.ownerId === user);
+            const free = [...records]
+              .filter(
                 ([id, record]) =>
                   record.proved &&
                   !taken.has(id) &&
                   spelt !== undefined &&
                   record.email.toLowerCase() === address(spelt).toLowerCase(),
-              );
-              expect(free).toEqual([]);
-              expect(after).toHaveLength(before.length + 1);
-            }
+              )
+              .map(([id]) => id);
+            const id = mine[0]?.id;
+            const allowed = prior ? [prior.id] : free.length ? free : [`new-${r}-${who}`];
+            expect(allowed).toContain(id);
+            expect(after).toHaveLength(before.length + (prior || free.length ? 0 : 1));
+            expect(prior ? after : []).toEqual(prior ? before : []);
+            if (id && records.has(id)) taken.set(id, user);
           }
         },
       ),

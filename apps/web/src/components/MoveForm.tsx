@@ -2,7 +2,8 @@ import type { PlanItem } from "@kipi/core";
 import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
-import { api, refresh } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import { refresh } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
@@ -27,28 +28,26 @@ export function MoveForm({
   const target = [...folder.split("/").filter(Boolean), name].join("/");
   const folders = [...new Set(paths.map(folderOf).filter(Boolean))].toSorted();
   const send = async (approvalId?: string) => {
-    const res = await api(`/api/notes/${noteId}/move`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ path: target, baseRev: rev, ...(approvalId !== undefined && { approvalId }) }),
-    }).catch(() => undefined);
-    const answer = await res?.json().catch(() => ({}));
-    if (res?.ok) await refresh();
-    return { res, answer };
+    const answer = await ask(
+      `/api/notes/${noteId}/move`,
+      jsonPost({ path: target, baseRev: rev, approvalId }),
+    );
+    if (answer.kind === "ok") await refresh();
+    return answer;
   };
   const move = async () => {
     setPlan(undefined);
-    const { res, answer } = await send();
-    if (res?.status === 409 && answer?.needsApproval)
+    const answer = await send();
+    if (answer.kind === "refused" && answer.status === 409 && "planHash" in answer)
       return setPlan({ planHash: answer.planHash, items: answer.items });
-    setMessage(res?.ok ? undefined : (answer?.error ?? "You're offline, so it didn't move."));
+    setMessage(answer.kind === "ok" ? undefined : errorOf(answer, "You're offline, so it didn't move."));
   };
   const approve = async () => {
     if (!plan) return undefined;
     const approved = await approvePlan(plan.planHash, plan.items);
     if ("error" in approved) return approved;
-    const { res, answer } = await send(approved.approvalId);
-    if (!res?.ok) return { error: answer?.error ?? "It didn't move." };
+    const answer = await send(approved.approvalId);
+    if (answer.kind !== "ok") return { error: errorOf(answer, "It didn't move.") };
     setPlan(undefined);
     setMessage(undefined);
     return undefined;

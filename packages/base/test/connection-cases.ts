@@ -1,8 +1,10 @@
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
+import { createHash } from "node:crypto";
 
-import { parseNote, splitNote, ulid } from "@kipi/core";
+import { must, str, parseNote, splitNote, ulid } from "@kipi/core";
 import type { ClientMessage, PatchOp, YamlValue } from "@kipi/core";
 
+import { holds, manifestOf } from "../src/hold.ts";
 import {
   authenticate,
   callTool,
@@ -53,7 +55,6 @@ import type {
   Signature,
   Sql,
 } from "../src/index.ts";
-import { holds, manifestOf } from "../src/hold.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -265,11 +266,12 @@ export const connectionCases: Record<string, Case> = {
         via(author),
       ).ok,
     );
-    const project = onboardingActivity(sql).project;
-    ok(project);
+    const createdProject = onboardingActivity(sql).project;
+    ok(createdProject);
     const later = T0 + 31 * DAY_MS;
     purge(sql, later);
-    const get = (client: Connection) => callTool(sql, "get", { ids: [project.id] }, via(client, later));
+    const get = (client: Connection) =>
+      callTool(sql, "get", { ids: [createdProject.id] }, via(client, later));
     ok(get(other).ok);
     equal(onboardingActivity(sql).observed, false);
     ok(get(author).ok);
@@ -295,17 +297,28 @@ export const connectionCases: Record<string, Case> = {
   "migrating a sensitive connection keeps its existing token and note access but disables direct reads": (
     sql,
   ) => {
-    migrate(sql);
-    const cli = granted(sql, { sensitive: true });
-    const token = mintToken(sql, BASE_ID, cli.id, T0);
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
-    migrate(sql);
-    same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
+    migrate(sql, { to: 35 });
+    const token = "brn_" + BASE_ID + "_" + "a".repeat(43);
+    sql.all(
+      "INSERT INTO connections (id,kind,level,scopes,sensitive,createdAt) VALUES ('old','cli','propose','[]',1,?)",
+      T0,
+    );
+    sql.all(
+      "INSERT INTO tokens(id,connectionId,hash) VALUES('token','old',?)",
+      createHash("sha256").update(token).digest("hex"),
+    );
+    same(migrate(sql), { from: 35, to: SCHEMA_VERSION });
+    same(authenticate(sql, token, T0), {
+      id: "old",
+      kind: "cli",
+      oauthClientId: null,
+      rev: 0,
+      holdDays: 3,
+      createdAt: T0,
+      level: "propose",
+      sensitive: true,
+      directReads: false,
+    });
   },
 
   "a CLI token names its record, is stored only as a hash, and dies with its connection": (sql) => {
@@ -340,7 +353,9 @@ export const connectionCases: Record<string, Case> = {
       directReads: false,
       holdDays: 3,
     } as const;
-    ok("error" in grant(sql, { ...plan, sensitive: "yes" as unknown as boolean }, signed()));
+    const malformed = structuredClone(plan);
+    Reflect.set(malformed, "sensitive", "yes");
+    ok("error" in grant(sql, malformed, signed()));
     ok("error" in grant(sql, { ...plan, directReads: true }, signed()), "the two approvals must be separate");
     const signature = signed();
     const raised = grant(sql, plan, signature);
@@ -415,7 +430,7 @@ export const connectionCases: Record<string, Case> = {
       },
       via(writer),
     );
-    const tum = getNote(sql, String(parseNote(raw(fixtures, TUM)).data["id"]));
+    const tum = getNote(sql, must(str(parseNote(raw(fixtures, TUM)).data["id"]), "fixture field"));
     ok(tum);
     applied(mutate(sql, { op: "delete", noteId: tum.id, baseRev: tum.rev }, human()));
     const squatter = raw(fixtures, ROLE).replace(/^id: .*$/m, `id: ${ulid(T0 + 1)}`);
@@ -530,10 +545,10 @@ export const connectionCases: Record<string, Case> = {
     const held = proposed(
       mutate(sql, { op: "create", path: IELTS_NEW, raw: superseding, class: "sensitive" }, via(writer)),
     );
-    equal(getNote(sql, String(parseNote(superseding).data["id"])), undefined);
+    equal(getNote(sql, must(str(parseNote(superseding).data["id"]), "fixture field")), undefined);
     releaseDue(sql, held.autoApplyAt ?? 0);
     equal(proposal(sql, held.proposalId)?.status, "applied");
-    ok(getNote(sql, String(parseNote(superseding).data["id"])));
+    ok(getNote(sql, must(str(parseNote(superseding).data["id"]), "fixture field")));
   },
 
   "a change on the approval list needs the passkey first, and the signature releases it from the hold": (

@@ -1,20 +1,22 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { buffer } from "node:stream/consumers";
 
 import {
   authenticate,
   BACKGROUND_HEADER,
   callTool,
-  questionOf,
   chunkNote,
   classifyFile,
   connect,
   dataKey,
   dueJobs,
   fileOwner,
+  fromJson,
   grant,
   installFile,
   listNotes,
@@ -23,14 +25,16 @@ import {
   mutate,
   photoImages,
   putChunks,
+  questionOf,
   readText,
   recordApproval,
   recordUpload,
   sealFile,
 } from "../../packages/base/src/index.ts";
-import type { Answer, Observed, Level, Sql } from "../../packages/base/src/index.ts";
+import type { Answer, Json, Level, Observed, Sql } from "../../packages/base/src/index.ts";
 import { serveTools } from "../../packages/base/src/mcp.ts";
 import { nodeSql } from "../../packages/base/src/node.ts";
+import type { PlanItem } from "../../packages/core/src/index.ts";
 
 export const ROOT = join(import.meta.dirname, "../..");
 export const FIXTURES = join(ROOT, "fixtures/nadia");
@@ -82,6 +86,14 @@ export function fixtureRecord(...more: ReadonlyArray<string>) {
   return { sql, ids };
 }
 
+export function openChanges(sql: Sql) {
+  return sql
+    .all<{ patch: Json<ReadonlyArray<PlanItem>> }>(
+      "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
+    )
+    .flatMap(({ patch }) => fromJson(patch));
+}
+
 export function connection(sql: Sql, level: Level, sensitive: boolean) {
   const floor = connect(sql, { kind: "cli" }, PERSON.now);
   const granted = grant(
@@ -96,7 +108,8 @@ export function connection(sql: Sql, level: Level, sensitive: boolean) {
 export function addItem(sql: Sql, text: string, sensitive = false) {
   const added = callTool(sql, "add", { text, sensitive }, PERSON);
   if (!added.ok) throw new Error(added.error);
-  return String((added.value as { id: string }).id);
+  if (!("id" in added.value)) throw new Error(JSON.stringify(added.value));
+  return added.value.id;
 }
 
 const CERTIFICATE =
@@ -154,10 +167,8 @@ export async function serve(
 ) {
   let background = true;
   const handed: Array<string> = [];
-  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
-  const server = createServer(async (req, res) => {
-    const chunks: Array<Buffer> = [];
-    for await (const chunk of req) chunks.push(chunk);
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const body = await buffer(req);
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers))
       if (typeof value === "string") headers.set(key, value);
@@ -168,14 +179,18 @@ export async function serve(
     const request = new Request(`http://127.0.0.1${req.url}`, {
       method: req.method ?? "POST",
       headers,
-      ...(req.method === "POST" && { body: Buffer.concat(chunks) }),
+      ...(req.method === "POST" && { body }),
     });
     const response = await serveTools(request, async (name, args): Promise<Answer> => {
       const question = meaning && questionOf(name, args);
       const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
       const observed: Array<Observed> = [];
       const answer = callTool(sql, name, args, {
-        ...(onCall && { observe: (event: Observed) => observed.push(event) }),
+        ...(onCall && {
+          observe: (event: Observed) => {
+            observed.push(event);
+          },
+        }),
         ...(meaning && vector && { vector, model: meaning.model }),
         actor: `connection:${caller.id}`,
         connection: caller,
@@ -195,12 +210,20 @@ export async function serve(
     });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
+  }
+  const server = createServer((req, res) => {
+    void handle(req, res).catch((error: unknown) => {
+      console.error("Eval MCP request failed", error);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
   });
-  const port = await new Promise<number>(
-    (resolve) => void server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
-  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an MCP TCP listener.");
   return {
-    url: `http://127.0.0.1:${port}/mcp`,
+    url: `http://127.0.0.1:${address.port}/mcp`,
     background: () => background,
     handed: () => [...handed],
     close: () => server.close(),

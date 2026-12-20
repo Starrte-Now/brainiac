@@ -1,7 +1,8 @@
 import { deepStrictEqual as same, equal, ok, throws } from "node:assert/strict";
 
-import { parseNote } from "@kipi/core";
+import { must, str, parseNote } from "@kipi/core";
 
+import { getConnection } from "../src/connections.ts";
 import {
   chunkNote,
   getNote,
@@ -18,10 +19,12 @@ import {
   whyMissed,
 } from "../src/index.ts";
 import type { Results, NoteInput, Principal, Sql } from "../src/index.ts";
+import { invalidateVectorCache, FILE_CLASS } from "../src/search.ts";
 import { stem } from "../src/stem.ts";
+import { textClass } from "../src/vault.ts";
 import { approvalCases } from "./approval-cases.ts";
-import { fillCases } from "./fill-cases.ts";
 import { connectionCases } from "./connection-cases.ts";
+import { fillCases } from "./fill-cases.ts";
 import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
 import { importCases } from "./import-cases.ts";
@@ -34,8 +37,8 @@ import { papersCases } from "./papers-cases.ts";
 import { privacyCases } from "./privacy-cases.ts";
 import { profilesCases } from "./profiles-cases.ts";
 import { remindersCases } from "./reminders-cases.ts";
-import { vaultCases } from "./vault-cases.ts";
 import { toolCases } from "./tool-cases.ts";
+import { vaultCases } from "./vault-cases.ts";
 
 export const AGENT: Principal = { sensitive: false };
 
@@ -51,11 +54,12 @@ export type CaseResult = { readonly ok: true } | { readonly ok: false; readonly 
 
 export type Case = (sql: Sql, fixtures: ReadonlyArray<Fixture>) => void;
 
+const ENGINE_TABLES = /^chunks_fts_\w+_|^_cf_|^sqlite_/;
 const tables = (sql: Sql) =>
   sql
     .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     .map((row) => row.name)
-    .filter((name) => !/^chunks_fts_\w+_|^_cf_|^sqlite_/.test(name));
+    .filter((name) => !ENGINE_TABLES.test(name));
 
 const ALL_TABLES = [
   "approvals",
@@ -98,7 +102,7 @@ const asNotes = (fixtures: ReadonlyArray<Fixture>): Array<NoteInput> =>
   fixtures
     .filter((fixture) => fixture.path.endsWith(".md"))
     .map((fixture, i) => ({
-      id: String(parseNote(fixture.raw).data["id"]),
+      id: must(str(parseNote(fixture.raw).data["id"]), "fixture field"),
       path: fixture.path,
       raw: fixture.raw,
       rev: 1,
@@ -134,6 +138,19 @@ const byPath = (sql: Sql, path: string) => {
   return note;
 };
 
+function oldChunk(sql: Sql, id: string, family: "normal" | "sensitive", text: string) {
+  const raw = `---\nid: ${id}\ntype: Note\ntitle: ${family}\n---\n${text}\n`;
+  sql.all(
+    "INSERT INTO notes(id,path,raw,fm,rev,hash,seq,class) VALUES(?,?,?,?,1,?,1,?)",
+    id,
+    `notes/${family}.md`,
+    raw,
+    JSON.stringify(parseNote(raw).data),
+    family,
+    family,
+  );
+  putChunks(sql, id, 1, [{ family, header: family, text }]);
+}
 export const cases: Record<string, Case> = {
   ...mutateCases,
   ...approvalCases,
@@ -398,6 +415,28 @@ export const cases: Record<string, Case> = {
     same(found("2027-kind"), []);
   },
 
+  "search caps type-scoped phrase lookups and counts each phrase and chunk pair": (sql, fixtures) => {
+    migrate(sql);
+    seed(sql, fixtures);
+    const role = byPath(sql, ROLE);
+    const terms = Array.from({ length: 16 }, (_, i) => "zzyzx" + i).join(" ");
+    sql.all(
+      `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<1500)
+       INSERT INTO chunks(noteId,rev,family,header,text) SELECT ?,1,'normal','',? FROM seq`,
+      role.id,
+      terms,
+    );
+    sql.all("INSERT INTO chunks_fts_normal(rowid,header,text) SELECT id,header,text FROM chunks");
+    const full = search(sql, AGENT, terms);
+    same([full.trace.scored, full.trace.pairs], [16, 24000]);
+    const scoped = search(sql, AGENT, terms, { type: "Role" });
+    same([scoped.trace.scored, scoped.trace.pairs], [3, 4500]);
+    const other = byPath(sql, TUM);
+    putChunks(sql, other.id, other.rev, [{ family: "normal", header: "", text: terms }]);
+    const capped = search(sql, AGENT, terms);
+    same([capped.trace.scored, capped.trace.pairs], [15, 15 * 1501]);
+  },
+
   "search ranks the notes holding every word first, then the ones holding some, and says which": (
     sql,
     fixtures,
@@ -433,10 +472,13 @@ export const cases: Record<string, Case> = {
     same(found(sixteen), [[role.id, "words"]]);
     same(found(`${sixteen} kubernetes`), [[role.id, "some"]]);
     put(bsc, `${sixteen} kubernetes`);
-    same(found(`${sixteen} kubernetes`).toSorted(), [
-      [bsc.id, "words"],
-      [role.id, "some"],
-    ]);
+    same(
+      found(`${sixteen} kubernetes`).toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+      [
+        [bsc.id, "words"],
+        [role.id, "some"],
+      ],
+    );
     put(bsc, "Measured 10 μg");
     same(
       found(`µg ${sixteen}`).find(([id]) => id === bsc.id),
@@ -1006,7 +1048,7 @@ export const cases: Record<string, Case> = {
     same([keyword.mode, hitIds(keyword)], ["keyword", [role.id, tum.id]]);
     equal(search(sql, AGENT, "telemetry", { vector: [0, 1, 0.1, 0] }).mode, "keyword");
     sql.all("UPDATE vectors SET model = 'another-model'");
-    sql.all("UPDATE meta SET value = 'vectors-changed-by-hand' WHERE key = 'chunks'");
+    invalidateVectorCache(sql);
     equal(search(sql, AGENT, "telemetry", { vector }).mode, "keyword");
   },
 
@@ -1083,7 +1125,7 @@ export const cases: Record<string, Case> = {
     ok(hit?.snippet.startsWith("…") && hit.snippet.includes("Dr Okáfor reviewed"), hit?.snippet);
     const arabic = role.raw.replace(
       "Built the fleet",
-      `start artist ${filler}the جـامـعـة art fleet, by Ọ̀ṣun`,
+      `start artist ${filler}the جـامـعـة art fleet, by \u1ECC\u0300\u1E63un`,
     );
     putNote(sql, { ...role, raw: arabic, rev: 3, seq: 101 });
     const stretched = getNote(sql, role.id);
@@ -1092,7 +1134,7 @@ export const cases: Record<string, Case> = {
     for (const [question, word] of [
       ["جامعة", "جـامـعـة"],
       ["art -", "art fleet"],
-      ["osun", "Ọ̀ṣun"],
+      ["osun", "\u1ECC\u0300\u1E63un"],
       ["fleet-by", "fleet, by"],
     ] as const) {
       const snippet = search(sql, AGENT, question).hits[0]?.snippet ?? "";
@@ -1119,104 +1161,72 @@ export const cases: Record<string, Case> = {
     same(hitIds(search(sql, AGENT, "क")), []);
     same(hitIds(search(sql, AGENT, "جامعة القاهرة")), [arabic]);
     same(hitIds(search(sql, AGENT, "جَامِعَةِ")), [arabic]);
-    same(hitIds(search(sql, AGENT, "র্যাংকিং")), [joined]);
+    same(hitIds(search(sql, AGENT, "র\u09CDযাংকিং")), [joined]);
     same(hitIds(search(sql, AGENT, "্যাংকিং")), []);
     same(hitIds(search(sql, AGENT, "میخواهم")), [joined]);
   },
 
-  "the tokenizer migration keeps every chunk searchable, as whole words": (sql) => {
-    migrate(sql);
-    for (const family of ["normal", "sensitive"]) {
-      sql.all(`DROP TABLE chunks_fts_${family}`);
+  "legacy connections keep their access when empty scopes migrate": (sql) => {
+    migrate(sql, { to: 38 });
+    const selection = { notes: ["id"], folders: [], types: [] };
+    for (const [id, scopes] of [
+      ["all", "[]"],
+      ["selected", JSON.stringify(selection)],
+    ] as const)
       sql.all(
-        `CREATE VIRTUAL TABLE chunks_fts_${family} USING fts5(header, text, tokenize = 'unicode61 remove_diacritics 2')`,
+        "INSERT INTO connections (id,kind,level,scopes,createdAt) VALUES (?,'cli','read',?,0)",
+        id,
+        scopes,
       );
-    }
+    migrate(sql);
+    const all = getConnection(sql, "all");
+    ok(all);
+    equal(all.selection, undefined);
+    same(getConnection(sql, "selected")?.selection, selection);
+  },
+  "file text has the same search visibility during indexing and retrieval": (sql) => {
+    for (const cls of ["normal", "sensitive", "vault", "unclassified"] as const)
+      for (const textRead of [0, 1, 2] as const) {
+        const [row] = sql.all<{ family: string | null }>(
+          `SELECT ${FILE_CLASS} AS family FROM (SELECT ? AS class, ? AS textRead, NULL AS deletedBy) files`,
+          cls,
+          textRead,
+        );
+        ok(row);
+        equal(
+          row.family === "normal" || row.family === "sensitive" ? row.family : undefined,
+          textClass({ class: cls, textRead }),
+        );
+      }
+  },
+  "the tokenizer migration keeps every chunk searchable, as whole words": (sql) => {
+    migrate(sql, { to: 12 });
     const id = "01M6SCR1PT000000000000MIGR";
-    const raw = `---\nid: ${id}\ntype: Note\ntitle: Bangla\n---\n${SCRIPTS.bangla}\n`;
-    putNote(sql, { id, path: "notes/bangla.md", raw, rev: 1, hash: "bn", seq: 1, class: "normal" });
-    const note = getNote(sql, id);
-    ok(note);
-    putChunks(sql, id, 1, chunkNote(note));
-    sql.all("ALTER TABLE inbox_leases DROP COLUMN rev");
-    sql.all("DROP TABLE fills");
-    sql.all("ALTER TABLE clients DROP COLUMN actor");
-    sql.all("ALTER TABLE secrets DROP COLUMN proposalId");
-    sql.all("DROP INDEX files_path");
-    sql.all("ALTER TABLE files DROP COLUMN path");
-    sql.all("ALTER TABLE files DROP COLUMN name");
-    sql.all("ALTER TABLE audit DROP COLUMN background");
-    sql.all("DROP TABLE orcid_works");
-    sql.all("ALTER TABLE files DROP COLUMN uploadedAt");
-    sql.all("ALTER TABLE files DROP COLUMN sharedAt");
-    sql.all("ALTER TABLE files DROP COLUMN shares");
-    sql.all("DROP TABLE reminders");
-    sql.all("DROP TRIGGER proposals_added");
-    sql.all("DROP TRIGGER proposals_changed");
-    sql.all("DROP INDEX schema_run");
-    for (const column of ["runId", "actor", "at"]) sql.all(`ALTER TABLE schema DROP COLUMN ${column}`);
-    sql.all("DROP INDEX approvals_plan");
-    sql.all("ALTER TABLE approvals DROP COLUMN actor");
-    sql.all("DROP TABLE blocked_apps");
+    oldChunk(sql, id, "normal", SCRIPTS.bangla);
     sql.all("INSERT INTO audit (at, actor, tool, noteIds) VALUES (1, 'connection:old', 'get', '[]')");
-    sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("DROP TABLE last_searches");
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 25));
-    same(hitIds(search(sql, AGENT, "কম")), [id]);
-    sql.all("ALTER TABLE files DROP COLUMN textRead");
-    sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    for (const trigger of ["files_added", "files_changed", "files_removed"])
-      sql.all(`DROP TRIGGER ${trigger}`);
-    sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
-    sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    same(migrate(sql), { from: SCHEMA_VERSION - 25, to: SCHEMA_VERSION });
+    same(sql.all("SELECT rowid FROM chunks_fts_normal WHERE chunks_fts_normal MATCH 'কম'"), [{ rowid: 1 }]);
+    same(migrate(sql), { from: 12, to: SCHEMA_VERSION });
     same(sql.all("SELECT background FROM audit"), [{ background: 0 }]);
     same(hitIds(search(sql, AGENT, "কম্পিউটার")), [id]);
     same(hitIds(search(sql, AGENT, "কম")), []);
   },
 
   "the stemming migration keeps every chunk searchable, by any form of its words": (sql) => {
-    migrate(sql);
-    for (const family of ["normal", "sensitive"]) {
-      sql.all(`DROP TABLE chunks_fts_${family}`);
-      sql.all(
-        `CREATE VIRTUAL TABLE chunks_fts_${family} USING fts5(header, text,
-          tokenize = "unicode61 remove_diacritics 2 categories 'L* N* Co M*'")`,
-      );
-    }
+    migrate(sql, { to: 26 });
     const notes = (["normal", "sensitive"] as const).map((family, i) => {
       const id = `01M6STEM00000000000000MIG${i}`;
-      const raw = `---\nid: ${id}\ntype: Note\ntitle: ${family}\n---\nVolunteer mentor at the code club, جـامـعـة.\n`;
-      putNote(sql, { id, path: `notes/${family}.md`, raw, rev: 1, hash: family, seq: i + 1, class: family });
-      const note = getNote(sql, id);
-      ok(note);
-      putChunks(sql, id, 1, chunkNote(note));
+      oldChunk(sql, id, family, "Volunteer mentor at the code club, جامعة.");
+      same(
+        sql.all(`SELECT rowid FROM chunks_fts_${family} WHERE chunks_fts_${family} MATCH 'mentoring'`),
+        [],
+      );
+      equal(
+        sql.all(`SELECT rowid FROM chunks_fts_${family} WHERE chunks_fts_${family} MATCH 'جامعة'`).length,
+        1,
+      );
       return id;
     });
-    sql.all("ALTER TABLE audit DROP COLUMN searched");
-    sql.all("DROP TABLE last_searches");
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 12));
-    same(hitIds(search(sql, PERSON, "mentoring")), []);
-    same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
-    sql.all("ALTER TABLE files DROP COLUMN textRead");
-    sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    for (const trigger of ["files_added", "files_changed", "files_removed"])
-      sql.all(`DROP TRIGGER ${trigger}`);
-    sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
-    sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    same(migrate(sql), { from: SCHEMA_VERSION - 12, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: 26, to: SCHEMA_VERSION });
     same(hitIds(search(sql, PERSON, "mentoring")).toSorted(), notes);
     same(hitIds(search(sql, PERSON, "جامعة")).toSorted(), notes);
     same(tables(sql), ALL_TABLES);

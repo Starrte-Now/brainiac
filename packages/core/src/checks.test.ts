@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parsePassport, scan } from "./checks.ts";
+import type { Finding } from "./checks.ts";
 
 const MRZ = ["P<UTOKARIM<<NADIA<<<<<<<<<<<<<<<<<<<<<<<<<<<", "XK12345679UTO0103141F3105043<<<<<<<<<<<<<<04"];
 const NOW = Date.UTC(2026, 10, 15);
@@ -121,6 +122,13 @@ describe("scan", () => {
     expect(scan("Account Number: 1234.56.78903")).toEqual(["account-number"]);
   });
 
+  it("counts only the digits and letters of a labelled number", () => {
+    expect(scan("Passport no 2020-21")).toEqual([]);
+    expect(scan("Passport ID 1234")).toEqual([]);
+    expect(scan("Visa (ID) XK1234567")).toEqual(["id-number"]);
+    expect(scan("Acct (No) 0123456789")).toEqual(["account-number"]);
+  });
+
   it("stays fast on long runs of column padding", () => {
     expect(scan(`Account Number: 0123456789${" ".repeat(60)}Balance: 100.00`)).toEqual(["account-number"]);
     expect(scan(`Account 1${"\u00a0".repeat(60)}x`)).toEqual([]);
@@ -207,7 +215,7 @@ describe("parsePassport", () => {
 const times = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length));
 
 describe("scan, on every text of the shapes that once made it crawl", () => {
-  const FINDINGS = ["mrz", "iban", "id-number", "account-number"];
+  const FINDINGS: ReadonlyArray<Finding> = ["mrz", "iban", "id-number", "account-number"];
   const LABELS = [
     "Passport",
     "Passeport No.",
@@ -242,7 +250,7 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
   ];
   const scanned = (text: string) => {
     const found = scan(text);
-    expect(FINDINGS.filter((finding) => found.includes(finding as never))).toEqual(found);
+    expect(FINDINGS.filter((finding) => found.includes(finding))).toEqual(found);
     return found;
   };
 
@@ -255,12 +263,15 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
   });
 
   it("answers after a number followed by padding of any kind, then something that isn't a digit", () => {
-    for (const label of LABELS)
-      for (const gap of [" ", ": ", " no. ", " Number: ", " #"])
-        for (const digits of ["1", "12", "0123456789", "XK 1"])
-          for (const padding of [" ", "\t", "\u00a0", "-", "1", "1 ", " -", ". "])
-            for (const after of ["x", "Balance: 100.00", "!", ""])
-              scanned(`${label}${gap}${digits}${times(padding, 60)}${after}`);
+    const prefixes = LABELS.flatMap((label) =>
+      [" ", ": ", " no. ", " Number: ", " #"].flatMap((gap) =>
+        ["1", "12", "0123456789", "XK 1"].map((digits) => `${label}${gap}${digits}`),
+      ),
+    );
+    for (const prefix of prefixes)
+      for (const padding of [" ", "\t", "\u00a0", "-", "1", "1 ", " -", ". "])
+        for (const after of ["x", "Balance: 100.00", "!", ""])
+          scanned(`${prefix}${times(padding, 60)}${after}`);
     for (const label of LABELS)
       for (const padding of [" ", "\t", "\u00a0", "-", "1 "])
         scanned(`${label}: 0123456789${times(padding, 200_000)}Balance: 100.00`);

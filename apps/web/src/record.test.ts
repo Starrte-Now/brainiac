@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import type { Manifest } from "@kipi/core";
+import type { FileItem } from "./record.ts";
 import { emptyState, SyncClient } from "@kipi/sync";
 import type { Store } from "@kipi/sync";
 import { createElement, useEffect } from "react";
@@ -87,7 +89,9 @@ describe("review saves", () => {
       if (path === "/api/session") return Response.json({ user: "ada" });
       if (path === "/api/schema") return Response.json({ manifest: null });
       if (path === "/api/files") return Response.json({ files: [] });
-      posted.push(JSON.parse(String(init?.body)));
+      if (path === "/api/proposals") return Response.json({ proposals: [] });
+      if (typeof init?.body !== "string") throw new Error("Expected JSON");
+      posted.push(JSON.parse(init.body));
       return Response.json({ rev: 4 });
     });
     const record = await import("./record.ts");
@@ -123,6 +127,11 @@ describe("review saves", () => {
       raw: "---\ntitle: A!\n---\n",
     });
     expect(posted).toEqual([{ raw: "---\ntitle: A!\n---\n", baseRev: 2, review: "nonce" }]);
+
+    vi.stubGlobal("fetch", async () => new Response("<html>Sign in</html>"));
+    const unconfirmed = await record.saveReviewed(ID, (raw) => `${raw}more`, "nonce", shown);
+    expect(unconfirmed).toHaveProperty("error");
+    expect(record.reviewBase(ID)?.rev).toBe(4);
   });
 });
 
@@ -141,9 +150,9 @@ describe("the manifest and the file list", () => {
         this.sent.push(data);
       }
     }
-    let types: Record<string, object> = { Fact: { version: 1, fields: {} } };
+    let types: Manifest["types"] = { Fact: { version: 1, fields: {} } };
     let schemaReads = 0;
-    let listed: Array<object> = [];
+    let listed: Array<FileItem> = [];
     vi.stubGlobal("WebSocket", Socket);
     vi.stubGlobal("fetch", async (path: string) => {
       if (path === "/api/session") return Response.json({ user: "ada" });
@@ -193,7 +202,20 @@ describe("the manifest and the file list", () => {
     expect(schemaReads).toBe(3);
 
     listed = [
-      { sha256: "ab".repeat(32), name: "nadia-karim-cv.pdf", class: "unclassified", text: "waiting" },
+      {
+        sha256: "ab".repeat(32),
+        name: "nadia-karim-cv.pdf",
+        class: "unclassified",
+        text: "waiting",
+        mime: "application/pdf",
+        bytes: 1024,
+        checks: "clean",
+        findings: [],
+        confirmed: false,
+        kind: null,
+        path: null,
+        shared: false,
+      },
     ];
     const cv = shows("nadia-karim-cv.pdf");
     socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "files" }) }));

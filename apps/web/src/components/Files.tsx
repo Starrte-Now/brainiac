@@ -2,6 +2,7 @@ import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { decodeResponse, errorOf, uploadedOf } from "../decode.ts";
 import { fileIcon } from "../icons.ts";
 import { LIST } from "../motion.ts";
 import { api, refresh } from "../record.ts";
@@ -38,8 +39,9 @@ export function Files({
         },
         body: file,
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "The upload failed.");
+      const answer = await decodeResponse(res, uploadedOf);
+      if (answer.kind !== "ok") throw new Error(errorOf(answer, "The upload failed."));
+      const body = answer.value;
       await refresh();
       onOpen();
       await (body.sidecar

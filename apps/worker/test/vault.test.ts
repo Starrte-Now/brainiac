@@ -1,3 +1,5 @@
+import { recordStub } from "./record.ts";
+import { Buffer } from "../src/bytes.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -7,7 +9,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const human = { actor: "human" };
@@ -63,9 +64,8 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  const base = namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  const base = stub(name);
   await base.setManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
   return base;
 }

@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { callTool, chunkNote, listNotes, putChunks, project } from "../../packages/base/src/index.ts";
 import type { Connection, Sql } from "../../packages/base/src/index.ts";
-import type { PlanItem } from "../../packages/core/src/index.ts";
+import { fieldsOf } from "../../packages/base/src/notes.ts";
+import { str } from "../../packages/core/src/index.ts";
 import { factsOf } from "../answers/cases.ts";
 import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
@@ -15,6 +16,7 @@ import {
   connection,
   FIXTURES,
   fixtureRecord,
+  openChanges,
   PERSON,
   serve,
   SKILL,
@@ -70,18 +72,15 @@ function statesOf(sql: Sql): Array<State> {
   const states: Array<State> = live.map((note) => ({
     id: note.id,
     type: note.type ?? "",
-    fields: JSON.parse(note.fm),
+    fields: fieldsOf(note),
   }));
-  const plans = sql.all<{ patch: string }>(
-    "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
-  );
-  for (const item of plans.flatMap(({ patch }): Array<PlanItem> => JSON.parse(patch))) {
+  for (const item of openChanges(sql)) {
     const base = states.find((state) => state.id === item.noteId);
     const after = Object.fromEntries(
       Object.entries(item.patch.fields).map(([key, change]) => [key, change.after]),
     );
     const fields = { ...base?.fields, ...after };
-    states.push({ id: item.noteId, type: String(fields["type"] ?? base?.type ?? ""), fields });
+    states.push({ id: item.noteId, type: str(fields["type"]) ?? base?.type ?? "", fields });
   }
   return states;
 }
@@ -132,12 +131,7 @@ for (const c of options.cases)
         )
           throw new Error(`Setup ${c.id}: ${JSON.stringify(result)}`);
         if (step.answer !== undefined) {
-          if (
-            !result.ok ||
-            typeof result.value !== "object" ||
-            result.value === null ||
-            !("question" in result.value)
-          )
+          if (typeof result.value !== "object" || result.value === null || !("question" in result.value))
             throw new Error(`Setup ${c.id}: no question to answer`);
           const replied = callTool(
             sql,
@@ -145,13 +139,7 @@ for (const c of options.cases)
             { id: result.value.question, rev: 1, set: { status: "answered", answer: step.answer } },
             { ...PERSON, now: Date.now() },
           );
-          if (
-            !replied.ok ||
-            typeof replied.value !== "object" ||
-            replied.value === null ||
-            !("status" in replied.value) ||
-            replied.value.status !== "applied"
-          )
+          if (!replied.ok || !("status" in replied.value) || replied.value.status !== "applied")
             throw new Error(`Setup ${c.id}: ${JSON.stringify(replied)}`);
         }
       }

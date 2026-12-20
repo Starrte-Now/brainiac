@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detect, ownershipCode, parseManifest, parseNote } from "../../packages/core/src/index.ts";
-import type { Check, ReviewNote } from "../../packages/core/src/index.ts";
+import { detect, must, ownershipCode, parseManifest, parseNote, str } from "../../packages/core/src/index.ts";
+import type { Check, Fields, ReviewNote, YamlValue } from "../../packages/core/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 
@@ -13,7 +13,7 @@ const FIXTURE: ReadonlyArray<ReviewNote> = readdirSync(FIXTURES, { recursive: tr
   .toSorted()
   .map((path) => {
     const { data } = parseNote(readFileSync(join(FIXTURES, path), "utf8"));
-    return { id: String(data["id"]), path, data };
+    return { id: must(str(data["id"]), path), path, data };
   });
 const NOW = Date.UTC(2026, 10, 15);
 
@@ -41,20 +41,14 @@ const at = (notes: ReadonlyArray<ReviewNote>, path: string) => {
   if (!note) throw new Error(`No fixture note at ${path}`);
   return note;
 };
-const edit = (path: string, changes: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) =>
-  notes.map((note) =>
-    note.path === path
-      ? {
-          ...note,
-          data: Object.fromEntries(
-            Object.entries({ ...note.data, ...changes }).filter(([, v]) => v !== undefined),
-          ),
-        }
-      : note,
-  );
-const add = (path: string, data: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) => {
+type Changes = Readonly<Record<string, YamlValue | undefined>>;
+const defined = (data: Changes): Fields =>
+  Object.fromEntries(Object.entries(data).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
+const edit = (path: string, changes: Changes) => (notes: ReadonlyArray<ReviewNote>) =>
+  notes.map((note) => (note.path === path ? { ...note, data: defined({ ...note.data, ...changes }) } : note));
+const add = (path: string, data: Changes) => (notes: ReadonlyArray<ReviewNote>) => {
   const id = `eval-${path}`;
-  return [...notes, { id, path, data: { ...data, id } }];
+  return [...notes, { id, path, data: defined({ ...data, id }) }];
 };
 const without =
   (...paths: Array<string>) =>
@@ -69,7 +63,7 @@ const linkedinShows = (says: Record<string, string>) => (notes: ReadonlyArray<Re
   const code = ownershipCode(note.id);
   return edit(LINKEDIN, {
     synced: {
-      url: note.data["url"],
+      url: must(note.data["url"], "the LinkedIn profile's url"),
       code,
       checked: "2026-11-15T00:00:00Z",
       owned: true,

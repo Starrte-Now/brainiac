@@ -1,7 +1,7 @@
 import { fillPage } from "./fill.ts";
 import type { Filled, Released } from "./fill.ts";
 import { said, siteOrigin } from "./site.ts";
-import type { Answer, Ask } from "./site.ts";
+import type { Answer, Ask, Fill } from "./site.ts";
 
 /**
  * A fill waiting for the person's passkey on the site's page: kept in session storage, since Chrome can stop this
@@ -16,10 +16,43 @@ interface Signing {
 
 const NO_SITE = "Set your Kipi address in the extension's options first.";
 
-async function call(
-  path: string,
-  body?: unknown,
-): Promise<{ status: number; body: Record<string, unknown> }> {
+function isReleased(value: unknown): value is Released {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "field" in value &&
+    typeof value.field === "string" &&
+    "value" in value &&
+    typeof value.value === "string"
+  );
+}
+
+function isFill(value: unknown): value is Fill {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "url" in value &&
+    typeof value.url === "string" &&
+    "expiresAt" in value &&
+    typeof value.expiresAt === "number" &&
+    "fields" in value &&
+    Array.isArray(value.fields) &&
+    value.fields.every(
+      (entry: unknown) =>
+        isReleased(entry) ||
+        (typeof entry === "object" &&
+          entry !== null &&
+          "field" in entry &&
+          typeof entry.field === "string" &&
+          "secret" in entry &&
+          typeof entry.secret === "string"),
+    )
+  );
+}
+
+async function call(path: string, body?: object): Promise<{ status: number; body: object }> {
   const site = await siteOrigin();
   if (!site) return { status: 0, body: { error: NO_SITE } };
   const res = await fetch(`${site}${path}`, {
@@ -36,11 +69,11 @@ async function call(
   if (res.status === 401)
     return { status: 401, body: { error: `Open Kipi at ${site} in a tab and sign in, then try again.` } };
   const answer: unknown = await res.json().catch(() => ({}));
-  return { status: res.status, body: typeof answer === "object" && answer !== null ? { ...answer } : {} };
+  return { status: res.status, body: typeof answer === "object" && answer !== null ? answer : {} };
 }
 
-const errorOf = (body: Record<string, unknown>, fallback: string): Answer => ({
-  error: typeof body["error"] === "string" ? body["error"] : fallback,
+const errorOf = (body: object, fallback: string): Answer => ({
+  error: "error" in body && typeof body.error === "string" ? body.error : fallback,
 });
 
 async function urlOf(tabId: number): Promise<string | undefined> {
@@ -51,8 +84,8 @@ async function fills(tabId: number): Promise<Answer> {
   const url = await urlOf(tabId);
   if (!url?.startsWith("https://")) return { fills: [] };
   const { status, body } = await call(`/api/fills?${new URLSearchParams({ url })}`);
-  return status === 200 && Array.isArray(body["fills"])
-    ? { fills: body["fills"] }
+  return status === 200 && "fills" in body && Array.isArray(body.fills) && body.fills.every(isFill)
+    ? { fills: body.fills }
     : errorOf(body, "Your fills didn't load.");
 }
 
@@ -71,13 +104,18 @@ async function fill(
     url,
     ...(approved !== undefined && { challenge: approved }),
   });
-  const challenge = body["challenge"];
-  const host = body["host"];
-  if (status === 409 && typeof challenge === "string" && typeof host === "string" && approved === undefined)
-    return sign({ tabId, fillId, url }, host);
-  const released = body["fields"];
-  if (status !== 200 || !Array.isArray(released)) return errorOf(body, "That fill didn't go through.");
-  const fields: Array<Released> = released;
+  if (
+    status === 409 &&
+    approved === undefined &&
+    "challenge" in body &&
+    typeof body.challenge === "string" &&
+    "host" in body &&
+    typeof body.host === "string"
+  )
+    return sign({ tabId, fillId, url }, body.host);
+  if (status !== 200 || !("fields" in body) || !Array.isArray(body.fields) || !body.fields.every(isReleased))
+    return errorOf(body, "That fill didn't go through.");
+  const fields = body.fields;
   const [ran] = await chrome.scripting
     .executeScript({ target: { tabId }, func: fillPage, args: [fields, url] })
     .catch(() => []);
@@ -146,7 +184,7 @@ async function signed(sender: chrome.runtime.MessageSender, fillId: string, chal
   if (!waiting || waiting.fillId !== fillId || sender.tab?.id !== waiting.signTab || sender.origin !== site)
     return;
   await chrome.storage.session.remove("signing");
-  if (sender.tab.windowId !== undefined) await chrome.windows.remove(sender.tab.windowId).catch(() => {});
+  await chrome.windows.remove(sender.tab.windowId).catch(() => {});
   const portal = await chrome.tabs.update(waiting.tabId, { active: true }).catch(() => undefined);
   if (portal?.windowId !== undefined) await chrome.windows.update(portal.windowId, { focused: true });
   await show(await fill(waiting.tabId, fillId, { challenge, pressed: waiting.url }));
@@ -160,12 +198,15 @@ async function show(answer: Answer) {
 }
 
 function askOf(message: object): Ask | undefined {
-  const field = (key: string): unknown => Object.entries(message).find(([k]) => k === key)?.[1];
-  const [kind, tabId, fillId] = [field("kind"), field("tabId"), field("fillId")];
-  if (kind === "fills" && typeof tabId === "number") return { kind, tabId };
-  if (kind === "fill" && typeof tabId === "number" && typeof fillId === "string")
-    return { kind, tabId, fillId };
-  if (kind === "dismiss" && typeof fillId === "string") return { kind, fillId };
+  if (!("kind" in message)) return undefined;
+  const { kind } = message;
+  if (kind === "fills" && "tabId" in message && typeof message.tabId === "number")
+    return { kind, tabId: message.tabId };
+  if (!("fillId" in message) || typeof message.fillId !== "string") return undefined;
+  const { fillId } = message;
+  if (kind === "fill" && "tabId" in message && typeof message.tabId === "number")
+    return { kind, tabId: message.tabId, fillId };
+  if (kind === "dismiss") return { kind, fillId };
   return undefined;
 }
 
@@ -185,7 +226,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
       : ask.kind === "fill"
         ? fill(ask.tabId, ask.fillId)
         : call(`/api/fills/${ask.fillId}/dismiss`, {}).then(({ status, body }) =>
-            status === 200 ? { dismissed: body["dismissed"] === true } : errorOf(body, "That didn't work."),
+            status === 200
+              ? { dismissed: "dismissed" in body && body.dismissed === true }
+              : errorOf(body, "That didn't work."),
           );
   void answer.then(reply);
   return true;

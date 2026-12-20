@@ -1,29 +1,21 @@
 import { vaultKeyId } from "@kipi/base";
+import { type } from "arktype";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
 import { ACTION_LENGTH, checkedOf, frontendApi, identityOf, isDevUser } from "./auth/identity.ts";
 import type { Identity, Who } from "./auth/identity.ts";
 import { accountPage, authScript, consentPage, landing, signInPage } from "./auth/pages.ts";
-import type { Activity } from "./auth/pages.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
 import type { Env } from "./env.ts";
-import { DIGEST_CRON, sendDigests } from "./digest.ts";
+import { DIGEST_CRON, SWEEP_CRON, VAULT_SWEEP_CRON } from "./crons.ts";
+import { sendDigests } from "./digest.ts";
 import { cliLogin, cliLogout, openSync } from "./devices.ts";
 import type { SignedIn } from "./devices.ts";
 import { remind } from "./reminders.ts";
 import { consume } from "./jobs.ts";
-import {
-  githubApp,
-  linked,
-  setup,
-  SWEEP_CRON,
-  sweep,
-  unlink,
-  installUrl,
-  webhook,
-} from "./connectors/github.ts";
+import { githubApp, linked, setup, sweep, unlink, installUrl, webhook } from "./connectors/github.ts";
 import type { Deps } from "./connectors/github.ts";
 import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./connectors/orcid.ts";
 import type { Records } from "./mcp/handler.ts";
@@ -33,12 +25,14 @@ import { sweepSamples } from "./samples.ts";
 import { routeSite } from "./site.ts";
 import type { Session } from "./site.ts";
 import { sweepUsage, usageIn } from "./usage.ts";
-import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotation.ts";
+import { rewrapRecords, waitingToRewrap } from "./vault-rotation.ts";
 
 export { Base } from "./base.ts";
 export type { Env } from "./env.ts";
 
-async function checkDb(env: Env, ctx: ExecutionContext): Promise<Response> {
+type Background = Pick<ExecutionContext, "waitUntil">;
+
+async function checkDb(env: Env, ctx: Background): Promise<Response> {
   // Hyperdrive pools connections, so a client per request is the intended pattern.
   const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
   try {
@@ -53,7 +47,7 @@ async function checkDb(env: Env, ctx: ExecutionContext): Promise<Response> {
   }
 }
 
-async function checkVault(env: Env, ctx: ExecutionContext): Promise<Response> {
+async function checkVault(env: Env, ctx: Background): Promise<Response> {
   if (!env.VAULT_KEY_PREVIOUS) return Response.json({ rotating: false });
   const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
   try {
@@ -95,7 +89,7 @@ const records = (env: Env, pool: Pool): Records => ({
   byId: (baseId) => recordById(env, baseId),
 });
 
-async function withDb<T>(env: Env, ctx: ExecutionContext, use: (pool: Pool) => Promise<T>): Promise<T> {
+async function withDb<T>(env: Env, ctx: Background, use: (pool: Pool) => Promise<T>): Promise<T> {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
   try {
     return await use(pool);
@@ -136,7 +130,7 @@ const toSignIn = (url: URL) => {
 };
 
 const signedIn =
-  (request: Request, env: Env, ctx: ExecutionContext): SignedIn =>
+  (request: Request, env: Env, ctx: Background): SignedIn =>
   () =>
     withDb(env, ctx, async (pool) => {
       const person = await personOf(request, env, pool);
@@ -146,12 +140,16 @@ const signedIn =
 const answer = (value: object, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
 
-const bodyField = (body: unknown, key: string): unknown =>
-  typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
+const PasskeyBody = type({
+  "purpose?": "unknown",
+  "action?": "unknown",
+  "response?": "unknown",
+  "credentialId?": "unknown",
+});
 
 async function servePasskeys(
   action: string,
-  body: unknown,
+  body: typeof PasskeyBody.infer,
   person: Person,
   env: Env,
   pool: Pool,
@@ -161,13 +159,13 @@ async function servePasskeys(
   const { who } = person;
   const now = Date.now();
   if (action === "options") {
-    const purpose = bodyField(body, "purpose");
+    const purpose = body.purpose;
     if (purpose === "add") {
       const email = await person.identity.emailOf(who.userId);
       return answer({ options: await passkeys.addOptions(pool, who, email, origin, now) });
     }
     if (purpose === "check") {
-      const change = bodyField(body, "action");
+      const change = body.action;
       if (change !== undefined && (typeof change !== "string" || !change || change.length > ACTION_LENGTH))
         return answer({ error: "Say which change this check is for." }, 400);
       const bound = change === undefined ? undefined : { baseId: person.baseId, action: change };
@@ -182,7 +180,7 @@ async function servePasskeys(
     return answer({ error: "Say whether to add a passkey or check one." }, 400);
   }
   if (action === "add") {
-    const response = passkeys.registrationOf(bodyField(body, "response"));
+    const response = passkeys.registrationOf(body.response);
     if (!response) return answer({ error: "Send the passkey your device made." }, 400);
     const added = await passkeys.addPasskey(pool, who, response, origin, now);
     if ("error" in added) return answer(added, 403);
@@ -197,12 +195,12 @@ async function servePasskeys(
     return answer(added);
   }
   if (action === "check") {
-    const response = passkeys.assertionOf(bodyField(body, "response"));
+    const response = passkeys.assertionOf(body.response);
     if (!response) return answer({ error: "Send your passkey's answer." }, 400);
     const checked = await passkeys.checkPasskey(pool, who, response, origin, now);
     return "error" in checked ? answer(checked, 403) : answer(checked);
   }
-  const credentialId = bodyField(body, "credentialId");
+  const credentialId = body.credentialId;
   if (typeof credentialId !== "string" || credentialId.length > passkeys.ID_LENGTH)
     return answer({ error: "Say which passkey to remove." }, 400);
   const removed = await passkeys.removePasskey(pool, who, credentialId, now);
@@ -211,12 +209,7 @@ async function servePasskeys(
   return answer({ removed: removed === "removed" });
 }
 
-async function servePasskeySignIn(
-  request: Request,
-  env: Env,
-  ctx: ExecutionContext,
-  url: URL,
-): Promise<Response> {
+async function servePasskeySignIn(request: Request, env: Env, ctx: Background, url: URL): Promise<Response> {
   if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   if (request.headers.get("origin") !== url.origin) return new Response(null, { status: 403 });
@@ -240,8 +233,9 @@ async function servePasskeySignIn(
     return result;
   }
 
-  const body: unknown = await request.json().catch(() => null);
-  const response = passkeys.assertionOf(bodyField(body, "response"));
+  const input: unknown = await request.json().catch(() => null);
+  const body = PasskeyBody.allows(input) ? input : {};
+  const response = passkeys.assertionOf(body.response);
   if (!response) return answer({ error: "Send your passkey's answer." }, 400);
   const cookie = request.headers
     .get("cookie")
@@ -264,7 +258,7 @@ async function servePasskeySignIn(
 }
 
 const siteSession =
-  (request: Request, env: Env, ctx: ExecutionContext): Session =>
+  (request: Request, env: Env, ctx: Background): Session =>
   () =>
     withDb(env, ctx, async (pool) => {
       const person = await personOf(request, env, pool);
@@ -304,7 +298,7 @@ const githubDeps = (env: Env, pool: Pool): Deps | undefined => {
   );
 };
 
-async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function routeGithub(request: Request, env: Env, ctx: Background, url: URL): Promise<Response> {
   if (!githubApp(env)) return new Response("Not found", { status: 404 });
   if (url.pathname === "/connectors/github/webhook") {
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
@@ -341,7 +335,7 @@ async function routeGithub(request: Request, env: Env, ctx: ExecutionContext, ur
   });
 }
 
-async function routeOrcid(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function routeOrcid(request: Request, env: Env, ctx: Background, url: URL): Promise<Response> {
   const app = orcidApp(env);
   if (!app) return new Response("Not found", { status: 404 });
   return withDb(env, ctx, async (pool) => {
@@ -371,7 +365,7 @@ async function routeOrcid(request: Request, env: Env, ctx: ExecutionContext, url
   });
 }
 
-async function routeBilling(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function routeBilling(request: Request, env: Env, ctx: Background, url: URL): Promise<Response> {
   const app = polarApp(env);
   if (!app) return new Response("Not found", { status: 404 });
   if (url.pathname === "/billing/webhook") {
@@ -419,7 +413,7 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const isLoopback = (hostname: string) => LOOPBACK.has(hostname) || hostname.endsWith(".localhost");
 
 export default {
-  async fetch(request, env, ctx): Promise<Response> {
+  async fetch(request, env, ctx: Background): Promise<Response> {
     const url = new URL(request.url);
     // Passkeys and Secure cookies need HTTPS.
     if (url.protocol === "http:" && !isLoopback(url.hostname)) {
@@ -508,12 +502,10 @@ export default {
             record?.searchSharing({ actor: "human" }),
             usageIn(pool).state(person.baseId),
           ]);
-        // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
-        const activity: Array<Activity> = connections;
         return accountPage(
           email,
           passkeys,
-          activity,
+          connections,
           blocked.map((kept) => kept.oauthClientId),
           app && installations && { slug: app.slug, installations, outcome: url.searchParams.get("github") },
           orcid && {
@@ -533,7 +525,8 @@ export default {
       return withDb(env, ctx, async (pool) => {
         const person = await personOf(request, env, pool);
         if (!person) return Response.json({ error: "Sign in first." }, { status: 401 });
-        const body: unknown = await request.json().catch(() => null);
+        const input: unknown = await request.json().catch(() => null);
+        const body = PasskeyBody.allows(input) ? input : {};
         return servePasskeys(passkeyAction, body, person, env, pool, url.origin);
       });
     }

@@ -6,6 +6,9 @@ import { createInterface } from "node:readline";
 
 import { PROMPTS } from "@kipi/base";
 import type { Remote } from "@kipi/sync";
+import type { Fields } from "@kipi/core";
+import { isFields, isYamlValue } from "@kipi/core";
+import { type } from "arktype";
 
 export interface Bridge {
   readonly command: string;
@@ -43,7 +46,19 @@ const RUN_MS = 30 * 60_000;
 
 export interface Filed {
   readonly code: number | null;
-  readonly events: ReadonlyArray<Record<string, unknown>>;
+  readonly events: ReadonlyArray<Fields>;
+}
+
+const EventLine = type("string.json.parse");
+
+async function readEvents(input: NodeJS.ReadableStream): Promise<Array<Fields>> {
+  const events: Array<Fields> = [];
+  for await (const line of createInterface({ input })) {
+    if (!line.trimStart().startsWith("{")) continue;
+    const event = EventLine(line);
+    if (!(event instanceof type.errors) && isYamlValue(event) && isFields(event)) events.push(event);
+  }
+  return events;
 }
 
 export async function fileInbox(
@@ -67,18 +82,13 @@ export async function fileInbox(
       child.on("error", reject);
       child.on("close", resolve);
     });
-    ended.catch(() => {});
-    const events: Array<Record<string, unknown>> = [];
-    for await (const line of createInterface({ input: child.stdout })) {
-      try {
-        events.push(JSON.parse(line));
-      } catch {}
-    }
-    const code = await ended.finally(() => {
+    try {
+      const [code, events] = await Promise.all([ended, readEvents(child.stdout)]);
+      return { code, events };
+    } finally {
       clearTimeout(stop);
       clearTimeout(kill);
-    });
-    return { code, events };
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

@@ -18,11 +18,23 @@ const CALLER = `export default {
   },
 };`;
 
+function parseReading(body: unknown): Reading | null {
+  if (body === null) return null;
+  if (
+    typeof body === "object" &&
+    "text" in body &&
+    typeof body.text === "string" &&
+    "printed" in body &&
+    typeof body.printed === "string"
+  ) {
+    return { text: body.text, printed: body.printed };
+  }
+  throw new Error(`Unexpected OCR reading: ${JSON.stringify(body)}`);
+}
+
 let mf: Miniflare;
 const read = async (image: Uint8Array): Promise<Reading | null> =>
-  (
-    await mf.dispatchFetch("https://caller/", { method: "POST", body: image })
-  ).json() as Promise<Reading | null>;
+  parseReading(await (await mf.dispatchFetch("https://caller/", { method: "POST", body: image })).json());
 
 beforeAll(async () => {
   mf = new Miniflare({

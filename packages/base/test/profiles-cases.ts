@@ -1,9 +1,6 @@
-// Conformance cases for drift checks, the record's half: a profile is read once when it's added and again only when
-// the person asks, at most once a day; nothing from a profile not shown to be theirs is kept; a blocked read is
-// unchecked; nothing loops. cases.ts runs them on both engines.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { ownershipCode, parseNote, titleHash, ulid } from "@kipi/core";
+import { isFields, ownershipCode, parseNote, titleHash, ulid } from "@kipi/core";
 
 import {
   CHECK_CACHE_MS,
@@ -46,7 +43,6 @@ function record(sql: Sql, fixtures: ReadonlyArray<Fixture>, paths = [PROFILE]) {
 
 const drifts = (sql: Sql, now: number) => dueJobs(sql, now).filter((j) => j.kind === "drift");
 
-/** The profile's read due at `now`, dispatched, as the consumer gets it. */
 function read(sql: Sql, id: string, now: number) {
   const job = drifts(sql, now).find((j) => j.noteId === id);
   ok(job, "no drift job");
@@ -56,7 +52,11 @@ function read(sql: Sql, id: string, now: number) {
   return { id: job.id, work: profileWork(sql, input.note) };
 }
 
-const synced = (sql: Sql, id: string) => parseNote(getNote(sql, id)?.raw ?? "").data["synced"];
+const synced = (sql: Sql, id: string) => {
+  const value = parseNote(getNote(sql, id)?.raw ?? "").data["synced"];
+  ok(value === undefined || isFields(value));
+  return value;
+};
 const lastActor = (sql: Sql, id: string) =>
   sql.all<{ actor: string }>("SELECT actor FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 1", id)[0]
     ?.actor;
@@ -79,26 +79,21 @@ export const profilesCases: Record<string, Case> = {
     const [profile] = record(sql, fixtures);
     ok(profile);
     const code = ownershipCode(profile.id);
-    // Added: due now, and the record wakes for it.
     equal(nextWake(sql, T0 + 5), T0 + 5);
     const first = read(sql, profile.id, T0);
-    // Only the link and the code leave the record.
     same(first.work, { site: "linkedin", url: URL, code });
     same(drifts(sql, T0), []);
 
-    // The profile doesn't show the code: it may be someone else's, so nothing it says is kept.
     equal(
       installProfile(sql, first.id, { says: { name: "Someone", headline: "Their headline" } }, T0),
       "installed",
     );
     same(synced(sql, profile.id), { url: URL, code, owned: false, checked: iso(T0) });
     equal(lastActor(sql, profile.id), PROFILES_ACTOR);
-    // Read once: nothing is due by itself again, and the person's fields and body are byte for byte as they were.
     same(drifts(sql, T0 + CHECK_CACHE_MS * 30), []);
     ok(getNote(sql, profile.id)?.raw.startsWith(profile.raw.slice(0, profile.raw.indexOf("---\n#"))));
     ok(getNote(sql, profile.id)?.raw.endsWith(profile.raw.slice(profile.raw.indexOf("---\n#"))));
 
-    // The person adds the code to their about and asks again: proving it is never held back by the day's cache.
     same(requestChecks(sql, T0 + 60_000), { checking: 1, cached: 0 });
     const second = read(sql, profile.id, T0 + 60_000);
     const says = { name: "Nadia Karim", headline: "BSc student", about: `NLP for Swahili. ${code}` };
@@ -118,21 +113,18 @@ export const profilesCases: Record<string, Case> = {
     same(requestChecks(sql, T0 + CHECK_CACHE_MS - 1), { checking: 0, cached: 1 });
     same(drifts(sql, T0 + CHECK_CACHE_MS - 1), []);
     same(requestChecks(sql, T0 + CHECK_CACHE_MS), { checking: 1, cached: 0 });
-    // Asked twice while the read is out: one read.
     same(requestChecks(sql, T0 + CHECK_CACHE_MS + 1), { checking: 1, cached: 0 });
     const again = read(sql, profile.id, T0 + CHECK_CACHE_MS);
-    // Still owned without the code: once shown at this link, the profile stays the person's.
     equal(installProfile(sql, again.id, { says: { name: "Nadia Karim" } }, T0 + CHECK_CACHE_MS), "installed");
-    equal((synced(sql, profile.id) as Record<string, unknown>)["owned"], true);
+    equal(synced(sql, profile.id)?.["owned"], true);
 
-    // A new link is a new profile: read at once, and shown to be theirs again.
     edit(sql, profile.id, "url", "https://www.linkedin.com/in/kipi-fixture-nadia-2", T0 + CHECK_CACHE_MS + 2);
     const moved = read(sql, profile.id, T0 + CHECK_CACHE_MS + 3);
     equal(
       installProfile(sql, moved.id, { says: { name: "Nadia Karim" } }, T0 + CHECK_CACHE_MS + 3),
       "installed",
     );
-    equal((synced(sql, profile.id) as Record<string, unknown>)["owned"], false);
+    equal(synced(sql, profile.id)?.["owned"], false);
   },
 
   "a blocked read is unchecked, keeps no old answer, and can be asked again at once": (sql, fixtures) => {
@@ -205,7 +197,6 @@ export const profilesCases: Record<string, Case> = {
       "dropped",
     );
     same(drifts(sql, T0 + CHECK_CACHE_MS * 9), []);
-    // The person asks again: tried again.
     same(requestChecks(sql, T0 + CHECK_CACHE_MS * 9), { checking: 1, cached: 0 });
   },
 
@@ -239,13 +230,11 @@ export const profilesCases: Record<string, Case> = {
       const job = read(sql, scholar.noteId, T0);
       const title = "Named Entity Recognition for Low-Resource Swahili News";
       same(job.work, { site: "scholar", url, papers: [{ id: paper.id, title }] });
-      // The title is kept as a hash, never as text: the note may be read where a paper made sensitive can't be.
       const papers = { [paper.id]: { for: titleHash(title), says: 2025 } };
       equal(installProfile(sql, job.id, { papers: { [paper.id]: { title, says: 2025 } } }, T0), "installed");
       same(synced(sql, scholar.noteId), { url, papers, checked: iso(T0) });
 
       same(requestChecks(sql, T0 + 1), { checking: 0, cached: 1 });
-      // A new paper hasn't been searched for: asking reads again.
       const added = mutate(
         sql,
         {

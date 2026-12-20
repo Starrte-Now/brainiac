@@ -214,7 +214,6 @@ function FieldInput({
       )}
       {issue && (
         <span className="error" id={`${id}-issue`} role="alert">
-          {}
           Not saved: {issue}
         </span>
       )}

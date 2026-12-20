@@ -49,7 +49,7 @@ const sentencesOf = (said: string) =>
     .filter((sentence) => sentence.trim() !== "");
 
 const clauseAround = (sentence: string, from: number, to: number) => {
-  const bounds = [...sentence.matchAll(/[,;]\s+|\s+(?:and|but|while|whereas)\s+/gi)].map((m) => m.index ?? 0);
+  const bounds = [...sentence.matchAll(/[,;]\s+|\s+(?:and|but|while|whereas)\s+/gi)].map((m) => m.index);
   const start = Math.max(0, ...bounds.filter((b) => b < from));
   const end = Math.min(sentence.length, ...bounds.filter((b) => b >= to));
   return sentence.slice(start, end);
@@ -274,7 +274,7 @@ const givesDate =
     const found = datesIn(prose).dates;
     const bound = /[.!?](\s|$)|\n|, /g;
     const leadOf = (at: number, previous: number) => {
-      const breaks = [...prose.slice(0, at).matchAll(bound)].map((m) => (m.index ?? 0) + m[0].length);
+      const breaks = [...prose.slice(0, at).matchAll(bound)].map((m) => m.index + m[0].length);
       return prose.slice(Math.max(previous, breaks.at(-1) ?? 0), at);
     };
     const afterOf = (from: number, next: number) => {

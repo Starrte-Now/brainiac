@@ -53,6 +53,12 @@ describe("patch front-matter", () => {
     );
   });
 
+  it("refuses to discard siblings when a flow collection cannot be stored", () => {
+    const raw = "---\nmetrics: {count: .inf, reviewed: true}\nscores: [1, .nan]\n---\n";
+    expect(() => patch(raw, [{ op: "set", path: ["metrics", "score"], value: 5 }])).toThrow(PatchError);
+    expect(() => patch(raw, [{ op: "append", path: ["scores"], value: 2 }])).toThrow(PatchError);
+  });
+
   it("adds a key to a block mapping at its indentation", () => {
     const out = patch(note, [{ op: "set", path: ["verified", "at"], value: "2026-11-03" }]);
     expect(out).toBe(note.replace("  fields: [overall]\n", "  fields: [overall]\n  at: 2026-11-03\n"));

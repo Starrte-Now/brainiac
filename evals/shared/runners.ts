@@ -14,7 +14,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-export type Event = Record<string, unknown>;
+import * as Schema from "effect/Schema";
+
+import { isFields, isYamlValue, str } from "../../packages/core/src/index.ts";
+import type { Fields, YamlValue } from "../../packages/core/src/index.ts";
+
+export type Event = Fields;
 
 export interface Call {
   readonly tool: string;
@@ -23,12 +28,13 @@ export interface Call {
   readonly result?: unknown;
 }
 
-export interface Usage {
-  readonly input: number;
-  readonly output: number;
-  readonly cacheRead: number;
-  readonly cacheWrite: number;
-}
+export const Usage = Schema.Struct({
+  input: Schema.Finite,
+  output: Schema.Finite,
+  cacheRead: Schema.Finite,
+  cacheWrite: Schema.Finite,
+});
+export type Usage = typeof Usage.Type;
 
 export interface Run {
   readonly events: ReadonlyArray<Event>;
@@ -142,10 +148,10 @@ export function refreshedAfter(file: string, real: string) {
   try {
     const read = (path: string) => record(JSON.parse(readFileSync(path, "utf8")));
     const next = read(file);
-    const last = existsSync(real) ? Date.parse(String(read(real)["last_refresh"])) : Number.NaN;
+    const last = existsSync(real) ? Date.parse(str(read(real)["last_refresh"]) ?? "") : Number.NaN;
     return (
       typeof record(next["tokens"])["refresh_token"] === "string" &&
-      Date.parse(String(next["last_refresh"])) > (Number.isNaN(last) ? 0 : last)
+      Date.parse(str(next["last_refresh"]) ?? "") > (Number.isNaN(last) ? 0 : last)
     );
   } catch {
     return false;
@@ -193,7 +199,7 @@ export function codexModel(home: string) {
   return [...models].join(" and ");
 }
 
-function answerOf(content: unknown): unknown {
+function answerOf(content: unknown): YamlValue {
   const text =
     typeof content === "string"
       ? content
@@ -202,13 +208,14 @@ function answerOf(content: unknown): unknown {
           .filter((part) => typeof part === "string")
           .join("");
   try {
-    return JSON.parse(text);
+    const value: unknown = JSON.parse(text);
+    return isYamlValue(value) ? value : text;
   } catch {
     return text;
   }
 }
 
-const record = (value: unknown): Event => (typeof value === "object" && value !== null ? { ...value } : {});
+const record = (value: unknown): Event => (isYamlValue(value) && isFields(value) ? value : {});
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
 export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
@@ -216,7 +223,7 @@ export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
   const result = events.find((e) => e["type"] === "result");
   if (result?.["subtype"] !== "success" || result["is_error"] === true)
     throw new Error(`The run didn't finish: ${JSON.stringify(result ?? "no result event")}`);
-  const usage = record(result?.["usage"]);
+  const usage = record(result["usage"]);
   const parts = events.flatMap((event) => {
     const content = record(event["message"])["content"];
     return Array.isArray(content) ? content.map(record) : [];
@@ -229,7 +236,7 @@ export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
       part["type"] === "tool_use"
         ? [
             {
-              tool: String(part["name"]),
+              tool: str(part["name"]) ?? "",
               input: part["input"],
               ...(results.get(part["id"])?.["is_error"] === true && { failed: true }),
               ...(results.has(part["id"]) && { result: answerOf(results.get(part["id"])?.["content"]) }),
@@ -237,15 +244,15 @@ export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
           ]
         : [],
     ),
-    text: String(result?.["result"] ?? ""),
-    model: String(init?.["model"] ?? ""),
+    text: str(result["result"]) ?? "",
+    model: str(init?.["model"]) ?? "",
     usage: {
       input: count(usage["input_tokens"]),
       output: count(usage["output_tokens"]),
       cacheRead: count(usage["cache_read_input_tokens"]),
       cacheWrite: count(usage["cache_creation_input_tokens"]),
     },
-    costUsd: typeof result?.["total_cost_usd"] === "number" ? result["total_cost_usd"] : undefined,
+    costUsd: typeof result["total_cost_usd"] === "number" ? result["total_cost_usd"] : undefined,
   };
 }
 
@@ -270,7 +277,7 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
             (item["error"] ?? null) !== null || item["status"] === "failed" || result["isError"] === true;
           return [
             {
-              tool: `mcp__${String(item["server"])}__${String(item["tool"])}`,
+              tool: `mcp__${str(item["server"]) ?? ""}__${str(item["tool"]) ?? ""}`,
               input: item["arguments"],
               ...(refused && { failed: true }),
               ...(item["result"] !== undefined && { result: answerOf(result["content"]) }),
@@ -285,7 +292,7 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
           return [];
       }
     }),
-    text: String(items.findLast((item) => item["type"] === "agent_message")?.["text"] ?? ""),
+    text: str(items.findLast((item) => item["type"] === "agent_message")?.["text"]) ?? "",
     model,
     usage: {
       // Codex counts cached input inside input; the summary keeps them apart, as Claude Code does.
@@ -296,6 +303,12 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
     },
     costUsd: undefined,
   };
+}
+
+const parseEvent = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject));
+
+export function parseEvents(lines: ReadonlyArray<string>): Array<Event> {
+  return lines.filter((line) => line.trimStart().startsWith("{")).map((line) => parseEvent(line));
 }
 
 export async function run(ask: Ask): Promise<Run> {
@@ -313,15 +326,12 @@ export async function run(ask: Ask): Promise<Run> {
       child.on("error", reject);
       child.on("close", resolve);
     });
-    ended.catch(() => {});
-    const events: Array<Event> = [];
-    for await (const line of createInterface({ input: child.stdout })) {
-      try {
-        events.push(JSON.parse(line));
-      } catch {}
-    }
-    const code = await ended;
+    const [code, lines] = await Promise.all([
+      ended,
+      Array.fromAsync(createInterface({ input: child.stdout })),
+    ]);
     if (code !== 0) throw new Error(`${bin} exited with ${code}.`);
+    const events = parseEvents(lines);
     const done = codex ? fromCodex(events, codexModel(codex.home)) : fromClaude(events);
     checkModel(ask.model, done.model);
     return { events, ...done };

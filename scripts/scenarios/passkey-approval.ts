@@ -87,19 +87,16 @@ export default {
           });
         const challengeOf = async (name: string) => {
           const asked = await save(name);
-          const { challenge } = await asked.json();
+          const body: unknown = await asked.json();
+          const challenge =
+            body && typeof body === "object" && "challenge" in body ? body.challenge : undefined;
           if (asked.status() !== 409 || typeof challenge !== "string")
             throw new Error(`saving ${name} answered ${asked.status()} with no challenge`);
           return challenge;
         };
         const mine = await challengeOf("portal.mine");
         const other = await challengeOf("portal.other");
-        const checked = await page.evaluate(async (action) => {
-          const auth: unknown = Reflect.get(globalThis, "kipiAuth");
-          const passkey =
-            typeof auth === "object" && auth !== null ? Reflect.get(auth, "passkey") : undefined;
-          return typeof passkey === "function" ? passkey(action) : false;
-        }, mine);
+        const checked = await page.evaluate((action) => globalThis.kipiAuth?.passkey(action) ?? false, mine);
         if (!checked) throw new Error("her passkey check didn't go through");
         const sneaked = await save("portal.other", other);
         if (sneaked.status() !== 403)

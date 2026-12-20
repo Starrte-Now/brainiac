@@ -22,7 +22,7 @@ import { Skeleton, SkeletonBox } from "skullet/react";
 
 import { useWaitingPlans } from "../approve.ts";
 import { typeLabel } from "../fields.ts";
-import { typeIcon } from "../icons.ts";
+import { NoteTypeIcon } from "../icons.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { useRecord } from "../record.ts";
@@ -140,7 +140,6 @@ function Row({
   readonly onHover: (noteId: string | undefined) => void;
 }) {
   const flagged = item.mark === "wrong" || item.mark === "conflict";
-  const TypeIcon = typeIcon(item.type);
   const quiet = asks.length === 0 && !item.aside;
   return (
     <li
@@ -152,8 +151,7 @@ function Row({
     >
       {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
       {item.superseded ? <span className="mark" /> : <MarkIcon mark={item.mark} />}
-      {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
-      <TypeIcon size={15} weight="duotone" className="row-type" aria-hidden />
+      <NoteTypeIcon type={item.type} size={15} weight="duotone" className="row-type" aria-hidden />
       <Link
         to="/n/$noteId"
         params={{ noteId: item.noteId }}
@@ -162,7 +160,6 @@ function Row({
       >
         {item.headline}
       </Link>
-      {}
       {quiet ? (
         <span className="aside path" translate="no">
           {item.path}
@@ -235,8 +232,8 @@ export function Overview() {
   const waiting = proposals?.length ?? 0;
   const plans = useWaitingPlans(status === "live");
   const approvals = Array.isArray(plans) ? plans.length : 0;
+  const [now] = useState(Date.now);
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
-  const now = Date.now();
   const health = overviewOf(client, manifest, now, proposals);
   const questions = questionsOf(client, manifest, now);
   const asks = Map.groupBy(questions, (q) => q.about ?? q.noteId);
@@ -318,7 +315,6 @@ export function Overview() {
           </p>
         )}
         <div className="health-actions">
-          {}
           {status === "live" && schemaLoaded && reviewQueue(health.items).length > 0 && (
             <Link to="/review" className="stamp" data-tour="review">
               Review, worst first

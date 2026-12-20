@@ -1,4 +1,4 @@
-import { parseNote } from "@kipi/core";
+import { parseNote, Refusal } from "@kipi/core";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -18,7 +18,7 @@ beforeEach(() => {
   sharing = true;
   localStorage.clear();
   vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
-    sent.push({ path, body: String(init.body) });
+    sent.push({ path, body: typeof init.body === "string" ? init.body : "" });
     return Promise.resolve(Response.json({ on: sharing }));
   });
   // The watcher's waits, which a test moves through itself.
@@ -34,11 +34,14 @@ beforeEach(() => {
 });
 
 /** Lets a click's wait and the batch after it go, and gives the events sent so far. */
+const Batch = Refusal.$.type({
+  events: Refusal.$.type({ name: "string", data: { "[string]": "string | number | boolean" } }).array(),
+});
 async function events() {
   await vi.advanceTimersByTimeAsync(12_000);
   return sent
     .filter(({ path }) => path === "/api/usage")
-    .flatMap(({ body }): Array<{ name: string; data: Record<string, unknown> }> => JSON.parse(body).events);
+    .flatMap(({ body }) => Batch.assert(JSON.parse(body)).events);
 }
 
 it("says what was pressed and what did nothing, and never what the person typed or their note says", async () => {

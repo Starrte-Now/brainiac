@@ -33,6 +33,8 @@ import {
   undoRun,
 } from "../src/index.ts";
 import type { NoteRow, Principal, Signature, Sql } from "../src/index.ts";
+import { fromJson } from "../src/sql.ts";
+import type { Json } from "../src/sql.ts";
 import { AGENT, hitIds } from "./cases.ts";
 import type { Case, Fixture } from "./cases.ts";
 
@@ -74,8 +76,8 @@ function install(sql: Sql): void {
   }
 }
 
-export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
-  migrate(sql);
+export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>, to = SCHEMA_VERSION) {
+  migrate(sql, { to });
   const ids: Record<string, string> = {};
   const hidden = new Set<string>();
   for (const fixture of fixtures.filter((f) => f.path.endsWith(".md"))) {
@@ -459,7 +461,7 @@ export const privacyCases: Record<string, Case> = {
 
   "a record from before grades were sensitive ends with its grade notes sensitive, and the feed tells devices":
     (sql, fixtures) => {
-      const { ids } = record(sql, fixtures);
+      const { ids } = record(sql, fixtures, 30);
       const [bsc, role] = [ids[BSC], ids[ROLE]];
       ok(bsc && role);
       const person = { actor: "human", now: T0 };
@@ -521,7 +523,27 @@ export const privacyCases: Record<string, Case> = {
         transcript,
         formerly,
       );
-      const floor = connect(sql, { kind: "cli" }, T0);
+      const legacyConnection = (sensitive: boolean) => {
+        const id = ulid(T0);
+        sql.all(
+          "INSERT INTO connections(id,kind,level,scopes,sensitive,createdAt) VALUES(?,'cli','propose','[]',?,?)",
+          id,
+          Number(sensitive),
+          T0,
+        );
+        return {
+          id,
+          kind: "cli",
+          level: "propose",
+          sensitive,
+          holdDays: 3,
+          directReads: false,
+          rev: 0,
+          createdAt: T0,
+          oauthClientId: null,
+        } as const;
+      };
+      const floor = legacyConnection(false);
       const degreeRev = getNote(sql, bsc)?.rev ?? 0;
       const held = mutateAll(
         sql,
@@ -549,11 +571,15 @@ export const privacyCases: Record<string, Case> = {
         { actor: `connection:${floor.id}`, connection: floor, now: T0 },
       );
       ok(held.status === "proposed", JSON.stringify(held));
-      const [{ patch } = { patch: "[]" }] = sql.all<{ patch: string }>(
-        "SELECT patch FROM proposals WHERE id = ?",
-        held.proposalId,
-      );
-      const before = (JSON.parse(patch) as Array<PlanItem>)
+      const plan = () => {
+        const [row] = sql.all<{ patch: Json<Array<PlanItem>> }>(
+          "SELECT patch FROM proposals WHERE id = ?",
+          held.proposalId,
+        );
+        ok(row);
+        return fromJson(row.patch);
+      };
+      const before = plan()
         .filter((item) => [role, aboutRole, bsc].includes(item.noteId))
         .map(({ patch: { class: _class, ...diff }, ...item }) => ({
           ...item,
@@ -561,8 +587,7 @@ export const privacyCases: Record<string, Case> = {
           patch: diff,
         }));
       sql.all("UPDATE proposals SET patch = ? WHERE id = ?", JSON.stringify(before), held.proposalId);
-      const scoped = connect(sql, { kind: "cli" }, T0);
-      sql.all("UPDATE connections SET sensitive = 1 WHERE id = ?", scoped.id);
+      const scoped = legacyConnection(true);
       const ielts = ids[IELTS] ?? "";
       const loosening = mutate(
         sql,
@@ -572,19 +597,10 @@ export const privacyCases: Record<string, Case> = {
       ok(loosening.status === "proposed", JSON.stringify(loosening));
       const loosened = sql.all("SELECT patch FROM proposals WHERE id = ?", loosening.proposalId);
       install(sql);
-      sql.all("ALTER TABLE files DROP COLUMN pageImages");
-      sql.all("ALTER TABLE audit DROP COLUMN searched");
-      sql.all("DROP TABLE last_searches");
-      sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-      sql.all("ALTER TABLE connections DROP COLUMN directReads");
-      sql.all("DROP INDEX audit_created");
-      sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-      sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-      sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 8));
       const cursor = currentSeq(sql);
       sql.all("UPDATE notes SET deletedFile = 'f00d' WHERE id = ?", transcript);
 
-      same(migrate(sql), { from: SCHEMA_VERSION - 8, to: SCHEMA_VERSION });
+      same(migrate(sql), { from: 30, to: SCHEMA_VERSION });
       equal(getNote(sql, transcript)?.deletedFile, "f00d");
       same([getNote(sql, bsc)?.class, getNote(sql, role)?.class], ["sensitive", "normal"]);
       same(
@@ -592,12 +608,7 @@ export const privacyCases: Record<string, Case> = {
         [],
       );
       same(
-        (
-          JSON.parse(
-            sql.all<{ patch: string }>("SELECT patch FROM proposals WHERE id = ?", held.proposalId)[0]
-              ?.patch ?? "[]",
-          ) as Array<PlanItem>
-        ).map((item) => [item.noteId, item.class, item.patch.class]),
+        plan().map((item) => [item.noteId, item.class, item.patch.class]),
         [role, aboutRole, bsc]
           .toSorted()
           .map((id) => [id, "sensitive", id === bsc ? undefined : { before: "normal", after: "sensitive" }]),
@@ -606,13 +617,17 @@ export const privacyCases: Record<string, Case> = {
       ok(forAgent.type === "changes");
       const tightened = [...questions, bsc, transcript, formerly].toSorted();
       same(
-        forAgent.items.map((item) => [item.noteId, item.deleted && item.withheld]).toSorted(),
+        forAgent.items
+          .map((item) => [item.noteId, item.deleted && item.withheld] as const)
+          .toSorted(([a], [b]) => a.localeCompare(b)),
         tightened.map((id) => [id, true]),
       );
       const forPerson = changesSince(sql, cursor, PERSON);
       ok(forPerson.type === "changes");
       same(
-        forPerson.items.map((item) => [item.noteId, item.deleted ? "deleted" : item.class]).toSorted(),
+        forPerson.items
+          .map((item) => [item.noteId, item.deleted ? "deleted" : item.class] as const)
+          .toSorted(([a], [b]) => a.localeCompare(b)),
         tightened.map((id) => [id, id === transcript ? "deleted" : "sensitive"]),
       );
       same(hitIds(search(sql, AGENT, "Northvale")), []);

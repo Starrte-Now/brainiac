@@ -1,12 +1,13 @@
-import { deepEqual, patch, ulid } from "@kipi/core";
+import { deepEqual, isFields, patch, str, ulid } from "@kipi/core";
 import type { YamlValue } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
 import { mutate } from "./mutate.ts";
 import type { Context } from "./mutate.ts";
-import { freePath, getNote } from "./notes.ts";
+import { fieldsOf, freePath, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export const GITHUB_ACTOR = "connector:github";
 
@@ -57,7 +58,8 @@ const projectOf = (sql: Sql, repoId: string) =>
   )[0];
 
 function refresh(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlValue>>, now: number): boolean {
-  const synced: Record<string, unknown> = JSON.parse(note.fm)["synced"] ?? {};
+  const rawSynced = fieldsOf(note)["synced"];
+  const synced = isFields(rawSynced) ? rawSynced : {};
   const ops = Object.entries(values)
     .filter(([key, value]) => !Object.hasOwn(synced, key) || !deepEqual(synced[key], value))
     .map(([key, value]) => ({ op: "set" as const, path: ["synced", key], value }));
@@ -101,8 +103,11 @@ function settle(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlVal
 }
 
 const snapshotOf = (sql: Sql, repoId: string): Record<string, YamlValue> | undefined => {
-  const [row] = sql.all<{ snapshot: string }>("SELECT snapshot FROM github_repos WHERE repoId = ?", repoId);
-  return row && JSON.parse(row.snapshot);
+  const [row] = sql.all<{ snapshot: Json<Record<string, YamlValue>> }>(
+    "SELECT snapshot FROM github_repos WHERE repoId = ?",
+    repoId,
+  );
+  return row && fromJson(row.snapshot);
 };
 
 export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Synced {
@@ -111,8 +116,7 @@ export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Sy
   for (const repo of repos) {
     const values = block(repo);
     const known = snapshotOf(sql, repo.id) !== undefined;
-    if (known)
-      sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", JSON.stringify(values), repo.id);
+    if (known) sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", toJson(values), repo.id);
     const note = projectOf(sql, repo.id);
     if (note) {
       if (settle(sql, note, values, now)) refreshed++;
@@ -126,7 +130,7 @@ export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Sy
         "INSERT INTO github_repos (repoId, proposalId, snapshot) VALUES (?, ?, ?)",
         repo.id,
         proposalId,
-        JSON.stringify(values),
+        toJson(values),
       );
       proposed++;
     });
@@ -136,15 +140,15 @@ export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Sy
 
 export function repoDeleted(sql: Sql, repoId: string, now: number): boolean {
   const values = { ...snapshotOf(sql, repoId), archived: true };
-  sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", JSON.stringify(values), repoId);
+  sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", toJson(values), repoId);
   const note = projectOf(sql, repoId);
   return note !== undefined && settle(sql, note, values, now);
 }
 
 export function caughtUp(sql: Sql, noteId: string, now: number): void {
   const note = getNote(sql, noteId);
-  const repoId: unknown =
-    note && note.deletedAt === null ? JSON.parse(note.fm)["synced"]?.repo_id : undefined;
-  const snapshot = typeof repoId === "string" ? snapshotOf(sql, repoId) : undefined;
+  const synced = note && note.deletedAt === null ? fieldsOf(note)["synced"] : undefined;
+  const repoId = isFields(synced) ? str(synced["repo_id"]) : undefined;
+  const snapshot = repoId !== undefined ? snapshotOf(sql, repoId) : undefined;
   if (note && snapshot) settle(sql, note, snapshot, now);
 }

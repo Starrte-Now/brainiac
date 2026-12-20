@@ -19,7 +19,7 @@ import {
   splitPages,
 } from "../src/index.ts";
 
-const MARKDOWN =
+const TO_MARKDOWN_TRANSCRIPT =
   "# t3.pdf\n## Contents\n### Page 1\nNorthvale University transcript, page 1 of 3\nStudent: Nadia Karim (fictional fixture)\nCourse CSE101 Data Structures 1: grade A, 3.0 credits\nCourse MAT201 Linear Algebra 1: grade B+, 3.0 credits\nSemester 1 GPA 3.1\n\n\n\n### Page 2\n\n\n\n\n### Page 3\nNorthvale University transcript, page 3 of 3\nStudent: Nadia Karim (fictional fixture)\nCourse CSE103 Data Structures 3: grade A, 3.0 credits\nCourse MAT203 Linear Algebra 3: grade B+, 3.0 credits\nSemester 3 GPA 3.3\n\n";
 
 const IELTS = `---
@@ -48,13 +48,13 @@ const note = (raw: string) =>
 
 describe("splitPages", () => {
   it("cuts toMarkdown's output into its pages, keeping an empty one in its place", () => {
-    const pages = splitPages(MARKDOWN);
+    const pages = splitPages(TO_MARKDOWN_TRANSCRIPT);
     expect(pages?.map((page) => page.trim().split("\n")[0] ?? "")).toEqual([
       "Northvale University transcript, page 1 of 3",
       "",
       "Northvale University transcript, page 3 of 3",
     ]);
-    for (const line of MARKDOWN.split("\n").filter((l) => l && !l.startsWith("#")))
+    for (const line of TO_MARKDOWN_TRANSCRIPT.split("\n").filter((l) => l && !l.startsWith("#")))
       expect(pages?.join("\n")).toContain(line);
   });
 
@@ -812,7 +812,7 @@ describe("chunkNote", () => {
 
 describe("chunkFile", () => {
   it("one chunk per page with text, named by kind and page", () => {
-    const pages = splitPages(MARKDOWN) ?? [];
+    const pages = splitPages(TO_MARKDOWN_TRANSCRIPT) ?? [];
     expect(chunkFile({ sha256: "ab", kind: "transcript" }, pages).map((c) => [c.header, c.page])).toEqual([
       ["[transcript · page 1]", 1],
       ["[transcript · page 3]", 3],

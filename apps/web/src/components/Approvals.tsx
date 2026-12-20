@@ -72,7 +72,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
   const { status } = useRecord();
   const plans = useWaitingPlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
-  if (!Array.isArray(plans))
+  if (plans === undefined || plans === "error")
     return (
       <section className="approvals">
         <header className="pane-head">

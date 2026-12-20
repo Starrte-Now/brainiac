@@ -1,4 +1,5 @@
-import type { Repo } from "@kipi/base";
+import { type } from "arktype";
+import type { Repo, Synced } from "@kipi/base";
 import { importPKCS8, SignJWT } from "jose";
 
 import type { Env } from "../env.ts";
@@ -28,8 +29,8 @@ export function githubApp(env: Env): GithubApp | undefined {
 }
 
 export interface GithubRecord {
-  githubRepos(repos: ReadonlyArray<Repo>): Promise<unknown>;
-  githubRepoDeleted(repoId: string): Promise<unknown>;
+  githubRepos(repos: ReadonlyArray<Repo>): Promise<Synced | void>;
+  githubRepoDeleted(repoId: string): Promise<void>;
 }
 
 export interface Deps {
@@ -40,8 +41,6 @@ export interface Deps {
   readonly now: () => number;
   readonly secret: string;
 }
-
-export const SWEEP_CRON = "0 3 * * *";
 
 const API = "https://api.github.com";
 const PAGE = 100;
@@ -99,15 +98,36 @@ async function installationToken(deps: Deps, installationId: number): Promise<st
   return token;
 }
 
+const GithubRepo = type({
+  node_id: "string",
+  full_name: "string",
+  html_url: "string",
+  "pushed_at?": "unknown",
+  "private?": "unknown",
+  "archived?": "unknown",
+  "stargazers_count?": "unknown",
+  "language?": "unknown",
+});
+const Repos = type({
+  id: "string",
+  name: "string",
+  url: "string",
+  private: "boolean",
+  archived: "boolean",
+  stars: "number",
+  language: "string | null",
+  pushed: "string | null",
+}).array();
+const Etags = type("string[]");
+const Webhook = type({
+  "action?": "unknown",
+  "installation?": { "id?": "unknown" },
+  "repository?": "unknown",
+});
+
 function repoOf(value: unknown): Repo | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const r = value as Record<string, unknown>;
-  if (
-    typeof r["node_id"] !== "string" ||
-    typeof r["full_name"] !== "string" ||
-    typeof r["html_url"] !== "string"
-  )
-    return undefined;
+  const r = GithubRepo(value);
+  if (r instanceof type.errors) return undefined;
   const pushed = r["pushed_at"];
   return {
     id: r["node_id"],
@@ -183,11 +203,12 @@ const linkOf = (row: {
 }): Link => ({
   installationId: Number(row.installationId),
   baseId: row.baseId,
-  repos: row.repos === null ? null : row.grant === null ? [] : (JSON.parse(row.repos) as Array<Repo>),
+  repos: row.repos === null ? null : row.grant === null ? [] : Repos.assert(JSON.parse(row.repos)),
   grant: row.grant,
 });
 
-type Grant = { readonly refresh: string } | { readonly access: string };
+const Grant = type({ refresh: "string" }).or({ access: "string" });
+type Grant = typeof Grant.infer;
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -232,7 +253,7 @@ async function openGrant(secret: string, link: Link): Promise<Grant | undefined>
       await grantKey(secret),
       unb64(sealed),
     );
-    return JSON.parse(new TextDecoder().decode(opened)) as Grant;
+    return Grant.assert(JSON.parse(new TextDecoder().decode(opened)));
   } catch {
     return undefined;
   }
@@ -313,7 +334,7 @@ async function sweepInstallation(deps: Deps, installationId: number, only?: stri
     `select "etags" from "github_installations" where "id" = $1`,
     [installationId],
   );
-  const stored: Array<string> = only === undefined ? JSON.parse(rows[0]?.etags ?? "[]") : [];
+  const stored: Array<string> = only === undefined ? Etags.assert(JSON.parse(rows[0]?.etags ?? "[]")) : [];
   const token = await installationToken(deps, installationId);
   const { repos, etags } = await listRepos(deps, "/installation/repositories", token, stored);
   if (repos.length > 0) await Promise.all(bases.map((base) => deps.record(base).githubRepos(repos)));
@@ -383,11 +404,8 @@ export async function webhook(request: Request, deps: Deps): Promise<Response> {
   if (!(await signedByGithub(deps.app.webhookSecret, body, request.headers.get("x-hub-signature-256"))))
     return new Response("Bad signature", { status: 401 });
   const event = request.headers.get("x-github-event");
-  const payload = JSON.parse(body) as {
-    action?: string;
-    installation?: { id?: number };
-    repository?: unknown;
-  };
+  const payload = Webhook(JSON.parse(body));
+  if (payload instanceof type.errors) return new Response(null, { status: 204 });
   const installationId = payload.installation?.id;
   if (event === "ping" || typeof installationId !== "number") return new Response(null, { status: 204 });
 

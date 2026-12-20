@@ -1,6 +1,7 @@
 import { connectionName } from "@kipi/base";
 import type { AuditCall, Connection, PlanView } from "@kipi/base";
 
+import { NEW_AGENT_SELECTION } from "../mcp/resource.ts";
 import { picker, choose, editSelection } from "./selection.ts";
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
@@ -129,10 +130,17 @@ document.getElementById("older-passkey").onclick = run(async () => {
   );
 }
 
+function reachOf(selection: Connection["selection"]) {
+  if (!selection) return "All notes";
+  return selection.notes.length || selection.folders.length || selection.types.length
+    ? "Selected notes only"
+    : "No notes";
+}
+
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    "<b>Starts with no notes.</b> After its first call, choose notes in Connection permissions on your account page.",
+    `<b>Starts with ${reachOf(NEW_AGENT_SELECTION).toLowerCase()}.</b> After its first call, choose notes in Connection permissions on your account page.`,
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -229,11 +237,7 @@ export function accountPage(
       const id = escape(connection.id);
       const fills =
         level === "write" && !connection.selection ? "Can request fills by name" : "Cannot request fills";
-      const reach = connection.selection
-        ? Object.values(connection.selection).some((values) => values.length)
-          ? "Selected notes only"
-          : "No notes"
-        : "All notes";
+      const reach = reachOf(connection.selection);
       return `<li><strong>${named(connection)}</strong>
 <span class="note">Can ${level} · ${reach} · ${fills}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}</span>
 <button type="button" class="quiet" data-select="${escape(connection.id)}">Choose notes</button>${picker}

@@ -4,15 +4,6 @@
 // out as they are and a passkey check says it couldn't be done.
 import { track } from "./usage.ts";
 
-interface Auth {
-  fresh(): Promise<void>;
-  passkey(action?: string): Promise<boolean>;
-}
-
-declare global {
-  var kipiAuth: Auth | undefined;
-}
-
 export const fresh = () => globalThis.kipiAuth?.fresh().catch(() => undefined);
 
 export const passkey = async (action?: string): Promise<boolean | string> => {
