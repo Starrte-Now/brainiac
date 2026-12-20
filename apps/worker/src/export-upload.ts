@@ -10,7 +10,9 @@ const EXPORT_PART_BYTES = 5 * 1024 * 1024;
  * size and SHA-256, which the site shows so the person can check the download.
  */
 export async function uploadParts(
-  upload: Pick<R2MultipartUpload, "uploadPart" | "complete">,
+  upload: Pick<R2MultipartUpload, "uploadPart"> & {
+    complete(parts: Array<R2UploadedPart>): Promise<unknown>;
+  },
   stream: ReadableStream<Uint8Array>,
 ): Promise<{ readonly bytes: number; readonly sha256: string }> {
   const hash = createHash("sha256");

@@ -1394,7 +1394,7 @@ export class Base extends DurableObject<Env> {
       // The attempt before this one was cut off: its upload goes first. If that fails, the id stays for cleanup.
       if (row.uploadId) await this.#abortUpload(key, row.uploadId);
       exportUpload(this.sql, row.id, null);
-      const dataKey = await this.dataKey();
+      const sealKey = await this.dataKey();
       const snapshot = storedSnapshot(this.sql, row.id);
       if (!snapshot) throw new Canceled();
       upload = await this.env.BLOBS.createMultipartUpload(key);
@@ -1415,7 +1415,7 @@ export class Base extends DurableObject<Env> {
           }
           const object = await this.exportBlob(file.r2Key);
           if (!object) return undefined;
-          return unseal(dataKey, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
+          return unseal(sealKey, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
         },
         (files, bytes) => exportProgress(this.sql, row.id, files, bytes),
       );

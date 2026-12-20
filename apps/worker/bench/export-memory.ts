@@ -132,7 +132,7 @@ const archive = await uploadParts(
       peak = Math.max(peak, used());
       return { partNumber: n, etag: String(n) };
     },
-    complete: async () => ({}) as R2Object,
+    complete: async () => undefined,
   },
   await encryptExport(
     recipient,
