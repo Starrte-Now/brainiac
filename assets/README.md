@@ -7,4 +7,4 @@ The Kipi brand: the mark, favicons and app icons. Names follow T3 Code's `assets
 - `kipi-mark*.svg`: unsuffixed files fill with `currentColor`; `-black` and `-white` are fixed for places
   that can't set a colour, such as an `<img>`.
 
-Diagrams for the docs live next to the docs, in [`docs/assets/`](../docs/assets/).
+Diagrams for the docs live next to the docs, in [`docs/internals/images/`](../docs/internals/images/).
