@@ -1638,6 +1638,7 @@ const cases: Record<string, () => Promise<void>> = {
           "inbox",
           "photos",
           "fill_form",
+          "report",
         ],
       );
       const syncedAt = Number(new Date(JSON.parse(answers.get(2).result.content[0].text).syncedAt));

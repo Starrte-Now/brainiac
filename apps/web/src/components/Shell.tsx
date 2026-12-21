@@ -32,6 +32,8 @@ import { BASE, calm, SPRING } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
+import { viewed } from "../usage.ts";
+import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
 import { ChecklistChip, Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
@@ -122,6 +124,8 @@ export function Shell({
   const pathname = useLocation({ select: (location) => location.pathname });
   const dot = useRef<HTMLSpanElement>(null);
   useEffect(() => void start(), []);
+  // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
+  useEffect(() => viewed(pathname), [pathname, status]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;
@@ -234,6 +238,7 @@ export function Shell({
               {status === "offline" && <span className="status-more">: showing this device's copy</span>}
             </span>
           </span>
+          <Feedback />
           <a href="/account" className="account" aria-label="Account">
             <UserCircle size={20} weight="duotone" />
           </a>

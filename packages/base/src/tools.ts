@@ -3491,6 +3491,21 @@ const photos = tool(
   },
 );
 
+const report = tool(
+  `Tell the Kipi team what got in your way, on your own, once per problem, after you worked around it or gave up: a tool that failed twice or misled you, an answer that was wrong or missing, something the person wanted that Kipi can't do, or their complaint about Kipi. Don't stop the person's task for it. Describe the problem in general words: never names, values, note text or secrets. It is sent only while the person shares usage, and changes nothing in the record.`,
+  type({
+    "+": "reject",
+    kind: "'failed' | 'confusing' | 'wrong' | 'missing' | 'complaint'",
+    goal: "1 <= string <= 500",
+    happened: "1 <= string <= 500",
+    "wish?": "string <= 500 | null",
+    "tool?": "string <= 40 | null",
+    blocked: "boolean",
+  }),
+  // What it says leaves the record beside the call's own event (usage.ts `usageOf`).
+  () => ok({ status: "received" }),
+);
+
 /** Every tool, by the name agents call it. */
 export const TOOLS = {
   describe,
@@ -3510,6 +3525,7 @@ export const TOOLS = {
   inbox,
   photos,
   fill_form: fillForm,
+  report,
 };
 
 export type ToolName = keyof typeof TOOLS;
@@ -3522,6 +3538,18 @@ function citedApproval(sql: Sql, args: unknown): string | undefined {
   const id = args.approval_id;
   if (typeof id !== "string") return undefined;
   return sql.all("SELECT 1 FROM approvals WHERE id = ?", id).length > 0 ? id : undefined;
+}
+
+/** How long after a connection's failed call the same tool failing again counts as stuck. */
+const STUCK_MS = 10 * 60_000;
+
+/** Whether the connection's last call was this tool, failing too (`successSeq` is only on calls that succeeded). */
+function stuck(sql: Sql, actor: string, name: string, now: number): boolean {
+  const [last] = sql.all<{ at: number; tool: string; successSeq: number | null }>(
+    "SELECT at, tool, successSeq FROM audit WHERE actor = ? ORDER BY id DESC LIMIT 1",
+    actor,
+  );
+  return last !== undefined && last.tool === name && last.successSeq === null && last.at > now - STUCK_MS;
 }
 
 /**
@@ -3546,7 +3574,7 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
       shown: new Set(),
     };
     // Filing leases and the background question cap depend on decisions outside the selection.
-    const answer =
+    const answered =
       call.connection?.selection &&
       (["organize", "undo", "import", "fill_form", "inbox"].includes(name) ||
         (call.background && name === "request_info"))
@@ -3560,6 +3588,13 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
                   : `Your Kipi record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers describe, query, get and search; try again once the record is back online.`,
               )
             : TOOLS[name].call(sql, args, call);
+    // Agents rarely think to say what went wrong, so the second failure in a row asks.
+    const answer =
+      !answered.ok && !ctx.offline && name !== "report" && stuck(sql, ctx.actor, name, ctx.now)
+        ? fail(
+            `${answered.error}\n\nThis failed twice. If you can't get past it, tell the Kipi team with report.`,
+          )
+        : answered;
     const changed = sql.all<{ noteId: string }>("SELECT DISTINCT noteId FROM changes WHERE seq > ?", before);
     for (const { noteId } of changed) call.shown.add(noteId);
     const approvalId = citedApproval(sql, args);

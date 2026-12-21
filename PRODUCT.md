@@ -48,7 +48,8 @@ and every risky change approved by you.
 ## Brand Commitments
 
 - Correct facts over decoration. A wrong CGPA is worse than a plain screen.
-- Your data stays yours: no third-party UI services beyond Clerk's sign-in, no analytics or tracking scripts.
+- Your data stays yours: no third-party UI services beyond Clerk's sign-in, no third-party analytics or
+  tracking scripts. Kipi's own usage events never hold note content or typed words, and one switch turns them off.
 - Open source; fictional fixture data (Nadia Karim) in every screenshot.
 
 ## Evidence on Hand

@@ -11,7 +11,7 @@ import type { Answer } from "./tools.ts";
 
 // A client without the skill may otherwise skip describe and miss its consent rules.
 export const INSTRUCTIONS =
-  "For preferences, decisions or outcomes call describe first. Query Proposal and Question before offering. No implicit saves.";
+  "For preferences, decisions or outcomes call describe first. Query Proposal and Question before offering. No implicit saves. If Kipi fails or misleads you, call report.";
 
 const UNAVAILABLE = "Kipi couldn't finish that call. Get the note again before you retry a change.";
 
@@ -24,8 +24,12 @@ const say = (text: string) => ({
 function toolServer(call: (name: string, args: unknown) => Promise<Answer>): McpServer {
   const server = new McpServer({ name: "kipi", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
-    // The SDK advertises this schema in tools/list and checks each call against it; the record checks again.
-    const inputSchema: StandardSchemaWithJSON = tool.input;
+    // The SDK advertises this schema in tools/list. Its own check passes everything on: the record checks each call,
+    // and a call refused here would never reach the audit log or the usage events that say what agents get wrong.
+    const { jsonSchema, vendor, version }: StandardSchemaWithJSON["~standard"] = tool.input["~standard"];
+    const inputSchema: StandardSchemaWithJSON = {
+      "~standard": { jsonSchema, vendor, version, validate: (value) => ({ value }) },
+    };
     server.registerTool(name, { description: tool.description, inputSchema }, async (args) => {
       let answer: Answer;
       try {

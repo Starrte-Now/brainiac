@@ -35,6 +35,7 @@
     "search-explain": "node scripts/search-explain.ts",
     "search-samples": "node scripts/search-samples.ts",
     "search-stats": "node scripts/search-stats.ts",
+    "struggles": "node scripts/struggles.ts",
     "repos:sync": "node scripts/sync-reference-repos.ts",
     "setup": "node scripts/setup-worktree.ts"
   },

@@ -2740,6 +2740,45 @@ h2 {
   gap: 8px;
   margin-top: 16px;
 }
+/* Telling the team something is wrong: the bar's button, its form, and the offer after a bad patch. */
+.feedback-button {
+  padding: 4px;
+  color: var(--fg-muted);
+}
+.feedback {
+  display: grid;
+  gap: 10px;
+}
+.feedback > * {
+  margin: 0;
+}
+.feedback textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  resize: vertical;
+}
+.feedback textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.feedback-ask {
+  position: fixed;
+  z-index: 19;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
 .side-links {
   display: grid;
   padding: 6px 16px;

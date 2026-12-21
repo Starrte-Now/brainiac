@@ -119,6 +119,7 @@ import {
   undoRun,
   installReminders,
   reminderWork,
+  usageOf,
 } from "@kipi/base";
 import type { Sample } from "@kipi/base";
 import type {
@@ -190,6 +191,8 @@ import { connectionTag, samplesIn } from "./samples.ts";
 import type { Samples } from "./samples.ts";
 import { clientOf, writeEvents } from "./telemetry.ts";
 import type { Dataset, Embed } from "./telemetry.ts";
+import { usageIn } from "./usage.ts";
+import type { Usage } from "./usage.ts";
 
 const RETRY_MS = 60_000;
 
@@ -386,7 +389,8 @@ export class Base extends DurableObject<Env> {
    * record answers is the Worker's choice from the token; nothing in the call names one. A background call
    * (nobody there) runs narrowed: normal notes only, and every change waits for the person. A call that asks a
    * question (`questionOf`) has it embedded first, and one that reads secrets (`readsSecrets`) gets the data key;
-   * its grants are read after both, so a scope narrowed while the model works applies to the answer.
+   * its grants are read after both, so a scope narrowed while the model works applies to the answer. What the call
+   * came to goes to the team as "Help improve Kipi" events, a failure of the record itself included.
    */
   async tool(
     via: ({ readonly oauthClientId: string } | { readonly connectionId: string }) & {
@@ -397,6 +401,52 @@ export class Base extends DurableObject<Env> {
     name: string,
     args: unknown,
   ): Promise<Answer> {
+    let answer: Answer | undefined;
+    try {
+      answer = await this.#answer(via, name, args);
+      return answer;
+    } finally {
+      this.#reportUsage(via, name, args, answer);
+    }
+  }
+
+  /** Sends what a tool call came to (packages/base usage.ts) after the answer: Neon is never awaited on a call. */
+  #reportUsage(
+    via: Parameters<Base["tool"]>[0],
+    name: string,
+    args: unknown,
+    answer: Answer | undefined,
+  ): void {
+    try {
+      const connection =
+        "oauthClientId" in via
+          ? oauthConnection(this.sql, via.oauthClientId)
+          : getConnection(this.sql, via.connectionId);
+      const events = usageOf({
+        tool: name,
+        args,
+        answer,
+        client: clientOf(
+          connection ??
+            ("oauthClientId" in via
+              ? { kind: "oauth", oauthClientId: via.oauthClientId }
+              : { kind: "cli", oauthClientId: null }),
+        ),
+        conn: connection && connectionTag(this.ctx.id.toString(), connection.id),
+        background: via.background ?? false,
+      });
+      this.ctx.waitUntil(
+        this.usage()
+          .add(this.ctx.id.toString(), events)
+          .catch((error: unknown) => console.error("usage events weren't kept", error)),
+      );
+    } catch (error) {
+      // An event is never worth failing the call it describes.
+      console.error("usage events weren't made", error);
+    }
+  }
+
+  async #answer(via: Parameters<Base["tool"]>[0], name: string, args: unknown): Promise<Answer> {
     if ("oauthClientId" in via && isBlocked(this.sql, via.oauthClientId))
       return {
         ok: false,
@@ -699,8 +749,17 @@ export class Base extends DurableObject<Env> {
 
   /** Where "Help improve search" samples are kept (samples.ts): Neon, through Hyperdrive, a connection a query. */
   protected samples(): Samples | undefined {
+    return samplesIn(this.#db());
+  }
+
+  /** Where "Help improve Kipi" events are kept (usage.ts), the same way. */
+  protected usage(): Usage {
+    return usageIn(this.#db());
+  }
+
+  #db(): Db {
     const { HYPERDRIVE } = this.env;
-    const db: Db = {
+    return {
       async query<Row>(text: string, values: Array<unknown>) {
         const client = new Client({ connectionString: HYPERDRIVE.connectionString });
         await client.connect();
@@ -712,7 +771,6 @@ export class Base extends DurableObject<Env> {
         }
       },
     };
-    return samplesIn(db);
   }
 
   /** Where search telemetry goes (telemetry.ts); the bench reads it back to show what each search did. */

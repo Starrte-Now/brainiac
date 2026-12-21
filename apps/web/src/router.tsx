@@ -1,6 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen.ts";
+import { crashed } from "./usage.ts";
 
 /** TanStack Start calls this once per page load to make the app's router. */
 export function getRouter() {
@@ -12,6 +13,8 @@ export function getRouter() {
     scrollRestoration: true,
     scrollToTopSelectors: ["window", ".main"],
     defaultViewTransition: true,
+    // The router catches what a page throws while it renders, so the window never hears of it.
+    defaultOnCatch: crashed,
   });
 }
 

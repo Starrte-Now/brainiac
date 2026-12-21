@@ -1,8 +1,10 @@
 import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { TextMorph } from "torph/react";
 
 import { approvePlan } from "../approve.ts";
+import { track } from "../usage.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
 /** Whether this note's edits have reached the record, and what to do about one that won't. */
@@ -10,6 +12,10 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
   const blocked = client.state.blocked.get(noteId);
   const waiting = blocked?.at(-1);
   const plan = waiting?.needsApproval;
+  const held = plan ? "passkey" : waiting?.proposalId ? "conflict" : waiting ? "refused" : undefined;
+  useEffect(() => {
+    if (held) track("sync", { state: held });
+  }, [held]);
   if (plan)
     return (
       <div className="sync-state warn approval" role="status">

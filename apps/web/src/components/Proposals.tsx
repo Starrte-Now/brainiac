@@ -142,12 +142,18 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
         <button
           type="button"
           className="primary"
+          data-usage="proposal-accept"
           disabled={busy || !online}
           onClick={() => void send("accept")}
         >
           {conflict ? "Use this version" : "Accept"}
         </button>
-        <button type="button" disabled={busy || !online} onClick={() => void send("reject")}>
+        <button
+          type="button"
+          data-usage="proposal-reject"
+          disabled={busy || !online}
+          onClick={() => void send("reject")}
+        >
           {conflict ? "Keep the note as it is" : "Reject"}
         </button>
       </div>

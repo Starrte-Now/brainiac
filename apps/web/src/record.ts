@@ -10,6 +10,7 @@ import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
 import type { Saved, SaveOnline } from "./fields.ts";
+import { timed, track, watch } from "./usage.ts";
 
 export type Status = "loading" | "connecting" | "live" | "offline" | "signed-out";
 
@@ -94,6 +95,10 @@ let started = false;
 /** Signed out in some tab: this one holds no copy and never reconnects. */
 let stopped = false;
 
+/** For usage events (usage.ts): whether this visit reached the record yet, and since when it has been out of reach. */
+let wentLive = false;
+let offlineAt: number | undefined;
+
 function changed() {
   version++;
   for (const listener of listeners) listener();
@@ -101,6 +106,13 @@ function changed() {
 
 const setStatus = (next: Status) => {
   if (status === next) return;
+  if (next === "live" && !wentLive) track("live", { ms: Math.round(performance.now()) });
+  if (next === "live") wentLive = true;
+  if (next === "offline") offlineAt ??= Date.now();
+  else if (next === "live" && offlineAt !== undefined) {
+    track("sync", { state: "back", ms: Date.now() - offlineAt });
+    offlineAt = undefined;
+  }
   status = next;
   changed();
 };
@@ -322,7 +334,7 @@ export async function loadProposals() {
  */
 export const api = async (path: string, init: RequestInit = {}) => {
   await fresh();
-  return fetch(path, { ...init, credentials: "same-origin" });
+  return timed(path, init.method ?? "GET", () => fetch(path, { ...init, credentials: "same-origin" }));
 };
 
 /** Lets go of this tab's copy: the socket, the client and its IndexedDB connection and slot. */
@@ -373,6 +385,7 @@ export async function start() {
   // Signed out while the session answered: stop() let the copy go, and nothing opens or connects again.
   if (stopped) return;
   if (!user) return setStatus("signed-out");
+  watch();
   if (user !== last) {
     try {
       localStorage.setItem(LAST_USER, user);

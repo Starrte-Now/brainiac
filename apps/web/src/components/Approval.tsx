@@ -111,6 +111,7 @@ export function ApproveButton({
     <>
       <button
         type="button"
+        data-usage="approve"
         className={primary ? "primary" : undefined}
         disabled={busy || !connected}
         onClick={() => {

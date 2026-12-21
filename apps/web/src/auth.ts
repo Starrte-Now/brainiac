@@ -2,6 +2,8 @@
 // (apps/worker/src/auth/pages.ts `authScript`): Clerk, or a dev session's stand-ins. The shell loads that script
 // before the app (routes/__root.tsx). Where it didn't load (a test, or the script unreachable offline) requests go
 // out as they are and a passkey check says it couldn't be done.
+import { track } from "./usage.ts";
+
 interface Auth {
   /** Renews Clerk's one-minute session cookie if it is about to run out, so the next request carries a good one. */
   fresh(): Promise<void>;
@@ -27,9 +29,15 @@ export const fresh = () => globalThis.kipiAuth?.fresh().catch(() => undefined);
  * didn't answer (or there is no prompt here), or why their answer didn't count, to show them. Never throws.
  */
 export const passkey = async (action?: string): Promise<boolean | string> => {
+  const start = performance.now();
+  const said = (outcome: "signed" | "unanswered" | "refused") =>
+    track("passkey", { outcome, ms: Math.round(performance.now() - start) });
   try {
-    return (await globalThis.kipiAuth?.passkey(action)) ?? false;
+    const answered = (await globalThis.kipiAuth?.passkey(action)) ?? false;
+    said(answered ? "signed" : "unanswered");
+    return answered;
   } catch (error) {
+    said("refused");
     return error instanceof Error && error.message ? error.message : false;
   }
 };

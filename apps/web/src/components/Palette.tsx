@@ -18,13 +18,14 @@ import type { Icon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { typeIcon } from "../icons.ts";
 import { SPRING } from "../motion.ts";
 import { save, setLive } from "../onboarding.ts";
 import { fileOf, notesOf, useRecord } from "../record.ts";
+import { track } from "../usage.ts";
 
 const PAGES = [
   { to: "/", label: "Overview", icon: House },
@@ -93,10 +94,22 @@ const matches = (value: string, search: string) => {
 };
 
 /** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
-function Results({ close }: { readonly close: () => void }) {
+function Results({ close: shut }: { readonly close: () => void }) {
   const { client, files } = useRecord();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
+  // How the search went once it closes, for usage events: how much was typed and whether it led anywhere.
+  const tried = useRef({ chars: 0, results: 0, opened: false });
+  useEffect(
+    () => () => {
+      if (tried.current.chars > 0) track("find", tried.current);
+    },
+    [],
+  );
+  const close = () => {
+    tried.current = { ...tried.current, opened: true };
+    shut();
+  };
   // Read once per opening: the palette is short-lived, and parsing every note on each key press is wasted work.
   const notes = useMemo(
     () =>
@@ -109,8 +122,19 @@ function Results({ close }: { readonly close: () => void }) {
   );
   return (
     <Command label="Go to" loop value={value} onValueChange={setValue} filter={matches}>
-      {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into. */}
-      <Command.Input placeholder="Go to a note or page" autoFocus />
+      <Command.Input
+        placeholder="Go to a note or page"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
+        autoFocus
+        onValueChange={(search) => {
+          const rows = [
+            ...notes.map((n) => `${n.title} ${n.path} ${n.name ?? ""}`),
+            ...PAGES.map((p) => p.label),
+          ];
+          const results = rows.filter((row) => matches(row, search)).length;
+          tried.current = { chars: search.length, results, opened: false };
+        }}
+      />
       <Command.List>
         <Command.Empty>No note or page by that name.</Command.Empty>
         {/* Notes first: the bar already shows the main pages, and the palette is named for notes. */}

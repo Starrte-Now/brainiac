@@ -21,6 +21,7 @@ const APPLIED: Record<string, string> = {
   "0011_passkey_approvals.sql": "4f5a8f16321cc510",
   "0012_passkey_ceremonies.sql": "27cde3e6ff0da32e",
   "0013_search_samples.sql": "9ff013edfa25f296",
+  "0014_usage_events.sql": "6cf02104b546673e",
 };
 
 const FOLDER = join(import.meta.dirname, "..", "infra", "migrations");

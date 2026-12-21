@@ -75,6 +75,10 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
   as a proposal whatever the level. Anything the record already has, by type key, title or inbox text, comes back
   `duplicate`, so importing again changes nothing.
 
+- `report`: tell the Kipi team that Kipi failed, confused or misled the agent, or that something is missing. The same
+  tool failing twice in a row for one connection adds a line to the error that suggests it. It changes nothing in the
+  record, and the words are redacted before they leave ([contract](./01_contract.md), §5).
+
 **Filing and structure**
 
 - `inbox`: take inbox items to file under a lease, renewed by calling again, so two agents never file one item. `done`

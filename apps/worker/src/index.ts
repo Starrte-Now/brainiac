@@ -32,6 +32,7 @@ import { baseOf, findBase } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
 import { routeSite } from "./site.ts";
 import type { Session } from "./site.ts";
+import { sweepUsage, usageIn } from "./usage.ts";
 import { rewrapRecords, VAULT_SWEEP_CRON, waitingToRewrap } from "./vault-rotation.ts";
 
 export { Base } from "./base.ts";
@@ -322,6 +323,11 @@ const siteSession =
           const bound = { baseId: person.baseId, action };
           return withDb(env, ctx, (db) => approvalOf(db, person.who, bound, Date.now()));
         },
+        // Its own connection too, and only for the routes that ask.
+        usage: usageIn({
+          query: <Row>(text: string, values: Array<unknown>) =>
+            withDb(env, ctx, (db) => db.query<Row & object>(text, values)),
+        }),
       };
     });
 
@@ -551,16 +557,18 @@ export default {
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
         const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-        const [email, passkeys, connections, blocked, installations, iD, view, sharing] = await Promise.all([
-          person.identity.emailOf(person.who.userId),
-          approvalPasskeys(pool, person.who.userId),
-          record ? record.activity() : [],
-          record ? record.blockedApps() : [],
-          app ? linked(pool, person.baseId) : undefined,
-          orcid && record ? record.orcid() : undefined,
-          record?.plan(),
-          record?.searchSharing({ actor: "human" }),
-        ]);
+        const [email, passkeys, connections, blocked, installations, iD, view, sharing, usage] =
+          await Promise.all([
+            person.identity.emailOf(person.who.userId),
+            approvalPasskeys(pool, person.who.userId),
+            record ? record.activity() : [],
+            record ? record.blockedApps() : [],
+            app ? linked(pool, person.baseId) : undefined,
+            orcid && record ? record.orcid() : undefined,
+            record?.plan(),
+            record?.searchSharing({ actor: "human" }),
+            usageIn(pool).state(person.baseId),
+          ]);
         // The RPC stub's mapped type widens the activity's rows, so they pass through as the page's own shape.
         const activity: Array<Activity> = connections;
         return accountPage(
@@ -576,6 +584,7 @@ export default {
           },
           view && { view, paid: url.searchParams.get("billing") === "paid" },
           sharing && "on" in sharing ? sharing : undefined,
+          usage,
         );
       });
     }
@@ -645,6 +654,7 @@ export default {
       const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
       try {
         console.log("search samples swept", await sweepSamples(pool));
+        console.log("usage events swept", await sweepUsage(pool));
         const deps = githubDeps(env, pool);
         if (deps) console.log("github sweep", await sweep(deps));
       } finally {

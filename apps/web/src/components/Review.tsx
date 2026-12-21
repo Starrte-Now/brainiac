@@ -603,6 +603,7 @@ export function Review() {
                   // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
                   <button
                     type="button"
+                    data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
                     className={key === "y" ? "primary" : undefined}
                     onClick={() => void act(key)}
                     disabled={
