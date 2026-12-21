@@ -193,65 +193,69 @@ const PlanItemShape = type({
 export const isPlanItem = PlanItemShape.allows;
 const PlanItems = PlanItemShape.array();
 
-export const Refusal = type({ "+": "reject", error: "string", "needsPasskey?": "true" })
-  .or({ "+": "reject", error: "string", conflict: "true" })
-  .or({ "+": "reject", needsApproval: "true", challenge: "string", "host?": "string" })
-  .or({ "+": "reject", needsApproval: "true", "error?": "string", planHash: "string", items: PlanItems })
-  .or({ "+": "reject", needsApproval: "true", error: "string" });
+export const Refusal = /* @__PURE__ */ (() => {
+  return type({ "+": "reject", error: "string", "needsPasskey?": "true" })
+    .or({ "+": "reject", error: "string", conflict: "true" })
+    .or({ "+": "reject", needsApproval: "true", challenge: "string", "host?": "string" })
+    .or({ "+": "reject", needsApproval: "true", "error?": "string", planHash: "string", items: PlanItems })
+    .or({ "+": "reject", needsApproval: "true", error: "string" });
+})();
 
 export function decodeRefusal(body: unknown): Refusal | undefined {
   const refusal = Refusal(body);
   return refusal instanceof type.errors ? undefined : refusal;
 }
 
-const NoteStateShape = type({
-  noteId: "string",
-  seq,
-  deleted: "false",
-  rev: "number.integer >= 1",
-  path: "string",
-  raw: "string",
-  class: noteClass,
-}).or({ noteId: "string", seq, deleted: "true", "withheld?": "true" });
-
-export const ServerMessage = type({
-  type: "'welcome'",
-  clientId: "string",
-  highWater: seq,
-  ackedUpTo: seq,
-  "connection?": {
-    "selected?": "true",
-    level: "'read' | 'propose' | 'write'",
-    sensitive: "boolean",
-    holdDays: "number",
-  },
-  "manifest?": "string | null",
-})
-  .or({ type: "'reset'", clientId: "string", "clientSeq?": "number", reason: "string" })
-  .or({
-    type: "'snapshot'",
-    "selected?": "boolean",
+export const ServerMessage = /* @__PURE__ */ (() => {
+  const NoteStateShape = type({
+    noteId: "string",
     seq,
-    notes: NoteStateShape.array(),
-    attempt: "number | null",
-  })
-  .or({ type: "'changes'", from: seq, to: seq, items: NoteStateShape.array() })
-  .or({
-    type: "'result'",
+    deleted: "false",
+    rev: "number.integer >= 1",
+    path: "string",
+    raw: "string",
+    class: noteClass,
+  }).or({ noteId: "string", seq, deleted: "true", "withheld?": "true" });
+
+  return type({
+    type: "'welcome'",
     clientId: "string",
-    clientSeq: "number",
-    changeId: "string",
-    ok: "boolean",
-    "rev?": "number",
-    "conflict?": { proposalId: "string", fields: "string[]", body: "boolean", deleted: "boolean" },
-    "needsApproval?": { planHash: "string", items: PlanItems },
-    "restoreFailure?": type({ gone: "true" }).or({ path: "string", rename: "number" }),
-    "error?": "string",
+    highWater: seq,
+    ackedUpTo: seq,
+    "connection?": {
+      "selected?": "true",
+      level: "'read' | 'propose' | 'write'",
+      sensitive: "boolean",
+      holdDays: "number",
+    },
+    "manifest?": "string | null",
   })
-  .or({ type: "'proposals' | 'files' | 'manifest'" })
-  .or({ type: "'approved'", approvals: type({ planHash: "string", approvalId: "string" }).array() })
-  .or({ type: "'gap'", clientId: "string", highWater: seq })
-  .or({ type: "'error'", message: "string" });
+    .or({ type: "'reset'", clientId: "string", "clientSeq?": "number", reason: "string" })
+    .or({
+      type: "'snapshot'",
+      "selected?": "boolean",
+      seq,
+      notes: NoteStateShape.array(),
+      attempt: "number | null",
+    })
+    .or({ type: "'changes'", from: seq, to: seq, items: NoteStateShape.array() })
+    .or({
+      type: "'result'",
+      clientId: "string",
+      clientSeq: "number",
+      changeId: "string",
+      ok: "boolean",
+      "rev?": "number",
+      "conflict?": { proposalId: "string", fields: "string[]", body: "boolean", deleted: "boolean" },
+      "needsApproval?": { planHash: "string", items: PlanItems },
+      "restoreFailure?": type({ gone: "true" }).or({ path: "string", rename: "number" }),
+      "error?": "string",
+    })
+    .or({ type: "'proposals' | 'files' | 'manifest'" })
+    .or({ type: "'approved'", approvals: type({ planHash: "string", approvalId: "string" }).array() })
+    .or({ type: "'gap'", clientId: "string", highWater: seq })
+    .or({ type: "'error'", message: "string" });
+})();
 
 export function decodeServerMessage(text: string): ServerMessage | { readonly invalid: string } {
   let data: unknown;

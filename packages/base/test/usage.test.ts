@@ -31,6 +31,8 @@ it("says which tool failed and which arguments it got, never their values", () =
 
 it("keeps an error's rule and drops everything it echoes", () => {
   const cases: Array<[tool: string, args: unknown, said: string, kept: string]> = [
+    ["create", {}, "bad\t (was a (nested) value) here", "bad here"],
+    ["create", {}, "missing (was unfinished", "missing (was unfinished"],
     [
       "draft",
       { verify: "Nadia's TUM letter" },

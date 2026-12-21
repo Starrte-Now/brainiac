@@ -22,7 +22,6 @@ import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
 import { baseOf, findBase } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
-import { routeSite } from "./site.ts";
 import type { Session } from "./site.ts";
 import { sweepUsage, usageIn } from "./usage.ts";
 import { rewrapRecords, waitingToRewrap } from "./vault-rotation.ts";
@@ -420,6 +419,7 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 308);
     }
+    const { routeSite } = await import("./site.ts");
     const site = routeSite(request, env, siteSession(request, env, ctx));
     if (site) return site;
     const { pathname } = url;

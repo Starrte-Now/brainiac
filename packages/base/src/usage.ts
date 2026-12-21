@@ -51,7 +51,14 @@ function troubleOf(error: string, args: unknown): string {
   for (const value of valuesIn(args)) text = text.replaceAll(value, "[value]");
   return redact(
     text
-      .replaceAll(/\s*\(was [^\n]*\)/g, "")
+      .split("\n")
+      .map((line) => {
+        const start = line.indexOf("(was ");
+        if (start < 0) return line;
+        const end = line.lastIndexOf(")");
+        return end < start ? line : line.slice(0, start).trimEnd() + line.slice(end + 1);
+      })
+      .join("\n")
       .replaceAll(/"[^"\n]*"/g, "[value]")
       .replaceAll(/[^\s:(]+\/[^:\n]*?\.md\b/g, "[note]")
       .replaceAll("\n", "; ")
