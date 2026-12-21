@@ -289,4 +289,5 @@ export {
   type ToolContext,
   type ToolName,
 } from "./tools.ts";
+export { usageOf, type AgentCall, type UsageEvent } from "./usage.ts";
 export { PROMPTS } from "./prompts.ts";

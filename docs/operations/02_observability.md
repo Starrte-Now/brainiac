@@ -110,6 +110,25 @@ out of public issues.
 1.10. Each sample names its connection by a short hash. Your own searches on `vp run dev` are kept on your database
 branch, so `--stage dev_$USER` reads them back.
 
+## Where people and agents get stuck
+
+```sh
+vp run struggles --stage prod                       # last 7 days, ranked by how many people hit each problem
+vp run struggles --stage prod --since 30d --emails  # name people by email
+vp run struggles --stage prod --user <email>        # one person's events in order
+vp run struggles --stage prod --json
+```
+
+[`struggles.ts`](../../scripts/struggles.ts) reads "Help improve Kipi" events ([contract](../internals/01_contract.md),
+§5) from the stage's shared database. It prints how many people finished each setup step, what went wrong on the site,
+which agent calls failed and why, what agents said with `report`, messages from "Something off?", and who hit the most
+problems. A line like `3 people, 11x  form left: form.move at input.path on /n/:id` names the control by its markup,
+so search the web app for the class or the `data-usage` name.
+
+`--user` also takes the start of a record's id, which is how people are named without `--emails`. A failed request in a
+timeline holds its `ref`, for `vp run logs --ray <ref>`. The output holds people's messages and may hold their email,
+so keep it out of public issues.
+
 ## When someone reports that search gave garbage
 
 1. Find the pattern. Run `vp run search-stats --stage <stage> --json`. Check whether it is everyone, one script, one

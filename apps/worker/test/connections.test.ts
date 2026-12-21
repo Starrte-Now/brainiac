@@ -4,7 +4,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { grantHash } from "@kipi/base";
-import type { Answer, Connection, Forbidden, GrantPlan, MutationResult, Results } from "@kipi/base";
+import type {
+  Answer,
+  Connection,
+  Forbidden,
+  GrantPlan,
+  MutationResult,
+  Results,
+  UsageEvent,
+} from "@kipi/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -420,6 +428,35 @@ describe("connections", () => {
     expect(await base.searchSharing({ actor: `connection:${cli.id}`, connectionId: cli.id })).toMatchObject({
       status: "forbidden",
     });
+  });
+
+  it("Help improve Kipi hears each call an agent makes, asks a stuck one to report, and takes the report", async () => {
+    const base = await record("usage-events");
+    const cli = await base.addConnection({ kind: "cli" });
+    const call = (name: string, args: unknown) => base.tool({ connectionId: cli.id }, name, args);
+    const first = await call("search", { text: 7 });
+    const second = await call("search", { text: 7 });
+    expect(first).toMatchObject({ ok: false });
+    expect(JSON.stringify(first)).not.toContain("report");
+    expect(JSON.stringify(second)).toContain("tell the Kipi team with report");
+    const said = {
+      kind: "failed",
+      tool: "search",
+      goal: "Find a role",
+      happened: "Refused twice",
+      blocked: true,
+    };
+    expect(await call("report", said)).toEqual({ ok: true, value: { status: "received" } });
+    const events: Array<UsageEvent> = JSON.parse(await base.usageEvents());
+    expect(events.map(({ name, data }) => [name, data["tool"], data["outcome"]])).toEqual([
+      ["call", "search", "error"],
+      ["call", "search", "error"],
+      ["call", "report", "ok"],
+      ["report", "search", undefined],
+    ]);
+    // One agent's events read in order, and never name its connection.
+    expect(new Set(events.map((event) => event.session)).size).toBe(1);
+    expect(JSON.stringify(events)).not.toContain(cli.id);
   });
 
   it("a note an agent opens after a search says why the search left it out, though the record restarted between", async () => {

@@ -595,7 +595,7 @@ export function Review() {
         </AnimatePresence>
       </div>
       <Tooltip.Provider delay={450}>
-        <div className="keys" role="toolbar" aria-label="Review">
+        <div className="keys" role="toolbar" aria-label="Review" data-repeats>
           {KEYS.map(([key, label, KeyIcon, hint]) => (
             <Tooltip.Root key={key}>
               <Tooltip.Trigger
@@ -603,6 +603,7 @@ export function Review() {
                   // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
                   <button
                     type="button"
+                    data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
                     className={key === "y" ? "primary" : undefined}
                     onClick={() => void act(key)}
                     disabled={

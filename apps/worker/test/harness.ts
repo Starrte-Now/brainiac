@@ -10,7 +10,7 @@ import {
   search,
   unseal,
 } from "@kipi/base";
-import type { ChunkInput, Connection, Job, NoteClass, Principal, Sample } from "@kipi/base";
+import type { ChunkInput, Connection, Job, NoteClass, Principal, Sample, UsageEvent } from "@kipi/base";
 
 import { ownershipCode } from "@kipi/core";
 import type { PlanItem } from "@kipi/core";
@@ -25,6 +25,7 @@ import { consume } from "../src/jobs.ts";
 import type { Models } from "../src/jobs.ts";
 import { routeSite } from "../src/site.ts";
 import type { Session } from "../src/site.ts";
+import type { Usage } from "../src/usage.ts";
 import { registries } from "./registries.ts";
 import { linkedinOutput, treg } from "./treg.ts";
 
@@ -73,6 +74,22 @@ export class TestBase extends Base {
   /** The samples kept, as the team reads them. */
   sharedSamples(): Array<Sample> {
     return this.#shared.samples;
+  }
+
+  /** "Help improve Kipi" events this record's agents made, in place of Neon (usage.ts, whose own test has the SQL). */
+  readonly #usage: Array<UsageEvent> = [];
+
+  protected override usage(): Usage {
+    return {
+      add: async (_, events) => void this.#usage.push(...events),
+      set: async () => {},
+      state: async () => ({ on: true, events: this.#usage.length }),
+    };
+  }
+
+  /** The events sent, as JSON: RPC's types drop an object holding `unknown`. */
+  usageEvents(): string {
+    return JSON.stringify(this.#usage);
   }
 
   /** R2 deletes left to fail, as if R2 were down. */
@@ -390,6 +407,9 @@ const fakeSession =
     return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
   };
 
+/** "Help improve Kipi" events the site routes took, in place of Neon. */
+const siteUsage: Array<UsageEvent> = [];
+
 /** The checks the fake site session has let through, as `<user> <change>`: each counts once. */
 const taken = new Set<string>();
 
@@ -416,6 +436,11 @@ const fakeSiteSession =
         if ((proof !== "1" && proof !== action) || taken.has(taking)) return undefined;
         taken.add(taking);
         return { credentialId: `session-${user}`, counter: 0, assertion: JSON.stringify({ action }) };
+      },
+      usage: {
+        add: async (_, events) => void siteUsage.push(...events),
+        set: async () => {},
+        state: async () => ({ on: true, events: siteUsage.length }),
       },
     };
   };

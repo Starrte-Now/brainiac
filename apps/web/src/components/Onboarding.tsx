@@ -21,6 +21,7 @@ import { calm, GLIDE } from "../motion.ts";
 import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
 import type { Activity, Step, StepId } from "../onboarding.ts";
 import { api, useRecord } from "../record.ts";
+import { track } from "../usage.ts";
 
 const ICONS: Record<StepId, Icon> = {
   tour: Compass,
@@ -280,6 +281,11 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   const count = required.filter((step) => step.done).length;
   const all = count === required.length;
   const open = row === undefined ? required.find((step) => !step.done)?.id : row;
+  // Where setup stands, each time it moves, so the team sees which step people stop at.
+  const reached = steps.flatMap((step) => (step.done ? [step.id] : [])).join(",");
+  useEffect(() => {
+    if (online && activity) track("steps", { done: reached, tour: saved.tour ?? "unseen" });
+  }, [online, activity, reached, saved.tour]);
   return (
     <div className="fold" data-shut={shut || undefined} inert={shut} aria-hidden={shut}>
       <div>

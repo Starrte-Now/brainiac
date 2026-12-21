@@ -8,6 +8,7 @@ import { commitField, editField, inputOf, shownOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { notesOf, saveOnline } from "../record.ts";
+import { fieldName, track } from "../usage.ts";
 import { HeldEdit } from "./Approval.tsx";
 import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
@@ -93,6 +94,7 @@ function FieldInput({
     void commitField(client, noteId, manifest, field, input, online).then((problem) => {
       // A held edit stays queued: approved, it arrives as the person's own value.
       if (save && (unchanged || (problem && !approval))) drop(save);
+      if (problem && !approval) track("field", { field: fieldName(field.name), problem: "refused" });
       setIssue(approval ? undefined : problem);
       setHeld(approval && { approval, ...(save && { save }) });
     });
@@ -118,7 +120,7 @@ function FieldInput({
     setIssue(undefined);
   };
   const settle = (input: HTMLInputElement) => {
-    if (issue) return;
+    if (issue) return track("field", { field: fieldName(field.name), problem: "invalid" });
     // Left mid-year ("2" over 2025 reads as year 0002), the date isn't what the person meant, so it isn't kept.
     const partial =
       input.validity.badInput || (input.type === "date" && text !== "" && Number(text.slice(0, 4)) < 1000);
@@ -128,6 +130,7 @@ function FieldInput({
     input.value = seen.current;
     setText(seen.current);
     setReverted(true);
+    track("field", { field: fieldName(field.name), problem: "incomplete" });
   };
 
   const id = `field-${field.name}`;

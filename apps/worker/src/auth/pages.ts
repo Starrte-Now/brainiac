@@ -234,6 +234,7 @@ export function accountPage(
   orcid?: OrcidSection,
   plan?: PlanSection,
   sharing?: SharingSection,
+  usage?: UsageSection,
 ): Response {
   const appRows = connections
     .map(appOf)
@@ -342,12 +343,22 @@ ${
       }</li></ul>
 <details><summary>What gets shared</summary><p>After each search or ask your agent makes, the Kipi team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p class="note">Never files, note text, field values or secrets. Each sample is kept 30 days, and deleting your account deletes them too.</p></details></section>`
     : "";
+  const usageSection = usage
+    ? `<section id="usage-sharing"><h2>Help improve Kipi</h2><ul class="scope"><li>${
+        usage.on
+          ? `<span>On<br><span class="note">${usage.events} ${usage.events === 1 ? "event" : "events"} shared, each kept 90 days. Turning it off deletes them now.</span></span>
+<button type="button" class="quiet" data-usage="false">Turn off</button>`
+          : `<span>Off<br><span class="note">Nothing about how you or your agents use Kipi is shared.</span></span>
+<button type="button" class="quiet" data-usage="true">Turn on</button>`
+      }</li></ul>
+<details><summary>What gets shared</summary><p>So the Kipi team can see where people get stuck, tied to your account: the pages you open, the controls you press, how long things take, errors, and forms you start and leave. For your agents: which tools they call, whether each call worked, why one failed, and problems they report to the team in their own words, with IDs, links and logins removed.</p><p class="note">Never what you type, what a note says, files or secrets, except a message you write to the team yourself.</p></details></section>`
+    : "";
   return page(
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
 <p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
-<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing.</p>
+<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing. The team also sees how you and your agents use Kipi and what fails. Turn off <a href="#usage-sharing">Help improve Kipi</a> to delete that too.</p>
 <p>Choose an agent and authorize Kipi. Laptop setup is optional.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
@@ -386,6 +397,7 @@ ${githubSection}
 ${orcidSection}
 ${planSection}
 ${sharingSection}
+${usageSection}
 ${
   activityRows
     ? `<section id="connection-permissions"><h2>What your connections can see</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
@@ -514,6 +526,15 @@ for (const button of document.querySelectorAll("[data-sharing]")) {
     location.reload();
   });
 }
+for (const button of document.querySelectorAll("[data-usage]")) {
+  button.onclick = run(async () => {
+    const on = button.dataset.usage === "true";
+    if (!on && !confirm("Turn off Help improve Kipi? Everything already shared, messages to the team included, is deleted now.")) return;
+    const res = await fetch("/api/usage-sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
+    location.reload();
+  });
+}
 for (const button of document.querySelectorAll("[data-allow]")) {
   button.onclick = run(async () => {
     const res = await fetch("/api/apps/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.allow }) });
@@ -597,6 +618,12 @@ const megabytes = (bytes: number) =>
 export interface SharingSection {
   readonly on: boolean;
   readonly samples: number;
+}
+
+/** "Help improve Kipi" (usage.ts): whether it's on, and how many events are kept now. */
+export interface UsageSection {
+  readonly on: boolean;
+  readonly events: number;
 }
 
 export interface OrcidSection {

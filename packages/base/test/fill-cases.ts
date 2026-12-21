@@ -208,7 +208,10 @@ export const fillCases: Record<string, Case> = {
       via(writer),
     );
     ok(!unknown.ok);
-    equal(unknown.error, "No secret named portal.kth. Secrets saved for campus.tum.de: portal.tum.");
+    equal(
+      unknown.error.split("\n\n")[0],
+      "No secret named portal.kth. Secrets saved for campus.tum.de: portal.tum.",
+    );
   },
 
   "the person's Fill releases values once, on the saved domain, with their passkey for an ask secret": (

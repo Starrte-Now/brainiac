@@ -7,12 +7,15 @@ import { isEmail, validSelection } from "@kipi/base";
 import type { FileToken, Signature } from "@kipi/base";
 import { EXTENSION_ORIGIN } from "@kipi/core";
 import type { PlanItem } from "@kipi/core";
+import { type } from "arktype";
 
 import { ACTION_LENGTH } from "./auth/identity.ts";
 import type { Checked } from "./auth/identity.ts";
 import type { Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
+import { Feedback, SiteEvents } from "./usage.ts";
+import type { Usage } from "./usage.ts";
 import { isUsercontent, serveUsercontent } from "./usercontent.ts";
 
 /**
@@ -28,6 +31,8 @@ export type Session = () => Promise<
       readonly baseId: string;
       checked(): Promise<Checked>;
       approval(action: string): Promise<Signature | undefined>;
+      /** Where "Help improve Kipi" events are kept (usage.ts). */
+      readonly usage: Usage;
     }
   | undefined
 >;
@@ -285,6 +290,33 @@ async function serveApi(
     if ("status" in shared && shared.status === "needsApproval")
       return json({ needsApproval: true, challenge: shared.challenge }, 409);
     return "status" in shared || "error" in shared ? refusal(shared) : json(shared);
+  }
+  // "Help improve Kipi" (usage.ts): what happened in a tab, answered with whether the person shares it so the tab
+  // stops when they don't; the switch, which only this session reaches; and a message the person writes the team.
+  if (pathname === "/api/usage" && post) {
+    const sent = SiteEvents(body);
+    if (sent instanceof type.errors) return failed(400, "Those aren't events this site sends.");
+    await person.usage.add(
+      person.baseId,
+      sent.events.map((event) => ({ ...event, source: "site", session: sent.session })),
+    );
+    return json({ on: (await person.usage.state(person.baseId)).on });
+  }
+  if (pathname === "/api/usage-sharing") {
+    const on = field(body, "on");
+    if (post && typeof on !== "boolean") return failed(400, "Say whether to share.");
+    if (typeof on === "boolean") await person.usage.set(person.baseId, on);
+    return json(await person.usage.state(person.baseId));
+  }
+  if (pathname === "/api/feedback" && post) {
+    const said = Feedback(body);
+    if (said instanceof type.errors || said.text.trim() === "")
+      return failed(400, "Write what happened, in up to 4,000 characters.");
+    const { text, page, session: tab } = said;
+    await person.usage.add(person.baseId, [
+      { source: "person", name: "feedback", session: tab, data: { text, page } },
+    ]);
+    return json({ sent: true });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
     return serveSecrets(request, body, record, signedFor);

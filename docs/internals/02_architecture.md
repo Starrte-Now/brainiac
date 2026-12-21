@@ -81,7 +81,7 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
   on read, and search reads graph edges from front-matter. The `questions`, `checks` and `edges` tables exist but stay
   empty. Don't write to them expecting a reader.
 - **The shared database holds only what spans records.** The registry from owner to record id, Kipi's own passkeys
-  and their ceremonies, GitHub App installations and the records they feed, and search samples. Billing keeps nothing
+  and their ceremonies, GitHub App installations and the records they feed, search samples and usage events. Billing keeps nothing
   there: the billing provider knows the customer by user id, and the record keeps the plan.
 - **Old auth tables wait for the last claim.** The tables from the previous self-hosted auth are still in the shared
   database. Only `user` is read, once per person, to hand them their old account's record (`claim` in
@@ -96,7 +96,7 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 - **Retention inside the record.** The change feed and each sync change's answer are kept 90 days, and an older
   cursor gets a snapshot. A client's high-water mark is kept permanently, so a retry months later is still
   recognized. Displaced versions on a laptop are kept a week for `kipi restore`. User-facing retention (tombstones,
-  undo, search samples, account deletion) is in [the contract](./01_contract.md).
+  undo, search samples, usage events, account deletion) is in [the contract](./01_contract.md).
 
 ## Schema changes reach records lazily
 

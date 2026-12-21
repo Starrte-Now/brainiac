@@ -203,6 +203,27 @@ offline. If the upload checks still find anything in the redacted text, none of 
 passkey, holds from the next call and deletes every kept sample. Turning it on again is privacy loosening (§4).
 Without it, search telemetry is counts and labels only ([search telemetry](./09_search-telemetry.md)).
 
+### Usage events ("Help improve Kipi")
+
+On for every record unless the person turns it off on the account page. It shows the Kipi team where people and their
+agents get stuck. An event holds:
+
+- from the site ([`usage.ts`](../../apps/web/src/usage.ts)): pages by their route, controls by their markup, clicks
+  that did nothing, errors shown, crashes, forms left half done and the field they stopped at, slow and failed
+  requests, passkey outcomes and which setup steps are done;
+- from each agent call ([`usage.ts`](../../packages/base/src/usage.ts)): the tool, the client, how it ended, the
+  names of its arguments, and why it failed with every argument's value masked;
+- what an agent says with the `report` tool, redacted inside the record first.
+
+Apart from an agent's own words in a report, an event never holds a note's text, title, path or id, a field's value,
+a search question, or anything the person types. The `report` tool asks agents to leave record content out. A field
+the person named themselves is sent as `custom`. Turning it off needs no passkey, deletes every kept event, and wins
+every race with an event in flight. Turning it on again needs no passkey either, since events describe use, not the
+record.
+
+A message the person sends with "Something off?" is theirs to give. It goes to the team as written, with the page it
+was sent from, whether or not they share usage. Turning sharing off deletes earlier messages too.
+
 ### What a laptop copy holds
 
 - **Normal notes by default.** Not built yet: their files on disk. The daemon syncs markdown only.
@@ -221,9 +242,11 @@ Without it, search telemetry is counts and labels only ([search telemetry](./09_
   30 days.
 - **Search samples are kept 30 days**, then purged by the daily sweep. Turning "Help improve search" off deletes them
   at once.
+- **Usage events and messages to the team are kept 90 days**, then purged by the daily sweep. Turning "Help improve
+  Kipi" off deletes them at once.
 - **Deleting an account removes live data within 24 hours.** Not built yet. The plan: it removes the record's store,
-  its files in file storage, indexes, its rows in the shared database and its search samples. Disaster-recovery
-  copies (the record store's point-in-time recovery, the shared database's restore window) expire within 30 days and
+  its files in file storage, indexes, its rows in the shared database, its search samples and its usage events.
+  Disaster-recovery copies (the record store's point-in-time recovery, the shared database's restore window) expire within 30 days and
   are never restored into a deleted account.
 - Not built yet: the settings page listing processors and what they keep (email delivery logs, page-reader call
   logs).

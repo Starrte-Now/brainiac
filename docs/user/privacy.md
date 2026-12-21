@@ -56,6 +56,7 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 - **Undo**: Works on changes from the last **30 days**.
 - **Deleted files**: Removed **30 days** after the last note that could restore them is gone.
 - **Search samples**: Kept **30 days**. Turning **Help improve search** off deletes them at once.
+- **Usage events and your messages to the team**: Kept **90 days**. Turning **Help improve Kipi** off deletes them at once.
 
 ## Export and deletion
 
@@ -70,6 +71,20 @@ Kipi has no one-click export or account deletion yet. A [local copy](./local-cop
 - The notes your agent opened that search hadn't shown, the same way, and how search ranked each one.
 
 A sample never holds a file, a note's text or field values, a secret, or anything from a laptop offline. Turn it off in **Account → Help improve search**. That needs no passkey, takes effect from the next search, and deletes every kept sample. Turning it back on needs your passkey.
+
+## Help improve Kipi
+
+**Help improve Kipi** is on by default. It shows the Kipi team where you and your agent get stuck:
+
+- The pages you open, the buttons you press, and the ones that did nothing.
+- Errors you were shown, forms you left half done, and the field you stopped at, by its name.
+- How long things took, and which setup steps you finished.
+- Each tool your agent called, whether it worked, and why it failed, with the values it sent left out.
+- What your agent tells the team when Kipi fails it. Emails, links, logins, long numbers, and IDs are removed.
+
+Your agent is asked to leave what your record says out of that. Nothing else shared holds what you type, what a note says, its title, or what your agent searched for. Turn it off in **Account → Help improve Kipi**. That deletes everything kept, and you can turn it back on whenever you like.
+
+**Something off?** in the top bar sends the team a message in your own words. It's sent as you wrote it, even with **Help improve Kipi** off, so leave out passwords and ID numbers.
 
 ## What Kipi can't stop
 
