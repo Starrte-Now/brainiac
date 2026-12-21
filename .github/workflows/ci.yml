@@ -55,13 +55,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - uses: ./.github/actions/setup
+        with:
+          require-pnpm: "true"
       # The checkout is the PR merged onto main, so its first parent is main as the PR would land on it.
       - name: Bench main on this runner
         run: |
           set -o pipefail
           git worktree add "$RUNNER_TEMP/main" HEAD^1
           cd "$RUNNER_TEMP/main"
-          if [ -f apps/worker/bench/bench.ts ] && "$GITHUB_WORKSPACE/node_modules/.bin/vp" i --frozen-lockfile; then
+          if [ -f apps/worker/bench/bench.ts ] && pnpm install --frozen-lockfile; then
             node apps/worker/bench/bench.ts | tee "$RUNNER_TEMP/main.txt" ||
               echo "::warning::main's own bench failed or went over a target on this runner."
           fi
