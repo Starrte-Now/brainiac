@@ -595,7 +595,7 @@ export function Review() {
         </AnimatePresence>
       </div>
       <Tooltip.Provider delay={450}>
-        <div className="keys" role="toolbar" aria-label="Review">
+        <div className="keys" role="toolbar" aria-label="Review" data-repeats>
           {KEYS.map(([key, label, KeyIcon, hint]) => (
             <Tooltip.Root key={key}>
               <Tooltip.Trigger

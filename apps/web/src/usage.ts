@@ -164,20 +164,24 @@ export async function timed(
 ): Promise<Response> {
   const start = performance.now();
   requests++;
-  const said = (status: number, ref?: string | null) =>
+  const said = (status: number, ms: number, ref?: string | null) =>
     track("request", {
       method,
       path: endpointOf(path),
       status,
-      ms: Math.round(performance.now() - start),
+      ms: Math.round(ms),
       ...(ref && { ref }),
     });
   try {
     const res = await request();
-    if (!res.ok || performance.now() - start > 3_000) said(res.status, res.headers.get("cf-ray"));
+    const ms = performance.now() - start;
+    if (!res.ok || ms > 3_000) said(res.status, ms, res.headers.get("cf-ray"));
     return res;
   } catch (error) {
-    if (!(error instanceof DOMException && error.name === "AbortError")) said(0);
+    // Leaving the page cuts its requests off too, which looks the same from here. Only a page still open a moment
+    // later was let down.
+    const ms = performance.now() - start;
+    if (!(error instanceof DOMException && error.name === "AbortError")) setTimeout(() => said(0, ms), 1_000);
     throw error;
   }
 }
@@ -311,8 +315,9 @@ export function watch() {
       const same = control ?? event.composedPath()[0] ?? target;
       const recent = clicks?.target === same ? clicks.times.filter((time) => time > timeStamp - 1_500) : [];
       clicks = { target: same, times: [...recent, timeStamp] };
-      // The fourth quick click on one spot; a double or triple click selects text.
-      if (!typing && clicks.times.length === 4) track("rage", { at });
+      // The fourth quick click on one spot; a double or triple click selects text. Some buttons are made to be
+      // pressed quickly, card after card (`data-repeats`).
+      if (!typing && clicks.times.length === 4 && !target.closest("[data-repeats]")) track("rage", { at });
     },
     { capture: true },
   );

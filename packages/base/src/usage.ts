@@ -54,6 +54,7 @@ function troubleOf(error: string, args: unknown): string {
       .replaceAll(/\s*\(was [^\n]*\)/g, "")
       .replaceAll(/"[^"\n]*"/g, "[value]")
       .replaceAll(/[^\s:(]+\/[^:\n]*?\.md\b/g, "[note]")
+      .replaceAll("\n", "; ")
       .replace(/(?<=[^\s.])\.\s[\s\S]*$/, "."),
   );
 }

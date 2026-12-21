@@ -13,7 +13,7 @@ it("says which tool failed and which arguments it got, never their values", () =
   const [event] = call({
     tool: "create",
     args: { type: "TestScore", title: "Nadia's IELTS", fields: { overall: "7.5" }, colour: "red" },
-    answer: { ok: false, error: `colour must be removed (was "red")` },
+    answer: { ok: false, error: `text must be a string (was missing)\ncolour must be removed (was "red")` },
   });
   expect(event).toEqual({
     source: "agent",
@@ -23,7 +23,7 @@ it("says which tool failed and which arguments it got, never their values", () =
       tool: "create",
       client: "claude.ai",
       outcome: "error",
-      why: "colour must be removed",
+      why: "text must be a string; colour must be removed",
       args: ["type", "title", "fields", "colour"],
     },
   });

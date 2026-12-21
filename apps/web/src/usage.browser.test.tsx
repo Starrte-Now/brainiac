@@ -7,7 +7,7 @@ import { IELTS_2026, manifest, tab } from "../test/tab.ts";
 import { FieldForm } from "./components/FieldForm.tsx";
 import { Feedback } from "./components/Feedback.tsx";
 import { fieldsOf } from "./fields.ts";
-import { viewed, watch } from "./usage.ts";
+import { timed, viewed, watch } from "./usage.ts";
 
 /** Every body this tab sent, and whether the record still wants usage events. */
 const sent: Array<{ readonly path: string; readonly body: string }> = [];
@@ -127,6 +127,33 @@ it("counts an error once it says something, not the empty region toasts are read
   expect((await events()).filter(({ name }) => name === "alert").map(({ data }) => data["at"])).toEqual([
     "div.region",
   ]);
+});
+
+it("counts quick clicks over and over, except on buttons made for them", async () => {
+  await using screen = await render(
+    <>
+      <button type="button" className="stuck">
+        Stuck
+      </button>
+      <div data-repeats>
+        <button type="button">Next card</button>
+      </div>
+    </>,
+  );
+  for (const name of ["Stuck", "Next card"])
+    for (let press = 0; press < 4; press++) await userEvent.click(screen.getByRole("button", { name }));
+  const rage = (await events()).filter(({ name }) => name === "rage");
+  expect(rage.map(({ data }) => data["at"])).toEqual(["button.stuck"]);
+});
+
+it("counts a request nothing answered, but not one the person cut off by leaving", async () => {
+  const cutOff = timed("/api/notes", "GET", () => Promise.reject(new TypeError("Failed to fetch")));
+  await expect(cutOff).rejects.toThrow("Failed to fetch");
+  // Leaving sends what is known so far. The page is gone after that, and its waits with it.
+  dispatchEvent(new PageTransitionEvent("pagehide"));
+  expect(sent.map(({ body }) => body).join("")).not.toContain("/api/notes");
+  const stayed = (await events()).filter(({ name }) => name === "request");
+  expect(stayed.map(({ data }) => data)).toMatchObject([{ path: "/api/notes", method: "GET", status: 0 }]);
 });
 
 it("stops for good once the record says the person turned it off", async () => {
