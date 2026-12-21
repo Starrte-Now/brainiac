@@ -1,8 +1,3 @@
-// The retrieval eval (evals/retrieval/README.md): asks every golden question of the fixture record through each
-// route an agent uses (query, search, ask context), as the person's own Claude, and scores the notes that come back.
-// Keyword-only by default, as a laptop's copy answers before its notes are embedded; `--hybrid` embeds the record
-// and each question with the cloud's own model first, so search ranks by words and meaning as the record does;
-// `--local` does the same with the laptop's own model (apps/cli/src/model.ts), as a laptop answers offline.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -48,10 +43,6 @@ if (values.hybrid && values.local) throw new Error("--hybrid or --local, not bot
 const run: Run = values.hybrid ? "hybrid" : values.local ? "local" : "keyword";
 const model = run === "local" ? LOCAL_MODEL : EMBED_MODEL;
 
-/**
- * The laptop's model, downloaded into the CLI's data folder (as `kipi daemon run` does) if it isn't there yet,
- * and run as the CLI runs it: ONNX Runtime's WebAssembly build, on one thread.
- */
 async function laptop(): Promise<Embedder> {
   const dir = modelDir(configDir());
   await download(dir);
@@ -63,7 +54,6 @@ async function laptop(): Promise<Embedder> {
 
 let local: Promise<Embedder> | undefined;
 
-/** Each text as a chunk or a question (`embedText`), by the run's model. */
 const embed: Embed = async (as, texts) => {
   if (run !== "local") return cloud(as, texts);
   local ??= laptop();
@@ -72,7 +62,6 @@ const embed: Embed = async (as, texts) => {
 
 const { sql } = fixtureRecord(RECORD);
 if (run !== "local") addFiles(sql, Date.now());
-// The person's own Claude: it may read everything, sensitive notes included.
 const reader = connection(sql, "read", true).connection;
 const asked = cases.flatMap((c) => ROUTES.map((route) => ({ c, route, words: callFor(c, route)?.words })));
 const questions = [...new Set(asked.flatMap(({ words }) => (words ? [words] : [])))];
@@ -91,13 +80,11 @@ const retrieved = asked.flatMap(({ c, route, words }) => {
   const vector = modeOf(run, route) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
   const got = retrieve(sql, reader, c, route, vector && { vector, model, whole: run === "local" });
   if (!got) return [];
-  // A route that fell back to keywords would score a hybrid run on the wrong ranking.
   if (route !== "query" && got.mode !== modeOf(run, route))
     throw new Error(`${c.id} ${route}: answered in ${got.mode} mode, not ${modeOf(run, route)}`);
   return [got];
 });
 
-// The same questions as an agent sends them, with no limit: what it actually reads.
 const DEFAULT_ROUTES = ["search", "ask"] as const;
 const asSent = cases.flatMap((c) =>
   DEFAULT_ROUTES.flatMap((route) => {
@@ -118,7 +105,6 @@ const sent = DEFAULT_ROUTES.map((route) => whole(cases, asSent, route));
 
 const paired = replay(cases, retrieved);
 const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
-// A run of some cases only (`--case`) measures them, and is held to no gate.
 const gates = values.case ? [] : gatesOf(cases, retrieved, run, asSent);
 const ok = gates.every((g) => g.ok);
 const rate = (found: number, of: number) => (of === 0 ? "-" : `${(found / of).toFixed(2)} (${found}/${of})`);

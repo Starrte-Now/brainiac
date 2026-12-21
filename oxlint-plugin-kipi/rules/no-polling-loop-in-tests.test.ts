@@ -3,7 +3,6 @@ import { describe } from "vite-plus/test";
 import { ruleHarness } from "../test/harness.ts";
 
 const rule = ruleHarness("no-polling-loop-in-tests");
-// A folder per rule: the rule test files run at once, and each case writes its file.
 const TEST = "no-polling-loop-in-tests/sync.test.ts";
 
 describe("kipi/no-polling-loop-in-tests", () => {

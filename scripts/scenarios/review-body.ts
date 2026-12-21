@@ -1,28 +1,22 @@
 import type { Agent } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
-// A note with no value fields (a Fact that is all prose) can be checked from review (#221). Her agent files one;
-// the review card shows its body as written, Correct checks that body with her passkey (the dev session's stand-in,
-// apps/worker/src/dev.ts), and the overview marks it checked. From then on her agent can't change the body
-// without her passkey.
 const TITLE = "Grade 8 piano, distinction";
 const BODY =
   "Passed the Grade 8 piano exam with distinction in June 2024, examined at the Northvale music centre.\n";
 
-/** The Fact her agent filed, as the agent reads it now. */
 async function factOf(agent: Agent, id: string) {
   const got = await agent.call("get", { ids: [id] });
   const notes: unknown =
     got.ok && got.value && typeof got.value === "object" && "notes" in got.value
       ? got.value.notes
       : undefined;
-  const [note]: Array<unknown> = Array.isArray(notes) ? notes : [];
+  const note: unknown = Array.isArray(notes) ? notes[0] : undefined;
   if (!note || typeof note !== "object" || !("rev" in note) || typeof note.rev !== "number")
     throw new Error(`get answered ${JSON.stringify(got)}`);
   return { rev: note.rev, bodyVerified: "bodyVerified" in note && note.bodyVerified === true };
 }
 
-// What one step leaves for the next. One run of the scenario per process, so module scope is this run's.
 let factId = "";
 
 export default {
@@ -49,8 +43,6 @@ export default {
       run: async (page) => {
         await page.goto(new URL("/review", page.url()).toString());
         const heading = page.getByRole("heading", { level: 1 });
-        // Review walks worst first, so step past the fixture's other items to the Fact. A skipped card leaves
-        // before the next one is the only heading.
         for (let shown = await heading.textContent(), skipped = 0; shown !== TITLE; skipped++) {
           if (shown === null || skipped > 30) throw new Error("review never reached the fact");
           await page.getByRole("button", { name: /^Skip/ }).click();

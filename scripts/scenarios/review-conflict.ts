@@ -29,6 +29,7 @@ export default {
           );
           ids.push(result.value.id);
         }
+        ok(ids[1], "expected a second project id");
         await page.goto(new URL("/review", page.url()).href);
         await page.getByRole("heading", { name: "BusKoi" }).waitFor();
         const phone = await page.context().newPage();
@@ -76,7 +77,6 @@ export default {
           ok: true,
           value: { notes: [{ rev: 6, review: [{ field: "supersedes" }] }] },
         });
-        // A newer decision replaces the project while the original edge still needs review.
         const latest = await agent.call("create", {
           type: "Project",
           duplicate_ok: true,

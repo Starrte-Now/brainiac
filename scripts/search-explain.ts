@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-// `vp run search-explain "<question>"`: runs one search on the retrieval eval's record (the fixture student after a
-// year of use, evals/retrieval) and prints why every note stood where it did: its place after fusion, where the
-// keyword ranking put it and how much of the question it holds, where the meaning's ranking put it and how near it
-// stood (`NEAR_Z` is the floor), what kept it out, and what its entry cost the answer. The loop for a search a
-// sample or an eval says went wrong: reproduce it here, change packages/base/src/search.ts, run it again.
-//   --tool ask|search   which tool asks it (default ask, in context mode)
-//   --hybrid            rank by meaning too, as the cloud does (Workers AI; run under `doppler run`)
-//   --why <path>        also say why this note was or wasn't shown, even when no ranking reached it
-//   --all               every note the fusion held, not just the first 30
-//   --json              the results as JSON, for an agent
 import { parseArgs } from "node:util";
 
 import {
@@ -29,7 +19,6 @@ import { connection, fixtureRecord } from "../evals/shared/world.ts";
 
 type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
 
-/** What a note or page is called here: its path, or a file's name and page. */
 function nameOf(
   sql: Sql,
   found: { readonly noteId: string } | { readonly fileSha: string; readonly page: number },
@@ -46,17 +35,11 @@ function nameOf(
 
 const z = (value: number | undefined) => (value === undefined ? "" : value.toFixed(2));
 
-/** Where search ranked a note the answer then cut, beside the cut. */
 function whyMissedStanding(results: SearchEvent["results"], id: string) {
   const ranked = whyMissed(results, id);
   return "rank" in ranked ? { rank: ranked.rank, words: ranked.words, meaning: ranked.meaning } : {};
 }
 
-/**
- * What became of a note or page in the answer, which is what an agent read: `shown` when the answer holds it (`kind`
- * when search hadn't shown it and the question's kind brought it), else what `ask` cut it for, else search's own
- * fate (`gone` for one search showed that never reached the answer).
- */
 function fateIn(why: Why, { spent }: SearchEvent): string {
   const key = whyKey(why);
   if (spent.results.has(key)) return why.fate === "shown" ? "shown" : "shown (kind)";
@@ -79,7 +62,6 @@ const COLUMNS = [
   "chars",
 ] as const;
 
-/** One row of the table: what an agent reads to see why a note stood where it did, and which words lifted it. */
 function row(
   sql: Sql,
   why: Why,
@@ -138,7 +120,9 @@ async function main() {
       actor: `connection:${reader.id}`,
       connection: reader,
       now: Date.now(),
-      observe: (event) => seen.push(event),
+      observe: (event) => {
+        seen.push(event);
+      },
       ...(vector && { vector, model: EMBED_MODEL }),
     },
   );
@@ -147,7 +131,6 @@ async function main() {
   if (!event) throw new Error("The call ran no search.");
   const { results, spent } = event;
   const fused = new Set(results.whys.map(whyKey));
-  // What the answer spent on notes search didn't rank: ask's me.md and the kinds the question names.
   const added = [...spent.results.entries()]
     .filter(([key]) => !fused.has(key))
     .map(([key, chars]) => ({ ...nameOf(sql, { noteId: key }), chars }));
@@ -157,7 +140,6 @@ async function main() {
   );
   const asked = values.why === undefined ? undefined : getNoteByPath(sql, values.why);
   if (values.why !== undefined && !asked) throw new Error(`No note at ${values.why}.`);
-  // Shown is what the answer held: a hit, or a note of a kind the question named.
   const target = asked && {
     note: asked.path,
     ...(spent.results.has(asked.id)

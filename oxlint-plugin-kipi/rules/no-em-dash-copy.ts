@@ -1,10 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-// Built from the code point so formatters never turn it back into a literal this rule would flag.
 const EM_DASH = String.fromCodePoint(0x2014);
 
-// Comments are not product copy, so only string, template and JSX text nodes are checked.
 export default defineRule({
   meta: {
     type: "suggestion",

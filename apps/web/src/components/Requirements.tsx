@@ -1,6 +1,3 @@
-// An application's requirements on the site (docs/internals/03_record-format.md, "A requirement is met only when..."):
-// judged in the browser by the same `requirementsOf` the record's `query` and `get` use, over this tab's copy, so
-// the site and the person's Claude never disagree. A manual one is ticked through the note's normal edit path.
 import { headline, parseRequirement, requirementsOf } from "@kipi/core";
 import type { Manifest, ReviewNote } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
@@ -22,17 +19,16 @@ export function Requirements({
   readonly client: SyncClient;
   readonly manifest: Manifest | null;
   readonly application: ReviewNote;
-  /** Before the record answers, this tab may hold only its stored copy, without the sensitive notes it never keeps. */
   readonly live: boolean;
-  /** A sensitive application while offline: shown, not tickable. */
   readonly disabled: boolean;
 }) {
+  const [now] = useState(Date.now);
   const [issue, setIssue] = useState<string>();
   const notes = parsedNotes(client);
   const items = [application.data["requirements"]].flat();
   if (items.length === 0) return null;
   const byId = new Map(notes.map((note) => [note.id, note]));
-  const judged = requirementsOf(application, notes, Date.now());
+  const judged = requirementsOf(application, notes, now);
   const met = judged.filter((r) => r.status === "met").length;
   const tick = async (index: number, need: string, done: boolean) => {
     setIssue(

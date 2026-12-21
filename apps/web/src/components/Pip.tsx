@@ -2,7 +2,6 @@ import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { KuroRocketSticker, PipCoffeeSticker, PipDetectiveSticker, PipThinkingSticker } from "stick-it-up";
 
-// Pip is the record's mascot (DESIGN.md): a sticker that says one short, true thing. Each pose has one job.
 const POSES = {
   detective: PipDetectiveSticker,
   thinking: PipThinkingSticker,
@@ -10,7 +9,6 @@ const POSES = {
   rocket: KuroRocketSticker,
 } as const;
 
-/** Pip in a pose with a speech bubble. The sticker lifts and straightens on hover, like a peeled corner. */
 export function Pip({
   sticker,
   say,

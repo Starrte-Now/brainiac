@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { ulid } from "./ids.ts";
-import { parseNote } from "./note.ts";
+import { must } from "./must.ts";
+import { parseNote, str } from "./note.ts";
+import type { Fields } from "./note.ts";
 import { patch } from "./patch.ts";
 import { answerEdits, askNow, findQuestions } from "./questions.ts";
 import type { Question, QuestionNote, Reply } from "./questions.ts";
@@ -19,13 +21,12 @@ const raws = new Map(
 );
 const NOW = Date.UTC(2026, 10, 15);
 
-/** A record as raw notes by path, so answers apply as the record applies them: by patching the text. */
 type Record_ = Map<string, { readonly raw: string; readonly class?: "normal" | "sensitive" }>;
 const fixture = (): Record_ => new Map([...raws].map(([path, raw]) => [path, { raw }]));
 const notesOf = (record: Record_): Array<QuestionNote> =>
   [...record].map(([path, { raw, class: cls }]) => {
     const { data } = parseNote(raw);
-    return { id: String(data["id"]), path, data, ...(cls && { class: cls }) };
+    return { id: must(str(data["id"]), path), path, data, ...(cls && { class: cls }) };
   });
 const ask = (record: Record_, now = NOW) => findQuestions(notesOf(record), manifest, now);
 const ids = (record: Record_) => ask(record).map((q) => q.id);
@@ -34,16 +35,15 @@ const PAPER = "facts/papers/swahili-ner-2026.md";
 const ROLE = "facts/roles/acme-intern-2025.md";
 const BSC = "facts/education/bsc-northvale.md";
 const TUM = "applications/tum-msc-informatics-2027/application.md";
-const idAt = (record: Record_, path: string) => String(parseNote(record.get(path)?.raw ?? "").data["id"]);
+const idAt = (record: Record_, path: string) =>
+  must(str(parseNote(record.get(path)?.raw ?? "").data["id"]), path);
 
-/** Changes a note's front-matter as an edit would. */
 function edit(record: Record_, path: string, ops: Parameters<typeof patch>[1]) {
   const note = record.get(path);
   if (!note) throw new Error(path);
   record.set(path, { ...note, raw: patch(note.raw, ops) });
 }
 
-/** Applies an answer's edits to the notes they name. */
 function answer(record: Record_, question: Question, reply: Reply) {
   const byId = new Map(notesOf(record).map((n) => [n.id, n.path]));
   for (const change of answerEdits(question, reply)) edit(record, byId.get(change.noteId) ?? "", change.ops);
@@ -55,8 +55,7 @@ const one = (record: Record_, id: string) => {
   return question;
 };
 
-/** A Question note an agent asked, as `request_info` writes it. */
-function asked(record: Record_, data: Record<string, unknown>, cls?: "sensitive") {
+function asked(record: Record_, data: Fields, cls?: "sensitive") {
   const id = ulid();
   const path = `questions/${id.toLowerCase()}.md`;
   const raw = patch(
@@ -98,7 +97,6 @@ describe("found questions", () => {
   it("says why with the soonest application that relies on the note, and ranks by that deadline", () => {
     const record = fixture();
     edit(record, ROLE, [{ op: "unset", path: ["end"] }]);
-    // TUM relies on the transcript and the current IELTS; give the transcript's degree a gap too.
     edit(record, BSC, [{ op: "unset", path: ["cgpa"] }]);
     edit(record, TUM, [
       {
@@ -230,7 +228,6 @@ describe("asked questions", () => {
       field: "end",
       suggested: "2025-09-30",
     });
-    // The agent's question covers the found one for the same field.
     expect(ask(record)).toEqual([
       {
         id,
@@ -333,7 +330,6 @@ describe("asked questions", () => {
   });
 });
 
-/** A record with `n` roles, each missing its end date. */
 function roles(n: number): Record_ {
   const record = fixture();
   const role = record.get(ROLE)?.raw ?? "";
@@ -356,18 +352,15 @@ describe("not a nag", () => {
 
   it("anything due within a week is asked beyond the cap", () => {
     const record = roles(6);
-    // TUM is due in 5 days and relies on every role.
     edit(record, TUM, [
       { op: "set", path: ["deadline"], value: "2026-11-20" },
       { op: "append", path: ["requirements"], value: { need: "Experience", check: { type: "Role" } } },
     ]);
     expect(askNow(ask(record), NOW)).toHaveLength(6);
-    // Eight days out, the cap holds.
     expect(askNow(ask(record), NOW - 3 * 24 * 60 * 60_000)).toHaveLength(5);
   });
 });
 
-/** A fictional letter from Dr Okafor for TUM, at `status`. */
 function letter(record: Record_, status: string, cls?: "sensitive") {
   const id = ulid();
   const raw = patch(
@@ -415,7 +408,6 @@ describe("letters", () => {
     });
     answer(record, one(record, `${id}.status`), { value: "received" });
     expect(ask(record)).toEqual([]);
-    // Back to sent (the portal lost it): asked again.
     edit(record, "letters/okafor-tum.md", [{ op: "set", path: ["status"], value: "sent" }]);
     expect(ids(record)).toEqual([`${id}.status`]);
   });

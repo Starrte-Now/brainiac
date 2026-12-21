@@ -1,10 +1,9 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { NoteView } from "../record.ts";
 
-/** The record's folders and notes, with search; picking a note opens it. */
 export function Tree({
   notes,
   selected,
@@ -17,15 +16,14 @@ export function Tree({
   const navigate = useNavigate();
   const byPath = useRef(new Map<string, string>());
   const open = useRef(selected);
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  open.current = selected;
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  byPath.current = new Map(notes.map((note) => [note.path, note.id]));
+  useLayoutEffect(() => {
+    open.current = selected;
+    byPath.current = new Map(notes.map((note) => [note.path, note.id]));
+  }, [notes, selected]);
   const { model } = useFileTree({
     paths: notes.map((note) => note.path),
     search: true,
     density: "compact",
-    // One quiet glyph for every file: colour on this screen is for marks and the accent, not file types.
     icons: { set: "minimal", colored: false },
     initialExpansion: "open",
     flattenEmptyDirectories: false,
@@ -41,7 +39,6 @@ export function Tree({
     model.resetPaths(paths ? paths.split("\n") : []);
   }, [model, paths]);
   const selectedPath = notes.find((note) => note.id === selected)?.path;
-  // The open note is selected in the tree, not only scrolled to; selecting it again doesn't navigate.
   useEffect(() => {
     if (!selectedPath) return;
     model.scrollToPath(selectedPath, { focus: false });

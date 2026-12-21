@@ -1,5 +1,3 @@
-// Runs every client case in Bun with the laptop's store: a state.db file per device, on the write-ahead log,
-// opened again from disk on each restart. Prints the results as JSON; stores.test.ts runs it with the pinned Bun.
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -15,7 +15,6 @@ import type { Answers } from "./parity.ts";
 
 const names = Object.keys(cases);
 
-// The Bun pinned in package.json, not whatever is on PATH, so CI and laptops run the same engine.
 const BUN = createRequire(import.meta.url).resolve("bun/bin/bun.exe");
 
 // One Bun process runs every case, and each test waits only for its own case's line, not the whole run:
@@ -36,7 +35,6 @@ createInterface({ input: bun.stdout }).on("line", (text) => {
   else results.get(line.name)?.resolve(line.result);
 });
 bun.on("close", (code, signal) => {
-  // Settled cases ignore this; the rest fail now instead of at their timeout.
   const error = new Error(`bun.ts exited (${signal ?? code}) before this case printed its result`);
   for (const deferred of [...results.values(), parity]) deferred.reject(error);
 });
@@ -59,22 +57,23 @@ describe("Durable Object SQLite (workerd)", () => {
   });
   afterAll(() => mf.dispose());
 
-  async function run(name: string): Promise<unknown> {
+  async function run(name?: string) {
     const runners = await mf.getDurableObjectNamespace("RUNNER");
     const response = await runners
-      .get(runners.idFromName(name))
-      .fetch("http://runner/", { method: "POST", body: JSON.stringify({ name, fixtures }) });
-    return response.json();
+      .get(runners.idFromName(name === undefined ? "parity" : "case:" + name))
+      .fetch("http://runner/", {
+        method: "POST",
+        body: JSON.stringify({ kind: name === undefined ? "parity" : "case", name, fixtures }),
+      });
+    return response.text();
   }
 
-  it.each(names)("%s", async (name) => expect(await run(name)).toEqual({ ok: true }));
+  it.each(names)("%s", async (name) => expect(JSON.parse(await run(name))).toEqual({ ok: true }));
 
   it("parity: the fixture record answers every question exactly as the local copy does", async () => {
-    const cloud = await run("parity");
+    const cloud: unknown = JSON.parse(await run());
     const local = await parity.promise;
     expect(cloud).toEqual(local);
-    // Not vacuous: the person finds every question, keyword-only and with vectors, some hits have graph
-    // neighbors, and the agent sees fewer notes and never the canary.
     const { person, agent, hybrid } = local;
     for (const q of QUESTIONS) {
       expect(person.search[q]?.mode, q).toBe("keyword");

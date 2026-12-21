@@ -1,5 +1,3 @@
-// The toolbar popup on a portal's tab: the fills an agent asked for on this page, each with Fill and Dismiss.
-// Everything here is built with textContent: field names and values come from an agent.
 import { linesOf, said, siteOrigin } from "./site.ts";
 import type { Answer, Ask, Fill, Line } from "./site.ts";
 
@@ -19,7 +17,6 @@ const say = (text: string, className = "muted") => main?.replaceChildren(el("p",
 
 const render = (lines: ReadonlyArray<Line>) => lines.map(({ text, tone }) => el("p", text, tone));
 
-/** What a press of Fill did, in the person's words. */
 function outcome(answer: Answer): HTMLElement {
   const box = el("div");
   box.append(...render(said(answer)));
@@ -33,7 +30,6 @@ function card(tabId: number, fill: Fill): HTMLElement {
   for (const field of fill.fields) {
     const row = el("li");
     row.append(el("span", field.field));
-    // A secret shows by name only: its value isn't here, and leaves the record only when Fill is pressed.
     row.append("secret" in field ? el("span", `vault: ${field.secret}`, "vault") : el("span", field.value));
     list.append(row);
   }
@@ -42,21 +38,16 @@ function card(tabId: number, fill: Fill): HTMLElement {
   const dismiss = el("button", "Dismiss");
   buttons.append(fillButton, dismiss);
   box.append(list, buttons);
-  const settle = (node: HTMLElement) => box.replaceChildren(node);
-  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
-  fillButton.addEventListener("click", async () => {
+  const act = async (message: Exclude<Ask, { kind: "fills" }>) => {
     fillButton.disabled = dismiss.disabled = true;
-    const answer = await ask({ kind: "fill", tabId, fillId: fill.id });
-    // The site's passkey page is open; this popup closes as it takes focus.
-    if ("signing" in answer) return settle(el("p", "Approve with your passkey in the window that opened."));
-    settle(outcome(answer));
-  });
-  // oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
-  dismiss.addEventListener("click", async () => {
-    fillButton.disabled = dismiss.disabled = true;
-    const answer = await ask({ kind: "dismiss", fillId: fill.id });
-    settle("error" in answer ? outcome(answer) : el("p", "Dismissed. Nothing was filled.", "muted"));
-  });
+    const answer: Answer = await ask(message).catch(() => ({ error: "That didn't work." }));
+    if ("signing" in answer)
+      box.replaceChildren(el("p", "Approve with your passkey in the window that opened."));
+    else if ("dismissed" in answer) box.replaceChildren(el("p", "Dismissed. Nothing was filled.", "muted"));
+    else box.replaceChildren(outcome(answer));
+  };
+  fillButton.addEventListener("click", () => void act({ kind: "fill", tabId, fillId: fill.id }));
+  dismiss.addEventListener("click", () => void act({ kind: "dismiss", fillId: fill.id }));
   return box;
 }
 
@@ -69,7 +60,6 @@ async function start() {
     main.replaceChildren(el("p", "Connect the extension to your record first.", "muted"), open);
     return;
   }
-  // How the last passkey fill went, which finished after this popup had closed.
   const { last } = await chrome.storage.session.get("last");
   await chrome.storage.session.remove("last");
   await chrome.action.setBadgeText({ text: "" });

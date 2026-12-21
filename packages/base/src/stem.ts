@@ -72,17 +72,12 @@ const [ED, EED, ING] = rules("ed> eed> ing>").map(([suffix]) => suffix);
 const isIon = (suffix: Uint8Array) =>
   suffix.length === 3 && suffix[0] === I && suffix[1] === O && suffix[2] === N;
 
-/** Whether the first `n` bytes end with `suffix`, with something before it. */
 function ends(buf: Uint8Array, n: number, suffix: Uint8Array | undefined): suffix is Uint8Array {
   if (!suffix || n <= suffix.length) return false;
   for (let i = 0; i < suffix.length; i++) if (buf[n - suffix.length + i] !== suffix[i]) return false;
   return true;
 }
 
-/**
- * One step: the first rule whose suffix the word ends with decides. It applies if what is left before the suffix
- * passes `allowed`, and no later rule is tried instead. Returns the word's new length.
- */
 function step(
   buf: Uint8Array,
   n: number,

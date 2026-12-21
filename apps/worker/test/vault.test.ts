@@ -1,5 +1,5 @@
-// The vault through the real Base DO in workerd, with a real R2 bucket and Secrets Store: what lands in R2 is
-// sealed, agents get summaries, and loosening a confirmed kind takes the person's passkey check for that change.
+import { recordStub } from "./record.ts";
+import { Buffer } from "../src/bytes.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,17 +9,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../../fixtures/nadia");
 const human = { actor: "human" };
 
-/** What a search found: note ids, and `<sha256>#p<page>` for a file's page. */
 const found = (results: Results | Forbidden) =>
   "hits" in results
     ? results.hits.map((hit) => ("noteId" in hit ? hit.noteId : `${hit.fileSha}#p${hit.page}`))
     : results;
-/** The file pages among the hits: with the stand-in's embeddings every note comes up by meaning, sidecars too. */
 const pages = (results: Results | Forbidden) => {
   const hits = found(results);
   return Array.isArray(hits) ? hits.filter((hit) => hit.includes("#p")) : hits;
@@ -67,14 +64,12 @@ beforeAll(async () => {
 afterAll(() => mf.dispose());
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  const base = namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  const base = stub(name);
   await base.setManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
   return base;
 }
 
-/** What the Worker hands the record once the person checked a passkey for one change (`approvalOf`). */
 const proof = { credentialId: "session-1", counter: 0, assertion: "{}" };
 
 const fileOf = (result: Uploaded | Classified) => {
@@ -94,7 +89,6 @@ describe("vault", () => {
     const stored = new Uint8Array(await (await bucket.get(listed.objects[0]?.key ?? ""))!.arrayBuffer());
     expect(Buffer.from(stored).toString("latin1")).not.toContain("KARIM");
     expect(Buffer.from(unseal(await base.key(), stored, `file:${sha256}`))).toEqual(Buffer.from(PASSPORT));
-    // The number sits sealed in the vault, and the record's notes name it only by reference.
     expect(await base.secretValue(`passport.uto.${sha256.slice(0, 12)}`)).toBe("XK1234567");
     expect(JSON.stringify(await base.notes(human))).not.toContain("XK1234567");
   });
@@ -115,7 +109,6 @@ describe("vault", () => {
       noteId: expect.any(String),
     });
     expect(await base.file(file.sha256, caller)).toEqual(file);
-    // The agent's kind didn't confirm anything, and it can't confirm one either.
     expect(await base.classifyFile(file.sha256, "certificate", caller)).toMatchObject({
       status: "forbidden",
     });
@@ -123,7 +116,6 @@ describe("vault", () => {
 
   it("reads a PDF through the queue, and once the checks clear it, its pages are searched", async () => {
     const base = await record("ingest");
-    // A text-layer PDF as the harness's stand-in for toMarkdown reads it: pages split by form feeds.
     const pdf = new TextEncoder().encode("%PDF-Northvale University transcript\fThesis on transit apps\n");
     const { sha256 } = fileOf(await base.upload(pdf, { mime: "application/pdf", kind: "transcript" }, human));
     expect(await base.file(sha256, human)).toMatchObject({ class: "unclassified", checks: "unreadable" });
@@ -134,9 +126,7 @@ describe("vault", () => {
     expect(await installed).toBe("installed");
     expect(await base.file(sha256, human)).toMatchObject({ class: "sensitive", checks: "clean" });
     expect(pages(await base.search("transit", human))).toEqual([`${sha256}#p2`, `${sha256}#p1`]);
-    // Its two pages, and its sidecar note.
     expect(await base.vectorModels()).toEqual(Array(3).fill(EMBED_MODEL));
-    // A cleared file is sensitive: a connection without the scope finds nothing.
     const agent = await base.addConnection({ kind: "cli" });
     expect(found(await base.search("transit", { actor: "agent", connectionId: agent.id }))).toEqual([]);
   });
@@ -151,7 +141,6 @@ describe("vault", () => {
       const installed = base.nextInstall();
       await base.dispatch();
       expect(await installed).toBe("installed");
-      // Neither clears: nothing reads the picture.
       expect(await base.file(sha256, human)).toMatchObject({ class: "unclassified", checks: "unreadable" });
       shas.push(sha256);
     }
@@ -166,7 +155,6 @@ describe("vault", () => {
     await base.dispatch();
     expect(await read).toBe("installed");
     expect(await base.file(sha256, human)).toMatchObject({ class: "unclassified", checks: "clean" });
-    // The confirmation arms the alarm for the job it enqueued.
     const armed = base.nextAlarm();
     expect(fileOf(await base.classifyFile(sha256, "transcript", human)).class).toBe("sensitive");
     await armed;
@@ -208,11 +196,9 @@ describe("vault", () => {
     };
     const sha256 = await remove();
     const blob = `blobs/${id}/${sha256}`;
-    // Inside the 30 days the blob stays for a restore.
     await base.dispatch();
     expect(await keys()).toEqual([blob]);
 
-    // R2 fails the first delete: the row is gone, the blob waits, and the alarm is armed for the retry.
     await base.age(TOMBSTONE_MS);
     await base.failBlobDeletes(1);
     await base.dispatch();
@@ -223,8 +209,6 @@ describe("vault", () => {
     await base.dispatch();
     expect(await keys()).toEqual([]);
 
-    // The same bytes again, deleted and purged, then uploaded once more before the alarm: the new upload keeps
-    // the blob it shares with the purged one.
     expect(await remove()).toBe(sha256);
     await base.age(TOMBSTONE_MS);
     await base.failBlobDeletes(1);
@@ -235,7 +219,6 @@ describe("vault", () => {
     await base.dispatch();
     expect(await keys()).toEqual([blob]);
 
-    // A re-upload that arrives while the delete is on its way to R2 waits for it, then puts its blob back.
     await base.dispatch();
     expect(await remove()).toBe(sha256);
     await base.age(TOMBSTONE_MS);
@@ -243,7 +226,6 @@ describe("vault", () => {
     const purging = base.dispatch();
     await base.blobDeleteHeld();
     const again = base.upload(TRANSCRIPT, { mime: "text/plain" }, human);
-    // Calls on one stub arrive in order: this one runs once the upload awaits R2 (or the delete it waits for).
     await base.alarmAt();
     await base.releaseBlobDelete();
     await purging;
@@ -256,7 +238,6 @@ describe("vault", () => {
     const { sha256 } = fileOf(await base.upload(TRANSCRIPT, { mime: "text/plain", kind: "passport" }, human));
     const asked = await base.classifyFile(sha256, "transcript", human);
     if (!("challenge" in asked)) throw new Error(JSON.stringify(asked));
-    // A check for another change is refused, and the file stays in the vault.
     const wrong = { challenge: "c29tZXRoaW5nIGVsc2U", signature: proof };
     expect(await base.classifyFile(sha256, "transcript", human, wrong)).toEqual({
       error: "This file changed since you signed. Sign again.",

@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Signs people and agents in to a dev stage as the fictional fixture student, like T3 Code's `t3 auth pairing
-// create` and `t3 auth session issue` (apps/worker/src/dev.ts serves the other end):
-//   vp run dev:sign-in --stage pr-12 [--as <tag>] [--next /path]   a link that signs a browser in; open it once
-//   vp run dev:token --stage pr-12 [--as <tag>]                     that account's static token for /mcp
-//     [--level read|propose|write] [--sensitive] [--hold <days>]    and what its connection may do, which for a
-//                                                                   real person takes a passkey
-//   vp run dev:token --stage pr-12 [--as <tag>] --cli               a laptop token for that account, as `kipi
-//                                                                   login` gets one: KIPI_TOKEN for the CLI
-// Both first fill a new account's empty record with the fixture student's notes (fixtures/nadia), so whoever
-// signs in tests against a real record, not an empty one; `--empty` skips that. `--stage local` is `vp run dev`,
-// `--stage standalone` is `vp run dev:standalone` (no Doppler: its token is fixed).
-// `--as` picks a separate fixture account (nadia.karim+<tag>@example.edu). Prod has no dev sign-in, so this
-// refuses it.
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +8,6 @@ import type { Seeded } from "../apps/worker/src/dev.ts";
 import { stageOrigin, standalone } from "./doctor.ts";
 import { secret } from "./logs.ts";
 
-/** The dev sign-in link for a stage, token included. Treat it like a password. */
 export async function signInLink(
   stage: string,
   opts: { as?: string | undefined; next?: string | undefined } = {},
@@ -44,11 +30,6 @@ export async function signInLink(
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/nadia");
 
-/**
- * The fixture student's notes as /dev/seed takes them: test scores sensitive, as in the evals' world
- * (evals/shared/world.ts). A `verified:` mark is left out, since verifying takes the person's own passkey; the note
- * arrives unverified, and whoever tests can verify it on the site.
- */
 export function fixtureNotes() {
   return readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".md"))
@@ -60,10 +41,6 @@ export function fixtureNotes() {
     }));
 }
 
-/**
- * Fills the fixture account's record on `origin` (the `as` one, if given) with fixtureNotes(), all or none, if it
- * is empty. Throws with the record's reason when it refuses the seed.
- */
 export async function seed(origin: string, token: string, as: string | undefined): Promise<Seeded> {
   const res = await fetch(`${origin}/dev/seed${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
     method: "POST",
@@ -125,11 +102,6 @@ async function main() {
   console.log(JSON.stringify(await mcpToken(origin, token, values.as, values), null, 2));
 }
 
-/**
- * A laptop token (`brn_`) for the fixture account, for what takes no dev token: the sync socket behind `kipi
- * daemon run`, and `kipi mcp serve`. It is what `kipi login` gets, with the dev session confirming in the
- * page's place, so each call makes a new CLI connection, at the floor like any other.
- */
 export async function cliToken(origin: string, token: string, as: string | undefined) {
   const signIn = await fetch(`${origin}/dev/sign-in${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
     method: "POST",
@@ -137,7 +109,6 @@ export async function cliToken(origin: string, token: string, as: string | undef
   });
   const cookie = signIn.headers.get("set-cookie")?.split(";")[0];
   if (!signIn.ok || !cookie) throw new Error(`/dev/sign-in answered ${signIn.status}.`);
-  // The answer is the page that hands the token to the terminal's loopback port; nothing opens it, so no port is used.
   const res = await fetch(`${origin}/cli/login`, {
     method: "POST",
     headers: { cookie, origin },
@@ -152,10 +123,6 @@ export async function cliToken(origin: string, token: string, as: string | undef
   return found;
 }
 
-/**
- * The static `/mcp` token of the fixture account (the `as` one, if given), from /dev/token (dev.ts), which makes the
- * account on that stage if it is new there.
- */
 export async function mcpToken(
   origin: string,
   token: string,

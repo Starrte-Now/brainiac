@@ -1,8 +1,8 @@
-import type { Sql } from "@kipi/base";
+import { fromJson, toJson } from "@kipi/base/sql";
+import type { Json, Sql } from "@kipi/base/sql";
 
 import type { Blocked, Pending, Remote, State } from "./client.ts";
 
-/** Everything in a client's state except the remote layer, which is written note by note. */
 export interface Saved {
   readonly clientId: string;
   readonly lastAssigned: number;
@@ -13,10 +13,8 @@ export interface Saved {
   readonly blocked: ReadonlyArray<readonly [string, ReadonlyArray<Blocked>]>;
 }
 
-/** One atomic write: the whole saved part, and the remote notes that changed (null: gone). */
 export interface Write {
   readonly saved: Saved;
-  /** Drop every stored remote note first: a snapshot replaced them, or an earlier write failed. */
   readonly clear: boolean;
   readonly remote: ReadonlyArray<readonly [string, Remote | null]>;
 }
@@ -27,9 +25,7 @@ export interface Write {
  * IndexedDB or SQLite transaction does), and `load` must see every write started before it.
  */
 export interface Store {
-  /** The stored state, or undefined for a client that has never written one. */
   load(): Promise<State | undefined>;
-  /** SQLite can commit the daemon's offline grants in the same transaction as the received rows. */
   write(write: Write, onSync?: () => void): Promise<void>;
 }
 
@@ -39,7 +35,7 @@ export const toSaved = (state: State): Saved => ({
   ackedUpTo: state.ackedUpTo,
   cursor: state.cursor,
   answered: [...state.answered],
-  pending: [...state.pending], // a later put (IndexedDB) must not see edits queued after this write
+  pending: [...state.pending],
   blocked: [...state.blocked],
 });
 
@@ -54,10 +50,6 @@ export const fromSaved = (saved: Saved, remote: Iterable<readonly [string, Remot
   remote: new Map(remote),
 });
 
-/**
- * A store in SQLite, for the CLI and daemon (`.kipi/state.db`, opened with the write-ahead log). The
- * saved part is one JSON row; remote notes are rows of their own, so a live change rewrites only its note.
- */
 export function sqlStore(sql: Sql): Store {
   sql.transaction(() => {
     sql.all(
@@ -72,11 +64,11 @@ export function sqlStore(sql: Sql): Store {
   return {
     async load() {
       return sql.transaction(() => {
-        const [row] = sql.all<{ saved: string }>("SELECT saved FROM sync_client");
+        const [row] = sql.all<{ saved: Json<Saved> }>("SELECT saved FROM sync_client");
         if (!row) return undefined;
         const notes = sql.all<Remote & { noteId: string }>("SELECT * FROM sync_remote");
         return fromSaved(
-          JSON.parse(row.saved),
+          fromJson(row.saved),
           notes.map(({ noteId, ...note }) => [noteId, note]),
         );
       });
@@ -85,7 +77,7 @@ export function sqlStore(sql: Sql): Store {
       sql.transaction(() => {
         sql.all(
           "INSERT INTO sync_client (id, saved) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET saved = excluded.saved",
-          JSON.stringify(saved),
+          toJson(saved),
         );
         if (clear) sql.all("DELETE FROM sync_remote");
         for (const [noteId, note] of remote) {

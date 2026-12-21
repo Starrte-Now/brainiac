@@ -1,3 +1,4 @@
+import * as S from "effect/Schema";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { allEvents, failed, requestFromTail, requestsFromEvents, sinceMs, stored } from "./logs.ts";
@@ -41,7 +42,6 @@ describe("requestsFromEvents", () => {
   });
 });
 
-// Workers Logs as the API answers: `limit` events a page, newest first, and with `offset` those after that event.
 const api = (events: ReadonlyArray<StoredEvent>, limit: number) => {
   const newestFirst = events.toSorted((x, y) => y.timestamp! - x.timestamp!);
   const asked: Array<string | undefined> = [];
@@ -70,13 +70,12 @@ describe("stored", () => {
   afterEach(() => void vi.unstubAllGlobals());
 
   it("reads every page of a window, and groups a request whose lines land on two pages", async () => {
-    // Nine requests of two events each, five events a page: r6's error line (72) ends page 1, newest first, and
-    // its summary (68) starts page 2.
     const events = Array.from({ length: 9 }, (_, i) => [summary(i), line(`r${i}`, 10 * i + 12)]).flat();
-    // The page size is the one `stored()` asks for, which the API would otherwise default.
     const { asked, query } = api(events, 2000);
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      const { offset, limit } = JSON.parse(String(init.body)) as { offset?: string; limit?: number };
+      const { offset, limit } = S.decodeUnknownSync(
+        S.fromJsonString(S.Struct({ offset: S.optionalKey(S.String), limit: S.Finite })),
+      )(init.body);
       return Response.json({ success: true, result: { events: { events: await query(offset, limit) } } });
     });
 
@@ -90,6 +89,18 @@ describe("stored", () => {
 });
 
 describe("allEvents", () => {
+  it("counts an overlapping page once without losing other lines on the same request", async () => {
+    const first = line("a", 20);
+    const duplicate = line("b", 10);
+    const other = {
+      ...duplicate,
+      $metadata: { ...duplicate.$metadata, message: "second failure", id: "next" },
+    };
+    const pages = [[first, duplicate], [structuredClone(duplicate), other], []];
+    const read = await allEvents(async () => pages.shift() ?? [], 2);
+    expect(read).toEqual({ events: [first, duplicate, other], complete: true });
+  });
+
   it("stops at its page budget and says the read is short", async () => {
     const events = Array.from({ length: 200 }, (_, i) => line(`r${i}`, i));
     const { asked, query } = api(events, 2);
@@ -98,10 +109,8 @@ describe("allEvents", () => {
   });
 
   it("stops short when a shared id sends the cursor back to newer events", async () => {
-    // a (90) and d (60) share the id "x": the cursor at d resumes after a, so page 3 would start at 80 again.
     const events = [line("a", 90), line("b", 80), line("c", 70), line("d", 60), line("e", 50)];
-    events[0]!.$metadata!.id = "x";
-    events[3]!.$metadata!.id = "x";
+    for (const i of [0, 3]) events[i] = { ...events[i], $metadata: { ...events[i]?.$metadata, id: "x" } };
     const { asked, query } = api(events, 2);
     const read = await allEvents(query, 2);
     expect(asked).toEqual([undefined, "b@80", "x"]);

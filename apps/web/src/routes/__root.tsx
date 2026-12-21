@@ -16,12 +16,10 @@ export const Route = createRootRoute({
       { title: "Kipi" },
     ],
     links: [{ rel: "stylesheet", href: styles }],
-    // `kipiAuth` (auth.ts), which the Worker serves: before the app, so its first request has a good session.
     scripts: [{ src: "/auth.js" }],
   }),
   shellComponent: Shell,
   component: Outlet,
-  // A path that isn't a page still gets the bar and the record beside it, so there's always a way back.
   notFoundComponent: () => (
     <AppShell>
       <div className="empty">

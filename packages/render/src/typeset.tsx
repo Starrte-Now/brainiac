@@ -1,5 +1,5 @@
 // Copied from T3 Code (apps/web/src/components/chat/MathTypeset.tsx), MIT License, Copyright (c) 2026 T3 Tools Inc.
-// See packages/render/NOTICE.md. KaTeX lives in this lazily loaded chunk, fetched only once a formula renders.
+// See packages/render/NOTICE.md.
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import type { ReactNode } from "react";
@@ -17,15 +17,12 @@ function typeset(tex: string, display: boolean): string {
       displayMode: display,
       output: "htmlAndMathml",
       throwOnError: true,
-      // No \href, \url, \htmlClass, or other commands that emit active HTML.
       trust: false,
       strict: "ignore",
       maxSize: 20,
       maxExpand: 1000,
     });
-  } catch {
-    // TeX KaTeX can't read stays readable as its source.
-  }
+  } catch {}
   if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value ?? "");
   cache.set(key, html);
   return html;

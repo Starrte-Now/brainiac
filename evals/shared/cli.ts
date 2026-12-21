@@ -1,18 +1,17 @@
-// What every eval's run.ts shares at its edges: the flags (evals/README.md), and the files a run leaves in `--out`:
-// `results.ndjson`, one row a sample, and `summary.md` for a person, with its token use and any baseline.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
+import * as Schema from "effect/Schema";
 
 import { TOOLS } from "../../packages/base/src/index.ts";
 import { INSTRUCTIONS } from "../../packages/base/src/mcp.ts";
 import { gateTable } from "./gates.ts";
 import type { Gate } from "./gates.ts";
-import { command } from "./runners.ts";
-import type { Ask, Usage } from "./runners.ts";
+import { command, Usage } from "./runners.ts";
+import type { Ask } from "./runners.ts";
 import { passes } from "./sampling.ts";
 
-/** The flags every eval takes, and the cases they select from `all`. */
 export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, defaults = all) {
   const { values } = parseArgs({
     options: {
@@ -30,7 +29,6 @@ export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, 
   const unknown = values.case?.filter((id) => !all.some((c) => c.id === id)) ?? [];
   if (unknown.length > 0) throw new Error(`No case named ${unknown.join(", ")}.`);
   const samples = Number(values.samples);
-  // Zero samples would pass every case without asking anything.
   if (!Number.isInteger(samples) || samples < 1)
     throw new Error("--samples must be a whole number, 1 or more.");
   return {
@@ -41,41 +39,42 @@ export function flags<C extends { readonly id: string }>(all: ReadonlyArray<C>, 
     baseline: values.baseline,
     dryRun: values["dry-run"],
     context: values.context,
-    /** Run as a connector does (a claude.ai one): the tools alone, without the agent skill. */
     noSkill: values["no-skill"],
   };
 }
 
-/** One sample's row in `results.ndjson`. */
-export interface Row {
-  readonly case: string;
-  readonly sample: number;
-  readonly ok: boolean;
-  readonly why?: string;
-  /** The model that answered, as the harness reported it. */
-  readonly model: string;
-  readonly usage: Usage;
-  readonly costUsd?: number;
-  /** Kipi tool calls the run made, the rounds they took (a model turn with calls in it) and their answers' size. */
-  readonly calls?: number;
-  readonly rounds?: number;
-  readonly bytes?: number;
-  /** End-to-end time and, on route-free questions, answer and source coverage separately. */
-  readonly elapsedMs?: number;
-  readonly complete?: boolean;
-  readonly cites?: { readonly of: number; readonly missing: ReadonlyArray<string> };
-  /** Items a failed answer left out that no tool answer held: search never reached them (agent-search). */
-  readonly unseen?: ReadonlyArray<string>;
-  /** Items a failed answer left out that a tool answer held: the agent read them and dropped them (agent-search). */
-  readonly dropped?: ReadonlyArray<string>;
-}
+const verdict = { case: Schema.String, ok: Schema.Boolean };
+const Row = Schema.Struct({
+  ...verdict,
+  sample: Schema.Finite,
+  why: Schema.optionalKey(Schema.String),
+  model: Schema.String,
+  usage: Usage,
+  costUsd: Schema.optionalKey(Schema.Finite),
+  calls: Schema.optionalKey(Schema.Finite),
+  rounds: Schema.optionalKey(Schema.Finite),
+  bytes: Schema.optionalKey(Schema.Finite),
+  elapsedMs: Schema.optionalKey(Schema.Finite),
+  complete: Schema.optionalKey(Schema.Boolean),
+  cites: Schema.optionalKey(Schema.Struct({ of: Schema.Finite, missing: Schema.Array(Schema.String) })),
+  unseen: Schema.optionalKey(Schema.Array(Schema.String)),
+  dropped: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type Row = typeof Row.Type;
 
-/** Each case's pass rate in an earlier run's `results.ndjson`. */
-export function readBaseline(file: string): Map<string, number> {
-  const rows: Array<{ case: string; ok: boolean }> = readFileSync(file, "utf8")
+const parseVerdict = Schema.decodeSync(Schema.fromJsonString(Schema.Struct(verdict)));
+const parseRow = Schema.decodeSync(Schema.fromJsonString(Row));
+
+const readLines = <T>(file: string, parse: (line: string) => T) =>
+  readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line));
+    .map((line) => parse(line));
+
+export const readResults = (dir: string) => readLines(join(dir, "results.ndjson"), parseRow);
+
+export function readBaseline(file: string): Map<string, number> {
+  const rows = readLines(file, parseVerdict);
   return new Map(
     [...Map.groupBy(rows, (row) => row.case)].map(([id, mine]) => [
       id,
@@ -86,7 +85,6 @@ export function readBaseline(file: string): Map<string, number> {
 
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
 
-/** Each tool's description and input schema, as every agent's tool list carries them, by `tool <name>`. */
 export const toolTexts = () => ({
   "MCP instructions": INSTRUCTIONS,
   ...Object.fromEntries(
@@ -97,10 +95,6 @@ export const toolTexts = () => ({
   ),
 });
 
-/**
- * `--context`: how much of what the model sees is Kipi's, by part, so a wording change shows its cost. Tokens
- * are estimated at 4 characters each; no model is called to count them.
- */
 export function context(parts: Readonly<Record<string, string>>) {
   const all = { ...toolTexts(), ...parts };
   for (const [part, text] of Object.entries(all))
@@ -109,17 +103,12 @@ export function context(parts: Readonly<Record<string, string>>) {
   console.log(`total: ${chars} chars, ~${Math.ceil(chars / 4)} tokens`);
 }
 
-/** `--dry-run`: the command a run would spawn, with the skill shortened, and no model called. */
 export function dryRun(ask: Ask) {
   const system = `<SKILL.md, ${ask.system.length} chars>`;
   const { bin, args } = command({ ...ask, system });
   console.log(JSON.stringify([bin, ...args]));
 }
 
-/**
- * Writes `results.ndjson` and `summary.md`, and says whether the run passed: every case's verdict and every gate.
- * With a baseline, a case that passed every earlier sample and now fails one is marked a regression.
- */
 export function report(
   out: string,
   run: {

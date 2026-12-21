@@ -1,25 +1,20 @@
-// The review detectors' seeded errors and clean controls: each case is a copy of the fictional fixture student's
-// record (fixtures/README.md) with one mistake a person really makes put in, or an edit that only looks like one.
-// The detectors are deterministic, so a case runs once and the gates below run in CI with the rest of the tests.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detect, ownershipCode, parseManifest, parseNote } from "../../packages/core/src/index.ts";
-import type { Check, ReviewNote } from "../../packages/core/src/index.ts";
+import { detect, must, ownershipCode, parseManifest, parseNote, str } from "../../packages/core/src/index.ts";
+import type { Check, Fields, ReviewNote, YamlValue } from "../../packages/core/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 
 const FIXTURES = join(import.meta.dirname, "../../fixtures/nadia");
 const MANIFEST = parseManifest(readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"));
-/** The fixture's notes by bundle-relative path, parsed as the record parses them. */
 const FIXTURE: ReadonlyArray<ReviewNote> = readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".md"))
   .toSorted()
   .map((path) => {
     const { data } = parseNote(readFileSync(join(FIXTURES, path), "utf8"));
-    return { id: String(data["id"]), path, data };
+    return { id: must(str(data["id"]), path), path, data };
   });
-/** A fixed day, so a date in a case means the same thing every run: the fixture's application is still open. */
 const NOW = Date.UTC(2026, 10, 15);
 
 const BSC = "facts/education/bsc-northvale.md";
@@ -31,21 +26,13 @@ const TRF = "documents/ielts-trf-2026.md";
 const TUM = "applications/tum-msc-informatics-2027/application.md";
 const LINKEDIN = "profiles/linkedin.md";
 
-/** A flag as a case names it: the note's path, the detector, and the field when the flag has one. */
 export type Flag = `${string} ${Check["detector"]}` | `${string} ${Check["detector"]} ${string}`;
 
 export interface Case {
   readonly id: string;
-  /** The mistake it comes from. */
   readonly source: string;
-  /** `bad`: a seeded error the detectors must flag. `control`: a clean copy they must leave alone. */
   readonly kind: "bad" | "control";
-  /** The copy of the fixture record, made from its notes. */
   readonly record: (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<ReviewNote>;
-  /**
-   * The flags the mistake should raise, beyond the fixture's own. A bad case is caught when it raises all of them;
-   * any other new flag is a false alarm. A control lists none.
-   */
   readonly flags: ReadonlyArray<Flag>;
 }
 
@@ -54,22 +41,14 @@ const at = (notes: ReadonlyArray<ReviewNote>, path: string) => {
   if (!note) throw new Error(`No fixture note at ${path}`);
   return note;
 };
-/** The notes with the one at `path` changed (an undefined field is removed). */
-const edit = (path: string, changes: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) =>
-  notes.map((note) =>
-    note.path === path
-      ? {
-          ...note,
-          data: Object.fromEntries(
-            Object.entries({ ...note.data, ...changes }).filter(([, v]) => v !== undefined),
-          ),
-        }
-      : note,
-  );
-/** A fictional note added at `path`, with an id made from its path so a run is the same every time. */
-const add = (path: string, data: Record<string, unknown>) => (notes: ReadonlyArray<ReviewNote>) => {
+type Changes = Readonly<Record<string, YamlValue | undefined>>;
+const defined = (data: Changes): Fields =>
+  Object.fromEntries(Object.entries(data).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
+const edit = (path: string, changes: Changes) => (notes: ReadonlyArray<ReviewNote>) =>
+  notes.map((note) => (note.path === path ? { ...note, data: defined({ ...note.data, ...changes }) } : note));
+const add = (path: string, data: Changes) => (notes: ReadonlyArray<ReviewNote>) => {
   const id = `eval-${path}`;
-  return [...notes, { id, path, data: { ...data, id } }];
+  return [...notes, { id, path, data: defined({ ...data, id }) }];
 };
 const without =
   (...paths: Array<string>) =>
@@ -79,13 +58,12 @@ const all =
   (...steps: Array<(notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<ReviewNote>>) =>
   (notes: ReadonlyArray<ReviewNote>) =>
     steps.reduce((acc, step) => step(acc), notes);
-/** What LinkedIn showed when it was read, for the drift cases. */
 const linkedinShows = (says: Record<string, string>) => (notes: ReadonlyArray<ReviewNote>) => {
   const note = at(notes, LINKEDIN);
   const code = ownershipCode(note.id);
   return edit(LINKEDIN, {
     synced: {
-      url: note.data["url"],
+      url: must(note.data["url"], "the LinkedIn profile's url"),
       code,
       checked: "2026-11-15T00:00:00Z",
       owned: true,
@@ -95,7 +73,6 @@ const linkedinShows = (says: Record<string, string>) => (notes: ReadonlyArray<Re
 };
 
 export const CASES: ReadonlyArray<Case> = [
-  // Values that can't be.
   {
     id: "cgpa-over-scale",
     source: "A slipped digit: 4.82 typed for 3.82 on a 4-point scale",
@@ -213,7 +190,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: ["facts/tests/toefl-2026-09.md impossible overall"],
   },
 
-  // The note against its own document.
   {
     id: "cgpa-digits-transposed",
     source: "3.28 typed for the transcript's 3.82",
@@ -236,7 +212,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: [`${IELTS} document expires`],
   },
 
-  // An expired score still counted as current.
   {
     id: "expired-score-still-relied-on",
     source: "An IELTS that ran out in March, still the only one the TUM application can use",
@@ -245,12 +220,7 @@ export const CASES: ReadonlyArray<Case> = [
       without(IELTS, TRF),
       edit(OLD_IELTS, { date: "2024-03-15", expires: "2026-03-15", title: "IELTS Academic, March 2024" }),
     ),
-    flags: [
-      `${OLD_IELTS} expired expires`,
-      `${TUM} expired requirements`,
-      // With the newer score gone, nothing proves this one either.
-      `${OLD_IELTS} proof`,
-    ],
+    flags: [`${OLD_IELTS} expired expires`, `${TUM} expired requirements`, `${OLD_IELTS} proof`],
   },
   {
     id: "score-runs-out-before-deadline",
@@ -260,17 +230,12 @@ export const CASES: ReadonlyArray<Case> = [
     flags: [`${OLD_IELTS} expired expires`, `${TUM} expired requirements`, `${OLD_IELTS} proof`],
   },
 
-  // The same item twice.
   {
     id: "role-filed-twice",
     source: "The internship added again from a CV import, word for word",
     kind: "bad",
     record: (notes) => add("facts/roles/acme-intern-2025-cv.md", at(notes, ROLE).data)(notes),
-    flags: [
-      "facts/roles/acme-intern-2025-cv.md duplicate",
-      // The copy has no document behind it, as the original doesn't.
-      "facts/roles/acme-intern-2025-cv.md proof",
-    ],
+    flags: ["facts/roles/acme-intern-2025-cv.md duplicate", "facts/roles/acme-intern-2025-cv.md proof"],
   },
   {
     id: "degree-with-two-cgpas",
@@ -303,7 +268,6 @@ export const CASES: ReadonlyArray<Case> = [
     ],
   },
 
-  // One name written two ways.
   {
     id: "employer-misspelled-on-referee",
     source: "The internship's manager added as a referee, the company typed Acme Robotcs",
@@ -317,7 +281,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: [`${ROLE} spelling org`, "people/j-mensah.md spelling org"],
   },
 
-  // Facts with nothing behind them.
   {
     id: "source-renamed-away",
     source: "The transcript note renamed, the degree's source still pointing at the old name",
@@ -349,7 +312,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: ["facts/tests/gre-2026-08.md proof"],
   },
 
-  // Checked long ago.
   {
     id: "checked-two-years-ago",
     source: "A score last checked against its TRF in 2024",
@@ -360,7 +322,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: [`${IELTS} stale`],
   },
 
-  // An outside profile saying something else.
   {
     id: "linkedin-headline-out-of-date",
     source: "LinkedIn still shows the undergraduate headline",
@@ -373,7 +334,6 @@ export const CASES: ReadonlyArray<Case> = [
     flags: [`${LINKEDIN} drift headline`],
   },
 
-  // Controls: edits that only look like mistakes.
   {
     id: "cgpa-at-the-top-of-its-scale",
     source: "A perfect 4.0 on a scale of 4, the transcript saying the same",
@@ -576,41 +536,28 @@ export const CASES: ReadonlyArray<Case> = [
   },
 ];
 
-/** A flag as cases name it. */
 const flagOf = (notes: ReadonlyArray<ReviewNote>, check: Check): Flag => {
   const path = notes.find((n) => n.id === check.noteId)?.path ?? check.noteId;
   return check.field === undefined ? `${path} ${check.detector}` : `${path} ${check.detector} ${check.field}`;
 };
 
-/** What the detectors are measured as: the record's notes in, its flags out. */
 export type Detect = (notes: ReadonlyArray<ReviewNote>) => ReadonlyArray<Check>;
 export const DETECT: Detect = (notes) => detect(notes, MANIFEST, NOW);
 
 export interface Result {
   readonly id: string;
   readonly kind: Case["kind"];
-  /** The case's flags the detectors raised. */
   readonly raised: ReadonlyArray<Flag>;
-  /** The case's flags they didn't. */
   readonly missed: ReadonlyArray<Flag>;
-  /** New flags the case didn't name. */
   readonly falseAlarms: ReadonlyArray<Flag>;
   readonly ok: boolean;
 }
 
-/**
- * The flags the fixture rightly raises on its own: its role and paper have no document behind them. Named here, not
- * read from the detectors, so one they start raising on every copy counts as a false alarm in every case.
- */
 const FIXTURE_FLAGS: ReadonlySet<Flag> = new Set<Flag>([
   "facts/papers/swahili-ner-2026.md proof",
   "facts/roles/acme-intern-2025.md proof",
 ]);
 
-/**
- * Each case against the fixture's own flags (`FIXTURE_FLAGS`): only what the copy adds counts. Recall is the bad cases caught (every
- * flag they name raised); precision is the new flags that a case named, out of every new flag, controls included.
- */
 export function measure(cases: ReadonlyArray<Case>, run: Detect = DETECT) {
   const results: Array<Result> = cases.map((c) => {
     const notes = c.record(FIXTURE);

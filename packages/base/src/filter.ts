@@ -1,11 +1,22 @@
-// The query filter (docs/internals/06_agent-interface.md, "The filter"): exact lookups over front-matter. It runs over
-// rows the projection already let through, in the DO and on bun:sqlite alike, so cloud and local answer the same.
 import { createHash } from "node:crypto";
 
 import { deepEqual } from "@kipi/core";
+import type { YamlValue } from "@kipi/core";
 import { type } from "arktype";
 
-/** What one field must satisfy; every operator given must hold. */
+export type FilterValue =
+  | YamlValue
+  | undefined
+  | ReadonlyArray<FilterValue>
+  | { readonly [key: string]: FilterValue };
+
+export type FilterMap = { readonly [key: string]: FilterValue };
+
+export const isFilterMap = (value: FilterValue): value is FilterMap =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const isFilterList = (value: FilterValue): value is ReadonlyArray<FilterValue> => Array.isArray(value);
+
 const Condition = type({
   "+": "reject",
   "eq?": "unknown",
@@ -20,11 +31,9 @@ type Condition = typeof Condition.infer;
 
 export const Where = type({ "[string]": Condition });
 
-/** A row the filter reads: a note's front-matter, or a proposal's or question's fields. */
 export interface Row {
   readonly id: string;
-  readonly data: Readonly<Record<string, unknown>>;
-  /** What the top-level `text` looks in: a note's whole text. */
+  readonly data: FilterMap;
   readonly text: string;
 }
 
@@ -56,7 +65,6 @@ const precision = (value: string) =>
           ? "time"
           : undefined;
 
-/** A date (full or partial ISO: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`) or date-time as UTC milliseconds. */
 function instant(value: string): number | undefined {
   const kind = precision(value);
   if (kind === undefined) return undefined;
@@ -72,44 +80,38 @@ function instant(value: string): number | undefined {
 }
 
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();
-// Only Latin diacritics fold away, matching search.ts so Bangla/Hindi combining vowel marks stay intact.
-const DROPPED = /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/g;
-/** For `text`: case and Latin accents fold, while non-Latin combining marks stay intact as search does. */
+export const STRIPPED_DIACRITICS =
+  /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/g;
 const loose = (text: string) =>
   fold(text)
     .replaceAll(/(?![\0-\u007F])\p{Script=Latin}/gu, (letter) =>
-      letter.normalize("NFD").replaceAll(DROPPED, "").normalize("NFC"),
+      letter.normalize("NFD").replaceAll(STRIPPED_DIACRITICS, "").normalize("NFC"),
     )
-    .replaceAll(DROPPED, "");
+    .replaceAll(STRIPPED_DIACRITICS, "");
 
-/**
- * Every value at a dotted path, lists flattened: `sources.page` reads each source's page, `sources.0.page` the
- * first. Null and empty lists read as nothing, so a field set to null matches only `exists: false`, like a missing one.
- */
-function valuesAt(data: unknown, path: string): Array<unknown> {
-  let values: Array<unknown> = [data];
+function valuesAt(data: FilterMap, path: string): Array<Exclude<FilterValue, undefined | null>> {
+  let values: Array<FilterValue> = [data];
   for (const key of path.split(".")) {
     values = values.flatMap((value) => {
-      if (Array.isArray(value))
-        return /^\d+$/.test(key) ? [value[Number(key)]] : value.map((v) => at(v, key));
-      return [at(value, key)];
+      if (isFilterList(value))
+        return /^\d+$/.test(key) ? [value[Number(key)]] : value.map((v) => fieldAt(v, key));
+      return [fieldAt(value, key)];
     });
   }
-  const leaves = values.flatMap((value) => (Array.isArray(value) ? value : [value]));
-  return leaves.filter((value) => value !== undefined && value !== null);
+  const leaves = values.flatMap((value) => (isFilterList(value) ? [...value] : [value]));
+  return leaves.filter(
+    (value): value is Exclude<FilterValue, undefined | null> => value !== undefined && value !== null,
+  );
 }
 
-const at = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null && !Array.isArray(value) && Object.hasOwn(value, key)
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
+const fieldAt = (value: FilterValue, key: string): FilterValue =>
+  isFilterMap(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 
 function equal(value: unknown, operand: unknown): boolean {
   if (typeof value === "string" && typeof operand === "string") {
     const a = instant(value);
     const b = instant(operand);
     if (a !== undefined && b !== undefined) {
-      // Partial dates (`2026-11`) only equal a date of the same precision, never `2026-11-01`.
       const [pa, pb] = [precision(value), precision(operand)];
       if ((pa === "year" || pa === "month" || pb === "year" || pb === "month") && pa !== pb) return false;
       return compareDates(value, operand) === 0;
@@ -121,7 +123,6 @@ function equal(value: unknown, operand: unknown): boolean {
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Dates compare in UTC; against a plain or partial date, by the UTC day. */
 function compareDates(value: string, operand: string): number | undefined {
   const a = instant(value);
   const b = instant(operand);
@@ -142,7 +143,6 @@ function compare(value: unknown, operand: string | number): number | undefined {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Why a filter can't run, in words an agent can act on; `undefined` when it can. */
 export function checkFilter(filter: Filter): string | undefined {
   for (const [field, condition] of Object.entries(filter.where ?? {})) {
     if (field === "") return "A where key must name a field.";
@@ -186,7 +186,6 @@ function satisfies(values: ReadonlyArray<unknown>, condition: Condition): boolea
   return true;
 }
 
-/** Whether a row passes the filter. Check it with `checkFilter` first. */
 export function matches(row: Row, filter: Filter): boolean {
   for (const [field, condition] of Object.entries(filter.where ?? {}))
     if (!satisfies(valuesAt(row.data, field), condition)) return false;
@@ -198,7 +197,6 @@ export function matches(row: Row, filter: Filter): boolean {
   return true;
 }
 
-/** A sort value: its kind first (numbers, then dates, then text, then the rest), then the value. */
 type Key = readonly [rank: number, value: number | string] | null;
 
 function keyOf(value: unknown): Key {
@@ -212,7 +210,6 @@ function keyOf(value: unknown): Key {
   return [4, JSON.stringify(value)];
 }
 
-/** Missing values sort last whichever way the field sorts. */
 function compareKeys(a: Key, b: Key, descending: boolean): number {
   if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
   const order = a[0] !== b[0] ? a[0] - b[0] : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
@@ -226,7 +223,6 @@ interface Position {
 
 const DEFAULT_SORT = ["-date"];
 
-/** Recursively sorts object keys so semantically identical `where` filters produce the same cursor hash. */
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -236,7 +232,6 @@ function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
-/** The query a cursor belongs to, so a cursor from one query can't page another. */
 const queryHash = (page: Page) =>
   createHash("sha256")
     .update(canonicalJson([page.type ?? null, page.where ?? null, page.text ?? null, page.sort ?? null]))
@@ -266,11 +261,6 @@ function readCursor(cursor: string, page: Page, sorts: number): Position | strin
   return { keys: keys.filter((key) => key !== undefined), id: position.id };
 }
 
-/**
- * One page of the rows that pass the filter, in a stable order: the sort fields (default newest `date` first),
- * then id. The cursor names the last row's position, so rows added or removed between pages never repeat or
- * skip one that stayed.
- */
 export function paginate<R extends Row>(
   rows: ReadonlyArray<R>,
   page: Page,

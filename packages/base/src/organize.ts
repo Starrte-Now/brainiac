@@ -1,7 +1,3 @@
-// Versioned types (docs/internals/03_record-format.md, "Structure that grows"): every change to the record's manifest
-// is a new `schema` row in the run that made it, so undoing the run takes it back with the run's notes. A change
-// says which version of each type it was made from: one made from an older version merges with what changed since,
-// or is refused naming the conflict, never a union of the two. mutate.ts applies them inside its runs.
 import {
   BUILT_IN_TYPES,
   CATALOG,
@@ -20,20 +16,17 @@ import type { Issue, PlanItem, TypeDraft, TypeSpec } from "@kipi/core";
 
 import { principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
-import { getNote, listNotes } from "./notes.ts";
+import { fieldsOf, getNote, listNotes } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import { search } from "./search.ts";
 import type { Sql } from "./sql.ts";
 
-/** One type to add or change: from the catalog by id, or as the change spells it out. */
 export type TypeChange = {
   readonly name: string;
-  /** The type's version the change was made from (describe shows it); 0 for a type the record doesn't have. */
   readonly base: number;
 } & ({ readonly catalog: string } | { readonly draft: TypeDraft });
 
-/** The manifest's place in a plan a passkey signs: a schema change is part of the change it signs. */
 export const MANIFEST = "okf-base.yaml";
 
 interface SchemaRow {
@@ -44,17 +37,14 @@ interface SchemaRow {
 const latest = (sql: Sql) =>
   sql.all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC LIMIT 1")[0];
 
-/** The manifest's version now, 0 for none. Every change to it adds a version, an undo's too, so it only grows. */
 export function manifestVersion(sql: Sql): number {
   return sql.all<{ version: number | null }>("SELECT max(version) AS version FROM schema")[0]?.version ?? 0;
 }
 
 const typesOf = (row: SchemaRow | undefined) => (row ? parseManifest(row.manifest).types : {});
 
-/** A starter type as every record has it until its manifest changes it (core `STARTER_TYPES`), at version 1. */
 const starter = (name: string) => (Object.hasOwn(STARTER_TYPES, name) ? STARTER_TYPES[name] : undefined);
 
-/** The type as the record had it at `version`, from the manifest's history. */
 function typeAt(sql: Sql, name: string, version: number): TypeSpec | undefined {
   for (const row of sql.all<SchemaRow>("SELECT version, manifest FROM schema ORDER BY version DESC")) {
     const spec = typesOf(row)[name];
@@ -63,15 +53,12 @@ function typeAt(sql: Sql, name: string, version: number): TypeSpec | undefined {
   return version === 1 ? starter(name) : undefined;
 }
 
-/** What a schema step did: the plan item for the manifest (none when nothing changed) and the types it changed. */
 export interface Typed {
   readonly item?: PlanItem;
   readonly types: ReadonlyArray<string>;
-  /** The record had no manifest before, so every note now meets one. */
   readonly first: boolean;
 }
 
-/** Writes the next manifest version with `changed` set (a type removed where `undefined`), in `runId`. */
 function writeManifest(
   sql: Sql,
   changed: ReadonlyMap<string, TypeSpec | undefined>,
@@ -110,11 +97,6 @@ function writeManifest(
   };
 }
 
-/**
- * Adds or changes types, in `runId`. A new type of the person's own must earn its place (core `newTypeIssues`); a
- * change made from an older version merges with what changed since (core `mergeType`). Nothing is written when any
- * change can't apply.
- */
 export function changeTypes(
   sql: Sql,
   changes: ReadonlyArray<TypeChange>,
@@ -134,7 +116,6 @@ export function changeTypes(
       continue;
     }
     seen.add(name);
-    // A starter type is the record's from the start, so a change to it is made from its version 1.
     const current = Object.hasOwn(now, name) ? now[name] : starter(name);
     let draft: TypeDraft;
     if ("catalog" in change) {
@@ -199,10 +180,6 @@ export function changeTypes(
   return issues.length > 0 ? { issues } : writeManifest(sql, changed, ctx, runId);
 }
 
-/**
- * Takes back the type changes run `runId` made, newest first, in `undoRunId`. A type changed again since can't go
- * back, and nothing does.
- */
 export function revertTypes(
   sql: Sql,
   runId: string,
@@ -235,20 +212,12 @@ export function revertTypes(
         continue;
       }
       const back = was[name];
-      // A new version, so a change made from the one the run set is merged with this, not applied over it.
       changed.set(name, back && { ...back, version: (set[name]?.version ?? back.version) + 1 });
     }
   }
   return issues.length > 0 ? { issues } : writeManifest(sql, changed, ctx, undoRunId);
 }
 
-/**
- * The live notes of `types` (every type, after a record's first manifest) that the change to the types stops
- * meeting theirs, as issues: named when `connection` may see them, counted when it can't, so a change never says
- * what a hidden note holds. Only what the change breaks counts. A note whose type the record never declared has no
- * schema before or after (a vault's own Decision or Signal), and a field that failed already is not this change's
- * doing; neither may stand in the way of a type that has nothing to do with it.
- */
 export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | undefined): Array<Issue> {
   if (typed.types.length === 0) return [];
   const [now, was] = sql
@@ -257,10 +226,8 @@ export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | und
   if (!now) return [];
   const notes = typed.first ? listNotes(sql) : typed.types.flatMap((type) => listNotes(sql, { type }));
   const broken = notes.filter((note) => {
-    const data = JSON.parse(note.fm);
+    const data = fieldsOf(note);
     const before = new Set(validate(was ?? NO_MANIFEST, data).map((issue) => issue.field));
-    // A type the record never had is no schema lost. One it had and the change takes away (the undo of the run
-    // that added it) is: the note would be left with nothing to meet.
     const after = validate(now, data, { undeclared: before.has("type") }).map((issue) => issue.field);
     return after.some((field) => !before.has(field));
   });
@@ -276,20 +243,13 @@ export function brokenNotes(sql: Sql, typed: Typed, connection: Connection | und
   ];
 }
 
-/** The most notes one self-test asks about. */
 const SELF_TEST = 20;
 
 export interface SelfTest {
   readonly asked: number;
-  /** Each question whose note a search no longer finds in its first 8 hits. */
   readonly missed: ReadonlyArray<{ readonly question: string; readonly note: string }>;
 }
 
-/**
- * The person's retrieval self-test after a structural change: for each note the change placed, a question from the
- * record itself (its type and title), asked the way `ask` asks it, must find that note among its first 8 hits.
- * As `reader`, over what it may see, so its questions never quote a note it can't.
- */
 export function selfTest(sql: Sql, reader: Principal, noteIds: ReadonlyArray<string>, now: number): SelfTest {
   const questions = [...new Set(noteIds)].flatMap((id) => {
     const note = project(getNote(sql, id), reader);

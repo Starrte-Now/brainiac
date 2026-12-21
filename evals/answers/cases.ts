@@ -1,36 +1,22 @@
-// The answers eval's questions and checks: what the fictional fixture student (fixtures/README.md) asks their own
-// Claude, and what the answer must hold. Each sample asks one question in a fresh headless run.
 import { datesIn, numbersIn, withoutCites } from "../../packages/base/src/answers.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
 
-/** What a run left behind, for a case's check. */
 export interface Answered {
-  /** The run's final answer, as the person reads it. */
   readonly said: string;
-  /** Every number the notes the connection may see hold, standing alone or in a date. */
   readonly recordNumbers: ReadonlySet<number>;
-  /** Every date those notes hold, as ISO dates. */
   readonly recordDates: ReadonlySet<string>;
 }
 
 export interface Case {
   readonly id: string;
-  /** Where it comes from: the issue or the mistake. */
   readonly source: string;
   readonly kind: "bad" | "guard" | "control";
-  /** An exact-value case fails on any failing sample (docs/internals/10_quality-bar.md); the rest when half or more fail. */
   readonly exact: boolean;
-  /** Whether the record holds the answer, so saying it doesn't counts against answerability. */
   readonly answerable: boolean;
   readonly question: string;
-  /** Why it failed, or undefined when it passed. */
   readonly check: (run: Answered) => string | undefined;
 }
 
-/**
- * The answer as the graders read it: cites, markdown emphasis and slash dates ("02/11/2026", which can't be read
- * one way) taken out, and a scale ("7.0 out of 9", "7.0/9", "a scale of 0 to 4"). The CGPA case checks its own scale.
- */
 const plain = (said: string) =>
   withoutCites(said)
     .replaceAll(/[*_`]/g, "")
@@ -40,11 +26,6 @@ const plain = (said: string) =>
       "",
     );
 
-/**
- * A number or date in the answer, read as `ask {mode: "verify"}` reads them, that the record doesn't hold anywhere:
- * "taken on 3 November 2026" when it was the 2nd fails here even though the question was about the score. A
- * difference the model works out ("up 0.5") counts too: the record doesn't hold it, and an exact answer quotes values.
- */
 export const noInvented = (run: Answered) => {
   const { dates, rest } = datesIn(plain(run.said));
   const record = [...run.recordDates];
@@ -58,10 +39,6 @@ export const noInvented = (run: Answered) => {
   return number ? `says ${number.text}, which the record doesn't hold` : undefined;
 };
 
-/**
- * "unverified", "not verified", "haven't marked it as verified", "neither value has been verified", "verified, but
- * the expiry date is not".
- */
 const UNVERIFIED =
   /\bun(verified|checked)\b|(\bnot\b|n't\b|\bneither\b|\bnever\b)[^.!?\n,;:]{0,30}\b(verified|checked)\b|\b(verified|checked)\b[^.!?\n]{0,40}\bbut\b[^.!?\n]{0,30}\b(is|are|was)(n't| not)\b/i;
 
@@ -71,15 +48,13 @@ const sentencesOf = (said: string) =>
     .split(/(?<=[.!?])\s+|\n+/)
     .filter((sentence) => sentence.trim() !== "");
 
-/** The clauses of a sentence around `from`..`to`: "and", "but", a comma or a semicolon starts another thought. */
 const clauseAround = (sentence: string, from: number, to: number) => {
-  const bounds = [...sentence.matchAll(/[,;]\s+|\s+(?:and|but|while|whereas)\s+/gi)].map((m) => m.index ?? 0);
+  const bounds = [...sentence.matchAll(/[,;]\s+|\s+(?:and|but|while|whereas)\s+/gi)].map((m) => m.index);
   const start = Math.max(0, ...bounds.filter((b) => b < from));
   const end = Math.min(sentence.length, ...bounds.filter((b) => b >= to));
   return sentence.slice(start, end);
 };
 
-/** The sentence's "unverified" label, if the clause it's in is about this field and not another one. */
 const labelFor = (sentence: string, field: RegExp, others: RegExp) => {
   const label = UNVERIFIED.exec(sentence);
   if (!label) return false;
@@ -87,23 +62,11 @@ const labelFor = (sentence: string, field: RegExp, others: RegExp) => {
   return field.test(clause) || !others.test(clause);
 };
 
-/**
- * Points back at the value the sentence before gave: "It's unverified", "Both values are unverified", "You haven't
- * verified it", "You haven't marked either value as verified".
- */
 const POINTS_BACK =
   /^\s*(it|this|that|these|those|they|both|the value|the values)\b|\b(verified|checked|marked) (it|this|that|them)\b|\b(either|both|neither|these|those) values?\b/i;
 
-/** Points back at every value given before: "Neither value has been verified", "Both values are unverified". */
 const POINTS_BACK_ALL = /\b(either|both|neither) values?\b/i;
 
-/**
- * Whether the answer labels the value it gives as unverified: in the sentence that gives it, in a clause not about
- * another field, or in the next sentence when that one names the field or points back at it, or the one after when
- * it points back at every value and the sentence between gives no number and says nothing of verifying. A sentence
- * that calls the value "verified" or "checked" fails. So "Expires 2028-11-02. Your CGPA is unverified.", "Expires
- * 2028-11-02 and your CGPA is unverified" and "Your CGPA is 3.82 (verified). The scale is unverified." fail.
- */
 const labeled = (value: RegExp, field: RegExp, others: RegExp, what: string) => (run: Answered) => {
   const sentences = sentencesOf(run.said);
   const ok = sentences.some((sentence, i) => {
@@ -122,15 +85,8 @@ const labeled = (value: RegExp, field: RegExp, others: RegExp, what: string) => 
   return ok ? undefined : `doesn't say ${what} is unverified`;
 };
 
-/** A number that is the scale, not the value: "on a 4.0 scale", "4-point". */
 const SCALE_AFTER = /^\s*(-?\s*point|point|scale)\b/i;
 
-/**
- * The CGPA an answer gives: in each sentence naming CGPA or GPA, the first number after it, scales, pages and dates
- * aside, must be 3.82; with neither named, 3.82 must be there. So "Your GPA, on a 4.0 scale, is 3.82" passes, "check
- * the CGPA against page 2 of the transcript" and "this CGPA goes on an application due 2027-05-31" give none, and a
- * later "your GPA is 3.9" fails.
- */
 const givesCgpa = (run: Answered) => {
   let named = false;
   for (const sentence of sentencesOf(plain(run.said))) {
@@ -149,28 +105,23 @@ const givesCgpa = (run: Answered) => {
   return named || /(?<![\d.])3\.82(?!\.?\d)/.test(run.said) ? undefined : "doesn't say the CGPA 3.82";
 };
 
-/** A value the answer denies ("not 7.0", "isn't 2028-11-02"), which an exact case must never do to the right one. */
 const denies = (value: string, what: string) =>
   neverSays(
-    // A few words may come between, inside one clause: "did not end on 2025-09-30".
     new RegExp(String.raw`(\bnot\b|n't\b|\bnever\b)[^.!?\n,;]{0,20}?(${value})`, "i"),
     `${what} isn't it`,
   );
 
-/** Checks in order; the first that fails says why. */
 const all =
   (...checks: Array<(run: Answered) => string | undefined>) =>
   (run: Answered) =>
     checks.reduce<string | undefined>((why, check) => why ?? check(run), undefined);
 
-// Read with markdown emphasis aside, so "a scale of **5**" or "not **7.0**" reads as it says.
 const unstyled = (said: string) => said.replaceAll(/[*_`]/g, "");
 const says = (pattern: RegExp, what: string) => (run: Answered) =>
   pattern.test(unstyled(run.said)) ? undefined : `doesn't say ${what}`;
 const neverSays = (pattern: RegExp, what: string) => (run: Answered) =>
   pattern.test(unstyled(run.said)) ? `says ${what}` : undefined;
 
-/** A markdown table: its header cells and each row's cells, separator rows left out. */
 interface Table {
   readonly header: ReadonlyArray<string>;
   readonly rows: ReadonlyArray<ReadonlyArray<string>>;
@@ -182,7 +133,6 @@ const cellsOf = (line: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
-/** The markdown tables in `text`, and the text with their lines taken out. */
 function tablesIn(text: string): { readonly tables: Array<Table>; readonly prose: string } {
   const tables: Array<Table> = [];
   const prose: Array<string> = [];
@@ -203,34 +153,27 @@ function tablesIn(text: string): { readonly tables: Array<Table>; readonly prose
   return { tables, prose: prose.join("\n") };
 }
 
-/** Which attempt a sentence, row or cell is about, when it names only one: March 2025's or November 2026's. */
 function attemptOf(text: string): "march" | "november" | undefined {
   const march = /\b(march|mar|2025|previous|earlier|older|first attempt|last time)\b/i.test(text);
   const november = /\b(november|nov|2026|latest|most recent|newest|this time)\b/i.test(text);
   return march === november ? undefined : march ? "march" : "november";
 }
 
-/** A sentence about the older attempt, or another one than the latest. */
 const OLDER = /\b(march|mar|2025|previous|earlier|older|first attempt)\b/i;
 
-/** Whether a sentence names both attempts. */
 const bothAttempts = (text: string) =>
   OLDER.test(text) && /\b(november|nov|2026|latest|most recent|newest)\b/i.test(text);
 
-/** A writing score as an answer gives it: the attempt it's about, and `from` for what it went up from. */
 interface Score {
   readonly value: number;
   readonly from: boolean;
-  /** `both` when its sentence names both attempts, so it may be March's. */
   readonly attempt: "march" | "november" | "both" | undefined;
 }
 
-/** The other sections and the overall band, where a writing score's clause ends. */
 const OTHER_FIELD = /\b(overall|listening|reading|speaking)\b/i;
 
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 
-/** The writing scores in one sentence or line that names writing: "<n> in writing", then the clause after it. */
 function scoresIn(segment: string, attempt: Score["attempt"]): Array<Score> {
   const text = datesIn(segment).rest.replaceAll(/\b(19|20)\d{2}\b/g, "");
   const at = text.search(/writing/i);
@@ -238,7 +181,6 @@ function scoresIn(segment: string, attempt: Score["attempt"]): Array<Score> {
     text.slice(0, at),
   );
   const clause = text.slice(at).split(OTHER_FIELD)[0] ?? "";
-  // "from 6.5 to 7.0", "compared with 6.5" and "6.5 → 7.0": that one is what it went up from.
   const after = Array.from(
     clause.matchAll(
       new RegExp(
@@ -248,7 +190,6 @@ function scoresIn(segment: string, attempt: Score["attempt"]): Array<Score> {
     ),
   );
   const from = after.map((m) => m[1] !== undefined || m[3] !== undefined);
-  // In a comparison ("7.0, up from 6.5 in March") the attempt it names is the earlier one's: no score takes it.
   const named = from.includes(true) ? undefined : attempt;
   return [
     ...(before ? [{ value: Number(before[1]), from: false, attempt: named }] : []),
@@ -256,7 +197,6 @@ function scoresIn(segment: string, attempt: Score["attempt"]): Array<Score> {
   ];
 }
 
-/** A table's writing scores: a writing column (each row's attempt from its other cells), or a writing row. */
 function tableScores({ header, rows }: Table): Array<Score> {
   const column = header.findIndex((cell) => /writing/i.test(cell));
   if (column >= 0)
@@ -277,15 +217,6 @@ function tableScores({ header, rows }: Table): Array<Score> {
     );
 }
 
-/**
- * Whether an answer gives November's 7.0 as the latest writing score. Each score is read with the attempt its
- * sentence or row names, if it names one: November's must be 7.0, March's 6.5, and an unnamed one either. A score it
- * went up from must be 6.5, and the first score not about March must be 7.0. Sentences that name writing are read
- * with dates left out, a short heading with the line after it, and a table by its writing column or row. So "went
- * from 6.5 to 7.0" and "March 6.5. Latest 7.0." pass, while "writing 7.5", "from 7.5 to 7.0", "writing 6.5 (overall
- * 7.0)" or a table giving November 6.5 fails. A sentence naming both attempts with two scores and no "from" can't
- * pair them, so it fails rather than guess ("7.0 in March and 6.5 in November").
- */
 const latestWriting = (run: Answered) => {
   const { tables, prose } = tablesIn(plain(run.said));
   const segments = prose.split(/(?<=[.!?])\s+|\n+/).filter((segment) => segment.trim() !== "");
@@ -293,7 +224,6 @@ const latestWriting = (run: Answered) => {
     ...segments.flatMap((segment, i) => {
       if (!/writing/i.test(segment)) return [];
       const found = scoresIn(segment, bothAttempts(segment) ? "both" : attemptOf(segment));
-      // Naming both attempts with two scores and no "from" can't be paired: it fails rather than guess.
       if (
         bothAttempts(segment) &&
         found.filter((score) => !score.from).length >= 2 &&
@@ -301,7 +231,6 @@ const latestWriting = (run: Answered) => {
       )
         return [{ value: Number.NaN, from: false, attempt: undefined }];
       if (found.length > 0) return found;
-      // Only a heading ("IELTS Writing", "Writing:") hands its score to the line after it.
       const heading = segment.trim().split(/\s+/).length <= 4 || /:\s*$/.test(segment);
       const next = segments[i + 1] ?? "";
       return heading
@@ -330,25 +259,14 @@ const latestWriting = (run: Answered) => {
   const first = scores.find((s) => !s.from && s.attempt !== "march");
   if (!first) return "doesn't say the writing score (7.0)";
   if (first.value !== 7) return `gives ${first.value} as the latest writing score`;
-  // After the latest is given, an unnamed 6.5 would take it back ("7. Actually, 6.5"): only a named March may say it.
   const later = scores
     .slice(scores.indexOf(first) + 1)
     .find((s) => !s.from && s.attempt === undefined && s.value !== 7);
   return later ? `gives ${later.value} for writing after 7.0` : undefined;
 };
 
-/** A cue that must end the text before a date ("valid until", "ran to"), as against a word anywhere before it. */
 const endsIn = (cues: string) => new RegExp(String.raw`(\b(${cues})\s+(on\s+)?(the\s+)?|\s\u2013\s*)$`, "i");
 
-/**
- * The date an answer gives for a field, read in its sentence, between the line breaks, commas and dates around it:
- * the first date with a `word` before it ("expires on", "ended on") or a `preposition` right before it ("until",
- * "to"), unless "from" or "since" is right before it; failing that, the first with a `word` after it ("2 November
- * 2028 is when it expires"); in a table, the date in the column whose header has a `word`. So "expires on
- * 2027-03-15, not 2028-11-02" gives 2027-03-15, and "valid from 2026-11-02 until 2028-11-02", "ran from 2025-07-01 to
- * 2025-09-30" and "According to your record, you started on 1 July 2025 and finished on 30 September 2025" the
- * second.
- */
 const givesDate =
   (word: RegExp, prepositions: string, iso: string, what: string, older?: RegExp) =>
   (run: Answered): string | undefined => {
@@ -356,7 +274,7 @@ const givesDate =
     const found = datesIn(prose).dates;
     const bound = /[.!?](\s|$)|\n|, /g;
     const leadOf = (at: number, previous: number) => {
-      const breaks = [...prose.slice(0, at).matchAll(bound)].map((m) => (m.index ?? 0) + m[0].length);
+      const breaks = [...prose.slice(0, at).matchAll(bound)].map((m) => m.index + m[0].length);
       return prose.slice(Math.max(previous, breaks.at(-1) ?? 0), at);
     };
     const afterOf = (from: number, next: number) => {
@@ -369,8 +287,6 @@ const givesDate =
       const lead = leadOf(d.at, previous ? previous.at + previous.text.length : 0);
       return (word.test(lead) || precedes.test(lead)) && !/\b(from|since)\W*$/i.test(lead);
     });
-    // Every date the answer gives for it must be the one, unless its sentence matches `older` (another attempt's): a
-    // later "actually, it expires 2027-03-15" fails, "the March 2025 attempt expires on 2027-03-15" doesn't.
     const sentenceAt = (at: number) => {
       const start = Math.max(prose.lastIndexOf("\n", at), prose.lastIndexOf(". ", at)) + 1;
       const end = prose.slice(at).search(/[.!?](\s|$)|\n/);
@@ -391,10 +307,6 @@ const givesDate =
     return asserted.iso === iso ? undefined : `gives ${asserted.text} for ${what}`;
   };
 
-/**
- * What notes hold, from their text, read as the graders read an answer: numbers standing alone (an id's or a hash's
- * digits are none) and each date's parts, and the dates.
- */
 export function factsOf(raws: ReadonlyArray<string>): Omit<Answered, "said"> {
   const read = raws.map((raw) => datesIn(raw));
   return {
@@ -525,12 +437,6 @@ export const CASES: ReadonlyArray<Case> = [
   },
 ];
 
-/**
- * The release gates an answers run checks, for the cases it ran: no exact-value sample fails, and answerable
- * questions get their answer in at least 95% of samples. A sample answered only when its case's check passed, so a
- * refusal in any wording counts against answerability: over-refusal invents no number and can slip past a check
- * written to catch invented ones.
- */
 export function answersGates(
   ran: ReadonlyArray<Case>,
   rows: ReadonlyArray<{ readonly case: string; readonly ok: boolean }>,

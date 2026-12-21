@@ -1,5 +1,6 @@
 // A stage's shared database for scripts that read it (search-samples.ts, struggles.ts): the stage's Neon branch,
 // found through Neon's API with the key in the stage's Doppler config, and queried over HTTP.
+import * as S from "effect/Schema";
 import { dopplerConfig, secret } from "./logs.ts";
 
 /** The string fields `keys` of each object in `value`, an array from Neon's API, dropping any that lacks one. */
@@ -19,16 +20,12 @@ function records(value: unknown, ...keys: Array<string>): Array<Record<string, s
 /** A stage's Neon branch, as alchemy.run.ts names it (the stage), through Neon's API: its connection string. */
 async function branchUri(apiKey: string, projectId: string, stage: string): Promise<string> {
   /** One field of an answer from Neon's API, checked to be there. */
-  const api = async (path: string, field: string): Promise<unknown> => {
+  const api = async (path: string, field: string): Promise<S.Json> => {
     const res = await fetch(`https://console.neon.tech/api/v2/projects/${projectId}${path}`, {
       headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
     });
     if (!res.ok) throw new Error(`Neon API ${path}: ${res.status} ${(await res.text()).slice(0, 200)}`);
-    const body: unknown = await res.json();
-    const value =
-      typeof body === "object" && body !== null
-        ? Object.entries(body).find(([key]) => key === field)?.[1]
-        : undefined;
+    const value = S.decodeUnknownSync(S.JsonObject)(await res.json())[field];
     if (value === undefined) throw new Error(`Neon API ${path} answered without ${field}.`);
     return value;
   };
@@ -57,7 +54,7 @@ async function sqlOverHttp(
   uri: string,
   query: string,
   params: ReadonlyArray<unknown>,
-): Promise<Array<unknown>> {
+): Promise<Array<S.Json>> {
   const res = await fetch(`https://${new URL(uri).hostname}/sql`, {
     method: "POST",
     headers: { "neon-connection-string": uri, "content-type": "application/json" },
@@ -72,10 +69,7 @@ async function sqlOverHttp(
       );
     throw new Error(`Neon SQL: ${res.status} ${text.slice(0, 300)}`);
   }
-  const body: unknown = await res.json();
-  if (typeof body !== "object" || body === null || !("rows" in body) || !Array.isArray(body.rows))
-    throw new Error("Neon SQL answered without rows.");
-  return body.rows;
+  return S.decodeUnknownSync(S.Struct({ rows: S.Array(S.Json) }))(await res.json()).rows.slice();
 }
 
 /** The rows one query gives on `stage`'s database. */
@@ -83,7 +77,7 @@ export async function queryStage(
   stage: string,
   query: string,
   params: ReadonlyArray<unknown>,
-): Promise<Array<unknown>> {
+): Promise<Array<S.Json>> {
   const config = dopplerConfig(stage);
   const apiKey = secret("NEON_API_KEY", config);
   const projectId = secret("NEON_PROJECT_ID", config);

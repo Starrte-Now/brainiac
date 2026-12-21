@@ -1,7 +1,3 @@
-// The profiles connector's read (docs/internals/08_connectors.md): what one of the person's own
-// public profiles shows, through treg (docs/operations/01_services.md), which holds the providers' keys and picks the
-// one that answers. LinkedIn and X are read by the profile's link; Google Scholar is searched for the record's own
-// paper titles. A read that fails in any way comes back `unchecked` with why, never as an empty profile.
 import type { ProfileSeen, ProfileWork } from "@kipi/base";
 import { titleKey } from "@kipi/core";
 import type { ScholarSays } from "@kipi/core";
@@ -16,7 +12,6 @@ const TREG = "https://treg.to/call/";
  */
 const MAX_COST = "0.02";
 
-/** A LinkedIn member's link (`linkedin.com/in/<handle>`), as treg takes it. */
 function linkedinUrl(url: string): string | undefined {
   const handle = /^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#\s]+)\/?(?:[?#].*)?$/i.exec(
     url.trim(),
@@ -24,7 +19,6 @@ function linkedinUrl(url: string): string | undefined {
   return handle === undefined ? undefined : `https://www.linkedin.com/in/${handle}`;
 }
 
-/** An X username from `x.com/<name>`, `twitter.com/<name>` or `@name`. */
 function xUsername(url: string): string | undefined {
   const text = url.trim();
   const name =
@@ -45,7 +39,6 @@ const ScholarAnswer = type({ organic: type({ "title?": "string", "year?": "numbe
 
 const text = (value: string | null | undefined) => (value?.trim() ? value.trim() : undefined);
 
-/** One treg call: the answer, or why there is none. */
 async function call(
   web: Web,
   token: string,
@@ -66,7 +59,6 @@ async function call(
   } catch {
     return { unchecked: "it couldn't be reached" };
   }
-  // A provider's refusal or a block costs nothing and says nothing about the profile.
   if (!response.ok) return { unchecked: `the read was refused (${response.status})` };
   try {
     return { answer: await response.json() };
@@ -108,7 +100,6 @@ async function x(web: Web, token: string, url: string): Promise<ProfileSeen> {
   return { says: { ...(name && { name }), ...(about && { about }) } };
 }
 
-/** Google Scholar's answer for one title: the listing whose title is the same, letter for letter. */
 async function scholarSays(web: Web, token: string, title: string): Promise<ScholarSays> {
   const got = await call(web, token, "serper.google.serp.scholar", { q: title });
   if ("unchecked" in got) return "unchecked";
@@ -122,9 +113,6 @@ async function scholarSays(web: Web, token: string, title: string): Promise<Scho
   return Number.isInteger(year) && year > 1000 ? year : "listed";
 }
 
-/**
- * What `work`'s site shows. Without a treg token (a stage that has none) every profile is unchecked, and says so.
- */
 export async function readProfile(
   work: ProfileWork,
   token: string | undefined,

@@ -10,7 +10,6 @@ inputs:
   e2e:
     description: Run `vp run e2e` against the stage after the doctor (previews only; prod has no dev sign-in)
     default: "false"
-# Set as soon as the deploy prints them, so they're there even when the doctor or e2e fails after it.
 outputs:
   app:
     description: The app's URL (the Worker)
@@ -22,10 +21,6 @@ runs:
   using: composite
   steps:
     - uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4
-    # The summary is the plan Alchemy prints before applying. Replaced or deleted resources also become
-    # warnings, since that is how a rename shows up; in prod, RemovalPolicy.protect fails those plans.
-    # --adopt takes over resources under our own pinned names (kipi-<id>-<stage>) that state doesn't know
-    # yet, such as those a deploy made before it failed; nothing else on the account uses those names.
     - id: deploy
       shell: bash
       env:
@@ -35,7 +30,7 @@ runs:
       run: |
         set -o pipefail
         status=0
-        doppler run -- alchemy deploy --stage "$STAGE" --yes --adopt --no-input 2>&1 | tee deploy.log || status=$?
+        doppler run -- env PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH" node_modules/.bin/alchemy deploy --stage "$STAGE" --yes --adopt --no-input 2>&1 | tee deploy.log || status=$?
         plan='\] (create|update|replace|delete|adopted)$'
         {
           echo "### Stage \`$STAGE\`"
@@ -49,8 +44,6 @@ runs:
         echo "site=$(grep -m1 -oE "site: 'https://[^']+'" deploy.log | cut -d"'" -f2)" >> "$GITHUB_OUTPUT"
         grep -oE '\[[^]]+\] (replace|delete)$' deploy.log | sed 's/^/::warning title=Alchemy::/' || true
         exit $status
-    # The stage as a signed-out visitor sees it (scripts/doctor.ts). A FAIL fails the job, so a deploy that
-    # breaks sign-in shows red instead of waiting for someone to report it.
     - shell: bash
       env:
         DOPPLER_TOKEN: ${{ inputs.doppler-token }}
@@ -61,10 +54,6 @@ runs:
         doppler run -- node scripts/doctor.ts --stage "$STAGE" 2>&1 | tee doctor.log || status=$?
         { echo "### Doctor"; echo '```'; cat doctor.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit $status
-    # The scenarios (scripts/scenarios) through the real pages with no person: a fresh dev sign-in account per
-    # scenario, its record seeded with the fixture student's notes, and the stage's stand-in for the passkey check
-    # (scripts/e2e.ts). Then the browser extension's fill, with the built extension loaded (scripts/e2e-extension.ts),
-    # which is why this installs the full Chromium and not only its headless shell.
     - if: inputs.e2e == 'true'
       shell: bash
       env:
@@ -73,10 +62,9 @@ runs:
       run: |
         set -o pipefail
         node_modules/.bin/playwright install --with-deps chromium >/dev/null
-        # The dev sign-in link carries the token; mask it in case anything prints the link.
         doppler run -- sh -c 'echo "::add-mask::$DEV_SIGN_IN_TOKEN"'
         status=0
         doppler run -- node scripts/e2e.ts --stage "$STAGE" 2>&1 | tee e2e.log || status=$?
-        doppler run -- node scripts/e2e-extension.ts --stage "$STAGE" 2>&1 | tee -a e2e.log || status=$?
+        doppler run -- node_modules/.bin/vp run e2e:extension --stage "$STAGE" 2>&1 | tee -a e2e.log || status=$?
         { echo "### e2e"; echo '```'; cat e2e.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit $status

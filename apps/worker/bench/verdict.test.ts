@@ -17,18 +17,12 @@ const main = (p50: number, p95 = p50): Array<BaselineRow> => [
 ];
 
 it("fails a row over its target, unless main was as slow on the same runner", () => {
-  // Alone (a local run): the target decides.
   expect(overBudget(row(100, 120), undefined)).toBe(false);
   expect(overBudget(row(140, 160), undefined)).toBe(true);
-  // A slow runner: main was just as slow there, so the PR isn't the cause, even with a noisier tail.
   expect(overBudget(row(185, 260), main(180, 190))).toBe(false);
-  // The PR made it slower, past the target.
   expect(overBudget(row(170, 180), main(110, 120))).toBe(true);
-  // A slow path only a few calls take: the p50 holds, the p95 doesn't.
   expect(overBudget(row(100, 400), main(100, 120))).toBe(true);
-  // Slower than main but still under the target: fine.
   expect(overBudget(row(120, 140), main(80, 90))).toBe(false);
-  // A row main didn't have is judged by its target alone.
   expect(overBudget(row(140, 160), [{ name: "20k chunks query", mode: "warm", p50: 80, p95: 90 }])).toBe(
     true,
   );
@@ -50,16 +44,13 @@ it("reads main's table back as bench.ts prints it, whatever the names' lengths",
   ]);
 });
 
-// #197 as rules over every pair of timings: the bench once failed pull requests for the runner they landed on.
 const ms = fc.double({ min: 0.1, max: 2000, noNaN: true }).map((n) => Math.round(n * 10) / 10);
 
 it("never fails a row under its target, and without main's numbers lets the target alone decide (property)", () => {
   fc.assert(
     fc.property(ms, ms, ms, ms, fc.boolean(), (p50, p95, was50, was95, known) => {
       const judged = overBudget(row(p50, p95), known ? main(was50, was95) : undefined);
-      if (p95 < 150) expect(judged).toBe(false);
-      else if (!known) expect(judged).toBe(true);
-      else expect(judged).toBe(p50 > was50 * SLOWER.p50 || p95 > was95 * SLOWER.p95);
+      expect(judged).toBe(p95 >= 150 && (!known || p50 > was50 * SLOWER.p50 || p95 > was95 * SLOWER.p95));
     }),
     { numRuns: 2000 },
   );
@@ -74,10 +65,7 @@ it("never fails a row for the runner alone: as slow as main there, it passes on 
       ms,
       fc.double({ min: 1, max: 20, noNaN: true }),
       (p50, p95, was50, was95, slowdown) => {
-        // The change isn't clearly slower than main on this runner, by more than a rounding: exactly at the line a
-        // multiplication's last bit decides, which no two real timings ever meet.
         fc.pre(p50 < was50 * SLOWER.p50 * 0.999 && p95 < was95 * SLOWER.p95 * 0.999);
-        // The same two builds on a machine `slowdown` times slower, every timing with it.
         const there = overBudget(
           row(p50 * slowdown, p95 * slowdown),
           main(was50 * slowdown, was95 * slowdown),

@@ -1,11 +1,8 @@
-// treg as it answers drift checks for the fixture student: fictional, in the shapes treg documents (`catalog_get`
-// on each endpoint): a routed call is `{output, raw, _treg}` with the capability's contract in `output`, and
-// Serper's Scholar answer is relayed unchanged. Anything it doesn't know is a routed miss.
+import type { YamlValue } from "@kipi/core";
 import type { Web } from "../src/connectors/doi.ts";
 
 export const FIXTURE_LINKEDIN = "https://www.linkedin.com/in/kipi-fixture-nadia";
 
-/** What the fixture student's LinkedIn shows: an old headline, and the ownership code in the about. */
 export const linkedinOutput = (code: string) => ({
   full_name: "Nadia Karim",
   headline: "BSc Computer Science student at Northvale",
@@ -21,12 +18,11 @@ export interface Asked {
   readonly headers: Readonly<Record<string, string>>;
 }
 
-/** Answers as treg does; every call it got is in `asked`. `answers` maps an endpoint to a body or a status. */
-export function treg(answers: Readonly<Record<string, unknown>> = {}) {
+export function treg(answers: Readonly<Record<string, YamlValue>> = {}) {
   const asked: Array<Asked> = [];
   const web: Web = async (url, init) => {
     const endpoint = url.replace("https://treg.to/call/", "");
-    const body: unknown = JSON.parse(String(init.body));
+    const body: unknown = await new Response(init.body).json();
     asked.push({ endpoint, body, headers: Object.fromEntries(new Headers(init.headers)) });
     const answer = answers[endpoint];
     if (typeof answer === "number") return Response.json({ error: "refused" }, { status: answer });

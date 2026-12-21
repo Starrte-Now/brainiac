@@ -1,12 +1,3 @@
-// Who a request speaks for (docs/internals/07_security.md, "Auth"). Clerk signs people in: its session token, a
-// 60-second JWT in the `__session` cookie that Clerk's script keeps fresh, is checked here against Clerk's keys,
-// with no call to Clerk once an isolate has them. A stage with dev sign-in (dev.ts) also takes a dev session,
-// signed with the dev token, for the fixture accounts agents and scenarios use, so those never reach Clerk.
-
-/**
- * The settings identity reads (env.ts). Its own type, so the dev scripts that import dev.ts for its types don't pull
- * in the Worker's bindings.
- */
 interface Settings {
   readonly CLERK_PUBLISHABLE_KEY?: string;
   readonly CLERK_SECRET_KEY?: string;
@@ -15,16 +6,10 @@ interface Settings {
   readonly STAGE: string;
 }
 
-/** How long a passkey check lets a session open an unclassified or vault file's original (contract §5). */
 const VOUCH_MS = 10 * 60_000;
-/**
- * How fresh a passkey check must be to approve the change it was made for, or to remove a passkey (contract §4).
- */
 export const APPROVE_MS = 2 * 60_000;
-/** The longest change a passkey check names: a plan's hash, a record's challenge and a review's nonce are 43. */
 export const ACTION_LENGTH = 128;
 
-/** The signed-in person of a request. */
 export interface Who {
   readonly userId: string;
   readonly sessionId: string;
@@ -36,49 +21,25 @@ export interface Who {
   readonly passkeyAt?: number;
 }
 
-/** Whether the session checked a passkey in the last 10 minutes. */
 export const vouched = (who: Who, now = Date.now()) =>
   who.passkeyAt !== undefined && now - who.passkeyAt < VOUCH_MS;
 
-/** What a session's passkey check allows right now. */
 export interface Checked {
-  /** It checked a passkey in the last 10 minutes, which an unclassified or vault file's original needs (contract §5). */
   readonly passkey: boolean;
 }
 
-/**
- * What `who`'s check for no change in particular allows: opening originals, never approving a change, which takes a
- * check made for that change (approval-passkeys.ts `approvalOf`).
- */
 export const checkedOf = (who: Who, now = Date.now()): Checked => ({ passkey: vouched(who, now) });
 
 export interface Identity {
-  /**
-   * The signed-in person, or `undefined`. A page whose one-minute token ran out reads as signed out here, though
-   * the person may still be signed in with Clerk: the sign-in page finds that out and sends them straight back.
-   */
   who(request: Request): Promise<Who | undefined>;
-  /** The person's verified primary address, for the pages and emails that name it. */
   emailOf(userId: string): Promise<string | undefined>;
-  /** The verified primary address of each of `userIds` that has one, for the weekly email and reminders. */
   emailsOf(userIds: ReadonlyArray<string>): Promise<Map<string, string>>;
-  /**
-   * Clerk sign-in tickets for a Kipi passkey the Worker verified. Absent on a stage without Clerk. `open()` says
-   * whether they may be handed out now, and `mint()` makes one only then (`undefined` otherwise): see `ticketsOpen`.
-   */
   readonly passkeyTickets?: {
     open(): Promise<boolean>;
-    /** A one-use ticket that lasts 60 seconds. */
     mint(userId: string): Promise<string | undefined>;
   };
-  /** Clerk, as the OAuth server MCP clients sign in through. Absent on a stage without Clerk. */
   readonly oauth?: {
-    /** Its issuer, which `/mcp`'s protected-resource metadata names. */
     readonly issuer: string;
-    /**
-     * The person and client an OAuth access token in `request` is for, or `undefined` for none or a bad one.
-     * Throws when Clerk's keys couldn't be loaded, which is never the token's fault.
-     */
     client(request: Request): Promise<{ readonly userId: string; readonly clientId: string } | undefined>;
   };
 }
@@ -112,7 +73,6 @@ export function accountPortal(api: string): string | undefined {
   return undefined;
 }
 
-/** How long one look at whether the Account Portal is off stands, per isolate. */
 const PORTAL_LOOK_MS = 60_000;
 const portalLooks = new Map<string, { readonly until: number; readonly off: boolean }>();
 
@@ -139,7 +99,6 @@ async function ticketsOpen(api: string): Promise<boolean> {
       return res.status;
     })
     .catch(String);
-  // 200 is a live portal and 404 an off one; anything else is worth seeing in the logs when sign-in stays shut.
   if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
   const off = seen === 404;
   portalLooks.set(portal, { until: now + PORTAL_LOOK_MS, off });
@@ -149,7 +108,6 @@ async function ticketsOpen(api: string): Promise<boolean> {
 /** Clerk's Backend API allows 500 users a page. */
 const PAGE = 500;
 
-/** Identity from Clerk alone. `undefined` on a stage without Clerk's keys (`vp run dev:standalone`). */
 async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return undefined;
   // Loaded on the first request that needs it, never at the Worker's startup, which has a CPU limit.
@@ -167,7 +125,6 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
   };
   return {
     async who(request) {
-      // The token must have been made for this origin's pages, not another site's on the same Clerk instance.
       const state = await clerk.authenticateRequest(request, {
         authorizedParties: [new URL(request.url).origin],
       });
@@ -217,18 +174,12 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
   };
 }
 
-/** The user id of a dev session's fixture account: its address behind this prefix, which no Clerk id starts with. */
 const DEV_USER = "dev:";
 
 export const devUserId = (email: string) => `${DEV_USER}${email}`;
 
-/** Whether `userId` is a dev session's fixture account, which only a stage with dev sign-in ever signs in. */
 export const isDevUser = (userId: string) => userId.startsWith(DEV_USER);
 
-/**
- * Identity for a request's stage: Clerk's, and where dev sign-in exists (never prod) the dev session's first. On a
- * stage with neither, nobody is ever signed in.
- */
 export async function identityOf(env: Settings): Promise<Identity> {
   const clerk = await clerkIdentity(env);
   const devToken = env.STAGE === "prod" ? undefined : env.DEV_SIGN_IN_TOKEN;

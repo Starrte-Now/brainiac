@@ -2,10 +2,9 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
-import { save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
+import { reopenChecklist, save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
 
-// A live, empty record: the first visit the checklist and tour are for.
 vi.mock(import("../record.ts"), async (importOriginal) => {
   const fixture = await import("../../test/tab.ts");
   const { client } = fixture.tab();
@@ -41,7 +40,6 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await screen.getByRole("button", { name: "Hide getting started" }).click();
   const chip = screen.getByRole("button", { name: "Getting started" });
   await expect.element(chip).toBeVisible();
-  // Focus follows each way in and out, so a keyboard never lands on an inert or removed button.
   await expect.element(chip).toHaveFocus();
   await chip.click();
   await expect.element(chip).not.toBeInTheDocument();
@@ -90,7 +88,6 @@ it("a hidden checklist is not a tour stop", async () => {
       <Tour phone={false} />
     </>,
   );
-  // The sidebar is the only stop left, so it's also the last.
   await expect.element(screen.getByRole("button", { name: "Got it" })).toBeVisible();
   await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Your record lives here");
 });
@@ -117,15 +114,13 @@ it("Escape skips the tour, but not an Escape something else already handled", as
 it("an established record starts with the checklist put away, and reopening it sticks", async () => {
   await using screen = await render(<Checklist items={[]} files={1} />);
   await vi.waitFor(() => expect(savedFor().dismissed).toBe(true));
-  // What ⌘K's "Getting started" does.
-  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+  reopenChecklist();
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);
 });
 
 it("⌘K's Getting started from another page still shows the checklist on an established record", async () => {
-  // The palette saves before the overview, and so the first-visit check, has ever mounted on this device.
-  save((s) => ({ ...s, hidden: false, dismissed: false, tour: s.tour ?? "skipped" }));
+  reopenChecklist();
   await using screen = await render(<Checklist items={[]} files={1} />);
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);

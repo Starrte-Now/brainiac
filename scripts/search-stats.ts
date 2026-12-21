@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-// `vp run search-stats --stage <stage>`: how agents searched a stage's records, from the `search` Analytics Engine
-// dataset (apps/worker/src/telemetry.ts), and what looks wrong, each finding naming where in the code to start.
-//   --since 7d   how far back to read: 6h, 2d (default 7d)
-//   --json       the summary and findings as JSON, for an agent
-// Points hold counts and labels only, never a question or a note, so this output is safe to paste in an issue.
+import * as S from "effect/Schema";
 import { parseArgs } from "node:util";
 
 import { LAYOUT } from "../apps/worker/src/telemetry.ts";
+import { name as resourceName } from "../infra/names.ts";
 import { dopplerConfig, secret, sinceMs } from "./logs.ts";
 
 type Columns<L extends (typeof LAYOUT)[keyof typeof LAYOUT]> = {
@@ -16,7 +13,6 @@ export type SearchPoint = Columns<typeof LAYOUT.search>;
 export type FollowPoint = Columns<typeof LAYOUT.followUp>;
 export type CostPoint = Columns<typeof LAYOUT.cost>;
 
-/** The most rows one read takes; past it the summary covers the newest only, and says so. */
 const ROWS = 10_000;
 
 /** A row of the dataset as the SQL API returns it: `blob1..`, `double1..` and the sample interval. */
@@ -24,11 +20,18 @@ type Row = Readonly<Record<string, string | number>>;
 
 /** A row's columns by their layout names. Analytics Engine samples, so each row stands for `_sample_interval` points. */
 function named<L extends (typeof LAYOUT)[keyof typeof LAYOUT]>(layout: L, row: Row): Columns<L> {
-  return Object.fromEntries([
-    ...layout.blobs.map((name, i) => [name, String(row[`blob${i + 2}`] ?? "")]),
-    ...layout.doubles.map((name, i) => [name, Number(row[`double${i + 1}`] ?? 0)]),
-    ["weight", Number(row["_sample_interval"] ?? 1)],
-  ]) as Columns<L>;
+  const point: Record<string, string | number> = { weight: Number(row["_sample_interval"] ?? 1) };
+  for (const [i, key] of layout.blobs.entries()) point[key] = String(row[`blob${i + 2}`] ?? "");
+  for (const [i, key] of layout.doubles.entries()) point[key] = Number(row[`double${i + 1}`] ?? 0);
+  function matchesLayout(value: Row): value is Columns<L> {
+    return (
+      typeof value["weight"] === "number" &&
+      layout.blobs.every((key) => typeof value[key] === "string") &&
+      layout.doubles.every((key) => typeof value[key] === "number")
+    );
+  }
+  if (!matchesLayout(point)) throw new Error("Invalid Analytics Engine layout");
+  return point;
 }
 
 export function parseRows(rows: ReadonlyArray<Row>) {
@@ -39,7 +42,6 @@ export function parseRows(rows: ReadonlyArray<Row>) {
   };
 }
 
-/** The weighted nearest-rank percentile `p` (0..1) of `value` over `points`. */
 function percentile<T extends { readonly weight: number }>(
   points: ReadonlyArray<T>,
   value: (p: T) => number,
@@ -57,20 +59,16 @@ function percentile<T extends { readonly weight: number }>(
 
 const weightOf = (points: ReadonlyArray<{ readonly weight: number }>) =>
   points.reduce((sum, p) => sum + p.weight, 0);
-/** The weighted share of `points` that `test` holds for, 0 when there are none. */
 function share<T extends { readonly weight: number }>(points: ReadonlyArray<T>, test: (p: T) => boolean) {
   const total = weightOf(points);
   return total === 0 ? 0 : weightOf(points.filter(test)) / total;
 }
 
-/** The weighted sum of `value` over `points`. */
 const total = <T extends { readonly weight: number }>(points: ReadonlyArray<T>, value: (p: T) => number) =>
   points.reduce((sum, p) => sum + value(p) * p.weight, 0);
 
-/** One group of searches (a tool, a script, a client), summarized. */
 function group(points: ReadonlyArray<SearchPoint>) {
   const hits = points.reduce((sum, p) => sum + p.hits * p.weight, 0);
-  // Points from before `reads`, `compared` and `vectors` were columns read 0 there: their numbers come from the rest.
   const measured = points.filter((p) => p.vectors !== "");
   const labelled = (label: "hitsWords" | "hitsSome" | "hitsMeaning" | "hitsBoth") =>
     hits === 0 ? 0 : points.reduce((sum, p) => sum + p[label] * p.weight, 0) / hits;
@@ -89,7 +87,6 @@ function group(points: ReadonlyArray<SearchPoint>) {
       (p) => p.embedMs,
       0.95,
     ),
-    /** Of what fusion found, the share the near floor hid. */
     hidden: (() => {
       const far = points.reduce((sum, p) => sum + p.far * p.weight, 0);
       return far + hits === 0 ? 0 : far / (far + hits);
@@ -101,22 +98,14 @@ function group(points: ReadonlyArray<SearchPoint>) {
       both: labelled("hitsBoth"),
     },
     readsP95: percentile(measured, (p) => p.reads, 0.95),
-    /** Chunk vectors compared with the question at p95: the meaning's ranking's cost. */
     comparedP95: percentile(measured, (p) => p.compared, 0.95),
-    /** The share of searches that read every vector from SQLite into memory first: after a wake or an edit. */
     loaded: share(measured, (p) => p.vectors === "loaded"),
-    /** The share that read every vector from SQLite and kept none: a record too large to hold them. */
     streamed: share(measured, (p) => p.vectors === "streamed"),
   };
 }
 
 const PARTS = ["hits", "meaning", "kinds", "me", "linked", "fixed"] as const;
 
-/**
- * Where one group's answer characters went: each part's share of them all (`meaning` is the part of `hits` spent on
- * hits holding none of the question's words), and how near the least near of those stood, at the median, over the
- * answers that had one to judge (`NEAR_Z` is the floor: padding sits just above it).
- */
 function spend(points: ReadonlyArray<CostPoint>) {
   const chars = total(points, (p) => p.chars);
   const shareOf = (part: (typeof PARTS)[number]) => (chars === 0 ? 0 : total(points, (p) => p[part]) / chars);
@@ -137,7 +126,6 @@ function spend(points: ReadonlyArray<CostPoint>) {
   };
 }
 
-/** What each part of an answer is, and where to start when it costs too much. */
 const PARTS_LOOK = {
   meaning: ["hits holding none of the question's words", "packages/base/src/search.ts NEAR_Z."],
   linked: [
@@ -163,7 +151,6 @@ const FATE_COLUMN = {
   novector: "missedNovector",
 } as const satisfies Record<Fate, keyof FollowPoint>;
 
-/** Searches grouped by `key`, each group summarized. */
 const byKey = (points: ReadonlyArray<SearchPoint>, key: (p: SearchPoint) => string) =>
   Object.fromEntries(
     Map.groupBy(points, key)
@@ -171,7 +158,6 @@ const byKey = (points: ReadonlyArray<SearchPoint>, key: (p: SearchPoint) => stri
       .map(([k, g]) => [k, group(g)]),
   );
 
-/** Every number the findings are judged on. */
 export function summarize({ searches, follows, costs }: ReturnType<typeof parseRows>) {
   const opened = follows.filter((f) => f.tool === "get" || f.tool === "query" || f.tool === "related");
   const found = opened.reduce((sum, f) => sum + f.found * f.weight, 0);
@@ -190,19 +176,15 @@ export function summarize({ searches, follows, costs }: ReturnType<typeof parseR
       ),
     },
     followUps: {
-      /** Notes agents opened within ten minutes of a search, and the share search hadn't shown them. */
       opened: found + missed,
       missed: found + missed === 0 ? 0 : missed / (found + missed),
-      /** Misses whose reason is known (the record kept the search's ranking), and each reason's share of them. */
       explained: (() => {
-        // Points from before misses were counted by fate (`layout` "") say nothing of reasons.
         const counted = opened.filter((f) => f.layout === "2");
         const explained = counted.filter((f) => f.explained === 1);
         const all = total(explained, (f) => f.missed);
         const shareOf = (fate: Fate) => (all === 0 ? 0 : total(explained, (f) => f[FATE_COLUMN[fate]]) / all);
         return {
           misses: all,
-          /** Of all the misses, the share with a reason: the rest followed a search whose ranking wasn't kept. */
           rate: (() => {
             const of = total(counted, (f) => f.missed);
             return of === 0 ? 0 : all / of;
@@ -218,12 +200,10 @@ export function summarize({ searches, follows, costs }: ReturnType<typeof parseR
           },
         };
       })(),
-      /** Of searches followed by anything, the share whose next call was another search: the agent asked again. */
       again: share(
         follows.filter((f) => f.next === "next"),
         (f) => f.tool === "search" || f.tool === "ask",
       ),
-      /** What agents call right after a search. */
       next: Object.fromEntries(
         Map.groupBy(
           follows.filter((f) => f.next === "next"),
@@ -240,16 +220,13 @@ export type Summary = ReturnType<typeof summarize>;
 
 export interface Finding {
   readonly what: string;
-  /** Where to start: the code and docs that decide it. */
   readonly look: string;
 }
 
-/** Fewer searches than this in a group say nothing, so no finding is drawn from them. */
 const ENOUGH = 20;
 
 const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
 
-/** What looks wrong, each against its bar, with where to start. The bars are set here. */
 export function findings(summary: Summary): Array<Finding> {
   const out: Array<Finding> = [];
   const groups: Array<[string, Summary["all"]]> = [
@@ -302,7 +279,6 @@ export function findings(summary: Summary): Array<Finding> {
       g,
     ]),
   ];
-  // Where answers spend their characters, each part against its bar: what an agent reads for nothing.
   const SPEND: Array<[keyof typeof PARTS_LOOK, number]> = [
     ["meaning", 0.4],
     ["linked", 0.25],
@@ -393,7 +369,7 @@ export function findings(summary: Summary): Array<Finding> {
 }
 
 /** Rows from Analytics Engine's SQL API, which answers in its own shape, not the v4 envelope. */
-async function query(accountId: string, token: string, sql: string): Promise<Array<Row>> {
+async function query(accountId: string, token: string, sql: string): Promise<ReadonlyArray<Row>> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
@@ -406,12 +382,15 @@ async function query(accountId: string, token: string, sql: string): Promise<Arr
         ? `Cloudflare refused (${res.status}). The token needs Account Analytics Read; see CLOUDFLARE_LOGS_TOKEN in infra/README.md.`
         : `Analytics Engine SQL: ${res.status} ${text.slice(0, 300)}`,
     );
-  const body: { data?: Array<Row> } = JSON.parse(text);
+  const body = S.decodeSync(
+    S.fromJsonString(
+      S.Struct({ data: S.optionalKey(S.Array(S.Record(S.String, S.Union([S.String, S.Finite])))) }),
+    ),
+  )(text);
   return body.data ?? [];
 }
 
-/** The `search` dataset's name on a stage, as alchemy.run.ts names it. */
-export const datasetName = (stage: string) => `kipi-search-${stage.replaceAll("_", "-")}`;
+export const datasetName = (stage: string) => resourceName(stage, "search");
 
 const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "searches",
@@ -431,7 +410,6 @@ const PRINTED: ReadonlyArray<keyof Summary["all"]> = [
   "streamed",
 ];
 
-/** The summary as a table a person reads at a terminal: one row per group, shares as percents. */
 export function table(summary: Summary): string {
   const cell = (key: keyof Summary["all"], g: Summary["all"]) => {
     const v = g[key];

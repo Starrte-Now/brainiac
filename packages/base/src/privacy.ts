@@ -1,49 +1,40 @@
-// Why a note is sensitive, which other sensitive notes quote it, and whether an edit to a loosened note adds a
-// new grade trigger that must tighten it again (contract §4, §5).
 import {
   deepEqual,
   gradeFields,
   gradeOccurrences,
   holdsGrades,
+  isFields,
   isUlid,
   normalizePath,
   PathError,
   pathKey,
   resolveRelation,
   sensitiveArea,
+  str,
 } from "@kipi/core";
+import type { Fields, YamlValue } from "@kipi/core";
 
 import { relationResolver } from "./approvals.ts";
 import type { Connection } from "./connections.ts";
 import type { Forbidden } from "./mutate.ts";
-import { getNote } from "./notes.ts";
+import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import type { Sql } from "./sql.ts";
 
-/** Another live note linked to this one's privacy: quoted by it, or quoting it. */
 export interface PrivacyNoteRef {
   readonly id: string;
   readonly path: string;
   readonly title: string;
 }
 
-/**
- * Why a note is sensitive and which other sensitive notes quote it (they stay sensitive when this one is loosened).
- * Only for the person on the site: it names sensitive notes and their fields.
- */
 export interface NotePrivacy {
   readonly class: NoteClass;
-  /** The sensitive folder the note sits in (`sensitiveArea`), if any. */
   readonly folder: string | null;
-  /** The note's type when that type is always sensitive (`Education`), else null. */
   readonly type: string | null;
-  /** Grade fields the note's front-matter holds (`gradeFields`). */
   readonly gradeFields: ReadonlyArray<string>;
-  /** Live sensitive notes this note quotes (Draft `claims`, Question `about`). */
   readonly quotes: ReadonlyArray<PrivacyNoteRef>;
-  /** Live sensitive notes that quote this note: loosening this one leaves them sensitive. */
   readonly quotedBy: ReadonlyArray<PrivacyNoteRef>;
 }
 
@@ -54,11 +45,6 @@ interface LiveRef {
   readonly class: NoteClass;
 }
 
-/**
- * Builds pre- or post-transaction resolvers for Draft claims (ULID or root-relative path) and Question `about`
- * relations (ULID or note-relative path). When `started` is passed, notes modified in the transaction resolve
- * against their pre-transaction paths so moving a note in a batch doesn't make an existing relation look new.
- */
 function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undefined>) {
   let byKey: Map<string, LiveRef> | undefined;
   let byId: Map<string, LiveRef> | undefined;
@@ -108,36 +94,16 @@ function targetResolvers(sql: Sql, started?: ReadonlyMap<string, NoteRow | undef
     }
     return found && found.id !== from.id ? found : undefined;
   };
-  const relation = (from: Pick<NoteRow, "id" | "path">, ref: unknown): string | undefined => {
-    if (!started) return relationResolver(sql)(from, ref);
-    if (typeof ref !== "string") return undefined;
-    let id: string | undefined;
-    if (isUlid(ref)) {
-      if (started.has(ref)) id = started.get(ref)?.deletedAt === null ? ref : undefined;
-      else id = getNote(sql, ref)?.deletedAt === null ? ref : undefined;
-    } else {
-      try {
-        id = load().byKey.get(pathKey(resolveRelation(from.path, ref)))?.id;
-      } catch (error) {
-        if (!(error instanceof PathError)) throw error;
-      }
-    }
-    return id === from.id ? undefined : id;
-  };
+  const relation = relationResolver(sql, started);
   return { claim, relation };
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isYamlList = (value: YamlValue | undefined): value is ReadonlyArray<YamlValue> => Array.isArray(value);
 
-/** Draft `claims` entries that name a note. */
-function claimsOf(data: Readonly<Record<string, unknown>>): Array<Readonly<Record<string, unknown>>> {
+function claimsOf(data: Fields): Array<Fields> {
   const claims = data["claims"];
-  if (!Array.isArray(claims)) return [];
-  return claims.filter(
-    (entry): entry is Readonly<Record<string, unknown>> =>
-      isRecord(entry) && typeof entry["note"] === "string",
-  );
+  if (!isYamlList(claims)) return [];
+  return claims.filter((entry): entry is Fields => isFields(entry) && typeof entry["note"] === "string");
 }
 
 /** Reject unsafe citations in the same transaction, before the draft reaches the change feed.
@@ -148,10 +114,10 @@ export function resumeIssue(
   before: NoteRow | undefined,
   reader: Principal,
 ): string | undefined {
-  const data = JSON.parse(note.fm);
-  if (data.kind !== "resume") return;
-  const prior = before && JSON.parse(before.fm);
-  const changed = prior?.kind !== "resume" || !deepEqual(prior.claims, data.claims);
+  const data = fieldsOf(note);
+  if (data["kind"] !== "resume") return;
+  const prior = before && fieldsOf(before);
+  const changed = prior?.["kind"] !== "resume" || !deepEqual(prior["claims"], data["claims"]);
   const targets = targetResolvers(sql);
   for (const claim of claimsOf(data)) {
     if (changed && !Number.isInteger(claim["rev"]))
@@ -165,15 +131,9 @@ export function resumeIssue(
 
 const bump = (counts: Map<string, number>, key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
 
-/**
- * Counts every grade trigger a note currently matches: `type:Education`, each grade occurrence and value slot
- * (`gradeOccurrences`), and (for Draft claims and graded Questions) the cited note they match on. Using counts
- * preserves a person's passkey loosening through edits to existing fields while re-tightening if a new grade field,
- * another graded array item or container entry, a new Question value slot, or a newly quoted grade is added.
- */
 function gradeTriggers(
   note: Pick<NoteRow, "id" | "path">,
-  data: Readonly<Record<string, unknown>>,
+  data: Fields,
   targets: ReturnType<typeof targetResolvers> | undefined,
 ): Map<string, number> {
   const triggers = new Map<string, number>();
@@ -183,7 +143,7 @@ function gradeTriggers(
   for (const claim of claimsOf(data)) {
     const slots = gradeOccurrences(claim);
     if (slots.length === 0) continue;
-    const rawNote = String(claim["note"]);
+    const rawNote = str(claim["note"]) ?? "";
     const target = targets ? (targets.claim(note, rawNote)?.id ?? rawNote.toLowerCase()) : rawNote;
     for (const slot of slots) bump(triggers, `claim:${target}:${slot}`);
   }
@@ -196,11 +156,6 @@ function gradeTriggers(
   return triggers;
 }
 
-/**
- * Whether a write that took a note from `before` to `after` must make it sensitive (contract §5): it holds grades
- * (core `holdsGrades`) and is new, restored from deleted, or gained a grade trigger it didn't already hold. A live
- * note loosened by the person stays normal through edits that add no new grade trigger.
- */
 export function gainsGrades(
   sql: Sql,
   before: NoteRow | undefined,
@@ -209,14 +164,12 @@ export function gainsGrades(
   literalLinks = false,
 ): boolean {
   if (after.class !== "normal") return false;
-  const afterData: Readonly<Record<string, unknown>> = JSON.parse(after.fm);
+  const afterData = fieldsOf(after);
   if (!holdsGrades(afterData)) return false;
   if (before === undefined || before.deletedAt !== null) return true;
-  // Selected connections cannot move notes. Compare link text exactly so changing an id to a
-  // path cannot confirm the two name the same hidden grade.
   const beforeTriggers = gradeTriggers(
     before,
-    JSON.parse(before.fm),
+    fieldsOf(before),
     literalLinks ? undefined : targetResolvers(sql, started),
   );
   const afterTriggers = gradeTriggers(after, afterData, literalLinks ? undefined : targetResolvers(sql));
@@ -232,7 +185,6 @@ const toRef = (row: Pick<LiveRef, "id" | "path" | "title">): PrivacyNoteRef => (
   title: row.title ?? row.path,
 });
 
-/** For the person only: why a note is sensitive, and which other sensitive notes quote it. */
 export function notePrivacy(
   sql: Sql,
   noteId: string,
@@ -241,7 +193,7 @@ export function notePrivacy(
   if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you see this." };
   const note = getNote(sql, noteId);
   if (!note || note.deletedAt !== null) return { error: "No such note." };
-  const data: Readonly<Record<string, unknown>> = JSON.parse(note.fm);
+  const data = fieldsOf(note);
   const { claim: claimTarget, relation: resolveRel } = targetResolvers(sql);
 
   const quoted = new Map<string, PrivacyNoteRef>();
@@ -264,7 +216,7 @@ export function notePrivacy(
      ORDER BY path`,
     note.id,
   )) {
-    const otherData: Readonly<Record<string, unknown>> = JSON.parse(other.fm);
+    const otherData = fieldsOf(other);
     const cites =
       other.type === "Draft"
         ? claimsOf(otherData).some((claim) => claimTarget(other, claim["note"])?.id === note.id)

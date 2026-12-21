@@ -1,10 +1,6 @@
-// Conformance cases for approvals (contract §4): what needs one, how one is used, and a property test that no
-// sequence of changes without one moves a verified value. cases.ts runs them on both engines. The passkey
-// signature itself is checked in the DO (apps/worker/test/approvals.test.ts); here a `Signature` stands for
-// one the DO has already checked.
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
-import { findClash, parseNote, resolveRelation, ulid } from "@kipi/core";
+import { must, str, findClash, isFields, parseNote, resolveRelation, REVIEW_MS, ulid } from "@kipi/core";
 import type { ClientMessage, Hello, PatchOp, YamlValue } from "@kipi/core";
 import fc from "fast-check";
 
@@ -21,7 +17,6 @@ import {
   planHash,
   purge,
   recordApproval,
-  REVIEW_MS,
   serve,
   startReview,
   TOMBSTONE_MS,
@@ -29,6 +24,7 @@ import {
   unused,
 } from "../src/index.ts";
 import type { Context, Mutation, MutationResult, NeedsApproval, Signature, Sql } from "../src/index.ts";
+import { fieldsOf } from "../src/notes.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -42,7 +38,6 @@ const raw = (fixtures: ReadonlyArray<Fixture>, path: string) => {
 };
 
 let signatures = 0;
-/** A signature the DO has checked; each one a new use of the passkey. */
 const signed = (): Signature => ({
   credentialId: "passkey-1",
   counter: ++signatures,
@@ -61,7 +56,6 @@ const applied = (result: MutationResult) => {
   return result;
 };
 
-/** Signs and records what a held change asks for, as the site does after a `needsApproval`. */
 function approve(sql: Sql, verdict: Pick<NeedsApproval, "planHash" | "items">, now = T0): string {
   same(verdict.planHash, planHash(verdict.items));
   const approved = recordApproval(sql, verdict.items, signed(), now);
@@ -69,7 +63,6 @@ function approve(sql: Sql, verdict: Pick<NeedsApproval, "planHash" | "items">, n
   return approved.approvalId;
 }
 
-/** Runs a change that needs an approval: held first, then approved and run again with the approval. */
 function withApproval(sql: Sql, mutation: Mutation, ctx: Context) {
   const approvalId = approve(sql, held(mutate(sql, mutation, ctx)), ctx.now);
   return applied(mutate(sql, mutation, { ...ctx, approvalId }));
@@ -78,7 +71,6 @@ function withApproval(sql: Sql, mutation: Mutation, ctx: Context) {
 const human = (now = T0): Context => ({ actor: "human", now });
 const agent = (now = T0): Context => ({ actor: "connection:agent", now });
 
-/** A record holding the verified IELTS note (approved at creation) and the unverified TUM application. */
 function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   const ielts = withApproval(
@@ -101,7 +93,6 @@ const patchOf = (sql: Sql, noteId: string, ops: ReadonlyArray<PatchOp>): Mutatio
   ops,
 });
 
-/** Nothing a held change did is left: no change, revision, proposal or used approval. */
 function untouched(sql: Sql, run: () => MutationResult | ReturnType<typeof undoRun>) {
   const count = (table: string) => sql.all<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0]?.n;
   const used = () => sql.all("SELECT id FROM approvals WHERE usedAt IS NOT NULL");
@@ -111,10 +102,6 @@ function untouched(sql: Sql, run: () => MutationResult | ReturnType<typeof undoR
   return verdict;
 }
 
-/**
- * Every live note's verification and the values it covers, plus its path and type, and which live notes
- * supersede a verified one.
- */
 function verifiedSet(sql: Sql) {
   const notes = sql.all<{ id: string; path: string; fm: string }>(
     "SELECT id, path, fm FROM notes WHERE deletedAt IS NULL ORDER BY id",
@@ -125,7 +112,6 @@ function verifiedSet(sql: Sql) {
     const target: unknown = JSON.parse(fm)["supersedes"];
     if (typeof target !== "string") return [];
     try {
-      // Matched as the record matches paths, whatever their case.
       return findClash(paths, resolveRelation(path, target)) === undefined ? [] : [[id, target]];
     } catch {
       return [];
@@ -134,20 +120,21 @@ function verifiedSet(sql: Sql) {
   return {
     supersede,
     notes: checked.map(({ id, path, fm }) => {
-      const data: Record<string, unknown> = JSON.parse(fm);
-      const verified = data["verified"] as { fields?: Array<string> };
+      const data = fieldsOf({ fm });
+      const verified = data["verified"];
+      ok(isFields(verified));
+      const fields = verified["fields"];
       return {
         id,
         path,
         type: data["type"],
         verified,
-        values: Array.isArray(verified.fields) ? verified.fields.map((field) => data[field]) : [],
+        values: Array.isArray(fields) ? fields.map((field: string) => data[field]) : [],
       };
     }),
   };
 }
 
-/** A new IELTS note that supersedes the one at `supersedes`, relative to facts/tests/. */
 const superseding = (supersedes: string) =>
   [
     "---",
@@ -161,7 +148,6 @@ const superseding = (supersedes: string) =>
     "",
   ].join("\n");
 
-/** A note with a field literally named `exam.score` and a mapping `exam` with a `score`. */
 const dotted = (fields: string) =>
   [
     "---",
@@ -173,7 +159,6 @@ const dotted = (fields: string) =>
     "",
   ].join("\n");
 
-/** The laptop's hello: its first (nothing sent yet), then each one after its one change was answered. */
 const hello = (attempt: number): Hello => ({
   type: "hello",
   clientId: "laptop",
@@ -227,13 +212,11 @@ verified: {by: human, rev: 1, fields: [value]}
     migrate(sql);
     const create: Mutation = { op: "create", path: IELTS, raw: raw(fixtures, IELTS), class: "sensitive" };
     const verdict = untouched(sql, () => mutate(sql, create, human()));
-    // The plan names the note, the revision it starts from and its whole effect.
-    const id = String(parseNote(raw(fixtures, IELTS)).data["id"]);
+    const id = must(str(parseNote(raw(fixtures, IELTS)).data["id"]), "fixture field");
     same(
       verdict.items.map(({ noteId, baseRev, path, patch }) => [noteId, baseRev, path, patch.live]),
       [[id, 0, IELTS, { before: false, after: true }]],
     );
-    // The human on the site is held too: only a passkey approves.
     const approvalId = approve(sql, verdict);
     const created = applied(mutate(sql, create, { ...human(), approvalId }));
     same(sql.all("SELECT planHash, usedAt FROM approvals WHERE id = ?", approvalId), [
@@ -246,13 +229,9 @@ verified: {by: human, rev: 1, fields: [value]}
     const { ielts } = record(sql, fixtures);
     const first = patchOf(sql, ielts, [set("overall", 8.5)]);
     const approvalId = approve(sql, held(mutate(sql, first, agent())));
-    // Another change to the same note, with the same approval: held.
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), { ...agent(), approvalId }));
     applied(mutate(sql, first, { ...agent(), approvalId }));
-    // The same change again (it is a no-op now) and a new one: the approval is spent.
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [set("overall", 8)]), { ...agent(), approvalId }));
-    // Approving a plan again before it is used (the first answer was lost) gives back the same approval;
-    // once used, it is refused. A passkey counter that doesn't move is a replayed signature.
     const again = held(mutate(sql, patchOf(sql, ielts, [set("overall", 8)]), agent())).items;
     const lost = recordApproval(sql, again, signed(), T0);
     same(recordApproval(sql, again, signed(), T0), lost);
@@ -355,27 +334,22 @@ verified: {by: human, rev: 1, fields: [value]}
     const nonce = startReview(sql, [ielts], "human", T0);
     const fix = (overall: number, now: number) =>
       mutate(sql, patchOf(sql, ielts, [set("overall", overall)]), { ...human(now), review: nonce });
-    // Not signed yet.
     untouched(sql, () => fix(8.5, T0));
     ok("review" in openReview(sql, nonce, "human", signed(), T0 + 1));
-    // A nonce opens once.
     ok("error" in openReview(sql, nonce, "human", signed(), T0 + 2));
     applied(fix(8.5, T0 + 2));
-    // Verify: extending the verification on a note shown.
     applied(
       mutate(sql, patchOf(sql, ielts, [{ op: "append", path: ["verified", "fields"], value: "date" }]), {
         ...human(T0 + 3),
         review: nonce,
       }),
     );
-    // A note the session didn't show.
     untouched(sql, () =>
       mutate(sql, patchOf(sql, tum, [set("verified", { by: "human", fields: ["deadline"] })]), {
         ...human(T0 + 3),
         review: nonce,
       }),
     );
-    // Deleting needs its own signature.
     untouched(sql, () =>
       mutate(
         sql,
@@ -383,7 +357,6 @@ verified: {by: human, rev: 1, fields: [value]}
         { ...human(T0 + 4), review: nonce },
       ),
     );
-    // Ten minutes after the signature, it is over.
     untouched(sql, () => fix(9, T0 + 1 + REVIEW_MS));
   },
 
@@ -426,7 +399,6 @@ verified: {by: human, rev: 1, fields: [value]}
     ok(result?.type === "result" && result.needsApproval, JSON.stringify(result));
     equal(result.ok, false);
     equal(first.push, undefined);
-    // A second laptop requests the same plan. The signature reaches both requesters only.
     const selected = { sensitive: true, selection: { notes: [ielts], folders: [], types: [] } };
     const other = { ...ctx, actor: "connection:second" };
     const duplicate = { ...mutateMessage(1, "duplicate"), clientId: "second" };
@@ -435,7 +407,6 @@ verified: {by: human, rev: 1, fields: [value]}
     const approvalId = approve(sql, result.needsApproval);
     same(approvalsFor(sql, other.actor, selected), [{ approvalId, planHash: result.needsApproval.planHash }]);
     same(approvalsFor(sql, "connection:unrelated", selected), []);
-    // A laptop that asks after signing missed the push. It can still resume without reconnecting.
     const late = serve(
       sql,
       { ...mutateMessage(1, "third"), clientId: "third" },
@@ -452,7 +423,6 @@ verified: {by: human, rev: 1, fields: [value]}
       second.replies.map((r) => r.type === "result" && [r.ok, r.rev]),
       [[true, note.rev + 1]],
     );
-    // A create awaiting approval has no row yet. Its plan must still reach a selected laptop.
     const draft = superseding("ielts-2026-11.md");
     const reader = { sensitive: true, selection: { folders: ["facts/tests"], notes: [], types: [] } };
     const [created] = serve(
@@ -463,7 +433,7 @@ verified: {by: human, rev: 1, fields: [value]}
         clientSeq: 3,
         changeId: "c3",
         ackedUpTo: 2,
-        noteId: String(parseNote(draft).data["id"]),
+        noteId: must(str(parseNote(draft).data["id"]), "fixture field"),
         baseRev: 0,
         change: { kind: "create", path: "facts/tests/ielts-2027.md", raw: draft, class: "sensitive" },
       },
@@ -478,7 +448,6 @@ verified: {by: human, rev: 1, fields: [value]}
       const { ielts } = record(sql, fixtures);
       const change = patchOf(sql, ielts, [set("overall", 8.5)]);
       const first = held(mutate(sql, change, agent()));
-      // Asked again, the same plan keeps its id: the person sees it once.
       same(held(mutate(sql, change, agent())).approvalId, first.approvalId);
       same(
         waitingPlans(sql).map(({ approvalId, planHash: hash, items, stale }) => [
@@ -490,19 +459,16 @@ verified: {by: human, rev: 1, fields: [value]}
         [[first.approvalId, first.planHash, first.items, false]],
       );
       same(waitingPlans(sql, first.approvalId).length, 1);
-      // Citing a plan nobody signed lets nothing through.
       same(
         untouched(sql, () => mutate(sql, change, { ...agent(), approvalId: first.approvalId })).approvalId,
         first.approvalId,
       );
       same(unused(sql), []);
-      // Signed on the site, it stops waiting, and the sync clients hear of it.
       same(recordApproval(sql, first.items, signed(), T0 + 1), { approvalId: first.approvalId });
       same(waitingPlans(sql), []);
       same(unused(sql), [{ planHash: first.planHash, approvalId: first.approvalId }]);
       applied(mutate(sql, change, { ...agent(), approvalId: first.approvalId }));
       same(unused(sql), []);
-      // The note moved on, so a plan from before it shows as stale, and the person can turn it down.
       const old = held(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), agent()));
       applied(mutate(sql, patchOf(sql, ielts, [set("title", "IELTS")]), agent()));
       same(
@@ -536,7 +502,6 @@ verified: {by: human, rev: 1, fields: [value]}
       PERSON,
     ).replies;
     ok(result?.type === "result" && result.needsApproval, JSON.stringify(result));
-    // Nothing approved yet: a hello says nothing of it.
     equal(
       serve(sql, hello(1), ctx, PERSON).replies.some((m) => m.type === "approved"),
       false,
@@ -623,11 +588,9 @@ verified: {by: human, rev: 1, fields: [value]}
     ok("review" in openReview(sql, nonce, "human", signed(), T0));
     const [first] = ids;
     ok(first);
-    // The nonce in an agent's hands does nothing.
     untouched(sql, () =>
       mutate(sql, patchOf(sql, first, [set("overall", 9)]), { ...agent(), review: nonce }),
     );
-    // Undoing the run would delete six verified notes: a bulk delete needs its own signature.
     untouched(sql, () => undoRun(sql, "import", { ...human(), review: nonce }));
     applied(mutate(sql, patchOf(sql, first, [set("overall", 9)]), { ...human(), review: nonce }));
   },
@@ -636,7 +599,6 @@ verified: {by: human, rev: 1, fields: [value]}
     const { tum } = record(sql, fixtures);
     const note = getNote(sql, tum);
     ok(note);
-    // Stored as JSON, each would read as null, so a change between them would never be seen.
     for (const value of [".inf", "-.inf", ".nan"]) {
       const text: string = note.raw.replace("status: preparing", `status: preparing\nscore: ${value}`);
       equal(
@@ -659,7 +621,6 @@ verified: {by: human, rev: 1, fields: [value]}
         value,
       );
     }
-    // Quoted, the long number is text, and kept exactly.
     const quoted: string = note.raw.replace(
       "status: preparing",
       'status: preparing\nscore: "2612345678901234567"',
@@ -743,17 +704,13 @@ verified: {by: human, rev: 1, fields: [value]}
     untouched(sql, () =>
       mutate(sql, patchOf(sql, checked, [{ op: "section", heading: "Notes", content: "x\n" }]), agent()),
     );
-    // Its front-matter beyond the verification isn't what was checked.
     applied(mutate(sql, patchOf(sql, checked, [{ op: "append", path: ["tags"], value: "exam" }]), agent()));
     const old = fact("facts/piano-old.md", "fields: []");
     applied(mutate(sql, rewrite(old), agent()));
-    // `body` in fields names a front-matter field like any other, never the markdown body.
     const named = fact("facts/piano-named.md", "fields: [body]");
     applied(mutate(sql, rewrite(named), agent()));
-    // Checked again after it gained a value field: the body stays guarded beside the field.
     const dated = fact("facts/piano-dated.md", "fields: [date], body: true");
     untouched(sql, () => mutate(sql, rewrite(dated), agent()));
-    // Moving a note a checked body links to rewrites that link, so it changes the checked body.
     const cert = applied(
       mutate(
         sql,
@@ -781,7 +738,6 @@ verified: {by: human, rev: 1, fields: [value]}
     fixtures,
   ) => {
     const { ielts } = record(sql, fixtures);
-    // A verified note's own `supersedes` is part of what was verified, whatever it points at.
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [unset("supersedes")]), agent()));
     withApproval(
       sql,
@@ -793,10 +749,8 @@ verified: {by: human, rev: 1, fields: [value]}
       },
       human(),
     );
-    // The verified 2026 score supersedes the verified 2025 one: removing or redirecting that edge is held.
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [unset("supersedes")]), agent()));
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [set("supersedes", "x.md")]), agent()));
-    // An unverified note pointing at it, by another case of its path: held to set, and to remove.
     const next = {
       op: "create",
       path: "facts/tests/ielts-2027.md",
@@ -873,7 +827,6 @@ verified: {by: human, rev: 1, fields: [value]}
     untouched(sql, () => mutate(sql, confirm, human()));
     untouched(sql, () => mutate(sql, confirm, { ...human(), review: only }));
     applied(mutate(sql, confirm, { ...human(), review: both }));
-    // A second device chose the other direction at the old revision. Never install both edges.
     const reverse = mutate(
       sql,
       patchOf(sql, old.id, [set("supersedes", draft.noteId), set("supersedes_rev", 1)]),
@@ -981,7 +934,6 @@ verified: {by: human, rev: 1, fields: [value]}
 
     fc.assert(
       fc.property(actions, (steps) => {
-        // Each run gets its own folder and ids in the one database: earlier runs' notes must hold too.
         const dir = `r${++round}/`;
         const ids = {
           ielts: ulid(T0 + round * 3),
@@ -991,7 +943,6 @@ verified: {by: human, rev: 1, fields: [value]}
         const ieltsRaw = raw(fixtures, IELTS).replace(/^id: .*$/m, `id: ${ids.ielts}`);
         const tumRaw = raw(fixtures, TUM).replace(/^id: .*$/m, `id: ${ids.tum}`);
         const ieltsPath = `${dir}${IELTS}`;
-        // The verified score the IELTS note supersedes, so that edge is in the verified set too.
         withApproval(
           sql,
           {
@@ -1020,8 +971,6 @@ verified: {by: human, rev: 1, fields: [value]}
         applied(
           mutate(sql, { op: "create", path: `${dir}${TUM}`, raw: tumRaw, class: "normal" }, human(LATER)),
         );
-        // An unverified note with an edge into the verified 2025 score (by another case of its path), approved:
-        // removing or moving the edge changes which verified score is current.
         withApproval(
           sql,
           {
@@ -1043,7 +992,6 @@ verified: {by: human, rev: 1, fields: [value]}
           human(LATER),
         );
         const runs = [created.runId];
-        // Grants an actor without the person's passkey can hold: none of them is for what it is doing.
         const spent = approve(
           sql,
           held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 1)]), agent(LATER))),
@@ -1056,18 +1004,15 @@ verified: {by: human, rev: 1, fields: [value]}
             held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 8)]), agent(LATER))),
           ),
         });
-        // A half band, which the steps never generate: a step equal to the signed plan would be approved.
         const otherPlan = approve(
           sql,
           held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 2.5)]), agent(LATER))),
         );
         const unsignedReview = startReview(sql, [ids.ielts, ids.tum], "human", LATER);
-        // Signed, over a note the steps never touch.
         const otherReview = startReview(sql, [ulid(LATER)], "human", LATER);
         ok("review" in openReview(sql, otherReview, "human", signed(), LATER));
         const expiredReview = startReview(sql, [ids.ielts], "human", LATER - REVIEW_MS - 2);
         ok("review" in openReview(sql, expiredReview, "human", signed(), LATER - REVIEW_MS - 1));
-        // Signed and current over both notes, but opened by the site, which never acts in these steps.
         const sitesReview = startReview(sql, [ids.ielts, ids.tum], "client:site", LATER);
         ok("review" in openReview(sql, sitesReview, "client:site", signed(), LATER));
         const grants = {
@@ -1089,7 +1034,6 @@ verified: {by: human, rev: 1, fields: [value]}
           const note = getNote(sql, noteId);
           ok(note);
           const { action } = step;
-          // Each a whole TestScore, as the record's own type asks: the test and its date with the score.
           const fresh = (lines: Array<string>) =>
             [
               "---",
@@ -1142,7 +1086,6 @@ verified: {by: human, rev: 1, fields: [value]}
               ? mutate(sql, mutation, ctx)
               : undoRun(sql, runs[action.kind === "undo" ? action.pick % runs.length : 0] ?? "", ctx);
           if (result.status === "needsApproval") {
-            // Held: nothing of it landed.
             same([currentSeq(sql), count()], [seq, proposals]);
           } else if ("runId" in result) runs.push(result.runId);
           same(verifiedSet(sql), before, JSON.stringify(step));

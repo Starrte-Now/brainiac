@@ -1,6 +1,3 @@
-// Expiry reminders, the Worker's half (packages/base/src/reminders.ts): the record says what the email may say, and
-// this sends it to the record's owner. A sensitive item's words never reach it; the email counts it and links to
-// the site, where the flag beside it says what runs out.
 import type { Reminder } from "@kipi/base";
 
 import type { Mailer } from "./auth/email.ts";
@@ -8,7 +5,6 @@ import type { Db } from "./registry.ts";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** One reminder email. The subject names nothing: notification previews show it. */
 export function reminderEmail(to: string, reminder: Reminder, origin: string) {
   return {
     to,
@@ -27,13 +23,8 @@ export function reminderEmail(to: string, reminder: Reminder, origin: string) {
   };
 }
 
-/** Sends a record's reminder email; resolves without sending when there is nobody or nothing to send it to. */
 export type Remind = (baseId: string, reminder: Reminder) => Promise<void>;
 
-/**
- * Sends to the verified owner of a live record. A record with nothing left to say (its items were renewed or
- * superseded since), or whose owner has no verified address, sends nothing.
- */
 export const remind =
   (db: Db, emailOf: (userId: string) => Promise<string | undefined>, mail: Mailer, origin: string): Remind =>
   async (baseId, reminder) => {

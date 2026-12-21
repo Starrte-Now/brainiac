@@ -1,6 +1,3 @@
-// NotePrivacy shows why a sensitive note is sensitive, warns about sensitive notes quoting it, runs the passkey
-// approval flow to make it normal, drops a stale plan when the note moves on, and makes normal notes sensitive
-// without fetching privacy details.
 import type { PlanItem } from "@kipi/core";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -109,7 +106,6 @@ it("drops a waiting approval plan if the note moves to a newer revision, keeping
     .mockResolvedValueOnce(
       Response.json({ needsApproval: true, planHash: "hash-1", items: PLAN }, { status: 409 }),
     )
-    // The next revision's reasons are still on their way.
     .mockReturnValueOnce(new Promise(() => {}));
 
   await using screen = await render(

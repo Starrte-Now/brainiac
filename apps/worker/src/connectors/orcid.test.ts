@@ -1,5 +1,3 @@
-// The ORCID connector against a stand-in ORCID (sandbox URLs, as every non-prod stage uses). What the iD and the
-// works do to a record is tested on both engines in packages/base/test/orcid-cases.ts and papers-cases.ts.
 import type { Work } from "@kipi/base";
 import { SignJWT } from "jose";
 import { expect, it } from "vite-plus/test";
@@ -36,7 +34,6 @@ const doi = (value: string, relationship = "self") => ({
   "external-id-relationship": relationship,
 });
 
-// Her works as ORCID's public API lists them (fictional): one group per work.
 const WORKS = {
   group: [
     {
@@ -50,14 +47,12 @@ const WORKS = {
       ],
     },
     {
-      // A dataset isn't a paper.
       "external-ids": { "external-id": [doi("10.5555/kipi.swahili-corpus")] },
       "work-summary": [
         { "put-code": 102, title: { title: { value: "Swahili News Corpus" } }, type: "data-set" },
       ],
     },
     {
-      // The DOI of the proceedings it is part of isn't the poster's own.
       "external-ids": { "external-id": [doi("10.5555/kipi.proceedings", "part-of")] },
       "work-summary": [
         {
@@ -70,15 +65,14 @@ const WORKS = {
   ],
 };
 
-/** A stand-in for ORCID's token endpoint and public API; every request it got is in `asked`. */
 function orcid(answers: { token?: object | number; works?: object | number } = {}) {
   const asked: Array<{ url: string; body?: string; authorization?: string | null }> = [];
   const fetch: Deps["fetch"] = async (input, init) => {
-    const url = String(input);
+    const url = new URL(input instanceof Request ? input.url : input).href;
     const headers = new Headers(init?.headers);
     asked.push({
       url,
-      ...(init?.body && { body: String(init.body) }),
+      ...(init?.body && { body: await new Request(input, init).text() }),
       authorization: headers.get("authorization"),
     });
     const answer =
@@ -97,7 +91,6 @@ function orcid(answers: { token?: object | number; works?: object | number } = {
   return { deps: { app, fetch, now: () => T0 + 60_000 }, asked };
 }
 
-/** A record that keeps what it was asked to link. */
 function record() {
   const links: Array<{ orcid: string; works: ReadonlyArray<Work> }> = [];
   return {
@@ -111,7 +104,6 @@ function record() {
   };
 }
 
-/** The sign-in link for `userId`, and ORCID sending the person back with `code`. */
 async function signIn(userId = NADIA, at = T0) {
   const link = new URL(await linkUrl(app, SITE, SECRET, userId, at));
   const back = new URL("/connectors/orcid/callback", SITE);
@@ -126,7 +118,6 @@ const outcome = (response: Response) =>
 it("links the iD ORCID's own answer names, and brings the person's papers as works, each with its own DOI", async () => {
   const { link, back } = await signIn();
   expect(`${link.origin}${link.pathname}`).toBe(`${ISSUER}/oauth/authorize`);
-  // Only who the person is: nothing on their ORCID record can be changed through this client.
   expect(Object.fromEntries(link.searchParams)).toMatchObject({
     client_id: app.clientId,
     response_type: "code",
@@ -167,9 +158,7 @@ it("links nothing for a sign-in someone else started, one that ran out, or an ID
   const { deps, asked } = orcid();
   const { links, record: base } = record();
   const person = { userId: NADIA, record: base };
-  // Started by another account: ORCID is never even asked.
   expect(outcome(await callback((await signIn("user-mallory")).back, person, SECRET, deps))).toBe("failed");
-  // Started more than ten minutes ago.
   expect(outcome(await callback((await signIn(NADIA, T0 - 10 * 60_000)).back, person, SECRET, deps))).toBe(
     "failed",
   );
@@ -178,17 +167,14 @@ it("links nothing for a sign-in someone else started, one that ran out, or an ID
   expect(outcome(await callback(forged, person, SECRET, deps))).toBe("failed");
   expect(asked).toEqual([]);
 
-  // The person said no on ORCID.
   const denied = new URL("/connectors/orcid/callback?error=access_denied", SITE);
   expect(outcome(await callback(denied, person, SECRET, deps))).toBe("denied");
 
-  // An ID token for another client, or from another issuer, names nobody here.
   for (const claims of [{ aud: "APP-SOMEONEELSE" }, { iss: "https://orcid.example" }]) {
     const token = { access_token: "access", id_token: await idToken(claims), orcid: ORCID };
     const response = await callback((await signIn()).back, person, SECRET, orcid({ token }).deps);
     expect(outcome(response)).toBe("failed");
   }
-  // A code ORCID refuses.
   expect(outcome(await callback((await signIn()).back, person, SECRET, orcid({ token: 400 }).deps))).toBe(
     "failed",
   );

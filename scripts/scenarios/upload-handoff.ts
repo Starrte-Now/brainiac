@@ -1,15 +1,10 @@
+import * as S from "effect/Schema";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
 
 import type { Agent, ToolAnswer } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
-
-// She uploads her IELTS certificate on the site and asks her Claude to read it (#231). Every upload is a sensitive
-// note, and her agent connected at the floor, so it can't find the file. The file's page says why and what to do:
-// she lets that connection see sensitive notes with her passkey and confirms what the file is, then copies a prompt
-// that names the note by id, never her filename, and the agent reads the file's text by it. Turning it off holds
-// at once. The agent's side is scripted (agent.ts); her passkey check is the dev session's stand-in (dev.ts).
 
 const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
 const ROLE_RAW = readFileSync(
@@ -19,29 +14,23 @@ const ROLE_RAW = readFileSync(
 const FILENAME = "Nadia_Karim_IELTS.txt";
 const CERTIFICATE = "Northvale Language Centre\nIELTS Academic, overall band 7.5\nTest date 2026-03-14\n";
 
-/** How long the page tells her reading a file takes ("This takes a minute"). */
 const READING_MS = 60_000;
 
-// What one step leaves for the next. One run of the scenario per process, so module scope is this run's.
 let noteId: string | undefined;
 
-/** The `file` entry `get` gives the agent for the uploaded note, or "missing" when it can't see the note. */
-async function fileFor(agent: Agent, id: string): Promise<unknown> {
+async function fileFor(agent: Agent, id: string) {
   const answer: ToolAnswer = await agent.call("get", { ids: [id] });
   if (!answer.ok || !answer.value || typeof answer.value !== "object")
     throw new Error(`get answered ${JSON.stringify(answer)}`);
   const { value } = answer;
   if ("missing" in value && Array.isArray(value.missing) && value.missing.includes(id)) return "missing";
-  const notes: unknown = "notes" in value ? value.notes : undefined;
-  const note: unknown = Array.isArray(notes) ? notes[0] : undefined;
-  return note && typeof note === "object" && "file" in note ? note.file : undefined;
+  const notes = "notes" in value ? value.notes : undefined;
+  if (!S.is(S.Array(S.JsonObject))(notes)) throw new Error("Expected notes from get");
+  return notes[0]?.["file"];
 }
 
-/** The rail's "Your Claude" section on the upload's page. */
 const yourClaude = (page: Page) => page.getByRole("region", { name: "Your Claude" });
 
-// A workers.dev preview without a separate file origin must refuse even a confirmed original.
-// Local and custom-domain runs must exercise the viewer itself.
 async function expectOriginal(page: Page, expected: Locator) {
   const dialog = page.getByRole("dialog");
   const unavailable = dialog.getByRole("alert").filter({ hasText: "This stage has no usercontent domain" });
@@ -61,7 +50,6 @@ export default {
     {
       name: "her agent can't find the file she just uploaded",
       run: async (page, { agent }) => {
-        // The agent connects first, as hers did, so the record knows its connection.
         const described = await agent.call("describe", {});
         if (!described.ok) throw new Error(described.error);
         await page.locator('input[type="file"]').setInputFiles({
@@ -82,7 +70,6 @@ export default {
         const rail = yourClaude(page);
         await rail.getByText("Can't see sensitive notes").waitFor();
         await rail.getByText("Confirm what this file is").waitFor();
-        // Nothing to copy yet: a prompt now would only send her agent to a note it can't see.
         if (await rail.getByRole("button", { name: "Copy prompt" }).isVisible())
           throw new Error("the page offered a prompt before the agent could read the file");
       },
@@ -121,18 +108,15 @@ export default {
         await rail.getByText("Can reach this file").waitFor();
         await page.getByLabel("What is this file?").fill("test-report");
         await page.getByRole("button", { name: "Confirm kind" }).click();
-        // The text is read by a background job (the jobs queue, then Workers AI's embeddings), which a cold stage
-        // can take longer than one step's wait to run. Meanwhile the page says "Reading its text", and it moves on by
-        // itself, with no reload, once the record tells it the reading is done: given the minute the page promises.
         await rail
           .getByRole("button", { name: "Copy prompt" })
           .waitFor({ timeout: READING_MS })
           .catch(async (error: unknown) => {
-            // Which side is behind: the record (still reading) or the page (the record is done, the page isn't).
             const said = noteId === undefined ? undefined : await fileFor(agent, noteId);
-            const record = JSON.stringify(said)?.includes("overall band 7.5")
-              ? "has read the file"
-              : "is still reading";
+            const record =
+              said !== undefined && JSON.stringify(said).includes("overall band 7.5")
+                ? "has read the file"
+                : "is still reading";
             const shown = (await rail.textContent())?.replaceAll(/\s+/g, " ").slice(0, 400);
             throw new Error(
               `no prompt after ${READING_MS / 1000} s; the record ${record}: ${JSON.stringify(said)}; the page says: ${shown}`,

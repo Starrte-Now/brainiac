@@ -1,7 +1,7 @@
-// The standalone dev server's Postgres (postgres.ts): connections sharing one PGlite the way the Worker's pools do.
+import { Buffer } from "../src/bytes.ts";
 import { once } from "node:events";
 import { connect as dial } from "node:net";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "pg";
@@ -11,8 +11,12 @@ import { servePostgres } from "./postgres.ts";
 
 const db = new PGlite();
 const server = servePostgres(db);
-const port = () => (server.address() as AddressInfo).port;
-const closing: Array<() => unknown> = [];
+const port = () => {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("server is not listening on TCP");
+  return address.port;
+};
+const closing: Array<() => Promise<void> | void> = [];
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
@@ -24,7 +28,6 @@ afterAll(async () => {
   await db.close();
 });
 
-// Frontend messages, as pg writes them.
 const text = (value: string) => Buffer.from(`${value}\0`);
 const int = (bytes: 2 | 4, value: number) => {
   const buffer = Buffer.alloc(bytes);
@@ -46,7 +49,6 @@ const STARTUP = (() => {
   ]);
   return Buffer.concat([int(4, 5 + body.length), body, Buffer.from([0])]);
 })();
-// The unnamed statement and portal, with no parameters and every format the default.
 const parseAndBind = (sql: string) =>
   Buffer.concat([
     message("P", text(""), text(sql), int(2, 0)),
@@ -58,10 +60,9 @@ const describeExecuteSync = Buffer.concat([
   message("S"),
 ]);
 
-/** A raw connection: `send` writes bytes, and `ready` resolves with the backend's message types up to ReadyForQuery. */
 async function raw() {
   const socket: Socket = dial(port(), "127.0.0.1");
-  closing.push(() => socket.destroy());
+  closing.push(() => void socket.destroy());
   let received = Buffer.alloc(0);
   let waiting: ((types: string) => void) | undefined;
   socket.on("data", (data) => {
@@ -107,7 +108,6 @@ it("answers another connection's query inside an open transaction, which then co
   await Promise.all([a.connect(), b.connect()]);
   await a.query("begin");
   await a.query(`insert into "user" ("id", "name") values ($1, $2)`, ["user-ada", "Nadia Karim"]);
-  // What Better Auth does: a second connection's query, awaited before the first commits.
   const seen = await b.query(`select count(*)::int as n from "user"`);
   await a.query("commit");
   expect(seen.rows).toEqual([{ n: 1 }]);
@@ -116,7 +116,6 @@ it("answers another connection's query inside an open transaction, which then co
   ]);
 });
 
-/** A raw connection and the server's end of it, to know when the bridge has seen it close. */
 async function rawWithServerSide() {
   const accepted = once(server, "connection");
   const connection = await raw();
@@ -126,35 +125,31 @@ async function rawWithServerSide() {
     ...connection,
     serverSide,
     closed: () => once(serverSide, "close"),
-    /** Resolves once the bridge has read what was sent (its own data listener runs first). */
     received: () => once(serverSide, "data"),
   };
 }
 
-/** Sends one simple-protocol query and waits for its ReadyForQuery. */
 async function query(connection: Awaited<ReturnType<typeof raw>>, sql: string) {
   const answered = connection.ready();
   connection.send(message("Q", text(sql)));
   return answered;
 }
 
-/** A pg client that commits on its own, and the ids of `ids` it then sees. */
 async function seenAfterCommit(ids: ReadonlyArray<string>, insert: string) {
   const b = new Client(`postgres://postgres:postgres@127.0.0.1:${port()}/postgres`);
   closing.push(() => b.end());
   await b.connect();
   await b.query(`insert into "user" ("id", "name") values ($1, 'Next')`, [insert]);
   const list = ids.map((id) => `'${id}'`).join(", ");
-  return (await b.query(`select "id" from "user" where "id" in (${list}) order by "id"`)).rows;
+  return (await b.query<{ id: string }>(`select "id" from "user" where "id" in (${list}) order by "id"`))
+    .rows;
 }
 
 it("rolls back the transaction of a connection that goes away in the middle of it, whoever read inside it", async () => {
   const a = await rawWithServerSide();
   await query(a, `begin; insert into "user" ("id", "name") values ('user-gone', 'Left mid-way')`);
-  // Another connection's query inside A's transaction, as Better Auth's second connection does: A still owns it.
   const reader = await raw();
   await query(reader, "select 1");
-  // A cancelled request: its socket closes with the transaction open.
   const closed = a.closed();
   a.destroy();
   await closed;
@@ -175,11 +170,9 @@ it("keeps a transaction when another connection that read inside it goes away", 
 
 it("runs nothing a connection had queued once it has gone away", async () => {
   const a = await rawWithServerSide();
-  // Hold the session, so A's write waits in the queue when A goes away.
   const { promise: hold, resolve: release } = Promise.withResolvers<void>();
   const held = db.runExclusive(() => hold);
   const received = a.received();
-  // An autocommit write: had it run, no rollback could take it back.
   a.send(message("Q", text(`insert into "user" ("id", "name") values ('user-queued', 'Queued')`)));
   await received;
   const closed = a.closed();
@@ -194,7 +187,6 @@ it("runs nothing a connection had queued once it has gone away", async () => {
 
 it("finishes an extended query whose connection goes away halfway, so the next connection's write lands", async () => {
   const a = await rawWithServerSide();
-  // A's connection goes away right after its Parse runs, before its Sync: as a reload cancelling a slow query.
   const run = db.execProtocolRaw.bind(db);
   const spy = vi.spyOn(db, "execProtocolRaw").mockImplementation(async (bytes, options) => {
     const reply = await run(bytes, options);

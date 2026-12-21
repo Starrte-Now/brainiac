@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// `vp run prod-watch`: the prod doctor and the last day's failed requests, each problem filed as a `prod-watch`
-// issue unless an open one already has its title. prod-watch.yml runs it daily; `--dry-run` prints instead.
-// The repo is public and logs hold real people's data, so an issue carries only what can't: check names, the
-// method, the path reduced to known route words, status, outcome, counts and ray refs. Never a log line, and
-// nothing a requester typed: agents act on these issues, so a crafted path must not reach them as text.
+import * as S from "effect/Schema";
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
@@ -16,9 +12,6 @@ export interface Problem {
   body: string;
 }
 
-// The words in the Worker's routes. Any other segment (an id, an email, a name, text a
-// requester made up) shows as `:x`.
-// shortcut: a hand list, so a new route's words show as `:x` until added here; ray refs still find the request.
 const ROUTE_WORDS = new Set(
   (
     "api apps disconnect approvals decline approve emails files fills profiles check proposals review open schema " +
@@ -30,7 +23,6 @@ const ROUTE_WORDS = new Set(
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const HANG_UPS = new Set(["canceled", "responseStreamDisconnected"]);
 
-/** A path safe to show in public and to an agent: every segment not in ROUTE_WORDS is `:x`. */
 export function maskPath(url: string) {
   const path = URL.canParse(url) ? new URL(url).pathname : (url.split("?")[0] ?? "");
   return path
@@ -62,13 +54,10 @@ The fix is merged with a test that fails on \`main\`, and after it deploys ${ver
 
 const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
-/** One problem per failing doctor check and per kind of failed request (method, masked path, status, outcome). */
 export function problems(
   fails: ReadonlyArray<{ name: string; fix: string }>,
   requests: ReadonlyArray<RequestLog>,
 ): Array<Problem> {
-  // A client hanging up (an MCP stream closed, a tab gone, a laptop asleep mid-WebSocket) ends "canceled" or
-  // "responseStreamDisconnected" with nothing logged: not ours to fix.
   const ours = requests.filter((r) => failed(r) && !(HANG_UPS.has(r.outcome) && !r.errored));
   const groups = Map.groupBy(ours, (r) => {
     const status = r.status ?? "-";
@@ -86,6 +75,9 @@ export function problems(
       ),
     })),
     ...[...groups].map(([kind, group]) => {
+      const first = group[0];
+      const last = group.at(-1);
+      if (!first || !last) throw new Error("Empty request group");
       const refs = group
         .slice(-5)
         .map((r) => `\`${/^[0-9a-f]{16}$/.test(r.ray) ? r.ray : "-"}\``)
@@ -93,8 +85,8 @@ export function problems(
       return {
         title: `prod: ${kind}`,
         body: brief(
-          `${group.length} failed request${group.length === 1 ? "" : "s"} between ${utc(group[0]!.time)} and ` +
-            `${utc(group.at(-1)!.time)} UTC:\n\n\`\`\`\n${kind}\n\`\`\`\n\nLatest refs: ${refs}. ` +
+          `${group.length} failed request${group.length === 1 ? "" : "s"} between ${utc(first.time)} and ` +
+            `${utc(last.time)} UTC:\n\n\`\`\`\n${kind}\n\`\`\`\n\nLatest refs: ${refs}. ` +
             "`vp run logs --stage prod --ray <ref>` shows each one's lines.",
           "`vp run logs --stage prod --since 24h` no longer lists it.",
         ),
@@ -103,16 +95,13 @@ export function problems(
   ];
 }
 
-interface Issue {
-  title: string;
-  state: "OPEN" | "CLOSED";
-  stateReason: string;
-}
+const Issue = S.Struct({
+  title: S.String,
+  state: S.Literals(["OPEN", "CLOSED"]),
+  stateReason: S.NullOr(S.String),
+});
+type Issue = typeof Issue.Type;
 
-/**
- * Titles the watch must not file again: open issues, and ones closed as not planned (the way to say a failure is
- * expected). One closed as completed is filed again when its problem comes back, since the fix didn't hold.
- */
 export const filed = (issues: ReadonlyArray<Issue>) =>
   new Set(issues.filter((i) => i.state === "OPEN" || i.stateReason === "NOT_PLANNED").map((i) => i.title));
 
@@ -122,7 +111,6 @@ const gh = (args: Array<string>) => {
   return out.stdout;
 };
 
-// A bad day could find dozens of failing paths; past this many the rest wait for tomorrow's run.
 const MAX_NEW = 10;
 
 async function main() {
@@ -132,12 +120,12 @@ async function main() {
   const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);
   if (!token || !accountId)
     throw new Error(`Couldn't read Cloudflare secrets from Doppler config ${config}.`);
-  const fails = (await runChecks(await stageCheckList("prod")))
-    .filter(({ check, result }) => result !== true && !check.optional)
-    .map(({ check, result }) => ({ name: check.name, fix: String(result) }));
+  const fails = (await runChecks(await stageCheckList("prod"))).flatMap(({ check, result }) =>
+    result !== true && !check.optional ? [{ name: check.name, fix: result.fix }] : [],
+  );
   const requests = await stored(accountId, token, workerName("prod"), { since: "24h", ray: undefined });
   const found = problems(fails, requests);
-  const issues = JSON.parse(
+  const issues = S.decodeSync(S.fromJsonString(S.Array(Issue)))(
     gh([
       "issue",
       "list",
@@ -150,7 +138,7 @@ async function main() {
       "--json",
       "title,state,stateReason",
     ]),
-  ) as Array<Issue>;
+  );
   const fresh = found.filter((p) => !filed(issues).has(p.title));
   for (const problem of fresh.slice(0, MAX_NEW)) {
     if (values["dry-run"]) console.log(`# ${problem.title}\n\n${problem.body}\n`);

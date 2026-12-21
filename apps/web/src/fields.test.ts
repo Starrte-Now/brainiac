@@ -1,9 +1,7 @@
-// The form's change -> raw -> put path, on the fixture student's notes: an edit sends the note with only its field's
-// YAML node changed, byte for byte, and input the schema refuses sends nothing.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseManifest, parseNote, requirementsOf } from "@kipi/core";
+import { must, parseManifest, parseNote, requirementsOf, str } from "@kipi/core";
 import type { ClientMessage, Manifest, ReviewNote } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 import type { Store, Write } from "@kipi/sync";
@@ -28,10 +26,6 @@ const manifest = parseManifest(fixture("okf-base.yaml"));
 const IELTS = fixture("facts/tests/ielts-2026-11.md");
 const ID = "01M6ADBH80DEGPEVAAVR2625V1";
 
-/**
- * A tab's sync client holding `raw` as the record's version of the note, what it sends, what it writes to its
- * store (IndexedDB in a browser) after it started, and the online saves it makes.
- */
 function tab(raw: string, cls: "normal" | "sensitive" = "normal") {
   const sent: Array<ClientMessage> = [];
   const writes: Array<Write> = [];
@@ -48,7 +42,7 @@ function tab(raw: string, cls: "normal" | "sensitive" = "normal") {
     store,
   });
   client.receive({ type: "welcome", clientId: "tab", highWater: 0, ackedUpTo: 0 });
-  writes.length = 0; // only what the edit itself writes
+  writes.length = 0;
   const save: SaveOnline = async (noteId, edit) => void online.push({ noteId, raw: edit(raw) });
   const commitField = (noteId: string, schema: Manifest | null, f: Field, input: string | boolean) =>
     commit(client, noteId, schema, f, input, save);
@@ -70,18 +64,15 @@ describe("field form", () => {
       "toefl-ibt",
       "gre",
     ]);
-    // A type the record has no schema for (a vault's own): the note's own keys, each with the kind its value has.
     const plain = fieldsOf(parseNote(IELTS.replace("type: TestScore", "type: Exam")).data, null);
     expect(plain.find((f) => f.name === "overall")?.spec).toEqual({ kind: "number" });
     expect(plain.find((f) => f.name === "date")?.spec).toEqual({ kind: "date" });
     expect(plain.find((f) => f.name === "sections")?.editable).toBe(false);
-    // A record with no manifest of its own still has the built-in types' schemas, so the form says it has one.
     expect(typeSpec(null, "Application")?.fields).toHaveProperty("deadline");
     expect(typeSpec(null, "Exam")).toBeUndefined();
   });
 
   it("marks the values the person checked and reads structure as text, not JSON", () => {
-    // The fixture's IELTS note has `verified` naming overall and sections.
     const fields = fieldsOf(parseNote(IELTS).data, manifest);
     expect(fields.map((f) => f.name)).not.toContain("verified");
     expect(fields.filter((f) => f.checked).map((f) => f.name)).toEqual(["overall", "sections"]);
@@ -99,9 +90,7 @@ describe("field form", () => {
 
   it("sends a put that changes only the edited field's node, every other byte as it was", async () => {
     const cases = [
-      // A plain scalar with a comment after the next key's value.
       ["expires", "2028-12-01", "expires: 2028-11-02", "expires: 2028-12-01"],
-      // A changed scalar is rewritten in place, quoted as patch writes it; the comment and padding after it stay.
       ["trf_number", "26GB009999KARN001A", '"26GB001234KARN001A"', "26GB009999KARN001A"],
       ["title", "IELTS Academic, Nov 2026", '"IELTS Academic, November 2026"', '"IELTS Academic, Nov 2026"'],
     ] as const;
@@ -127,10 +116,8 @@ describe("field form", () => {
     expect(await commitField(ID, manifest, field(IELTS, "overall"), "eight")).toMatch(/number/);
     expect(await commitField(ID, manifest, field(IELTS, "date"), "2026-13-45")).toMatch(/date/);
     expect(await commitField(ID, manifest, field(IELTS, "date"), "")).toMatch(/required/);
-    // Without a manifest, the value's own kind still holds.
     expect(editField(IELTS, null, field(IELTS, "expires", null), "next year")).toHaveProperty("issue");
     expect(sent).toEqual([]);
-    // Typing the value it already has changes nothing, so nothing goes out either.
     expect(await commitField(ID, manifest, field(IELTS, "overall"), "8")).toBeUndefined();
     expect(sent).toEqual([]);
   });
@@ -150,7 +137,6 @@ describe("field form", () => {
     expect(sent).toEqual([]);
     expect(client.state.pending).toEqual([]);
     expect(client.state.blocked.size).toBe(0);
-    // Nothing about the note reached the store: not its id, not either version of its text.
     const stored = JSON.stringify(writes);
     for (const secret of [ID, "26GB001234KARN001A", "26GB009999KARN001A"])
       expect(stored).not.toContain(secret);
@@ -158,7 +144,6 @@ describe("field form", () => {
 
   it("saves a sensitive field typed back to its old value while the change before it is still on its way", async () => {
     const { client } = tab(IELTS, "sensitive");
-    // The record's side, in order: each edit applies to the latest text it accepted; the client still shows 8.
     let accepted = IELTS;
     const save: SaveOnline = async (_id, edit) => {
       const raw = edit(accepted);
@@ -192,13 +177,12 @@ describe("field form", () => {
 const TUM_PATH = "applications/tum-msc-informatics-2027/application.md";
 const TUM = fixture(TUM_PATH);
 const MOTIVATION = "Motivation for the specialization (portal question 4)";
-/** Every fixture note as the site's copy parses it, with the application's text as `tum`. */
 const notesWith = (tum: string): Array<ReviewNote> =>
   readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".md"))
     .map((path) => {
       const { data } = parseNote(path === TUM_PATH ? tum : fixture(path));
-      return { id: String(data["id"]), path, data };
+      return { id: must(str(data["id"]), path), path, data };
     });
 const judged = (tum: string) => {
   const notes = notesWith(tum);

@@ -1,7 +1,5 @@
 name: pr-size
 
-# Labels each PR size:XS to size:XXL by changed lines, not counting tests and the lockfile (unless the PR is
-# only those), so reviewers see how big a change is before opening it.
 # pull_request_target so fork PRs can be labelled too. It runs no PR code: no checkout, only the files API.
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, runs no PR code
@@ -25,7 +23,6 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          # One "<lines> <counted>" row per file; counted is 0 for tests and the lockfile.
           rows=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[]
             | "\(.additions + .deletions) \(if .filename | test("\\.test\\.|(^|/)tests?/|(^|/)pnpm-lock\\.yaml$") then 0 else 1 end)"')
           lines=$(awk '$2 == 1 { s += $1 } END { print s + 0 }' <<<"$rows")

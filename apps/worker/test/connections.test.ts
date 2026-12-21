@@ -1,24 +1,18 @@
-// Connections through the real Base DO in workerd: the canary (a new connection sees no sensitive note until
-// the person's passkey check grants the scope), grants that name the connection's rev, the hold and who decides.
+import { Challenge } from "./answers.ts";
+import { Script } from "node:vm";
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { grantHash } from "@kipi/base";
-import type {
-  Answer,
-  Connection,
-  Forbidden,
-  GrantPlan,
-  MutationResult,
-  Results,
-  UsageEvent,
-} from "@kipi/base";
+import type { Answer, Connection, Forbidden, GrantPlan, Results, UsageEvent } from "@kipi/base";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import { accountPage, LABELS } from "../src/auth/pages.ts";
+import { accountPage, consentPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
@@ -29,7 +23,6 @@ const TUM = "applications/tum-msc-informatics-2027/application.md";
 const ROLE = "facts/roles/acme-intern-2025.md";
 const human = { actor: "human" };
 
-/** What a search found: note ids, and `<sha256>#p<page>` for a file's page. */
 const found = (results: Results | Forbidden) =>
   "hits" in results
     ? results.hits.map((hit) => ("noteId" in hit ? hit.noteId : `${hit.fileSha}#p${hit.page}`))
@@ -50,7 +43,6 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
-/** The person turns "Help improve search" on or off on the account page, with a passkey check (`proved`) or none. */
 const shareSearches = (on: boolean, challenge?: string, proved = false) =>
   mf.dispatchFetch(`${SITE}/api/search-sharing`, {
     method: "POST",
@@ -63,27 +55,21 @@ const shareSearches = (on: boolean, challenge?: string, proved = false) =>
   });
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 async function created(base: DurableObjectStub<TestBase>, path: string, cls: "normal" | "sensitive") {
-  const result = (await base.mutate(
-    { op: "create", path, raw: fixture(path), class: cls },
-    human,
-  )) as MutationResult;
+  const result = await base.mutate({ op: "create", path, raw: fixture(path), class: cls }, human);
   if (result.status !== "applied") throw new Error(JSON.stringify(result));
   return result.noteId;
 }
 
-/** What the Worker hands the record once the person checked a passkey for exactly `plan` (`approvalOf`). */
 const signedFor = (plan: GrantPlan) => ({
   challenge: grantHash(plan),
   signature: { credentialId: "session-1", counter: 0, assertion: "{}" },
 });
 
-/** The person raises a connection on the site, confirming its grants with their passkey. */
 async function raise(base: DurableObjectStub<TestBase>, connection: Connection, change: Partial<GrantPlan>) {
   const plan: GrantPlan = { ...connection, connectionId: connection.id, ...change };
   const result = await base.grant(plan, signedFor(plan));
@@ -91,13 +77,11 @@ async function raise(base: DurableObjectStub<TestBase>, connection: Connection, 
   return result.connection;
 }
 
-/** A name the account page renders, as its script sees the element. */
 const element = (connection: string, createdAt: string, text: string) => ({
   dataset: { connection, at: createdAt },
   textContent: text,
 });
 
-/** A claude.ai connection made at `createdAt`, with no calls yet, as the account page gets it. */
 const claude = (id: string, createdAt: number) => ({
   connection: {
     id,
@@ -119,7 +103,6 @@ describe("connections", () => {
     const installed = base.nextInstall();
     await base.dispatch();
     await installed;
-    // Both are in the index, each in its own family; the vectors rank the one without the words after it.
     expect(found(await base.search("held the score back", human))).toEqual([ielts, tum]);
 
     const connection = await base.addConnection({ kind: "cli" });
@@ -136,13 +119,11 @@ describe("connections", () => {
       issues: [{ field: "noteId", message: `No note with id ${ielts}.` }],
     });
 
-    // Grants shown at another rev than the connection's are refused, and change nothing.
     const plan: GrantPlan = { ...connection, connectionId: connection.id, sensitive: true };
     const stale = { error: "This connection changed since you signed. Sign again." };
     const moved = { ...plan, rev: plan.rev + 1 };
     expect(await base.grant(moved, signedFor(moved))).toEqual(stale);
     expect(await seen()).toEqual([tum]);
-    // A check made for this plan grants no other: not write access, not another rev.
     for (const other of [{ ...plan, level: "write" as const }, { ...plan, directReads: true }, moved])
       expect(await base.grant(other, signedFor(plan))).toEqual({
         error: "This isn't the grant you approved. Approve it again.",
@@ -151,7 +132,6 @@ describe("connections", () => {
     expect(await base.grant(plan, signedFor(plan))).toHaveProperty("connection.sensitive", true);
     expect((await seen()).toSorted()).toEqual([ielts, tum].toSorted());
     expect(found(await base.search("held the score back", caller))).toEqual([ielts, tum]);
-    // Granting moved the connection on, so the same plan can't be sent again to undo a later tightening.
     await base.restrict(connection.id, { sensitive: false });
     expect(await base.grant(plan, signedFor(plan))).toEqual(stale);
     expect(await seen()).toEqual([tum]);
@@ -172,24 +152,22 @@ describe("connections", () => {
     expect(hybrid).toMatchObject({ mode: "hybrid", hits: [{ noteId: ielts }, { noteId: tum }] });
     expect(JSON.stringify(hybrid)).toContain("Writing held the score back.");
 
-    // The scope is taken away while the question is with the model: the answer is the narrower one.
     await base.holdEmbedding();
     const asked = base.search("held the score back", caller);
     await base.setGrants(connection.id, { ...grants, sensitive: false });
     await base.releaseEmbedding();
     expect(found(await asked)).toEqual([tum]);
 
-    // The MCP tools ask the same way: the question is embedded before the call, the grants read after it.
     await base.setGrants(connection.id, { ...grants, sensitive: true });
     const tool = async (name: string, args: unknown) => {
       const answer = (await base.tool({ connectionId: connection.id }, name, args)) as Answer;
       if (!answer.ok) throw new Error(answer.error);
-      return answer.value as { mode: string; hits?: Array<{ id: string }>; notes?: Array<{ id: string }> };
+      const entries = type({ id: "string" }).array();
+      return type({ mode: "string", "hits?": entries, "notes?": entries }).assert(answer.value);
     };
     const searched = await tool("search", { text: "held the score back" });
     expect([searched.mode, searched.hits?.map((hit) => hit.id)]).toEqual(["hybrid", [ielts, tum]]);
     const context = await tool("ask", { mode: "context", question: "held the score back" });
-    // Each family ranks on its own, so only who is in the context matters here, not the order.
     expect([context.mode, context.notes?.map((note) => note.id).toSorted()]).toEqual([
       "hybrid",
       [ielts, tum].toSorted(),
@@ -200,7 +178,6 @@ describe("connections", () => {
     await base.releaseEmbedding();
     expect((await pending).notes?.map((note) => note.id)).toEqual([tum]);
 
-    // An app disconnected while its question is with the model gets no answer, and no new connection.
     const app = { oauthClientId: "https://client.example/oauth/metadata.json" };
     expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
     await base.holdEmbedding();
@@ -209,33 +186,38 @@ describe("connections", () => {
     await base.releaseEmbedding();
     expect(await late).toEqual({ ok: false, error: "This connection was disconnected." });
     expect(await base.connectionFor(app.oauthClientId)).toBeNull();
-    // It stays out: the OAuth server may still honour its token, which here opens nothing and connects nothing.
     expect(await base.tool(app, "describe", {})).toEqual({
       ok: false,
       error: expect.stringContaining("disconnected this app"),
     });
     expect(await base.connectionFor(app.oauthClientId)).toBeNull();
     expect(await base.blockedApps()).toMatchObject([{ oauthClientId: app.oauthClientId }]);
-    // Until the person lets it back in, when it starts again from the floor.
     expect(await base.allowApp(app.oauthClientId)).toBe(true);
     expect(await base.tool(app, "describe", {})).toHaveProperty("ok", true);
-    expect(await base.connectionFor(app.oauthClientId)).toMatchObject({
+    const initial = await base.connectionFor(app.oauthClientId);
+    expect(initial).toMatchObject({
       level: "propose",
       sensitive: false,
       selection: { notes: [], folders: [], types: [] },
     });
+    if (!initial) throw new Error("Expected the new connection");
+    const consent = await consentPage().text();
+    expect(await base.notes({ actor: "human", connectionId: initial.id })).toEqual([]);
+    expect(consent).toContain("Starts with no notes.");
+    expect(consent.toLowerCase()).toContain(`${initial.level}s changes`);
+    expect(await base.allowScope(initial.id, "sensitive", true, human)).toMatchObject({
+      status: "needsApproval",
+    });
+    expect(consent).toContain("Needs your passkey");
     expect(await base.blockedApps()).toEqual([]);
     expect(await base.allowApp(app.oauthClientId)).toBe(false);
 
-    // Workers AI fails: keyword-only, and the answer says so.
     await base.failEmbedding();
     const keyword = await base.search("held the score back", human);
     expect(keyword).toMatchObject({ mode: "keyword" });
     expect(found(keyword)).toEqual([ielts]);
   });
 
-  // The rule behind "a disconnected app stays out", over every order of events: Clerk may go on issuing an app
-  // tokens for a day, so only the record's own memory keeps it out, and letting it back gives it nothing it had.
   it("keeps a disconnected app out until the person lets it back, and then from the floor (property)", async () => {
     const base = await record("apps-property");
     let round = 0;
@@ -246,30 +228,36 @@ describe("connections", () => {
     await fc.assert(
       fc.asyncProperty(fc.array(step, { maxLength: 10 }), async (steps) => {
         const run = ++round;
-        // What the record should hold for each app: kept out or not, and raised above the floor or not.
         const out = new Set<string>();
         const raised = new Set<string>();
+        const disconnected = {
+          answer: { ok: false, error: expect.stringContaining("disconnected this app") },
+          row: null,
+        };
         for (const { app, does } of steps) {
           const id = `https://${app}.example/${run}/metadata.json`;
+          let actual: object = {};
+          let expected: object = {};
           if (does === "calls") {
             const answer = await base.tool({ oauthClientId: id }, "describe", {});
-            if (out.has(id)) {
-              expect(answer).toEqual({ ok: false, error: expect.stringContaining("disconnected this app") });
-              expect(await base.connectionFor(id)).toBeNull();
-            } else {
-              expect(answer).toHaveProperty("ok", true);
-              expect(await base.connectionFor(id)).toMatchObject(
-                raised.has(id) ? { level: "write", sensitive: true } : { level: "propose", sensitive: false },
-              );
-            }
+            actual = { answer, row: await base.connectionFor(id) };
+            expected = out.has(id)
+              ? disconnected
+              : {
+                  answer: { ok: true },
+                  row: raised.has(id)
+                    ? { level: "write", sensitive: true }
+                    : { level: "propose", sensitive: false },
+                };
           } else if (does === "is disconnected") {
             await base.disconnectApp(id);
             out.add(id);
-            // Everything it was granted goes with the connection.
             raised.delete(id);
-            expect(await base.connectionFor(id)).toBeNull();
+            actual = { row: await base.connectionFor(id) };
+            expected = { row: null };
           } else if (does === "is let back") {
-            expect(await base.allowApp(id)).toBe(out.delete(id));
+            actual = { allowed: await base.allowApp(id) };
+            expected = { allowed: out.delete(id) };
           } else {
             const connection = await base.connectionFor(id);
             if (connection) {
@@ -277,6 +265,7 @@ describe("connections", () => {
               raised.add(id);
             }
           }
+          expect(actual).toMatchObject(expected);
           const kept = (await base.blockedApps()).map((blocked) => blocked.oauthClientId);
           expect(kept.filter((blocked) => blocked.includes(`/${run}/`)).toSorted()).toEqual(
             [...out].toSorted(),
@@ -324,13 +313,13 @@ describe("connections", () => {
     await base.tool({ connectionId: cli.id, background: true }, "describe", {});
 
     const activity = await base.activity();
-    expect(activity.map((a) => [a.connection.id, a.calls.map((c) => c.tool)]).toSorted()).toEqual(
-      [
+    expect(activity.map((a) => [a.connection.id, a.calls.map((c) => c.tool)])).toEqual(
+      expect.arrayContaining([
         [app.id, ["describe"]],
         [cli.id, ["describe", "get"]],
-      ].toSorted(),
+      ]),
     );
-    // The sensitive note was hidden from the CLI connection, so its read names only the one it saw.
+    expect(activity).toHaveLength(2);
     const cliCalls = activity.find((a) => a.connection.id === cli.id)?.calls;
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
@@ -338,7 +327,6 @@ describe("connections", () => {
     const html = await accountPage("nadia@example.com", [], activity).text();
     expect(html).toContain("What your connections did");
     expect(html).toContain(`get: ${TUM}</span>`);
-    // describe's summary of the person shows the open application, so its row names it too.
     expect(html).toContain(`describe: ${TUM} <span class="note">by background filing</span>`);
     expect(html).toContain("claude.ai");
     expect(html).toContain("Kipi CLI");
@@ -349,7 +337,6 @@ describe("connections", () => {
     const ielts = await created(base, IELTS, "sensitive");
     const cli = await base.addConnection({ kind: "cli" });
     const get = () => base.tool({ connectionId: cli.id }, "get", { ids: [ielts] });
-    // The page's control for the connection, as its script reads it: which one, and which way it turns the scope.
     const control = async () => {
       const html = await accountPage("nadia@example.com", [], await base.activity()).text();
       const button = new RegExp(
@@ -377,14 +364,13 @@ describe("connections", () => {
 
     const asked = await send(before.on);
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     const granted = await send(true, challenge, true);
     expect([granted.status, await granted.json()]).toEqual([200, { sensitive: true }]);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [{ id: ielts }], missing: [] } });
 
     const after = await control();
     expect(after).toMatchObject({ on: false, label: "Stop it seeing sensitive notes" });
-    // Stopping needs no passkey, and holds from the connection's next call.
     expect((await send(after.on)).status).toBe(200);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
     expect((await control()).on).toBe(true);
@@ -400,7 +386,6 @@ describe("connections", () => {
       return accountPage("nadia@example.com", [], [], [], undefined, undefined, undefined, sharing).text();
     };
 
-    // On from the start: each search is a sample, its question redacted.
     expect(await shown()).toContain('data-sharing="false">Turn off');
     await search();
     expect(await base.sharedSamples()).toMatchObject([
@@ -408,23 +393,20 @@ describe("connections", () => {
     ]);
     expect(await shown()).toContain("1 sample shared");
 
-    // Off deletes what was shared, needs no passkey, and holds from the next call.
     const off = await shareSearches(false);
     expect([off.status, await off.json()]).toEqual([200, { on: false, samples: 0 }]);
     await search();
     expect(await base.sharedSamples()).toEqual([]);
     expect(await shown()).toContain('data-sharing="true">Turn on');
 
-    // On again is the person's passkey over the exact change.
     const asked = await shareSearches(true);
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     expect((await shareSearches(true, challenge)).status).toBe(403);
     const on = await shareSearches(true, challenge, true);
     expect([on.status, await on.json()]).toEqual([200, { on: true, samples: 0 }]);
     await search();
     expect(await base.sharedSamples()).toHaveLength(1);
-    // An agent's token is not the person's session.
     expect(await base.searchSharing({ actor: `connection:${cli.id}`, connectionId: cli.id })).toMatchObject({
       status: "forbidden",
     });
@@ -477,7 +459,6 @@ describe("connections", () => {
     await expect(base.crash()).rejects.toThrow();
     const again = await record("search-held");
     await again.tool({ connectionId: cli.id }, "get", { ids: [tum] });
-    // Second of two, past the limit of one: the new instance read that from the record, not from memory.
     expect(await again.sharedSamples()).toMatchObject([
       { kind: "missed", tool: "get", notes: [{ type: "Application", why: { fate: "limit", rank: 2 } }] },
     ]);
@@ -493,14 +474,12 @@ describe("connections", () => {
     const all = [...html.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
       ([, id, createdAt, text]) => element(id ?? "", createdAt ?? "", text ?? ""),
     );
-    // The permissions section comes first, then the activity section names each one again.
     const rows = all.slice(0, 3);
     expect(rows.map((el) => el.textContent)).toEqual(["claude.ai", "claude.ai", "claude.ai"]);
     const document = {
       querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
     };
-    // oxlint-disable-next-line typescript/no-implied-eval -- runs the page's inline script against a stand-in document.
-    new Function("document", LABELS)(document);
+    new Script(LABELS).runInNewContext({ document });
 
     const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
     const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -509,7 +488,6 @@ describe("connections", () => {
       `claude.ai, connected ${minute.format(at + 60 * 60_000)}`,
       `claude.ai, connected ${day.format(at - 2 * 24 * 60 * 60_000)}`,
     ]);
-    // The activity section names each one the same.
     expect(all.slice(3).map((el) => el.textContent)).toEqual(rows.map((el) => el.textContent));
   });
 
@@ -525,7 +503,7 @@ describe("connections", () => {
       baseRev: 1,
       ops: [{ op: "set", path: ["end"], value: "2025-10-31" }],
     } as const;
-    const held = (await base.mutate(edit, caller)) as MutationResult;
+    const held = await base.mutate(edit, caller);
     if (held.status !== "proposed") throw new Error(JSON.stringify(held));
     expect(held.autoApplyAt).toBeGreaterThan(Date.now() + 2 * 24 * 60 * 60_000);
     expect(await base.rev(role)).toBe(1);
@@ -534,7 +512,6 @@ describe("connections", () => {
     expect(await base.rev(role)).toBe(1);
     expect(await base.decide(held.proposalId, "accept", human)).toMatchObject({ status: "applied" });
     expect(await base.rev(role)).toBe(2);
-    // Accepted, it's the person's change.
     expect(await base.actorOf(role)).toBe("human");
   });
 });

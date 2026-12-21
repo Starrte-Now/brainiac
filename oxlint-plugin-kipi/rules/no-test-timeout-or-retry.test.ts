@@ -3,7 +3,6 @@ import { describe } from "vite-plus/test";
 import { ruleHarness } from "../test/harness.ts";
 
 const rule = ruleHarness("no-test-timeout-or-retry");
-// A folder per rule: the rule test files run at once, and each case writes its file.
 const TEST = "no-test-timeout-or-retry/sync.test.ts";
 
 describe("kipi/no-test-timeout-or-retry", () => {

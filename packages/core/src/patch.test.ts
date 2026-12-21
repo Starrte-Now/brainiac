@@ -53,6 +53,12 @@ describe("patch front-matter", () => {
     );
   });
 
+  it("refuses to discard siblings when a flow collection cannot be stored", () => {
+    const raw = "---\nmetrics: {count: .inf, reviewed: true}\nscores: [1, .nan]\n---\n";
+    expect(() => patch(raw, [{ op: "set", path: ["metrics", "score"], value: 5 }])).toThrow(PatchError);
+    expect(() => patch(raw, [{ op: "append", path: ["scores"], value: 2 }])).toThrow(PatchError);
+  });
+
   it("adds a key to a block mapping at its indentation", () => {
     const out = patch(note, [{ op: "set", path: ["verified", "at"], value: "2026-11-03" }]);
     expect(out).toBe(note.replace("  fields: [overall]\n", "  fields: [overall]\n  at: 2026-11-03\n"));
@@ -129,16 +135,13 @@ describe("patch front-matter", () => {
     const out = patch(raw, [{ op: "unset", path: ["a", 0, "first"] }]);
     expect(out).toBe("---\na:\n  -\n    second: kept\n    third: kept\n---\n");
     expect(parseNote(out).data["a"]).toEqual([{ second: "kept", third: "kept" }]);
-    // Anything after the removed key (comments, anchors) stays as written.
     const anchored = "---\na:\n  - first: old\n    # keep me\n    &k second: kept\n    third: *k\n---\n";
     const kept = patch(anchored, [{ op: "unset", path: ["a", 0, "first"] }]);
     expect(kept).toBe("---\na:\n  -\n    # keep me\n    &k second: kept\n    third: *k\n---\n");
-    // Windows line endings stay whole.
     const crlf = "---\r\na:\r\n  - first: old\r\n    second: kept\r\n---\r\n";
     expect(patch(crlf, [{ op: "unset", path: ["a", 0, "first"] }])).toBe(
       "---\r\na:\r\n  -\r\n    second: kept\r\n---\r\n",
     );
-    // `&k` anchors the key, so `*k` reads "second" before and after.
     expect(parseNote(kept).data["a"]).toEqual([{ second: "kept", third: "second" }]);
     expect(parseNote(anchored).data["a"]).toEqual([{ first: "old", second: "kept", third: "second" }]);
   });

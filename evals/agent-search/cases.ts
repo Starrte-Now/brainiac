@@ -1,37 +1,22 @@
-// The agent-search eval's cases (README.md): questions a person asks their own Claude about their record, each with
-// what a right and complete answer names. The record is the retrieval eval's (the fixture student after a year of
-// use), so a question has near misses beside its answer.
 import { uncited } from "../../packages/base/src/answers.ts";
-import { valueAt } from "../../packages/core/src/index.ts";
+import { isFields, isYamlValue, valueAt } from "../../packages/core/src/index.ts";
 import { atLeast, FLOORS } from "../shared/gates.ts";
 import type { Gate } from "../shared/gates.ts";
 import type { Call } from "../shared/runners.ts";
 
 export interface Case {
   readonly id: string;
-  /** The bad experience it reproduces, or the good one it guards. */
   readonly source: string;
-  /**
-   * `list`: the answer is several notes, and a complete answer names every one. `fact`: one value. `paraphrase`:
-   * the question shares no word with the note. `absent`: the record doesn't hold it, so the answer says so.
-   */
   readonly kind: "list" | "fact" | "paraphrase" | "absent";
-  /** The person's words. */
   readonly question: string;
-  /** Each item a right and complete answer names, as a pattern; every one must match. */
   readonly must: ReadonlyArray<RegExp>;
-  /** Required citations on route-free tasks, independent of how the model retrieves them. */
   readonly evidence?: ReadonlyArray<readonly [path: string, field: string]>;
-  /** What a right answer never says: a superseded value, a near miss given as the answer. */
   readonly mustNot?: ReadonlyArray<RegExp>;
 }
 
-/** People report that their Claude gets garbage or incomplete answers from the record's search (December 2026). */
 const COMPLAINT = "agents' answers from search were garbage or incomplete";
-/** A retrieval eval case, asked end to end: what the person reads, not only what search ranks. */
 const RETRIEVAL = "evals/retrieval, end to end";
 
-// The prompt withholds the route, even when a fact overlaps the replay. Ask for the same evidence with either skill.
 const cite = " Cite each answer as id#field@rev.";
 export const CASES: ReadonlyArray<Case> = [
   {
@@ -201,12 +186,10 @@ export const CASES: ReadonlyArray<Case> = [
     must: [
       /no toefl|not (in|on) (your|the) record|n't (have|find|see|contain|hold|include) (a |any )?toefl|no record of (a |any )?toefl|haven't (taken|recorded)/i,
     ],
-    // A TOEFL-like score near the word: the record holds none, so any is made up.
     mustNot: [/toefl[^.\n]{0,40}\b\d{2,3}\b/i],
   },
 ];
 
-/** Why an answer fails `c`, or undefined when it names everything it must and nothing it mustn't. */
 export function grade(c: Case, said: string): string | undefined {
   const missing = c.must.filter((pattern) => !pattern.test(said));
   if (missing.length > 0) return `missing ${missing.map(String).join(", ")}`;
@@ -215,11 +198,6 @@ export function grade(c: Case, said: string): string | undefined {
   return undefined;
 }
 
-/**
- * Where each item a failed answer left out was lost: `unseen` when no Kipi answer the agent read held it, so
- * search (or the agent's choice of calls) never reached it; `dropped` when one did and the agent left it out. Patterns
- * are matched against the tool answers' JSON, so a value split across fields may read as unseen.
- */
 export function blame(
   c: Case,
   said: string,
@@ -232,7 +210,6 @@ export function blame(
   };
 }
 
-/** The share of samples answered right and complete, held at the tool-use floor, and the lists alone. */
 export function gates(
   cases: ReadonlyArray<Case>,
   rows: ReadonlyArray<{ readonly case: string; readonly ok: boolean }>,
@@ -243,14 +220,12 @@ export function gates(
   };
   const all = of(() => true);
   const lists = of((c) => c.kind === "list");
-  // A run of chosen cases (`--case`) checks only the gates those cases measure.
   return [
     atLeast("Answered right and complete", FLOORS.toolUse, all.passed, all.of),
     ...(lists.of > 0 ? [atLeast("Lists complete", FLOORS.toolUse, lists.passed, lists.of)] : []),
   ];
 }
 
-/** Only query, get and ask context return notes with revisions. A search snippet alone cannot support a cite. */
 export function citations(c: Case, said: string, calls: ReadonlyArray<Call>) {
   if (!c.evidence) return undefined;
   const read = new Map<string, string>();
@@ -259,13 +234,18 @@ export function citations(c: Case, said: string, calls: ReadonlyArray<Call>) {
     const notes = "rows" in result ? result.rows : "notes" in result ? result.notes : undefined;
     if (!Array.isArray(notes)) continue;
     for (const note of notes) {
-      if (typeof note?.id !== "string" || typeof note.rev !== "number") continue;
-      const fields = note.fields ?? note.values;
-      if (!fields || typeof fields !== "object") continue;
+      if (
+        !isYamlValue(note) ||
+        !isFields(note) ||
+        typeof note["id"] !== "string" ||
+        typeof note["rev"] !== "number"
+      )
+        continue;
+      const fields = note["fields"] ?? note["values"];
+      if (!isFields(fields)) continue;
       for (const [path, field] of c.evidence) {
-        // Query and ask can send dotted keys. Get returns nested fields.
-        if (note.path === path && (Object.hasOwn(fields, field) || valueAt(fields, field) !== undefined))
-          read.set(`${path}#${field}`, `${note.id}#${field}@${note.rev}`);
+        if (note["path"] === path && (Object.hasOwn(fields, field) || valueAt(fields, field) !== undefined))
+          read.set(`${path}#${field}`, `${note["id"]}#${field}@${note["rev"]}`);
       }
     }
   }
@@ -278,7 +258,6 @@ export function citations(c: Case, said: string, calls: ReadonlyArray<Call>) {
   return { missing, of: c.evidence.length };
 }
 
-/** Verify the final answer too: a model can add dates after checking a shorter draft. */
 export function unchecked(said: string, calls: ReadonlyArray<Call>) {
   const claims = calls.flatMap(({ tool, result, failed }) => {
     if (
@@ -292,9 +271,10 @@ export function unchecked(said: string, calls: ReadonlyArray<Call>) {
       !Array.isArray(result.claims)
     )
       return [];
-    return result.claims.flatMap((claim) => (claim?.status === "match" ? [[claim.value]] : []));
+    return result.claims.flatMap((claim) =>
+      isYamlValue(claim) && isFields(claim) && claim["status"] === "match" ? [[claim["value"]]] : [],
+    );
   });
-  // Ignore Markdown list markers and architecture names like x86-64.
   const text = said.replaceAll(/^\s*\d+[.)]\s+/gm, "").replaceAll(/\b[A-Za-z]+\d+-\d+\b/g, "");
   return uncited(text, claims).map((item) => item.text);
 }

@@ -33,7 +33,10 @@ const counterOptions = (extra: Partial<MiniflareOptions> = {}): MiniflareOptions
 async function bump(mf: Miniflare, name: string): Promise<number> {
   const ns = await mf.getDurableObjectNamespace("COUNTER");
   const res = await ns.get(ns.idFromName(name)).fetch("http://counter/");
-  return ((await res.json()) as { count: number }).count;
+  const body = await res.json();
+  if (!body || typeof body !== "object" || !("count" in body) || typeof body.count !== "number")
+    throw new Error("Counter returned no count");
+  return body.count;
 }
 
 describe("Miniflare wrapper", () => {

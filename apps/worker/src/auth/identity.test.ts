@@ -1,6 +1,3 @@
-// Who a request speaks for, and what its passkey check allows. Clerk's SDK checks the tokens; these build them as
-// Clerk does (the claims of a real development session token), signed with a key made here and handed over as
-// CLERK_JWT_KEY, so nothing reaches Clerk.
 import { generateKeyPairSync } from "node:crypto";
 
 import fc from "fast-check";
@@ -31,11 +28,9 @@ interface Token {
   /** The origin whose page the token was made for: Clerk's `azp`. */
   readonly azp?: string;
   readonly key?: typeof clerkKey;
-  /** Seconds ago it was made. A session token lives 60. */
   readonly age?: number;
 }
 
-/** A session token as Clerk mints it, for `user_nadia`. */
 function sessionToken({ fva = [0, -1], azp = ORIGIN, key = clerkKey, age = 1 }: Token = {}) {
   const iat = Math.floor(Date.now() / 1000) - age;
   return (
@@ -51,14 +46,12 @@ function sessionToken({ fva = [0, -1], azp = ORIGIN, key = clerkKey, age = 1 }: 
   );
 }
 
-/** The request a page of ours makes with `token` as its session. */
 const withToken = (token: string) =>
   new Request(`${ORIGIN}/api/session`, { headers: { authorization: `Bearer ${token}`, origin: ORIGIN } });
 
 const who = async (token: Token = {}, settings: Parameters<typeof identityOf>[0] = env) =>
   (await identityOf(settings)).who(withToken(await sessionToken(token)));
 
-/** Who it is, when the test needs there to be someone. */
 async function signedIn(token: Token): Promise<Who> {
   const found = await who(token);
   if (!found) throw new Error("the token signed nobody in");
@@ -68,7 +61,6 @@ async function signedIn(token: Token): Promise<Who> {
 describe("a Clerk session", () => {
   it("signs in the person it names, for this origin's pages only", async () => {
     expect(await who()).toEqual({ userId: "user_nadia", sessionId: "sess_1" });
-    // Another site on the same Clerk instance, a key that isn't Clerk's, and a token past its minute.
     expect(await who({ azp: "https://evil.example" })).toBeUndefined();
     expect(await who({ key: strangerKey })).toBeUndefined();
     expect(await who({ age: 600 })).toBeUndefined();
@@ -99,7 +91,6 @@ describe("a Clerk session", () => {
   });
 });
 
-/** The cookie the dev sign-in link sets for the fixture student. */
 const devCookie = async () => {
   const res = await serveDev(
     new Request(`${ORIGIN}/dev/sign-in`, {
@@ -118,7 +109,6 @@ const asked = async (settings: Parameters<typeof identityOf>[0]) =>
   );
 
 const NOW = Date.UTC(2026, 11, 2, 12);
-/** A session that last checked a passkey at `passkeyAt`, if it did. */
 const session = (passkeyAt?: number): Who => ({
   userId: "user_nadia",
   sessionId: "sess_1",
@@ -129,14 +119,12 @@ describe("what a passkey check allows", () => {
   it("opens originals for ten minutes after a check, never approves a change, and allows nothing without one", () => {
     expect(checkedOf(session(), NOW)).toEqual({ passkey: false });
     expect(checkedOf(session(NOW - 11 * 60_000), NOW)).toEqual({ passkey: false });
-    // Approving takes a check made for that change (approval-passkeys.ts `approvalOf`), not the session's.
     expect(checkedOf(session(NOW - 30_000), NOW)).toEqual({ passkey: true });
     expect(checkedOf(session(NOW - 5 * 60_000), NOW)).toEqual({ passkey: true });
   });
 });
 
 describe("what a passkey check allows, for every age of the check", () => {
-  /** Every second from a minute in the future (a clock ahead of ours) to well past both windows. */
   const ages = Array.from({ length: 800 }, (_, i) => (i - 60) * 1000);
 
   it("opens vault originals for ten minutes after a check, and gives up at its limit", () => {
@@ -145,7 +133,6 @@ describe("what a passkey check allows, for every age of the check", () => {
   });
 });
 
-/** An OAuth access token as Clerk mints one for an MCP client that asked for `resource`. */
 function accessToken(resource: string | undefined, key = clerkKey) {
   const iat = Math.floor(Date.now() / 1000) - 1;
   return new SignJWT({
@@ -163,7 +150,6 @@ function accessToken(resource: string | undefined, key = clerkKey) {
     .sign(key.privateKey);
 }
 
-/** Whose record a request to /mcp with `token` opens, and for which client. */
 const client = async (token: string) =>
   (await identityOf(env)).oauth?.client(
     new Request(`${ORIGIN}/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` } }),
@@ -175,16 +161,12 @@ describe("an MCP client's token from Clerk", () => {
       userId: "user_nadia",
       clientId: "https://claude.ai/oauth/client.json",
     });
-    // A token Clerk issued to some other client of the same instance, for another resource or for none.
     expect(await client(await accessToken("https://other.example/mcp"))).toBeUndefined();
     expect(await client(await accessToken(undefined))).toBeUndefined();
     expect(await client(await accessToken(`${ORIGIN}/mcp`, strangerKey))).toBeUndefined();
-    // A session token is for the site's own pages, never for /mcp.
     expect(await client(await sessionToken())).toBeUndefined();
   });
 
-  // Clerk signs tokens for every OAuth client of its instance, and at first any of them opened /mcp. The rule, over
-  // every audience a token can carry: it opens this origin's /mcp exactly when it names it, to the letter.
   it("opens /mcp exactly when the token names this origin's /mcp among its audiences (property)", async () => {
     const mine = `${ORIGIN}/mcp`;
     const audience = fc.constantFrom(
@@ -235,15 +217,13 @@ describe("an MCP client's token from Clerk", () => {
   });
 });
 
-/**
- * Clerk as seen from a stage whose Frontend API is `host`: its Account Portal's sign-in page answers `portal`, and its
- * Backend API mints a ticket. Each test takes its own host, since an isolate remembers what a portal answered.
- */
 async function ticketsFor(host: string, portal: () => Promise<Response>) {
   const requests: Array<string> = [];
   const minted: Array<unknown> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
+    const portalRequest = new URL(request.url).pathname === "/sign-in";
+    expect(portalRequest ? request.redirect : undefined).toBe(portalRequest ? "manual" : undefined);
     requests.push(`${request.method} ${request.url}`);
     if (request.url === "https://api.clerk.com/v1/sign_in_tokens") {
       minted.push(await request.json());
@@ -258,11 +238,7 @@ async function ticketsFor(host: string, portal: () => Promise<Response>) {
         updated_at: 0,
       });
     }
-    if (new URL(request.url).pathname === "/sign-in") {
-      // Asked without following redirects: a redirect that ends on a 404 must not read as a portal that's off.
-      expect(request.redirect).toBe("manual");
-      return portal();
-    }
+    if (portalRequest) return portal();
     return new Response(null, { status: 500 });
   });
   const tickets = (await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}` }))
@@ -276,8 +252,6 @@ describe("a passkey sign-in ticket", () => {
     vi.useRealTimers();
   });
 
-  // A ticket is a bearer token, and the portal's sign-in page redeems one from its address: while it answers, a link
-  // to it carrying a ticket someone minted for their own account signs the visitor in to that account (issue #225).
   it("is never minted while the instance's Account Portal answers, or when it can't be reached", async () => {
     for (const [slug, portal] of [
       ["portal-on", async () => new Response("<html>")],
@@ -291,13 +265,11 @@ describe("a passkey sign-in ticket", () => {
       const { tickets, requests } = await ticketsFor(`${slug}.clerk.accounts.dev`, portal);
       expect(await tickets?.open()).toBe(false);
       expect(await tickets?.mint("user_ravi")).toBeUndefined();
-      // Clerk was never asked for a ticket, and the portal was looked at once.
       expect(requests).toEqual([`GET https://${slug}.accounts.dev/sign-in`]);
     }
   });
 
   it("is never minted for a Frontend API whose portal it can't name, which would look at the wrong host", async () => {
-    // A Frontend API answers 404 at /sign-in itself, which must not read as a portal that's off.
     const { tickets, requests } = await ticketsFor(
       "auth.kipi.example",
       async () => new Response(null, { status: 404 }),
@@ -356,12 +328,10 @@ describe("a dev session", () => {
   it("signs the fixture student in where dev sign-in exists, and never on prod", async () => {
     const dev = { ...env, DEV_SIGN_IN_TOKEN: DEV_TOKEN };
     expect((await asked(dev))?.userId).toBe("dev:nadia.karim@example.edu");
-    // Standalone: no Clerk at all, and the dev session still works.
     expect((await asked({ STAGE: "standalone", DEV_SIGN_IN_TOKEN: DEV_TOKEN }))?.userId).toBe(
       "dev:nadia.karim@example.edu",
     );
     expect(await asked(env)).toBeUndefined();
-    // Even if the dev token were ever bound there.
     expect(await asked({ ...dev, STAGE: "prod" })).toBeUndefined();
   });
 

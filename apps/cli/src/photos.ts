@@ -1,12 +1,8 @@
-// `kipi photos`: the photos waiting in unorganized/ for this device's connection to file (the `photos` tool's
-// list), and which ones the person let their Claude see. Online only, like `kipi questions`: photos stay in
-// the cloud, and a laptop copy never holds an unclassified one.
 import { type } from "arktype";
 
 const Photo = type({ id: "string", path: "string", "uploaded?": "string | null", shared: "boolean" });
 const Listed = type({ photos: Photo.array(), "message?": "string" });
 
-/** The lines `kipi photos` prints: each waiting photo's note, and what to do next. */
 export function photosReport(answer: unknown, server: string): Array<string> {
   const { photos, message } = Listed.assert(answer);
   if (message !== undefined) return [message];

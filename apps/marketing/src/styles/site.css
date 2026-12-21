@@ -1,5 +1,3 @@
-/* The public site: a warm cream page in ink, one terracotta accent, Claude's terminal the one dark surface. */
-/* Sized to Instrument Serif, so the accent word doesn't shift when the font arrives. */
 @font-face {
   font-family: "Serif Fallback";
   src: local("Georgia"), local("Times New Roman");
@@ -39,7 +37,6 @@ html {
   -webkit-text-size-adjust: 100%;
   overflow-x: clip;
 }
-/* Grid children shrink below their content, so a long line never widens the page. */
 .hero-top > *,
 .panes > *,
 .how > *,
@@ -91,7 +88,6 @@ a {
   white-space: nowrap;
 }
 
-/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -134,7 +130,6 @@ a {
   height: 14px;
 }
 
-/* Labels like the references' "● CUSTOM AGENTS" and "02. FEATURES" */
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -155,7 +150,6 @@ a {
   font-weight: 500;
 }
 
-/* Two-tone headlines: the claim in white, its turn in gray */
 .h2 {
   text-wrap: balance;
   font-size: clamp(30px, 4.2vw, 46px);
@@ -175,7 +169,6 @@ a {
   margin: 18px 0 0;
 }
 
-/* Nav: a floating pill */
 .nav {
   position: sticky;
   top: 14px;
@@ -232,7 +225,6 @@ a {
   color: var(--fg);
 }
 
-/* Hero */
 .hero {
   position: relative;
   padding: 88px 0 0;
@@ -310,7 +302,6 @@ a {
   margin-top: 2px;
 }
 
-/* The app window */
 .stage {
   position: relative;
   margin-top: 44px;
@@ -503,7 +494,6 @@ a {
 .term .ok {
   color: var(--ok);
 }
-/* Claude's calls appear one by one, once, as they would. */
 @media (prefers-reduced-motion: no-preference) {
   .term .row {
     animation: line 0.35s var(--ease) both;
@@ -539,7 +529,6 @@ a {
   vertical-align: -2px;
 }
 
-/* Works with */
 .works {
   display: flex;
   align-items: center;
@@ -555,12 +544,10 @@ a {
   font-weight: 500;
 }
 
-/* Sections */
 section.block {
   padding: 96px 0 0;
 }
 
-/* How it works: numbered steps, a panel that changes beside them */
 .how {
   display: grid;
   grid-template-columns: 0.9fr 1.1fr;
@@ -740,7 +727,6 @@ section.block {
   padding: 0 2px;
 }
 
-/* Bento: grid lines and crosshair corners */
 .bento {
   position: relative;
   display: grid;
@@ -967,7 +953,6 @@ section.block {
   color: var(--accent);
 }
 
-/* Trust */
 .trust {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -996,7 +981,6 @@ section.block {
   text-transform: uppercase;
 }
 
-/* Closing */
 .close {
   position: relative;
   text-align: center;
@@ -1054,8 +1038,6 @@ footer {
   font-size: 13px;
 }
 
-/* Motion. Scroll reveals are CSS scroll-driven animations: they run on the compositor and never repaint
-   continuously. They and motion's hero and steps are all off with reduced motion. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .reveal {
@@ -1147,7 +1129,6 @@ footer {
   }
 }
 
-/* Claude's terminal stays ink on the cream page: the one dark surface, so the calls read as a console. */
 .term {
   --muted: #bdb5a4;
   --faint: #918a7b;
@@ -1157,7 +1138,6 @@ footer {
   border-top-color: var(--ink);
 }
 
-/* Feature cells, the source excerpt, file rows and the phone layout. */
 .cross {
   display: none;
 }
@@ -1234,7 +1214,6 @@ footer {
   }
 }
 
-/* Headlines balance; table cells and the steps' +/− indicator. */
 .h2,
 .close .h2 {
   text-wrap: balance;
@@ -1296,7 +1275,6 @@ footer {
   }
 }
 
-/* The source excerpt reads as a paper document; the phone hero is tighter. */
 .excerpt {
   border: 1px solid var(--line-2);
   box-shadow:
@@ -1327,7 +1305,6 @@ footer {
   }
 }
 
-/* One-line strips, the footer logo in ink, steps on the title's baseline. */
 .works > * {
   flex: none;
   white-space: nowrap;
@@ -1360,7 +1337,6 @@ footer {
   }
 }
 
-/* On a phone the terminal scrolls its full lines sideways; the works-with strip scrolls and fades at its edge. */
 @media (max-width: 640px) {
   .works {
     mask-image: linear-gradient(to right, #000 85%, transparent);
@@ -1371,7 +1347,6 @@ footer {
   }
 }
 
-/* The reminder that is due today sits below the line, clear of the other labels. */
 .timeline {
   margin-bottom: 26px;
 }

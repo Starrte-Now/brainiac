@@ -31,7 +31,6 @@ const wasm = import.meta.glob<string>("../node_modules/pdfjs-dist/wasm/*.{wasm,j
   eager: true,
 });
 
-/** Serves pdf.js' fonts, character maps and decoders from the site's own build. */
 class BinaryDataFactory {
   async fetch({ kind, filename }: { kind: string; filename: string }) {
     const assets = kind === "cMapUrl" ? cMaps : kind === "wasmUrl" ? wasm : standardFonts;
@@ -64,7 +63,6 @@ function openPdf(bytes: Uint8Array) {
   });
 }
 
-/** Pages past this aren't drawn; the viewer says how many it left out. */
 const MAX_PAGES = 200;
 
 function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; width: number }) {
@@ -79,6 +77,7 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
     void (async () => {
       const page = await pdf.getPage(index + 1);
       loaded = page;
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup may run while getPage is pending.
       if (cancelled || !canvas.current || !text.current) return;
       const natural = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: width / natural.width });
@@ -123,7 +122,6 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
   );
 }
 
-/** A PDF's pages, drawn to fit the pane's width, with selectable text. */
 export function PdfViewer({
   bytes,
   page,

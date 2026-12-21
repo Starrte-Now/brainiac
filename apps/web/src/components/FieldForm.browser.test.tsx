@@ -7,7 +7,6 @@ import { IELTS_2025, IELTS_2026, manifest, tab } from "../../test/tab.ts";
 import { fieldsOf } from "../fields.ts";
 import { FieldForm } from "./FieldForm.tsx";
 
-/** Holds the save that fires once typing pauses, so the person stays mid-edit until the test moves on. */
 function holdTypingTimer(): Disposable {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   return { [Symbol.dispose]: () => void vi.useRealTimers() };
@@ -16,7 +15,6 @@ function holdTypingTimer(): Disposable {
 it("keeps what the person is typing when another tab's change lands, and saves it when they leave the field", async () => {
   const { client, push } = tab(IELTS_2026);
   const overallOf = () => parseNote(client.working(IELTS_2026.id) ?? "").data["overall"];
-  // As NotePane does: the fields come from the tab's working copy on every render.
   const form = () => (
     <FieldForm
       fields={fieldsOf(parseNote(client.working(IELTS_2026.id) ?? "").data, manifest)}
@@ -44,7 +42,7 @@ it("keeps what the person is typing when another tab's change lands, and saves i
 
 it("saves a date only once the person leaves it, never the wrong years it passes through while typed", async () => {
   const { client } = tab(IELTS_2026);
-  const expiresOf = () => String(parseNote(client.working(IELTS_2026.id) ?? "").data["expires"]);
+  const expiresOf = () => parseNote(client.working(IELTS_2026.id) ?? "").data["expires"];
   const form = () => (
     <FieldForm
       fields={fieldsOf(parseNote(client.working(IELTS_2026.id) ?? "").data, manifest)}
@@ -57,12 +55,16 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   );
   await using screen = await render(form());
   const expires = screen.getByLabelText(/^expires/);
+  const dateInput = () => {
+    const input = expires.element();
+    if (!(input instanceof HTMLInputElement)) throw new Error("Expected a date input");
+    return input;
+  };
   await userEvent.click(expires);
   // What Chromium reports after the first digit of a new year, as the person types it over the old one.
   await userEvent.fill(expires, "0002-11-02");
   expect(expiresOf()).toBe("2028-11-02");
-  // Left there, half typed, the old date stays.
-  (expires.element() as HTMLInputElement).blur();
+  dateInput().blur();
   await expect.element(expires).toHaveValue("2028-11-02");
   expect(expiresOf()).toBe("2028-11-02");
   await userEvent.fill(expires, "2029-11-02");
@@ -72,9 +74,9 @@ it("saves a date only once the person leaves it, never the wrong years it passes
   // A partial date in an empty input never fires change in Chromium.
   await userEvent.fill(expires, "");
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(expiresOf()).toBe("undefined"));
+  await vi.waitFor(() => expect(expiresOf()).toBeUndefined());
   await screen.rerender(form());
-  const input = expires.element() as HTMLInputElement;
+  const input = dateInput();
   input.focus();
   await userEvent.keyboard("{Home}05");
   expect(input.validity.badInput).toBe(true);

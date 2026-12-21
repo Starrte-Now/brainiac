@@ -6,7 +6,8 @@ import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
-import { api, loadProposals, useRecord } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { noteTitle } from "./Palette.tsx";
@@ -17,26 +18,15 @@ type Answer =
   | { readonly plan: { readonly planHash: string; readonly items: ReadonlyArray<PlanItem> } }
   | { readonly error: string };
 
-/**
- * The person accepts or rejects one proposal on the record. One that changes a value they verified comes back with
- * the plan to sign, then goes again with the approval. The socket tells every tab the list changed; this one asks
- * again at once too, so the card leaves without waiting for the push.
- */
 async function decide(id: string, decision: "accept" | "reject", approvalId?: string): Promise<Answer> {
-  const res = await api(`/api/proposals/${id}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decision, ...(approvalId !== undefined && { approvalId }) }),
-  }).catch(() => undefined);
-  if (!res) return { error: "You're offline, so nothing was decided." };
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 409 && body?.needsApproval)
-    return { plan: { planHash: body.planHash, items: body.items } };
+  const answer = await ask(`/api/proposals/${id}`, jsonPost({ decision, approvalId }));
+  if (answer.kind === "offline") return { error: "You're offline, so nothing was decided." };
+  if (answer.kind === "refused" && answer.status === 409 && "planHash" in answer)
+    return { plan: { planHash: answer.planHash, items: answer.items } };
   void loadProposals();
-  return res.ok ? { done: true } : { error: body?.error ?? "That didn't go through." };
+  return answer.kind === "ok" ? { done: true } : { error: errorOf(answer, "That didn't go through.") };
 }
 
-/** What a proposal would do, said plainly: what Accept means for this one, naming the note it touches by title. */
 export function Headline({
   items,
   conflict = false,
@@ -89,7 +79,6 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
     setBusy(false);
     if ("plan" in answer) setPlan(answer.plan);
     if ("error" in answer) setError(answer.error);
-    // The card leaves the list, so the toast is what says it went through.
     if ("done" in answer) toast.success(decision === "accept" ? "Accepted" : "Rejected. Nothing changed.");
   };
   const approve = async () => {
@@ -117,7 +106,6 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
       <p className="what">
         <Headline items={proposal.items} conflict={conflict} />
       </p>
-      {/* The headline links the first note; any others it changes that are already in the record open here. */}
       {proposal.items.slice(1).some((item) => item.baseRev > 0) && (
         <p className="notes small">
           {proposal.items
@@ -175,11 +163,6 @@ function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly 
   );
 }
 
-/**
- * Proposals: every change waiting for the person (an agent at propose level, a held change, an import, a connector
- * like GitHub, a conflict), with what it would do, accepted or rejected in place. They live in the record, so the
- * list needs it online; it follows the record live, so a proposal decided on another device leaves this one.
- */
 export function Proposals() {
   const { status, proposals } = useRecord();
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);

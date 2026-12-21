@@ -1,4 +1,3 @@
-// Its own entry point, like bun.ts: the record's SQL on node:sqlite, for Node tools (the sync simulator, evals).
 import type { DatabaseSync } from "node:sqlite";
 
 import type { Sql, SqlValue } from "./sql.ts";
@@ -10,10 +9,9 @@ export function nodeSql(db: DatabaseSync): Sql {
     all: <Row>(query: string, ...params: Array<SqlValue>) => {
       let statement = statements.get(query);
       if (!statement) statements.set(query, (statement = db.prepare(query)));
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller names the SQL row shape
       return statement.all(...params) as Array<Row>;
     },
-    // Nested, a transaction is a savepoint, as in bun:sqlite and the DO: the mutation path rolls back its own
-    // writes inside the sync handler's transaction when they need an approval.
     transaction: (fn) => {
       const name = `t${depth++}`;
       db.exec(`SAVEPOINT ${name}`);

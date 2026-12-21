@@ -1,6 +1,3 @@
-// Connections (contract §3): each agent or CLI reaches the record through one, with a level, scopes
-// and a hold window. Connecting gives the floor (propose, no sensitive notes, a 3-day hold); anything looser
-// needs the person's passkey over the exact grant (contract §4). Tightening never does.
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Selection } from "@kipi/core";
@@ -13,7 +10,8 @@ import { DAY_MS } from "./hold.ts";
 import type { NoteRow } from "./notes.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
-import type { Sql } from "./sql.ts";
+import { fromJson, toJson } from "./sql.ts";
+import type { Json, Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";
 const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
@@ -25,31 +23,24 @@ const MAX_HOLD_DAYS = 365;
 export interface Connection {
   readonly selection?: Selection;
   readonly id: string;
-  /** `connector`: a built-in connector acting at the floor (github.ts); never stored, so never granted more. */
   readonly kind: "oauth" | "cli" | "connector";
-  /** The MCP client's metadata URL; null for a CLI connection. */
   readonly oauthClientId: string | null;
   readonly level: Level;
-  /** Whether it may see sensitive notes. Off until the person grants it. */
   readonly sensitive: boolean;
-  /** A separate passkey grant, valid only while sensitive access remains on. */
   readonly directReads: boolean;
-  /** Days a write-level change to an existing held value waits; 0 applies it at once. */
   readonly holdDays: number;
-  /** Bumped by every change to its grants; a grant signature names the `rev` it was signed at. */
   readonly rev: number;
   readonly createdAt: number;
 }
 
 interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads"> {
   readonly directReads: number;
-  readonly scopes: string;
+  readonly scopes: "[]" | Json<Selection>;
   readonly sensitive: number;
 }
 
 const fromRow = (row: ConnectionRow): Connection => ({
-  // The only legacy value, [], meant no extra constraint. A selected set is always an object.
-  ...(row.scopes !== "[]" && { selection: JSON.parse(row.scopes) }),
+  ...(row.scopes !== "[]" && { selection: fromJson(row.scopes) }),
   id: row.id,
   kind: row.kind,
   oauthClientId: row.oauthClientId,
@@ -68,7 +59,6 @@ export function getConnection(sql: Sql, id: string): Connection | undefined {
   return row && fromRow(row);
 }
 
-/** An MCP client's connection, if it has one: the way to end it when the person disconnects the app. */
 export function oauthConnection(sql: Sql, oauthClientId: string): Connection | undefined {
   const [row] = sql.all<ConnectionRow>(
     `SELECT ${COLUMNS} FROM connections WHERE oauthClientId = ?`,
@@ -77,21 +67,14 @@ export function oauthConnection(sql: Sql, oauthClientId: string): Connection | u
   return row && fromRow(row);
 }
 
-/** The connection a change's actor names (`connection:<id>`), if it still exists. */
 export const connectionOf = (sql: Sql, actor: string): Connection | undefined =>
   actor.startsWith("connection:") ? getConnection(sql, actor.slice("connection:".length)) : undefined;
 
-/** What a connection may read, for `project`. The person (no connection) reads everything. */
 export const principalOf = (connection: Connection | undefined): Principal =>
   connection === undefined
     ? PERSON
     : { sensitive: connection.sensitive, ...(connection.selection && { selection: connection.selection }) };
 
-/**
- * A connection as a background run uses it, with nobody there (docs/internals/07_security.md, "Filer access"): at
- * most propose, so every change it makes waits for the person, and never the sensitive scope. A client asks for
- * this itself with `BACKGROUND_HEADER` on `/mcp`, which is safe to trust because it only ever narrows.
- */
 export const inBackground = (connection: Connection): Connection => ({
   ...connection,
   level: connection.level === "read" ? "read" : "propose",
@@ -99,16 +82,11 @@ export const inBackground = (connection: Connection): Connection => ({
   directReads: false,
 });
 
-/** Whether `connection` may see `note`: `project`, the one read check, for a connection. */
 export const canSee = (
   connection: Connection | undefined,
   note: Pick<NoteRow, "class" | "type"> & Partial<Pick<NoteRow, "id" | "path">>,
 ): boolean => project(note, principalOf(connection)) !== undefined;
 
-/**
- * A new connection at the floor: propose, no sensitive notes, the default hold. An MCP client that connects again
- * gets its existing connection back, grants and all.
- */
 export function connect(
   sql: Sql,
   input: { readonly kind: "cli" } | { readonly kind: "oauth"; readonly oauthClientId: string },
@@ -131,7 +109,7 @@ export function connect(
       id,
       input.kind,
       oauthClientId,
-      JSON.stringify(selection ?? []),
+      selection ? toJson(selection) : "[]",
       HOLD_DAYS,
       now,
     );
@@ -141,13 +119,11 @@ export function connect(
   });
 }
 
-/** An MCP client the person disconnected and hasn't let back in. */
 export interface BlockedApp {
   readonly oauthClientId: string;
   readonly at: number;
 }
 
-/** The apps the person disconnected, newest first: the way to see them and let one back in. */
 export const blockedApps = (sql: Sql): Array<BlockedApp> =>
   sql.all<BlockedApp>("SELECT oauthClientId, at FROM blocked_apps ORDER BY at DESC, oauthClientId");
 
@@ -172,31 +148,24 @@ export function blockApp(sql: Sql, oauthClientId: string, now: number): Connecti
   });
 }
 
-/** Lets a disconnected app back in: its next call connects it again at the floor. False if it wasn't kept out. */
 export const allowApp = (sql: Sql, oauthClientId: string): boolean =>
   sql.all("DELETE FROM blocked_apps WHERE oauthClientId = ? RETURNING oauthClientId", oauthClientId).length >
   0;
 
-/** Ends a connection and every token it has. Its open proposals stay for the person, and no longer apply on their own. */
 export function disconnect(sql: Sql, id: string): void {
   sql.transaction(() => {
     sql.all("DELETE FROM tokens WHERE connectionId = ?", id);
     sql.all("DELETE FROM connections WHERE id = ?", id);
-    // Its last search's ranking (held-search.ts) has no call left to explain.
     sql.all("DELETE FROM last_searches WHERE actor = ?", `connection:${id}`);
   });
 }
 
-// A CLI token names its record, so the Worker can route it without a lookup: `brn_<base id>_<secret>`. The record
-// keeps only a hash of the whole token, so a token naming another record's id matches nothing there.
 const TOKEN = /^brn_([0-9a-f]{1,128})_([\w-]{43})$/;
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** The record a CLI token names, for routing only (`/sync`, `/cli/logout`): the record itself decides whether the token is good. */
 export const tokenBase = (token: string): string | undefined => TOKEN.exec(token)?.[1];
 
-/** A new token for a CLI connection of the record `baseId`. Shown once; the record keeps only its hash. */
 export function mintToken(sql: Sql, baseId: string, connectionId: string, now: number): string {
   const connection = getConnection(sql, connectionId);
   if (connection?.kind !== "cli") throw new Error("Only a CLI connection has tokens.");
@@ -211,7 +180,6 @@ export function mintToken(sql: Sql, baseId: string, connectionId: string, now: n
   return token;
 }
 
-/** The connection a CLI token belongs to, if the token is this record's, unrevoked and unexpired. */
 export function authenticate(sql: Sql, token: string, now: number): Connection | undefined {
   if (!TOKEN.test(token)) return undefined;
   const [row] = sql.all<ConnectionRow>(
@@ -226,15 +194,12 @@ export function authenticate(sql: Sql, token: string, now: number): Connection |
   return row && fromRow(row);
 }
 
-/** The grants a connection would have, and the `rev` they were decided at: what the person's passkey signs. */
 export interface GrantPlan {
-  /** null explicitly restores all notes. Omission preserves the current selection. */
   readonly selection?: Selection | null;
   readonly connectionId: string;
   readonly rev: number;
   readonly level: Level;
   readonly sensitive: boolean;
-  /** Omission signs a grant with direct reads off, including for older callers. */
   readonly directReads?: boolean;
   readonly holdDays: number;
 }
@@ -280,15 +245,10 @@ function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | u
   return undefined;
 }
 
-/**
- * Sets a connection's grants, and what that means for its waiting held changes: below write they no longer apply
- * on their own (the person decides them), and a longer hold pushes them back by the added days.
- */
 function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" | "rev">): Connection {
   const before = getConnection(sql, id);
   if (!before) throw new Error(`no connection ${id}`);
   const selection = grants.selection === undefined ? before.selection : grants.selection;
-  // A queued fill must not outlive the authority that requested it, even after widening again.
   if (selection || grants.level !== "write") sql.all("DELETE FROM fills WHERE connectionId = ?", id);
   sql.all("DELETE FROM last_searches WHERE actor = ?", `connection:${id}`);
   sql.all(
@@ -304,14 +264,13 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     grants.sensitive ? 1 : 0,
     grants.directReads ? 1 : 0,
     grants.holdDays,
-    JSON.stringify(selection ?? []),
+    selection ? toJson(selection) : "[]",
     id,
   );
   const connection = getConnection(sql, id);
   if (!connection) throw new Error(`connection ${id} vanished inside its own transaction`);
   if (before.directReads !== connection.directReads)
     recordAudit(sql, {
-      // Keep the person's decisions out of the agent's last-used time and search telemetry.
       actor: `permission:${id}`,
       tool: connection.directReads ? "Direct reads allowed" : "Direct reads stopped",
       noteIds: [],
@@ -320,10 +279,6 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
   return connection;
 }
 
-/**
- * The challenge for loosening a connection to exactly `plan`: tagged so it can't equal another plan's hash, and over
- * the connection's `rev`, so a check made for it is good for that one grant.
- */
 const grantPlan = ({
   connectionId,
   rev,
@@ -349,11 +304,6 @@ export const grantHash = (plan: GrantPlan): string =>
     .update(canonical(grantPlan(plan)))
     .digest("base64url");
 
-/**
- * Applies grants the person approved with a passkey check. Refused if the connection changed since the plan was
- * made: the plan names the rev it was shown at. The record keeps the signature with the grant it approved, used at
- * once, as the proof contract §4 asks for (the session, record, passkey and time are in its assertion).
- */
 export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted {
   return sql.transaction((): Granted => {
     const connection = getConnection(sql, plan.connectionId);
@@ -372,7 +322,6 @@ export function grant(sql: Sql, plan: GrantPlan, signature: Signature): Granted 
   });
 }
 
-/** Tightens a connection: a lower level, no sensitive scope, a longer hold. Anything looser needs `grant`. */
 export function restrict(
   sql: Sql,
   id: string,
@@ -404,13 +353,8 @@ export function restrict(
   });
 }
 
-/** A grant the person's passkey hasn't signed yet: they sign `challenge` (`grantHash`) and send it back. */
 export type Signable = Granted | { readonly status: "needsApproval"; readonly challenge: string };
 
-/**
- * Each scope takes its own passkey over the full resulting grant. Removing sensitive access clears both
- * scopes, so restoring it later can never revive a direct-read grant.
- */
 export function allowScope(
   sql: Sql,
   connectionId: string,
@@ -443,7 +387,6 @@ export function allowScope(
   return grant(sql, plan, signed.signature);
 }
 
-/** Compare against the live row, including its revision, on both halves of a passkey check. */
 export function selectNotes(
   sql: Sql,
   connectionId: string,
@@ -463,7 +406,6 @@ export function selectNotes(
   return grant(sql, plan, signed.signature);
 }
 
-/** What the person calls a connection: the app's host for an MCP client, else the CLI. */
 export function connectionName(connection: Pick<Connection, "kind" | "oauthClientId">): string {
   const id = connection.kind === "oauth" ? connection.oauthClientId : null;
   if (id === null) return "Kipi CLI";
@@ -471,6 +413,5 @@ export function connectionName(connection: Pick<Connection, "kind" | "oauthClien
   return (URL.canParse(id) && new URL(id).host) || id;
 }
 
-/** Every connection the record has, newest first. */
 export const listConnections = (sql: Sql): Array<Connection> =>
   sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections ORDER BY createdAt DESC, id`).map(fromRow);

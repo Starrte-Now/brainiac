@@ -1,5 +1,9 @@
 name: setup
-description: Node 26 and the locked dependencies, with node_modules/.bin on PATH so jobs call vp, knip and alchemy directly.
+description: Node 26 and the locked dependencies.
+inputs:
+  require-pnpm:
+    description: Install pnpm even when dependencies are cached.
+    default: "false"
 runs:
   using: composite
   steps:
@@ -7,7 +11,7 @@ runs:
       with:
         node-version: 26
         package-manager-cache: false
-    # node_modules itself is cached, so a hit skips pnpm entirely (bootstrapping pnpm alone takes ~7s). Not on
+    # node_modules itself is cached, so a hit normally skips pnpm (bootstrapping pnpm alone takes ~7s). Not on
     # Windows: tar can't restore pnpm's links there, and the restored tree fails with EPERM.
     - id: modules
       if: runner.os != 'Windows'
@@ -19,13 +23,11 @@ runs:
           packages/*/node_modules
           oxlint-plugin-kipi/node_modules
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
-    - if: steps.modules.outputs.cache-hit != 'true'
+    - if: steps.modules.outputs.cache-hit != 'true' || inputs.require-pnpm == 'true'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - if: steps.modules.outputs.cache-hit != 'true'
       run: pnpm install --frozen-lockfile
       shell: bash
-    # Saved straight after install, before any job writes caches of its own into node_modules. Parallel jobs
-    # that all missed race to save; the losers only log it.
     - if: steps.modules.outputs.cache-hit != 'true' && runner.os != 'Windows'
       uses: actions/cache/save@v6
       with:
@@ -35,6 +37,3 @@ runs:
           packages/*/node_modules
           oxlint-plugin-kipi/node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}
-    # A fixed path inside the checkout; no outside input reaches GITHUB_PATH.
-    - run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH" # zizmor: ignore[github-env]
-      shell: bash

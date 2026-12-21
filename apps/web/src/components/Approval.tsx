@@ -9,10 +9,6 @@ import { useRecord } from "../record.ts";
 const value = (side: object, key: "before" | "after") =>
   key in side ? show(Object.entries(side).find(([k]) => k === key)?.[1]) : "not set";
 
-/**
- * Exactly what a passkey signature over a plan lets through: each note, and each field before and after. These
- * are the items sent with the signature, and the record checks it against its own hash of them.
- */
 export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
   return (
     <ul className="plan">
@@ -23,7 +19,6 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             {item.baseRev === 0 && " (new)"}
           </div>
           <dl>
-            {/* The id is the record's, not the person's; a new note has no "before" worth striking through. */}
             {Object.entries(item.patch.fields)
               .filter(([key]) => key !== "id")
               .map(([key, side]) => (
@@ -54,7 +49,6 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
                 </dd>
               </div>
             )}
-            {/* A new note's "(new)" already says it comes to be. */}
             {item.patch.live && item.baseRev > 0 && (
               <div>
                 <dt>note</dt>
@@ -87,20 +81,16 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
   );
 }
 
-/** Under an approve button: a person with no passkey yet makes one in the same prompt (auth.ts `passkey`). */
 export const FIRST_APPROVAL =
   "On your first approval, your device asks you to create a passkey. Creating it approves the change shown here.";
 
-/** A button that runs `approve` (a passkey ceremony and the record's check), and says why one failed. */
 export function ApproveButton({
   approve,
   primary = false,
   online,
 }: {
   readonly approve: () => Promise<{ readonly error: string } | undefined>;
-  /** The screen's main action (a card in Approvals), so it takes the accent. */
   readonly primary?: boolean;
-  /** Standalone pages without record sync supply their own connectivity. */
   readonly online?: boolean;
 }) {
   const { status } = useRecord();
@@ -130,10 +120,6 @@ export function ApproveButton({
   );
 }
 
-/**
- * A sensitive note's edit the record held for the person's passkey: the plan it returned, signed as shown, then
- * the same edit sent again citing the approval (`send`). `keep` drops the edit for the record's version.
- */
 export function HeldEdit({
   approval,
   send,
@@ -143,7 +129,6 @@ export function HeldEdit({
   readonly send: (approvalId: string) => Promise<{ readonly error: string } | undefined>;
   readonly keep: () => void;
 }) {
-  // Once approving starts, the edit may land: keeping the record's version then would hide it, not drop it.
   const [approving, setApproving] = useState(false);
   return (
     <div className="approval" role="status">

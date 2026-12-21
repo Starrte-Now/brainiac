@@ -11,7 +11,6 @@ import { Headline } from "./Proposals.tsx";
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** What happens once a plan is signed, by what asked: a device resends on its own, an agent waits to be told. */
 const next = ({ from, by }: Waiting) =>
   by === "site"
     ? "Approved. Your tab sends the edit again on its own."
@@ -69,16 +68,11 @@ function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said
   );
 }
 
-/**
- * Changes waiting for your passkey, whoever asked: your agent, your laptop, another tab. Each shows exactly the
- * plan the record keeps and your passkey signs. With `approvalId` (an agent's link), just that one.
- */
 export function Approvals({ approvalId }: { readonly approvalId?: string }) {
   const { status } = useRecord();
-  // Asked once the record is live, and again each time it comes back, so a reconnect brings them in.
   const plans = useWaitingPlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
-  if (!Array.isArray(plans))
+  if (plans === undefined || plans === "error")
     return (
       <section className="approvals">
         <header className="pane-head">

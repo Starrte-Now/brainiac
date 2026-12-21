@@ -1,6 +1,3 @@
-// Answering a question on the site, on the fixture student's notes: a normal note's answer is a queued edit like
-// any other, a sensitive note's goes online only and never enters this device's queue, and input the schema
-// refuses sends nothing.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,7 +18,6 @@ const ROLE = patch(readFileSync(join(FIXTURES, "facts/roles/acme-intern-2025.md"
 const ID = "01M6AGSCW0VCVQ4638KZVD05RK";
 const NOW = Date.UTC(2026, 10, 15);
 
-/** A tab holding the role, missing its end date, as the record's version; what it queues, writes and saves online. */
 function tab(cls: "normal" | "sensitive") {
   const sent: Array<ClientMessage> = [];
   const writes: Array<Write> = [];

@@ -2,8 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parsePassport, scan } from "./checks.ts";
+import type { Finding } from "./checks.ts";
 
-// The fixture student's passport, issued by ICAO's specimen state Utopia (UTO): nobody real.
 const MRZ = ["P<UTOKARIM<<NADIA<<<<<<<<<<<<<<<<<<<<<<<<<<<", "XK12345679UTO0103141F3105043<<<<<<<<<<<<<<04"];
 const NOW = Date.UTC(2026, 10, 15);
 
@@ -11,7 +11,6 @@ describe("scan", () => {
   it("finds a passport's MRZ however the text spaced it", () => {
     expect(scan(MRZ.join("\n"))).toEqual(["mrz"]);
     expect(scan(`Scan of page 2\n${MRZ[0]?.replaceAll("<<", "< <")}\n`)).toEqual(["mrz"]);
-    // Inside a quote, a table row, after a label, or both lines on one: still an MRZ.
     for (const wrapped of [
       MRZ.map((line) => `> ${line}`).join("\n"),
       MRZ.map((line) => `| ${line} |`).join("\n"),
@@ -21,28 +20,22 @@ describe("scan", () => {
       expect(scan(wrapped), wrapped).toEqual(["mrz"]);
       expect(parsePassport(wrapped, NOW)?.number, wrapped).toBe("XK1234567");
     }
-    // An OCR's guillemets for fillers.
     const guillemets = MRZ.map((line) => line.replaceAll("<<", "\u00ab")).join("\n");
     expect(scan(guillemets)).toEqual(["mrz"]);
     expect(parsePassport(guillemets, NOW)?.number).toBe("XK1234567");
-    // Spaced out by an OCR, with a label on each line.
     const spaced = MRZ.map((line, i) => `Line ${i + 1} ${line.replaceAll("<<", "< <")}`).join("\n");
     expect(scan(spaced)).toEqual(["mrz"]);
-    // A label on each line still pairs them.
     expect(parsePassport(MRZ.map((line) => `MRZ: ${line}`).join("\n"), NOW)?.number).toBe("XK1234567");
-    // Names that fill the top line and optional data that fills the bottom leave no filler pair.
     const full = [
       "P<UTOKARIMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       "XK12345679UTO0103141F31050431234567890123454",
     ];
     expect(scan(full.join("\n"))).toEqual(["mrz"]);
     expect(scan(full[1] ?? "")).toEqual(["mrz"]);
-    // A top line whose own bottom line was misread (a character lost) doesn't borrow a later bottom line.
     const later = "XK12345679UTO7503142F3105043<<<<<<<<<<<<<<<2";
     const misread = [MRZ[0], MRZ[1]?.slice(1), "", "Second page", later].join("\n");
     expect(parsePassport(misread, NOW)).toBeUndefined();
     expect(parsePassport([MRZ[0], "Second page", later].join("\n"), NOW)?.birthDate).toBe("1975-03-14");
-    // An ID card's TD1 line, check digits or not: a misread MRZ still prints the number.
     expect(scan("I<UTOD231458907<<<<<<<<<<<<<<<")).toEqual(["mrz"]);
   });
 
@@ -52,13 +45,11 @@ describe("scan", () => {
     expect(scan("DE89  3704  0044  0532  0130  00")).toEqual(["iban"]);
     expect(scan("iban de89 3704 0044 0532 0130 00")).toEqual(["iban"]);
     expect(scan("IBAN DE89 3704 0044\n0532 0130 00")).toEqual(["iban"]);
-    // A failed candidate just before the real IBAN doesn't hide it.
     expect(scan("Ref GB29NWBK60161331926818\nIBAN DE89 3704 0044 0532 0130 00")).toEqual(["iban"]);
     expect(scan("Customer AB12 IBAN GB29 NWBK 6016 1331 9268 19")).toEqual(["iban"]);
     expect(scan("Order NO12 and IBAN NL91 ABNA 0417 1643 00")).toEqual(["iban"]);
     expect(scan("IBAN: DE89-3704-0044-0532-0130-00")).toEqual(["iban"]);
     expect(scan("IBAN: DE89.3704.0044.0532.0130.00")).toEqual(["iban"]);
-    // After the label, any grouping.
     expect(scan("IBAN: DE89 370400440532013000")).toEqual(["iban"]);
     expect(scan("IBAN: GB29 NWBK60161331926819")).toEqual(["iban"]);
     for (const labelled of [
@@ -71,12 +62,9 @@ describe("scan", () => {
       "IBAN Code: DE89 370400440532013000",
     ])
       expect(scan(labelled), labelled).toEqual(["iban"]);
-    // One digit off fails mod 97: a reference number, not an account.
     expect(scan("Ref GB29NWBK60161331926818")).toEqual([]);
-    // Unless OCR read it: one misread digit mustn't clear a photographed bank statement.
     expect(scan("Ref GB29NWBK60161331926818", "ocr")).toEqual(["iban"]);
     expect(scan("IBAN: DE89 3704 0044 0532 0130 01", "ocr")).toEqual(["iban"]);
-    // The shape still has to hold: the country's length, or a course code is nothing.
     expect(scan("Course CSE2023 Data Structures, GB29 NWBK", "ocr")).toEqual([]);
   });
 
@@ -134,17 +122,21 @@ describe("scan", () => {
     expect(scan("Account Number: 1234.56.78903")).toEqual(["account-number"]);
   });
 
+  it("counts only the digits and letters of a labelled number", () => {
+    expect(scan("Passport no 2020-21")).toEqual([]);
+    expect(scan("Passport ID 1234")).toEqual([]);
+    expect(scan("Visa (ID) XK1234567")).toEqual(["id-number"]);
+    expect(scan("Acct (No) 0123456789")).toEqual(["account-number"]);
+  });
+
   it("stays fast on long runs of column padding", () => {
-    // Exponential backtracking would hang here past the test's timeout.
     expect(scan(`Account Number: 0123456789${" ".repeat(60)}Balance: 100.00`)).toEqual(["account-number"]);
     expect(scan(`Account 1${"\u00a0".repeat(60)}x`)).toEqual([]);
     expect(scan(`ACCT 2101${" ".repeat(60)}Financial Accounting   3.00   A`)).toEqual([]);
     for (const label of ["Passport", "Account", "IBAN"])
       expect(scan(`${label}${"#".repeat(4000)}!`)).toEqual([]);
-    // Labels inside what a label would capture.
     expect(scan("ssn-".repeat(50_000))).toEqual([]);
     expect(scan("ssn 1-".repeat(50_000))).toEqual(["id-number"]);
-    // A megabyte of ordinary words: the passport parse looks at each run once.
     const words = "CS2408 Programming Methodology A 4.0 4\n".repeat(26_000);
     expect(parsePassport(words, NOW)).toBeUndefined();
     expect(scan(words)).toEqual([]);
@@ -204,16 +196,12 @@ describe("parsePassport", () => {
   });
 
   it("refuses an MRZ with a misread digit rather than guessing", () => {
-    // The number's last digit misread: its check digit no longer matches.
     expect(parsePassport([MRZ[0], `XK12345689${MRZ[1]?.slice(10)}`].join("\n"), NOW)).toBeUndefined();
-    // The composite check catches a change the field checks don't cover.
     expect(parsePassport([MRZ[0], `${MRZ[1]?.slice(0, 43)}5`].join("\n"), NOW)).toBeUndefined();
-    // No check digit covers the nationality: an OCR's `0` for `O` would pass them all.
     expect(parsePassport([MRZ[0], MRZ[1]?.replace("UTO", "UT0")].join("\n"), NOW)).toBeUndefined();
   });
 
   it("puts a two-digit birth year ahead of today in the last century, and takes an empty filler check", () => {
-    // Born 1975; the optional data's check digit printed as a filler, as some states do.
     const bottom = "XK12345679UTO7503142F3105043<<<<<<<<<<<<<<<2";
     expect(parsePassport([MRZ[0], bottom].join("\n"), NOW)?.birthDate).toBe("1975-03-14");
   });
@@ -224,17 +212,10 @@ describe("parsePassport", () => {
   });
 });
 
-/** `unit` over and over, to at least `length` characters. */
 const times = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length));
 
-// The scanner's patterns were rewritten three times for inputs that made them crawl: column padding inside a
-// repeated group, a run of `#` that two parts of a pattern could both take, labels inside what a label captures.
-// Each fix has its example above. These are the rules behind them, over every text of those three shapes that the
-// scanner's own special pieces can make. A pattern that slows by the square of a run, or doubles per character,
-// doesn't come back before the test's time is up; one that reads it once takes milliseconds.
 describe("scan, on every text of the shapes that once made it crawl", () => {
-  const FINDINGS = ["mrz", "iban", "id-number", "account-number"];
-  /** The words a pattern starts from. */
+  const FINDINGS: ReadonlyArray<Finding> = ["mrz", "iban", "id-number", "account-number"];
   const LABELS = [
     "Passport",
     "Passeport No.",
@@ -246,7 +227,6 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
     "A/C",
     "IBAN",
   ];
-  /** What may stand between a label and its number, and what a number or an MRZ line is made of. */
   const BETWEEN = [
     "no",
     "number",
@@ -268,10 +248,9 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
     "<",
     "<<",
   ];
-  /** Scans it, and holds the answer to the scanner's own promises: known findings, each once, in its order. */
   const scanned = (text: string) => {
     const found = scan(text);
-    expect(FINDINGS.filter((finding) => found.includes(finding as never))).toEqual(found);
+    expect(FINDINGS.filter((finding) => found.includes(finding))).toEqual(found);
     return found;
   };
 
@@ -284,12 +263,15 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
   });
 
   it("answers after a number followed by padding of any kind, then something that isn't a digit", () => {
-    for (const label of LABELS)
-      for (const gap of [" ", ": ", " no. ", " Number: ", " #"])
-        for (const digits of ["1", "12", "0123456789", "XK 1"])
-          for (const padding of [" ", "\t", "\u00a0", "-", "1", "1 ", " -", ". "])
-            for (const after of ["x", "Balance: 100.00", "!", ""])
-              scanned(`${label}${gap}${digits}${times(padding, 60)}${after}`);
+    const prefixes = LABELS.flatMap((label) =>
+      [" ", ": ", " no. ", " Number: ", " #"].flatMap((gap) =>
+        ["1", "12", "0123456789", "XK 1"].map((digits) => `${label}${gap}${digits}`),
+      ),
+    );
+    for (const prefix of prefixes)
+      for (const padding of [" ", "\t", "\u00a0", "-", "1", "1 ", " -", ". "])
+        for (const after of ["x", "Balance: 100.00", "!", ""])
+          scanned(`${prefix}${times(padding, 60)}${after}`);
     for (const label of LABELS)
       for (const padding of [" ", "\t", "\u00a0", "-", "1 "])
         scanned(`${label}: 0123456789${times(padding, 200_000)}Balance: 100.00`);
@@ -321,7 +303,6 @@ describe("scan (property)", () => {
     "<<",
     "DE89",
   );
-  /** Prose that names nothing: no digits, no MRZ filler, none of the labels. */
   const prose = fc
     .array(
       fc.constantFrom(

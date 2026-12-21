@@ -10,10 +10,8 @@ it("proves a fix only when the base fails at the step that shows the bug and the
   expect(unproved(pass, atStep, AT)).toBeUndefined();
   expect(unproved(pass, pass, AT)).toMatch(/passes on the base too/);
   expect(unproved(atStep, atStep, AT)).toMatch(/fails on the fix/);
-  // A base that never got past its seed or sign-in says nothing about the bug.
   const inSetup = { name: "seeded-record", failure: "seed the record: /dev/seed answered 404" };
   expect(unproved(pass, inSetup, AT)).toMatch(/before its first step/);
-  // Nor does one that failed at some other step.
   const elsewhere = { ...atStep, step: "a test score opens as a sensitive note" };
   expect(unproved(pass, elsewhere, AT)).toMatch(/not at "the overview lists her record"/);
 });

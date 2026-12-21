@@ -1,13 +1,9 @@
-// The review detectors' eval, whole: the detectors are deterministic, so CI runs every case and holds the release
-// gates (docs/internals/10_quality-bar.md#release-gates) here, not in a paid run.
 import { describe, expect, it } from "vite-plus/test";
 
 import { CASES, DETECT, EVERYDAY, measure } from "./cases.ts";
 import type { Detect } from "./cases.ts";
 
-/** Detectors gone quiet: nothing flags a value that can't be. */
 const blind: Detect = (notes) => DETECT(notes).filter((c) => c.detector !== "impossible");
-/** Detectors flagging what isn't wrong: every note's title read as a misspelling. */
 const noisy: Detect = (notes) => [
   ...DETECT(notes),
   ...notes.map((n) => ({
@@ -19,7 +15,6 @@ const noisy: Detect = (notes) => [
   })),
 ];
 
-/** Detectors flagging what isn't wrong on the fixture itself, so on every copy: the internship checked long ago. */
 const noisyEverywhere: Detect = (notes) => [
   ...DETECT(notes),
   ...notes
@@ -52,7 +47,6 @@ describe("review detectors eval", () => {
     const [recall, precision] = measure(CASES, noisy).gates;
     expect(recall?.ok).toBe(true);
     expect(precision?.ok).toBe(false);
-    // A false alarm the unchanged fixture raises too is no less false.
     expect(measure(CASES, noisyEverywhere).gates[1]?.ok).toBe(false);
   });
 });

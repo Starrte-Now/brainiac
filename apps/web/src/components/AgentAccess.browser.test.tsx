@@ -1,5 +1,3 @@
-// "Your Claude" converges on the record's latest answer whatever order the answers and the record's "files changed"
-// notices arrive in: the newest request wins, and a notice always asks again.
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
@@ -43,7 +41,6 @@ const view = (reading: "pending" | "done"): HandoffView => ({
   connections: [connection],
 });
 
-/** The record's file list as the tab holds it: a new array each time a notice made the tab read it again. */
 const holding = (files: ReadonlyArray<FileItem>) =>
   vi.mocked(useRecord).mockReturnValue({
     client: undefined,
@@ -56,7 +53,6 @@ const holding = (files: ReadonlyArray<FileItem>) =>
   });
 
 it("shows the reading done when the notice's answer lands before the older one", async () => {
-  // The first ask (the file's page opening) is still out when the record says the file changed.
   const first = Promise.withResolvers<Response>();
   vi.mocked(api)
     .mockReturnValueOnce(first.promise)
@@ -66,7 +62,6 @@ it("shows the reading done when the notice's answer lands before the older one",
   holding([{ ...file }]);
   await screen.rerender(<AgentAccess noteId={NOTE} file={file} />);
   await expect.element(screen.getByRole("button", { name: "Copy prompt" })).toBeVisible();
-  // The older answer, from before the reading finished, arrives last and changes nothing.
   first.resolve(Response.json(view("pending")));
   await first.promise;
   await expect.element(screen.getByRole("button", { name: "Copy prompt" })).toBeVisible();

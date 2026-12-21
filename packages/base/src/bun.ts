@@ -1,4 +1,3 @@
-// Its own entry point, so the Worker never type-checks against bun:sqlite.
 import type { Database } from "bun:sqlite";
 
 import type { Sql, SqlValue } from "./sql.ts";

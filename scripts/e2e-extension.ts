@@ -1,15 +1,9 @@
 #!/usr/bin/env node
-// `vp run e2e:extension --stage <stage|local|standalone>`: the browser extension's fill, end to end, in a real
-// Chromium with the built extension loaded. An agent asks for a portal's login to be filled; she saved the password
-// to ask for her passkey each time, so pressing Fill opens the site's page for it; she approves there, and only then
-// do the values land in the portal's form. It covers what unit tests can't: the service worker, its requests to the
-// site as the extension's own origin with her session, the site's passkey page handing the approval back, and the
-// values reaching the page.
-//   --headed   show the browser
 // Chrome asks the person before an extension may reach a site, in a prompt no script can press, so this loads the
 // build with that permission already in its manifest. Nothing else differs from what ships. It needs Playwright's
 // full Chromium (`pnpm exec playwright install chromium`): the headless shell the other scenarios use loads no
 // extensions. Never prod: it has no dev sign-in.
+import * as S from "effect/Schema";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,12 +22,13 @@ const SECRET = "portal.northvale";
 const PASSWORD = "a-fixture-password";
 const STEP_MS = 20_000;
 
-/** The built extension in a folder of its own, with the site permission Chrome would have asked her for. */
 function build(): string {
   execFileSync("vp", ["build"], { cwd: EXTENSION, stdio: "inherit" });
   const dir = mkdtempSync(join(tmpdir(), "kipi-extension-"));
   cpSync(join(EXTENSION, "dist"), dir, { recursive: true });
-  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const manifest = S.decodeSync(S.fromJsonString(S.JsonObject))(
+    readFileSync(join(dir, "manifest.json"), "utf8"),
+  );
   writeFileSync(
     join(dir, "manifest.json"),
     JSON.stringify({ ...manifest, host_permissions: manifest.optional_host_permissions }),
@@ -41,10 +36,8 @@ function build(): string {
   return dir;
 }
 
-/** The first text an answer carries under `key`, when it is one. */
-const textOf = (value: unknown, key: string): string | undefined => {
-  const found: unknown =
-    value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
+const textOf = (value: S.Json, key: string): string | undefined => {
+  const found = S.is(S.JsonObject)(value) ? value[key] : undefined;
   return typeof found === "string" ? found : undefined;
 };
 
@@ -53,7 +46,6 @@ async function main() {
   if (!values.stage) throw new Error("Pass --stage, e.g. --stage pr-12, local or standalone.");
   const tag = `extension-${Date.now().toString(36)}`;
   const { origin, url, token } = await signInLink(values.stage, { as: tag, next: "/secrets" });
-  // Asking for a fill takes a write connection, which her passkey would grant a real agent.
   const agent = scriptedAgent(origin, token, tag, { level: "write" });
   const built = build();
   const profile = mkdtempSync(join(tmpdir(), "kipi-profile-"));
@@ -72,7 +64,6 @@ async function main() {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     // Node gives a chrome-extension: URL no origin of its own.
     const extension = `chrome-extension://${new URL(worker.url()).host}`;
-    // The site trusts one extension origin for the fill routes; a build that loads under another fills nothing.
     if (extension !== EXTENSION_ORIGIN)
       throw new Error(`the extension loaded as ${extension}, not ${EXTENSION_ORIGIN}`);
     done("she saves the portal's password, to ask for her passkey each time");
@@ -99,7 +90,6 @@ async function main() {
       throw new Error(`fill_form answered ${JSON.stringify(asked).replaceAll(PASSWORD, "<the password>")}`);
     done("the extension lists the fill on the portal's page");
 
-    // The portal: a page on the secret's saved domain, served here since the domain is fictional.
     await context.route("https://portal.northvale.example/**", (route) =>
       route.fulfill({
         contentType: "text/html",
@@ -113,13 +103,13 @@ async function main() {
     await options.locator("#address").fill(origin);
     await options.getByRole("button", { name: "Connect" }).click();
     await options.getByText(`Connected to ${origin}`).waitFor();
-    // What the popup does, from one of the extension's own pages: ask the service worker about the portal's tab.
-    // As page code in text: this script is typed for Node, which has no `chrome`.
-    const ask = (message: object): Promise<unknown> =>
-      options.evaluate(
-        `chrome.tabs.query({ url: "https://portal.northvale.example/*" }).then(([tab]) =>
+    const ask = (message: object) =>
+      options
+        .evaluate(
+          `chrome.tabs.query({ url: "https://portal.northvale.example/*" }).then(([tab]) =>
            chrome.runtime.sendMessage({ ...${JSON.stringify(message)}, tabId: tab?.id }))`,
-      );
+        )
+        .then(S.decodeUnknownSync(S.Json));
     const listed: unknown = await ask({ kind: "fills" });
     if (!JSON.stringify(listed).includes(fillId))
       throw new Error(`the extension lists ${JSON.stringify(listed)}`);
@@ -151,7 +141,6 @@ async function main() {
       throw new Error("the username wasn't filled");
     done("the fill is used up");
 
-    // Once: the same fill pressed again releases nothing.
     const again: unknown = await ask({ kind: "fill", fillId });
     if (!again || typeof again !== "object" || !("error" in again))
       throw new Error(`a used fill answered ${JSON.stringify(again).replaceAll(PASSWORD, "<the password>")}`);

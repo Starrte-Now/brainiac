@@ -13,7 +13,6 @@ import { HeldEdit } from "./Approval.tsx";
 import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
-/** How long typing pauses before a text field's edit is sent. */
 const TYPING_MS = 400;
 
 function FieldInput({
@@ -23,7 +22,6 @@ function FieldInput({
   manifest,
   disabled,
 }: {
-  /** A sensitive note while offline: shown, not editable. */
   readonly disabled: boolean;
   readonly field: Field;
   readonly client: SyncClient;
@@ -34,7 +32,6 @@ function FieldInput({
   const [text, setText] = useState(stored);
   const [reverted, setReverted] = useState(false);
   const [issue, setIssue] = useState<string>();
-  /** The last edit, held by the record for the person's passkey, with its place in `queue`. Component state only. */
   const [held, setHeld] = useState<{
     readonly approval: Approval;
     readonly save?: { readonly value: string };
@@ -43,19 +40,11 @@ function FieldInput({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const row = useRef<HTMLLabelElement>(null);
   const seen = useRef(stored);
-  /**
-   * The person's saves still on their way, in the order they were made, each with the value it will read back as
-   * in stored form (a date, select or number can differ from what was typed). An arriving value that matches one is
-   * their own change, and it retires that save and every earlier one (they were overtaken). Anything else is from
-   * elsewhere. A save that fails, or turns out to change nothing, is taken out.
-   */
   const queue = useRef<Array<{ readonly value: string }>>([]);
   const drop = (save: { readonly value: string }) => {
     queue.current = queue.current.filter((queued) => queued !== save);
   };
-  // A change from elsewhere shows at once, unless the person is typing in this field, and rings the field once.
   useEffect(() => {
-    // Bookkeeping runs even while the person types, so a later commit compares against what the record holds.
     const own = queue.current.findIndex((save) => save.value === stored);
     const elsewhere = stored !== seen.current && own === -1;
     if (own !== -1) queue.current = queue.current.slice(own + 1);
@@ -77,11 +66,9 @@ function FieldInput({
     const raw = client.working(noteId);
     const edited = raw === undefined ? undefined : editField(raw, manifest, field, input);
     const value = edited && "raw" in edited ? inputOf(parseNote(edited.raw).data[field.name]) : undefined;
-    // Compared with the newest save still on its way, so A, then B, then back to A counts the last A.
     const save =
       value !== undefined && value !== (queue.current.at(-1)?.value ?? seen.current) ? { value } : undefined;
     if (save) queue.current = [...queue.current, save];
-    // An online save that turns out to change nothing (the record already had it) resolves to undefined.
     let unchanged = false;
     let approval: Approval | undefined;
     const online: SaveOnline = (id, edit, base) =>
@@ -92,7 +79,6 @@ function FieldInput({
       });
     setHeld(undefined);
     void commitField(client, noteId, manifest, field, input, online).then((problem) => {
-      // A held edit stays queued: approved, it arrives as the person's own value.
       if (save && (unchanged || (problem && !approval))) drop(save);
       if (problem && !approval) track("field", { field: fieldName(field.name), problem: "refused" });
       setIssue(approval ? undefined : problem);
@@ -107,7 +93,6 @@ function FieldInput({
     const problem = checked && "issue" in checked ? checked.issue : undefined;
     setIssue(problem);
     clearTimeout(timer.current);
-    // Invalid input is never sent; valid input goes once typing pauses.
     if (!problem) timer.current = setTimeout(() => commit(input), TYPING_MS);
   };
 
@@ -143,7 +128,6 @@ function FieldInput({
       </div>
     );
   else if (field.reference) {
-    // Save only the id. A source path can change or be private on a different device.
     const choices = notesOf(client, field.reference === "project" ? "Project" : undefined).filter(
       (note) => note.id !== noteId,
     );
@@ -181,7 +165,6 @@ function FieldInput({
       </select>
     );
   else if (spec.kind === "boolean")
-    // A yes/no field saves the moment it flips, like a setting, so it's a switch.
     control = <Switch id={id} disabled={disabled} checked={field.value === true} onCheckedChange={commit} />;
   else
     control = (
@@ -231,7 +214,6 @@ function FieldInput({
       )}
       {issue && (
         <span className="error" id={`${id}-issue`} role="alert">
-          {/* Invalid input is never sent, so the note's "Saved" is about the record's copy, not this field. */}
           Not saved: {issue}
         </span>
       )}
@@ -246,7 +228,6 @@ function FieldInput({
         send={async (approvalId) => {
           const saved = await held.approval.resend(approvalId);
           if (saved && "error" in saved) return { error: saved.error };
-          // Landed, its value retires the queued save when the push brings it; unchanged, nothing will.
           if (!saved) release();
           else setHeld(undefined);
           return undefined;
@@ -260,7 +241,6 @@ function FieldInput({
   );
 }
 
-/** The note's fields, from its type's schema in the manifest (or its own keys when the type has none). */
 export function FieldForm({
   fields,
   client,
@@ -270,7 +250,6 @@ export function FieldForm({
   disabled,
 }: {
   readonly disabled: boolean;
-  /** The note's type has a schema, in the record's manifest or built in. */
   readonly schema: boolean;
   readonly fields: ReadonlyArray<Field>;
   readonly client: SyncClient;

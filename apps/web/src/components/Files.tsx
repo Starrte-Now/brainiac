@@ -2,6 +2,7 @@ import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { decodeResponse, errorOf, uploadedOf } from "../decode.ts";
 import { fileIcon } from "../icons.ts";
 import { LIST } from "../motion.ts";
 import { api, refresh } from "../record.ts";
@@ -9,15 +10,10 @@ import type { FileItem } from "../record.ts";
 import { DropZone } from "./DropZone.tsx";
 import { FileBox } from "./FileBox.tsx";
 
-/** A file's name: the person's own, or what they said it is, or that nobody has yet. */
 export const fileLabel = (file: FileItem) =>
   file.name ??
   `${file.confirmed && file.kind ? file.kind : "Unclassified"} ${file.mime.split("/")[1]?.toUpperCase() ?? "file"} ${file.sha256.slice(0, 6)}`;
 
-/**
- * A way to add a file, which opens its sidecar note, and the uploads from before files had one. Uploading one of
- * those again gives it its note.
- */
 export function Files({
   files,
   selected,
@@ -43,8 +39,9 @@ export function Files({
         },
         body: file,
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "The upload failed.");
+      const answer = await decodeResponse(res, uploadedOf);
+      if (answer.kind !== "ok") throw new Error(errorOf(answer, "The upload failed."));
+      const body = answer.value;
       await refresh();
       onOpen();
       await (body.sidecar

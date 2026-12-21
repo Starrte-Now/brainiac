@@ -1,4 +1,3 @@
-// The options page: which Kipi site the extension talks to.
 import { originOf, setSite, siteOrigin } from "./site.ts";
 
 const form = document.querySelector<HTMLFormElement>("#site");
@@ -20,15 +19,17 @@ void siteOrigin().then((site) => {
   connected(site);
 });
 
-// oxlint-disable-next-line typescript/no-misused-promises -- nothing awaits a listener, so an async one runs as before.
-form?.addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function save() {
   const origin = originOf(address?.value ?? "");
   if (!origin) {
     status?.replaceChildren("That isn't a site address, like kipi.example.");
     return;
   }
-  // Chrome asks the person to let the extension reach this one site.
-  if (await setSite(origin)) connected(origin);
+  if (await setSite(origin).catch(() => false)) connected(origin);
   else status?.replaceChildren("Chrome didn't grant it, so the extension can't reach your record.");
+}
+
+form?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void save();
 });

@@ -1,5 +1,4 @@
-// Postgres's wire protocol over one PGlite, for `vp run dev:standalone`: the Worker's pg pools reach it through
-// Miniflare's Hyperdrive as they would a Neon branch.
+import { Buffer } from "../src/bytes.ts";
 import { createServer } from "node:net";
 import type { Server, Socket } from "node:net";
 
@@ -21,21 +20,7 @@ const ROLLBACK = (() => {
   return new Uint8Array(Buffer.concat([Buffer.from("Q"), length, sql]));
 })();
 
-/**
- * Serves `db` to any number of connections. PGlite is one Postgres session, so each connection's extended query
- * (its messages up to Sync) runs whole, never interleaved with another connection's, whose Parse would replace its
- * unnamed statement. An open transaction doesn't hold the session: Better Auth awaits a query on a second
- * connection inside its transactions (index.ts), which would deadlock. shortcut: so connections aren't isolated
- * from each other's transactions (one's write can be rolled back with another's open transaction); fine for one
- * person's local dev, never for anything shared. The connection that opened the transaction owns it: if it goes
- * away mid-transaction (a reload cancels the request), the transaction is rolled back, or it would stay open and
- * every later query on every connection would run inside it.
- */
 export function servePostgres(db: PGlite): Server {
-  /**
-   * The connection whose transaction is open, if any: the one whose reply first left the session in a transaction.
-   * Others' queries inside it (Better Auth's second connection) don't take it over; the session going idle ends it.
-   */
   let owner: Socket | undefined;
   return createServer((socket) => {
     // Under the lock, behind anything this connection still had queued (which is skipped, the socket being gone),
@@ -79,9 +64,6 @@ export function servePostgres(db: PGlite): Server {
         unit = [];
         // PGlite's own lock is first come, first served, so one connection's units still run in order.
         db.runExclusive(async () => {
-          // A connection that went away while this waited for the lock: nothing of it runs any more. Checked once per
-          // unit, never between its messages: a unit stopped before its Sync would leave the session skipping
-          // every message until one, the next connection's writes included.
           if (socket.destroyed) return;
           for (const each of messages) {
             const reply = await db.execProtocolRaw(each);

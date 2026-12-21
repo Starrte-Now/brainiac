@@ -1,11 +1,10 @@
-// The jobs consumer on a stage without Workers AI (`vp run dev:standalone`): its jobs still finish, keyword only.
+import { jobRecord } from "../test/job-record.ts";
 import type { ChunkInput, Extracted, NoteRow } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
-import type { JobMessage, JobWork } from "./base.ts";
+import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
 
-// The fixture student's (fictional) award.
 const NOTE: NoteRow = {
   id: "01M7AAAAAAAAAAAAAAAAAAAAAA",
   path: "facts/awards/deans-list.md",
@@ -40,11 +39,16 @@ const WORK: Record<string, JobWork> = { note: { kind: "index", note: NOTE }, pdf
 it("without Workers AI, installs a note's chunks without vectors and leaves a PDF unread", async () => {
   const installed: Array<unknown> = [];
   const record = {
-    jobInput: async (jobId: string) => WORK[jobId],
-    installIndex: async (jobId: string, chunks: ReadonlyArray<ChunkInput>) =>
-      void installed.push([jobId, chunks.length > 0, chunks.some((chunk) => chunk.vector)]),
-    installFile: async (jobId: string, extracted: Extracted, vectors: ReadonlyArray<Uint8Array>) =>
-      void installed.push([jobId, extracted, vectors]),
+    ...jobRecord,
+    jobInput: async (jobId: string) => WORK[jobId] ?? null,
+    installIndex: async (jobId: string, chunks: ReadonlyArray<ChunkInput>) => {
+      installed.push([jobId, chunks.length > 0, chunks.some((chunk) => chunk.vector)]);
+      return "installed" as const;
+    },
+    installFile: async (jobId: string, extracted: Extracted, vectors: ReadonlyArray<Uint8Array>) => {
+      installed.push([jobId, extracted, vectors]);
+      return "installed" as const;
+    },
   };
   const acked: Array<string> = [];
   const batch = {
@@ -53,21 +57,20 @@ it("without Workers AI, installs a note's chunks without vectors and leaves a PD
       ack: () => void acked.push(jobId),
       retry: () => void acked.push(`retry ${jobId}`),
     })),
-  } as unknown as MessageBatch<JobMessage>;
-  // OCR is never reached: a PDF's images are read only beside its text layer.
-  const env = { BASE: { idFromString: (id: string) => id, get: () => record }, OCR: {}, STAGE: "standalone" };
-  // Anywhere else a missing binding is a mistake: the batch fails and retries, and nothing is installed.
-  await expect(
-    consume(batch, { ...env, STAGE: "pr-1" } as unknown as Parameters<typeof consume>[1]),
-  ).rejects.toThrow(/Workers AI/);
+  };
+  const env = {
+    BASE: { idFromString: (id: string) => id, get: () => record },
+    OCR: { read: async () => undefined },
+    STAGE: "standalone",
+  };
+  await expect(consume(batch, { ...env, STAGE: "pr-1" })).rejects.toThrow(/Workers AI/);
   expect(acked).toEqual([]);
-  await consume(batch, env as unknown as Parameters<typeof consume>[1]);
+  await consume(batch, env);
   expect(acked.toSorted()).toEqual(["note", "pdf"]);
   expect(installed).toContainEqual(["note", true, false]);
   expect(installed).toContainEqual(["pdf", { text: undefined, pages: undefined, pageImages: false }, []]);
 });
 
-/** A one-page PDF of `content` (a page's drawing operators), with a JPEG beside it when `picture` is set. */
 const pdfOf = (content: string, picture: boolean) =>
   new TextEncoder().encode(
     [
@@ -97,17 +100,19 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   const files: Record<string, JobWork> = {
     cv: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true)),
     hidden: file(pdfOf("BT 3 Tr /F1 12 Tf (Hobbies: chess) Tj ET", false)),
-    // The same CV, its kind confirmed before the person could consent: read, and nothing embedded yet.
     waiting: file(pdfOf("BT /F1 12 Tf (Hobbies: chess) Tj ET", true), false),
     flate: file(flateScan),
-    // A PDF toMarkdown can't convert still records whether pdfJpegs found JPEG page images, without calling OCR.
     corrupt: file(new TextEncoder().encode("%PDF-1.7\ncorrupt\n")),
   };
   const installed = new Map<string, Extracted>();
   const embedded: Array<string> = [];
   const record = {
-    jobInput: async (jobId: string) => files[jobId],
-    installFile: async (jobId: string, extracted: Extracted) => void installed.set(jobId, extracted),
+    ...jobRecord,
+    jobInput: async (jobId: string) => files[jobId] ?? null,
+    installFile: async (jobId: string, extracted: Extracted) => {
+      installed.set(jobId, extracted);
+      return "installed" as const;
+    },
   };
   const batch = {
     messages: Object.keys(files).map((jobId) => ({
@@ -115,13 +120,15 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
       ack: () => {},
       retry: () => {},
     })),
-  } as unknown as MessageBatch<JobMessage>;
-  // What toMarkdown reads of either: the words, whether a reader paints them or not, and blank for an image-only scan.
+  };
   const AI = {
     toMarkdown: async (doc: MarkdownDocument) => {
       const text = await doc.blob.text();
-      if (text.includes("corrupt")) return { format: "error" as const, error: "corrupt" };
+      const metadata = { id: "1", name: doc.name, mimeType: "application/pdf" };
+      if (text.includes("corrupt")) return { ...metadata, format: "error" as const, error: "corrupt" };
       return {
+        ...metadata,
+        tokens: 1,
         format: "markdown" as const,
         data: text.includes("/Font")
           ? "# f.pdf\n## Contents\n### Page 1\nHobbies: chess\n"
@@ -138,7 +145,7 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
     OCR: { read: async () => undefined },
     AI,
   };
-  await consume(batch, env as unknown as Parameters<typeof consume>[1]);
+  await consume(batch, env);
   expect(installed.get("cv")).toMatchObject({ more: true, pageImages: true, pages: ["Hobbies: chess\n"] });
   expect(installed.get("hidden")).toMatchObject({ pageImages: false });
   expect(installed.get("hidden")?.pages).toBeUndefined();
@@ -156,12 +163,12 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
   let running = 0;
   let most = 0;
   const record = {
+    ...jobRecord,
     jobInput: async () => {
       most = Math.max(most, ++running);
-      // Held across a few turns of the event loop, as a file's bytes are while it is read.
       for (let turn = 0; turn < 3; turn++) await Promise.resolve();
       running--;
-      return undefined;
+      return null;
     },
   };
   const batch = {
@@ -170,8 +177,12 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
       ack: () => {},
       retry: () => {},
     })),
-  } as unknown as MessageBatch<JobMessage>;
-  const env = { BASE: { idFromString: (id: string) => id, get: () => record }, OCR: {}, STAGE: "standalone" };
-  await consume(batch, env as unknown as Parameters<typeof consume>[1]);
+  };
+  const env = {
+    BASE: { idFromString: (id: string) => id, get: () => record },
+    OCR: { read: async () => undefined },
+    STAGE: "standalone",
+  };
+  await consume(batch, env);
   expect(most).toBe(2);
 });

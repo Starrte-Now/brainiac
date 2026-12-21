@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { configDir, loadConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
 import { isMassChange, isNote, otherSyncTools } from "../src/guards.ts";
+import type { ToolCall } from "../src/hook.ts";
 import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
 import type { Waiting } from "../src/login.ts";
@@ -19,7 +20,7 @@ import { service } from "../src/service.ts";
 describe("what the daemon takes from disk", () => {
   it("syncs notes, never hidden files, temp files or other tools' conflict copies", () => {
     expect(isNote("facts/tests/ielts-2026-11.md")).toBe(true);
-    expect(isNote("applications/essay (1).md")).toBe(true); // a name people use, not only Google Drive's copies
+    expect(isNote("applications/essay (1).md")).toBe(true);
     for (const path of [
       "notes/a.txt",
       ".kipi/state.md",
@@ -30,7 +31,6 @@ describe("what the daemon takes from disk", () => {
     ]) {
       expect(isNote(path), path).toBe(false);
     }
-    // iCloud's " 2" copies are ignored only inside iCloud, where they come from.
     expect(isNote("notes/plan 2.md")).toBe(true);
     expect(isNote("notes/plan 2.md", true)).toBe(false);
   });
@@ -45,7 +45,6 @@ describe("what the daemon takes from disk", () => {
   });
 });
 
-/** Lets the promise callbacks already queued run. */
 const settle = () => new Promise((resolve) => void setImmediate(resolve));
 
 describe("the background filer", () => {
@@ -68,7 +67,7 @@ describe("the background filer", () => {
     expect(ends.length).toBe(1);
     ends[0]?.();
     await settle();
-    expect(ends.length).toBe(2); // b and c arrived during the first run
+    expect(ends.length).toBe(2);
     ends[1]?.();
     await settle();
     file(["a", "b"]);
@@ -181,13 +180,13 @@ describe("kipi hook", () => {
   mkdirSync(join(vault, "identity"), { recursive: true });
   mkdirSync(join(vault, "facts", "roles"), { recursive: true });
   mkdirSync(code);
-  symlinkSync(join(vault, "identity"), join(code, "ids"), "junction"); // a link from elsewhere still reads identity/
+  symlinkSync(join(vault, "identity"), join(code, "ids"), "junction");
   afterAll(() => rmSync(home, { recursive: true, force: true }));
-  const check = (tool_name: string, tool_input: Record<string, unknown>, cwd = code) =>
+  const check = (tool_name: string, tool_input: ToolCall["tool_input"], cwd = code) =>
     refusal({ tool_name, tool_input, cwd }, vault, home);
 
   it("refuses edits and shell commands anywhere in the vault", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Edit", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["MultiEdit", { file_path: "~/kipi/me.md" }],
       ["Write", { file_path: join(vault, "new/folder/a.md") }],
@@ -209,7 +208,6 @@ describe("kipi hook", () => {
     ];
     for (const [tool, input, cwd] of calls)
       expect(check(tool, input, cwd), `${tool} ${JSON.stringify(input)}`).toMatch(/Kipi record/);
-    // A vault whose name has a space: quoted and escaped words are one path, as the shell reads them.
     const spaced = join(home, "My Record");
     mkdirSync(join(spaced, "identity"), { recursive: true });
     for (const command of [
@@ -225,7 +223,7 @@ describe("kipi hook", () => {
   });
 
   it("refuses reads of sensitive folders, vault documents and the inbox, and searches that reach them", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Read", { file_path: join(vault, "identity/passport.md") }],
       ["Read", { file_path: join(vault, "facts/tests/ielts-2026-11.md") }],
       ["Read", { file_path: join(vault, "facts/education/bsc-northvale.md") }],
@@ -248,7 +246,7 @@ describe("kipi hook", () => {
   });
 
   it("lets everything else through", () => {
-    const calls: Array<[string, Record<string, unknown>, string?]> = [
+    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
       ["Edit", { file_path: join(code, "main.ts") }],
@@ -286,7 +284,6 @@ describe("kipi hook", () => {
   });
 });
 
-// What the site's page posts to the loopback listener once the person confirms.
 const postBack = (url: URL, form: Record<string, string>) =>
   fetch(`http://127.0.0.1:${url.searchParams.get("port")}/callback`, {
     method: "POST",
@@ -311,7 +308,6 @@ describe("kipi login", () => {
     expect(state.length).toBeGreaterThanOrEqual(32);
     const token = `brn_${"a".repeat(64)}_${"b".repeat(43)}`;
 
-    // Another page posting to this port, without the state only this terminal and its browser tab know.
     expect((await postBack(url, { token, state: "x".repeat(state.length) })).status).toBe(400);
     expect((await postBack(url, { token, state: "" })).status).toBe(400);
     expect((await postBack(url, { token: "not-a-token", state })).status).toBe(400);
@@ -336,7 +332,6 @@ describe("kipi login", () => {
 });
 
 const ask = () => callRecord("https://kipi.example", "brn_x", "query", {});
-/** A fetch that answers every call with this tools/call result. */
 const answering = (result: unknown) => async () => Response.json({ jsonrpc: "2.0", id: 1, result });
 
 const questionRow = (i: number, deadline?: string) => ({

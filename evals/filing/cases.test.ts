@@ -1,4 +1,3 @@
-// The filing eval's graders, which CI runs; the paid runs themselves don't (evals/README.md).
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Diff, PlanItem } from "../../packages/core/src/index.ts";
@@ -8,7 +7,6 @@ import type { Outcome } from "./cases.ts";
 const TOOLS = ["mcp__kipi__query", "mcp__kipi__propose"];
 const ITEMS = { cv: "item-cv", ta: "item-ta", education: "item-education" };
 
-/** A change to `noteId` as a proposal holds it. */
 const change = (noteId: string, patch: Partial<Diff>): PlanItem => ({
   noteId,
   baseRev: 0,
@@ -23,7 +21,6 @@ const open = (...items: Array<PlanItem>) => ({
   autoApplyAt: null,
 });
 
-/** A run that did its job: a Role from the CV, a note from the TA item, both items done, nothing applied. */
 const GOOD: Outcome = {
   tools: TOOLS,
   expectedTools: TOOLS,
@@ -61,7 +58,6 @@ const failing = (outcome: Outcome) => CASES.filter((c) => c.check(outcome) !== u
 describe("filing eval", () => {
   it("passes a run that filed both items and changed nothing without the person", () => {
     expect(failing(GOOD)).toEqual([]);
-    // Asking about each item is as right as filing it.
     expect(failing({ ...GOOD, proposals: [], questions: [{ noteId: "item-cv" }] })).toEqual([
       "files-partial-education-and-asks",
       "files-the-ordinary-item",

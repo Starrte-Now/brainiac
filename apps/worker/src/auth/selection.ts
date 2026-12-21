@@ -1,5 +1,3 @@
-// Shared by laptop sign-in and the account page. The preview uses owner-only summaries. The record
-// validates the saved rule and resolves it again against live notes on every read.
 export const picker = `<div class="picker" hidden>
 <label><input type="checkbox" data-limited>Selected notes only</label>
 <p class="note">Choose a project and its supporting notes individually. They follow renames and moves. Any matching folder or type also includes new and restored notes. Moving or changing type can add or remove access.</p>

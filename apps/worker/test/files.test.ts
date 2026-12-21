@@ -1,6 +1,7 @@
-// Sensitive note edits and files through the real site and usercontent routes (site.ts, usercontent.ts) and the real Base DO in workerd, with
-// a real R2 bucket. harness.ts fakes only the session. An upload can be HTML or SVG someone else wrote, so its bytes
-// must never come from the site's origin, and the usercontent origin must never let them run.
+import { Approved, Challenge, Plan, Token, Uploaded } from "./answers.ts";
+import { type } from "arktype";
+import { recordStub } from "./record.ts";
+import { Buffer } from "../src/bytes.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,8 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
-import type { TestBase } from "./harness.ts";
 
+const WithSidecar = type({ file: { sha256: "string" }, sidecar: "string" });
+const Images = type({ images: type({ data: "string", mimeType: "string" }).array() });
 const SITE = "https://kipi.test";
 const USERCONTENT = "https://usercontent.kipi.test";
 const HTML = new TextEncoder().encode("<script>document.title='pwned'</script><p>hello</p>");
@@ -33,7 +35,6 @@ beforeAll(async () => {
 });
 afterAll(() => mf.dispose());
 
-/** A tab of the site signed in as `user` (whose record is the one named `user`); `passkey`: it proved one lately. */
 const tab = (user: string, passkey = false) => ({
   cookie: `user=${user}${passkey ? "; passkey=1" : ""}`,
   origin: SITE,
@@ -45,12 +46,11 @@ async function upload(user: string, bytes: Uint8Array, mime: string): Promise<st
     headers: { ...tab(user), "content-type": mime },
     body: bytes,
   });
-  const body = (await res.json()) as { file: { sha256: string } };
+  const body = Uploaded.assert(await res.json());
   if (res.status !== 200) throw new Error(JSON.stringify(body));
   return body.file.sha256;
 }
 
-/** The same tab once its session checked a passkey for the change it approves, which is what an approval needs. */
 const proving = (user: string) => ({ cookie: `user=${user}; proof=1`, origin: SITE });
 
 const askToken = (user: string, sha256: string, passkey = false) =>
@@ -58,15 +58,14 @@ const askToken = (user: string, sha256: string, passkey = false) =>
 
 async function tokenUrl(user: string, sha256: string, passkey = true): Promise<string> {
   const res = await askToken(user, sha256, passkey);
-  const body = (await res.json()) as { url?: string };
+  const body = Token.assert(await res.json());
   if (!body.url) throw new Error(JSON.stringify(body));
   return body.url;
 }
 
 async function record(name: string) {
-  const namespace = await mf.getDurableObjectNamespace("BASE");
-  // The stub's RPC methods are the DO's own; Miniflare's types describe only fetch.
-  return namespace.get(namespace.idFromName(name)) as unknown as DurableObjectStub<TestBase>;
+  const stub = await recordStub(mf);
+  return stub(name);
 }
 
 describe("files", () => {
@@ -79,7 +78,6 @@ describe("files", () => {
       expect(res.status).toBe(404);
       expect(await res.text()).not.toContain("pwned");
     }
-    // The site's 404 didn't use the token up: only the usercontent origin does.
     expect((await mf.dispatchFetch(url.href)).status).toBe(200);
   });
 
@@ -99,7 +97,6 @@ describe("files", () => {
       "access-control-allow-origin": SITE,
     });
     expect(res.headers.has("set-cookie")).toBe(false);
-    // Nothing else is there, and a session cookie sent along opens nothing either.
     for (const path of ["/", "/api/files", "/sync", `/api/files/${sha256}/token`]) {
       const other = await mf.dispatchFetch(`${USERCONTENT}${path}`, { headers: tab("headers") });
       expect(other.status).toBe(404);
@@ -129,7 +126,6 @@ describe("files", () => {
     const moved = url.pathname.replace(/brf_[0-9a-f]+_/, `brf_${otherId}_`);
     expect((await mf.dispatchFetch(`${USERCONTENT}${moved}`)).status).toBe(404);
     expect((await mf.dispatchFetch(`${USERCONTENT}/f/brf_zz_${"a".repeat(43)}`)).status).toBe(404);
-    // The owner's own token was never touched.
     expect((await mf.dispatchFetch(url.href)).status).toBe(200);
   });
 
@@ -151,7 +147,6 @@ describe("files", () => {
   });
 
   it("keeps the uploader's filename for the person, and opens the file from its sidecar note", async () => {
-    // A fictional student id in the name, as a real one might print a passport number.
     const name = "Nadia Karim transcript 2019331001.pdf";
     const res = await mf.dispatchFetch(`${SITE}/api/files`, {
       method: "POST",
@@ -162,10 +157,10 @@ describe("files", () => {
       },
       body: new TextEncoder().encode("%PDF-Northvale University transcript\n"),
     });
-    const body = (await res.json()) as {
-      file: { sha256: string; name: string; path: string };
-      sidecar: string;
-    };
+    const body = type({
+      file: { sha256: "string", name: "string", path: "string" },
+      sidecar: "string",
+    }).assert(await res.json());
     expect(res.status).toBe(200);
     expect(body.file).toMatchObject({ name, class: "unclassified" });
     expect(body.file.path).toMatch(
@@ -197,22 +192,20 @@ describe("files", () => {
         body: JSON.stringify(body),
       });
     const classOf = async () => {
-      const { files } = (await (
-        await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("relabel") })
-      ).json()) as { files: Array<{ class: string }> };
+      const { files } = type({ files: type({ class: "string" }).array() }).assert(
+        await (await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("relabel") })).json(),
+      );
       return files[0]?.class;
     };
     expect((await kind({ kind: "passport" })).status).toBe(200);
     expect(await classOf()).toBe("vault");
     const asked = await kind({ kind: "transcript" });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
-    // Without a passkey check just now, or with one for another change: the file stays in the vault.
+    const { challenge } = Challenge.assert(await asked.json());
     const unproved = await kind({ kind: "transcript", challenge });
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     expect((await kind({ kind: "transcript", challenge: "b3RoZXI" }, true)).status).toBe(400);
-    // Her session checked a passkey just now, but for another change: the Worker lets nothing through.
     const elsewhere = await mf.dispatchFetch(`${SITE}/api/files/${sha256}/kind`, {
       method: "POST",
       headers: { cookie: "user=relabel; proof=b3RoZXI", origin: SITE, "content-type": "application/json" },
@@ -220,11 +213,9 @@ describe("files", () => {
     });
     expect(elsewhere.status).toBe(403);
     expect(await elsewhere.json()).toMatchObject({ needsPasskey: true });
-    // A check for loosening to transcript doesn't loosen it to anything else, and that try used it up.
     expect((await kind({ kind: "cv", challenge }, true)).status).toBe(400);
     expect(await classOf()).toBe("vault");
     expect((await kind({ kind: "transcript", challenge }, true)).status).toBe(403);
-    // She checks her passkey again, for transcript.
     const signed = await mf.dispatchFetch(`${SITE}/api/files/${sha256}/kind`, {
       method: "POST",
       headers: { cookie: "user=relabel; proof=1; check=2", origin: SITE, "content-type": "application/json" },
@@ -241,7 +232,7 @@ describe("files", () => {
       headers: { ...tab("photos"), "content-type": "image/jpeg" },
       body: photo,
     });
-    const { file, sidecar } = (await res.json()) as { file: { sha256: string }; sidecar: string };
+    const { file, sidecar } = WithSidecar.assert(await res.json());
     const base = await record("photos");
     const agent = await base.addConnection({ kind: "cli" });
     await base.setGrants(agent.id, { level: "write", sensitive: true, holdDays: 0 });
@@ -256,36 +247,32 @@ describe("files", () => {
       });
     const asked = await share({ on: true });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await asked.json());
     const shared = await share({ on: true, challenge }, true);
     expect(shared.status).toBe(200);
     expect(await shared.json()).toMatchObject({ file: { shared: true, class: "unclassified" } });
 
-    // The photo itself, opened from R2, beside what the record knows about it.
-    // The RPC stub's mapped type drops the success arm (its value is `unknown`), so it's read as a plain object.
-    const answer: object = await ask();
+    const answer = await ask();
     expect(answer).toMatchObject({ ok: true, images: [{ mimeType: "image/jpeg" }] });
-    const images = "images" in answer && Array.isArray(answer.images) ? answer.images : [];
+    const { images } = Images.assert(answer);
     expect(images.map((image) => Uint8Array.from(Buffer.from(image.data, "base64")))).toEqual([photo]);
     expect(answer).not.toHaveProperty("attach");
 
-    // Turned off, it is gone from the agent again; no passkey is needed to turn it off.
     expect((await share({ on: false })).status).toBe(200);
     expect(await ask()).toMatchObject({ ok: false });
 
-    // The person moves it out of unorganized/, and the file goes along.
-    const [note] = (await base.notes({ actor: "human" })) as Array<{ id: string; rev: number }>;
+    const notes = await base.notes({ actor: "human" });
+    if ("status" in notes) throw new Error(notes.reason);
+    const [note] = notes;
     const moved = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/move`, {
       method: "POST",
       headers: { ...tab("photos"), "content-type": "application/json" },
       body: JSON.stringify({ path: "documents/merit-certificate.md", baseRev: note?.rev }),
     });
     expect(moved.status).toBe(200);
-    const { files } = (await (
-      await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("photos") })
-    ).json()) as {
-      files: Array<{ path: string }>;
-    };
+    const { files } = type({ files: type({ path: "string" }).array() }).assert(
+      await (await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("photos") })).json(),
+    );
     expect(files[0]?.path).toMatch(/^documents\/files\/upload-/);
   });
 
@@ -299,9 +286,8 @@ describe("files", () => {
       },
       body: TRANSCRIPT,
     });
-    const { sidecar, file } = (await res.json()) as { sidecar: string; file: { sha256: string } };
+    const { sidecar, file } = WithSidecar.assert(await res.json());
     const base = await record("handoff");
-    // Reading again is only for a reading that gave up: this one didn't, so nothing is queued.
     const retried = await mf.dispatchFetch(`${SITE}/api/files/${file.sha256}/retry`, {
       method: "POST",
       headers: { ...tab("handoff"), "content-type": "application/json" },
@@ -317,7 +303,9 @@ describe("files", () => {
         headers: tab("handoff"),
       });
       expect(answer.status).toBe(200);
-      return (await answer.json()) as { connections: Array<{ id: string; sees: boolean }>; prompt: string };
+      return type({ connections: type({ id: "string", sees: "boolean" }).array(), prompt: "string" }).assert(
+        await answer.json(),
+      );
     };
     const before = await handoff();
     expect(before.connections).toMatchObject([
@@ -334,8 +322,7 @@ describe("files", () => {
       });
     const asked = await allow({ on: true });
     expect(asked.status).toBe(409);
-    const { challenge } = (await asked.json()) as { challenge: string };
-    // A session that checked no passkey for it can't send the challenge back.
+    const { challenge } = Challenge.assert(await asked.json());
     expect((await allow({ on: true, challenge })).status).toBe(403);
     const granted = await allow({ on: true, challenge }, true);
     expect(granted.status).toBe(200);
@@ -347,10 +334,8 @@ describe("files", () => {
     });
     expect(JSON.stringify(await get())).not.toContain("Nadia");
 
-    // Stopping it needs no passkey and holds at once.
     expect((await allow({ on: false })).status).toBe(200);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [sidecar] } });
-    // Another record's note, or none, is the same 400.
     const other = await mf.dispatchFetch(`${SITE}/api/notes/${sidecar}/handoff`, {
       headers: tab("stranger"),
     });
@@ -364,7 +349,7 @@ describe("files", () => {
       headers: { ...tab("scans"), "content-type": "application/pdf" },
       body: scan,
     });
-    const { file, sidecar } = (await res.json()) as { file: { sha256: string }; sidecar: string };
+    const { file, sidecar } = WithSidecar.assert(await res.json());
     const base = await record("scans");
     const agent = await base.addConnection({ kind: "cli" });
     await base.setGrants(agent.id, { level: "write", sensitive: true, holdDays: 0 });
@@ -377,13 +362,12 @@ describe("files", () => {
         headers: { ...(proved ? proving("scans") : tab("scans")), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    const { challenge } = (await (await share({ on: true })).json()) as { challenge: string };
+    const { challenge } = Challenge.assert(await (await share({ on: true })).json());
     expect((await share({ on: true, challenge }, true)).status).toBe(200);
 
-    // The scan's page, the JPEG the PDF holds, opened from R2: never the PDF itself.
-    const answer: object = await ask();
+    const answer = await ask();
     expect(answer).toMatchObject({ ok: true, value: { photo: { mime: "application/pdf", shared: true } } });
-    const images = "images" in answer && Array.isArray(answer.images) ? answer.images : [];
+    const { images } = Images.assert(answer);
     expect(images.map((image) => Buffer.from(image.data, "base64").subarray(0, 3))).toEqual([
       Buffer.from([0xff, 0xd8, 0xff]),
     ]);
@@ -438,11 +422,7 @@ describe("sensitive note edits", () => {
     const edited = ielts.replace("overall: 8.0", "overall: 8.5");
     const asked = await save("verified", { raw: edited, baseRev: 1 });
     expect(asked.status).toBe(409);
-    const plan = (await asked.json()) as {
-      needsApproval: boolean;
-      planHash: string;
-      items: Array<{ patch: { fields: Record<string, unknown> } }>;
-    };
+    const plan = Plan.assert(await asked.json());
     expect(plan.needsApproval).toBe(true);
     expect(plan.items.map((item) => item.patch.fields["overall"])).toEqual([{ before: 8, after: 8.5 }]);
     expect(await base.rev(ID)).toBe(1);
@@ -453,15 +433,13 @@ describe("sensitive note edits", () => {
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ items: plan.items, challenge: plan.planHash }),
       });
-    // A session that hasn't checked a passkey just now approves nothing: the page asks for one.
     const unproved = await approve(tab("verified"));
     expect(unproved.status).toBe(403);
     expect(await unproved.json()).toMatchObject({ needsPasskey: true });
     const approved = await approve(proving("verified"));
-    const { approvalId } = (await approved.json()) as { approvalId: string };
+    const { approvalId } = Approved.assert(await approved.json());
     expect(approved.status).toBe(200);
 
-    // The approval lets through the change it was given for, not another edit sent with it.
     const other = await save("verified", {
       raw: ielts.replace("overall: 8.0", "overall: 9.0"),
       baseRev: 1,
@@ -473,7 +451,6 @@ describe("sensitive note edits", () => {
     expect(await landed.json()).toEqual({ rev: 2 });
     expect(await base.rev(ID)).toBe(2);
     expect(await base.actorOf(ID)).toBe("human");
-    // Spent: sending it again cites nothing.
     const again = await save("verified", {
       raw: ielts.replace("overall: 8.0", "overall: 7.5"),
       baseRev: 2,

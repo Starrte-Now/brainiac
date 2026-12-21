@@ -1,7 +1,3 @@
-// The models users bring, run headless on the runner's own subscription: Claude Code (`claude -p`) and Codex
-// (`codex exec`). Each run sees Kipi's `/mcp` as its only MCP server and the agent skill, and none of this
-// machine's settings, instructions, hooks, plugins or other servers. Both report the same shape, so a grader never
-// knows which ran.
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -18,55 +14,47 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-export type Event = Record<string, unknown>;
+import * as Schema from "effect/Schema";
 
-/** One tool call, its name as Claude Code says it: `mcp__kipi__<tool>`, `Bash`, `Edit`. */
+import { isFields, isYamlValue, str } from "../../packages/core/src/index.ts";
+import type { Fields, YamlValue } from "../../packages/core/src/index.ts";
+
+export type Event = Fields;
+
 export interface Call {
   readonly tool: string;
   readonly input: unknown;
-  /** The tool refused it or it errored, so it did nothing. */
   readonly failed?: boolean;
-  /** What the tool answered: its JSON when it was JSON, else its text. */
   readonly result?: unknown;
 }
 
-export interface Usage {
-  readonly input: number;
-  readonly output: number;
-  readonly cacheRead: number;
-  readonly cacheWrite: number;
-}
+export const Usage = Schema.Struct({
+  input: Schema.Finite,
+  output: Schema.Finite,
+  cacheRead: Schema.Finite,
+  cacheWrite: Schema.Finite,
+});
+export type Usage = typeof Usage.Type;
 
 export interface Run {
   readonly events: ReadonlyArray<Event>;
   readonly calls: ReadonlyArray<Call>;
-  /** The final answer, as the person reads it. */
   readonly text: string;
-  /** The model that answered, as the harness reports it. */
   readonly model: string;
   readonly usage: Usage;
-  /** What Claude Code says the run cost; Codex reports none. */
   readonly costUsd: number | undefined;
 }
 
 export interface Ask {
   readonly prompt: string;
-  /** Claude Code's default when absent; Codex runs only on a model named here (`gpt-*`). */
   readonly model: string | undefined;
   readonly mcp: { readonly url: string; readonly token: string };
-  /** Appended to the system prompt, as the plugin would load it; empty for a connector, which loads no skill. */
   readonly system: string;
-  /**
-   * A folder the run works in a throwaway copy of, with the model's own shell and file tools, its harness's sandbox
-   * confining writes to the copy. Without one the run has no native tools at all.
-   */
   readonly vault?: string;
 }
 
 export const isCodex = (model: string | undefined) => model?.startsWith("gpt-") ?? false;
 
-// Everything Codex adds beyond its shell and file tools: none of it is Kipi's, and a person's plugins, skills and
-// web access would make a run measure their setup instead.
 const CODEX_EXTRAS = [
   "plugins",
   "apps",
@@ -80,12 +68,9 @@ const CODEX_EXTRAS = [
   "goals",
   "memories",
 ];
-// Without a vault, no shell or file tools either: an answer comes from the record's tools, as Claude Code's `--tools ""`.
 const CODEX_NATIVE = ["shell_tool", "unified_exec"];
-/** The native tools a run with a vault has: the ones a person's Claude Code uses on files. */
 const CLAUDE_NATIVE = "Bash,Read,Edit,Write,Glob,Grep";
 
-/** The command one run spawns. Its token is in `env`, never `args`, so a printed request carries none. */
 export function command(ask: Ask) {
   if (isCodex(ask.model))
     return {
@@ -111,7 +96,6 @@ export function command(ask: Ask) {
           "sandbox_workspace_write.exclude_slash_tmp=true",
           `mcp_servers.kipi.url=${JSON.stringify(ask.mcp.url)}`,
           'mcp_servers.kipi.bearer_token_env_var="KIPI_TOKEN"',
-          // Kipi's tools run without asking, as `--allowedTools` does for Claude Code: nobody is there to ask.
           'mcp_servers.kipi.default_tools_approval_mode="approve"',
           // A TOML basic string: JSON's escapes are valid in one.
           ...(ask.system === "" ? [] : [`developer_instructions=${JSON.stringify(ask.system)}`]),
@@ -135,14 +119,12 @@ export function command(ask: Ask) {
       ...(ask.model === undefined ? [] : ["--model", ask.model]),
       "-p",
       ask.prompt,
-      // Restricted confines the file tools to the working folder (the vault's copy) and keeps none it doesn't name.
       "--restricted",
       "--tools",
       ask.vault === undefined ? "" : CLAUDE_NATIVE,
       ...(ask.vault === undefined
         ? []
         : [
-            // Nobody is there to approve, so edits apply and sandboxed commands run, all inside the copy.
             "--permission-mode",
             "acceptEdits",
             "--settings",
@@ -162,22 +144,20 @@ export function command(ask: Ask) {
   };
 }
 
-/** Whether the Codex sign-in at `file` is one, with tokens, refreshed after the one at `real`. */
 export function refreshedAfter(file: string, real: string) {
   try {
     const read = (path: string) => record(JSON.parse(readFileSync(path, "utf8")));
     const next = read(file);
-    const last = existsSync(real) ? Date.parse(String(read(real)["last_refresh"])) : Number.NaN;
+    const last = existsSync(real) ? Date.parse(str(read(real)["last_refresh"]) ?? "") : Number.NaN;
     return (
       typeof record(next["tokens"])["refresh_token"] === "string" &&
-      Date.parse(String(next["last_refresh"])) > (Number.isNaN(last) ? 0 : last)
+      Date.parse(str(next["last_refresh"]) ?? "") > (Number.isNaN(last) ? 0 : last)
     );
   } catch {
-    return false; // not a sign-in Codex wrote
+    return false;
   }
 }
 
-/** Whether `bin` is on PATH, for a clear error before a paid run starts. */
 export const installed = (bin: string) => spawnSync("which", [bin], { encoding: "utf8" }).status === 0;
 
 /**
@@ -201,10 +181,6 @@ function codexHome() {
   };
 }
 
-/**
- * The model Codex sent each turn to, from the session it wrote in `home`: what its config resolved, not just what
- * the command asked for. Several different ones read as all of them, which no asked model matches.
- */
 export function codexModel(home: string) {
   const sessions = join(home, "sessions");
   const lines = existsSync(sessions)
@@ -223,8 +199,7 @@ export function codexModel(home: string) {
   return [...models].join(" and ");
 }
 
-/** A tool answer's text blocks, read as the JSON Kipi answers with. */
-function answerOf(content: unknown): unknown {
+function answerOf(content: unknown): YamlValue {
   const text =
     typeof content === "string"
       ? content
@@ -233,22 +208,22 @@ function answerOf(content: unknown): unknown {
           .filter((part) => typeof part === "string")
           .join("");
   try {
-    return JSON.parse(text);
+    const value: unknown = JSON.parse(text);
+    return isYamlValue(value) ? value : text;
   } catch {
     return text;
   }
 }
 
-const record = (value: unknown): Event => (typeof value === "object" && value !== null ? { ...value } : {});
+const record = (value: unknown): Event => (isYamlValue(value) && isFields(value) ? value : {});
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
-/** Claude Code's stream-json events as a run. Throws unless it ended in a successful result: no answer to grade. */
 export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
   const init = events.find((e) => e["type"] === "system" && e["subtype"] === "init");
   const result = events.find((e) => e["type"] === "result");
   if (result?.["subtype"] !== "success" || result["is_error"] === true)
     throw new Error(`The run didn't finish: ${JSON.stringify(result ?? "no result event")}`);
-  const usage = record(result?.["usage"]);
+  const usage = record(result["usage"]);
   const parts = events.flatMap((event) => {
     const content = record(event["message"])["content"];
     return Array.isArray(content) ? content.map(record) : [];
@@ -261,7 +236,7 @@ export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
       part["type"] === "tool_use"
         ? [
             {
-              tool: String(part["name"]),
+              tool: str(part["name"]) ?? "",
               input: part["input"],
               ...(results.get(part["id"])?.["is_error"] === true && { failed: true }),
               ...(results.has(part["id"]) && { result: answerOf(results.get(part["id"])?.["content"]) }),
@@ -269,15 +244,15 @@ export function fromClaude(events: ReadonlyArray<Event>): Omit<Run, "events"> {
           ]
         : [],
     ),
-    text: String(result?.["result"] ?? ""),
-    model: String(init?.["model"] ?? ""),
+    text: str(result["result"]) ?? "",
+    model: str(init?.["model"]) ?? "",
     usage: {
       input: count(usage["input_tokens"]),
       output: count(usage["output_tokens"]),
       cacheRead: count(usage["cache_read_input_tokens"]),
       cacheWrite: count(usage["cache_creation_input_tokens"]),
     },
-    costUsd: typeof result?.["total_cost_usd"] === "number" ? result["total_cost_usd"] : undefined,
+    costUsd: typeof result["total_cost_usd"] === "number" ? result["total_cost_usd"] : undefined,
   };
 }
 
@@ -302,7 +277,7 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
             (item["error"] ?? null) !== null || item["status"] === "failed" || result["isError"] === true;
           return [
             {
-              tool: `mcp__${String(item["server"])}__${String(item["tool"])}`,
+              tool: `mcp__${str(item["server"]) ?? ""}__${str(item["tool"]) ?? ""}`,
               input: item["arguments"],
               ...(refused && { failed: true }),
               ...(item["result"] !== undefined && { result: answerOf(result["content"]) }),
@@ -317,7 +292,7 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
           return [];
       }
     }),
-    text: String(items.findLast((item) => item["type"] === "agent_message")?.["text"] ?? ""),
+    text: str(items.findLast((item) => item["type"] === "agent_message")?.["text"]) ?? "",
     model,
     usage: {
       // Codex counts cached input inside input; the summary keeps them apart, as Claude Code does.
@@ -330,10 +305,12 @@ export function fromCodex(events: ReadonlyArray<Event>, model: string): Omit<Run
   };
 }
 
-/**
- * Runs one ask in a new empty folder and reads its events. A run that reports a different model than the one asked
- * throws: a cheaper model answering in its place would pass or fail for the wrong reason.
- */
+const parseEvent = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject));
+
+export function parseEvents(lines: ReadonlyArray<string>): Array<Event> {
+  return lines.filter((line) => line.trimStart().startsWith("{")).map((line) => parseEvent(line));
+}
+
 export async function run(ask: Ask): Promise<Run> {
   const { bin, args, env } = command(ask);
   const cwd = mkdtempSync(join(tmpdir(), "kipi-eval-"));
@@ -349,15 +326,12 @@ export async function run(ask: Ask): Promise<Run> {
       child.on("error", reject);
       child.on("close", resolve);
     });
-    ended.catch(() => {});
-    const events: Array<Event> = [];
-    for await (const line of createInterface({ input: child.stdout })) {
-      try {
-        events.push(JSON.parse(line));
-      } catch {} // not an event: the harness's own warnings
-    }
-    const code = await ended;
+    const [code, lines] = await Promise.all([
+      ended,
+      Array.fromAsync(createInterface({ input: child.stdout })),
+    ]);
     if (code !== 0) throw new Error(`${bin} exited with ${code}.`);
+    const events = parseEvents(lines);
     const done = codex ? fromCodex(events, codexModel(codex.home)) : fromClaude(events);
     checkModel(ask.model, done.model);
     return { events, ...done };
@@ -367,7 +341,6 @@ export async function run(ask: Ask): Promise<Run> {
   }
 }
 
-/** Throws unless `actual` is the model asked for: its id, or an alias it resolves to ("opus"). */
 export function checkModel(asked: string | undefined, actual: string) {
   if (actual === "")
     throw new Error("The run reported no model, so it can't be trusted to be the one asked for.");

@@ -1,11 +1,7 @@
+import { Buffer } from "../bytes.ts";
 // Kipi's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
 // answered which challenge: its session token records only a factor's age, and no Backend API hands over a Clerk
 // passkey's public key. So the Worker keeps the keys and checks each WebAuthn signature itself, whatever Clerk says.
-// Signing in (`signInPasskey`) picks the account by the passkey and gets a Clerk ticket for its session, and approves
-// nothing. A check made for one change on one record approves that change once (`approvalOf`); a check made for none
-// opens originals for a while (`sessionChecked`) and lets a passkey be removed. A person with none makes one at their
-// first approval over that change's own challenge, which approves it in the same prompt. A new one works with no
-// wait, and the person's address is told (`newPasskeyNotice`).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { Signature } from "@kipi/base";
@@ -15,33 +11,26 @@ import type { Db } from "../registry.ts";
 import { APPROVE_MS, checkedOf, isDevUser } from "./identity.ts";
 import type { Checked } from "./identity.ts";
 
-/** How long a challenge this hands out may be answered. */
 const CHALLENGE_MS = 5 * 60_000;
 export const SIGN_IN_COOKIE = "__Host-kipi-passkey";
 export const SIGN_IN_COOKIE_AGE = CHALLENGE_MS / 1_000;
-/** How long a session's row outlives its last ceremony: past both windows a check can count for. */
 const KEEP_MS = 24 * 60 * 60_000;
 /** The longest credential id kept or named: WebAuthn allows 1,023 bytes, which is 1,364 base64url characters. */
 export const ID_LENGTH = 1_364;
-/** What a dev session's stand-in check (dev.ts) is made with, in place of a passkey's credential id. */
 const DEV_CHECK = "dev";
-/** The most checks for a change a session may have waiting for an answer: far more tabs than anyone opens. */
 const OPEN_CHECKS = 20;
 type Ceremony = "add" | "check";
 
-/** The one change a passkey check is for: on which record, and the plan hash, challenge or nonce that names it. */
 export interface Bound {
   readonly baseId: string;
   readonly action: string;
 }
 
-/** One of the person's Kipi passkeys, as the account page lists it. */
 export interface ApprovalPasskey {
   readonly credentialId: string;
   readonly addedAt: number;
 }
 
-/** The signed-in session a ceremony belongs to. */
 export interface Asker {
   readonly userId: string;
   readonly sessionId: string;
@@ -59,26 +48,27 @@ interface Row {
 // SimpleWebAuthn reads; it checks every byte. Plain checks, not a schema library's: this loads during a request, and
 // workerd refuses the code one compiles then.
 const text = (value: unknown) => (typeof value === "string" && value.length <= 16_384 ? value : undefined);
-const member = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null
-    ? Object.entries(value).find(([k]) => k === key)?.[1]
-    : undefined;
+function fields(value: unknown) {
+  if (!value || typeof value !== "object") return new Map<string, unknown>();
+  return new Map<string, unknown>(Object.entries(value));
+}
 const TRANSPORTS = ["ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"] as const;
 
 function credentialOf(body: unknown) {
-  const id = text(member(body, "id"));
-  const rawId = text(member(body, "rawId"));
-  const response = member(body, "response");
-  const clientDataJSON = text(member(response, "clientDataJSON"));
-  if (!id || !rawId || !clientDataJSON || member(body, "type") !== "public-key") return undefined;
+  const input = fields(body);
+  const id = text(input.get("id"));
+  const rawId = text(input.get("rawId"));
+  const response = fields(input.get("response"));
+  const clientDataJSON = text(response.get("clientDataJSON"));
+  if (!id || !rawId || !clientDataJSON || input.get("type") !== "public-key") return undefined;
   return { id, rawId, type: "public-key" as const, clientExtensionResults: {}, response, clientDataJSON };
 }
 
 export function registrationOf(body: unknown): RegistrationResponseJSON | undefined {
   const credential = credentialOf(body);
-  const attestationObject = text(member(credential?.response, "attestationObject"));
+  const attestationObject = text(credential?.response.get("attestationObject"));
   if (!credential || !attestationObject) return undefined;
-  const listed = member(credential.response, "transports");
+  const listed: unknown = credential.response.get("transports");
   const transports = (Array.isArray(listed) ? listed : []).flatMap((named: unknown) =>
     TRANSPORTS.filter((transport) => transport === named),
   );
@@ -88,9 +78,9 @@ export function registrationOf(body: unknown): RegistrationResponseJSON | undefi
 
 export function assertionOf(body: unknown): AuthenticationResponseJSON | undefined {
   const credential = credentialOf(body);
-  const authenticatorData = text(member(credential?.response, "authenticatorData"));
-  const signature = text(member(credential?.response, "signature"));
-  const userHandle = text(member(credential?.response, "userHandle"));
+  const authenticatorData = text(credential?.response.get("authenticatorData"));
+  const signature = text(credential?.response.get("signature"));
+  const userHandle = text(credential?.response.get("userHandle"));
   if (!credential || !authenticatorData || !signature) return undefined;
   const { clientDataJSON, response: _, ...rest } = credential;
   return {
@@ -109,16 +99,13 @@ const rows = (db: Db, userId: string) =>
 
 const transportsOf = (row: Row) => (row.transports ? row.transports.split(",") : []);
 
-/** The person's Kipi passkeys, oldest first. */
 export const approvalPasskeys = async (db: Db, userId: string): Promise<Array<ApprovalPasskey>> =>
   (await rows(db, userId)).map((row) => ({
     credentialId: row.credentialId,
     addedAt: new Date(row.createdAt).getTime(),
   }));
 
-/** Hands this session a challenge for its next ceremony; the last one it was given no longer counts. */
 async function remember(db: Db, asker: Asker, challenge: string, now: number) {
-  // Rows of sessions long done go as new ones come, so the table stays the size of the sessions in use.
   await db.query(
     `delete from "passkey_checks" where greatest("checkedAt", "challengeAt") < $1 and "sessionId" <> $2`,
     [new Date(now - KEEP_MS), asker.sessionId],
@@ -131,16 +118,10 @@ async function remember(db: Db, asker: Asker, challenge: string, now: number) {
   );
 }
 
-/**
- * Hands this session a challenge for a check of one change (`bound`). Each is a row of its own, so two tabs approving
- * two changes never take each other's.
- */
 async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: number, ceremony: Ceremony) {
-  // Rows nobody used go once they can't count: answered within CHALLENGE_MS, used within APPROVE_MS of the answer.
   await db.query(`delete from "passkey_approvals" where "challengeAt" < $1`, [
     new Date(now - CHALLENGE_MS - APPROVE_MS),
   ]);
-  // A session asking over and over keeps only its newest unanswered ones.
   await db.query(
     `delete from "passkey_approvals" where "sessionId" = $1 and "answeredAt" is null and "challenge" not in (
        select "challenge" from "passkey_approvals" where "sessionId" = $1 and "answeredAt" is null
@@ -155,11 +136,9 @@ async function bind(db: Db, asker: Asker, bound: Bound, challenge: string, now: 
   );
 }
 
-/** Takes a challenge `bind` handed this session if `clientDataJSON` answers it in time, once. */
 async function takeBound(db: Db, asker: Asker, clientDataJSON: string, now: number, ceremony: Ceremony) {
   const challenge = answered(clientDataJSON);
   if (!challenge) return undefined;
-  // One statement: of two answers at once, the second finds it answered.
   const { rows: taken } = await db.query(
     `update "passkey_approvals" set "answeredAt" = $4
      where "challenge" = $1 and "sessionId" = $2 and "userId" = $3 and "answeredAt" is null and "challengeAt" > $5
@@ -170,13 +149,6 @@ async function takeBound(db: Db, asker: Asker, clientDataJSON: string, now: numb
   return taken.length > 0 ? challenge : undefined;
 }
 
-/**
- * The person's approval of exactly `bound`, taken once: proof that this session signed a challenge handed out for
- * that change on that record within APPROVE_MS, with a passkey still theirs (or, for a dev account, the stage's
- * stand-in). The row goes in the same statement that checks all of it, so of two requests at once (two tabs, a
- * retry) only one gets the proof: the second waits on the row's lock and then finds it gone. A removal can't land
- * between the checks either. `undefined` for a session that signed for another change, another record, or long ago.
- */
 export async function approvalOf(
   db: Db,
   asker: Asker,
@@ -200,12 +172,10 @@ export async function approvalOf(
       isDevUser(asker.userId),
     ],
   );
-  // Two tabs that both signed it: one approval between them, named by the newer check.
   const [row] = taken.toSorted((a, b) => new Date(b.checkedAt).getTime() - new Date(a.checkedAt).getTime());
   if (!row) return undefined;
   return {
     credentialId: asker.sessionId,
-    // No counter to replay: the check was taken above, and the record uses each plan, review and challenge once.
     counter: 0,
     assertion: JSON.stringify({
       user: asker.userId,
@@ -218,11 +188,6 @@ export async function approvalOf(
   };
 }
 
-/**
- * A dev session's stand-in for checking a passkey for `bound` (dev.ts `/dev/passkey`): a fixture account has no
- * passkey of its own until a test adds one, and its stage may have no Clerk. Only `approvalOf` for a dev account takes
- * these, and dev accounts exist only where dev sign-in does, never on prod.
- */
 export async function standInApproval(db: Db, asker: Asker, bound: Bound, now: number): Promise<void> {
   if (!isDevUser(asker.userId)) throw new Error("Only a dev session's check is stood in for.");
   const challenge = `${DEV_CHECK}:${crypto.randomUUID()}`;
@@ -240,23 +205,18 @@ export async function standInApproval(db: Db, asker: Asker, bound: Bound, now: n
  */
 function answered(clientDataJSON: string): string | undefined {
   try {
-    const data: unknown = JSON.parse(Buffer.from(clientDataJSON, "base64url").toString());
-    if (member(data, "crossOrigin") === true) return undefined;
-    return text(member(data, "challenge"));
+    const data = fields(JSON.parse(Buffer.from(clientDataJSON, "base64url").toString()));
+    if (data.get("crossOrigin") === true) return undefined;
+    return text(data.get("challenge"));
   } catch {
     return undefined;
   }
 }
 
-/**
- * Takes the session's challenge if `clientDataJSON` answers it, once: a second answer finds none, and an old answer
- * from another tab leaves the newer challenge alone. `undefined` once it's too old.
- */
 async function take(db: Db, asker: Asker, clientDataJSON: string, now: number): Promise<string | undefined> {
   const challenge = answered(clientDataJSON);
   if (!challenge) return undefined;
   const { rows: taken } = await db.query<{ challengeAt: Date }>(
-    // Locked as it's read, so of two answers at once only one finds the challenge.
     `with given as (
        select "challengeAt" from "passkey_checks"
        where "sessionId" = $1 and "userId" = $2 and "challenge" = $3 for update
@@ -269,10 +229,6 @@ async function take(db: Db, asker: Asker, clientDataJSON: string, now: number): 
   return row && now - new Date(row.challengeAt).getTime() < CHALLENGE_MS ? challenge : undefined;
 }
 
-/**
- * When this session last signed with one of the person's passkeys, counted only while that passkey is
- * still theirs: a check by one since removed proves nothing. One statement, so a removal can't land in between.
- */
 export async function checkedAt(db: Db, asker: Asker): Promise<number | undefined> {
   const { rows: found } = await db.query<{ checkedAt: Date }>(
     `select c."checkedAt" from "passkey_checks" c
@@ -284,10 +240,6 @@ export async function checkedAt(db: Db, asker: Asker): Promise<number | undefine
   return row && new Date(row.checkedAt).getTime();
 }
 
-/**
- * What `asker`'s last check made for no one change allows (identity.ts `Checked`): opening originals, never approving
- * a change, which takes `approvalOf`.
- */
 export async function sessionChecked(db: Db, asker: Asker, now: number): Promise<Checked> {
   const passkeyAt = await checkedAt(db, asker);
   return passkeyAt === undefined ? { passkey: false } : checkedOf({ ...asker, passkeyAt }, now);
@@ -306,10 +258,6 @@ const checked = (db: Db, asker: Asker, credentialId: string, now: number) =>
 const userHandle = (userId: string) =>
   new Uint8Array(createHash("sha256").update(`kipi approvals ${userId}`).digest());
 
-/**
- * What the browser needs to make a new passkey on this device. With `bound`, making it is the check for that one
- * change (`approvalOf`): a person's first approval takes one prompt.
- */
 export async function addOptions(
   db: Db,
   asker: Asker,
@@ -324,7 +272,6 @@ export async function addOptions(
     rpID: new URL(origin).hostname,
     userID: userHandle(asker.userId),
     userName: email ?? "Kipi",
-    // Where the device's passkey list shows it, this tells it from a Clerk passkey for the same site and address.
     userDisplayName: `${email ?? "Your record"} (Kipi)`,
     attestationType: "none",
     excludeCredentials: (await rows(db, asker.userId)).map((row) => ({
@@ -340,12 +287,6 @@ export async function addOptions(
   return options;
 }
 
-/**
- * Keeps the passkey the browser made, once its answer checks out. Making it took the person's fingerprint, face or
- * PIN: made over a challenge bound to a change, it is the check for that change only; otherwise the session counts as
- * having just checked it. A credential id that's already kept, anyone's, is refused: a device picks its own ids, and
- * one copying a passkey's id proves nothing about that passkey.
- */
 export async function addPasskey(
   db: Db,
   asker: Asker,
@@ -395,17 +336,12 @@ export async function addPasskey(
   return { added: true };
 }
 
-/**
- * What the browser needs to sign with one of the person's passkeys; `undefined` while they have none. With
- * `bound`, the check is for that one change (`approvalOf`); without, for the session (`sessionChecked`).
- */
 export async function checkOptions(db: Db, asker: Asker, origin: string, now: number, bound?: Bound) {
   const passkeys = await rows(db, asker.userId);
   if (passkeys.length === 0) return undefined;
   const { generateAuthenticationOptions } = await import("@simplewebauthn/server");
   const options = await generateAuthenticationOptions({
     rpID: new URL(origin).hostname,
-    // Only these: a Clerk passkey for the same site is never offered.
     allowCredentials: passkeys.map((row) => ({ id: row.credentialId, transports: transportsOf(row) })),
     userVerification: "required",
   });
@@ -414,10 +350,6 @@ export async function checkOptions(db: Db, asker: Asker, origin: string, now: nu
   return options;
 }
 
-/**
- * Checks the browser's signature with one of the person's passkeys, and notes that this session did: for
- * the one change its challenge was handed out for, or for the session when it was handed out for none.
- */
 export async function checkPasskey(
   db: Db,
   asker: Asker,
@@ -426,7 +358,6 @@ export async function checkPasskey(
   now: number,
 ): Promise<{ readonly checked: true } | { readonly error: string }> {
   const passkey = (await rows(db, asker.userId)).find((row) => row.credentialId === response.id);
-  // Taken whatever happens next, so a wrong answer can't be retried against the same challenge.
   const { clientDataJSON } = response.response;
   const bound = await takeBound(db, asker, clientDataJSON, now, "check");
   const challenge = bound ?? (await take(db, asker, clientDataJSON, now));
@@ -450,7 +381,6 @@ export async function checkPasskey(
   return { checked: true };
 }
 
-/** The next counter after a verified assertion, for either sign-in or approval. */
 async function authenticationCounter(
   passkey: Row,
   response: AuthenticationResponseJSON,
@@ -477,10 +407,6 @@ async function authenticationCounter(
 const sealSignInChallenge = (secret: string, origin: string, challenge: string, expiry: string) =>
   createHmac("sha256", secret).update(`passkey sign-in ${origin} ${challenge} ${expiry}`).digest();
 
-/**
- * A challenge to sign in with, naming no passkey: the device offers the discoverable ones it has for this site. Nothing
- * is written for it; the cookie this returns, sealed with the stage's secret, ties it to this browser for CHALLENGE_MS.
- */
 export async function signInOptions(origin: string, secret: string, now: number) {
   const { generateAuthenticationOptions } = await import("@simplewebauthn/server");
   const options = await generateAuthenticationOptions({
@@ -492,12 +418,6 @@ export async function signInOptions(origin: string, secret: string, now: number)
   return { options, cookie: `${options.challenge}.${expiry}.${mac}` };
 }
 
-/**
- * Whose account a passkey just signed in to: the challenge must be the one sealed in this browser's cookie, still in
- * time, and the passkey one of a person's Kipi passkeys now. Only a verified answer writes, taking the challenge
- * once (devices that keep no counter included) in the statement that moves the counter, so a replay finds it taken
- * and a removal can't land between the check and the use. Signing in approves nothing and opens nothing.
- */
 export async function signInPasskey(
   db: Db,
   {
@@ -550,7 +470,6 @@ export async function signInPasskey(
      update "approval_passkeys" set "counter" = $3 where "credentialId" = $1 and "userId" = $2
        and ("counter" < $3 or ("counter" = 0 and $3 = 0)) and exists (select 1 from used)
      returning "userId"`,
-    // Rows go a full window after they expire, so a replay just short of expiry still finds its row.
     [
       passkey.credentialId,
       passkey.userId,
@@ -564,19 +483,12 @@ export async function signInPasskey(
   return user ? { userId: user.userId } : refused;
 }
 
-/**
- * Removes one of the person's passkeys, which then neither signs in nor approves. It needs the session to have signed
- * just now (within identity.ts `APPROVE_MS`, a check made for no one change) with a passkey that is still theirs, since
- * taking one away is as weighty as an approval. One lost with its device goes after adding a new one, which counts as
- * signing with it.
- */
 export async function removePasskey(
   db: Db,
   asker: Asker,
   credentialId: string,
   now: number,
 ): Promise<"removed" | "needsPasskey" | "missing"> {
-  // One statement with the check it goes on: the passkey that made it may be removed by another request meanwhile.
   const { rows: removed } = await db.query(
     `delete from "approval_passkeys" p where p."userId" = $1 and p."credentialId" = $2 and exists (
        select 1 from "passkey_checks" c
@@ -593,10 +505,6 @@ export async function removePasskey(
   return still.length > 0 ? "needsPasskey" : "missing";
 }
 
-/**
- * The email the person's address gets when a passkey is added: it can sign in and approve at once, so if it wasn't
- * them, this is how they find out and where to remove it.
- */
 export const newPasskeyNotice = (to: string, accountURL: string) => ({
   to,
   subject: "A passkey was added to your Kipi account",

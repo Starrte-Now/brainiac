@@ -1,12 +1,6 @@
-// Search telemetry (docs/internals/09_search-telemetry.md): one Analytics Engine point per search and per call that follows
-// one, so `vp run search-stats` can say how agents search, what reading the answers costs them, and where search
-// misses. Points hold counts and labels only: never a question, a note, a title or an id from the record. The record
-// id is the index, as the usage dataset's is, so Analytics Engine samples per record and one busy record can't drown
-// the rest.
 import { whyKey } from "@kipi/base";
 import type { Connection, Observed } from "@kipi/base";
 
-/** Analytics Engine's write side, which is all telemetry needs; scripts read this file without the Workers types. */
 export interface Dataset {
   writeDataPoint(point: {
     readonly indexes: Array<string>;
@@ -15,7 +9,6 @@ export interface Dataset {
   }): void;
 }
 
-/** How the question's embedding went: `skipped` when the record has no vectors yet, so search is keyword-only. */
 export type Embed = "ok" | "skipped" | "failed";
 
 /**
@@ -49,12 +42,10 @@ export const LAYOUT = {
       "compared",
     ],
   },
-  // What a search's answer cost, by part (tools.ts `Spent`), beside its search point.
   cost: {
     blobs: ["tool", "client"],
     doubles: ["chars", "hits", "meaning", "kinds", "me", "linked", "fixed", "zMeaningMin"],
   },
-  // `layout` is "2" on points that count misses by fate; points written before it have "" there, and `explained` 0.
   followUp: {
     blobs: ["tool", "after", "next", "client", "layout"],
     doubles: [
@@ -79,16 +70,11 @@ type Point<L extends Layout> = {
   readonly doubles: Readonly<Record<L["doubles"][number], number>>;
 };
 
-/** A point's columns, in its layout's order. */
 const columns = <L extends Layout>(layout: L, point: Point<L>) => ({
   blobs: layout.blobs.map((name: L["blobs"][number]) => point.blobs[name]),
   doubles: layout.doubles.map((name: L["doubles"][number]) => point.doubles[name]),
 });
 
-/**
- * Tokens an agent reads for an answer of `chars` JSON characters, at about four characters a token. An estimate for
- * comparing searches with each other, not a bill.
- */
 const tokensOf = (chars: number) => Math.ceil(chars / 4);
 
 const SCRIPTS = [
@@ -100,10 +86,6 @@ const SCRIPTS = [
   ["cyrillic", /\p{Script=Cyrillic}/u],
 ] as const;
 
-/**
- * The writing system of most of a question's letters, or `mixed` when none has three quarters of them. Search folds
- * and stems scripts differently (retrieval.md, "Languages"), so a script that ranks badly shows up here.
- */
 function scriptOf(text: string): string {
   const letters = [...text].filter((ch) => /\p{L}/u.test(ch));
   if (letters.length === 0) return "none";
@@ -115,10 +97,6 @@ function scriptOf(text: string): string {
   return best.n / letters.length >= 0.75 ? best.name : "mixed";
 }
 
-/**
- * Which app a connection is: the host of an MCP client's metadata URL (`claude.ai`), `local` for a client on a
- * loopback or bare address, or the connection's kind (`cli`). It names a client app, never the person.
- */
 export function clientOf(connection: Pick<Connection, "kind" | "oauthClientId">): string {
   if (connection.kind !== "oauth" || !connection.oauthClientId) return connection.kind;
   if (!URL.canParse(connection.oauthClientId)) return "oauth";
@@ -126,7 +104,6 @@ export function clientOf(connection: Pick<Connection, "kind" | "oauthClientId">)
   return host === "localhost" || /^[\d.:[\]]+$/.test(host) ? "local" : host;
 }
 
-/** What the record knows about one call, beside what `search()` reported. */
 export interface CallFacts {
   readonly embed: Embed;
   readonly embedMs: number;
@@ -136,7 +113,6 @@ export interface CallFacts {
 
 type SearchEvent = Extract<Observed, { readonly kind: "search" }>;
 
-/** A search point: what `search()` did (`Trace`), what it showed by label, and the answer's size. */
 function searchPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Point<typeof LAYOUT.search> {
   const count = (matched: string) => results.hits.filter((hit) => hit.matched === matched).length;
   const { vectors, ...trace } = results.trace;
@@ -164,11 +140,6 @@ function searchPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Po
   };
 }
 
-/**
- * A cost point: where the answer's characters went (`Parts`; `meaning` is the part of `hits` spent on hits holding
- * none of the question's words). `zMeaningMin` is how near the least near of those stood (`NEAR_Z` is the
- * floor; 0 with none, or with too few notes to judge by): padding sits just above the floor.
- */
 function costPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Point<typeof LAYOUT.cost> {
   const zs = results.hits
     .filter((hit) => hit.matched === "meaning")
@@ -181,7 +152,6 @@ function costPoint({ tool, results, spent }: SearchEvent, call: CallFacts): Poin
 
 type FollowUpEvent = Extract<Observed, { readonly kind: "followUp" }>;
 
-/** A follow-up point: how many notes it opened that the search had shown, and why each it hadn't was left out. */
 function followUpPoint(event: FollowUpEvent, call: CallFacts): Point<typeof LAYOUT.followUp> {
   const why = event.missedWhy ?? [];
   const missed = (fate: string) => why.filter((each) => each.fate === fate).length;
@@ -209,7 +179,6 @@ function followUpPoint(event: FollowUpEvent, call: CallFacts): Point<typeof LAYO
   };
 }
 
-/** Writes one call's events. Never throws: telemetry must not fail a call. */
 export function writeEvents(
   dataset: Dataset | undefined,
   record: string,

@@ -6,14 +6,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { Env } from "./index.ts";
 
 // `cloudflare:workers` only exists inside workerd; a plain stand-in is enough for routing tests.
-// Durable Object behaviour is tested in workerd (base.test.ts).
 vi.mock("cloudflare:workers", () => ({ DurableObject: Object }));
 
-// A stand-in for pg's pool. Connects wait until the test opens it, then fail (no database here); it remembers any
-// connect made after the pool ended, which the real one refuses ("Cannot use a pool after calling end on the pool").
 const pools: Array<FakePool> = [];
 class FakePool {
-  /** Opens every new pool at once, for tests that don't steer the timing. */
   static openAtOnce = false;
   ended = false;
   connects = 0;
@@ -36,7 +32,6 @@ class FakePool {
     this.ended = true;
   }
 }
-// /health/db's client, which finds no database either.
 class FakeClient {
   async connect(): Promise<never> {
     throw new Error("no database in tests");
@@ -46,9 +41,52 @@ class FakeClient {
 vi.mock("pg", () => ({ Pool: FakePool, Client: FakeClient }));
 
 const { default: worker } = await import("./index.ts");
-// Routing never touches bindings; /health/db is proved against a real stage instead.
-const get = (path: string) =>
-  worker.fetch(new Request(`https://kipi.test${path}`), {} as Env, {} as ExecutionContext);
+const context = { waitUntil: () => {} };
+const unexpected = (): never => {
+  throw new Error("Unexpected binding access");
+};
+
+function testEnv(calls: Array<Array<unknown>> = [], options: Partial<Env> = {}): Env {
+  const unused = (name: string): never => {
+    calls.push([name]);
+    throw new Error(`Unexpected access to ${name}`);
+  };
+  return {
+    STAGE: "pr-1",
+    SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
+    HYPERDRIVE: {
+      connectionString: "postgres://test",
+      connect: unexpected,
+      host: "test",
+      ip: "127.0.0.1",
+      port: 5432,
+      user: "test",
+      password: "",
+      database: "test",
+    },
+    get BASE(): never {
+      return unused("BASE");
+    },
+    get BLOBS(): never {
+      return unused("BLOBS");
+    },
+    get JOBS(): never {
+      return unused("JOBS");
+    },
+    get OCR(): never {
+      return unused("OCR");
+    },
+    get VAULT_KEY(): never {
+      return unused("VAULT_KEY");
+    },
+    get ASSETS(): never {
+      return unused("ASSETS");
+    },
+    ...options,
+  };
+}
+
+const get = (path: string) => worker.fetch(new Request(`https://kipi.test${path}`), testEnv(), context);
 
 describe("worker", () => {
   it("answers /health", async () => {
@@ -57,8 +95,6 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
-  // Clerk's consent card posts to its Frontend API, which refuses `Origin: null`; and a page that lets an agent into the
-  // record must never sit in another site's frame, where a click could be borrowed.
   it("serves the consent page unframeable, with the referrer policy Clerk's consent form needs", async () => {
     const res = await get("/oauth-consent");
     expect(res.status).toBe(200);
@@ -66,17 +102,11 @@ describe("worker", () => {
     expect(await res.text()).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
   });
 
-  // Clerk's authorize step sends an MCP client's signed-out browser to /sign-in with `redirect_url`; the page must go
-  // back there, on the Frontend API the stage's publishable key names, and nowhere else on it.
   it("lands sign-in back on Clerk's authorize step for an MCP client, and on the site's own pages first", async () => {
     const clerk = "https://example-1.clerk.accounts.dev";
-    const env = { CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example-1.clerk.accounts.dev$")}` } as Env;
+    const env = testEnv([], { CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example-1.clerk.accounts.dev$")}` });
     const landsOn = async (query: string) => {
-      const res = await worker.fetch(
-        new Request(`https://kipi.test/sign-in?${query}`),
-        env,
-        {} as ExecutionContext,
-      );
+      const res = await worker.fetch(new Request(`https://kipi.test/sign-in?${query}`), env, context);
       return /const landsOn = ("[^"]*");/.exec(await res.text())?.[1];
     };
     const authorize = `${clerk}/oauth/authorize-with-immediate-redirect?client_id=c1`;
@@ -98,15 +128,14 @@ describe("worker", () => {
 
   it("serves the web app's shell for any other page, but not for a missing file", async () => {
     const asked: Array<string> = [];
-    const env = {
-      ASSETS: { fetch: async (req: Request) => (asked.push(req.url), new Response("shell")) },
-    } as Env;
+    const env = testEnv([], {
+      ASSETS: {
+        connect: unexpected,
+        fetch: async (input) => (asked.push(new Request(input).url), new Response("shell")),
+      },
+    });
     const page = (path: string, accept: string) =>
-      worker.fetch(
-        new Request(`https://kipi.test${path}`, { headers: { accept } }),
-        env,
-        {} as ExecutionContext,
-      );
+      worker.fetch(new Request(`https://kipi.test${path}`, { headers: { accept } }), env, context);
 
     const res = await page("/notes/abc?x=1", "text/html,application/xhtml+xml");
     expect(await res.text()).toBe("shell");
@@ -115,42 +144,34 @@ describe("worker", () => {
   });
 
   it("sends plain HTTP to HTTPS before auth runs, keeping the method, path and query", async () => {
-    // Passkeys and Secure cookies need HTTPS, so nothing is answered over http.
     const res = await worker.fetch(
       new Request("http://kipi.test/api/apps/disconnect?x=1", { method: "POST" }),
-      {} as Env,
-      {} as ExecutionContext,
+      testEnv(),
+      context,
     );
     expect(res.status).toBe(308);
     expect(res.headers.get("location")).toBe("https://kipi.test/api/apps/disconnect?x=1");
   });
 
   it("has no dev sign-in on prod, even with a token bound", async () => {
-    const env = { STAGE: "prod", DEV_SIGN_IN_TOKEN: "t" } as Env;
+    const env = testEnv([], { STAGE: "prod", DEV_SIGN_IN_TOKEN: "t" });
     const res = await worker.fetch(
       new Request("https://kipi.test/dev/sign-in", {
         method: "POST",
         headers: { authorization: "Bearer t" },
       }),
       env,
-      {} as ExecutionContext,
+      context,
     );
     expect(res.status).toBe(404);
   });
 
   it("leaves local dev on http://localhost alone", async () => {
-    const res = await worker.fetch(
-      new Request("http://localhost:1337/health"),
-      {} as Env,
-      {} as ExecutionContext,
-    );
+    const res = await worker.fetch(new Request("http://localhost:1337/health"), testEnv(), context);
     expect(res.status).toBe(200);
   });
 });
 
-// Two fixed bugs as rules over every request, not the one each was found with. Sign-in over plain HTTP answered
-// 500 on every request (#75); and a quick answer once ended the database pool while work that needed it was still
-// to come (#84).
 describe("for any request", () => {
   const segment = fc.stringMatching(/^[a-zA-Z0-9._~-]{1,12}$/);
   const path = fc.oneof(
@@ -188,7 +209,6 @@ describe("for any request", () => {
       .map((pairs) => `?${pairs.map(([key, value]) => `${key}=${value}`).join("&")}`),
   );
   const method = fc.constantFrom("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD");
-  /** Names that are not this machine, some made to look like it. */
   const elsewhere = fc.oneof(
     fc.constantFrom(
       "kipi.test",
@@ -207,14 +227,7 @@ describe("for any request", () => {
   const here = fc.constantFrom("localhost", "127.0.0.1", "[::1]", "usercontent.localhost", "a.b.localhost");
   const port = fc.constantFrom("", ":1337", ":8787");
   const calls: Array<Array<unknown>> = [];
-  const env = {
-    STAGE: "pr-1",
-    HYPERDRIVE: { connectionString: "postgres://test" },
-    SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
-    BASE: recorder(calls),
-    BLOBS: recorder(calls),
-    JOBS: recorder(calls),
-  } as Env;
+  const env = testEnv(calls);
 
   it("over plain HTTP from anywhere but this machine, answers only a redirect to the same place on HTTPS", async () => {
     await fc.assert(
@@ -224,11 +237,10 @@ describe("for any request", () => {
         const res = await worker.fetch(
           new Request(`http://${host}${at}${where}${asked}`, { method: how }),
           env,
-          {} as ExecutionContext,
+          context,
         );
         expect(res.status).toBe(308);
         expect(res.headers.get("location")).toBe(new URL(`https://${host}${at}${where}${asked}`).toString());
-        // Nothing ran first: no record, file store or queue was reached, and no database pool was made.
         expect(calls).toEqual([]);
         expect(pools.length).toBe(made);
       }),
@@ -238,7 +250,7 @@ describe("for any request", () => {
 
   it("on prod, answers nothing under /dev/ and takes no dev token or dev session, even with the token bound", async () => {
     const token = "a-dev-sign-in-token-bound-by-mistake";
-    const prod = { ...env, STAGE: "prod", DEV_SIGN_IN_TOKEN: token } as Env;
+    const prod = testEnv(calls, { STAGE: "prod", DEV_SIGN_IN_TOKEN: token });
     FakePool.openAtOnce = true;
     try {
       await fc.assert(
@@ -259,11 +271,10 @@ describe("for any request", () => {
                 headers: { ...(authorization && { authorization }), origin: "https://kipi.test" },
               }),
               prod,
-              {} as ExecutionContext,
+              context,
             );
             expect(res.status).toBe(404);
             expect(res.headers.get("set-cookie")).toBeNull();
-            // No record was reached for it.
             expect(calls).toEqual([]);
           },
         ),
@@ -287,13 +298,12 @@ describe("for any request", () => {
           query,
           method,
           async (host, secure, at, where, asked, how) => {
-            // Over HTTPS anywhere, or plain HTTP here: the request is served, whatever comes of it.
             fc.pre(secure || /(^|\.)localhost$|^127\.0\.0\.1$|^\[::1\]$/.test(host));
             const made = pools.length;
             const work: Array<Promise<unknown>> = [];
             const ctx = {
               waitUntil: (promise: Promise<unknown>) => void work.push(promise),
-            } as ExecutionContext;
+            };
             const res = await worker
               .fetch(
                 new Request(`${secure ? "https" : "http"}://${host}${at}${where}${asked}`, { method: how }),
@@ -304,7 +314,7 @@ describe("for any request", () => {
                 if (error instanceof Error && error.message === "no database in tests") return undefined;
                 throw error;
               });
-            if (res && !secure) expect(res.headers.get("location") ?? "").not.toMatch(/^https:/);
+            expect(!secure ? (res?.headers.get("location") ?? "") : "").not.toMatch(/^https:/);
             await Promise.allSettled(work);
             for (const pool of pools.slice(made)) {
               expect(pool.connectsAfterEnd).toBe(0);
@@ -321,23 +331,8 @@ describe("for any request", () => {
   });
 });
 
-/** A stand-in for any binding that remembers every call made through it, however deep. */
-function recorder(calls: Array<Array<unknown>>): unknown {
-  const fn = (...args: Array<unknown>) => {
-    calls.push(args);
-    return proxy;
-  };
-  const proxy: unknown = new Proxy(fn, {
-    get: (_target, key) => (key === "then" ? undefined : (calls.push([key]), proxy)),
-  });
-  return proxy;
-}
-
-// The cross-tenant suite: a record is reached only through a base id from the session or token. Every route
-// gets another person's base id every way a request can carry one, and must never pass it to a record.
 describe("no route takes a base id from the request", () => {
   const VICTIM = "01M6V1CT1M00000000000000AB";
-  // Every route index.ts serves, plus the ones a record would be reached through. A new route goes here.
   const ROUTES = [
     "/health",
     "/health/db",
@@ -427,22 +422,13 @@ describe("no route takes a base id from the request", () => {
   it.each(ROUTES)("%s", async (route) => {
     const calls: Array<Array<unknown>> = [];
     const work: Array<Promise<unknown>> = [];
-    const ctx = { waitUntil: (promise: Promise<unknown>) => void work.push(promise) } as ExecutionContext;
-    const env = {
-      STAGE: "pr-1",
-      HYPERDRIVE: { connectionString: "postgres://test" },
-      SIGNING_SECRET: "a-test-secret-that-is-long-enough-to-pass",
-      DEV_SIGN_IN_TOKEN: "not-the-one-sent",
-      BASE: recorder(calls),
-      BLOBS: recorder(calls),
-      JOBS: recorder(calls),
-    } as Env;
+    const ctx = { waitUntil: (promise: Promise<unknown>) => void work.push(promise) };
+    const env = testEnv(calls, { DEV_SIGN_IN_TOKEN: "not-the-one-sent" });
     const headers = {
       upgrade: "websocket",
       authorization: `Bearer ${VICTIM}`,
       cookie: `base=${VICTIM}`,
       "x-kipi-base": VICTIM,
-      // The DO's own header: a client sending it must not be believed either.
       "x-kipi-actor": `connection:${VICTIM}`,
     };
     const urls = [
@@ -455,8 +441,6 @@ describe("no route takes a base id from the request", () => {
       for (const url of urls) {
         for (const method of ["GET", "POST"]) {
           const body = method === "POST" ? JSON.stringify({ base: VICTIM, baseId: VICTIM }) : null;
-          // Only a route that got as far as the database (there is none here) may throw; any other error fails,
-          // rather than counting as a route that kept the id out.
           const res = await worker
             .fetch(new Request(url, { method, headers, body }), env, ctx)
             .catch((error: unknown) => {
@@ -471,15 +455,6 @@ describe("no route takes a base id from the request", () => {
       FakePool.openAtOnce = false;
       logged.mockRestore();
     }
-    // A forwarded Request or Headers serializes as `{}`, so they are written out: a route that passes the client's
-    // own headers along to a record is caught too.
-    const seen = JSON.stringify(calls, (_key, value: unknown) =>
-      value instanceof Request
-        ? { url: value.url, headers: [...value.headers] }
-        : value instanceof Headers
-          ? [...value]
-          : value,
-    );
-    expect(seen).not.toContain(VICTIM);
+    expect(calls).toEqual([]);
   });
 });

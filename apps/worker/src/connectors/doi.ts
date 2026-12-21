@@ -1,6 +1,3 @@
-// The DOI connector's lookup (docs/internals/08_connectors.md): what a paper's registry says
-// about it, from Crossref, and how often it is cited, from OpenAlex. Both are free and need no key. The DOI is the
-// only thing either one is sent.
 import { bareDoi } from "@kipi/base";
 import type { Found } from "@kipi/base";
 import { type } from "arktype";
@@ -8,7 +5,6 @@ import { type } from "arktype";
 /** Who is asking, as both services ask clients to say. Generic on purpose: never the person's details. */
 const USER_AGENT = "Kipi (https://github.com/arkieforge/brainiac)";
 
-/** How a lookup reaches the outside world: `fetch`, or a test answering in its place. */
 export type Web = (url: string, init: RequestInit) => Promise<Response>;
 
 // Crossref writes `[[null]]` for a date it doesn't have.
@@ -19,7 +15,6 @@ const CrossrefWork = type({
   message: {
     "title?": "string[]",
     "container-title?": "string[]",
-    /** Where a preprint is posted (arXiv), which has no container. */
     "institution?": type({ "name?": "string" }).array(),
     "published?": DateParts,
     "issued?": DateParts,
@@ -37,18 +32,15 @@ const OpenAlexWork = type({ cited_by_count: "number.integer >= 0" });
 
 /** Crossref keeps some markup in titles (`<i>In vivo</i>`); a note holds the words. */
 function plain(text: string | undefined): string | undefined {
-  // Innermost tags first, until none is left: one pass over `<scr<script>ipt>` would leave a tag behind.
   let stripped = text ?? "";
   for (let last = ""; stripped !== last;) {
     last = stripped;
     stripped = stripped.replaceAll(/<[^<>]*>/g, "");
   }
-  // An unclosed one (`</i`) is never a tag either.
   const words = stripped.replaceAll(/[<>]/g, "").replaceAll(/\s+/g, " ").trim();
   return words || undefined;
 }
 
-/** `2026-03-14`, `2026-03` or `2026`: no more precise than the registry is. */
 function dateOf(parts: ReadonlyArray<number | null> = []): string | undefined {
   const known = parts.slice(0, 3);
   const end = known.indexOf(null);
@@ -60,18 +52,13 @@ function dateOf(parts: ReadonlyArray<number | null> = []): string | undefined {
 
 const encode = (doi: string) => doi.split("/").map(encodeURIComponent).join("/");
 
-async function get(web: Web, url: string): Promise<unknown> {
+async function get(web: Web, url: string): Promise<Response | undefined> {
   const response = await web(url, { headers: { "user-agent": USER_AGENT, accept: "application/json" } });
   if (response.status === 404) return undefined;
-  // Anything else is the service failing, not an answer: the job is tried again, and nothing known is erased.
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
-  return response.json();
+  return response;
 }
 
-/**
- * What the registries say about the paper `text` names. A DOI that isn't one, or one Crossref doesn't know, is
- * `missing`. OpenAlex not knowing it yet only leaves the citation count out.
- */
 export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> {
   const doi = bareDoi(text);
   if (doi === undefined) return "missing";
@@ -80,11 +67,10 @@ export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> 
     get(web, `https://api.openalex.org/works/doi:${encode(doi)}`),
   ]);
   if (crossref === undefined) return "missing";
-  const { message: work } = CrossrefWork.assert(crossref);
+  const { message: work } = CrossrefWork.assert(await crossref.json());
   const authors = work.author
     ?.map((author) => plain(author.name ?? [author.given, author.family].join(" ")))
     .filter((name) => name !== undefined);
-  // In Crossref's order, every author kept, so a position counts the same authors the paper does.
   const orcids = work.author?.map((author) => author.ORCID ?? null);
   const title = plain(work.title?.[0]);
   const venue = plain(work["container-title"]?.[0] ?? work.institution?.[0]?.name);
@@ -95,6 +81,6 @@ export async function lookupDoi(text: string, web: Web = fetch): Promise<Found> 
     ...(published && { published }),
     ...(authors?.length && { authors }),
     ...(orcids?.some((id) => id !== null) && { orcids }),
-    ...(openalex !== undefined && { citations: OpenAlexWork.assert(openalex).cited_by_count }),
+    ...(openalex !== undefined && { citations: OpenAlexWork.assert(await openalex.json()).cited_by_count }),
   };
 }

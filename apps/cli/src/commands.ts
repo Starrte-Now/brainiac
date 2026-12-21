@@ -1,7 +1,3 @@
-// The CLI commands that work on a vault with or without the daemon running: doctor and restore. The ones
-// that change what a running daemon does (resume, repair) are request files it watches for. The daemon's
-// lock, pid and request files live in the user's config folder, never in the vault: a deleted vault can't take
-// them with it, and nobody who can only write the vault can plant them.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import {
@@ -32,27 +28,18 @@ import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } fro
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
 
-/** What a running daemon is asked to do; it takes the request when its file appears. */
 export type Request = "resume" | "undo" | "repair";
 
-/** One of this vault's control files in the config folder. */
 function control(config: string, vault: string, kind: "lock" | "pid" | "request"): string {
-  // The vault's real path, so an alias (a symlink to it) is the same vault; once it is deleted, the path the
-  // config holds, which `kipi daemon run` stores already resolved.
   const real = existsSync(vault) ? realpathSync(vault) : resolve(vault);
   const key = createHash("sha256").update(real).digest("hex").slice(0, 16);
   mkdirSync(join(config, "run"), { recursive: true });
   return join(config, "run", `${key}.${kind}`);
 }
 
-/**
- * Takes this vault's daemon lock, held for as long as the process lives: SQLite's exclusive lock on a file,
- * which the OS releases when the process ends, however it ends. Throws if another daemon holds it.
- */
 export function lockVault(config: string, vault: string): () => void {
   const db = new Database(control(config, vault, "lock"), { create: true });
   try {
-    // Waits out a doctor or resume that is only checking the lock.
     db.run("PRAGMA busy_timeout = 2000");
     db.run("PRAGMA locking_mode = EXCLUSIVE");
     db.run("BEGIN EXCLUSIVE");
@@ -60,7 +47,6 @@ export function lockVault(config: string, vault: string): () => void {
     db.close();
     throw new Error("Another kipi daemon is already syncing this vault.");
   }
-  // One left by a daemon that died before taking it isn't for this one: only requests made from now on are.
   rmSync(control(config, vault, "request"), { force: true });
   writeFileSync(control(config, vault, "pid"), String(process.pid));
   return () => {
@@ -69,7 +55,6 @@ export function lockVault(config: string, vault: string): () => void {
   };
 }
 
-/** The pid of the daemon syncing this vault, if one is. The lock says whether it runs; a pid alone can be reused. */
 function runningDaemon(config: string, vault: string): number | undefined {
   const db = new Database(control(config, vault, "lock"), { create: true });
   try {
@@ -80,27 +65,21 @@ function runningDaemon(config: string, vault: string): number | undefined {
     let pid = Number.NaN;
     try {
       pid = Number(readFileSync(control(config, vault, "pid"), "utf8"));
-    } catch {} // locked but not written yet: a daemon starting
+    } catch {}
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
   } finally {
     db.close();
   }
 }
 
-/** Asks the running daemon to act; false if none runs. */
 export function request(config: string, vault: string, what: Request): boolean {
   if (runningDaemon(config, vault) === undefined) return false;
   const file = control(config, vault, "request");
-  // Renamed into place, so the daemon never reads half a request.
   writeFileSync(`${file}.tmp`, what);
   renameSync(`${file}.tmp`, file);
   return true;
 }
 
-/**
- * Calls `on` with each request made to this vault's daemon (after `lockVault`), until the returned function
- * stops watching. A file watch rather than a signal, so it works the same on Windows.
- */
 export function watchRequests(config: string, vault: string, on: (what: Request) => void): () => void {
   const take = () => {
     const what = takeRequest(config, vault);
@@ -108,11 +87,10 @@ export function watchRequests(config: string, vault: string, on: (what: Request)
   };
   // Any event in the folder: some platforms don't name the file, and reading a missing one costs nothing.
   const watcher = watch(dirname(control(config, vault, "request")), take);
-  take(); // one made while the daemon was starting
+  take();
   return () => watcher.close();
 }
 
-/** The request waiting for this daemon, taken so it runs once. */
 function takeRequest(config: string, vault: string): Request | undefined {
   const file = control(config, vault, "request");
   try {
@@ -129,13 +107,10 @@ export interface Check {
   readonly text: string;
 }
 
-/** Whether this folder's filesystem can swap two files in one step (without it, files are never replaced). */
 function canSwap(vault: string): boolean {
-  const [a, b] = ["a", "b"].map((x) => join(vault, ".kipi", `.~kipi-probe-${process.pid}-${x}`)) as [
-    string,
-    string,
-  ];
-  // Made new, never written through whatever might already sit at the name.
+  const prefix = join(vault, ".kipi", `.~kipi-probe-${process.pid}-`);
+  const a = `${prefix}a`;
+  const b = `${prefix}b`;
   for (const [path, text] of [
     [a, "a"],
     [b, "b"],
@@ -151,7 +126,6 @@ function canSwap(vault: string): boolean {
   }
 }
 
-/** `kipi doctor`: everything that keeps this vault from syncing, and what to do about it. */
 export async function doctor(config: string, vault: string, service?: string): Promise<Array<Check>> {
   if (!existsSync(vault)) {
     return [{ ok: false, text: `The vault folder ${vault} is gone. \`kipi repair\` brings it back.` }];
@@ -194,9 +168,8 @@ export async function doctor(config: string, vault: string, service?: string): P
     const client = await SyncClient.open({
       store: state.store,
       send: () => {},
-      // Never sent, but per run: a fixed id would be every vault's, and an id belongs to whoever used it first.
       newClientId: () => crypto.randomUUID(),
-      keepSensitive: true, // read-only: never rewrites the stored remote layer
+      keepSensitive: true,
       schemaVersion: 0,
       appVersion: "doctor",
     });
@@ -213,8 +186,6 @@ export async function doctor(config: string, vault: string, service?: string): P
         checks.push({ ok: false, text: `${known.path}: a newer version from the record waits for you.` });
       }
     }
-    // Files the daemon can't take: symlinks, front-matter that doesn't parse, and, where it can't add one
-    // safely, a missing id.
     const icloud = inICloud(vault);
     for (const path of walkVault(vault)) {
       if (!isNote(path, icloud) || state.known(path)) continue;
@@ -236,7 +207,6 @@ export async function doctor(config: string, vault: string, service?: string): P
   return checks;
 }
 
-/** What offline search ranks by: the laptop's model, its size, and how many of the chunks it covers it embedded. */
 function offlineModel(config: string, vault: string): Check {
   if (loadConfig(config).offlineModel === false)
     return {
@@ -245,7 +215,6 @@ function offlineModel(config: string, vault: string): Check {
     };
   const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
   const hasFiles = downloaded(modelDir(config));
-  // The chunks of the record's version of each note kept here, as the daemon embeds them, against what index.db holds.
   const read = (name: string) => {
     const path = join(vault, ".kipi", name);
     refuseSymlinks(path);
@@ -272,7 +241,7 @@ function offlineModel(config: string, vault: string): Check {
           .all(LOCAL_MODEL)
           .map((row) => row.at),
       );
-    } catch {} // an index.db from before vectors: none yet
+    } catch {}
     for (const { noteId, ...note } of state
       ?.query<Remote & { noteId: string }, []>("SELECT noteId, rev, path, raw, class FROM sync_remote")
       .all() ?? []) {
@@ -308,13 +277,7 @@ function offlineModel(config: string, vault: string): Check {
   };
 }
 
-/**
- * `kipi restore <file>`: the versions sync writes took off disk in the last 7 days, newest first; with
- * `pick` (1 is the newest) that version goes back in the file, as if you saved it. What it replaces is kept
- * the same way, so a restore can be undone.
- */
 export function restore(vault: string, path: string, now: number, pick?: number): Array<string> {
-  // The daemon's own checks: its folder must be real, and the path a note inside the vault.
   if (lstatSync(join(vault, ".kipi")).isSymbolicLink()) {
     throw new Error("The vault's .kipi folder is a symlink; Kipi won't write through it.");
   }
@@ -337,7 +300,6 @@ export function restore(vault: string, path: string, now: number, pick?: number)
     const current = readNote({ root: vault }, path);
     if (current === null) throw new Error(`${path} isn't a plain file; Kipi won't write through it.`);
     const noteId = state.known(path)?.noteId;
-    // What it replaces is kept aside like any sync write's, so the daemon catches an editor still writing into it.
     const disk = { root: vault, aside: join(vault, ".kipi", "displaced") };
     const placed = place(disk, path, version.text, current, noteId);
     if (placed.taken) throw new Error(`${path} isn't a plain file; Kipi won't write through it.`);

@@ -33,12 +33,19 @@ describe("mergeType", () => {
     });
   });
 
+  it("keeps field order and removes a field even when its name exists on Object", () => {
+    const original = { fields: { country: {}, constructor: {} } };
+    const mine = { fields: { country: {}, visa: {} } };
+    const theirs = { fields: { city: {}, ...original.fields } };
+    const result = mergeType(original, mine, theirs);
+    expect("merged" in result && Object.keys(result.merged.fields)).toEqual(["city", "country", "visa"]);
+  });
+
   it("refuses the same field changed two ways, and never unions a field's values", () => {
     const values = (v: Array<string>) => ({ ...base, fields: { ...base.fields, purpose: { values: v } } });
     expect(mergeType(base, values(["study", "work"]), values(["study", "family"]))).toEqual({
       conflicts: ["fields.purpose"],
     });
-    // Both sides adding the same thing is no conflict.
     expect(mergeType(undefined, values(["study"]), values(["study"]))).toEqual({ merged: values(["study"]) });
   });
 });
@@ -62,7 +69,6 @@ describe("newTypeIssues", () => {
         fields: { start: { kind: "date" }, status: {} },
       }),
     ).toEqual([]);
-    // Shared fields like title and tags don't earn a type.
     expect(
       newTypeIssues("MusicGrade", { folder: "facts/music", fields: { title: {}, tags: {}, grade: {} } })[0],
     ).toMatch(/1 field of its own.*Fact with tags/);
@@ -101,7 +107,6 @@ describe("holdsGrades", () => {
     expect(gradeFields({ type: "Draft", claims: [{ note: "x", field: "cgpa", value: 3.82 }] })).toEqual([
       "claims:cgpa",
     ]);
-    // A source naming the field it proves holds no grade itself, nor does a glossary naming the words.
     expect(holdsGrades({ type: "Role", sources: [{ id: "t", fields: ["cgpa"] }] })).toBe(false);
     expect(holdsGrades({ type: "Settings", kind: "glossary", terms: { CGPA: "GPA" } })).toBe(false);
     expect(holdsGrades({ type: "Settings", kind: "outputs", cgpa: 3.82 })).toBe(true);
@@ -109,7 +114,6 @@ describe("holdsGrades", () => {
     expect(holdsGrades({ type: "Settings", kind: "glossary", terms: { CGPA: 3.82 } })).toBe(true);
     expect(holdsGrades({ type: "Settings", kind: "glossary", terms: [{ cgpa: 3.82 }] })).toBe(true);
     expect(holdsGrades({ type: "Draft", claims: [{ note: "x", field: "org", value: "Acme" }] })).toBe(false);
-    // A path to a grade field, and a question carrying a grade's value, hold one; a question only asking doesn't.
     expect(
       holdsGrades({ type: "Draft", claims: [{ note: "t", field: "extracted.cgpa", value: 3.82 }] }),
     ).toBe(true);

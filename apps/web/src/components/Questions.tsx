@@ -9,7 +9,6 @@ import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Pip } from "./Pip.tsx";
 
-/** What the person typed, as the value the answer stores, or what's wrong with it. */
 function valueOf(
   question: Question,
   input: string | boolean,
@@ -22,7 +21,6 @@ function valueOf(
   return Number.isFinite(number) ? { value: number } : { issue: "That isn't a number." };
 }
 
-/** The input a suggestion fills in, without sending it: it's applied only when the person taps Save. */
 const shown = (value: YamlValue | undefined) =>
   value === undefined || value === null ? "" : typeof value === "string" ? value : show(value);
 
@@ -90,7 +88,6 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
         {question.why}
         {question.sensitive && <span className="badge sensitive">sensitive</span>}
         {question.filer && <span className="badge filer">from background filing</span>}
-        {/* A question about no note answers into its own Question note, which is nothing to open. */}
         {target && (
           <Link to="/n/$noteId" params={{ noteId: target }}>
             Open {noteTitle(client, target, client?.state.remote.get(target)?.path ?? "the note")}
@@ -129,7 +126,6 @@ function Card({ question, onSaved }: { readonly question: Question; readonly onS
   );
 }
 
-/** Whether the weekly email of questions goes out, from the record; its switch is on /emails. Offline, nothing. */
 function WeeklyEmail() {
   const on = useEmails()[0]?.questions;
   if (on === undefined) return null;
@@ -140,15 +136,13 @@ function WeeklyEmail() {
   );
 }
 
-/** Your questions: what the record is missing, a few at a time, each answered in place. */
 export function Questions() {
   const { client, manifest, status, schemaLoaded } = useRecord();
   const hash = useLocation({ select: (location) => location.hash });
   const [all, setAll] = useState(false);
-  // An answered card leaves the list, so the page says where the answer went: agents read it only when asked.
   const [saved, setSaved] = useState(false);
+  const [now] = useState(Date.now);
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
-  const now = Date.now();
   const open = questionsOf(client, manifest, now);
   const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
   return (
@@ -180,7 +174,6 @@ export function Questions() {
         </div>
       )}
       <ul>
-        {/* A letter's question keeps its id while it moves a step on: new words start the card afresh. */}
         {asked.map((question) => (
           <Card key={`${question.id} ${question.text}`} question={question} onSaved={() => setSaved(true)} />
         ))}

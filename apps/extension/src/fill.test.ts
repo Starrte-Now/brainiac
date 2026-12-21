@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The page side of Fill: which field each value lands in, and when nothing should be filled at all.
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { fillPage } from "./fill.ts";
@@ -79,7 +78,6 @@ describe("fillPage", () => {
     for (const pressed of ["https://campus.tum.de/apply", new URL("/other-page", HERE).href])
       expect(fillPage(LOGIN, pressed)).toMatchObject({ refused: expect.stringMatching(/moved/) });
     expect(valueOf("#p")).toBe("");
-    // Its # part is the page's own to change.
     expect(fillPage(LOGIN, `${HERE.split("#")[0]}#step-2`)).toMatchObject({
       filled: ["Username", "Password"],
     });

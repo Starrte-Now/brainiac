@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { isMap, isPair, isScalar, isSeq, parseDocument } from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNote, splitNote } from "./note.ts";
+import { isFields, parseNote, splitNote } from "./note.ts";
 import { patch } from "./patch.ts";
 import type { Path, YamlValue } from "./patch.ts";
 import { resolveRelation } from "./paths.ts";
@@ -15,7 +15,6 @@ const notes = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
   .map((file) => ({ path: relative(ROOT, join(ROOT, file)), raw: readFileSync(join(ROOT, file), "utf8") }));
 const manifest = parseManifest(readFileSync(join(ROOT, "okf-base.yaml"), "utf8"));
 
-/** Every scalar's path and value, from the source. */
 function leaves(yaml: string): Array<[Path, YamlValue]> {
   const out: Array<[Path, YamlValue]> = [];
   const doc = parseDocument(yaml);
@@ -38,7 +37,6 @@ describe("the fixture record", () => {
 
   it.each(notes)("$path round-trips byte for byte", ({ raw }) => {
     expect(patch(raw, [])).toBe(raw);
-    // Writing every value back as it is leaves the file untouched, comments and quoting included.
     for (const [path, value] of leaves(splitNote(raw).yaml)) {
       expect(patch(raw, [{ op: "set", path, value }]), JSON.stringify(path)).toBe(raw);
     }
@@ -54,7 +52,7 @@ describe("the fixture record", () => {
     const proves = Array.isArray(data["proves"]) ? data["proves"] : [];
     const relations = [
       ...(typeof data["supersedes"] === "string" ? [data["supersedes"]] : []),
-      ...sources.map((source: unknown) => Reflect.get(Object(source), "resource")),
+      ...sources.map((source) => (isFields(source) ? source["resource"] : undefined)),
       ...proves,
     ].filter((relation): relation is string => typeof relation === "string");
     const paths = new Set(notes.map((note) => note.path));

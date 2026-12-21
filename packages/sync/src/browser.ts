@@ -1,4 +1,3 @@
-// Its own entry point (`@kipi/sync/browser`), so the Worker and the CLI never type-check against the DOM.
 import type { Remote } from "./client.ts";
 import { fromSaved } from "./store.ts";
 import type { Saved, Store } from "./store.ts";
@@ -15,10 +14,22 @@ const committed = (tx: IDBTransaction) =>
     tx.addEventListener("abort", () => reject(tx.error ?? new Error("IndexedDB write aborted.")));
   });
 
-/**
- * A store in the IndexedDB database `name`: the saved part under one key, each remote note under its id. `close`
- * ends its connection, which an open one would hold against deleting the database (sign-out does that).
- */
+interface SyncStores {
+  client: {
+    get(key: "saved"): IDBRequest<Saved | undefined>;
+    put(value: Saved, key: "saved"): IDBRequest<IDBValidKey>;
+  };
+  remote: Pick<IDBObjectStore, "getAllKeys" | "clear" | "delete"> & {
+    getAll(): IDBRequest<Array<Remote>>;
+    put(value: Remote, key: string): IDBRequest<IDBValidKey>;
+  };
+}
+
+const stores = (tx: IDBTransaction): SyncStores => ({
+  client: tx.objectStore("client"),
+  remote: tx.objectStore("remote"),
+});
+
 export function indexedDbStore(name: string): Store & { readonly close: () => Promise<void> } {
   const opening = indexedDB.open(name, 1);
   opening.addEventListener("upgradeneeded", () => {
@@ -29,23 +40,25 @@ export function indexedDbStore(name: string): Store & { readonly close: () => Pr
   return {
     async load() {
       const tx = (await db).transaction(["client", "remote"], "readonly");
-      const saved = tx.objectStore("client").get("saved");
-      const ids = tx.objectStore("remote").getAllKeys();
-      const notes = tx.objectStore("remote").getAll();
+      const { client, remote } = stores(tx);
+      const saved = client.get("saved");
+      const ids = remote.getAllKeys();
+      const notes = remote.getAll();
       await committed(tx);
-      const value: Saved | undefined = saved.result;
-      if (!value) return undefined;
-      const remote: Array<Remote> = notes.result;
+      if (!saved.result) return undefined;
       return fromSaved(
-        value,
-        remote.map((note, i) => [String(ids.result[i]), note]),
+        saved.result,
+        notes.result.map((note, i) => {
+          const id = ids.result[i];
+          if (typeof id !== "string") throw new Error("Expected a note id in the remote store.");
+          return [id, note];
+        }),
       );
     },
     async write({ saved, clear, remote }) {
-      // Pending edits are the person's work, so the write is flushed to disk before it counts as done.
       const tx = (await db).transaction(["client", "remote"], "readwrite", { durability: "strict" });
-      tx.objectStore("client").put(saved, "saved");
-      const notes = tx.objectStore("remote");
+      const { client, remote: notes } = stores(tx);
+      client.put(saved, "saved");
       if (clear) notes.clear();
       for (const [noteId, note] of remote) {
         if (note) notes.put(note, noteId);
@@ -59,12 +72,6 @@ export function indexedDbStore(name: string): Store & { readonly close: () => Pr
   };
 }
 
-/**
- * Opens this tab's store; `release` closes it and frees the slot. Every tab is its own client with its own queue, so a tab holds its slot with a Web
- * Lock while it is open; a closed tab's slot, pending edits and all, goes to the next tab that opens.
- * shortcut: a closed tab's queue waits for the next tab to open; adopt free slots into a running tab's queue
- * (as repair does, by changeId) if people lose edits by closing one of two tabs and keeping the other.
- */
 export async function openTabStore(
   prefix: string,
   locks: LockManager = navigator.locks,
@@ -83,13 +90,11 @@ export async function openTabStore(
   }
 }
 
-/** Takes the lock `name` if it is free, and keeps it until the returned function is called. */
 function hold(locks: LockManager, name: string): Promise<(() => Promise<void>) | undefined> {
   return new Promise((resolve, reject) => {
     const { promise: released, resolve: release } = Promise.withResolvers<void>();
     const request = locks.request(name, { ifAvailable: true }, (lock) => {
       if (!lock) return resolve(undefined);
-      // Settles once the lock is free again, so the next tab can take the slot.
       resolve(async () => {
         release();
         await request;

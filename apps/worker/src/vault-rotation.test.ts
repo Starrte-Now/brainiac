@@ -1,6 +1,3 @@
-// The rotation sweep against real Postgres (PGlite) with every migration deploys apply. Rewrapping itself is
-// proved in packages/base (vault-cases.ts) and workerd (test/rotation.test.ts); this is which records it wakes and
-// what the doctor's count says.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,7 +12,6 @@ it("wakes each record not yet on the current key, counts it until it rewraps, an
   const db = new PGlite();
   for (const file of readdirSync(MIGRATIONS).toSorted())
     await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  // Fictional people, tagged as `vp run dev:sign-in --as` makes them. A deleted record still holds sealed files.
   for (const [tag, deleted] of [
     ["ada", null],
     ["ada+gone", "2026-11-01"],
@@ -43,6 +39,5 @@ it("wakes each record not yet on the current key, counts it until it rewraps, an
   woken.length = 0;
   expect(await rewrapRecords(db, "key-two", records)).toEqual({ rewrapped: 0, failed: 1 });
   expect(woken).toEqual(["ada+broken"]);
-  // The next rotation counts every record again.
   expect(await waitingToRewrap(db, "key-three")).toBe(3);
 });

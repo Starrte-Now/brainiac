@@ -3,5 +3,12 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["alchemy.run.ts", "vite.config.ts", "scripts/**/*.ts", "evals/**/*.ts"]
+  "include": [
+    "apps/cli/src/files.d.ts",
+    "apps/web/src/kipi-auth.d.ts",
+    "alchemy.run.ts",
+    "vite.config.ts",
+    "scripts/**/*.ts",
+    "evals/**/*.ts"
+  ]
 }

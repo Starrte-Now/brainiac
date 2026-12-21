@@ -7,7 +7,6 @@ describe("domains", () => {
     expect(savedDomain("tum.de")).toBe("tum.de");
     expect(savedDomain(" https://Campus.TUM.de/login?next=/ ")).toBe("campus.tum.de");
     expect(savedDomain("campus.tum.de.")).toBe("campus.tum.de");
-    // Internationalized names are kept as the browser reaches them.
     expect(savedDomain("münchen.de")).toBe("xn--mnchen-3ya.de");
     for (const bad of ["localhost", "http://tum.de", "10.0.0.1", "https://[::1]/", "", "tum..de", "-tum.de"])
       expect(savedDomain(bad), bad).toBeUndefined();
@@ -15,7 +14,6 @@ describe("domains", () => {
 
   it("reads a page's host as the browser would, and only over https", () => {
     expect(pageHost("https://campus.tum.de/apply")).toBe("campus.tum.de");
-    // Credentials before the host only ever dress up another host.
     expect(pageHost("https://campus.tum.de@evil.example/apply")).toBeUndefined();
     expect(pageHost("https://campus.tum.de.:443/")).toBe("campus.tum.de");
     expect(pageHost("http://campus.tum.de/")).toBeUndefined();
@@ -34,13 +32,13 @@ describe("domains", () => {
 
   it("names a page that imitates the domain as a lookalike", () => {
     for (const host of [
-      "tum.de.login-check.example", // the domain inside another
+      "tum.de.login-check.example",
       "tum-portal.com",
       "campus-tum.de",
-      "turn.de", // rn for m
-      "tvm.de", // one letter off
-      "tmu.de", // two letters swapped
-      "xn--tm-xka.de", // a homograph
+      "turn.de",
+      "tvm.de",
+      "tmu.de",
+      "xn--tm-xka.de",
       "campus.tum.dee",
     ])
       expect(placement(host, "tum.de"), host).toBe("lookalike");

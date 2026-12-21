@@ -1,12 +1,23 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNote, splitNote } from "./note.ts";
+import { parseNote, splitNote, valueAt } from "./note.ts";
 import { patch } from "./patch.ts";
+
+describe("valueAt", () => {
+  it("reads own properties of mappings and lists along a dotted path", () => {
+    const data = { sources: [{ resource: "../documents/trf.md" }], scores: { overall: 7.5 } };
+    expect(valueAt(data, "sources.0.resource")).toBe("../documents/trf.md");
+    expect(valueAt(data, "sources.length")).toBe(1);
+    expect(valueAt(data, "sources.1")).toBeUndefined();
+    expect(valueAt(data, "sources.map")).toBeUndefined();
+    expect(valueAt(data, "scores.overall")).toBe(7.5);
+    expect(valueAt(data, "__proto__")).toBeUndefined();
+  });
+});
 
 describe("parseNote", () => {
   it("reads front-matter as YAML 1.2 whatever its %YAML line says, as other readers show it", () => {
-    // `--- # x` isn't the closing fence, so the directive sits inside the front-matter.
     const note = "---\n%YAML 1.1\n--- # x\nscore: 010\nok: yes\n---\nbody\n";
     expect(parseNote(note).data).toEqual({ score: 10, ok: "yes" });
   });
@@ -23,8 +34,6 @@ describe("parseNote", () => {
   });
 });
 
-// Text made of the pieces that decide where front-matter starts and ends, in any order: fences, both line endings,
-// a byte-order mark anywhere, blank and indented lines, and ordinary YAML and prose.
 const piece = fc.constantFrom(
   "---",
   "---\n",
@@ -54,17 +63,25 @@ describe("splitNote (property)", () => {
         const parts = splitNote(raw);
         expect(raw.slice(parts.bodyStart)).toBe(parts.body);
         expect(raw.slice(parts.yamlStart, parts.yamlStart + parts.yaml.length)).toBe(parts.yaml);
-        // Without front-matter everything is body, but for a byte-order mark, which is neither.
-        if (!parts.hasFrontMatter)
-          expect(`${raw.startsWith("\ufeff") ? "\ufeff" : ""}${parts.body}`).toBe(raw);
-        else {
-          // The fences sit where the offsets say: the opening one first, the closing one just before the body.
-          expect(parts.yamlStart + parts.yaml.length).toBeLessThanOrEqual(parts.bodyStart);
-          expect(raw.slice(0, parts.yamlStart).replace("\ufeff", "")).toMatch(/^---\r?\n$/);
-          expect(raw.slice(parts.yamlStart + parts.yaml.length, parts.bodyStart)).toMatch(
-            /^---[ \t]*(\r?\n)?$/,
-          );
-        }
+        const bom = raw.startsWith("\ufeff") ? "\ufeff" : "";
+        const checked = parts.hasFrontMatter
+          ? {
+              hasFrontMatter: true as const,
+              ordered: parts.yamlStart + parts.yaml.length <= parts.bodyStart,
+              open: /^---\r?\n$/.test(raw.slice(0, parts.yamlStart).replace("\ufeff", "")),
+              close: /^---[ \t]*(\r?\n)?$/.test(
+                raw.slice(parts.yamlStart + parts.yaml.length, parts.bodyStart),
+              ),
+            }
+          : {
+              hasFrontMatter: false as const,
+              whole: `${bom}${parts.body}`,
+            };
+        expect(checked).toEqual(
+          parts.hasFrontMatter
+            ? { hasFrontMatter: true, ordered: true, open: true, close: true }
+            : { hasFrontMatter: false, whole: raw },
+        );
       }),
       { numRuns: 5000 },
     );

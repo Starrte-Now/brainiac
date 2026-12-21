@@ -48,7 +48,6 @@ it("opens on the search, and the keyboard alone picks a note by title and opens 
   const onOpenChange = vi.fn();
   await using screen = await render(<Palette open onOpenChange={onOpenChange} />);
   await expect.element(page.getByRole("combobox", { name: "Go to" })).toHaveFocus();
-  // Typed into whatever has focus, as the person would right after ⌘K.
   await userEvent.keyboard("ielts");
   await expect
     .element(page.getByRole("option", { name: /March 2025/ }))
@@ -66,7 +65,6 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
   const client = mockRecord(IELTS_2025, IELTS_2026, OPEN_QUESTION, MOVED_QUESTION, NOTE_IN_QUESTIONS);
   await using screen = await render(<Tree notes={notesOf(client)} selected={undefined} onOpen={vi.fn()} />);
 
-  // Tree shows ordinary notes (including a non-Question in questions/) and hides open and moved Question notes.
   await expect.element(screen.getByRole("treeitem", { name: "ielts-2025-03.md" })).toBeVisible();
   await expect.element(screen.getByRole("treeitem", { name: "interview-prep.md" })).toBeVisible();
   await expect
@@ -74,7 +72,6 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("treeitem", { name: "moved-question.md" })).not.toBeInTheDocument();
 
-  // Palette keeps the Questions page and ordinary notes, and excludes both Question notes.
   await screen.rerender(<Palette open onOpenChange={vi.fn()} />);
   await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
   await expect.element(page.getByRole("option", { name: /Interview preparation notes/ })).toBeVisible();
@@ -85,7 +82,6 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .element(page.getByRole("option", { name: /Confirm IELTS writing remark/ }))
     .not.toBeInTheDocument();
 
-  // NotePane's MoveForm omits Question-only folders while suggesting folders that hold ordinary notes.
   await screen.rerender(<NotePane noteId={IELTS_2025.id} />);
   const folders = [...screen.container.querySelectorAll(`#folders-${IELTS_2025.id} option`)].map((option) =>
     option.getAttribute("value"),

@@ -1,12 +1,12 @@
-// The real Base DO and jobs consumer, loaded into workerd by base.test.ts. TestBase adds what a test needs to
-// see and steer: reads, a crash, and running the dispatcher when the test says rather than when it fires.
+import { Buffer } from "../src/bytes.ts";
 import {
   dataKey,
   getNote,
   mutate,
   oauthConnection,
   recordApproval,
-  SCHEMA_VERSION,
+  INDEX_VERSION,
+  migrate,
   search,
   unseal,
 } from "@kipi/base";
@@ -36,25 +36,20 @@ export class TestBase extends Base {
   readonly #profiles: Array<(result: "installed" | "dropped") => void> = [];
   readonly #links: Array<(result: "installed" | "dropped") => void> = [];
   readonly #alarms: Array<() => void> = [];
-  /** Sync messages left before the one this instance dies handling; 0 is none. */
   #dieAt = 0;
 
-  /** Alarms the runtime fires do nothing, as if the process died before dispatching. */
   override async alarm(): Promise<void> {
     for (const resolve of this.#alarms.splice(0)) resolve();
   }
 
-  /** Resolves when the runtime next fires this record's alarm. Call it before the write that should arm it. */
   nextAlarm(): Promise<void> {
     return new Promise((resolve) => void this.#alarms.push(resolve));
   }
 
-  /** The real alarm: dispatch due jobs, purge, re-arm. */
   dispatch(): Promise<void> {
     return super.alarm();
   }
 
-  /** "Help improve search" samples, kept as Neon keeps them (samples.ts): at the revision it holds, none once off. */
   readonly #shared: { rev: number | null; samples: Array<Sample> } = { rev: 0, samples: [] };
 
   protected override samples(): Samples {
@@ -71,7 +66,6 @@ export class TestBase extends Base {
     };
   }
 
-  /** The samples kept, as the team reads them. */
   sharedSamples(): Array<Sample> {
     return this.#shared.samples;
   }
@@ -95,7 +89,6 @@ export class TestBase extends Base {
   /** R2 deletes left to fail, as if R2 were down. */
   #blobDeletesFailing = 0;
 
-  /** Set by `holdBlobDeletes`: R2 deletes say they started, then wait for `releaseBlobDelete`. */
   #hold: { started: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } | undefined;
 
   protected override async deleteBlob(r2Key: string): Promise<void> {
@@ -112,12 +105,10 @@ export class TestBase extends Base {
     this.#blobDeletesFailing = n;
   }
 
-  /** R2 deletes wait for `releaseBlobDelete`, as a slow R2 would. */
   holdBlobDeletes(): void {
     this.#hold = { started: Promise.withResolvers(), release: Promise.withResolvers() };
   }
 
-  /** Resolves once a held delete has started, inside its blob's lock. */
   async blobDeleteHeld(): Promise<void> {
     await this.#hold?.started.promise;
   }
@@ -127,42 +118,31 @@ export class TestBase extends Base {
     this.#hold = undefined;
   }
 
-  /** Moves every tombstone and pending blob delete back by `ms`, as if that much time had passed. */
   age(ms: number): void {
     this.sql.all("UPDATE notes SET deletedAt = deletedAt - ? WHERE deletedAt IS NOT NULL", ms);
     this.sql.all("UPDATE blobs_gone SET at = at - ?", ms);
   }
 
-  /** Ends this instance mid-flight; the next call gets a fresh one over the same storage. */
   crash(): void {
     this.ctx.abort("test crash");
   }
 
-  /** The process dies handling the `n`th sync message from now: after its transaction, before its reply. */
   dieHandling(n: number): void {
     this.#dieAt = n;
   }
 
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     if (this.#dieAt === 0 || --this.#dieAt > 0) return super.webSocketMessage(ws, data);
-    const dying = new Proxy(ws, {
-      get: (target, key) => {
-        if (key === "send") return () => this.crash();
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
+    const dying = Object.assign(ws, { send: () => this.crash() });
     return super.webSocketMessage(dying, data);
   }
 
-  /** Open proposals' ids, oldest first. */
   proposals(): Array<string> {
     return this.sql
       .all<{ id: string }>("SELECT id FROM proposals WHERE status = 'open' ORDER BY id")
       .map((row) => row.id);
   }
 
-  /** How the next questions get embedded: as the stand-in does, held until `releaseEmbedding`, or failing. */
   #embedding: "ok" | "held" | "fails" = "ok";
   readonly #released: Array<() => void> = [];
 
@@ -194,37 +174,33 @@ export class TestBase extends Base {
     return this.sql.all<Job>("SELECT * FROM jobs ORDER BY id");
   }
 
-  /**
-   * Back to how the deploy before expiry reminders left a record: no reminders table, no proposals counter,
-   * manifest runs, approvals' askers, disconnected apps or files' `textRead` (which came after), no jobs, no alarm.
-   * The stemming migration among those only makes the search tables again.
-   */
   async beforeReminders(): Promise<void> {
-    this.sql.all("DROP TABLE reminders");
-    this.sql.all("DROP TRIGGER proposals_added");
-    this.sql.all("DROP TRIGGER proposals_changed");
-    this.sql.all("DROP INDEX schema_run");
-    for (const column of ["runId", "actor", "at"]) this.sql.all(`ALTER TABLE schema DROP COLUMN ${column}`);
-    this.sql.all("DROP INDEX approvals_plan");
-    this.sql.all("ALTER TABLE approvals DROP COLUMN actor");
-    this.sql.all("DROP TABLE blocked_apps");
-    this.sql.all("ALTER TABLE files DROP COLUMN textRead");
-    this.sql.all("ALTER TABLE files DROP COLUMN textConsent");
-    for (const trigger of ["files_added", "files_changed", "files_removed"])
-      this.sql.all(`DROP TRIGGER ${trigger}`);
-    this.sql.all("ALTER TABLE notes DROP COLUMN deletedFile");
-    this.sql.all("ALTER TABLE files DROP COLUMN deletedBy");
-    this.sql.all("ALTER TABLE files DROP COLUMN pageImages");
-    this.sql.all("DROP TABLE blobs_gone");
-    this.sql.all("ALTER TABLE audit DROP COLUMN searched");
-    this.sql.all("DROP TABLE last_searches");
-    this.sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    this.sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    this.sql.all("DROP INDEX audit_created");
-    this.sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    this.sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    this.sql.all("DELETE FROM jobs");
-    this.sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 17));
+    const [note] = this.sql.all<{
+      id: string;
+      path: string;
+      raw: string;
+      fm: string;
+      rev: number;
+      hash: string;
+      seq: number;
+      class: NoteClass;
+    }>("SELECT id,path,raw,fm,rev,hash,seq,class FROM notes");
+    if (!note) throw new Error("Expected a seeded note");
+    await this.ctx.storage.deleteAll();
+    const beforeReminders = 21;
+    migrate(this.sql, { to: beforeReminders });
+    this.sql.all(
+      "INSERT INTO notes (id,path,raw,fm,rev,hash,seq,class) VALUES (?,?,?,?,?,?,?,?)",
+      note.id,
+      note.path,
+      note.raw,
+      note.fm,
+      note.rev,
+      note.hash,
+      note.seq,
+      note.class,
+    );
+    this.sql.all("INSERT OR REPLACE INTO meta (key,value) VALUES ('index',?)", INDEX_VERSION);
     await this.ctx.storage.deleteAlarm();
   }
 
@@ -240,15 +216,10 @@ export class TestBase extends Base {
     return getNote(this.sql, noteId)?.rev ?? null;
   }
 
-  /** A note's text, tombstones included. */
   noteRaw(noteId: string): string | null {
     return getNote(this.sql, noteId)?.raw ?? null;
   }
 
-  /**
-   * Loads notes as the person made them, ids in order. A verified one is approved as if the person signed: real
-   * signatures are tested in approvals.test.ts.
-   */
   seed(
     notes: ReadonlyArray<{ readonly path: string; readonly raw: string; readonly class: NoteClass }>,
   ): Array<string> {
@@ -263,7 +234,6 @@ export class TestBase extends Base {
     });
   }
 
-  /** Records the person's signature over `items` as if their passkey checked out, and returns the approval's id. */
   sign(items: ReadonlyArray<PlanItem>): string {
     const signed = { credentialId: "test-passkey", counter: 0, assertion: "{}" };
     const approved = recordApproval(this.sql, items, signed, Date.now());
@@ -271,12 +241,10 @@ export class TestBase extends Base {
     return approved.approvalId;
   }
 
-  /** An MCP client's connection, if it has one. */
   connectionFor(oauthClientId: string): Connection | null {
     return oauthConnection(this.sql, oauthClientId) ?? null;
   }
 
-  /** Sets a connection's grants as if the person signed them (grants are tested in connections.test.ts). */
   setGrants(connectionId: string, grants: Pick<Connection, "level" | "sensitive" | "holdDays">): void {
     this.sql.all(
       "UPDATE connections SET level = ?, sensitive = ?, holdDays = ?, rev = rev + 1 WHERE id = ?",
@@ -287,22 +255,18 @@ export class TestBase extends Base {
     );
   }
 
-  /** Gives the record a manifest, as onboarding does. */
   setManifest(yaml: string): void {
     this.sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", yaml);
   }
 
-  /** Moves every file token past its expiry, as if a minute went by. */
   expireFileTokens(): void {
     this.sql.all("UPDATE file_tokens SET expiresAt = 0");
   }
 
-  /** The record's data key, for a test to open what the vault sealed. */
   async key(): Promise<Uint8Array> {
     return dataKey(this.sql, await this.vaultKeys());
   }
 
-  /** The wrapped data key and the id of the vault key that wraps it, as `meta` keeps them. */
   wrappedDataKey(): Record<string, string> {
     return Object.fromEntries(
       this.sql
@@ -313,7 +277,6 @@ export class TestBase extends Base {
     );
   }
 
-  /** A secret's value. Outside tests only the fill path (secrets.ts) unseals one, for the person. */
   async secretValue(name: string): Promise<string | null> {
     const [row] = this.sql.all<{ ciphertext: string }>("SELECT ciphertext FROM secrets WHERE name = ?", name);
     return row
@@ -361,48 +324,37 @@ export class TestBase extends Base {
     return result;
   }
 
-  /** Resolves when the queue consumer next hands a link check back. Call it before dispatching. */
   nextLink(): Promise<"installed" | "dropped"> {
     return new Promise((resolve) => void this.#links.push(resolve));
   }
 
-  /** Resolves when the queue consumer next hands a profile read back. Call it before dispatching. */
   nextProfile(): Promise<"installed" | "dropped"> {
     return new Promise((resolve) => void this.#profiles.push(resolve));
   }
 
-  /** Resolves when the queue consumer next hands a DOI lookup back. Call it before dispatching. */
   nextLookup(): Promise<"installed" | "dropped"> {
     return new Promise((resolve) => void this.#lookups.push(resolve));
   }
 
-  /** The model each stored vector was made with, one per chunk that has one. */
   vectorModels(): Array<string> {
     return this.sql
       .all<{ model: string }>("SELECT model FROM vectors ORDER BY chunkId")
       .map((row) => row.model);
   }
 
-  /** Resolves when the queue consumer next hands a file job's result back, not a note's. Call it before dispatching. */
   nextFileInstall(): Promise<"installed" | "dropped"> {
     return new Promise((resolve) => void this.#files.push(resolve));
   }
 
-  /** Resolves when the queue consumer next hands a job's result back. Call it before dispatching. */
   nextInstall(): Promise<"installed" | "dropped"> {
     return new Promise((resolve) => void this.#waiting.push(resolve));
   }
 }
 
-/**
- * Stands in for the identity layer (auth/identity.ts) and the registry, and only them: the cookie `user=<name>` is a session for the person
- * whose record is the one named `<name>`. The routes themselves are the real ones (devices.ts).
- */
 const fakeSession =
   (request: Request, env: Env): SignedIn =>
   async () => {
     const user = /(?:^|; )user=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
-    // The fixture student (fictional).
     if (user === undefined) return undefined;
     return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
   };
@@ -413,13 +365,6 @@ const siteUsage: Array<UsageEvent> = [];
 /** The checks the fake site session has let through, as `<user> <change>`: each counts once. */
 const taken = new Set<string>();
 
-/**
- * The site routes' session, faked the same way: `user=<name>` names the record, `passkey=1` says the session checked
- * a passkey in the last 10 minutes, and `proof=<change>` says it checked one just now for that change (a plan hash,
- * challenge or nonce), which is what approving it needs; `proof=1` stands for a check of whatever change the request
- * names. Each check is taken once, as a real one is; `check=<n>` is her nth check for the same change. (index.ts decides these for a real session, from
- * auth/approval-passkeys.ts, which tests the real checks.)
- */
 const fakeSiteSession =
   (request: Request, env: Env): Session =>
   async () => {
@@ -445,12 +390,6 @@ const fakeSiteSession =
     };
   };
 
-/**
- * Stands in for Workers AI. `toMarkdown` reads a test "PDF" (`%PDF-` then pages split by form feeds) as the real
- * one prints a text layer, and embeddings are a few numbers from the text, the same for the same text. A real PDF
- * (fixtures/scans) it reads one page per page object: one line standing for its text if it has fonts, blank if it
- * has none (a scan). The tests that upload one check what OCR made of its images, not its text layer.
- */
 // Without the model's task prefix, so the same text makes the same numbers as a document and as a question.
 const plain = (t: string) => t.replace(/^(?:task: search result \| query|title: none \| text): /, "");
 
@@ -474,10 +413,8 @@ const models = {
   },
 } satisfies Models;
 
-/** The fixture profile's id, whose ownership code its fictional LinkedIn shows. */
 const FIXTURE_PROFILE = "01M7E81W00NTC6KVRWAZQ5KQMG";
 
-/** The outside world: treg as it answers for the fixture student, and the paper registries. */
 const outside = {
   treg: treg({
     "treg.linkedin.user.profile": {

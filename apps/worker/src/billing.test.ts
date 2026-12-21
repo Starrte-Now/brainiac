@@ -1,5 +1,3 @@
-// Polar's webhook against a stand-in Polar (sandbox URLs, as every non-prod stage uses). What a plan does to a record
-// is tested on both engines in packages/base/test/mutate-cases.ts.
 import type { PlanState } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
@@ -31,7 +29,6 @@ const headers = (signature: string, timestamp = VECTOR.timestamp) =>
     "webhook-signature": signature,
   });
 
-/** Signs `body` as Polar does, with the vector's secret. */
 async function signed(body: string, timestamp: number) {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -70,7 +67,6 @@ const state = (
 it("takes only bodies signed with the secret, within the replay window", async () => {
   const now = VECTOR.timestamp * 1000;
   expect(await verified(VECTOR.secret, headers(VECTOR.signature), VECTOR.body, now)).toBe(true);
-  // One of several listed signatures is enough, as when Polar rotates the secret.
   expect(await verified(VECTOR.secret, headers(`v1,bm9wZQ== ${VECTOR.signature}`), VECTOR.body, now)).toBe(
     true,
   );
@@ -79,7 +75,6 @@ it("takes only bodies signed with the secret, within the replay window", async (
   expect(await verified(VECTOR.secret, headers(VECTOR.signature), VECTOR.body, now + 6 * 60_000)).toBe(false);
   expect(await verified(VECTOR.secret, headers("v2,whatever"), VECTOR.body, now)).toBe(false);
 
-  // A secret made before 8 September 2026 keys the HMAC with the UTF-8 bytes of the whole string.
   const old = whsec("older-polar-secret");
   const key = await crypto.subtle.importKey(
     "raw",
@@ -109,7 +104,6 @@ it("reads Pro from an active subscription to the Pro product, and free otherwise
   expect(planFrom(app, state([]))).toEqual(free);
   expect(planFrom(app, state([{ product_id: "prod-other", current_period_end: end }]))).toEqual(free);
   expect(planFrom(app, state([{ product_id: "prod-pro", current_period_end: end }], true))).toEqual(free);
-  // Not ours, or not this event: nothing to do.
   expect(planFrom(app, { ...state([]), data: { ...state([]).data, external_id: null } })).toBeUndefined();
   expect(planFrom(app, { ...state([]), type: "order.paid" })).toBeUndefined();
 });
@@ -137,7 +131,6 @@ it("sets the plan on the person's record only for a verified body", async () => 
     ["user-nadia", { plan: "pro", until: null, at: Date.parse("2026-11-21T10:00:00.000Z") }],
   ]);
 
-  // A customer with no record here is acknowledged; a record that fails makes Polar retry.
   const unknown = { record: async () => undefined, now };
   expect((await webhook(post(await signed(body, timestamp)), app, unknown)).status).toBe(202);
   const down = { record: () => Promise.reject(new Error("the record is down")), now };

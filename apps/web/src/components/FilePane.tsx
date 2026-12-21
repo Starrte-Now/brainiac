@@ -4,7 +4,10 @@ import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { api, refresh, sidecarsOf, useRecord } from "../record.ts";
+import { ask, errorOf, jsonPost } from "../ask.ts";
+import { stringField } from "../decode.ts";
+import { useLoad } from "../load.ts";
+import { refresh, sidecarsOf, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
@@ -15,7 +18,6 @@ import { SyncState } from "./SyncState.tsx";
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
 const OfficeViewer = lazy(() => import("@kipi/render/office").then((m) => ({ default: m.OfficeViewer })));
 
-/** The Office Open XML types the Office viewer draws. */
 const OFFICE = new Map<string, "docx" | "xlsx" | "pptx">([
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
   ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
@@ -39,7 +41,6 @@ const KINDS = [
   "bank-statement",
 ];
 
-/** A passkey check, which lets this session open originals for the next 10 minutes (contract §5). */
 async function checkPasskey() {
   const checked = await passkey();
   if (checked !== true) throw new Error(checked || "No passkey answered.");
@@ -51,20 +52,21 @@ type Opened =
   | { readonly state: "error"; readonly message: string }
   | { readonly state: "open"; readonly url: string };
 
-/** A single-use link for this file on the usercontent origin, or why there isn't one. */
-async function open(sha256: string): Promise<Opened> {
-  const res = await api(`/api/files/${sha256}/token`, { method: "POST" }).catch(() => undefined);
-  if (!res) return { state: "error", message: "The file couldn't load. Check your connection." };
-  const body = await res.json().catch(() => ({}));
-  if (res.ok) return { state: "open", url: body.url };
-  if (body.needsPasskey) return { state: "locked" };
-  return { state: "error", message: body.error ?? "This file can't be shown." };
+async function open(sha256: string, signal: AbortSignal): Promise<Opened> {
+  const answer = await ask(`/api/files/${sha256}/token`, { method: "POST", signal }, stringField("url"));
+  if (answer.kind === "offline")
+    return { state: "error", message: "The file couldn't load. Check your connection." };
+  if (answer.kind === "ok") return { state: "open", url: answer.value };
+  if ("needsPasskey" in answer) return { state: "locked" };
+  return { state: "error", message: errorOf(answer, "This file can't be shown.") };
 }
 
-/**
- * Stand-in for a file while it loads, in the shape its type will take: one block for pictures and video, a page of
- * text otherwise. Fictional, so Skullet never measures or remembers the file itself.
- */
+async function updateFile(path: string, body: object) {
+  const answer = await ask(path, jsonPost(body));
+  await refresh();
+  return answer;
+}
+
 function FileSample({ mime }: { readonly mime: string }) {
   if (mime.startsWith("image/") || mime.startsWith("video/"))
     // oxlint-disable-next-line react/no-unknown-property -- Skullet reads this attribute to draw one block.
@@ -82,7 +84,6 @@ function FileSample({ mime }: { readonly mime: string }) {
   );
 }
 
-/** The file's place while it opens, as still bars (Skullet, DESIGN.md). */
 function FileLoading({ mime }: { readonly mime: string }) {
   return (
     <Skeleton loading label="Opening the file">
@@ -103,7 +104,6 @@ function Bytes({
   const [bytes, setBytes] = useState<Uint8Array>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    // Once: the link works a single time. No cookies go to the usercontent origin.
     fetch(url, { mode: "cors", credentials: "omit" })
       .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("This file is gone."))))
       .then((buffer) => setBytes(new Uint8Array(buffer)))
@@ -169,42 +169,32 @@ function Viewer({
   return <p className="muted">There is no viewer for {mime} files yet.</p>;
 }
 
-/** What the person says a file is. */
 export function KindForm({ file }: { readonly file: FileItem }) {
   const { status } = useRecord();
   const [kind, setKind] = useState(file.kind ?? "");
-  // A kind set elsewhere (another tab, the phone, an agent) shows here, unless the person has typed one of their own.
   const [stored, setStored] = useState(file.kind ?? "");
   if ((file.kind ?? "") !== stored) {
     setStored(file.kind ?? "");
     if (kind === stored) setKind(file.kind ?? "");
   }
   const [message, setMessage] = useState<string>();
-  /** The kind change waiting for the person's passkey, and the challenge the record gave for it. */
   const [asked, setAsked] = useState<{ readonly kind: string; readonly challenge: string }>();
-  const send = async (body: { readonly kind: string; readonly challenge?: string }) => {
-    const res = await api(`/api/files/${file.sha256}/kind`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => undefined);
-    const answer = await res?.json().catch(() => ({}));
-    await refresh();
-    return { res, answer };
-  };
   const save = async () => {
     setAsked(undefined);
-    const { res, answer } = await send({ kind });
-    if (res?.status === 409 && typeof answer?.challenge === "string")
+    const answer = await updateFile(`/api/files/${file.sha256}/kind`, { kind });
+    if (answer.kind === "refused" && answer.status === 409 && "challenge" in answer)
       return setAsked({ kind, challenge: answer.challenge });
-    setMessage(res?.ok ? undefined : (answer?.error ?? "That didn't save."));
+    setMessage(answer.kind === "ok" ? undefined : errorOf(answer, "That didn't save."));
   };
   const approve = async () => {
     if (!asked) return undefined;
     const signed = await sign(asked.challenge);
     if ("error" in signed) return signed;
-    const { res, answer } = await send({ kind: asked.kind, challenge: signed.challenge });
-    if (!res?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
+    const answer = await updateFile(`/api/files/${file.sha256}/kind`, {
+      kind: asked.kind,
+      challenge: signed.challenge,
+    });
+    if (answer.kind !== "ok") return { error: errorOf(answer, "Your passkey's answer didn't check out.") };
     setAsked(undefined);
     setMessage(undefined);
     return undefined;
@@ -251,14 +241,6 @@ export function KindForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-/**
- * Whether the person's Claude may see this photo itself, to file it and fill in what it says. Turning that on hands
- * an unread photo to their agents, so it needs their passkey; turning it off never does.
- */
-/**
- * Whether the person can let their Claude see a file itself: a photo, or a scan (a PDF the checks couldn't clear;
- * a cleared one's text already reaches agents). The record decides again (`showable` in packages/base).
- */
 export const showable = (file: FileItem) =>
   file.mime.startsWith("image/") ||
   (file.mime === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
@@ -268,28 +250,22 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   const what = file.mime === "application/pdf" ? "scan" : "photo";
   const [message, setMessage] = useState<string>();
   const [challenge, setChallenge] = useState<string>();
-  const send = async (body: { readonly on: boolean; readonly challenge?: string }) => {
-    const res = await api(`/api/files/${file.sha256}/share`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => undefined);
-    const answer = await res?.json().catch(() => ({}));
-    await refresh();
-    return { res, answer };
-  };
   const toggle = async () => {
     setChallenge(undefined);
-    const { res, answer } = await send({ on: !file.shared });
-    if (res?.status === 409 && typeof answer?.challenge === "string") return setChallenge(answer.challenge);
-    setMessage(res?.ok ? undefined : (answer?.error ?? "That didn't save."));
+    const answer = await updateFile(`/api/files/${file.sha256}/share`, { on: !file.shared });
+    if (answer.kind === "refused" && answer.status === 409 && "challenge" in answer)
+      return setChallenge(answer.challenge);
+    setMessage(answer.kind === "ok" ? undefined : errorOf(answer, "That didn't save."));
   };
   const approve = async () => {
     if (!challenge) return undefined;
     const signed = await sign(challenge);
     if ("error" in signed) return signed;
-    const { res, answer } = await send({ on: true, challenge: signed.challenge });
-    if (!res?.ok) return { error: answer?.error ?? "Your passkey's answer didn't check out." };
+    const answer = await updateFile(`/api/files/${file.sha256}/share`, {
+      on: true,
+      challenge: signed.challenge,
+    });
+    if (answer.kind !== "ok") return { error: errorOf(answer, "Your passkey's answer didn't check out.") };
     setChallenge(undefined);
     setMessage(undefined);
     return undefined;
@@ -323,26 +299,21 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-/** The file itself, once the record hands this page a link to it; an unclassified or vault one after a passkey check. */
 export function FileView({ file, page }: { readonly page?: number | undefined; readonly file: FileItem }) {
   const { status } = useRecord();
-  const [opened, setOpened] = useState<Opened>({ state: "loading" });
+  const [attempt, retry] = useState(0);
   const [checking, setChecking] = useState<string>();
-  const { sha256, class: cls } = file;
-  useEffect(() => {
-    if (status !== "live") return;
-    setOpened({ state: "loading" });
-    let current = true;
-    void open(sha256).then((result) => current && setOpened(result));
-    return () => {
-      current = false;
-    };
-  }, [sha256, cls, status]);
+  const key = `${file.sha256}:${file.class}`;
+  const opened = useLoad(
+    status === "live" ? `${key}:${attempt}` : undefined,
+    (signal) => open(file.sha256, signal),
+    key,
+  ) ?? { state: "loading" };
   const unlock = async () => {
     setChecking(undefined);
     try {
       await checkPasskey();
-      setOpened(await open(sha256));
+      retry((n) => n + 1);
     } catch (cause) {
       setChecking(cause instanceof Error ? cause.message : "The passkey check failed.");
     }
@@ -370,7 +341,6 @@ export function FileView({ file, page }: { readonly page?: number | undefined; r
   );
 }
 
-/** What the checks made of a file and what agents may see of it. */
 export function FileFacts({ file }: { readonly file: FileItem }) {
   return (
     <>
@@ -396,7 +366,6 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
   );
 }
 
-/** An upload from before files had sidecar notes: what the record knows about it, its kind, and the file. */
 export function FilePane({ fileId }: { readonly fileId: string }) {
   const { client, files, filesLoaded, status } = useRecord();
   const [selectedNote, setSelectedNote] = useState<string>();
@@ -408,7 +377,6 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
         <DeletedLink />
       </div>
     );
-  // The file list comes with the record; until then the whole pane is a sample.
   if (!file)
     return (
       <Skeleton loading label="Opening the file">

@@ -1,22 +1,18 @@
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 import type { Document } from "yaml";
 
-/** A note's raw text cut into its front-matter YAML and markdown body, with offsets into the raw text. */
+import type { YamlValue } from "./patch.ts";
+
 export interface NoteParts {
-  /** The YAML between the `---` fences, without them. Empty when the note has no front-matter. */
   readonly yaml: string;
-  /** Offset of `yaml` in the raw text. */
   readonly yamlStart: number;
   readonly body: string;
-  /** Offset of `body` in the raw text. */
   readonly bodyStart: number;
   readonly hasFrontMatter: boolean;
 }
 
-// The closing fence is the first line that is exactly `---` (CRLF allowed).
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
 
-/** Splits raw note text; the stored form is always this raw text, never a re-serialization. */
 export function splitNote(raw: string): NoteParts {
   // Windows editors save a byte-order mark as a file's first character. It stays in the raw text and is part of
   // neither the front-matter nor the body: the offsets step over it, so every edit leaves it first.
@@ -41,13 +37,6 @@ export class NoteParseError extends Error {
   override readonly name = "NoteParseError";
 }
 
-/**
- * Parses the front-matter with the yaml Document API, which keeps comments and source ranges. Always as YAML
- * 1.2's core schema: a `%YAML 1.1` line can't make `010` read as 8, and tags (`!!timestamp`, `!!binary`,
- * `!!omap`) are refused rather than read into types the stored JSON would blur. A key must be a plain name
- * (text, a number or true/false), and two keys that read alike (`1` and `"1"`) are refused, since a reader
- * would show one value and the record store the other.
- */
 export function parseFrontMatter(yaml: string): Document.Parsed {
   const doc = parseDocument(yaml, {
     keepSourceTokens: true,
@@ -60,7 +49,6 @@ export function parseFrontMatter(yaml: string): Document.Parsed {
   if (error) throw new NoteParseError(`Front-matter is not valid YAML: ${error.message}`);
   visit(doc, {
     Pair: (_, pair) => {
-      // Aliases, mappings, lists and null as keys all become text JSON can confuse with another key.
       const key: unknown = isScalar(pair.key) ? pair.key.value : undefined;
       const plain =
         typeof key === "string" ||
@@ -74,12 +62,11 @@ export function parseFrontMatter(yaml: string): Document.Parsed {
   return doc;
 }
 
-/**
- * Throws unless `value` survives JSON exactly: strings, booleans, null, safe finite numbers, and lists and plain
- * mappings of them, with no `__proto__` key (it reads as an object's prototype in most code). Front-matter is
- * stored and judged (approvals compare and sign it) as JSON, so anything JSON would lose or blur is refused.
- */
-function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = []): void {
+export function assertJson(
+  value: unknown,
+  key: string,
+  path: ReadonlyArray<unknown> = [],
+): asserts value is YamlValue {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error(`${key} must be a finite number.`);
@@ -90,7 +77,6 @@ function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = 
     return;
   }
   if (typeof value !== "object") throw new Error(`${key} can't be stored.`);
-  // An alias that contains itself (`a: &a [*a]`) can't be stored.
   if (path.includes(value)) throw new Error(`${key} contains itself.`);
   const proto: unknown = Object.getPrototypeOf(value);
   if (!Array.isArray(value) && proto !== Object.prototype && proto !== null)
@@ -101,28 +87,47 @@ function assertJson(value: unknown, key: string, path: ReadonlyArray<unknown> = 
   }
 }
 
+export type Fields = Readonly<Record<string, YamlValue>>;
+
 export interface Note {
-  /** Front-matter as plain data (`{}` when there is none). */
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Fields;
   readonly body: string;
 }
 
-// Bookkeeping, not what a note says: the header names the type and title, and the rest is ids and provenance.
+export const isYamlList = (
+  value: YamlValue | Partial<Fields> | undefined,
+): value is ReadonlyArray<YamlValue> => Array.isArray(value);
+
+export const isFields = (value: YamlValue | undefined): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const str = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+const childOf = (at: YamlValue | undefined, key: string): YamlValue | undefined => {
+  if (typeof at !== "object" || at === null || !Object.hasOwn(at, key)) return undefined;
+  if (isFields(at)) return at[key];
+  return key === "length" ? at.length : at[Number(key)];
+};
+
+export const valueAt = (data: Fields, path: string): YamlValue | undefined =>
+  path.split(".").reduce<YamlValue | undefined>(childOf, data);
+
 const UNSEARCHED = new Set(["id", "type", "title", "sources", "verified"]);
 
-/**
- * A note's fields as readable text for search: `overall 8.0, sections: listening 8.5, writing 7.0`. Values read
- * as written (`8.0`, not `8`), and secret references are left out, though they only name a secret.
- */
 export function fieldsText(yaml: string): string {
   const doc = parseFrontMatter(yaml);
-  // Callers pass a parsed note's front-matter: `parseNote` refuses aliases that loop or expand too far, and `depth`
-  // is only a backstop.
   const render = (node: unknown, depth = 0): string => {
     if (isAlias(node)) return depth > 16 ? "" : render(node.resolve(doc), depth + 1);
     if (isScalar(node)) {
       if (node.value === null || node.value === undefined) return "";
-      const text = String(node.source ?? node.value);
+      const text =
+        typeof node.source === "string"
+          ? node.source
+          : typeof node.value === "string" ||
+              typeof node.value === "number" ||
+              typeof node.value === "boolean"
+            ? String(node.value)
+            : "";
       return text.startsWith("secret:") ? "" : text;
     }
     if (isSeq(node))
@@ -154,18 +159,16 @@ export function fieldsText(yaml: string): string {
 export function parseNote(raw: string): Note {
   const parts = splitNote(raw);
   const doc = parseFrontMatter(parts.yaml);
-  let data: unknown;
+  let data: YamlValue;
   try {
-    data = doc.toJS() ?? {};
-    assertJson(data, "front-matter");
+    const js: unknown = doc.toJS() ?? {};
+    assertJson(js, "front-matter");
+    data = js;
   } catch (error) {
-    // Valid YAML that can't become data (too many aliases, an unknown one, a cycle) is unreadable all the same.
     throw new NoteParseError(
       `Front-matter can't be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (typeof data !== "object" || Array.isArray(data) || data === null) {
-    throw new NoteParseError("Front-matter must be a mapping of fields.");
-  }
+  if (!isFields(data)) throw new NoteParseError("Front-matter must be a mapping of fields.");
   return { data: Object.fromEntries(Object.entries(data)), body: parts.body };
 }

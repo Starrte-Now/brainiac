@@ -1,3 +1,4 @@
+import type { YamlValue } from "@kipi/core";
 // Crossref and OpenAlex as they answer for the fixture paper's DOI: fictional, in the shape the real services
 // answer in (compare https://api.crossref.org/works/10.5555/12345678, Crossref's own test record). Any other DOI
 // is a 404 from both, as an unregistered one is.
@@ -38,10 +39,9 @@ const OPENALEX = {
   cited_by_count: 3,
 };
 
-/** Answers as the two services do; every URL it was asked for is in `asked`. */
-export function registries(answers: Readonly<Record<string, unknown>> = {}) {
+export function registries(answers: Readonly<Record<string, YamlValue>> = {}) {
   const asked: Array<string> = [];
-  const known: Record<string, unknown> = {
+  const known: Record<string, YamlValue> = {
     [`https://api.crossref.org/works/${FIXTURE_DOI}`]: CROSSREF,
     [`https://api.openalex.org/works/doi:${FIXTURE_DOI}`]: OPENALEX,
     ...answers,

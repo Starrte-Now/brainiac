@@ -1,5 +1,5 @@
-// Kipi's own passkeys, for signing in and approving, against real Postgres (PGlite) with every migration deploys apply, and a software
-// passkey whose answers SimpleWebAuthn checks exactly as it would a browser's.
+import { Buffer } from "../bytes.ts";
+import { Script } from "node:vm";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -43,41 +43,35 @@ beforeEach(async () => {
   }
 });
 
-/** The body the browser posts, through the shape check the route makes. */
 const registration = (body: unknown) => {
-  const parsed = registrationOf(JSON.parse(JSON.stringify(body)));
+  const parsed = registrationOf(structuredClone(body));
   if (!parsed) throw new Error("the route would refuse this registration's shape");
   return parsed;
 };
 const assertion = (body: unknown) => {
-  const parsed = assertionOf(JSON.parse(JSON.stringify(body)));
+  const parsed = assertionOf(structuredClone(body));
   if (!parsed) throw new Error("the route would refuse this answer's shape");
   return parsed;
 };
 
 const HOUR = 60 * 60_000;
 
-/** `asker` adds a passkey made on `device`, as the route does. */
 async function add(asker: Asker, device = createAuthenticator(ORIGIN), now = NOW) {
   const options = await addOptions(db, asker, "nadia@example.com", ORIGIN, now);
   const added = await addPasskey(db, asker, registration(device.register(options)), ORIGIN, now);
   return { device, added };
 }
 
-/** `asker` signs with `device`, `later` after being handed the challenge. */
 async function sign(asker: Asker, device: ReturnType<typeof createAuthenticator>, now = NOW, later = 0) {
   const options = await checkOptions(db, asker, ORIGIN, now);
   if (!options) throw new Error("no passkey to sign with");
   return checkPasskey(db, asker, assertion(device.authenticate(options)), ORIGIN, now + later);
 }
 
-/** What `asker`'s session check allows at `now` (index.ts `siteSession.checked`): opening originals. */
 const allowed = (asker: Asker, now: number) => sessionChecked(db, asker, now);
 
-/** Nadia's record, and a change on it a page asks her to approve: a plan's hash. */
 const PLAN: Bound = { baseId: "base_nadia", action: "a".repeat(64) };
 
-/** `asker` signs with `device` for the change `bound` names, `later` after being handed the challenge. */
 async function signFor(
   asker: Asker,
   device: ReturnType<typeof createAuthenticator>,
@@ -90,10 +84,8 @@ async function signFor(
   return checkPasskey(db, asker, assertion(device.authenticate(options)), ORIGIN, now + later);
 }
 
-/** What the request approving `bound` gets at `now`, taking it (index.ts `siteSession.approval`). */
 const approval = (asker: Asker, now: number, bound: Bound = PLAN) => approvalOf(db, asker, bound, now);
 
-/** A passkey of Nadia's added ten days ago, from a phone. */
 async function maturePhone() {
   const phone = createAuthenticator(ORIGIN);
   await add({ ...NADIA, sessionId: "sess_phone" }, phone, NOW - 10 * 24 * HOUR);
@@ -102,13 +94,11 @@ async function maturePhone() {
 
 describe("a Kipi passkey", () => {
   it("lets the session that signed with it approve, which Clerk's own passkey check never could", async () => {
-    // Her first passkey counts at once, and making it counted as the session's check.
     expect(await checkOptions(db, NADIA, ORIGIN, NOW)).toBeUndefined();
     const { device, added } = await add(NADIA);
     expect(added).toEqual({ added: true });
     expect(await checkedAt(db, NADIA)).toBe(NOW);
     expect(await allowed(NADIA, NOW + 30_000)).toEqual({ passkey: true });
-    // A change takes a check of its own, which her new passkey makes.
     expect(await signFor(NADIA, device)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW + 30_000)).toMatchObject({ credentialId: NADIA.sessionId });
 
@@ -116,17 +106,14 @@ describe("a Kipi passkey", () => {
     expect((await allowed(NADIA, later)).passkey).toBe(false);
     expect(await sign(NADIA, device, later)).toEqual({ checked: true });
     expect((await allowed(NADIA, later + 30_000)).passkey).toBe(true);
-    // Only her session: another of hers that never signed is let in to nothing.
     expect(await checkedAt(db, { ...NADIA, sessionId: "sess_other" })).toBeUndefined();
   });
 
   it("approves at once with a passkey added to an account long after sign-up, with no wait", async () => {
     const phone = await maturePhone();
-    // A month-old account, signed in by email: her new laptop's passkey approves straight away.
     const { device } = await add(NADIA);
     expect(await signFor(NADIA, device)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW)).toBeDefined();
-    // And the phone's still does too.
     expect(await signFor(NADIA, phone, PLAN, NOW + HOUR)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW + HOUR)).toBeDefined();
     expect(await sign(NADIA, device, NOW + 2 * HOUR)).toEqual({ checked: true });
@@ -137,14 +124,12 @@ describe("a Kipi passkey", () => {
     await maturePhone();
     const { device } = await add(NADIA);
     expect(await removePasskey(db, NADIA, device.id, NOW)).toBe("removed");
-    // Only the phone's passkey is left, but this session never signed with it.
     expect(await checkedAt(db, NADIA)).toBeUndefined();
     expect((await allowed(NADIA, NOW)).passkey).toBe(false);
   });
 
   it("refuses a passkey that copies another's credential id, and counts no check for it", async () => {
     const phone = await maturePhone();
-    // Anyone with her email can read the id off the account page; a device can claim any id it likes.
     const copy = createAuthenticator(ORIGIN, phone.id);
     expect((await add(NADIA, copy)).added).toEqual({ error: "That passkey is already added." });
     expect((await add(OMAR, createAuthenticator(ORIGIN, phone.id))).added).toHaveProperty("error");
@@ -170,7 +155,6 @@ describe("a Kipi passkey", () => {
     const key = createAuthenticator(ORIGIN);
     await add({ ...NADIA, sessionId: "sess_key" }, key, NOW - 9 * 24 * HOUR);
     expect(await sign(NADIA, key)).toEqual({ checked: true });
-    // She takes out the key just as a request on its check goes to remove the phone.
     const racing: typeof db = Object.create(db);
     racing.query = async (text: string, values?: Array<unknown>) => {
       if (text.includes(`delete from "approval_passkeys"`))
@@ -191,11 +175,9 @@ describe("a Kipi passkey", () => {
   it("removes a passkey only after a check just now with one still hers", async () => {
     const phone = await maturePhone();
     const { device: laptop } = await add({ ...NADIA, sessionId: "sess_laptop" });
-    // Signed in by email alone, a session can't take her passkeys away.
     expect(await removePasskey(db, NADIA, phone.id, NOW)).toBe("needsPasskey");
     expect(await removePasskey(db, NADIA, laptop.id, NOW)).toBe("needsPasskey");
     expect(await removePasskey(db, OMAR, phone.id, NOW)).toBe("missing");
-    // Signing with the phone just now lets either go; two minutes on, it takes another check.
     expect(await sign(NADIA, phone)).toEqual({ checked: true });
     expect(await removePasskey(db, NADIA, laptop.id, NOW + 2 * 60_000)).toBe("needsPasskey");
     expect(await removePasskey(db, NADIA, laptop.id, NOW)).toBe("removed");
@@ -210,15 +192,11 @@ describe("a Kipi passkey", () => {
     const options = await checkOptions(db, NADIA, ORIGIN, NOW);
     if (!options) throw new Error("no options");
     const answer = assertion(phone.authenticate(options));
-    // Another session of hers can't answer it: the challenge is the asking session's.
     const other = { ...NADIA, sessionId: "sess_other" };
     expect(await checkPasskey(db, other, answer, ORIGIN, NOW)).toHaveProperty("error");
     expect(await checkPasskey(db, NADIA, answer, ORIGIN, NOW)).toEqual({ checked: true });
-    // The same answer again finds no challenge.
     expect(await checkPasskey(db, NADIA, answer, ORIGIN, NOW)).toHaveProperty("error");
-    // Answered too late.
     expect(await sign(NADIA, phone, NOW, 5 * 60_000)).toHaveProperty("error");
-    // An answer to an older challenge, from another tab, leaves the newer one to be answered.
     const first = await checkOptions(db, NADIA, ORIGIN, NOW);
     const second = await checkOptions(db, NADIA, ORIGIN, NOW);
     if (!first || !second) throw new Error("no options");
@@ -232,7 +210,6 @@ describe("a Kipi passkey", () => {
 
   it("keeps a session's new challenge while another session's ceremony prunes the old ones", async () => {
     const phone = await maturePhone();
-    // Her last check was two days ago; she's handed a challenge now, and Omar starts a ceremony a moment later.
     expect(await sign(NADIA, phone, NOW - 48 * HOUR)).toEqual({ checked: true });
     const options = await checkOptions(db, NADIA, ORIGIN, NOW);
     if (!options) throw new Error("no options");
@@ -260,13 +237,11 @@ describe("a Kipi passkey", () => {
     const nadias = await maturePhone();
     const options = await checkOptions(db, NADIA, ORIGIN, NOW);
     if (!options) throw new Error("no options");
-    // Only her own passkeys are offered to the device.
     expect(options.allowCredentials?.map((credential) => credential.id)).toEqual([nadias.id]);
     expect(await checkPasskey(db, NADIA, assertion(omars.authenticate(options)), ORIGIN, NOW)).toEqual({
       error: "That passkey isn't one of your Kipi passkeys.",
     });
     expect(await sign(NADIA, createAuthenticator(ORIGIN))).toHaveProperty("error");
-    // A page on another site that got her to sign: its origin is in what the device signed.
     const phishing = createAuthenticator("https://kipi.evil");
     expect((await add(NADIA, phishing)).added).toHaveProperty("error");
     expect(await sign(NADIA, nadias)).toEqual({ checked: true });
@@ -274,7 +249,6 @@ describe("a Kipi passkey", () => {
 
   it("is kept apart from the person's Clerk passkey on their device", async () => {
     const options = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW);
-    // The same user handle as Clerk's would replace her Clerk passkey for this site.
     expect(Buffer.from(options.user.id, "base64url").toString()).not.toContain(NADIA.userId);
     expect(options.user.displayName).toBe("nadia@example.com (Kipi)");
     expect(options.authenticatorSelection?.userVerification).toBe("required");
@@ -317,17 +291,14 @@ describe("approving one change", () => {
   });
 
   it("never approves with a first passkey made too late, or made for no change, or with its prompt canceled", async () => {
-    // Canceled: the device made nothing, so nothing is answered and nothing approves.
     await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW, PLAN);
     expect(await approval(NADIA, NOW)).toBeUndefined();
-    // Too late: the challenge ran out, so the passkey isn't kept either.
     const late = createAuthenticator(ORIGIN);
     const stale = await addOptions(db, NADIA, "nadia@example.com", ORIGIN, NOW, PLAN);
     expect(
       await addPasskey(db, NADIA, registration(late.register(stale)), ORIGIN, NOW + 5 * 60_000),
     ).toHaveProperty("error");
     expect(await approval(NADIA, NOW + 5 * 60_000)).toBeUndefined();
-    // Made on the account page, for no change: kept, and approves nothing until it signs for one.
     const { device, added } = await add(NADIA);
     expect(added).toEqual({ added: true });
     expect(await approval(NADIA, NOW)).toBeUndefined();
@@ -338,8 +309,6 @@ describe("approving one change", () => {
   it("approves exactly the change the passkey signed for, on that record, from that session, once", async () => {
     const phone = await maturePhone();
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
-    // Another change, a plan that moved on (its hash is another), another record, another of her sessions, another
-    // person: nothing.
     for (const [asker, bound] of [
       [NADIA, { ...PLAN, action: "b".repeat(64) }],
       [NADIA, { ...PLAN, baseId: "base_other" }],
@@ -347,7 +316,6 @@ describe("approving one change", () => {
       [OMAR, PLAN],
     ] as const)
       expect(await approvalOf(db, asker, bound, NOW)).toBeUndefined();
-    // The change it was made for: once, with what the record keeps naming that change, the passkey and the time.
     const taken = await approval(NADIA, NOW + 30_000);
     expect(JSON.parse(taken?.assertion ?? "{}")).toEqual({
       user: NADIA.userId,
@@ -357,17 +325,14 @@ describe("approving one change", () => {
       passkey: phone.id,
       checkedAt: NOW,
     });
-    // A replay, or a retry after the change was approved, finds nothing to take.
     expect(await approval(NADIA, NOW + 30_000)).toBeUndefined();
   });
 
   it("never lets the session's own check, or a check for another change, approve", async () => {
     const phone = await maturePhone();
-    // Signed with no change named (to open an original): it approves nothing. On main it approved anything.
     expect(await sign(NADIA, phone)).toEqual({ checked: true });
     expect((await allowed(NADIA, NOW)).passkey).toBe(true);
     expect(await approval(NADIA, NOW)).toBeUndefined();
-    // Signed for plan B while plan A's request asks: A gets nothing, and B's check is still B's.
     const other = { ...PLAN, action: "b".repeat(64) };
     expect(await signFor(NADIA, phone, other)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW)).toBeUndefined();
@@ -378,7 +343,6 @@ describe("approving one change", () => {
     const phone = await maturePhone();
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     expect(await approval(NADIA, NOW + 2 * 60_000)).toBeUndefined();
-    // Handed out, then answered after five minutes: no check is kept.
     expect(await signFor(NADIA, phone, PLAN, NOW + HOUR, 5 * 60_000)).toHaveProperty("error");
     expect(await approval(NADIA, NOW + HOUR + 5 * 60_000)).toBeUndefined();
   });
@@ -390,7 +354,6 @@ describe("approving one change", () => {
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     const both = await Promise.all([approval(NADIA, NOW), approval(NADIA, NOW)]);
     expect(both.filter(Boolean).length).toBe(1);
-    // Two tabs both signed the same change: still one approval between them.
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     expect(await signFor(NADIA, phone)).toEqual({ checked: true });
     const again = await Promise.all([approval(NADIA, NOW), approval(NADIA, NOW), approval(NADIA, NOW)]);
@@ -403,14 +366,12 @@ describe("approving one change", () => {
     const first = await checkOptions(db, NADIA, ORIGIN, NOW, PLAN);
     const second = await checkOptions(db, NADIA, ORIGIN, NOW, other);
     if (!first || !second) throw new Error("no options");
-    // She answers the second tab first; the first tab's challenge is still there to answer.
     expect(await checkPasskey(db, NADIA, assertion(phone.authenticate(second)), ORIGIN, NOW)).toEqual({
       checked: true,
     });
     const answer = assertion(phone.authenticate(first));
     expect(await checkPasskey(db, NADIA, answer, ORIGIN, NOW)).toEqual({ checked: true });
     expect(await checkPasskey(db, NADIA, answer, ORIGIN, NOW)).toHaveProperty("error");
-    // Another session can't answer a challenge handed to hers.
     const third = await checkOptions(db, NADIA, ORIGIN, NOW, PLAN);
     if (!third) throw new Error("no options");
     const elsewhere = { ...NADIA, sessionId: "sess_other" };
@@ -419,7 +380,6 @@ describe("approving one change", () => {
     ).toHaveProperty("error");
     expect(await approval(NADIA, NOW)).toBeDefined();
     expect(await approval(NADIA, NOW, other)).toBeDefined();
-    // Neither counted as the session's own check, which opens originals.
     expect(await allowed(NADIA, NOW)).toEqual({ passkey: false });
   });
 
@@ -429,7 +389,6 @@ describe("approving one change", () => {
     expect(await approvalOf(db, dev, { ...PLAN, action: "b".repeat(64) }, NOW)).toBeUndefined();
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeDefined();
     expect(await approvalOf(db, dev, PLAN, NOW)).toBeUndefined();
-    // A real person's account never takes a stand-in.
     await expect(standInApproval(db, NADIA, PLAN, NOW)).rejects.toThrow(
       "Only a dev session's check is stood in for.",
     );
@@ -446,7 +405,6 @@ describe("signing in with a Kipi passkey", () => {
     expect(await signInPasskey(db, { cookie, response, origin: ORIGIN, secret, now: NOW })).toEqual({
       userId: NADIA.userId,
     });
-    // Replayed, the same answer finds its challenge taken.
     expect(await signInPasskey(db, { cookie, response, origin: ORIGIN, secret, now: NOW })).toHaveProperty(
       "error",
     );
@@ -466,7 +424,6 @@ describe("signing in with a Kipi passkey", () => {
       await signInPasskey(db, { ...request, response: { ...response, response: anonymous } }),
     ).toHaveProperty("error");
     expect(await signInPasskey(db, request)).toEqual({ userId: NADIA.userId });
-    // The counter stays at 0, so only the taken challenge stops the same answer, even a minute later.
     expect(await signInPasskey(db, request)).toHaveProperty("error");
     expect(await signInPasskey(db, { ...request, now: NOW + 60_000 })).toHaveProperty("error");
   });
@@ -505,17 +462,14 @@ describe("the pages that run the ceremonies", () => {
     ];
     for (const mode of modes) {
       const script = await authScript(mode).text();
-      // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's script is the check.
-      expect(() => new Function(script)).not.toThrow();
+      expect(() => new Script(script)).not.toThrow();
     }
     const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
-    // The page's own inline scripts, which it writes as plain `<script>` tags.
     const scripts = html
       .split("<script>")
       .slice(1)
       .map((part) => part.split("</script>")[0] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
-    // oxlint-disable-next-line typescript/no-implied-eval -- compiling the page's scripts is the check.
-    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
+    for (const script of scripts) expect(() => new Script(script)).not.toThrow();
   });
 });

@@ -1,9 +1,6 @@
 import type { Agent } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
-// She disconnects an app on her account page. Whoever signs people in may go on honouring the app's token, so the
-// record itself keeps it out: its calls are refused until she allows it again, when it starts from the floor.
-// The app is the account's scripted agent (agent.ts), which the account page lists by the dev token's client id.
 const APP = "kipi-dev";
 const secret = "portal.northvale";
 const password = "fictional-portal-password";
@@ -75,7 +72,6 @@ export default {
         const refused = await agent.call("describe", {});
         if (refused.ok || !refused.error.includes("disconnected this app"))
           throw new Error(`a disconnected app got an answer: ${JSON.stringify(refused)}`);
-        // Refused, not reconnected: the page still offers to allow it, and lists no connection for it.
         await page.reload();
         await page.locator(`[data-allow="${APP}"]`).waitFor();
         if ((await page.locator(`[data-disconnect="${APP}"]`).count()) > 0)

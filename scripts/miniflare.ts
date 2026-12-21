@@ -1,3 +1,4 @@
+import * as S from "effect/Schema";
 import { mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,24 +11,31 @@ export { Response, type MiniflareOptions } from "miniflare";
 
 const MINIFLARE_TMP = /^miniflare-[0-9a-f]{32}$/;
 
-const PERSIST_OPTION_FOR_PLUGIN = {
-  cache: "cachePersist",
-  d1: "d1Persist",
-  do: "durableObjectsPersist",
-  kv: "kvPersist",
-  r2: "r2Persist",
-  workflows: "workflowsPersist",
-  "secrets-store": "secretsStorePersist",
-  images: "imagesPersist",
-  stream: "streamPersist",
-  "hello-world": "helloWorldPersist",
-} as const satisfies Partial<Record<string, keyof MiniflareOptions>>;
+const persistKeys = new Map<string, string>([
+  ["cache", "cachePersist"],
+  ["d1", "d1Persist"],
+  ["do", "durableObjectsPersist"],
+  ["kv", "kvPersist"],
+  ["r2", "r2Persist"],
+  ["workflows", "workflowsPersist"],
+  ["secrets-store", "secretsStorePersist"],
+  ["images", "imagesPersist"],
+  ["stream", "streamPersist"],
+  ["hello-world", "helloWorldPersist"],
+]);
+
+// Miniflare publishes its options through Zod 3 but only installs Zod as a dev dependency.
+const rootOption = S.decodeUnknownSync(S.Struct({ defaultPersistRoot: S.optional(S.String) }));
+const persistOption = S.optional(S.Union([S.String, S.Boolean]));
+const pluginOptions = S.decodeUnknownSync(
+  S.Struct(Object.fromEntries([...persistKeys.values()].map((key) => [key, persistOption] as const))),
+);
 
 /** Miniflare's own `/tmp/miniflare-*` directory, where plugins like `email` still write outside `defaultPersistRoot`. */
-function internalTmpPath(mf: BaseMiniflare, options: MiniflareOptions): string | undefined {
+function internalTmpPath(mf: BaseMiniflare, options: ReturnType<typeof pluginOptions>): string | undefined {
   const root = resolve(tmpdir());
   for (const [plugin, persistPath] of mf.unsafeGetPersistPaths()) {
-    const optionKey = PERSIST_OPTION_FOR_PLUGIN[plugin as keyof typeof PERSIST_OPTION_FOR_PLUGIN];
+    const optionKey = persistKeys.get(plugin);
     if (!optionKey) continue;
     const configured = options[optionKey];
     // Only plugins with no custom persistence path resolve to Miniflare's internal `#tmpPath/<plugin>`.
@@ -51,22 +59,20 @@ export class Miniflare extends BaseMiniflare {
   readonly #onExit: () => void;
 
   constructor(options: MiniflareOptions) {
-    const owned = options.defaultPersistRoot === undefined;
-    const persistRoot = options.defaultPersistRoot ?? mkdtempSync(join(tmpdir(), "kipi-mf-"));
-    const ownedRoot = owned ? persistRoot : undefined;
+    const { defaultPersistRoot } = rootOption(options);
+    const persistRoot = defaultPersistRoot ?? mkdtempSync(join(tmpdir(), "kipi-mf-"));
+    const ownedRoot = defaultPersistRoot === undefined ? persistRoot : undefined;
     const cleanupDirs: Array<string> = ownedRoot ? [ownedRoot] : [];
     const onExit = () => {
       for (const dir of cleanupDirs) {
         try {
           rmSync(dir, { recursive: true, force: true });
-        } catch {
-          // Best-effort cleanup on abnormal process exit.
-        }
+        } catch {}
       }
     };
     if (ownedRoot) process.once("exit", onExit);
     super(ownedRoot ? { ...options, defaultPersistRoot: ownedRoot } : options);
-    const internalTmp = internalTmpPath(this, options);
+    const internalTmp = internalTmpPath(this, pluginOptions(options));
     if (internalTmp) {
       cleanupDirs.push(internalTmp);
       if (!ownedRoot) process.once("exit", onExit);
@@ -78,8 +84,9 @@ export class Miniflare extends BaseMiniflare {
   }
 
   override setOptions(options: MiniflareOptions): Promise<void> {
+    const { defaultPersistRoot } = rootOption(options);
     return super.setOptions(
-      this.#ownedRoot && options.defaultPersistRoot === undefined
+      this.#ownedRoot && defaultPersistRoot === undefined
         ? { ...options, defaultPersistRoot: this.#ownedRoot }
         : options,
     );

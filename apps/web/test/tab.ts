@@ -1,5 +1,3 @@
-// The fixture student's notes in a tab's sync client, for browser tests (fixtures/README.md). The files are read
-// through Vite's `?raw`, since a browser test has no file system.
 import { parseManifest } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 
@@ -21,7 +19,6 @@ export const IELTS_2026 = {
 
 type Note = typeof IELTS_2025;
 
-/** A live tab holding `notes` at rev 3 as the record's versions, and a way to deliver another tab's change. */
 export function tab(...notes: ReadonlyArray<Note>) {
   const state = emptyState("tab");
   for (const note of notes)
@@ -34,7 +31,6 @@ export function tab(...notes: ReadonlyArray<Note>) {
     appVersion: "test",
   });
   client.receive({ type: "welcome", clientId: "tab", highWater: 0, ackedUpTo: 0 });
-  /** Another tab's edit of `note`, arriving as the record's push. */
   const push = (note: Note, raw: string) =>
     client.receive({
       type: "changes",

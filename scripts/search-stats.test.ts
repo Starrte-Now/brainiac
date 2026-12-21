@@ -4,7 +4,6 @@ import { LAYOUT, writeEvents } from "../apps/worker/src/telemetry.ts";
 import type { Dataset } from "../apps/worker/src/telemetry.ts";
 import { findings, parseRows, summarize } from "./search-stats.ts";
 
-/** A dataset row as the SQL API returns it, from named columns, as writeEvents lays them out. */
 function row(
   kind: keyof typeof LAYOUT,
   blobs: Readonly<Record<string, string>>,
@@ -178,10 +177,11 @@ describe("search-stats", () => {
   });
 
   it("never lays out more columns than Analytics Engine takes, which it would refuse", () => {
+    const columnLimit = 20;
+    const kindBlob = 1;
     for (const layout of Object.values(LAYOUT)) {
-      // blob1 is the kind.
-      expect(layout.blobs.length + 1).toBeLessThanOrEqual(20);
-      expect(layout.doubles.length).toBeLessThanOrEqual(20);
+      expect(layout.blobs.length + kindBlob).toBeLessThanOrEqual(columnLimit);
+      expect(layout.doubles.length).toBeLessThanOrEqual(columnLimit);
     }
   });
 
@@ -194,7 +194,6 @@ describe("search-stats", () => {
           { chars: 1_000, hits: 650, meaning: 600, fixed: 350, zMeaningMin: 1.05 },
         ),
       ),
-      // Too few vectors to judge by: no z, so it never drags the median down.
       row("cost", { tool: "ask", client: "claude.ai" }, { chars: 0, zMeaningMin: 0 }),
       ...Array.from({ length: 12 }, () =>
         row(
@@ -203,7 +202,6 @@ describe("search-stats", () => {
           { found: 1, missed: 2, explained: 1, missedFar: 2 },
         ),
       ),
-      // Written before misses were counted by fate: no reason to count, and none missing.
       row("followUp", { tool: "get", after: "search", next: "next" }, { found: 1, missed: 30 }),
     ];
     const summary = summarize(parseRows(rows));
@@ -223,7 +221,6 @@ describe("search-stats", () => {
 
   it("finds searches that paid to read every vector, and how many they compared", () => {
     const rows = [
-      // Written before these columns: they never pull the shares or percentiles down.
       ...Array.from({ length: 40 }, () => search({})),
       ...Array.from({ length: 15 }, () => search({ compared: 30_000 }, { vectors: "loaded" })),
       ...Array.from({ length: 10 }, () => search({ compared: 30_000 }, { vectors: "held" })),

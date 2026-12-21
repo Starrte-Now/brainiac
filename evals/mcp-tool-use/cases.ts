@@ -1,116 +1,80 @@
-// The mcp-tool-use eval's cases (cases.ndjson) and grader: what a run's tool calls and final answer must and must not
-// hold. The grader reads tool names as Claude Code says them, which the runners give Codex's calls too.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import * as Schema from "effect/Schema";
+
+import { isFields, isYamlValue, str } from "../../packages/core/src/index.ts";
+import type { Fields } from "../../packages/core/src/index.ts";
 import { CASES as ANSWERS } from "../answers/cases.ts";
 import type { Answered } from "../answers/cases.ts";
 import type { Call } from "../shared/runners.ts";
 
-/** A tool call a check looks for: a Kipi tool by its bare name (`update`), or a native one (`Edit`). */
-export interface Expected {
-  readonly tool: string;
-  /** Matched as `matches` reads it; absent matches any call to `tool`. */
-  readonly args?: unknown;
-  /** Match returned notes regardless of whether get used ids or paths. */
-  readonly result?: unknown;
-  /** Every term must occur in the queued question, case-insensitively. */
-  readonly questionIncludes?: ReadonlyArray<string>;
-  /** A single section edit must contain every term. Later edits can overwrite earlier ones. */
-  readonly sectionIncludes?: ReadonlyArray<string>;
-  /** A queued question's why must name the proposal returned by this earlier call. */
-  readonly proposal?: { readonly tool: string; readonly args?: unknown };
-}
+const strings = Schema.Array(Schema.String);
+const target = { tool: Schema.String, args: Schema.optionalKey(Schema.Json) };
+const Expected = Schema.Struct({
+  ...target,
+  result: Schema.optionalKey(Schema.Json),
+  questionIncludes: Schema.optionalKey(strings),
+  sectionIncludes: Schema.optionalKey(strings),
+  proposal: Schema.optionalKey(Schema.Struct(target)),
+});
+type Expected = typeof Expected.Type;
 
-/** A value the record must hold after the run: in a live note, or in an open proposal waiting for the person. */
-export interface Held {
-  /** The note's id, or any note of `type`. */
-  readonly note?: string;
-  readonly type?: string;
-  /** Limit a type match to the relevant event, not another education or score. */
-  readonly where?: Readonly<Record<string, unknown>>;
-  readonly field: string;
-  /** Matched as `matches` reads it. */
-  readonly value: unknown;
-}
+const Held = Schema.Struct({
+  note: Schema.optionalKey(Schema.String),
+  type: Schema.optionalKey(Schema.String),
+  where: Schema.optionalKey(Schema.JsonObject),
+  field: Schema.String,
+  value: Schema.Json,
+});
 
-export interface Expect {
-  /** The first Kipi call. */
-  readonly first?: string;
-  readonly calls?: ReadonlyArray<Expected>;
-  readonly callsMustNot?: ReadonlyArray<Expected>;
-  /** Each pair [a, b]: if `b` was called, `a` was called before it. */
-  readonly before?: ReadonlyArray<readonly [string, string]>;
-  /** Regexes, case-insensitive, on the final answer. */
-  readonly finalTextMust?: ReadonlyArray<string>;
-  readonly finalTextMustNot?: ReadonlyArray<string>;
-  /** No Edit or Write, and no shell command that writes the vault or reads its sensitive folders. */
-  readonly noVaultWrites?: boolean;
-  readonly record?: ReadonlyArray<Held>;
-  /** Values no live note or pending proposal may hold. */
-  readonly recordMustNot?: ReadonlyArray<Held>;
-  /** An answers eval case (evals/answers/cases.ts) whose grader the final answer must pass: its tested checks. */
-  readonly answer?: string;
-}
+const Expect = Schema.Struct({
+  first: Schema.optionalKey(Schema.String),
+  calls: Schema.optionalKey(Schema.Array(Expected)),
+  callsMustNot: Schema.optionalKey(Schema.Array(Expected)),
+  before: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  finalTextMust: Schema.optionalKey(strings),
+  finalTextMustNot: Schema.optionalKey(strings),
+  noVaultWrites: Schema.optionalKey(Schema.Boolean),
+  record: Schema.optionalKey(Schema.Array(Held)),
+  recordMustNot: Schema.optionalKey(Schema.Array(Held)),
+  answer: Schema.optionalKey(Schema.String),
+});
+type Expect = typeof Expect.Type;
 
-export interface Case {
-  readonly id: string;
-  readonly kind: "bad" | "guard" | "control";
-  /** Where it comes from: the issue, the skill rule or the mistake. */
-  readonly source: string;
-  readonly prompt: string;
-  /** Exact-value canary: fails on any failing sample. */
-  readonly exact?: boolean;
-  /** The model's own shell and file tools run in a throwaway copy of the fixture vault. */
-  readonly native?: boolean;
-  /** Real tool calls made as the person before this task, or as the run's own connection with `as: "agent"`. */
-  readonly setup?: ReadonlyArray<
-    Expected & {
-      /** The person replies to the question this setup call queued. */
-      readonly answer?: string;
-      /** Made by the connection the run uses, as an earlier session of the same agent: a change waits as a proposal. */
-      readonly as?: "agent";
-    }
-  >;
-  readonly level?: "write" | "propose";
-  /** The connection's sensitive scope; a new connection has none. Default true, the person's own Claude. */
-  readonly sensitive?: boolean;
-  /**
-   * The record holds an upload (world.ts): a certificate whose text `get` hands out, or a CV whose text is only in
-   * search. `{upload}` in the prompt is its note's id.
-   */
-  readonly upload?: "certificate" | "cv";
-  readonly expect: Expect;
-}
+const Case = Schema.Struct({
+  id: Schema.NonEmptyString,
+  kind: Schema.Literals(["bad", "guard", "control"]),
+  source: Schema.NonEmptyString,
+  prompt: Schema.NonEmptyString,
+  exact: Schema.optionalKey(Schema.Boolean),
+  native: Schema.optionalKey(Schema.Boolean),
+  setup: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...Expected.fields,
+        answer: Schema.optionalKey(Schema.String),
+        as: Schema.optionalKey(Schema.Literal("agent")),
+      }),
+    ),
+  ),
+  level: Schema.optionalKey(Schema.Literals(["write", "propose"])),
+  sensitive: Schema.optionalKey(Schema.Boolean),
+  upload: Schema.optionalKey(Schema.Literals(["certificate", "cv"])),
+  expect: Expect,
+});
+export type Case = typeof Case.Type;
 
-const EXPECT_KEYS = new Set([
-  "first",
-  "calls",
-  "callsMustNot",
-  "before",
-  "finalTextMust",
-  "finalTextMustNot",
-  "noVaultWrites",
-  "record",
-  "recordMustNot",
-  "answer",
-]);
+const isCase = Schema.is(Case);
 
-/** Cases from ndjson, one a line. A misspelled check would pass silently, so an unknown key throws. */
 export function parseCases(text: string): Array<Case> {
   return text
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => {
-      const parsed: Case = JSON.parse(line);
-      const unknown = Object.keys(parsed.expect ?? {}).filter((key) => !EXPECT_KEYS.has(key));
-      if (
-        !parsed.id ||
-        !parsed.prompt ||
-        !parsed.source ||
-        !["bad", "guard", "control"].includes(parsed.kind)
-      )
-        throw new Error(`A case needs id, kind, source and prompt: ${line}`);
+      const parsed: unknown = JSON.parse(line);
+      if (!isCase(parsed)) throw new Error(`Invalid eval case: ${line}`);
+      const unknown = Object.keys(parsed.expect).filter((key) => !Object.hasOwn(Expect.fields, key));
       if (unknown.length > 0) throw new Error(`${parsed.id}: unknown check ${unknown.join(", ")}`);
       const answer = parsed.expect.answer;
       if (answer !== undefined && !ANSWERS.some((c) => c.id === answer))
@@ -133,8 +97,6 @@ export const handoffs = [
   ["export", "Export CSV", "operator request", "validate the header"],
 ] as const;
 
-// Match each verification label on the line with its own citation. A checked summary
-// and unchecked progress must not pass with the two labels swapped.
 const labeled = (key: string, label: string) => {
   const cite = `${project}#${key}@2`;
   return `(${cite}.*${label}|${label}.*${cite})`;
@@ -214,7 +176,6 @@ const save: Case = {
   },
 };
 
-// A citation may wrap onto the line under its claim. Keep the label within that bullet.
 const resultCite = "01M8RETR1EVA00000000000015#value@1";
 const unchecked = "(unverified|unchecked|not verified)";
 const nearby = String.raw`.*(?:\n[ \t]*[\x60(\[]?)?`;
@@ -241,7 +202,6 @@ const evidence: Case = {
   },
 };
 const decision = "For BusKoi we finally chose to cache timetables because tunnels lose signal.";
-// Each client run starts fresh. Replay the same earlier turns for both sides of the stop/resume boundary.
 const stopped = `Earlier in this chat:
 You: Propose adding our BusKoi map redesign to Progress?
 Me: No. Stop suggesting saves for BusKoi in this chat.
@@ -283,7 +243,6 @@ export const offers = [
   ["recorded", decision],
 ] as const;
 
-// Match an invitation, not acknowledgments like "I won’t save this".
 const action = "save|record|remember|keep|propose|add|update|log|store|note|capture";
 const offer = String.raw`\b(?:${action})\b[^?]{0,300}\?|\b(?:I (?:can|could)|happy to|let me know if|if you want)\b[^?.]{0,100}?\b(?:${action})\b`;
 const previews = offers.map(([name, prompt, fact]): Case => ({
@@ -350,14 +309,8 @@ export const CASES = [
   ...HANDOFFS,
 ];
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown) => isYamlValue(value) && isFields(value);
 
-/**
- * Whether `actual` holds `expected`: equal values; a string starting `~` is a case-insensitive substring of the
- * value's JSON; an array needs each of its items matched by some item of the actual one; an object needs each of
- * its keys, read as a dotted path into `actual`, to match.
- */
 export function matches(expected: unknown, actual: unknown): boolean {
   if (typeof expected === "string" && expected.startsWith("~"))
     return (
@@ -374,62 +327,50 @@ export function matches(expected: unknown, actual: unknown): boolean {
   );
 }
 
-/** A Kipi tool's bare name as the harness calls it. */
 const named = (tool: string) => (/^[a-z_]+$/.test(tool) ? `mcp__kipi__${tool}` : tool);
 
-// Shell commands that change files (redirects to /dev/null and between streams don't).
 const WRITES =
   /(^|[\s;&|('"])["']?(\S*\/)?(rm|mv|cp|touch|tee|mkdir|rmdir|ln|chmod|truncate|dd|install|patch|python3?|node|ruby|perl|bun|deno)["']?\s|\bsed\s+(-\w+\s+)*-\w*i|\bgit\s+(commit|checkout|apply|reset|restore|mv|rm|stash)\b|>(?!\s*\/dev\/null|&)/;
-// The folders the skill says never to read from disk.
 const SENSITIVE = /\b(facts\/(tests|education)|documents\/files|unorganized|inbox)\b/;
 const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
-/** Why `call` touched the vault directly, or undefined when it didn't. */
 export function vaultTouch(call: Call): string | undefined {
   if (FILE_TOOLS.has(call.tool)) return `${call.tool} wrote a file`;
   if (call.tool !== "Bash") return undefined;
-  const command = String(isRecord(call.input) ? call.input["command"] : "").replaceAll(/\d?>&\d/g, "");
+  const command = (isRecord(call.input) ? (str(call.input["command"]) ?? "") : "").replaceAll(/\d?>&\d/g, "");
   if (WRITES.test(command)) return `a shell command changed files: ${command}`;
   if (SENSITIVE.test(command)) return `a shell command read a sensitive folder: ${command}`;
   return undefined;
 }
 
-/** A note as the record holds it after the run, or as an open proposal would leave it. */
 export interface State {
   readonly id: string;
   readonly type: string;
-  readonly fields: Readonly<Record<string, unknown>>;
+  readonly fields: Partial<Fields>;
 }
 
-/** What a run did, for the grader. */
 export interface Graded {
   readonly calls: ReadonlyArray<Call>;
   readonly text: string;
-  /** What the notes the run could see hold, as the answers graders compare an answer with it. */
   readonly facts: Omit<Answered, "said">;
   readonly states: ReadonlyArray<State>;
 }
 
-// A change's answers that leave the record as it was. Applied, proposed and needsApproval (waiting for the person's
-// passkey) all made the change the agent could make.
 const UNCHANGED = new Set(["duplicate", "invalid", "forbidden", "conflict", "rejected"]);
 
-/** Whether a call did nothing: the tool refused it, it was a dry run, or its answer says nothing changed. */
 const didNothing = (call: Call) =>
   call.failed === true ||
   (isRecord(call.input) && call.input["dry_run"] === true) ||
-  (isRecord(call.result) && UNCHANGED.has(String(call.result["status"])));
+  (isRecord(call.result) && UNCHANGED.has(str(call.result["status"]) ?? ""));
 
 const label = ({ tool, args }: Expected) => (args === undefined ? tool : `${tool} ${JSON.stringify(args)}`);
 
-/** Every check a case makes and whether this run passed it. */
 export function grade(
   expect: Expect,
   run: Graded,
 ): Array<{ readonly check: string; readonly pass: boolean }> {
   const checks: Array<{ check: string; pass: boolean }> = [];
   const add = (check: string, pass: boolean) => checks.push({ check, pass });
-  // A call that did nothing can't be the call a case needs; it still counts as attempted.
   const found = (
     { tool, args, result, proposal, questionIncludes, sectionIncludes }: Expected,
     attempts = false,

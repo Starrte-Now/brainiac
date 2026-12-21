@@ -1,5 +1,3 @@
-// The MCP prompts (docs/internals/06_agent-interface.md, "Teaching the agent"): common jobs a person starts in one
-// line. Served next to the tools by `/mcp`, so `kipi mcp serve`, which forwards there, serves them too.
 import { type } from "arktype";
 
 const ApplicationArgs = type({
@@ -8,7 +6,6 @@ const ApplicationArgs = type({
 
 const RULES = `Quote every value exactly as the record returns it, and say which ones aren't verified. Proactively clarify missing, ambiguous, conflicting or unsupported facts the task needs, including important optional fields (CGPA and grading scale, dates). Read authorized sources and existing Question answers first; a clearly stated, uncontradicted source value is settled, so never ask to confirm, prove or enrich it; reuse open questions, respect not_applicable, preserve supported partial work and never guess. Queue a few relevant questions with request_info, then say what awaits on the site/phone Questions page. For pending-only facts omit note/field, name the degree/event in the question and the proposal in why; get answered Question notes for context, and keep private context sensitive; proposed is not applied. If queuing is refused, say so and ask in chat. Change the record only through Kipi's tools, never by editing files.`;
 
-/** Every prompt, by the name clients list it under. `text` is the message the agent receives. */
 export const PROMPTS = {
   file_inbox: {
     title: "File my inbox",

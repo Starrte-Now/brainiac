@@ -12,7 +12,6 @@ const INPUT = new Set([
   9523,
 ]);
 
-/** Whether Images refused the input itself, by its error's code or, from the local binding, the code in its message. */
 export function refused(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const code =

@@ -10,19 +10,22 @@ import {
   verifiedPaths,
   sourceReference,
 } from "@kipi/core";
+import type { YamlValue } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { inputOf, shownOf } from "../fields.ts";
-import { api, fileOf, useRecord } from "../record.ts";
+import { ask } from "../ask.ts";
+import { stringField } from "../decode.ts";
+import { useLoad } from "../load.ts";
+import { fileOf, useRecord } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
 function resolveNote(client: SyncClient, noteId: string, target: string) {
   const notes = client.state.remote;
-  // A cached claim can render before sync delivers its sensitive source. Keep the ID, never the text.
   if (isUlid(target)) return target;
   const from = notes.get(noteId);
   if (!from) return;
@@ -55,27 +58,21 @@ function Earlier({
   readonly field: string;
   readonly current: unknown;
 }) {
-  const [raw, setRaw] = useState<string>();
-  const [error, setError] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    void api(`/api/notes/${encodeURIComponent(id)}/revisions/${rev}`, { cache: "no-store" })
-      .then(async (response) => {
-        if (response.status === 404) {
-          if (active) setError("Revision unavailable. History may have expired or access changed.");
-          return;
-        }
-        if (!response.ok) throw new Error();
-        const snapshot = await response.json();
-        if (active) setRaw(snapshot.raw);
-      })
-      .catch(() => {
-        if (active) setError("Reconnect and reopen this source to check its history.");
-      });
-    return () => {
-      active = false;
+  const snapshot = useLoad(`${id}:${rev}`, async (signal) => {
+    const answer = await ask(
+      `/api/notes/${encodeURIComponent(id)}/revisions/${rev}`,
+      { cache: "no-store", signal },
+      stringField("raw"),
+    );
+    if (answer.kind === "ok") return { raw: answer.value };
+    return {
+      error:
+        answer.kind === "refused" && answer.status === 404
+          ? "Revision unavailable. History may have expired or access changed."
+          : "Reconnect and reopen this source to check its history.",
     };
-  }, [id, rev]);
+  });
+  const { raw, error } = snapshot ?? {};
   if (!raw)
     return (
       <p role="status">
@@ -184,12 +181,11 @@ export function Sources({
   client,
   noteId,
 }: {
-  readonly sources: ReadonlyArray<unknown>;
+  readonly sources: ReadonlyArray<YamlValue>;
   readonly client: SyncClient;
   readonly noteId: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // Keep the resolved identity while the dialog is open, even if a rename changes the path.
   const [opened, setOpened] = useState<{ id: string | undefined; source: Source; attempt: number }>();
   const occurrences = new Map<string, number>();
   return (
@@ -197,7 +193,6 @@ export function Sources({
       {sources.map((item, index) => {
         const source = sourceReference(item);
         if (!source) return <span key={index}>{shownOf(item)}</span>;
-        // Native dialog focus restoration follows the trigger, even if sync reorders it.
         const key = JSON.stringify(item);
         const occurrence = occurrences.get(key) ?? 0;
         occurrences.set(key, occurrence + 1);

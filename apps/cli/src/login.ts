@@ -1,6 +1,3 @@
-// `kipi login` and `kipi logout`. Login listens on this machine's loopback and sends the person to the
-// site, which (once they confirm, signed in) makes a CLI connection on their record and posts its token back here.
-// Only this terminal knows the login's `state`, so a token another page posts is refused.
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -9,22 +6,18 @@ import { tokenBase } from "@kipi/base";
 
 import { mustBeEncrypted } from "./link.ts";
 
-/** A login under way: the page to open, and the token once the site posts it back. */
 export interface Waiting {
   readonly url: string;
   readonly token: Promise<string>;
-  /** Stops listening; the token never comes. */
   readonly close: () => void;
 }
 
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** What the browser shows after posting back; it never sees the token again. */
 const answer = (text: string) =>
   `<!doctype html><meta charset="utf-8"><title>kipi login</title><p>${text}</p>`;
 
-/** Starts a login with `server` for this machine, `device` (its name, shown on the confirm page). */
 export async function startLogin(server: string, device: string): Promise<Waiting> {
   const state = randomBytes(32).toString("base64url");
   const { promise: token, resolve } = Promise.withResolvers<string>();
@@ -38,7 +31,6 @@ export async function startLogin(server: string, device: string): Promise<Waitin
     request.setEncoding("utf8");
     request.on("data", (chunk: string) => {
       body += chunk;
-      // A token and a state are well under this; anything bigger isn't from the site.
       if (body.length > 4096) request.destroy();
     });
     request.on("end", () => {
@@ -51,7 +43,6 @@ export async function startLogin(server: string, device: string): Promise<Waitin
       resolve(given);
     });
   });
-  // Loopback only, on a port the OS picks: nothing off this machine can post a token here.
   const port = await new Promise<number>((done, fail) => {
     listener.once("error", fail);
     listener.listen(0, "127.0.0.1", () => {
@@ -65,7 +56,6 @@ export async function startLogin(server: string, device: string): Promise<Waitin
   return { url: url.toString(), token, close: () => listener.close() };
 }
 
-/** Opens `url` in the default browser, if there is one; the caller prints it as well. */
 export function openBrowser(url: string): void {
   // rundll32 takes the URL as one argument; `cmd /c start` would split it at the `&` between parameters.
   const [command, ...args]: readonly [string, ...Array<string>] =
@@ -79,10 +69,6 @@ export function openBrowser(url: string): void {
   child.unref();
 }
 
-/**
- * Ends the connection `token` belongs to, at its record. False when the record no longer knows it (disconnected
- * on the site, say), which leaves nothing to end.
- */
 export async function logout(server: string, token: string): Promise<boolean> {
   const url = new URL("/cli/logout", server);
   mustBeEncrypted(url);

@@ -48,7 +48,6 @@ it("confirms the named note and attachment before queuing a sensitive delete by 
   expect(client.state.pending.map(({ change }) => change)).toEqual([{ kind: "delete", base: 3 }]);
 });
 
-/** A sidecar note at `path` for the one uploaded report. */
 const sidecar = (id: string, path: string) => ({
   id,
   path,

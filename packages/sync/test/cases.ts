@@ -1,6 +1,3 @@
-// The client conformance suite: every case runs with the browser's store (IndexedDB, under happy-dom) and
-// the laptop's (state.db, in Bun), so a tab and the daemon keep the same promises (stores.test.ts).
-// Cases throw on failure, with node:assert, which both runtimes provide.
 import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
 
 import { answerEdits, findQuestions, parseNote, patch } from "@kipi/core";
@@ -11,7 +8,6 @@ import type { Store } from "../src/index.ts";
 import { addLine, setField, World } from "./sim.ts";
 import type { Device } from "./sim.ts";
 
-/** Opens the storage called `name`; the same name opens the same storage again, as after a restart. */
 export type Open = (name: string) => Store;
 export type Case = (open: Open) => Promise<void>;
 export type CaseResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
@@ -29,7 +25,6 @@ function start(open: Open) {
   return { world, laptop, phone };
 }
 
-/** Nothing waits on the device, and its remote layer is the record's live notes. */
 function synced(world: World, device: Device): void {
   same(device.client.state.pending, []);
   same(
@@ -39,7 +34,6 @@ function synced(world: World, device: Device): void {
 }
 
 const ROLE = "01M6AAAAAAAAAAAAAAAAAAAAR1";
-/** A Role whose type asks for its end date, as a record's manifest says. */
 const ROLES: Manifest = {
   schema_version: 1,
   types: {
@@ -52,7 +46,6 @@ const ROLES: Manifest = {
     },
   },
 };
-/** The questions a device finds in the notes it holds. */
 const questionsOn = (device: Device) =>
   findQuestions(
     [...device.client.state.remote.keys()].flatMap((id) => {
@@ -64,7 +57,6 @@ const questionsOn = (device: Device) =>
     Date.UTC(2026, 10, 15),
   );
 
-/** How often `line` is in the note's text: once means applied once, however often it was sent. */
 const times = (world: World, noteId: string, line: string) =>
   world
     .note(noteId)
@@ -126,7 +118,6 @@ export const cases: Record<string, Case> = {
       questionsOn(laptop).map((q) => q.id),
       [`${ROLE}.end`],
     );
-    // Answered on the phone while it's offline: closed there at once, and on the laptop once it syncs.
     world.disconnect(phone);
     for (const edit of answerEdits(question, { value: "2025-09-30" })) {
       const base = phone.client.working(edit.noteId)!;
@@ -154,7 +145,7 @@ export const cases: Record<string, Case> = {
   async "an app closed before its answer arrives: the edit lands once"(open) {
     const { world, laptop } = start(open);
     ok(addLine(laptop, A, "sent"));
-    ok(world.up(laptop)); // applied by the record; the answer never reaches this run of the app
+    ok(world.up(laptop));
     const again = await world.restart(laptop, open("laptop"));
     world.settle();
     equal(times(world, A, "sent"), 1);
@@ -190,13 +181,12 @@ export const cases: Record<string, Case> = {
     ok(setField(laptop, A, "status", "mine"));
     ok(setField(phone, A, "title", "theirs"));
     ok(addLine(phone, A, "their line"));
-    while (world.up(phone) || world.down(phone)); // the laptop stays offline
-    // A cursor ahead of the record (restored from a backup) gets a snapshot instead of the changes.
+    while (world.up(phone) || world.down(phone));
     laptop.client.state.cursor = 99;
     const seen: Array<string> = [];
     laptop.client.subscribe((ids) => seen.push(...ids));
     world.connect(laptop);
-    ok(world.up(laptop)); // hello; the mutate it sends after welcome stays in flight
+    ok(world.up(laptop));
     while (world.down(laptop));
     const first = laptop.client.working(A) ?? "";
     ok(
@@ -204,7 +194,6 @@ export const cases: Record<string, Case> = {
       first,
     );
     ok(seen.includes(A));
-    // A second edit on top, then the title moves again: the newer title shows, since neither edit changed it.
     ok(setField(laptop, A, "overall", "also mine"));
     ok(setField(phone, A, "title", "theirs again"));
     while (world.up(phone) || world.down(phone));
@@ -251,7 +240,6 @@ export const cases: Record<string, Case> = {
     world.disconnect(laptop);
     const real = open("laptop");
     let writes = 0;
-    // The app dies after the first write starts: every later one is lost.
     const dying: Store = {
       load: () => real.load(),
       write: (w) => (++writes === 1 ? real.write(w) : real.load().then(() => {})),
@@ -290,9 +278,9 @@ export const cases: Record<string, Case> = {
       },
     };
     const laptop = world.device("laptop", undefined, flaky);
-    world.settle(); // the snapshot's write fails, and the failure is not seen yet
+    world.settle();
     ok(setField(phone, B, "status", "pushed"));
-    world.settle(); // a delta for B starts behind it
+    world.settle();
     await laptop.client.saved();
     synced(world, await world.restart(laptop, open("laptop")));
   },
@@ -314,9 +302,8 @@ export const cases: Record<string, Case> = {
       },
     };
     const laptop = world.device("laptop", undefined, disk);
-    world.settle(); // the snapshot's write fails
-    ok(addLine(laptop, A, "edit")); // and so does the edit's, behind it
-    // Each write's outcome is handled before a later handler on the same write runs, so this sees every retry.
+    world.settle();
+    ok(addLine(laptop, A, "edit"));
     for (let last = laptop.client.saved(); ; last = laptop.client.saved()) {
       await last.catch(() => {});
       if (laptop.client.saved() === last) break;
@@ -343,18 +330,17 @@ export const cases: Record<string, Case> = {
       },
     };
     const laptop = world.device("laptop", undefined, flaky);
-    world.settle(); // the snapshot's write fails
+    world.settle();
     await rejects(laptop.client.saved(), /disk full/);
     world.seed(B, "notes/b.md");
     const phone = world.device("phone");
     world.settle();
     ok(setField(phone, B, "status", "pushed"));
-    world.settle(); // one changed note, written with every other
+    world.settle();
     await laptop.client.saved();
     synced(world, await world.restart(laptop, open("laptop")));
   },
 
-  // A restart must hear again which notes to keep off the device, in case it stopped before they left it.
   async "a note the record withholds keeps the stored cursor empty until it is visible again"(open) {
     const client = await SyncClient.open({
       send: () => {},
@@ -382,7 +368,6 @@ export const cases: Record<string, Case> = {
     await client.saved();
     ok(client.withheld(A));
     equal((await open("agent").load())?.cursor, null, "a restart takes a snapshot, which names it again");
-    // Shown again (the scope was granted): the cursor is kept once more.
     client.receive({ type: "changes", from: 2, to: 3, items: [{ ...note, seq: 3 }] });
     await client.saved();
     ok(!client.withheld(A));
@@ -403,7 +388,6 @@ export const cases: Record<string, Case> = {
     world.settle();
     synced(world, again);
 
-    // A device the person marked as theirs, with "keep sensitive notes on this device" on.
     const own = await SyncClient.open({
       send: () => {},
       newClientId: () => "own",
@@ -426,7 +410,6 @@ export const cases: Record<string, Case> = {
     equal(kept?.remote.get(B)?.raw, "kept");
     equal(kept?.cursor, 2);
 
-    // Turned off again: the next start takes them off the device.
     const off = await SyncClient.open({
       send: () => {},
       newClientId: () => "own",
@@ -439,7 +422,6 @@ export const cases: Record<string, Case> = {
   },
 };
 
-/** Runs one case, catching its failure as data, for runners that report across a process boundary. */
 export async function runCase(name: string, open: Open): Promise<CaseResult> {
   try {
     await cases[name]!(open);

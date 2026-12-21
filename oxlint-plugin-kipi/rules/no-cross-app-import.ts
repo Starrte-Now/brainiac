@@ -4,16 +4,13 @@ import { dirname, join, resolve } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-// Each app (`@kipi/<dir>`) is worked on alone, so it shares code only through packages/*.
 const APPS = new Set(readdirSync(join(import.meta.dirname, "..", "..", "apps")));
 
-/** The app or package a path lies in, by its last `apps/<name>/` or `packages/<name>/` segment. */
 function owner(path: string): { kind: string; name: string } | undefined {
   const match = [...path.matchAll(/[\\/](apps|packages)[\\/]([^\\/]+)[\\/]/g)].at(-1);
   return match?.[1] && match[2] ? { kind: match[1], name: match[2] } : undefined;
 }
 
-/** The app a specifier imports from, if any. */
 function targetApp(specifier: string, filename: string): string | undefined {
   const pkg = /^@kipi\/([^/]+)/.exec(specifier)?.[1];
   if (pkg) return APPS.has(pkg) ? pkg : undefined;

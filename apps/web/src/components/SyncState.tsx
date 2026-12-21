@@ -7,7 +7,6 @@ import { approvePlan } from "../approve.ts";
 import { track } from "../usage.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
-/** Whether this note's edits have reached the record, and what to do about one that won't. */
 export function SyncState({ client, noteId }: { readonly client: SyncClient; readonly noteId: string }) {
   const blocked = client.state.blocked.get(noteId);
   const waiting = blocked?.at(-1);
@@ -27,7 +26,6 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
               approve={async () => {
                 const approved = await approvePlan(plan.planHash, plan.items);
                 if ("error" in approved) return approved;
-                // The record tells this tab too, usually first; this covers a socket that missed it.
                 client.approved(noteId, plan.planHash, approved.approvalId);
                 return undefined;
               }}

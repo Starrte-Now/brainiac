@@ -1,11 +1,10 @@
-// Conformance cases for connections (contract §3): levels, the sensitive scope, the hold window and who decides
-// proposals. cases.ts runs them on both engines. A `Signature` stands for a passkey assertion the DO has checked
-// (apps/worker/test/connections.test.ts checks real ones).
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
+import { createHash } from "node:crypto";
 
-import { parseNote, splitNote, ulid } from "@kipi/core";
+import { must, str, parseNote, splitNote, ulid } from "@kipi/core";
 import type { ClientMessage, PatchOp, YamlValue } from "@kipi/core";
 
+import { holds, manifestOf } from "../src/hold.ts";
 import {
   authenticate,
   callTool,
@@ -56,7 +55,6 @@ import type {
   Signature,
   Sql,
 } from "../src/index.ts";
-import { holds, manifestOf } from "../src/hold.ts";
 import type { Case, Fixture } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -90,7 +88,6 @@ const applied = (result: { readonly status: string }) => {
   equal(result.status, "applied", JSON.stringify(result));
 };
 
-/** The fixture record with its manifest: the Role and the March IELTS unverified, test scores sensitive. */
 function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", raw(fixtures, "okf-base.yaml"));
@@ -102,7 +99,6 @@ function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   return { role: put(ROLE, "normal"), ielts: put(IELTS_OLD, "sensitive"), tum: put(TUM, "normal") };
 }
 
-/** A connection loosened with the person's signature, as the site does. */
 function granted(sql: Sql, change: Partial<Pick<Connection, "level" | "sensitive" | "holdDays">>) {
   const connection = connect(sql, { kind: "cli" }, T0);
   const result = grant(sql, { ...connection, connectionId: connection.id, ...change }, signed());
@@ -193,7 +189,6 @@ export const connectionCases: Record<string, Case> = {
       "invalid",
     );
     equal(mutate(sql, patchOf(sql, other, [set("title", "No")]), ctx).status, "invalid");
-    // Adding a grade can implicitly reclassify other notes, even with the sensitive grant.
     equal(
       mutate(sql, patchOf(sql, role, [set("gpa", 3.91)]), via({ ...narrowed.connection, sensitive: true }))
         .status,
@@ -271,11 +266,12 @@ export const connectionCases: Record<string, Case> = {
         via(author),
       ).ok,
     );
-    const project = onboardingActivity(sql).project;
-    ok(project);
+    const createdProject = onboardingActivity(sql).project;
+    ok(createdProject);
     const later = T0 + 31 * DAY_MS;
     purge(sql, later);
-    const get = (client: Connection) => callTool(sql, "get", { ids: [project.id] }, via(client, later));
+    const get = (client: Connection) =>
+      callTool(sql, "get", { ids: [createdProject.id] }, via(client, later));
     ok(get(other).ok);
     equal(onboardingActivity(sql).observed, false);
     ok(get(author).ok);
@@ -289,7 +285,6 @@ export const connectionCases: Record<string, Case> = {
     migrate(sql);
     const cli = connect(sql, { kind: "cli" }, T0);
     same([cli.level, cli.sensitive, cli.holdDays], ["propose", false, 3]);
-    // An MCP client that connects again keeps its connection, and whatever was granted to it.
     const app = connect(sql, { kind: "oauth", oauthClientId: "https://claude.ai/oauth/mcp-client" }, T0);
     ok("connection" in restrict(sql, app.id, { level: "read" }));
     same(connect(sql, { kind: "oauth", oauthClientId: "https://claude.ai/oauth/mcp-client" }, T0 + 1), {
@@ -302,17 +297,28 @@ export const connectionCases: Record<string, Case> = {
   "migrating a sensitive connection keeps its existing token and note access but disables direct reads": (
     sql,
   ) => {
-    migrate(sql);
-    const cli = granted(sql, { sensitive: true });
-    const token = mintToken(sql, BASE_ID, cli.id, T0);
-    sql.all("ALTER TABLE approvals DROP COLUMN requesters");
-    sql.all("ALTER TABLE connections DROP COLUMN directReads");
-    sql.all("DROP INDEX audit_created");
-    sql.all("ALTER TABLE audit DROP COLUMN createdNote");
-    sql.all("ALTER TABLE audit DROP COLUMN successSeq");
-    sql.all("UPDATE meta SET value = ? WHERE key = 'schemaVersion'", String(SCHEMA_VERSION - 3));
-    migrate(sql);
-    same(authenticate(sql, token, T0), { ...cli, sensitive: true, directReads: false });
+    migrate(sql, { to: 35 });
+    const token = "brn_" + BASE_ID + "_" + "a".repeat(43);
+    sql.all(
+      "INSERT INTO connections (id,kind,level,scopes,sensitive,createdAt) VALUES ('old','cli','propose','[]',1,?)",
+      T0,
+    );
+    sql.all(
+      "INSERT INTO tokens(id,connectionId,hash) VALUES('token','old',?)",
+      createHash("sha256").update(token).digest("hex"),
+    );
+    same(migrate(sql), { from: 35, to: SCHEMA_VERSION });
+    same(authenticate(sql, token, T0), {
+      id: "old",
+      kind: "cli",
+      oauthClientId: null,
+      rev: 0,
+      holdDays: 3,
+      createdAt: T0,
+      level: "propose",
+      sensitive: true,
+      directReads: false,
+    });
   },
 
   "a CLI token names its record, is stored only as a hash, and dies with its connection": (sql) => {
@@ -322,7 +328,6 @@ export const connectionCases: Record<string, Case> = {
     equal(tokenBase(token), BASE_ID);
     same(authenticate(sql, token, T0)?.id, cli.id);
     same(sql.all("SELECT hash FROM tokens WHERE hash = ?", token), []);
-    // The same secret under another record's id is another token, which this record never issued.
     const elsewhere = token.replace(BASE_ID, "b".repeat(64));
     equal(tokenBase(elsewhere), "b".repeat(64));
     equal(authenticate(sql, elsewhere, T0), undefined);
@@ -348,7 +353,9 @@ export const connectionCases: Record<string, Case> = {
       directReads: false,
       holdDays: 3,
     } as const;
-    ok("error" in grant(sql, { ...plan, sensitive: "yes" as unknown as boolean }, signed()));
+    const malformed = structuredClone(plan);
+    Reflect.set(malformed, "sensitive", "yes");
+    ok("error" in grant(sql, malformed, signed()));
     ok("error" in grant(sql, { ...plan, directReads: true }, signed()), "the two approvals must be separate");
     const signature = signed();
     const raised = grant(sql, plan, signature);
@@ -389,7 +396,6 @@ export const connectionCases: Record<string, Case> = {
     match(JSON.stringify(restrict(sql, cli.id, { directReads: true })), /passkey/);
     const direct = grant(sql, { ...plan, rev: raised.connection.rev, directReads: true }, signed());
     ok("connection" in direct && direct.connection.directReads);
-    // Lowered afterwards: the old signature can't raise it again, nor can a fresh one over the old plan.
     ok("connection" in restrict(sql, cli.id, { level: "read", sensitive: false }));
     ok("error" in grant(sql, plan, signature));
     ok("error" in grant(sql, plan, signed()));
@@ -401,14 +407,12 @@ export const connectionCases: Record<string, Case> = {
 
   "canary: a connection sees and changes no sensitive note until the scope is granted": (sql, fixtures) => {
     const { ielts } = record(sql, fixtures);
-    // Its values and text: none may reach the connection, in any answer.
     const canaries = ["Writing held", "listening", "2025-03-15"];
     const writer = granted(sql, { level: "write" });
     const results: Array<unknown> = [
       mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), via(writer)),
       mutate(sql, { op: "put", noteId: ielts, baseRev: 1, raw: "---\nid: x\n---\n" }, via(writer)),
       mutate(sql, { op: "delete", noteId: ielts, baseRev: 1 }, via(writer)),
-      // A stale revision would say what the current one is.
       mutate(sql, { op: "delete", noteId: ielts, baseRev: 7 }, via(writer)),
     ];
     for (const result of results)
@@ -416,7 +420,6 @@ export const connectionCases: Record<string, Case> = {
         status: "invalid",
         issues: [{ field: "noteId", message: `No note with id ${ielts}.` }],
       });
-    // Taking its path doesn't say what is there.
     const taken = mutate(
       sql,
       {
@@ -427,8 +430,7 @@ export const connectionCases: Record<string, Case> = {
       },
       via(writer),
     );
-    // Nor does bringing back a deleted note whose path a sensitive note took since.
-    const tum = getNote(sql, String(parseNote(raw(fixtures, TUM)).data["id"]));
+    const tum = getNote(sql, must(str(parseNote(raw(fixtures, TUM)).data["id"]), "fixture field"));
     ok(tum);
     applied(mutate(sql, { op: "delete", noteId: tum.id, baseRev: tum.rev }, human()));
     const squatter = raw(fixtures, ROLE).replace(/^id: .*$/m, `id: ${ulid(T0 + 1)}`);
@@ -443,7 +445,6 @@ export const connectionCases: Record<string, Case> = {
       status: "invalid",
       issues: [{ field: "path", message: `${IELTS_OLD.toUpperCase()} is taken.` }],
     });
-    // Undoing a run that touched it would show its values in the conflicts.
     const run = mutate(sql, patchOf(sql, ielts, [set("note", "x")]), { ...human(), runId: "run-1" });
     applied(run);
     equal(undoRun(sql, "run-1", via(writer)).status, "forbidden");
@@ -452,7 +453,6 @@ export const connectionCases: Record<string, Case> = {
     equal(field(sql, ielts, "overall"), 7);
 
     const trusted = granted(sql, { level: "write", sensitive: true });
-    // With the scope it reaches the note, and the hold still applies to the score.
     proposed(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), via(trusted)));
   },
 
@@ -462,14 +462,12 @@ export const connectionCases: Record<string, Case> = {
   ) => {
     const { role } = record(sql, fixtures);
     const writer = granted(sql, { level: "write" });
-    // A new value isn't a change to an existing one.
     applied(mutate(sql, patchOf(sql, role, [set("team", "fleet")]), via(writer)));
     const seq = currentSeq(sql);
     const held = proposed(mutate(sql, patchOf(sql, role, [set("end", "2025-10-31")]), via(writer)));
     equal(held.autoApplyAt, T0 + 3 * DAY_MS);
     equal(currentSeq(sql), seq);
     equal(field(sql, role, "end"), "2025-09-30");
-    // With no jobs due, the record next wakes for the hold.
     sql.all("DELETE FROM jobs");
     equal(nextWake(sql, T0), held.autoApplyAt);
 
@@ -481,7 +479,6 @@ export const connectionCases: Record<string, Case> = {
     same(sql.all("SELECT actor FROM revisions WHERE noteId = ? ORDER BY rev DESC LIMIT 1", role), [
       { actor: `connection:${writer.id}` },
     ]);
-    // Deleting a held-type note changes all its values.
     proposed(mutate(sql, { op: "delete", noteId: role, baseRev: getNote(sql, role)?.rev ?? 0 }, via(writer)));
   },
 
@@ -491,17 +488,13 @@ export const connectionCases: Record<string, Case> = {
     applied(mutate(sql, patchOf(sql, tum, [set("status", "submitted")]), via(writer)));
     const instant = granted(sql, { level: "write", holdDays: 0 });
     applied(mutate(sql, patchOf(sql, role, [set("end", "2025-10-31")]), via(instant)));
-    // The person and unattributed sync edits never wait.
     applied(mutate(sql, patchOf(sql, role, [set("end", "2025-11-30")]), human()));
   },
 
   "moving a note can't escape the hold": (sql, fixtures) => {
     const { role } = record(sql, fixtures);
     const writer = granted(sql, { level: "write" });
-    // Changing the type away from a held one changes an existing value of a held-type note.
     proposed(mutate(sql, patchOf(sql, role, [set("type", "Person"), set("role", "advisor")]), via(writer)));
-    // Moves arrive with #38; the hold judges their effect today. Any note leaving a held area is held, and a
-    // held-type note is held wherever it goes.
     const manifest = manifestOf(sql);
     const note = getNote(sql, role);
     ok(note);
@@ -552,10 +545,10 @@ export const connectionCases: Record<string, Case> = {
     const held = proposed(
       mutate(sql, { op: "create", path: IELTS_NEW, raw: superseding, class: "sensitive" }, via(writer)),
     );
-    equal(getNote(sql, String(parseNote(superseding).data["id"])), undefined);
+    equal(getNote(sql, must(str(parseNote(superseding).data["id"]), "fixture field")), undefined);
     releaseDue(sql, held.autoApplyAt ?? 0);
     equal(proposal(sql, held.proposalId)?.status, "applied");
-    ok(getNote(sql, String(parseNote(superseding).data["id"])));
+    ok(getNote(sql, must(str(parseNote(superseding).data["id"]), "fixture field")));
   },
 
   "a change on the approval list needs the passkey first, and the signature releases it from the hold": (
@@ -623,14 +616,12 @@ export const connectionCases: Record<string, Case> = {
         sent(readOnly, edit("reader", 1)).map((m) => (m.type === "result" ? [m.ok, m.error] : m.type)),
         [[false, "This connection can only read."]],
       );
-      // Its number is used up, so the next one is taken in order rather than stuck behind a resend.
       same(
         sent(readOnly, edit("reader", 2)).map((m) => (m.type === "result" ? m.clientSeq : m.type)),
         [2],
       );
       equal(getNote(sql, role)?.raw, before);
 
-      // The Role is a held type, which a propose connection's tool call could only propose: a file edit lands.
       const proposer = connect(sql, { kind: "cli" }, T0);
       same(
         sent(proposer, edit("proposer", 1)).map((m) => (m.type === "result" ? [m.ok, m.rev] : m.type)),
@@ -654,7 +645,6 @@ export const connectionCases: Record<string, Case> = {
     equal(field(sql, role, "end"), "2025-09-30");
     equal(decide(sql, held.proposalId, "accept", human()).status, "invalid");
 
-    // The person decides early either way: reject drops it, accept applies it now.
     const rejected = proposed(mutate(sql, patchOf(sql, role, [set("end", "2025-11-30")]), via(writer)));
     same(decide(sql, rejected.proposalId, "reject", human()), { status: "rejected" });
     const accepted = proposed(mutate(sql, patchOf(sql, role, [set("end", "2025-12-31")]), via(writer)));
@@ -680,11 +670,9 @@ export const connectionCases: Record<string, Case> = {
     releaseDue(sql, second.autoApplyAt ?? 0);
     equal(field(sql, role, "end"), "2025-12-15");
     same(proposal(sql, second.proposalId), { status: "open", kind: "conflict", autoApplyAt: null });
-    // The person picks the held side.
     applied(decide(sql, second.proposalId, "accept", human()));
     equal(field(sql, role, "end"), "2025-11-30");
 
-    // An op that did nothing when it was held (org set to the value it had) would undo the person's edit now.
     const third = proposed(
       mutate(
         sql,
@@ -717,13 +705,11 @@ export const connectionCases: Record<string, Case> = {
         before: "2025-09-30",
         after: "2025-10-31",
       });
-      // A sensitive note's proposal shows only to a reader that may see sensitive notes.
       same(
         pending(sql, principalOf(granted(sql, {}))).map((p) => p.id),
         [held.proposalId],
       );
 
-      // The note moved on: the held change becomes a conflict, shown at the note's revision now, over its value now.
       applied(mutate(sql, patchOf(sql, role, [set("end", "2025-12-15")]), human()));
       const before = proposalsRev(sql);
       equal(decide(sql, held.proposalId, "accept", human()).status, "conflict");
@@ -736,7 +722,6 @@ export const connectionCases: Record<string, Case> = {
         [[role, getNote(sql, role)?.rev, { before: "2025-12-15", after: "2025-10-31" }]],
       );
 
-      // Decided either way, it leaves the list; so does one its connection withdraws.
       applied(decide(sql, held.proposalId, "accept", human()));
       equal(field(sql, role, "end"), "2025-10-31");
       const after = proposalsRev(sql);
@@ -756,7 +741,6 @@ export const connectionCases: Record<string, Case> = {
     const changed = text.replace("end: 2025-09-30", "end: 2025-12-31");
     proposed(mutate(sql, { op: "put", noteId: role, baseRev: 2, raw: changed }, via(writer)));
     equal(getNote(sql, role)?.deletedAt, T0);
-    // Brought back as it was: nothing existing changes.
     applied(mutate(sql, { op: "put", noteId: role, baseRev: 2, raw: text }, via(writer)));
 
     proposed(
@@ -766,10 +750,8 @@ export const connectionCases: Record<string, Case> = {
         via(writer),
       ),
     );
-    // Text added after the body is a new value.
     applied(mutate(sql, patchOf(sql, role, [section("Next", "A second internship.\n")]), via(writer)));
 
-    // Run onto a last line with no newline, it changes what that line says.
     const withBody = (body: string): Mutation => {
       const note = getNote(sql, role);
       ok(note);
@@ -781,18 +763,14 @@ export const connectionCases: Record<string, Case> = {
       };
     };
     applied(mutate(sql, withBody("Led a team of 5"), human()));
-    // So is the next line without a blank one: markdown reads it as the same paragraph.
     for (const body of [
       "Led a team of 50",
       "Led a team of 5 (declined)",
       "Led a team of 5\n(declined)",
-      // Not a heading without the space: the same paragraph.
       "Led a team of 5\n#1 of 3 teams, declined",
     ])
       proposed(mutate(sql, withBody(body), via(writer)));
-    // A new field leaves that body as it is.
     applied(mutate(sql, patchOf(sql, role, [set("floor", 3)]), via(writer)));
-    // A new paragraph or heading is new text.
     applied(mutate(sql, withBody("Led a team of 5\n\nThen more."), via(writer)));
     applied(mutate(sql, withBody("Led a team of 5\n\nThen more.\n## Later\n"), via(writer)));
     applied(
@@ -810,9 +788,7 @@ export const connectionCases: Record<string, Case> = {
     const run = { ...human(), runId: "run-2" };
     applied(mutate(sql, patchOf(sql, role, [set("title_short", "SWE"), set("team", "fleet")]), run));
     applied(mutate(sql, patchOf(sql, role, [set("title_short", "Intern")]), human()));
-    // Held: removing `team` (title_short was edited since, so undoing it would be a conflict).
     const held = proposed(undoRun(sql, "run-2", via(writer)));
-    // Back where the run left it: undoing now would also revert title_short, which the hold never showed.
     applied(mutate(sql, patchOf(sql, role, [set("title_short", "SWE")]), human()));
     releaseDue(sql, held.autoApplyAt ?? 0);
     same([field(sql, role, "title_short"), field(sql, role, "team")], ["SWE", "fleet"]);
@@ -828,7 +804,6 @@ export const connectionCases: Record<string, Case> = {
     releaseDue(sql, held.autoApplyAt ?? 0);
     equal(field(sql, role, "end"), "2025-09-30");
     equal(proposal(sql, held.proposalId)?.autoApplyAt, T0 + 10 * DAY_MS);
-    // A longer hold signed with other grants does the same.
     const now = getConnection(sql, writer.id);
     ok(now);
     ok("connection" in grant(sql, { ...now, connectionId: now.id, sensitive: true, holdDays: 12 }, signed()));
@@ -840,7 +815,6 @@ export const connectionCases: Record<string, Case> = {
     const writer = granted(sql, { level: "write" });
     const run = { ...via(writer), runId: "run-1" };
     applied(mutate(sql, patchOf(sql, role, [set("team", "fleet")]), run));
-    // Undoing removes a value the Role now has: held like any other change to it.
     const held = proposed(undoRun(sql, "run-1", via(writer)));
     applied(mutate(sql, patchOf(sql, role, [set("floor", 3)]), run));
     releaseDue(sql, held.autoApplyAt ?? 0);
@@ -870,7 +844,6 @@ export const connectionCases: Record<string, Case> = {
     const writer = granted(sql, { level: "write" });
     const lowered = proposed(mutate(sql, patchOf(sql, role, [set("end", "2025-10-31")]), via(writer)));
     ok("connection" in restrict(sql, writer.id, { level: "propose" }));
-    // It shows no release time it won't keep.
     equal(proposal(sql, lowered.proposalId)?.autoApplyAt, null);
     releaseDue(sql, lowered.autoApplyAt ?? 0);
     equal(field(sql, role, "end"), "2025-09-30");

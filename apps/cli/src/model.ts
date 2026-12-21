@@ -1,9 +1,3 @@
-// A laptop's own embedding model, so offline search finds notes by meaning too (docs/internals/05_retrieval.md):
-// EmbeddingGemma 300M (open weights, Gemma licence), 4-bit, run by ONNX Runtime's WebAssembly build. WebAssembly
-// runs inside the compiled binary, where a native addon can't load the library it links to. The CPU and Bun
-// must support WebAssembly SIMD. It is downloaded once, into the CLI's data folder, on first use, from one pinned
-// commit, and every file is checked against its SHA-256 before it is used: one that doesn't match is deleted, and
-// search stays keyword-only until a download gets it right. Plain Node APIs, so the retrieval eval runs it too.
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -20,8 +14,9 @@ import {
 import { join } from "node:path";
 
 import { embedText } from "@kipi/base";
+import { must } from "@kipi/core";
+import { type } from "arktype";
 
-/** What a laptop's vectors are stored as: never the cloud's `EMBED_MODEL`, so the two are never compared. */
 export const LOCAL_MODEL = "embeddinggemma-300m-q4@5090578";
 
 const COMMIT = "5090578d9565bb06545b4552f76e6bc2c93e4a66";
@@ -34,7 +29,6 @@ export interface ModelFile {
   readonly size: number;
 }
 
-/** The graph, its weights and the tokenizer, as published at `COMMIT`. */
 export const MODEL_FILES: ReadonlyArray<ModelFile> = [
   {
     name: "model_q4.onnx",
@@ -56,25 +50,15 @@ export const MODEL_FILES: ReadonlyArray<ModelFile> = [
   },
 ];
 
-/** The model's folder in the CLI's data folder (`configDir`). */
 export const modelDir = (config: string) => join(config, "models", "embeddinggemma-300m-q4");
 
-/** Every file is there at its pinned size; its hash is checked when it is opened. */
 export const downloaded = (dir: string, files: ReadonlyArray<ModelFile> = MODEL_FILES) =>
   files.every((file) => statSync(join(dir, file.name), { throwIfNoEntry: false })?.size === file.size);
 
-/** A download that brings no bytes for this long is given up, so the next try can start over. */
 const STALLED_MS = 60_000;
 
-/** A `.part` file no download has written to for this long is one a process left behind when it stopped. */
 const STALE_MS = 60 * 60_000;
 
-/**
- * Downloads each file that isn't there yet into a `.part` file of this process's own, renamed into place only once
- * its size and SHA-256 match the pin. A download cut short, stalled, or bringing other bytes is deleted and rejects,
- * so nothing half written is ever opened, and two downloads at once (two vaults' daemons, or the eval beside one)
- * never write into one file.
- */
 export async function download(
   dir: string,
   {
@@ -103,6 +87,7 @@ export async function download(
       const hash = createHash("sha256");
       let size = 0;
       for await (const chunk of response.body) {
+        if (!(chunk instanceof Uint8Array)) throw new Error("expected binary data");
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(new Error(`${file.url}: no bytes for a minute`)), STALLED_MS);
         size += chunk.byteLength;
@@ -128,25 +113,16 @@ export async function download(
   }
 }
 
-/** Embeds texts as `embedText` made them, one vector each, in order. */
 export interface Embedder {
   embed(texts: ReadonlyArray<string>): Promise<Array<Array<number>>>;
 }
 
-/** A model file is missing, or was deleted because it didn't match its pin: search stays keyword-only. */
 export class ModelMissing extends Error {}
 
-/** This runtime can't run the model. Only restarting on a supported runtime can change that. */
 export class ModelUnsupported extends Error {}
 
-/** The most tokens EmbeddingGemma reads: longer input is cut, keeping its closing token. */
 const MAX_TOKENS = 2_048;
 
-/**
- * The model in `dir`, checked file by file against its pin first: a file that doesn't match is deleted, and so is
- * the attempt (`ModelMissing`). `wasm` is ONNX Runtime's WebAssembly binary (`ort-wasm-simd-threaded.wasm`), run
- * on one thread: its threads can't start inside a compiled binary, and the caller decides which thread blocks.
- */
 export async function openModel(
   dir: string,
   wasm: Uint8Array,
@@ -169,17 +145,24 @@ export async function openModel(
   ]);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmBinary = wasm;
-  const session = await ort.InferenceSession.create(bytes.get("model_q4.onnx")!, {
-    externalData: [{ path: "model_q4.onnx_data", data: bytes.get("model_q4.onnx_data")! }],
+  const session = await ort.InferenceSession.create(must(bytes.get("model_q4.onnx"), "model_q4.onnx"), {
+    externalData: [
+      { path: "model_q4.onnx_data", data: must(bytes.get("model_q4.onnx_data"), "model_q4.onnx_data") },
+    ],
   });
-  const tokenizer = new Tokenizer(JSON.parse(new TextDecoder().decode(bytes.get("tokenizer.json"))), {});
+  const tokenizer = new Tokenizer(
+    type("object").assert(
+      JSON.parse(new TextDecoder().decode(must(bytes.get("tokenizer.json"), "tokenizer.json"))),
+    ),
+    {},
+  );
   bytes.clear();
   return {
     async embed(texts) {
       const vectors: Array<Array<number>> = [];
       for (const text of texts) {
         const ids = tokenizer.encode(text).ids;
-        const cut = ids.length <= MAX_TOKENS ? ids : [...ids.slice(0, MAX_TOKENS - 1), ids.at(-1)!];
+        const cut = ids.length <= MAX_TOKENS ? ids : [...ids.slice(0, MAX_TOKENS - 1), ...ids.slice(-1)];
         const shape = [1, cut.length];
         const out = await session.run({
           input_ids: new ort.Tensor("int64", BigInt64Array.from(cut, BigInt), shape),
@@ -194,9 +177,7 @@ export async function openModel(
   };
 }
 
-/** What a chunk is embedded as: its header and text, as the cloud's jobs embed it, as a document. */
 export const documentOf = (chunk: { readonly header: string; readonly text: string }) =>
   embedText("document", `${chunk.header}\n${chunk.text}`);
 
-/** The name a chunk's vector is kept under: what it was embedded from, so a copy finds it by its text. */
 export const keyOf = (document: string) => createHash("sha256").update(document).digest("hex");

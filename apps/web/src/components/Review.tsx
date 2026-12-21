@@ -8,7 +8,7 @@ import {
   splitNote,
   verifyOps,
 } from "@kipi/core";
-import type { Check, Item, PatchOp } from "@kipi/core";
+import type { Check, Fields, Item, PatchOp } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
 import {
@@ -25,12 +25,12 @@ import type { Icon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 
 import { typeLabel } from "../fields.ts";
-import { typeIcon } from "../icons.ts";
+import { NoteTypeIcon } from "../icons.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
 import { Burst } from "./Burst.tsx";
@@ -41,13 +41,8 @@ import { Sources } from "./Sources.tsx";
 
 type Base = { readonly rev: number; readonly raw: string };
 
-/**
- * One step the person took. An edit keeps the text before it, and the revision and text it left, so `u` puts the
- * text back only onto exactly that: an edit made since, anywhere, is a conflict instead of being undone too.
- */
 interface Step {
   readonly at: number;
-  /** Which way the card left (Fly), so an undo brings it back from that side. */
   readonly dx: 1 | -1;
   readonly edit?: {
     readonly noteId: string;
@@ -67,10 +62,6 @@ const KEYS = [
 ] as const satisfies ReadonlyArray<readonly [string, string, Icon, string]>;
 type Key = (typeof KEYS)[number][0];
 
-/**
- * Review while the record answers: the top card as still bars over fictional sample text (Skullet never sees the
- * record), with the deck, the progress bar and the keys, which are already known, around it.
- */
 function ReviewLoading() {
   return (
     <section className="review">
@@ -120,13 +111,8 @@ function ReviewLoading() {
   );
 }
 
-/** How far a swipe must travel to count: right is Correct, left is Skip. */
 const SWIPE_PX = 80;
 
-/**
- * A card rises out of the stack and leaves the way it was sent: right and tilted for Correct, left for Skip. An
- * undo brings it back in from the side it left by, and the card it covers sinks back into the stack.
- */
 const CARD = {
   enter: ({ dx, back }: Fly) =>
     back ? { opacity: 0, x: dx * 400, rotate: dx * 12 } : { opacity: 0, y: 10, scale: 0.96 },
@@ -135,16 +121,11 @@ const CARD = {
     back ? { opacity: 0, y: 10, scale: 0.96 } : { opacity: 0, x: dx * 400, rotate: dx * 12 },
 };
 
-/** Which way the last card went (1 right, -1 left), and whether this move is an undo bringing one back. */
 interface Fly {
   readonly dx: 1 | -1;
   readonly back: boolean;
 }
 
-/**
- * The card on top of the deck. It follows the finger with a tilt, a CORRECT or SKIP stamp fades in with the
- * distance, and past SWIPE_PX letting go counts; short of it, it springs back.
- */
 function TopCard({
   item,
   fly,
@@ -190,26 +171,21 @@ function TopCard({
   );
 }
 
-/** The tick beside a value, or the body, the person checked. */
 const Checked = () => (
   <svg className="drawn-check" viewBox="0 0 16 16" aria-label="checked" role="img">
     <path d="M3 8.5l3.2 3L13 4.5" />
   </svg>
 );
 
-/** What the record kept after a key, said in the toast; skips change nothing, so they say nothing. */
 const DONE = { y: "Marked correct", f: "Fix applied" } as const;
 
 const fixOf = (item: Item | undefined): Check | undefined => item?.checks.find((check) => check.fix);
 
-/** Why Correct isn't offered on a note with no value fields and no body: only its title, which it doesn't check. */
 const BARE = "Nothing here to check but its title. Add what it says with e.";
 
-/** A note with no value fields and an empty body: Correct would check nothing the person saw (#221). */
 const bare = (fields: ReadonlyArray<string>, body: string | undefined) =>
   fields.length === 0 && body?.trim() === "";
 
-/** Where a review stood: its fixed order, the card it was on, its undo history and what was marked not sure. */
 interface Paused {
   readonly order: ReadonlyArray<string>;
   readonly at: number;
@@ -218,29 +194,22 @@ interface Paused {
 }
 let paused: Paused | undefined;
 
-/**
- * Keeps where a review stood when the person pressed Edit, so coming back from the note resumes there with its undo
- * history instead of starting over. In this tab's memory only.
- */
 function pauseReview(review: Paused) {
   paused = review;
 }
 
-/** The paused review, taken: the next review to open resumes it, and only that one. */
 function resumeReview() {
   const was = paused;
   paused = undefined;
   return was;
 }
 
-/** Review mode: one item at a time, worst first; each key press is a change the person signed for. */
 export function Review() {
   const { client, manifest, status, schemaLoaded, proposals } = useRecord();
   const navigate = useNavigate();
-  const now = Date.now();
+  const [now] = useState(Date.now);
   const health = overviewOf(client, manifest, now, proposals);
   const items = new Map(health.items.map((item) => [item.noteId, item]));
-  // The order is fixed when review starts, so an item that changes doesn't jump around under the person.
   const [resumed] = useState(() => resumeReview());
   const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(resumed?.order);
   const [at, setAt] = useState(resumed?.at ?? 0);
@@ -249,13 +218,11 @@ export function Review() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
-  // Fixed only once the record answered: this device's copy lacks sensitive notes and the schema's checks.
   const ready = status === "live" && schemaLoaded;
   if (order === undefined && client && ready) {
     const queue = reviewQueue(health.items);
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
-  // A note deleted since the order was fixed (from the card's Edit, or elsewhere) is passed over, not taken as the end.
   if (
     order &&
     ready &&
@@ -268,10 +235,6 @@ export function Review() {
   const noteId = order?.[at];
   const item = noteId === undefined ? undefined : items.get(noteId);
 
-  /**
-   * Saves an edit to `id` made on `from` inside a review session, asking for a signature when none covers it.
-   * Always on `from`: if the note moved on while the passkey prompt was open, the record refuses it.
-   */
   async function save(id: string, edit: (raw: string) => string, from: Base, other?: string) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let nonce = sessionFor(id);
@@ -284,7 +247,6 @@ export function Review() {
       }
       const saved = await saveReviewed(id, edit, nonce, from);
       if (saved && "ended" in saved) {
-        // Ended early (another device, a restart): one new signature, then the same edit once more.
         endSession();
         continue;
       }
@@ -293,7 +255,6 @@ export function Review() {
     return { error: "Your review session keeps ending. Try again in a moment." };
   }
 
-  /** Back to the step undone, with what's left of the history. */
   function undone(last: Step, rest: ReadonlyArray<Step>) {
     setSteps(rest);
     setUnsure(unsure.filter((id) => id !== order?.[last.at]));
@@ -313,7 +274,6 @@ export function Review() {
         const saved = await save(id, () => before, after, last.edit.other);
         setBusy(false);
         if (saved && "error" in saved) return setMessage(saved.error);
-        // The step before left the text this undo restored: it now stands at the undo's revision.
         if (saved) toast.success("Undone");
         if (saved)
           return undone(
@@ -342,7 +302,6 @@ export function Review() {
     }
     const fix = fixOf(item)?.fix;
     if (key === "f" && !fix && !other) return setMessage("There's no fix to apply here. Edit it with e.");
-    // The text on the card, as the person saw it before any passkey prompt.
     const owner = decision ?? item.noteId;
     const shown = reviewBase(owner);
     if (!shown)
@@ -375,16 +334,13 @@ export function Review() {
         : { at, dx: 1 },
     ]);
     toast.success(other ? "Other note marked superseded" : DONE[key]);
-    // A fix leaves the item here to check again; Correct moves on.
     if (key === "y") {
       setFly({ dx: 1, back: false });
       setAt(at + 1);
     }
   }
 
-  const latest = useRef(act);
-  // oxlint-disable-next-line react/refs -- the latest value for event handlers; render never reads it.
-  latest.current = act;
+  const onAction = useEffectEvent(act);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
@@ -397,7 +353,7 @@ export function Review() {
       const key = KEYS.find(([k]) => k === event.key)?.[0];
       if (key === undefined) return;
       event.preventDefault();
-      void latest.current(key);
+      void onAction(key);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -419,7 +375,6 @@ export function Review() {
   if (!item) {
     const changed = steps.filter((s) => s.edit).length;
     const skipped = Math.max(steps.filter((s) => !s.edit).length - unsure.length, 0);
-    // Only a review that settled something earns the celebration; skipping everything just reaches the end.
     const settled = changed > 0 && skipped + unsure.length === 0;
     return (
       <section className="review done">
@@ -447,15 +402,11 @@ export function Review() {
   }
 
   const raw = reviewBase(item.noteId)?.raw ?? client.working(item.noteId) ?? "";
-  let data: Readonly<Record<string, unknown>> = {};
+  let data: Fields = {};
   try {
     data = parseNote(raw).data;
-  } catch {
-    // Shown as a note with no fields; its own pane says why.
-  }
+  } catch {}
   const verified = new Set(item.verified);
-  // When Correct checks the body (core `reviewsBody`), the card shows it whole and as written: rendered markdown
-  // would hide comments, HTML and link targets the check still covers.
   const fields = reviewFields(data, manifest);
   const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
   const empty = bare(fields, body);
@@ -466,8 +417,6 @@ export function Review() {
         ? "the body shown"
         : "every value and the body shown";
   const fix = fixOf(item)?.fix;
-  const TypeIcon = typeIcon(item.type);
-  // The next two items peek out under the card, so the deck reads as a stack.
   const behind = order.slice(at + 1, at + 3).flatMap((id) => items.get(id) ?? []);
   return (
     <section className="review">
@@ -490,8 +439,7 @@ export function Review() {
             <header>
               <MarkIcon mark={item.mark} />
               <span className="badge">
-                {/* oxlint-disable-next-line react/static-components -- typeIcon picks from a fixed map, so it is the same component every render. */}
-                <TypeIcon size={12} weight="duotone" /> {typeLabel(item.type)}
+                <NoteTypeIcon type={item.type} size={12} weight="duotone" /> {typeLabel(item.type)}
               </span>
               {item.usedBy.length > 0 && (
                 <span className="badge used">

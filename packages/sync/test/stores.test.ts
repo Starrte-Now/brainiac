@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The same client cases in a browser (IndexedDB) and in Bun (state.db): see cases.ts.
 import "fake-indexeddb/auto";
 
 import { execFileSync } from "node:child_process";
@@ -32,8 +31,8 @@ describe("browser: IndexedDB", () => {
     world.disconnect(tab);
     addLine(tab, "01M6AAAAAAAAAAAAAAAAAAAAA1", "unsent");
     await tab.client.saved();
-    expect(await second.store.load()).toBeUndefined(); // another tab never shares the slot
-    await first.release(); // the tab closes
+    expect(await second.store.load()).toBeUndefined();
+    await first.release();
 
     const third = await openTabStore("tabs", locks);
     const reopened = await world.restart(tab, third.store);
@@ -68,7 +67,6 @@ describe("browser: IndexedDB", () => {
   });
 });
 
-// The Bun pinned in package.json, not whatever is on PATH, so CI and laptops run the same engine.
 const BUN = createRequire(import.meta.url).resolve("bun/bin/bun.exe");
 
 describe("Bun: state.db", () => {

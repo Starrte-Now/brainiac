@@ -56,6 +56,6 @@ describe("ulid", () => {
     expect(ulid(1469918176385, new Uint8Array(16)).slice(0, 10)).toBe("01ARYZ6S41");
     const [a, b] = [ulid(1_000), ulid(2_000)];
     expect(isUlid(a) && isUlid(b) && a < b).toBe(true);
-    expect(isUlid("01M6ADBH80DEGPEVAAVR2625VI")).toBe(false); // I is not in the alphabet
+    expect(isUlid("01M6ADBH80DEGPEVAAVR2625VI")).toBe(false);
   });
 });

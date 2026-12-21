@@ -1,14 +1,12 @@
-// Drift checks on the site (docs/internals/08_connectors.md): the record's text to paste into a
-// profile, and the button that asks the record to read the person's profiles again.
 import { detect } from "@kipi/core";
 import type { Check, Manifest } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { useState } from "react";
 
-import { api } from "../record.ts";
+import { ask, jsonPost } from "../ask.ts";
+import { profileCheckOf } from "../decode.ts";
 import { parsedNotes } from "../review.ts";
 
-/** The text to paste, as it is, with a button that copies it. */
 export function Paste({ text }: { readonly text: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -31,30 +29,19 @@ export function Paste({ text }: { readonly text: string }) {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Asks the record to read the person's profiles again; one read less than a day old is kept, not paid again. */
 export function CheckProfiles() {
   const [said, setSaid] = useState<string>();
   const [busy, setBusy] = useState(false);
   const check = async () => {
     setBusy(true);
-    const res = await api("/api/profiles/check", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-    }).catch(() => undefined);
-    const body: unknown = await res?.json().catch(() => undefined);
+    const answer = await ask("/api/profiles/check", jsonPost({}), profileCheckOf);
     setBusy(false);
-    if (!res?.ok || typeof body !== "object" || body === null || !("checking" in body) || !("cached" in body))
-      return setSaid("The check couldn't start. Are you online?");
-    const { checking, cached } = body;
+    if (answer.kind !== "ok") return setSaid("The check couldn't start. Are you online?");
+    const { checking, cached } = answer.value;
     setSaid(
       [
-        typeof checking === "number" &&
-          checking > 0 &&
-          `Checking ${plural(checking, "profile", "profiles")}.`,
-        typeof cached === "number" &&
-          cached > 0 &&
-          `${plural(cached, "profile was", "profiles were")} checked in the last day.`,
+        checking > 0 && `Checking ${plural(checking, "profile", "profiles")}.`,
+        cached > 0 && `${plural(cached, "profile was", "profiles were")} checked in the last day.`,
       ]
         .filter(Boolean)
         .join(" ") || "No profiles to check.",
@@ -75,7 +62,6 @@ export function CheckProfiles() {
   );
 }
 
-/** One note's drift checks, from this tab's copy, as the overview finds them. */
 export function NoteDrift({
   client,
   manifest,
@@ -85,7 +71,8 @@ export function NoteDrift({
   readonly manifest: Manifest | null;
   readonly noteId: string;
 }) {
-  const checks: Array<Check> = detect(parsedNotes(client), manifest, Date.now()).filter(
+  const [now] = useState(Date.now);
+  const checks: Array<Check> = detect(parsedNotes(client), manifest, now).filter(
     (check) =>
       check.noteId === noteId &&
       (check.detector === "drift" || check.detector === "unchecked" || check.detector === "dead"),

@@ -1,4 +1,3 @@
-// OKF notes kept as raw markdown: parse, patch without reformatting, validate against the manifest.
 export { parsePassport, scan, type Finding, type Passport } from "./checks.ts";
 export { redact } from "./redact.ts";
 export { pageHost, placement, savedDomain, type Placement } from "./domains.ts";
@@ -32,9 +31,15 @@ export {
   type Plan,
 } from "./imports.ts";
 export { merge, merge3, type Merged } from "./merge.ts";
+export { must } from "./must.ts";
 export {
   ClientMessage,
   decodeClientMessage,
+  decodeRefusal,
+  decodeServerMessage,
+  isPlanItem,
+  REVIEW_MS,
+  Refusal,
   type DeletedNote,
   type Change,
   type Diff,
@@ -45,18 +50,29 @@ export {
   type NoteState,
   type PlanItem,
   type Result,
-  type ServerMessage,
+  ServerMessage,
 } from "./protocol.ts";
 export {
   fieldsText,
+  isFields,
   NoteParseError,
   parseFrontMatter,
   parseNote,
   splitNote,
+  str,
+  type Fields,
   type Note,
   type NoteParts,
 } from "./note.ts";
-export { deepEqual, patch, PatchError, type Path, type PatchOp, type YamlValue } from "./patch.ts";
+export {
+  deepEqual,
+  isYamlValue,
+  patch,
+  PatchError,
+  type Path,
+  type PatchOp,
+  type YamlValue,
+} from "./patch.ts";
 export {
   findClash,
   isRelationPath,
@@ -137,4 +153,4 @@ export {
   type ReviewNote,
   type Stage,
 } from "./review.ts";
-export { typstOf } from "./typst.ts";
+export { TYPST_FONT, typstOf } from "./typst.ts";

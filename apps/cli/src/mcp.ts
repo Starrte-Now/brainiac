@@ -1,9 +1,3 @@
-// `kipi mcp serve`: MCP over stdio for Claude Code, Codex and T3 Code. Each message goes to the record's own
-// `/mcp` with this device's token, so the tools, their answers and the connection's grants are exactly the
-// record's, as over remote MCP, and a narrowed grant applies to the next call. When the record can't be reached,
-// the same MCP server answers here instead, each call from the local copy (offline.ts): reads only, marked offline.
-// Online it loads nothing of the record's code, so an agent's session starts in milliseconds; the MCP server and
-// the local copy load on the first call the record can't answer.
 import { createInterface } from "node:readline";
 
 import type { Answer } from "@kipi/base";
@@ -11,7 +5,6 @@ import { BACKGROUND_HEADER } from "@kipi/base/headers";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The JSON-RPC id of a request, or undefined for a notification (which gets no answer). */
 function idOf(message: unknown): string | number | null | undefined {
   if (typeof message !== "object" || message === null || !("id" in message)) return undefined;
   const { id } = message;
@@ -21,7 +14,6 @@ function idOf(message: unknown): string | number | null | undefined {
 const failure = (id: string | number | null, message: string) =>
   JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message } });
 
-/** Every JSON-RPC message in a response body, which is JSON or a stream of server-sent events. */
 export function messagesIn(body: string, contentType: string): Array<string> {
   if (!contentType.includes("text/event-stream")) return body.trim() === "" ? [] : [body.trim()];
   return body
@@ -36,7 +28,6 @@ export function messagesIn(body: string, contentType: string): Array<string> {
     .filter((data) => data !== "");
 }
 
-/** `<server>/mcp`, refused unless the token would travel over TLS (or stay on this machine). */
 export function mcpUrl(server: string): URL {
   const url = new URL("/mcp", server);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.has(url.hostname)))
@@ -44,7 +35,6 @@ export function mcpUrl(server: string): URL {
   return url;
 }
 
-/** Online MCP requests time out so flaky Wi-Fi fails over to the offline copy instead of stalling forever. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export const post = (url: URL, token: string, body: string, version?: string, background?: boolean) =>
@@ -62,18 +52,14 @@ export const post = (url: URL, token: string, body: string, version?: string, ba
   });
 
 export interface Bridge {
-  /** The record's server, like https://kipi.example. Plain http only on this machine. */
   readonly server: string;
   readonly token: string;
   readonly input: NodeJS.ReadableStream;
   readonly write: (line: string) => void;
-  /** Nobody is there (the daemon's headless filer): the record narrows the connection for every call. */
   readonly background?: boolean;
-  /** Answers a tool call while the record can't be reached: the local copy's reads. */
   readonly offline?: (name: string, args: unknown) => Answer | Promise<Answer>;
 }
 
-/** Forwards stdin's JSON-RPC lines to `<server>/mcp` one at a time, in order, and writes each answer as a line. */
 export async function serveStdio({
   server,
   token,
@@ -97,7 +83,6 @@ export async function serveStdio({
       }
     }
     for (const { raw, value } of parsed) {
-      // Later requests name the version initialize agreed on.
       const result =
         typeof value === "object" && value !== null && "result" in value ? value.result : undefined;
       if (typeof result === "object" && result !== null && "protocolVersion" in result)

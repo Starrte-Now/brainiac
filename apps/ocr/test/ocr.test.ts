@@ -1,5 +1,3 @@
-// The real OCR Worker in workerd: Tesseract's wasm, the models and Images (sharp, locally), on fixtures made for the
-// fictional fixture student (fixtures/scans). Nobody real is in them.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -20,12 +18,23 @@ const CALLER = `export default {
   },
 };`;
 
+function parseReading(body: unknown): Reading | null {
+  if (body === null) return null;
+  if (
+    typeof body === "object" &&
+    "text" in body &&
+    typeof body.text === "string" &&
+    "printed" in body &&
+    typeof body.printed === "string"
+  ) {
+    return { text: body.text, printed: body.printed };
+  }
+  throw new Error(`Unexpected OCR reading: ${JSON.stringify(body)}`);
+}
+
 let mf: Miniflare;
 const read = async (image: Uint8Array): Promise<Reading | null> =>
-  // The caller answers with `read`'s result as it is.
-  (
-    await mf.dispatchFetch("https://caller/", { method: "POST", body: image })
-  ).json() as Promise<Reading | null>;
+  parseReading(await (await mf.dispatchFetch("https://caller/", { method: "POST", body: image })).json());
 
 beforeAll(async () => {
   mf = new Miniflare({
@@ -49,19 +58,16 @@ describe("ocr", () => {
     const lines = reading?.text.split("\n").map((line) => line.replaceAll(" ", ""));
     expect(lines).toContain("P<UTOKARIM<<NADIA<<<<<<<<<<<<<<<<<<<<<<<<<<<");
     expect(lines).toContain("XK12345679UTO0103141F3105043<<<<<<<<<<<<<<04");
-    // The printed zone is what lies above the MRZ: the name and code as printed, nothing the MRZ says.
     expect(reading?.printed).toMatch(/KARIM[^]*NADIA/);
     expect(reading?.printed).toContain("UTO");
     expect(reading?.printed).not.toMatch(/<|XK12345679|ccc/);
   });
 
   it("reads text on transparent pixels as a page shows it, over white", async () => {
-    // Black text on transparent black: without the alpha it is a black block, and reads as nothing.
     expect((await read(await fixture("account-transparent.png")))?.text).toContain("123456789012");
   });
 
   it("reads a number cropped to its edges", async () => {
-    // With no white around it Tesseract found no lines at all.
     expect((await read(await fixture("iban-crop.png")))?.text).toContain("DE89370400440532013000");
   });
 

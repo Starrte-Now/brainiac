@@ -1,10 +1,15 @@
-// A Worker for engines.test.ts: one Durable Object per conformance case, so each starts from an empty
-// SQLite database, the same storage the Base DO uses in production.
+import { type } from "arktype";
+
 import { doSql } from "../src/index.ts";
 import type { DurableObjectSql } from "../src/index.ts";
 import { runCase } from "./cases.ts";
-import type { Fixture } from "./cases.ts";
 import { answers } from "./parity.ts";
+
+const Fixtures = type({ path: "string", raw: "string" }).array();
+const Input = type({ kind: "'case'", name: "string", fixtures: Fixtures }).or({
+  kind: "'parity'",
+  fixtures: Fixtures,
+});
 
 export class CaseRunner {
   readonly #storage: DurableObjectSql;
@@ -14,11 +19,11 @@ export class CaseRunner {
   }
 
   async fetch(request: Request): Promise<Response> {
-    // Sent by engines.test.ts, never by anyone else.
-    const { name, fixtures } = (await request.json()) as { name: string; fixtures: Array<Fixture> };
+    const input = Input.assert(await request.json());
     const sql = doSql(this.#storage);
-    // "parity" asks for the parity answers instead of a case.
-    return Response.json(name === "parity" ? answers(sql, fixtures) : runCase(name, sql, fixtures));
+    return Response.json(
+      input.kind === "parity" ? answers(sql, input.fixtures) : runCase(input.name, sql, input.fixtures),
+    );
   }
 }
 
