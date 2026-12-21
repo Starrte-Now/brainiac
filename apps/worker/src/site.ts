@@ -31,31 +31,34 @@ const SHA = /^[0-9a-f]{64}$/;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const REVIEW_ITEMS = 200;
 const MIME = /^[a-z0-9][\w.+-]*\/[\w.+-]+$/;
-const RequestFields = type({
-  "approvalId?": "unknown",
-  "baseRev?": "unknown",
-  "challenge?": "unknown",
-  "class?": "unknown",
-  "clientId?": "unknown",
-  "decision?": "unknown",
-  "domain?": "unknown",
-  "email?": "unknown",
-  "forget?": "unknown",
-  "items?": "unknown",
-  "kind?": "unknown",
-  "name?": "unknown",
-  "nonce?": "unknown",
-  "noteIds?": "unknown",
-  "on?": "unknown",
-  "path?": "unknown",
-  "policy?": "unknown",
-  "raw?": "unknown",
-  "rev?": "unknown",
-  "review?": "unknown",
-  "selection?": "unknown",
-  "url?": "unknown",
-  "value?": "unknown",
-});
+interface RequestFields {
+  readonly approvalId?: unknown;
+  readonly baseRev?: unknown;
+  readonly challenge?: unknown;
+  readonly class?: unknown;
+  readonly clientId?: unknown;
+  readonly decision?: unknown;
+  readonly domain?: unknown;
+  readonly email?: unknown;
+  readonly forget?: unknown;
+  readonly items?: unknown;
+  readonly kind?: unknown;
+  readonly name?: unknown;
+  readonly nonce?: unknown;
+  readonly noteIds?: unknown;
+  readonly on?: unknown;
+  readonly path?: unknown;
+  readonly policy?: unknown;
+  readonly raw?: unknown;
+  readonly rev?: unknown;
+  readonly review?: unknown;
+  readonly selection?: unknown;
+  readonly url?: unknown;
+  readonly value?: unknown;
+}
+
+const isRequestFields = (input: unknown): input is RequestFields =>
+  typeof input === "object" && input !== null && !Array.isArray(input);
 const ReviewIds = type(ULID).array();
 const ApprovalItems = type("unknown").narrow(isPlanItem).array();
 const PERSON = { actor: "human" } as const;
@@ -101,7 +104,7 @@ async function serveApi(
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
   const file = /^\/api\/files\/([^/]+)\/(token|kind|share|retry)$/.exec(pathname);
   const input: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
-  const body = RequestFields.allows(input) ? input : {};
+  const body = isRequestFields(input) ? input : {};
   const person = await session();
   if (!person) return failed(401, "Sign in first.");
   const signedFor = async (named: unknown): Promise<Signed | "refused" | undefined> => {
@@ -352,7 +355,7 @@ async function serveApi(
 
 async function serveSecrets(
   request: Request,
-  body: typeof RequestFields.infer,
+  body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
   signedFor: (named: unknown) => Promise<Signed | "refused" | undefined>,
 ): Promise<Response> {
@@ -420,7 +423,7 @@ async function serveSecrets(
 }
 
 async function saveNote(
-  body: typeof RequestFields.infer,
+  body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
   noteId: string,
 ): Promise<Response> {
@@ -468,7 +471,7 @@ function approvalRequired({ planHash, items }: NeedsApproval, error?: string) {
 }
 
 async function moveNote(
-  body: typeof RequestFields.infer,
+  body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
   noteId: string,
 ): Promise<Response> {
@@ -500,7 +503,7 @@ async function moveNote(
 }
 
 async function classifyNote(
-  body: typeof RequestFields.infer,
+  body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
   noteId: string,
 ): Promise<Response> {
@@ -536,7 +539,7 @@ async function classifyNote(
 }
 
 async function decideProposal(
-  body: typeof RequestFields.infer,
+  body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
   proposalId: string,
 ): Promise<Response> {

@@ -63,7 +63,6 @@ describe("what loads at startup", () => {
     for (const lazy of [
       "apps/worker/src/mcp/handler.ts",
       "apps/worker/src/dev.ts",
-      "apps/worker/src/site.ts",
       "packages/base/src/mcp.ts",
     ])
       expect(files.has(lazy), `${lazy} is loaded at startup`).toBe(false);

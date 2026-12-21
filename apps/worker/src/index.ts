@@ -1,5 +1,4 @@
 import { vaultKeyId } from "@kipi/base";
-import { type } from "arktype";
 import { Client, Pool } from "pg";
 
 import type { Mailer } from "./auth/email.ts";
@@ -22,6 +21,7 @@ import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
 import { baseOf, findBase } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
+import { routeSite } from "./site.ts";
 import type { Session } from "./site.ts";
 import { sweepUsage, usageIn } from "./usage.ts";
 import { rewrapRecords, waitingToRewrap } from "./vault-rotation.ts";
@@ -139,16 +139,19 @@ const signedIn =
 const answer = (value: object, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
 
-const PasskeyBody = type({
-  "purpose?": "unknown",
-  "action?": "unknown",
-  "response?": "unknown",
-  "credentialId?": "unknown",
-});
+interface PasskeyBody {
+  readonly purpose?: unknown;
+  readonly action?: unknown;
+  readonly response?: unknown;
+  readonly credentialId?: unknown;
+}
+
+const isPasskeyBody = (input: unknown): input is PasskeyBody =>
+  typeof input === "object" && input !== null && !Array.isArray(input);
 
 async function servePasskeys(
   action: string,
-  body: typeof PasskeyBody.infer,
+  body: PasskeyBody,
   person: Person,
   env: Env,
   pool: Pool,
@@ -233,7 +236,7 @@ async function servePasskeySignIn(request: Request, env: Env, ctx: Background, u
   }
 
   const input: unknown = await request.json().catch(() => null);
-  const body = PasskeyBody.allows(input) ? input : {};
+  const body = isPasskeyBody(input) ? input : {};
   const response = passkeys.assertionOf(body.response);
   if (!response) return answer({ error: "Send your passkey's answer." }, 400);
   const cookie = request.headers
@@ -419,7 +422,6 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 308);
     }
-    const { routeSite } = await import("./site.ts");
     const site = routeSite(request, env, siteSession(request, env, ctx));
     if (site) return site;
     const { pathname } = url;
@@ -526,7 +528,7 @@ export default {
         const person = await personOf(request, env, pool);
         if (!person) return Response.json({ error: "Sign in first." }, { status: 401 });
         const input: unknown = await request.json().catch(() => null);
-        const body = PasskeyBody.allows(input) ? input : {};
+        const body = isPasskeyBody(input) ? input : {};
         return servePasskeys(passkeyAction, body, person, env, pool, url.origin);
       });
     }
