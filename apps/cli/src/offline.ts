@@ -40,6 +40,8 @@ interface Loaded {
   readonly db: Database;
   readonly access: Access;
   readonly syncedAt: number;
+  /** The setting is on, and a sync since has brought the notes it lets in. */
+  readonly holdsSensitive: boolean;
   readonly notes: ReadonlyMap<string, Held>;
   embedded: number;
   unembedded: number;
@@ -89,7 +91,7 @@ function dataOf(raw: string): Fields | undefined {
   }
 }
 
-function load(state: Database, options: LocalCopyOptions): Loaded | string {
+function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
   if (meta(META.owner) !== options.deviceId)
@@ -121,7 +123,7 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);
     for (const { noteId: id, ...synced } of remote) {
       // The daemon takes these off the disk at its next start. Until then they are here, and no longer the laptop's.
-      if ((synced.class === "sensitive" || ahead.has(id)) && !options.keepSensitive) continue;
+      if ((synced.class === "sensitive" || ahead.has(id)) && !keepSensitive) continue;
       const note = { ...synced, class: ahead.has(id) ? "sensitive" : synced.class };
       const chunks = chunksOf(sql, id, note);
       if (!chunks) continue;
@@ -134,7 +136,8 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     }
   });
   const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
-  return { sql, db, access, syncedAt, notes, embedded: 0, unembedded };
+  const holdsSensitive = keepSensitive && meta(META.kept) !== undefined;
+  return { sql, db, access, syncedAt, holdsSensitive, notes, embedded: 0, unembedded };
 }
 
 function attach(copy: Loaded, vectors: ReadonlyMap<string, Uint8Array>): void {
@@ -194,8 +197,9 @@ export function localCopy(options: LocalCopyOptions) {
     const keepSensitive = options.keepSensitive;
     if (copy === undefined || stateVersion !== seen || kept !== keepSensitive) {
       if (typeof copy === "object") copy.db.close();
+      copy = undefined;
       kept = keepSensitive;
-      copy = state.transaction(load)(state, { ...options, keepSensitive });
+      copy = state.transaction(load)(state, options, keepSensitive);
       seen = stateVersion;
       indexSeen = undefined;
     }
@@ -243,7 +247,7 @@ export function localCopy(options: LocalCopyOptions) {
       createdAt: 0,
     },
     now: (options.now ?? Date.now)(),
-    offline: { syncedAt: loaded.syncedAt, holdsSensitive: kept ?? false },
+    offline: { syncedAt: loaded.syncedAt, holdsSensitive: loaded.holdsSensitive },
     passages: true,
     ...(options.background && { background: true }),
   });

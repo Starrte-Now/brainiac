@@ -1826,6 +1826,15 @@ const cases: Record<string, () => Promise<void>> = {
       return answers.map((answer) => JSON.stringify(answer).includes("notes/c.md"));
     };
     same(await all(), [true, true, true, true], "while it keeps them");
+    // Just turned on: the last sync kept none, so what is missing is said.
+    const v2 = await open(record, v.root, { tokenKey: tokenKey(token) });
+    v2.daemon.stop();
+    const listed = JSON.stringify(await copy.call("query", {}));
+    ok(!listed.includes("notes/c.md") && listed.includes("cloud-only"), listed);
+    const v3 = await open(record, v.root, { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v3.until(() => v3.read("notes/c.md") !== undefined, "the sensitive note again");
+    v3.daemon.stop();
+    same(await all(), [true, true, true, true], "and no longer once a sync brings them");
     options.keepSensitive = false;
     same(await all(), [false, false, false, false], "from the next call, in a server already running");
     copy.close();
