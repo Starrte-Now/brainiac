@@ -110,7 +110,7 @@ timers. Lint enforces it in test files:
 
 `vp run e2e:sync` starts the standalone server and runs the real daemon on a real folder. It changes notes and files on
 both sides, takes the laptop offline, kills the daemon at different moments, then compares every note. It prints how
-long each change took to reach the other side. CI runs it on Linux, macOS and Windows. The times are for reading, not a
+long each change took to reach the other side. CI runs it on Linux and Windows for each PR, and on macOS too on `main`. The times are for reading, not a
 gate: a runner's speed varies.
 
 ### Browser tests
