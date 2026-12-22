@@ -1,5 +1,5 @@
 {
-  "total": 31961,
+  "total": 32027,
   "parts": {
     "MCP instructions": 167,
     "SKILL.md": 6237,
@@ -8,7 +8,7 @@
     "tool create": 1189,
     "tool describe": 575,
     "tool draft": 1125,
-    "tool fill_form": 935,
+    "tool fill_form": 1001,
     "tool get": 1090,
     "tool import": 1329,
     "tool inbox": 1058,

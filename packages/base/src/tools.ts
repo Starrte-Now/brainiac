@@ -2489,7 +2489,7 @@ const FormField = type({
 });
 
 const fillForm = tool(
-  `Fill a form on a portal through the person's browser extension. List each field by the label, name or id the page shows, with either a value you know or a secret by its name (a note's secret:portal.tum is the secret portal.tum). The fill never shows you a value: it waits until the person opens the page and presses Fill in the extension, and secrets go only into a page on the domain saved with them; a page that imitates that domain is refused as likely phishing. Nothing is submitted. Needs a write connection.`,
+  `Fill a form on a portal through the person's browser extension. List each field by the label, name or id the page shows, with either a value you know or a secret by its name (a note's secret:portal.tum is the secret portal.tum). The fill never shows you a value: it waits until the person opens the page and presses Fill in the extension, and secrets go only into a page on the domain saved with them (an ID number saved with none, into any site the person approves); a page that imitates that domain is refused as likely phishing. Nothing is submitted. Needs a write connection.`,
   type({ "+": "reject", url: "string", fields: FormField.array() }),
   (sql, args, ctx) => {
     if (readOnly(ctx)) return ok(READ_ONLY);
