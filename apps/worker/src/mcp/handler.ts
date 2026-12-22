@@ -91,12 +91,20 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     origin,
   };
   let began: number | undefined;
+  let ended = 0;
   const calls: Array<Promise<Answer>> = [];
   const response = await serveTools(
     request,
     (name, args) => {
       began ??= Date.now();
-      const answer = record.tool(via, name, args);
+      const ask = async () => {
+        try {
+          return await record.tool(via, name, args);
+        } finally {
+          ended = Date.now();
+        }
+      };
+      const answer = ask();
       calls.push(answer);
       return answer;
     },
@@ -110,6 +118,6 @@ export async function serveMcp(request: Request, records: Records, options: McpO
   await Promise.allSettled(calls);
   const timed = new Response(response.body, response);
   // How long the record took. A number, nothing else.
-  timed.headers.set("server-timing", `record;dur=${Date.now() - began}`);
+  timed.headers.set("server-timing", `record;dur=${ended - began}`);
   return timed;
 }

@@ -2,8 +2,9 @@ import { expect, it } from "vite-plus/test";
 
 import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
 import type { Send } from "./dev-auth.ts";
-import { row, rows, setUp, timed, untilIndexed } from "./latency.ts";
+import { findStage, row, rows, setUp, timed, untilIndexed } from "./latency.ts";
 import type { Step, Wait } from "./latency.ts";
+import { CloudflareError } from "./logs.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
 function clocked({
@@ -250,4 +251,25 @@ it("takes only the record's own time from the header", async () => {
   expect(await recordMsFrom("record;dur=9x")).toBeUndefined();
   expect(await recordMsFrom('proxy;desc="foo, record;dur=9, bar"')).toBeUndefined();
   expect(await recordMsFrom('proxy;desc="a, b", record;dur=9')).toBe(9);
+});
+
+it.each([
+  [
+    "https://api.cloudflare.com/client/v4/accounts/abc123/workers/subdomain can't be routed",
+    " (Cloudflare answered HTTP 404)",
+  ],
+  ["account abc123 is not yours", " (Cloudflare answered HTTP 404)"],
+])("says a stage can't be found without repeating what Cloudflare said: %s", async (message, status) => {
+  const found = findStage("pr-1", () => Promise.reject(new CloudflareError(404, message)));
+  await expect(found).rejects.toThrow(
+    new Error(`Couldn't find that stage${status}. \`vp run doctor --stage <stage>\` says why.`),
+  );
+});
+
+it("says no more when something else fails, and still says why prod is refused", async () => {
+  const found = findStage("pr-1", () => Promise.reject(new Error("account abc123")));
+  await expect(found).rejects.toThrow(
+    new Error("Couldn't find that stage. `vp run doctor --stage <stage>` says why."),
+  );
+  await expect(findStage("PROD")).rejects.toThrow("Prod has no dev sign-in");
 });

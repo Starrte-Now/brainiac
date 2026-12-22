@@ -146,6 +146,15 @@ export const dopplerConfig = (stage: string) => (stage === "prod" ? "prd" : "dev
 
 export const workerName = (stage: string) => resourceName(stage, "worker");
 
+/** What Cloudflare refused. Its message can quote the address it was asked for, with the account in it. */
+export class CloudflareError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function cloudflare(path: string, token: string, init: RequestInit = {}) {
   const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
     ...init,
@@ -159,10 +168,9 @@ export async function cloudflare(path: string, token: string, init: RequestInit 
     }),
   )(await res.json());
   if (!body.success) {
-    // Cloudflare quotes the address it was asked for, and the account's id is in it.
-    const said = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
-    const message = said.replaceAll(/\/accounts\/[^/\s]+/g, "/accounts/…");
-    throw new Error(
+    const message = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
+    throw new CloudflareError(
+      res.status,
       res.status === 403
         ? `Cloudflare refused (${message}). Stored logs need Workers Observability Read and --tail ` +
             "needs Workers Tail Read; see CLOUDFLARE_LOGS_TOKEN in infra/README.md."

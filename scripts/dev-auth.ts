@@ -8,12 +8,16 @@ import type { Seeded } from "../apps/worker/src/dev.ts";
 import { stageOrigin, standalone } from "./doctor.ts";
 import { secret } from "./logs.ts";
 
+/** Whatever its case: a hostname has none, so PROD would reach the same Worker. */
+export function refuseProd(stage: string): void {
+  if (stage.toLowerCase() === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
+}
+
 export async function signInLink(
   stage: string,
   opts: { as?: string | undefined; next?: string | undefined } = {},
 ) {
-  // Whatever its case: a hostname has none, so PROD would reach the same Worker.
-  if (stage.toLowerCase() === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
+  refuseProd(stage);
   const token = stage === "standalone" ? standalone.token : secret("DEV_SIGN_IN_TOKEN", "dev");
   if (!token) throw new Error("DEV_SIGN_IN_TOKEN isn't in Doppler dev; see infra/README.md.");
   const origin = await stageOrigin(stage);

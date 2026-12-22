@@ -11,8 +11,9 @@ import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 
 import { TIMING_HEADER } from "../packages/base/src/headers.ts";
-import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
+import { cliToken, mcpToken, refuseProd, seed, signInLink } from "./dev-auth.ts";
 import type { Send } from "./dev-auth.ts";
+import { CloudflareError } from "./logs.ts";
 
 export interface Wait {
   readonly totalMs: number;
@@ -141,6 +142,18 @@ export function rows(name: string, waits: ReadonlyArray<Wait>): ReadonlyArray<st
 const HEAD =
   "| ms | measured | failed | p50 | p95 | record's time, p50 | p95 | the rest, p50 | p95 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
 
+/** Where the stage is. Doppler and Cloudflare can quote addresses and ids when they fail, so none of it is repeated. */
+export async function findStage(stage: string, find: typeof signInLink = signInLink) {
+  refuseProd(stage);
+  try {
+    return await find(stage);
+  } catch (error) {
+    const status = error instanceof CloudflareError ? ` (Cloudflare answered HTTP ${error.status})` : "";
+    // oxlint-disable-next-line preserve-caught-error -- the cause can quote them
+    throw new Error(`Couldn't find that stage${status}. \`vp run doctor --stage <stage>\` says why.`);
+  }
+}
+
 /**
  * One step of making the test account. What the server answered can name notes, so a failure says only which step it
  * was, and the status of its last answer. After `ms` its requests are cancelled, and it makes no more.
@@ -210,7 +223,7 @@ async function main() {
   const rounds = Number(values.rounds);
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error("Pass --rounds a whole number, 1 or more.");
   const as = `wait-${Date.now().toString(36)}`;
-  const { origin, token } = await signInLink(stage);
+  const { origin, token } = await findStage(stage);
   const { seeded } = await setUp("adding its notes", (send) => seed(origin, token, as, send));
   const { access_token: bearer } = await setUp("connecting the agent", (send) =>
     mcpToken(origin, token, as, { level: "write", hold: "0" }, send),

@@ -88,6 +88,23 @@ it("covers the slowest of several calls sent together", async () => {
   expect(text).toContain("the slow one");
 });
 
+it("leaves out the time it takes to write the answer down", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: 1000 });
+  onTestFinished(() => void vi.useRealTimers());
+  const slowToWrite = {
+    toJSON: () => {
+      vi.setSystemTime(1095);
+      return "written";
+    },
+  };
+  const res = await send(JSON.stringify(search("a")), async () => {
+    vi.setSystemTime(1010);
+    return { ok: true, value: slowToWrite };
+  });
+  expect(await res.text()).toContain("written");
+  expect(res.headers.get("server-timing")).toBe("record;dur=10");
+});
+
 it("gives a client that didn't ask each answer as it comes, with no time on it", async () => {
   const stalled = Promise.withResolvers<void>();
   let n = 0;
