@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { row, rows, timed, titled } from "./latency.ts";
-import type { Wait } from "./latency.ts";
+import type { Step, Wait } from "./latency.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
 function clocked({
@@ -140,4 +140,17 @@ it("gives each way of searching its own row, and the calls that got no answer th
   const four = [searched("hybrid"), searched("keyword"), searched("hybrid"), searched()];
   expect(names(four)).toEqual(["ask, hybrid 2 0", "ask, keyword 1 0", "ask, no answer 0 1"]);
   expect(names([searched(), searched()])).toEqual(["ask 0 2"]);
+});
+
+const said = (body: string, status = 200) => ({ send: async () => new Response(body, { status }) });
+const why = async (step: Step) => (await timed([step])).why;
+
+it("says why a call failed in its own words, with nothing the server said", async () => {
+  const refused = JSON.stringify({ result: { isError: true, content: [{ text: "Passport P123" }] } });
+  expect(await why(said(refused))).toBe("refused");
+  expect(await why(said("<html>Passport P123", 503))).toBe("HTTP 503");
+  expect(await why(said(JSON.stringify({ error: { message: "Passport P123" } })))).toBe("not a result");
+  expect(await why(said("<html>Passport P123"))).toBe("not JSON");
+  expect(await why(reads(note("Wait 2")))).toBe("without its note");
+  expect(await why(reads(note("Wait 1")))).toBeUndefined();
 });

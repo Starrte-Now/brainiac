@@ -19,6 +19,8 @@ export interface Wait {
   readonly ok: boolean;
   /** How the last answer searched: `hybrid`, or `keyword` when meaning took no part. They cost different things. */
   readonly mode?: string;
+  /** Why it failed, in the script's own words: never what the server answered. */
+  readonly why?: string;
 }
 
 const Answer = S.decodeUnknownOption(S.Struct({ result: S.Struct({ isError: S.optionalKey(S.Boolean) }) }));
@@ -35,25 +37,38 @@ export interface Step {
 export async function timed(steps: ReadonlyArray<Step>, now = () => performance.now()): Promise<Wait> {
   const from = now();
   let recordMs: number | undefined = 0;
-  let ok = true;
   let mode: string | undefined;
+  let why: string | undefined;
   try {
     for (const { send, record, has } of steps) {
       const res = await send();
       const text = await res.text();
+      // First, since an error page isn't JSON.
+      if (!res.ok) {
+        why ??= `HTTP ${res.status}`;
+        continue;
+      }
       const line = text.split("\n").find((each) => each.startsWith("data:"));
       const answer = Answer(JSON.parse(line?.slice(5) ?? text));
-      ok &&= res.ok && answer._tag === "Some" && answer.value.result.isError !== true;
-      ok &&= has === undefined || text.includes(has);
+      if (answer._tag === "None") why ??= "not a result";
+      else if (answer.value.result.isError === true) why ??= "refused";
+      else if (has !== undefined && !text.includes(has)) why ??= "without its note";
       mode = /\\"mode\\":\\"(hybrid|keyword)\\"/.exec(text)?.[1];
       if (record === false) continue;
       const said = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
       recordMs = said === undefined || recordMs === undefined ? undefined : recordMs + Number(said);
     }
-  } catch {
-    ok = false;
+  } catch (error) {
+    why ??= error instanceof SyntaxError ? "not JSON" : "no connection";
   }
-  return { totalMs: now() - from, recordMs: ok ? recordMs : undefined, ok, ...(mode && { mode }) };
+  const ok = why === undefined;
+  return {
+    totalMs: now() - from,
+    recordMs: ok ? recordMs : undefined,
+    ok,
+    ...(mode && { mode }),
+    ...(why && { why }),
+  };
 }
 
 /** How a note with this title looks in an answer: JSON, inside the text of a JSON answer. */
@@ -167,7 +182,7 @@ async function main() {
       await timed([{ send: () => send("initialize", session), record: false }, ask(i)]),
     );
     note("ask, a question not asked before", await timed([ask(i + rounds)]));
-    note("search", await timed([tool("search", { text: `internship ${i}` }, titled(ROLE))]));
+    note("search", await timed([tool("search", { text: `Acme robotics internship ${i}` }, titled(ROLE))]));
     note(
       "get a note by its path",
       await timed([tool("get", { paths: ["facts/roles/acme-intern-2025.md"] }, titled(ROLE))]),
@@ -187,12 +202,13 @@ async function main() {
   console.log(
     "\nThe record's time is of every request in a row, added up. It includes embedding a question. What a model takes to write its answer is in none of these.",
   );
-  if (
-    Object.values(waits)
-      .flat()
-      .some((wait) => !wait.ok)
-  )
+  const failed = Object.entries(waits).flatMap(([name, all]) =>
+    all.flatMap((wait) => (wait.why === undefined ? [] : [`${name}: ${wait.why}`])),
+  );
+  if (failed.length > 0) {
+    console.log(`\nFailed:\n${failed.join("\n")}`);
     process.exitCode = 1;
+  }
 }
 
 if (import.meta.main)
