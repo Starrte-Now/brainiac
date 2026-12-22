@@ -1,16 +1,13 @@
 import { jobRecord } from "../test/job-record.ts";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import type { Reminder } from "@kipi/base";
-import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
 import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
 import { remind, reminderEmail } from "./reminders.ts";
+import { testPostgres } from "../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://kipi.example";
 const emailOf = async (userId: string) => (userId === "ada+unverified" ? undefined : `${userId}@example.edu`);
 const REMINDER: Reminder = {
@@ -22,10 +19,9 @@ const REMINDER: Reminder = {
   ],
 };
 
+const db = testPostgres();
+
 it("emails a live record's owner at their verified address, and nobody else", async () => {
-  const db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   for (const [tag, deleted] of [
     ["ada", null],
     ["ada+unverified", null],

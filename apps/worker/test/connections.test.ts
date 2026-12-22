@@ -222,56 +222,44 @@ describe("connections", () => {
   it("keeps a disconnected app out until the person lets it back, and then from the floor (property)", async () => {
     const base = await record("apps-property");
     let round = 0;
+    const refusal = expect.stringContaining("disconnected this app");
     const step = fc.record({
       app: fc.constantFrom("a", "b"),
       does: fc.constantFrom("calls", "calls", "is disconnected", "is let back", "is raised"),
     });
     await fc.assert(
-      fc.asyncProperty(fc.array(step, { maxLength: 10 }), async (steps) => {
+      fc.asyncProperty(fc.array(step, { maxLength: 10 }), async (drawn) => {
         const run = ++round;
+        const steps = drawn.map((s) => ({ ...s, app: `https://${s.app}.example/${run}/metadata.json` }));
+        const known = new Set<string>();
         const out = new Set<string>();
         const raised = new Set<string>();
-        const disconnected = {
-          answer: { ok: false, error: expect.stringContaining("disconnected this app") },
-          row: null,
-        };
-        for (const { app, does } of steps) {
-          const id = `https://${app}.example/${run}/metadata.json`;
-          let actual: object = {};
-          let expected: object = {};
-          if (does === "calls") {
-            const answer = await base.tool({ oauthClientId: id }, "describe", {});
-            actual = { answer, row: await base.connectionFor(id) };
-            expected = out.has(id)
-              ? disconnected
-              : {
-                  answer: { ok: true },
-                  row: raised.has(id)
-                    ? { level: "write", sensitive: true }
-                    : { level: "propose", sensitive: false },
-                };
-          } else if (does === "is disconnected") {
-            await base.disconnectApp(id);
-            out.add(id);
-            raised.delete(id);
-            actual = { row: await base.connectionFor(id) };
-            expected = { row: null };
-          } else if (does === "is let back") {
-            actual = { allowed: await base.allowApp(id) };
-            expected = { allowed: out.delete(id) };
-          } else {
-            const connection = await base.connectionFor(id);
-            if (connection) {
-              await raise(base, connection, { level: "write", sensitive: true });
-              raised.add(id);
-            }
+        const expected = steps.map(({ app, does }) => {
+          const wasOut = out.has(app);
+          if (does === "calls" && !wasOut) known.add(app);
+          if (does === "is raised" && known.has(app)) raised.add(app);
+          if (does === "is disconnected") {
+            out.add(app);
+            known.delete(app);
+            raised.delete(app);
           }
-          expect(actual).toMatchObject(expected);
-          const kept = (await base.blockedApps()).map((blocked) => blocked.oauthClientId);
-          expect(kept.filter((blocked) => blocked.includes(`/${run}/`)).toSorted()).toEqual(
-            [...out].toSorted(),
-          );
-        }
+          if (does === "is let back") out.delete(app);
+          return {
+            ok: does === "calls" ? !wasOut : undefined,
+            error: does === "calls" && wasOut ? refusal : undefined,
+            allowed: does === "is let back" ? wasOut : undefined,
+            connection: !known.has(app)
+              ? null
+              : raised.has(app)
+                ? { level: "write", sensitive: true }
+                : { level: "propose", sensitive: false },
+            blocked: [...out].toSorted(),
+          };
+        });
+        const seen = await base.playApps(steps);
+        expect(
+          seen.map((s) => ({ ...s, blocked: s.blocked.filter((id) => id.includes(`/${run}/`)).toSorted() })),
+        ).toEqual(expected);
       }),
       { numRuns: 30 },
     );

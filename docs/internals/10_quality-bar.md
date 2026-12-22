@@ -99,6 +99,10 @@ timers. Lint enforces it in test files:
   poll. Reading a stream to its end is the one honest awaiting loop: disable the rule on that line with a reason.
 - **No per-test timeout, retry or repeats** (`kipi/no-test-timeout-or-retry`). The project timeout is the ceiling
   and its retry is 0 ([`vite.config.ts`](../../vite.config.ts)). Flaky tests are fixed, not retried.
+- **Start slow things once per file.** A database, a Worker or the linter started for each test slows every suite on
+  the runner, and the 5 second ceiling then fails whichever test is longest. Postgres suites share
+  [`testPostgres()`](../../apps/worker/test/postgres.ts), which empties it between tests. A property's runs start
+  from the same record, so a later run doesn't carry what the earlier ones wrote.
 - **A skipped test names its issue** (`kipi/no-unreasoned-skip`). `skip`, `todo`, `fails`, `skipIf` and `runIf`
   need `// quarantine: #<issue> <why>` on the line above. `.only` fails in CI.
 

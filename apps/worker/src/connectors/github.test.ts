@@ -1,18 +1,15 @@
 import { type } from "arktype";
 import { Buffer } from "../bytes.ts";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
 import type { Repo } from "@kipi/base";
 import { importSPKI, jwtVerify } from "jose";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { installState, linked, setup, sweep, unlink, webhook } from "./github.ts";
 import type { Deps, GithubApp, GithubRecord } from "./github.ts";
+import { testPostgres } from "../../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../../infra/migrations");
 const T0 = Date.UTC(2026, 10, 15, 3);
 const SECRET = "auth-secret-for-tests";
 const NADIA = "user-nadia";
@@ -130,15 +127,12 @@ class FakeRecords {
   };
 }
 
-let db: PGlite;
+const db = testPostgres();
 let gh: FakeGithub;
 let records: FakeRecords;
 let deps: Deps;
 
 beforeEach(async () => {
-  db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   await db.query(
     `insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Nadia Karim', 'nadia.karim@example.edu', true), ('user-other', 'Other', 'other@example.edu', true)`,
     [NADIA],

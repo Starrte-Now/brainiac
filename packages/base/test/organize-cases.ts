@@ -41,6 +41,18 @@ function kept(sql: Sql, path: string, raw: string) {
   const result = mutate(sql, { op: "create", path, raw, class: "normal" }, PERSON_CTX);
   ok(result.status === "applied", JSON.stringify(result));
 }
+/** Runs `check` on the record and takes back what it wrote, so a property's later runs don't carry the earlier ones. */
+function undone(sql: Sql, check: () => void) {
+  const undo = new Error("undo");
+  try {
+    sql.transaction(() => {
+      check();
+      throw undo;
+    });
+  } catch (error) {
+    if (error !== undo) throw error;
+  }
+}
 const trip = { name: "Trip", base: 0, catalog: "trip@2" };
 
 export const organizeCases: Record<string, Case> = {
@@ -607,30 +619,31 @@ export const organizeCases: Record<string, Case> = {
       fc.property(
         fc.array(note, { maxLength: 6 }),
         fc.uniqueArray(anyType, { minLength: 1, maxLength: 3, selector: (type) => type.name }),
-        (notes, types) => {
-          for (const { type, extra, broken } of notes) {
-            const id = `01M6PR0P${String(++n).padStart(18, "0")}`;
-            const whole =
-              type === "Role"
-                ? "org: Acme Robotics\nstart: 2025-06-01\n"
-                : type === "Education"
-                  ? "institution: Northvale University\ndegree: BSc\n"
-                  : "";
-            kept(
-              sql,
-              `vault/${n}.md`,
-              `---\nid: ${id}\ntype: ${type}\ntitle: Note ${n}\n${whole}${extra}---\n`,
-            );
-            if (broken && whole !== "")
-              sql.all(
-                "UPDATE notes SET raw = replace(replace(raw, 'start: 2025-06-01', 'start: 2025'), 'degree: BSc', 'grade: BSc'), fm = replace(replace(fm, '\"2025-06-01\"', '2025'), '\"degree\"', '\"grade\"') WHERE id = ?",
-                id,
+        (notes, types) =>
+          undone(sql, () => {
+            for (const { type, extra, broken } of notes) {
+              const id = `01M6PR0P${String(++n).padStart(18, "0")}`;
+              const whole =
+                type === "Role"
+                  ? "org: Acme Robotics\nstart: 2025-06-01\n"
+                  : type === "Education"
+                    ? "institution: Northvale University\ndegree: BSc\n"
+                    : "";
+              kept(
+                sql,
+                `vault/${n}.md`,
+                `---\nid: ${id}\ntype: ${type}\ntitle: Note ${n}\n${whole}${extra}---\n`,
               );
-          }
-          const planned = call(sql, writer, "organize", { types, dry_run: true });
-          equal(planned["status"], "needsApproval", JSON.stringify([notes, types, planned]).slice(0, 600));
-          equal(manifest(sql), undefined);
-        },
+              if (broken && whole !== "")
+                sql.all(
+                  "UPDATE notes SET raw = replace(replace(raw, 'start: 2025-06-01', 'start: 2025'), 'degree: BSc', 'grade: BSc'), fm = replace(replace(fm, '\"2025-06-01\"', '2025'), '\"degree\"', '\"grade\"') WHERE id = ?",
+                  id,
+                );
+            }
+            const planned = call(sql, writer, "organize", { types, dry_run: true });
+            equal(planned["status"], "needsApproval", JSON.stringify([notes, types, planned]).slice(0, 600));
+            equal(manifest(sql), undefined);
+          }),
       ),
       { numRuns: 60, includeErrorInReport: true },
     );

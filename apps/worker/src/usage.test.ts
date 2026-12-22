@@ -1,15 +1,12 @@
 // "Help improve Kipi" events against real Postgres (PGlite) with every migration deploys apply.
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import type { UsageEvent } from "@kipi/base";
-import { PGlite } from "@electric-sql/pglite";
 import { type } from "arktype";
 import { beforeEach, expect, it } from "vite-plus/test";
 
 import { SiteEvents, sweepUsage, usageIn } from "./usage.ts";
+import { testPostgres } from "../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const BASE = "0".repeat(64);
 const OTHER = "1".repeat(64);
 const SESSION = "3f0c2a52-6d0e-4a7e-9f0a-0d3c0b8a7e11";
@@ -17,12 +14,9 @@ const SESSION = "3f0c2a52-6d0e-4a7e-9f0a-0d3c0b8a7e11";
 const click: UsageEvent = { source: "site", name: "click", session: SESSION, data: { page: "/review" } };
 const said: UsageEvent = { source: "person", name: "feedback", session: SESSION, data: { text: "Lost" } };
 
-let db: PGlite;
+const db = testPostgres();
 
 beforeEach(async () => {
-  db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   await db.query(
     `insert into "user" ("id", "name", "email", "emailVerified") values ('a', 'Nadia Karim', 'nadia@example.edu', true), ('b', 'Other', 'other@example.edu', true)`,
   );

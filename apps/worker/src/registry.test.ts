@@ -1,27 +1,18 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { PGlite } from "@electric-sql/pglite";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { baseOf } from "./registry.ts";
 import type { Db } from "./registry.ts";
-
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
+import { testPostgres } from "../test/postgres.ts";
 
 const ADA = "user-ada";
 const OTHER = "user-ada-other";
 
-let db: PGlite;
+const db = testPostgres();
 let ids = 0;
 const newId = () => `${++ids}`.padStart(64, "0");
 
 beforeEach(async () => {
-  db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted()) {
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  }
   await db.query(
     `insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Nadia Karim', 'nadia.karim@example.edu', true), ($2, 'Nadia Karim', 'nadia.karim+other@example.edu', true)`,
     [ADA, OTHER],
