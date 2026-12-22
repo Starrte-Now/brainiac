@@ -1758,8 +1758,18 @@ const cases: Record<string, () => Promise<void>> = {
       ok(/"status":"recheckOnline"/.test(told) && /Don't change the draft/.test(told), told);
       ok(!/Fix the draft|"mismatch"|"missing"|"record":/.test(told), told);
     }
+    const none = await ask({ mode: "verify", text: "The ferry is cancelled.", claims: [] });
+    ok(/Nothing was compared/.test(none) && /"status":"recheckOnline"/.test(none), none);
+    const titled = (rev: number) => ({
+      mode: "verify",
+      text: "A rule.",
+      claims: [{ note: A, rev, field: "title", value: "Ferry rule" }],
+    });
+    // Right in the record at rev 2, which the copy is still behind.
+    const behind = await ask(titled(2));
     ok(
-      /Nothing was compared/.test(await ask({ mode: "verify", text: "The ferry is cancelled.", claims: [] })),
+      /"status":"unconfirmed"/.test(behind) && /cite rev 2, and this laptop's copy has rev 1/.test(behind),
+      behind,
     );
     ok(
       /search couldn't find it/.test(await ask({ mode: "context", question: "Which boat?" })),
@@ -1775,6 +1785,17 @@ const cases: Record<string, () => Promise<void>> = {
     const again = await fresh.call("ask", claim("8:15"));
     ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
     fresh.close();
+    // Online again, the revision the offline answer cited shows what moved, and checking it writes nothing.
+    const connection = record.asConnection(true);
+    const revs = () => record.sql.all("SELECT id, rev FROM notes ORDER BY id");
+    const held = revs();
+    const live = callTool(record.sql, "ask", titled(1), {
+      actor: `connection:${connection.id}`,
+      connection,
+      now: 3,
+    });
+    ok(/you read rev 1, and it is at rev 2/.test(JSON.stringify(live)), JSON.stringify(live));
+    same(revs(), held);
   },
 
   async "offline, sensitive notes leave every answer once the laptop stops keeping them, before the daemon takes them away"() {
