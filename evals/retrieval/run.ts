@@ -65,7 +65,7 @@ const embed: Embed = async (as, texts) => {
 const AS_LAPTOP = run === "local" && {
   whole: true,
   passages: true,
-  offline: { syncedAt: Date.now(), holdsSensitive: true },
+  offline: { syncedAt: Date.now(), sensitive: "all" as const },
 };
 
 const { sql } = fixtureRecord(RECORD);

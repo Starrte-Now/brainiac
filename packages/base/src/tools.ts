@@ -120,7 +120,8 @@ export interface ToolContext extends Context {
   readonly background?: boolean;
   readonly offline?: {
     readonly syncedAt: number;
-    readonly holdsSensitive: boolean;
+    /** Which sensitive notes the copy has: every one it may, none, or not known until the next sync. */
+    readonly sensitive: "all" | "none" | "unsure";
   };
   readonly vector?: ReadonlyArray<number>;
   readonly model?: string;
@@ -3447,7 +3448,7 @@ function verifyDraft(
     checked.some((c) => !("replaced" in c)) &&
       " When you verify again online, send each claim's rev, the number after @ in its cite, so a change since then shows.",
     checked.some((c) => "replaced" in c) &&
-      " Verify a claim marked replaced online in a call of its own, without rev.",
+      " Leave out the claims marked replaced then: verify the part of the text they cover in a call of its own, without rev.",
   ]
     .filter(Boolean)
     .join("");
@@ -3866,9 +3867,11 @@ function offlineAnswer(answer: Answer, ctx: Context, offline: NonNullable<ToolCo
         "Only notes in this device’s selection at last sync. Changes to access take effect when it reconnects.",
     }),
     ...(principal(ctx).sensitive &&
-      !offline.holdsSensitive && {
+      offline.sensitive !== "all" && {
         cloudOnly:
-          "Sensitive notes are cloud-only on this laptop, so they aren't in this answer. They are once the record is back online.",
+          offline.sensitive === "none"
+            ? "Sensitive notes are cloud-only on this laptop, so they aren't in this answer. They are once the record is back online."
+            : "Some sensitive notes may be missing from this answer until this laptop next syncs. The record has them all online.",
       }),
   });
 }

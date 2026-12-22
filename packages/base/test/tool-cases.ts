@@ -634,7 +634,7 @@ export const toolCases: Record<string, Case> = {
     const answer = JSON.stringify(call(sql, floor, "ask", { mode: "context", question: "BusKoi" }));
     ok(answer.includes(String(proposal["proposal"])) && answer.includes(`${id}#body@1`));
     ok(!answer.includes("Private feed") && !answer.includes(other));
-    ok(!get({ ...floor, offline: { syncedAt: T0, holdsSensitive: false } }).includes("Use riders"));
+    ok(!get({ ...floor, offline: { syncedAt: T0, sensitive: "none" } }).includes("Use riders"));
   },
 
   "a check survives an edit beside it, but not an edit to the value or body it covered": (sql) => {
@@ -840,7 +840,7 @@ export const toolCases: Record<string, Case> = {
     const finds = (text: string) =>
       call(sql, floor, "search", { text })["hits"].some((hit) => "id" in hit && hit.id === n.role);
     same([finds("Lanternfish"), finds("Quillfeather")], [true, false]);
-    const away = { ...floor, offline: { syncedAt: T0, holdsSensitive: false } };
+    const away = { ...floor, offline: { syncedAt: T0, sensitive: "none" as const } };
     const said = [call(sql, away, "describe"), call(sql, away, "get", { ids: [n.role] })];
     ok(!/unindexed|"indexing"/.test(JSON.stringify(said)));
     same(retryIndex(sql, n.role, PERSON_CTX), { retried: true });
@@ -1403,7 +1403,7 @@ export const toolCases: Record<string, Case> = {
       work(floor)["rows"].map((row) => row.id),
     );
     same(work(PERSON_CTX)["complete"], true);
-    const offline = work({ ...scoped, offline: { syncedAt: T0, holdsSensitive: true } });
+    const offline = work({ ...scoped, offline: { syncedAt: T0, sensitive: "all" } });
     same([offline["complete"], offline["unavailable"]], [false, ["proposals"]]);
     ok(!offline["rows"].some((row) => row.id.startsWith("proposal:")));
   },

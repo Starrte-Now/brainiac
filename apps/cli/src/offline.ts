@@ -40,8 +40,7 @@ interface Loaded {
   readonly db: Database;
   readonly access: Access;
   readonly syncedAt: number;
-  /** The setting is on, and a sync since has brought the notes it lets in. */
-  readonly holdsSensitive: boolean;
+  readonly sensitive: NonNullable<ToolContext["offline"]>["sensitive"];
   readonly notes: ReadonlyMap<string, Held>;
   embedded: number;
   unembedded: number;
@@ -136,11 +135,9 @@ function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean
     }
   });
   const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
-  // A copy last synced by a version without the mark has only the notes themselves to say so.
-  const holdsSensitive =
-    keepSensitive &&
-    (meta(META.kept) !== undefined || ahead.size > 0 || remote.some((note) => note.class === "sensitive"));
-  return { sql, db, access, syncedAt, holdsSensitive, notes, embedded: 0, unembedded };
+  // Only a sync that kept them marks it, so one just turned on, or last synced by an older version, isn't sure.
+  const sensitive = !keepSensitive ? "none" : meta(META.kept) === undefined ? "unsure" : "all";
+  return { sql, db, access, syncedAt, sensitive, notes, embedded: 0, unembedded };
 }
 
 function attach(copy: Loaded, vectors: ReadonlyMap<string, Uint8Array>): void {
@@ -250,7 +247,7 @@ export function localCopy(options: LocalCopyOptions) {
       createdAt: 0,
     },
     now: (options.now ?? Date.now)(),
-    offline: { syncedAt: loaded.syncedAt, holdsSensitive: loaded.holdsSensitive },
+    offline: { syncedAt: loaded.syncedAt, sensitive: loaded.sensitive },
     passages: true,
     ...(options.background && { background: true }),
   });

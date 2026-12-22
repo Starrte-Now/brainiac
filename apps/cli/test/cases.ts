@@ -1842,17 +1842,21 @@ const cases: Record<string, () => Promise<void>> = {
     const v2 = await open(record, v.root, { tokenKey: tokenKey(token) });
     v2.daemon.stop();
     const listed = JSON.stringify(await copy.call("query", {}));
-    ok(!listed.includes("notes/c.md") && listed.includes("cloud-only"), listed);
+    ok(!listed.includes("notes/c.md") && /Some sensitive notes may be missing/.test(listed), listed);
     const v3 = await open(record, v.root, { keepSensitive: true, tokenKey: tokenKey(token) });
     await v3.until(() => v3.read("notes/c.md") !== undefined, "the sensitive note again");
     v3.daemon.stop();
     same(await all(), [true, true, true, true], "and no longer once a sync brings them");
+    ok(
+      !/may be missing|cloud-only/.test(JSON.stringify(await copy.call("query", {}))),
+      "with nothing left to say",
+    );
     // Last synced by a version that left no mark of it.
     const state = openState(join(v.root, ".kipi", "state.db"));
     state.keepsNone();
     state.close();
     const upgraded = JSON.stringify(await copy.call("query", {}));
-    ok(upgraded.includes("notes/c.md") && !upgraded.includes("cloud-only"), upgraded);
+    ok(upgraded.includes("notes/c.md") && /Some sensitive notes may be missing/.test(upgraded), upgraded);
     options.keepSensitive = false;
     unreadable = true;
     equal((await copy.call("query", {})).ok, false, "a copy that can't be read answers nothing");
@@ -2543,11 +2547,8 @@ const cases: Record<string, () => Promise<void>> = {
       const answer = await copy.call("get", { ids: [C, question] });
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
-      equal(
-        JSON.stringify(answer).includes("cloud-only"),
-        scoped && !keepSensitive,
-        "says so only if they are",
-      );
+      const said = /cloud-only|may be missing/.exec(JSON.stringify(answer))?.[0];
+      equal(said, scoped ? (keepSensitive ? "may be missing" : "cloud-only") : undefined);
       record.migrateGrades();
       const classified = [A, B, C, question].filter((id) => record.note(id)?.class === "sensitive");
       same(classified, [C, question]);

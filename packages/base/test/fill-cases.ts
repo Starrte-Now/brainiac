@@ -438,7 +438,7 @@ export const fillCases: Record<string, Case> = {
       auditOf(sql, agent.id)[0]?.notes.map((n) => n.path),
       ["secret:portal.tum", "secret:passport.uto"],
     );
-    const offline = read(direct.connection, { key, offline: { syncedAt: T0, holdsSensitive: true } });
+    const offline = read(direct.connection, { key, offline: { syncedAt: T0, sensitive: "all" } });
     ok(!offline.ok && /laptop/.test(offline.error), JSON.stringify(offline));
     const keyless = read(direct.connection, {});
     ok(!keyless.ok, JSON.stringify(keyless));
