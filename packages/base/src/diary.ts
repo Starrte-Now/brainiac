@@ -8,7 +8,7 @@ import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 /** The work diary writes only its own WorkLog notes, whoever's agent or laptop sent the work. */
-export const DIARY_ACTOR = "connector:diary";
+const DIARY_ACTOR = "connector:diary";
 
 const LINES_A_MONTH = 12;
 const LINES_BY_AGENTS = 40;
