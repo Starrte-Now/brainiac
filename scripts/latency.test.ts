@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { row, timed } from "./latency.ts";
+import { row, timed, titled } from "./latency.ts";
 import type { Wait } from "./latency.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
@@ -106,12 +106,17 @@ it("adds up the record's time over a save and its read, and fails when a first s
   expect((await timed([step(1, 500), step(10)], () => at)).ok).toBe(false);
 });
 
-const reads = (raw: string) => ({
-  send: async () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: raw }] } })),
-  has: "title: Wait 3",
+/** What `get` answers. */
+const reads = (answer: object) => ({
+  send: async () =>
+    new Response(JSON.stringify({ result: { content: [{ type: "text", text: JSON.stringify(answer) }] } })),
+  has: titled("Wait 1"),
 });
 
+const note = (title: string) => ({ notes: [{ path: "notes/wait-1.md", fields: { title } }], missing: [] });
+
 it("fails a read that came back without the note, however fast", async () => {
-  expect((await timed([reads("title: Wait 3")])).ok).toBe(true);
-  expect((await timed([reads("No note at notes/wait-3.md")])).ok).toBe(false);
+  expect((await timed([reads(note("Wait 1"))])).ok).toBe(true);
+  expect((await timed([reads(note("Wait 10"))])).ok).toBe(false);
+  expect((await timed([reads({ notes: [], missing: ["notes/wait-1.md"] })])).ok).toBe(false);
 });

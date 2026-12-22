@@ -50,6 +50,9 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
   return { totalMs: now() - from, recordMs: ok ? recordMs : undefined, ok };
 }
 
+/** How a note with this title looks in the answer to `get`: JSON, inside the text of a JSON answer. */
+export const titled = (title: string) => JSON.stringify(JSON.stringify({ title }).slice(1, -1)).slice(1, -1);
+
 const rank = (sorted: ReadonlyArray<number>, share: number) =>
   sorted.length === 0 ? "-" : `${Math.round(sorted[Math.ceil(share * sorted.length) - 1] ?? 0)}`;
 /** Under 20, a p95 is the slowest one by another name. */
@@ -127,7 +130,7 @@ async function main() {
       "save a note, then another client reads it",
       await timed([
         tool("create", { type: "Note", path: `notes/wait-${i}.md`, fields: { title: `Wait ${i}` } }),
-        { ...tool("get", { paths: [`notes/wait-${i}.md`] }, reader), has: `title: Wait ${i}` },
+        { ...tool("get", { paths: [`notes/wait-${i}.md`] }, reader), has: titled(`Wait ${i}`) },
       ]),
     );
   }
