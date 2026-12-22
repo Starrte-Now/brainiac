@@ -138,8 +138,8 @@ problems. A line like `3 people, 11x  form left: form.move at input.path on /n/:
 so search the web app for the class or the `data-usage` name.
 
 For agents it prints the calls and tokens a task takes, by app, which tools the tokens go to, the paths that cost most
-(`describe > search > get x2`), and the calls that got them nowhere: the same call again, nothing found, or another
-search right after one ([`agent-work.ts`](../../scripts/agent-work.ts)). A task is one connection's calls with no pause
+(`describe > search > get x2`), what filling a form takes (`draft form`), and the calls that got them nowhere: the same
+call again, nothing found, another search right after one, or an answer too long for the client to show its model ([`agent-work.ts`](../../scripts/agent-work.ts)). A task is one connection's calls with no pause
 over five minutes. Tokens are characters over four, for Kipi's calls and answers only. The tool list every session
 loads (`evals/context-budget.json`) and the agent's own thinking aren't in it.
 

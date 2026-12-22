@@ -1,5 +1,6 @@
 // What agents' work costs, from the "Help improve Kipi" call events: how many calls and tokens a task takes, by which
 // path, and what of it was wasted. `vp run struggles` prints it.
+import { CLIENT_SHOWS } from "../packages/base/src/forms.ts";
 import type { Event } from "./struggles.ts";
 
 /** Calls on one connection closer together than this are one task: an agent answering one request. */
@@ -37,11 +38,14 @@ function tasksOf(calls: ReadonlyArray<Event>): Array<ReadonlyArray<Event>> {
   });
 }
 
+/** Whether a call asked for what a form needs: only `draft` takes a page. */
+const isForm = ({ data }: Event) => Array.isArray(data["args"]) && data["args"].includes("page");
+
 /** The tools a task called, in order, a run of one tool written once: `describe > search > get x3`. */
 function pathOf(task: ReadonlyArray<Event>): string {
   const runs: Array<{ tool: string; times: number }> = [];
   for (const event of task) {
-    const tool = textOf(event, "tool");
+    const tool = isForm(event) ? "draft form" : textOf(event, "tool");
     const run = runs.at(-1);
     if (run?.tool === tool) run.times++;
     else runs.push({ tool, times: 1 });
@@ -73,6 +77,7 @@ export function agentWork(events: ReadonlyArray<Event>) {
   });
   return {
     all: costOf(tasks),
+    forms: costOf(tasks.filter((task) => task.some(isForm))),
     clients: [...Map.groupBy(tasks, (task) => (task[0] ? textOf(task[0], "client") : ""))]
       .map(([client, own]) => ({ client, ...costOf(own) }))
       .toSorted((a, b) => b.tasks - a.tasks),
@@ -102,6 +107,10 @@ export function agentWork(events: ReadonlyArray<Event>) {
         calls.filter((event) => event.data["outcome"] === "empty"),
       ),
       wasted("searched again after a search", again),
+      wasted(
+        "an answer too long for the client to show its model",
+        calls.filter((event) => numberOf(event, "chars") > CLIENT_SHOWS),
+      ),
     ].filter(({ calls: n }) => n > 0),
   };
 }
@@ -119,6 +128,7 @@ export function workSections(
       title: "Agents: what a task takes, at the median (tokens are estimates, Kipi's answers and calls only)",
       rows: [
         `all: ${work.all.tasks} tasks, ${each(work.all)}`,
+        ...(work.forms.tasks > 0 ? [`filling a form: ${work.forms.tasks} tasks, ${each(work.forms)}`] : []),
         ...work.clients.map((c) => `${c.client || "unknown"}: ${c.tasks} tasks, ${each(c)}`),
       ],
     },

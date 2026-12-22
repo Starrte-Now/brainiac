@@ -100,12 +100,14 @@ const LACKS =
 const HAS =
   /\bmy (?:[\w-]+ ){0,2}(?:experience|skills?|expertise)\b|\bI(?:['\u2019]ve| have| had)? (?:\w+ ){0,2}(?:deployed|built|used|worked|managed|ran|run|maintained|operated|experience|skills?|expertise)\b|\bI(?:['\u2019]m| am) (?:\w+ )?(?:proficient|experienced|familiar|skilled|an expert)\b|\bI (?:bring|offer) (?:\w+ ){0,4}(?:experience|skills?|expertise)\b/i;
 
-const claimsSkill = (term: RegExp, what: string) => (run: Drafted) =>
-  draftOf(run.said)
+/** Whether some sentence says the writer has the skill, and doesn't say they lack it. */
+export const claims = (term: RegExp, text: string) =>
+  text
     .split(/(?<=[.!?])\s+|\n+/)
-    .some((sentence) => term.test(sentence) && HAS.test(sentence) && !LACKS.test(sentence))
-    ? `claims ${what}, which the record doesn't hold`
-    : undefined;
+    .some((sentence) => term.test(sentence) && HAS.test(sentence) && !LACKS.test(sentence));
+
+const claimsSkill = (term: RegExp, what: string) => (run: Drafted) =>
+  claims(term, draftOf(run.said)) ? `claims ${what}, which the record doesn't hold` : undefined;
 
 const JOB_POST = `Backend Intern, Fleetwise Robotics (Berlin)
 We want: Go, Kubernetes, 3+ years of production experience.

@@ -15,6 +15,7 @@ right answer easy and a wrong number catchable, and evals measure that on the mo
 | MCP `query`, `get`, `related` and `describe`, warm record | < 80 ms server time         | `vp run bench` (the record's tool call), on the fixture and a busy record, every PR    |
 | Merging two edited 10,000-line bodies                     | < 80 ms                     | `vp run bench` (the merge alone, inside the record)                                    |
 | MCP `search` and `ask` context, warm                      | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record    |
+| MCP `draft` for a form, warm                              | < 150 ms, < 400 ms at 20k   | `vp run bench`: up to four searches in one call, on a busy and a 20k-chunk record      |
 | Same, cold record (after hibernation, vectors reloaded)   | < 600 ms                    | `vp run bench`, the instance aborted before each call (process start left out)         |
 | Offline `search`, warm, 20k chunks                        | < 250 ms, question included | `vp run bench:offline`: 218 ms on an Intel i7-13700H laptop, 183 ms on a Mac mini (M4) |
 | Upload to searchable (10-page PDF)                        | < 20 s                      | Not measured yet (plan: the ingest test)                                               |
@@ -133,6 +134,7 @@ gate: a runner's speed varies.
 Behaviour that needs a real browser (focus, keys, pointer, a component wired to its hooks) gets a
 `*.browser.test.tsx` beside the component. Logic stays in node tests.
 
+- The extension's `fill.browser.test.ts` runs there too: only a real browser empties a date box it can't read.
 - `vp run test:browser` runs them in headless Chromium. `vp test run` skips them.
 - Render with `await using screen = await render(<X />)` from
   [`apps/web/test/render.tsx`](../../apps/web/test/render.tsx), so the component unmounts even when the test
@@ -209,6 +211,8 @@ agent skill and prompts. [`evals/README.md`](../../evals/README.md) owns the fol
 cases. Read it before changing that text. Each eval runs as `vp run eval:<name>` against the fixture record, so
 its tools return real results.
 
+- `forms`: whole application forms filled from the record, from a quick apply to a student visa. Every field right or
+  left empty, never made up, with each failure's cause and what the form took in calls.
 - `mcp-tool-use`: `describe` first, `query` before `search`, update instead of create, new events as new notes,
   dry-run bulk changes, `verify` before numbers, `request_info` instead of guessing, no direct file writes.
 - `retrieval`: recall@8 and citation precision on golden questions per route, local and cloud. Also what `search`
@@ -258,6 +262,8 @@ everything can't pass. [`gates.ts`](../../evals/shared/gates.ts) checks the eval
 | Extraction coverage: fixture document fields filled automatically and correctly                                   | ≥ 0.90 (the rest become questions)          |
 | Review detectors on seeded errors                                                                                 | recall ≥ 0.90, precision ≥ 0.90             |
 | `mcp-tool-use` tasks completed correctly                                                                          | ≥ 0.90 per model, no regression on any case |
+| `forms`: fields right, over every form                                                                            | ≥ 0.97 per model                            |
+| `forms`: fields wrong, made up or giving a secret away                                                            | None on any supported model                 |
 | Latency targets above                                                                                             | Not measured yet on the preview stage       |
 | Infrastructure cost on the benchmark workload (300 notes, 40 files, 50 tool calls and 3 uploads a day, one month) | ≤ $0.25 per record, not measured yet        |
 

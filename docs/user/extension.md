@@ -34,6 +34,8 @@ The page never shows a value. **Forget** removes a secret from the vault.
 3. Press **Fill**, or **Dismiss** to drop the request. For a secret set to ask, approve with your passkey in the window that opens.
 
 - A request lasts **15 minutes** and fills once.
+- It fills text, dates, dropdowns, radio buttons and checkboxes. A field it couldn't fill is named, so you can do that one yourself.
+- A date whose day and month could be swapped (02/11/2026) stays out of a date picker. Ask your agent to send it as 2026-11-02.
 - Secrets go only to their saved domain or its subdomains, over https. A lookalike domain is refused and flagged as likely phishing.
 - If the page changes after you press **Fill**, nothing is filled. Open the extension on the page again and press **Fill**.
 - A label shared by two forms fills only the form with the most named fields, and nothing on a tie.

@@ -72,6 +72,10 @@ function field(value: unknown, key: string): string | ReadonlyArray<unknown> | u
   return typeof item === "string" || Array.isArray(item) ? item : undefined;
 }
 
+/** The hits, rows, notes or a form's facts an answer holds, when it is a list. */
+const listOf = (value: unknown) =>
+  field(value, "hits") ?? field(value, "rows") ?? field(value, "notes") ?? field(value, "facts");
+
 /** What an answer that isn't an error came to, and why, when it says so. */
 function outcomeOf(value: unknown, args: unknown): { readonly outcome: string; readonly why?: string } {
   const status = field(value, "status");
@@ -82,15 +86,15 @@ function outcomeOf(value: unknown, args: unknown): { readonly outcome: string; r
     return { outcome: "invalid", ...(typeof message === "string" && { why: troubleOf(message, args) }) };
   }
   if (typeof status === "string" && OUTCOMES.has(status)) return { outcome: status };
-  const list = field(value, "hits") ?? field(value, "rows") ?? field(value, "notes");
+  const list = listOf(value);
   return { outcome: Array.isArray(list) && list.length === 0 ? "empty" : "ok" };
 }
 
 const sizeOf = (value: unknown) => (value === undefined ? 0 : JSON.stringify(value).length);
 
-/** How many hits, rows or notes an answer holds, when it is a list. */
+/** How many of them there are. */
 function itemsIn(value: unknown): { readonly items?: number } {
-  const list = field(value, "hits") ?? field(value, "rows") ?? field(value, "notes");
+  const list = listOf(value);
   return Array.isArray(list) ? { items: list.length } : {};
 }
 

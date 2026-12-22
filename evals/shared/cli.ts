@@ -56,6 +56,9 @@ const Row = Schema.Struct({
   bytes: Schema.optionalKey(Schema.Finite),
   elapsedMs: Schema.optionalKey(Schema.Finite),
   complete: Schema.optionalKey(Schema.Boolean),
+  fields: Schema.optionalKey(
+    Schema.Struct({ of: Schema.Finite, right: Schema.Finite, wrong: Schema.Finite }),
+  ),
   cites: Schema.optionalKey(Schema.Struct({ of: Schema.Finite, missing: Schema.Array(Schema.String) })),
   unseen: Schema.optionalKey(Schema.Array(Schema.String)),
   dropped: Schema.optionalKey(Schema.Array(Schema.String)),

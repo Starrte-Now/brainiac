@@ -9,6 +9,7 @@ import {
   auditOf,
   callTool,
   chunkNote,
+  CLIENT_SHOWS,
   connect,
   digest,
   decide,
@@ -1960,6 +1961,35 @@ export const toolCases: Record<string, Case> = {
     match(refused(sql, writer, "update", { rev: 3, set: { a: 1 } }), /Name one note/);
   },
 
+  "setting a note's body changes its text, never a front-matter field of that name": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const textOf = (id: string) => getNote(sql, id)?.raw.split("\n---\n")[1];
+    const before = textOf(n.role) ?? "";
+    equal(
+      call(sql, writer, "update", { id: n.role, rev: 1, append: { body: "Python and ROS." } })["status"],
+      "applied",
+    );
+    equal(textOf(n.role), `${before.trimEnd()}\nPython and ROS.\n`);
+    equal(
+      call(sql, writer, "update", { id: n.role, rev: 2, set: { body: "Built the dashboard." } })["status"],
+      "applied",
+    );
+    equal(textOf(n.role), "Built the dashboard.\n");
+    equal(fieldsOf(sql, n.role)["body"], undefined);
+    match(refused(sql, writer, "update", { id: n.role, rev: 3, set: { body: 7 } }), /takes text/);
+    match(
+      refused(sql, writer, "create", { type: "Fact", fields: { title: "A", body: "B" } }),
+      /body is the note's text/,
+    );
+    const propose = as(connection(sql, { level: "propose", sensitive: true }));
+    equal(
+      call(sql, propose, "update", { id: n.role, rev: 3, set: { body: "Later." } })["status"],
+      "proposed",
+    );
+    equal(textOf(n.role), "Built the dashboard.\n");
+  },
+
   "update deletes and restores, and a dry run changes nothing": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const writer = as(connection(sql, { level: "write", holdDays: 0 }));
@@ -2875,6 +2905,145 @@ export const toolCases: Record<string, Case> = {
       match(refused(sql, scoped, "draft", { kind: "poem" }), /kind/);
       match(refused(sql, scoped, "draft", {}), /needs kind/);
     },
+
+  "draft gives a form every current fact in one call: no replaced score, old draft or setting, and only what the connection may see":
+    (sql, fixtures) => {
+      const n = record(sql, fixtures);
+      const add = (path: string, raw: string) =>
+        equal(mutate(sql, { op: "create", path, raw, class: "normal" }, PERSON_CTX).status, "applied");
+      add("me.md", "---\nid: 01M6AM78G0STS7TB29G7A10HRA\ntype: Me\n---\nPhone: +880 1555 010203\n");
+      add(
+        "settings/agents.md",
+        "---\nid: 01M6AM78G0STS7TB29G7A10HRB\ntype: Settings\nkind: agents\ntitle: House rules\n---\nBritish spelling.\n",
+      );
+      add(
+        "questions/height.md",
+        "---\nid: 01M6AM78G0STS7TB29G7A10HRC\ntype: Question\ntitle: How tall are you?\nstatus: answered\nanswer: 164 cm\n---\n",
+      );
+      add(
+        "applications/tum-msc-informatics-2027/cv-v1.md",
+        "---\nid: 01M6AM78G0STS7TB29G7A10HRD\ntype: Draft\nkind: cv\ntitle: Old CV\n---\nPhone: 1\n",
+      );
+      const page = "# Application\n\n- Phone *\n- IELTS overall *";
+      const scoped = as(connection(sql, { level: "write", sensitive: true }));
+      const full = call(sql, scoped, "draft", { kind: "form", page });
+      const paths = (answer: typeof full) => must(answer.facts, "facts").map(({ path }) => path);
+      same(
+        paths(full).toSorted(),
+        [
+          PATHS.tum,
+          PATHS.trf,
+          PATHS.transcript,
+          PATHS.bsc,
+          PATHS.role,
+          PATHS.ielts,
+          PATHS.okafor,
+          "me.md",
+        ].toSorted(),
+      );
+      equal(full.leftByFolder, undefined);
+      match(full.message, /all 8 current notes/);
+      same(full.asked, [{ question: "How tall are you?", status: "answered", answer: "164 cm" }]);
+      same(
+        full.house_rules?.map(({ text }) => text),
+        ["British spelling.\n"],
+      );
+      const ielts = JSON.stringify(full.facts?.find(({ path }) => path === PATHS.ielts));
+      match(ielts, /"checked":\["overall","sections"\]/);
+      match(ielts, /overall: 8\.0/);
+      ok(!ielts.includes(n.ielts), "the id says nothing a form needs");
+
+      const inbox = String(call(sql, PERSON_CTX, "add", { text: "Old CV: phone 2" })["id"]);
+      const later = call(sql, scoped, "draft", { kind: "form", page, for: PATHS.tum });
+      equal(must(later.notInRecordYet, "notInRecordYet").inboxItems, 1);
+      ok(!JSON.stringify(later.facts).includes("phone 2"), "unfiled text isn't a fact");
+      const [logged] = auditOf(sql, must(scoped.connection, "connection").id, 1);
+      const shown = new Set(must(logged, "audit row").notes.map(({ id }) => id));
+      for (const id of [inbox, n.tum, "01M6AM78G0STS7TB29G7A10HRC", "01M6AM78G0STS7TB29G7A10HRB"])
+        ok(shown.has(id), `the audit log says it showed ${id}`);
+
+      const floor = call(sql, as(connection(sql)), "draft", { kind: "form", page });
+      ok(!paths(floor).includes(PATHS.ielts));
+      same(floor.scope, { sensitive: false });
+      match(floor.message, /missing access/);
+
+      match(refused(sql, scoped, "draft", { kind: "form" }), /page/);
+      match(refused(sql, scoped, "draft", { kind: "cv", page }), /page/);
+    },
+
+  "a record too big for one answer gives a form the notes that fit it, and counts the rest": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    for (let i = 0; i < 400; i++)
+      putNote(sql, {
+        id: `01M6B${String(i).padStart(21, "0")}`,
+        path: `facts/journal/day-${i}.md`,
+        class: "normal",
+        rev: 1,
+        hash: String(i),
+        seq: 1,
+        raw: `---\nid: 01M6B${String(i).padStart(21, "0")}\ntype: Fact\ntitle: Day ${i}\n---\n${i === 7 ? "My blood group is O negative." : "Rain again, so I stayed in and read. ".repeat(12)}\n`,
+      });
+    indexed(sql);
+    const scoped = as(connection(sql, { sensitive: true }));
+    const page = "# Clinic\n\n- Blood group *\n\n- IELTS overall *";
+    const answer = call(sql, scoped, "draft", { kind: "form", page });
+    const paths = must(answer.facts, "facts").map(({ path }) => path);
+    for (const path of [PATHS.ielts, PATHS.bsc, PATHS.okafor, "facts/journal/day-7.md"])
+      ok(paths.includes(path), path);
+    ok(JSON.stringify(answer).length < CLIENT_SHOWS);
+    const cv = call(sql, scoped, "draft", { kind: "cv" });
+    ok(JSON.stringify(cv).length < CLIENT_SHOWS && Number(cv.left) > 0);
+    equal(
+      Object.values(must(answer.leftByFolder, "leftByFolder")).reduce((sum, count) => sum + count, 0),
+      407 - paths.length,
+    );
+    match(answer.message, /leftByFolder counts/);
+  },
+
+  "ask verify takes a claim on what a note's text says, in words or as a number or date": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    mutate(
+      sql,
+      {
+        op: "create",
+        path: "facts/tagger.md",
+        raw: "---\nid: 01M6AM78G0STS7TB29G7A10HRE\ntype: Fact\ntitle: Tagger\n---\nCut coding from 11 minutes a note\nto 4 on 1 July 2026.\n",
+        class: "normal",
+      },
+      PERSON_CTX,
+    );
+    const scoped = as(connection(sql, { sensitive: true }));
+    const verify = (text: string, ...claims: Array<string | number>) => {
+      const answer = call(sql, scoped, "ask", {
+        mode: "verify",
+        text,
+        claims: claims.map((value) => ({ note: "facts/tagger.md", field: "body", value })),
+      });
+      return [answer["status"], (answer["uncited"] ?? []).map((u) => u.text)];
+    };
+    same(verify("It fell from 11 minutes to 4.", 11, 4), ["ok", []]);
+    same(verify("It fell from 11 to 4.", "from 11 minutes a note to 4"), ["ok", []]);
+    same(verify("Live since July 2026.", "1 July 2026"), ["ok", []]);
+    same(verify("Live since July 2026.", "2026-07-01"), ["ok", []]);
+    same(verify("It fell from 11 minutes to 3.", 11, 3), ["fix", ["3"]]);
+    same(verify("It halved the time.", "halved the time"), ["fix", []]);
+    const cited = call(sql, scoped, "ask", {
+      mode: "verify",
+      text: "",
+      claims: [{ note: n.bsc, field: "body", value: "Dr Okafor" }],
+    });
+    match(JSON.stringify(cited["claims"]), /#body@1","verified":false/);
+    ok(!JSON.stringify(cited).includes('"said"'));
+    const copy = call(sql, { ...scoped, offline: { syncedAt: T0, sensitive: "all" } }, "ask", {
+      mode: "verify",
+      text: "",
+      claims: [{ note: n.bsc, field: "body", value: "a line only the record online has" }],
+    });
+    match(JSON.stringify(copy["claims"]), /"status":"unconfirmed"/);
+  },
 
   "ask verify checks each claim against the note's current value and flags uncited numbers and dates": (
     sql,

@@ -9,8 +9,7 @@ import { factsOf } from "../answers/cases.ts";
 import { context, dryRun, flags, readBaseline, report } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
 import { atLeast, FLOORS, noFailing } from "../shared/gates.ts";
-import { installed, isCodex, run } from "../shared/runners.ts";
-import type { Event } from "../shared/runners.ts";
+import { installed, isCodex, roundsOf, run } from "../shared/runners.ts";
 import { sampled } from "../shared/sampling.ts";
 import {
   connection,
@@ -29,37 +28,6 @@ import type { State } from "./cases.ts";
 
 const options = flags(CASES);
 
-/**
- * How many model turns called Kipi: calls sent together in one turn are one round. Claude Code's events carry
- * each turn's message; Codex's don't, so there every call counts as its own round.
- */
-function roundsOf(events: ReadonlyArray<Event>): number {
-  const turns = new Set<unknown>();
-  let codex = 0;
-  for (const event of events) {
-    const message = event["message"];
-    if (
-      event["type"] === "assistant" &&
-      typeof message === "object" &&
-      message !== null &&
-      "content" in message
-    ) {
-      const content = Array.isArray(message.content) ? message.content : [];
-      if (
-        content.some(
-          (part: unknown) =>
-            typeof part === "object" &&
-            part !== null &&
-            "name" in part &&
-            String(part.name).startsWith("mcp__kipi__"),
-        )
-      )
-        turns.add("id" in message ? message.id : turns.size);
-    }
-    if (event["type"] === "item.completed" && JSON.stringify(event).includes('"server":"kipi"')) codex++;
-  }
-  return turns.size + codex;
-}
 const ask = (prompt: string, native: boolean | undefined, url: string, token: string) => ({
   prompt,
   model: options.model,

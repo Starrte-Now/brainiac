@@ -73,6 +73,80 @@ describe("fillPage", () => {
     expect([valueOf("#p1"), valueOf("#p2")]).toEqual(["", ""]);
   });
 
+  it("answers a question asked by radio buttons, by its legend and the choice's label", () => {
+    page(`
+      <form>
+        <fieldset><legend>Do you need a visa? *</legend>
+          <label><input type="radio" name="visa" value="1"> Yes</label>
+          <label><input type="radio" name="visa" value="0"> No</label>
+        </fieldset>
+        <div role="radiogroup" aria-labelledby="q"><p id="q">Sex</p>
+          <input type="radio" name="sex" value="F" id="f"><label for="f">female</label>
+          <input type="radio" name="sex" value="M" id="m"><label for="m">male</label>
+        </div>
+      </form>`);
+    let heard = 0;
+    document.querySelector("form")?.addEventListener("change", () => heard++);
+    const done = fillPage(
+      [
+        { field: "Do you need a visa?", value: "Yes" },
+        { field: "sex", value: "female" },
+      ],
+      HERE,
+    );
+    expect(done).toEqual({ filled: ["Do you need a visa?", "sex"], missing: [] });
+    expect([...document.querySelectorAll<HTMLInputElement>(":checked")].map((el) => el.value)).toEqual([
+      "1",
+      "F",
+    ]);
+    expect(heard).toBe(2);
+    expect(fillPage([{ field: "Sex", value: "unknown" }], HERE)).toEqual({ filled: [], missing: ["Sex"] });
+    expect(document.querySelector<HTMLInputElement>("#f")?.checked).toBe(true);
+  });
+
+  it("ticks and unticks a checkbox, and leaves one it can't read an answer for", () => {
+    page(`<form>
+      <label><input type="checkbox" id="a"> I work full time</label>
+      <label><input type="checkbox" id="b" checked> Send me news</label>
+      <label><input type="checkbox" id="c"> I agree to the terms</label></form>`);
+    const done = fillPage(
+      [
+        { field: "I work full time", value: "Yes" },
+        { field: "Send me news", value: "no" },
+        { field: "I agree to the terms", value: "maybe" },
+      ],
+      HERE,
+    );
+    expect(done).toEqual({ filled: ["I work full time", "Send me news"], missing: ["I agree to the terms"] });
+    expect(["#a", "#b", "#c"].map((id) => document.querySelector<HTMLInputElement>(id)?.checked)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("gives a date box the date it was asked for, and never one whose day and month could swap", () => {
+    page(`<form>
+      <label>Born <input type="date" id="a"></label><label>Issued <input type="date" id="b"></label>
+      <label>From <input type="date" id="c" value="2020-01-01"></label><label>Since <input type="month" id="d"></label></form>`);
+    const done = fillPage(
+      [
+        { field: "Born", value: "14/03/2001" },
+        { field: "Issued", value: "02.11.2026" },
+        { field: "From", value: "02/11/2026" },
+        { field: "Since", value: "11/2025" },
+      ],
+      HERE,
+    );
+    expect(done).toEqual({ filled: ["Born", "Issued", "Since"], missing: ["From"] });
+    expect(["#a", "#b", "#c", "#d"].map(valueOf)).toEqual([
+      "2001-03-14",
+      "2026-11-02",
+      "2020-01-01",
+      "2025-11",
+    ]);
+  });
+
   it("puts nothing into a page that moved after the click, even on the same site", () => {
     page(`<form><label>Username <input id="u"></label><label>Password <input id="p"></label></form>`);
     for (const pressed of ["https://campus.tum.de/apply", new URL("/other-page", HERE).href])
