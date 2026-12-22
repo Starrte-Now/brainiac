@@ -59,10 +59,8 @@ The fix is merged with a test that fails on \`main\`, and after it deploys ${ver
 
 const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
-export function problems(
-  fails: ReadonlyArray<{ name: string; fix: string }>,
-  requests: ReadonlyArray<RequestLog>,
-): Array<Problem> {
+/** Failed requests grouped by what they were and how they failed, with nothing in the name that a requester typed. */
+export function failures(requests: ReadonlyArray<RequestLog>) {
   const ours = requests.filter((r) => failed(r) && !(HANG_UPS.has(r.outcome) && !r.errored));
   const groups = Map.groupBy(ours, (r) => {
     const status = r.status ?? "-";
@@ -71,6 +69,13 @@ export function problems(
     const outcome = /^[a-zA-Z]{1,30}$/.test(r.outcome) ? r.outcome : "other";
     return `${method} ${maskPath(r.url)} ${status} ${outcome}${logged}`;
   });
+  return [...groups].map(([kind, group]) => ({ kind, group }));
+}
+
+export function problems(
+  fails: ReadonlyArray<{ name: string; fix: string }>,
+  requests: ReadonlyArray<RequestLog>,
+): Array<Problem> {
   return [
     ...fails.map(({ name, fix }) => ({
       title: `prod: doctor fails "${name}"`,
@@ -79,7 +84,7 @@ export function problems(
         "`vp run doctor --stage prod` passes it.",
       ),
     })),
-    ...[...groups].map(([kind, group]) => {
+    ...failures(requests).map(({ kind, group }) => {
       const first = group[0];
       const last = group.at(-1);
       if (!first || !last) throw new Error("Empty request group");
