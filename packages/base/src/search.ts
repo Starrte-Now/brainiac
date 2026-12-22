@@ -4,7 +4,7 @@ import { meetsRelations } from "./applications.ts";
 import { relationResolver } from "./approvals.ts";
 import { STRIPPED_DIACRITICS } from "./filter.ts";
 import { markdownLinksIn } from "./markdown-links.ts";
-import { fieldsOf, getNote, listNotes, selectedFiles } from "./notes.ts";
+import { fieldsOf, getNote, listNotes, namedFiles } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
@@ -247,7 +247,7 @@ function selectedOwners(sql: Sql, reader: Principal) {
     )
     .filter((n) => project(n, reader))
     .map((n) => n.id);
-  if (!reader.types) for (const sha of selectedFiles(sql, reader)) ids.push(fileOwner(sha));
+  if (!reader.types) for (const sha of namedFiles(sql, reader)) ids.push(fileOwner(sha));
   return new Set(ids);
 }
 

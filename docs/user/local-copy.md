@@ -12,12 +12,36 @@ kipi daemon install --vault ~/kipi
 
 The daemon now starts when you log in (launchd on macOS, a systemd user unit on Linux, Task Scheduler on Windows) and keeps the folder in sync both ways. Run `kipi daemon run` instead to sync in the foreground.
 
-- **What's on disk**: Your normal notes as plain markdown files, in an Obsidian-compatible folder. Files you uploaded stay in the cloud.
+- **What's on disk**: Your normal notes as plain markdown files, in an Obsidian-compatible folder, and the [files](#files) this laptop may keep.
 - **Sensitive notes**: They stay in the cloud and load when needed. Secrets are never written to disk.
 - **Three files for agents**: Kipi keeps `AGENTS.md`, `CLAUDE.md`, and `INDEX.md` at the top of the folder, so an agent that opens it knows what it is and which note holds what. They never sync, and Kipi rewrites them as your notes change. To use one of these names yourself, save your own file there or delete the first line of Kipi's. Kipi then leaves it alone and syncs it as a note.
 - **Edits you save**: Sync to the record and to your other devices. A save the daemon has seen is never overwritten.
 - **Edits from the site**: Reach the folder live while the daemon runs, or as soon as it starts or the laptop wakes.
 - **Stop syncing**: `kipi daemon uninstall` stops the daemon and removes its service. The folder, the CLI's settings and sign-in, and offline reads of the last synced copy stay until you delete them.
+
+## Files
+
+Files sync both ways, beside your notes.
+
+**From your record to the laptop**
+
+- A file comes to the folder once Kipi's checks find nothing in it and you confirm its kind. It sits beside its note and moves when you move the note.
+- A file that clears is sensitive, so it comes only to a laptop that has sensitive access and is set to keep sensitive notes.
+- Passports, IDs, visas, bank statements, and anything you haven't confirmed never come to the laptop. Open them on the site.
+- When a file stops being allowed, Kipi removes its copy at the next sync. That happens when you mark it as a passport, delete its note, or take the laptop's access away.
+- A laptop keeps up to 2 GB of files from your record, newest first.
+
+**From the laptop to your record**
+
+- Save a PDF, photo, or document in the folder, and Kipi uploads it. It appears in **Unorganized** and waits for you to confirm its kind, like any upload. The same 25 MB limit and plan storage apply.
+- Your original stays where you saved it. Kipi never moves or deletes it, even if it turns out to be a passport.
+- **You edit a file**: The new version uploads as a new file. The old one stays in your record until you delete its note.
+- **You delete a file**: Only this laptop's copy goes. To delete it from your record, delete its note. `kipi files fetch` downloads deleted files again.
+- **Files already in the folder**: Kipi asks before it uploads files that were there before file sync started, or many new ones at once. `kipi resume` uploads them. `kipi resume --undo` leaves them on this laptop only.
+- **What's skipped**: Hidden and temporary files, empty files, files over 25 MB, and links to other places. A file still being written waits until it's done. `kipi doctor` lists what waits, what's skipped and why, and what failed.
+- A laptop limited to selected notes can't upload. Use the site.
+
+Run `kipi files off` to sync notes only, and `kipi files on` to turn files back on.
 
 ## Cloud and local copy
 
@@ -25,6 +49,7 @@ The daemon now starts when you log in (launchd on macOS, a systemd user unit on 
 | ---------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Capture text, files, links   | Site upload, your agent's `add`, `kipi import`              | Same                                                                                 |
 | Filing your inbox            | Your agent ("file my inbox")                                | Same, or [background filing](#background-filing) on your subscription                |
+| Files                        | Upload and open on the site                                 | Also sync with the folder, except [vault documents](#files)                          |
 | Editing                      | Site editor, live                                           | Any editor or Obsidian, live                                                         |
 | Search and answers           | Keyword and meaning search                                  | Same search over the notes this laptop holds; offline, see [below](#offline-answers) |
 | Agents                       | Remote MCP at `https://<domain>/mcp`                        | `kipi mcp serve` (stdio)                                                             |
@@ -63,6 +88,7 @@ kipi filing off
 ## When sync stops to ask
 
 - **Many changes at once**: If more than 50 notes would change from disk at once, or at least 5 that are more than 10% of the record (a bad git checkout, a runaway script), the daemon pauses. `kipi resume` syncs them. `kipi resume --undo` writes the record's versions back over changed files. New files from the same change still sync, and a file whose earlier edit the record refused isn't put back until you resolve that edit.
+- **Many files at once**: The same limits apply to files waiting to upload. Notes keep syncing. See [Files](#files).
 - **Deleted folder**: Deleting the whole folder also pauses. Nothing is deleted in the record, and `kipi repair` writes the folder back, unsynced changes included.
 - **Not synced**: A saved edit that conflicts, needs your passkey (such as a verified field edited in Obsidian), or has broken front matter stays in the file, marked "not synced" with the reason. Everything else keeps syncing. Resolve it on the site or fix the file.
 - **Overwritten by mistake**: Versions a sync write replaced are kept for **7 days**. `kipi restore <file>` lists them, and `kipi restore <file> 1` puts the newest back.

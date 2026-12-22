@@ -50,10 +50,11 @@ rules are what the shapes alone don't say.
 - **A client takes only the snapshot that answers its latest hello.** Each hello counts an `attempt`, and an older
   snapshot has been overtaken. The client takes that snapshot even when its seq is below the cursor, because the
   record may have been restored from a backup.
-- **Notices name nothing.** `proposals` and `files` go only to the person's sockets, and `manifest` to every socket
-  except a selected connection's, which gets no manifest at all.
-  None carries content: the site reads the list again over HTTP, and a laptop's daemon says hello again for a new
-  manifest. So no push hands one socket data another reader's grants would hide.
+- **Notices name nothing.** `proposals` goes only to the person's sockets, and `manifest` to every socket
+  except a selected connection's, which gets no manifest at all. `files` goes to the person's sockets, and to a laptop's
+  only when the list of files that laptop may keep changed, so it never hints at any other file.
+  None carries content: the site and the daemon read their lists again over HTTP, and a laptop's daemon says hello again
+  for a new manifest. So no push hands one socket data another reader's grants would hide.
 - **A connection's client gets its grants in `welcome`.** A laptop's daemon needs its level, scopes and the record's
   manifest to answer reads offline as that connection. The person's clients read everything and get none.
 
@@ -235,6 +236,43 @@ The p95 targets for each path are in the [quality bar](./10_quality-bar.md).
   promises only that saved files are never overwritten. An editor that saves a buffer loaded before a web edit
   landed saves over that edit, and the record's history keeps both.
 
+## Files
+
+The socket carries notes only. Files move over HTTP (`/cli/files`, [`devices.ts`](../../apps/worker/src/devices.ts)) with
+the CLI token, in passes the daemon runs beside note sync ([`file-sync.ts`](../../apps/cli/src/file-sync.ts)). What a
+laptop may keep is [the contract](./01_contract.md)'s, §5, and the record decides it on every list and every download.
+
+- **A pass starts from the record's list.** Copies the list no longer has go first, also while file sync is off or notes
+  are paused. The daemon reads the list again on every welcome, on a `files` notice, and when a note that names a file
+  changes. A save in the folder uses the last list.
+- **A missing or failed list removes nothing.** Only an answer can take a copy away, so a revoked token leaves files as it
+  leaves notes.
+- **A download is placed whole or not at all.** Its SHA-256 is checked before anything is written. It is staged in
+  `.kipi/incoming`, then linked to its name, which never replaces a file. A download cut short starts again.
+- **Two hashes.** The record's file id is keyed, so a laptop can't compute it. `state.db` pairs each id with the plain
+  SHA-256 of the bytes, and that pair is what stops a second upload or download.
+- **Whose copy it is decides what may happen to it.** A copy from the record is moved with its note and removed when it
+  must go, but only while it still holds the record's bytes. A file the person saved is never touched. A crash between
+  placing a copy and recording it is settled at the next pass, so a copy is never mistaken for the person's.
+- **An upload waits until the file holds still**, then takes the site's upload path, limits and checks. It lands with its
+  sidecar in `unorganized/` like any upload, and the original stays where it was saved. An upload whose answer was lost is
+  sent again, and the record answers with the same file.
+
+Where the safe answer wasn't obvious:
+
+| On the laptop                                      | What happens                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A synced file is edited                            | The edit is a new, unclassified upload. The old file stays in the record until its note is changed |
+| A synced file is deleted                           | It stays in the record, and isn't downloaded again until `kipi files fetch`                        |
+| A copy from the record is moved                    | It stays where the person put it. Its place in the record follows its note                         |
+| An edited copy must leave the disk                 | It stays, because the edit is the person's own                                                     |
+| An uploaded file is deleted in the record          | The original stays and isn't uploaded again                                                        |
+| Something else has a file's name                   | Neither is touched, and `kipi doctor` says so                                                      |
+| Files were there before file sync first ran        | They wait for the person, however few                                                              |
+| Files are uploaded from a selected or read laptop  | Refused, as elsewhere. Nothing is sent                                                             |
+| The record's file is markdown                      | It stays in the record, because on disk it would sync as a note                                    |
+| Extraction changed and a PDF is waiting to be read | It leaves the disk until the new reading clears it, as it leaves search                            |
+
 ## Gaps the daemon accepts
 
 Each is rare, and none overwrites a save the daemon has seen.
@@ -260,6 +298,9 @@ Each is rare, and none overwrites a save the daemon has seen.
     isn't put back until that edit is resolved.
   - Deleting the vault folder outright also pauses. Nothing is deleted in the record, and `kipi repair` writes the
     folder back, pending changes included.
+- **Many files at once pause uploads alone.** The limits are the same, counted over files the person hasn't been asked
+  about. `kipi resume` uploads them. `kipi resume --undo` leaves them on this laptop only, for good, and changes no note
+  unless notes are paused too.
 - **Paths are input too.** Whether a path comes from the record, from `state.db` (which sits in the vault) or from
   disk, the daemon reads and writes only plain files at note paths inside the vault. Never through a symlink, never
   into a hidden folder. Sensitive notes it doesn't keep leave the device whole: file, index entry and displaced

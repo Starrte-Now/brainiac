@@ -29,6 +29,7 @@ import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
 import { importCases } from "./import-cases.ts";
 import { ingestCases } from "./ingest-cases.ts";
+import { laptopCases } from "./laptop-cases.ts";
 import { linksCases } from "./links-cases.ts";
 import { mutateCases } from "./mutate-cases.ts";
 import { orcidCases } from "./orcid-cases.ts";
@@ -156,6 +157,7 @@ export const cases: Record<string, Case> = {
   ...approvalCases,
   ...connectionCases,
   ...privacyCases,
+  ...laptopCases,
   ...vaultCases,
   ...handoffCases,
   ...fillCases,

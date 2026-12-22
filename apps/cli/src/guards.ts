@@ -83,3 +83,21 @@ export function gradedAhead(
   }
   return ids;
 }
+
+const TEMPORARY =
+  /(^|\/)(\.|~\$|Thumbs\.db$|desktop\.ini$)|~$|\.(tmp|temp|part|partial|crdownload|swp|swo)$|\.download(\/|$)/i;
+
+export const isTemporary = (path: string) => TEMPORARY.test(path);
+
+/** Any markdown file is a note's or nobody's: its text goes through the notes' own sync, never up as a file. */
+export const isMarkdown = (path: string) => /\.md$/i.test(path);
+
+const ON_WINDOWS = /[<>:"|?*]|[. ](\/|$)/;
+
+/** Why a file from the record can't sit at its path in the folder. */
+export function unplaceable(path: string, platform = process.platform): string | undefined {
+  if (isMarkdown(path)) return "a markdown file here would sync as a note, so it stays in your record";
+  if (path.split("/").some((part) => part.startsWith("."))) return "its name is a hidden file's";
+  if (platform === "win32" && ON_WINDOWS.test(path)) return "Windows can't hold a file with this name";
+  return undefined;
+}
