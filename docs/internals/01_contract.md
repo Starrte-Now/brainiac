@@ -230,8 +230,9 @@ was sent from, whether or not they share usage. Turning sharing off deletes earl
 ### What a laptop copy holds
 
 - **Normal notes by default, with their files.** `kipi files off` leaves only notes syncing.
-- **Sensitive notes stay in the cloud** unless the person chooses "keep sensitive notes on this laptop" for a device
-  they marked as theirs.
+- **Sensitive notes stay in the cloud** unless the person runs `kipi sensitive on` on that laptop. It asks them in a
+  terminal, and Kipi's hook refuses an agent that tries. An agent that works around both already holds the laptop's
+  sign-in, so what protects the notes is the connection's sensitive scope, which takes the person's passkey. `kipi sensitive off` takes the copies off the disk.
 - **Kipi never writes a vault document to disk**, only its sidecar note. A file whose checks haven't finished, or whose
   kind the person hasn't confirmed, counts as one.
 - **A cleared file goes to a laptop only beside a note that laptop may hold.** A normal file goes to any connection that

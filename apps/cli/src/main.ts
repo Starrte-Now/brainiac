@@ -26,6 +26,7 @@ kipi questions [--all] [--json]
 kipi photos [--json]
 kipi filing [on|off|now]
 kipi files [on|off|fetch]
+kipi sensitive [on|off]
 kipi search [--offline-model on|off]
 kipi hook
 kipi resume [--undo]
@@ -142,6 +143,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       { modelDir },
       { socketLink },
       { fileCloud },
+      { removeMap },
     ] = await Promise.all([
       import("./commands.ts"),
       import("./daemon.ts"),
@@ -150,6 +152,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       import("./model.ts"),
       import("./link.ts"),
       import("./file-cloud.ts"),
+      import("./folder-guide.ts"),
     ]);
     let unlock: () => void;
     try {
@@ -157,43 +160,62 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
-    const daemon = await Daemon.start({
-      root: vault,
-      deviceId: config.deviceId,
-      connect: socketLink(config.server, token),
-      ...(token && { tokenKey: tokenKey(token) }),
-      ...(config.keepSensitive && { keepSensitive: true }),
-      ...(values.repair && { repair: true }),
-      ...(token && {
-        files: {
-          cloud: fileCloud(config.server, token, config.keepSensitive ?? false),
-          enabled: () => loadConfig(dir).files !== false,
-        },
-      }),
-      ...(config.offlineModel !== false && {
-        embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
-          fetch: true,
-          idleMs: 60_000,
-          enabled: () => loadConfig(dir).offlineModel !== false,
+    const { server, deviceId, filing } = config;
+    const start = async (repair: boolean) => {
+      const { keepSensitive = false, offlineModel } = loadConfig(dir);
+      const daemon = await Daemon.start({
+        root: vault,
+        deviceId,
+        connect: socketLink(server, token),
+        ...(token && { tokenKey: tokenKey(token) }),
+        ...(keepSensitive && { keepSensitive }),
+        ...(repair && { repair }),
+        ...(token && {
+          files: {
+            cloud: fileCloud(server, token, keepSensitive),
+            enabled: () => loadConfig(dir).files !== false,
+          },
         }),
-      }),
-    });
+        ...(offlineModel !== false && {
+          embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
+            fetch: true,
+            idleMs: 60_000,
+            enabled: () => loadConfig(dir).offlineModel !== false,
+          }),
+        }),
+      });
+      if (filing) {
+        const file = filer(() => fileNow(filing.claude).then(() => {}));
+        const fileNew = (ids: Iterable<string>) =>
+          file([...ids].filter((id) => fileable(daemon.client.state.remote.get(id))));
+        daemon.subscribe(fileNew);
+        fileNew(daemon.client.state.remote.keys());
+      }
+      return daemon;
+    };
+    let daemon = await start(values.repair ?? false);
+    let restarting = Promise.resolve();
     watchRequests(dir, vault, (what) => {
       const report = (error: unknown) => console.error(`kipi ${what} failed:`, error);
+      if (what === "restart")
+        restarting = restarting.then(async () => {
+          daemon.stop();
+          // Stopping writes what the map still had to say, and that was for the setting before this one.
+          if (!loadConfig(dir).keepSensitive) removeMap(vault);
+          try {
+            daemon = await start(false);
+          } catch (error) {
+            // Stopped and not started again: only a new process can sync now, and its service starts one.
+            report(error);
+            process.exit(1);
+          }
+        });
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
       if (what === "files") daemon.files?.wake(true);
       if (what === "fetch") daemon.files?.fetchAgain();
     });
-    const { filing } = config;
-    if (filing) {
-      const file = filer(() => fileNow(filing.claude).then(() => {}));
-      const fileNew = (ids: Iterable<string>) =>
-        file([...ids].filter((id) => fileable(daemon.client.state.remote.get(id))));
-      daemon.subscribe(fileNew);
-      fileNew(daemon.client.state.remote.keys());
-    }
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
         daemon.stop();
@@ -398,6 +420,45 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       config.files === false
         ? "File sync is off: `kipi files on` turns it on."
         : "File sync is on: `kipi doctor` shows what waits and why.",
+    );
+  }
+  if (command === "sensitive") {
+    const [{ request }, { KEEPS_SENSITIVE }, { removeMap }] = await Promise.all([
+      import("./commands.ts"),
+      import("./guards.ts"),
+      import("./folder-guide.ts"),
+    ]);
+    const { keepSensitive: _was, ...kept } = config;
+    const place = vault ?? "your Kipi folder";
+    if (sub === "on") {
+      if (!process.stdin.isTTY)
+        fail(
+          "Run `kipi sensitive on` yourself in a terminal. It asks you to confirm, so nothing else can turn it on.",
+        );
+      console.log(KEEPS_SENSITIVE(place));
+      if (prompt('Type "yes" to keep them on this laptop:')?.trim().toLowerCase() !== "yes")
+        return console.log("Nothing changed: sensitive notes stay in the cloud.");
+      saveConfig(dir, { ...kept, keepSensitive: true });
+      const running = vault !== undefined && request(dir, vault, "restart");
+      return console.log(
+        `This laptop keeps sensitive notes now. They come ${running ? "at the next sync" : "when the daemon next starts"}, if this laptop has sensitive access: check it under Account on the site. \`kipi sensitive off\` removes them.`,
+      );
+    }
+    if (sub === "off") {
+      if (vault !== undefined) removeMap(vault);
+      saveConfig(dir, kept);
+      const running = vault !== undefined && request(dir, vault, "restart");
+      return console.log(
+        running
+          ? `Sensitive notes and their files are leaving ${place}. They stay in your record.`
+          : `This laptop no longer keeps sensitive notes, but the daemon isn't running. The ones already in ${place} leave when it next starts: \`kipi daemon run\`.`,
+      );
+    }
+    if (sub !== undefined) fail(USAGE);
+    return console.log(
+      config.keepSensitive
+        ? "This laptop keeps sensitive notes as plain files. `kipi sensitive off` removes them."
+        : "Sensitive notes stay in the cloud. `kipi sensitive on` keeps them on this laptop too.",
     );
   }
   if (command === "search") {

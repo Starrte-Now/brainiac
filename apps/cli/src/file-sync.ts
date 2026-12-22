@@ -557,6 +557,32 @@ export class FileSync {
   }
 }
 
+/**
+ * When a laptop stops keeping sensitive notes, the files it downloaded leave now, not once the record next answers: it
+ * may be offline or signed out. Which of them were sensitive isn't kept here, so all go, and a normal one comes back.
+ */
+export function leaveSensitive(disk: Disk, sql: Sql, keeps: boolean): void {
+  const store = fileStore(sql);
+  if (keeps) return store.setNote("sensitive", "1");
+  if (store.note("sensitive") === undefined) return;
+  let left = false;
+  for (const file of store.held()) {
+    if (file.own) continue;
+    try {
+      // A crash while one was being placed leaves its row marked gone, though the file may be there.
+      const placing = file.place === null;
+      const missing = (!file.gone || placing) && removeFile(disk, file.path, file) === "missing";
+      // One the person moved is found by the next scan, which still has its row.
+      if (missing && !placing) left = true;
+      else store.drop(file.id);
+    } catch (error) {
+      left = true;
+      console.error(`kipi: ${file.path} couldn't be removed, and is tried again at the next start:`, error);
+    }
+  }
+  if (!left) store.setNote("sensitive", undefined);
+}
+
 const TAKEN = "something else here has this name, so the record's file isn't written over it";
 const OUTSIDE = "its path can't be written in this folder";
 

@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { BUILT_IN_TYPES, parseNote, recordMap } from "@kipi/core";
 import type { Fields, Manifest, ReviewNote } from "@kipi/core";
@@ -35,6 +36,12 @@ export function ownFiles(root: string): Array<string> {
     const there = standing(root, name);
     return there === undefined || isGuide(readNote({ root }, there)) ? [] : [there];
   });
+}
+
+/** Takes Kipi's own map off the disk now, before whoever reads it is told the sensitive notes it names are gone. */
+export function removeMap(root: string): void {
+  const text = existsSync(root) ? readNote({ root }, INDEX) : undefined;
+  if (typeof text === "string" && isGuide(text)) rmSync(join(root, INDEX), { force: true });
 }
 
 function areasOf(manifest: Manifest | null): Array<string> {

@@ -13,7 +13,7 @@ kipi daemon install --vault ~/kipi
 The daemon now starts when you log in (launchd on macOS, a systemd user unit on Linux, Task Scheduler on Windows) and keeps the folder in sync both ways. Run `kipi daemon run` instead to sync in the foreground.
 
 - **What's on disk**: Your normal notes as plain markdown files, in an Obsidian-compatible folder, and the [files](#files) this laptop may keep.
-- **Sensitive notes**: They stay in the cloud and load when needed. Secrets are never written to disk.
+- **Sensitive notes**: They stay in the cloud and load when needed, unless you [keep them on this laptop](#keep-sensitive-notes-on-this-laptop). Secrets are never written to disk.
 - **Three files for agents**: Kipi keeps `AGENTS.md`, `CLAUDE.md`, and `INDEX.md` at the top of the folder, so an agent that opens it knows what it is and which note holds what. They never sync, and Kipi rewrites them as your notes change. To use one of these names yourself, save your own file there or delete the first line of Kipi's. Kipi then leaves it alone and syncs it as a note.
 - **Edits you save**: Sync to the record and to your other devices. A save the daemon has seen is never overwritten.
 - **Edits from the site**: Reach the folder live while the daemon runs, or as soon as it starts or the laptop wakes.
@@ -26,7 +26,7 @@ Files sync both ways, beside your notes.
 **From your record to the laptop**
 
 - A file comes to the folder once Kipi's checks find nothing in it and you confirm its kind. It sits beside its note and moves when you move the note.
-- A file that clears is sensitive, so it comes only to a laptop that has sensitive access and is set to keep sensitive notes.
+- A file that clears is sensitive, so it comes only to a laptop that [keeps sensitive notes](#keep-sensitive-notes-on-this-laptop).
 - Passports, IDs, visas, bank statements, and anything you haven't confirmed never come to the laptop. Open them on the site.
 - When a file stops being allowed, Kipi removes its copy at the next sync. That happens when you mark it as a passport, delete its note, or take the laptop's access away.
 - A laptop keeps up to 2 GB of files from your record, newest first.
@@ -42,6 +42,15 @@ Files sync both ways, beside your notes.
 - A laptop limited to selected notes can't upload. Use the site.
 
 Run `kipi files off` to sync notes only, and `kipi files on` to turn files back on.
+
+## Keep sensitive notes on this laptop
+
+This is off unless you turn it on. Sensitive notes hold grades, test scores, health, money and people. On the laptop they are plain files, and any app or person that can open the folder can read them.
+
+1. Under **Account** on the site, let this laptop see sensitive notes. That needs your passkey.
+2. Run `kipi sensitive on` in a terminal, read the warning and type `yes`.
+
+The notes and the files beside them come at the next sync. Passports, IDs, visas and bank statements never do. `kipi sensitive off` takes the copies off this laptop again and leaves your record as it is. A file you saved in the folder yourself stays.
 
 ## Cloud and local copy
 

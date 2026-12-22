@@ -25,6 +25,7 @@ Set `KIPI_TOKEN` to use a token without saving it, for CI and scripts. While a t
 | `kipi restore <file> [<version>]`                             | List the versions sync writes replaced in the last 7 days, or put one back (1 is the newest).                                                 |
 | `kipi doctor`                                                 | List everything that keeps the folder from syncing, and how to fix it.                                                                        |
 | `kipi files [on\|off\|fetch]`                                 | Show, turn on, or turn off file sync. `fetch` downloads files you deleted here that this laptop may keep.                                     |
+| `kipi sensitive [on\|off]`                                    | Show whether this laptop keeps sensitive notes and their files, or change it. Off unless you turn it on, in a terminal, after a warning.      |
 | `kipi search [--offline-model on\|off]`                       | Show or change offline meaning search. `off` deletes the model and keeps offline search keyword-only.                                         |
 
 `--vault` and `--server` are remembered, so you pass them once. See [Local copy and offline use](./local-copy.md).

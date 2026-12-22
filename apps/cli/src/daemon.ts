@@ -33,7 +33,7 @@ import {
 import type { Disk, Journal, Placed } from "./disk.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
-import { FileSync } from "./file-sync.ts";
+import { FileSync, leaveSensitive } from "./file-sync.ts";
 import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
@@ -299,6 +299,7 @@ export class Daemon {
   async #attach(): Promise<void> {
     this.#client = await SyncClient.open(this.#clientOptions());
     for (const [id, remote] of this.#client.state.remote) this.#recordPaths.set(id, remote.path);
+    leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));

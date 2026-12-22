@@ -101,3 +101,14 @@ export function unplaceable(path: string, platform = process.platform): string |
   if (platform === "win32" && ON_WINDOWS.test(path)) return "Windows can't hold a file with this name";
   return undefined;
 }
+
+/** What `kipi sensitive on` says before it asks. */
+export const KEEPS_SENSITIVE = (
+  vault: string,
+) => `This puts your sensitive notes, and the files beside them, on this laptop as plain files in
+${vault}: grades, test scores, health, money and the people in your record.
+
+- Any app, sync tool or person that can open that folder can read them. So can an agent working outside Kipi's tools.
+- Passports, IDs, visas, bank statements and files you haven't confirmed still never come here. Nor do secrets.
+- Only do this on a laptop that is yours, with its disk encrypted.
+`;
