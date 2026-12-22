@@ -1,5 +1,6 @@
 import reviewConflict from "./review-conflict.ts";
 import agentApproval from "./agent-approval.ts";
+import agentLevel from "./agent-level.ts";
 import agentProposal, { firstProject, projectProposal } from "./agent-proposal.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
@@ -16,6 +17,7 @@ import uploadHandoff from "./upload-handoff.ts";
 
 export const SCENARIOS = {
   "agent-approval": agentApproval,
+  "agent-level": agentLevel,
   "agent-proposal": agentProposal,
   "first-project": firstProject,
   "project-proposal": projectProposal,

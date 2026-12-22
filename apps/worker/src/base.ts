@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   activity,
   selectNotes,
+  setLevel,
   onboardingActivity,
   allowApp,
   authenticate,
@@ -767,6 +768,20 @@ export class Base extends DurableObject<Env> {
   selectNotes(id: string, rev: number, selection: Selection | null, signed?: Signed): Signable {
     const result = selectNotes(this.sql, id, rev, selection, signed);
     if ("connection" in result) this.resync(id);
+    return result;
+  }
+
+  setLevel(
+    id: string,
+    rev: number,
+    change: Pick<GrantPlan, "level" | "holdDays">,
+    signed?: Signed,
+  ): Signable {
+    const result = setLevel(this.sql, id, rev, change, signed);
+    if ("connection" in result && result.connection.rev !== rev) {
+      this.#scheduleAndNotify();
+      this.resync(id);
+    }
     return result;
   }
 

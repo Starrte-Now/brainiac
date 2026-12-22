@@ -1,4 +1,4 @@
-import { isEmail, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
+import { isEmail, isLevel, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
 import type { FileToken, Signature, NeedsApproval } from "@kipi/base";
 import { type } from "arktype";
 import { EXTENSION_ORIGIN, isPlanItem } from "@kipi/core";
@@ -39,8 +39,10 @@ interface RequestFields {
   readonly domain?: unknown;
   readonly email?: unknown;
   readonly forget?: unknown;
+  readonly holdDays?: unknown;
   readonly items?: unknown;
   readonly kind?: unknown;
+  readonly level?: unknown;
   readonly name?: unknown;
   readonly nonce?: unknown;
   readonly noteIds?: unknown;
@@ -243,6 +245,19 @@ async function serveApi(
   if (revoke && post) {
     if (!(await record.disconnectLaptop(revoke))) return failed(404, "No such laptop.");
     return json({ disconnected: true });
+  }
+  const levelOf = /^\/api\/connections\/([\w-]{1,64})\/level$/.exec(pathname)?.[1];
+  if (levelOf && post) {
+    const { rev, level, holdDays } = body;
+    if (typeof rev !== "number" || !isLevel(level) || typeof holdDays !== "number")
+      return failed(400, "Choose what this connection can do.");
+    const signed = await signedFor(body.challenge);
+    if (signed === "refused") return refused();
+    const result = await record.setLevel(levelOf, rev, { level, holdDays }, signed);
+    if ("status" in result)
+      return json({ needsApproval: true, challenge: result.challenge } satisfies ApiRefusal, 409);
+    if ("error" in result) return refusal(result);
+    return json({ level: result.connection.level, holdDays: result.connection.holdDays });
   }
   const [, connectionId, scope] =
     /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads)$/.exec(pathname) ?? [];

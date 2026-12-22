@@ -55,11 +55,20 @@ An agent you connected before keeps the access you gave it when it reconnects.
 | **propose** | Read, plus add to your inbox, ask you questions, and suggest changes, which wait for you. It can withdraw its own suggestions. |
 | **write**   | Propose, plus change notes directly. A change to an existing fact waits **3 days** before it applies, unless you approve it.   |
 
-> Note: Every agent connects at **propose**, and the site has no control yet to raise a connection to **write**.
+Every agent connects at **propose**. To change it:
+
+1. Open **Account** and find the connection under **What your connections can see and do**.
+2. Choose **Change what it can do**, then **Read**, **Suggest** (propose) or **Edit** (write).
+3. For **Edit**, pick how long a changed fact waits: 1 to 30 days.
+4. Choose **Save with your passkey**.
+
+- **More access** (a higher level or a shorter wait) needs your passkey. **Less access** takes effect at once without one.
+- After you lower an agent from **Edit**, changes it left waiting no longer apply on their own. They stay in **Proposals** for you.
+- A laptop set to **Read** also stops syncing your own edits to its folder. `kipi doctor` lists the ones it held back.
 
 ## Choose which notes an agent sees
 
-1. Open **Account** and find the connection under **What your connections can see**.
+1. Open **Account** and find the connection under **What your connections can see and do**.
 2. Choose **Choose notes** and keep **Selected notes only** on.
 3. Pick notes by name, or open **Folders and note types** to share a whole folder or type. Selecting **Project** shares every current and future project.
 4. Choose **Save access** and confirm with your passkey.

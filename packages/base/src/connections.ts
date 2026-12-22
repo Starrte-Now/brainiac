@@ -15,6 +15,7 @@ import type { Json, Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";
 const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
+export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level === value);
 
 /** The default hold window (contract §3; the owner's call in #47). */
 export const HOLD_DAYS = 3;
@@ -403,6 +404,39 @@ export function selectNotes(
   const challenge = grantHash(plan);
   if (!signed) return { status: "needsApproval", challenge };
   if (signed.challenge !== challenge) return { error: "This selection changed. Sign again." };
+  return grant(sql, plan, signed.signature);
+}
+
+/** Raising the level, or shortening how long a changed fact waits, takes the person's passkey. The rest doesn't. */
+export function setLevel(
+  sql: Sql,
+  connectionId: string,
+  rev: number,
+  change: Pick<GrantPlan, "level" | "holdDays">,
+  signed?: { readonly challenge: string; readonly signature: Signature },
+): Signable {
+  const current = getConnection(sql, connectionId);
+  if (!current || current.rev !== rev) return { error: "This connection changed. Reload the page." };
+  const { level, holdDays } = change;
+  if (level === current.level && holdDays === current.holdDays) return { connection: current };
+  if (LEVELS.indexOf(level) <= LEVELS.indexOf(current.level) && holdDays >= current.holdDays)
+    return restrict(sql, connectionId, { level, holdDays });
+  const { sensitive, directReads, selection } = current;
+  const plan: GrantPlan = {
+    connectionId,
+    rev,
+    level,
+    holdDays,
+    sensitive,
+    directReads,
+    ...(selection && { selection }),
+  };
+  const invalid = invalidGrant(plan);
+  if (invalid !== undefined) return { error: invalid };
+  const challenge = grantHash(plan);
+  if (!signed) return { status: "needsApproval", challenge };
+  if (signed.challenge !== challenge)
+    return { error: "This isn't the change you approved. Approve it again." };
   return grant(sql, plan, signed.signature);
 }
 

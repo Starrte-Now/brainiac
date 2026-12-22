@@ -13,6 +13,7 @@ import {
   putChunks,
   search,
   selectNotes,
+  setLevel,
   changesSince,
   onboardingActivity,
   connect,
@@ -480,6 +481,58 @@ export const connectionCases: Record<string, Case> = {
       { actor: `connection:${writer.id}` },
     ]);
     proposed(mutate(sql, { op: "delete", noteId: role, baseRev: getNote(sql, role)?.rev ?? 0 }, via(writer)));
+  },
+
+  "raising a level or shortening its hold takes the passkey, lowering doesn't, and other grants stay": (
+    sql,
+    fixtures,
+  ) => {
+    const { role, ielts } = record(sql, fixtures);
+    const agent = granted(sql, { sensitive: true });
+    const now = () => getConnection(sql, agent.id) ?? agent;
+    const editing = { level: "write", holdDays: 3 } as const;
+    const change = (to: { level: "read" | "propose" | "write"; holdDays: number }) =>
+      setLevel(sql, agent.id, now().rev, to);
+    const raise = (to: { level: "read" | "propose" | "write"; holdDays: number }) => {
+      const asked = change(to);
+      ok("challenge" in asked, JSON.stringify(asked));
+      const result = setLevel(sql, agent.id, now().rev, to, {
+        challenge: asked.challenge,
+        signature: signed(),
+      });
+      ok("connection" in result, JSON.stringify(result));
+      return result.connection;
+    };
+
+    const asked = change(editing);
+    ok("challenge" in asked);
+    equal(now().level, "propose", "asking raises nothing");
+    const stolen = { challenge: asked.challenge, signature: signed() };
+    match(
+      JSON.stringify(setLevel(sql, agent.id, now().rev, { ...editing, holdDays: 1 }, stolen)),
+      /approved/,
+    );
+    equal(now().level, "propose", "a signature for one change makes no other");
+    const writer = raise(editing);
+    same([writer.level, writer.holdDays, writer.sensitive], ["write", 3, true]);
+    match(JSON.stringify(setLevel(sql, agent.id, agent.rev, editing, stolen)), /Reload/);
+
+    const held = proposed(mutate(sql, patchOf(sql, role, [set("end", "2025-10-31")]), via(writer)));
+    ok(held.autoApplyAt);
+    ok("challenge" in change({ level: "write", holdDays: 1 }), "a shorter wait is more access");
+    const longer = change({ level: "write", holdDays: 7 });
+    ok("connection" in longer, "a longer one isn't");
+    equal(proposal(sql, held.proposalId)?.autoApplyAt, T0 + 7 * DAY_MS);
+    ok("error" in change({ level: "write", holdDays: 0.5 }));
+
+    const reader = change({ level: "read", holdDays: 7 });
+    ok("connection" in reader && reader.connection.sensitive, "lowering keeps what it may see");
+    equal(proposal(sql, held.proposalId)?.autoApplyAt, null, "nothing it left waiting applies on its own");
+    equal(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), via(reader.connection)).status, "forbidden");
+
+    const selection = { notes: [role], types: [], folders: [] };
+    ok("connection" in restrict(sql, agent.id, { selection }));
+    same(raise({ level: "propose", holdDays: 7 }).selection, selection, "a raise shares no more notes");
   },
 
   "notes of types that aren't held change at once, and a 0-day hold holds nothing": (sql, fixtures) => {

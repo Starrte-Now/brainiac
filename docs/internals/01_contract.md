@@ -82,10 +82,11 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
 - **Held proposals touch nothing until released.** They live in the record, write no file, and release early when
   the person approves or verifies them.
 - **Only the person decides proposals and conflicts.** An agent can withdraw its own proposals, nothing more.
-- Not built yet: a way to raise a connection above **propose**. Every connection starts at propose
-  ([`connections.ts`](../../packages/base/src/connections.ts)), and the site changes only its scopes, so outside dev
-  stages agent changes arrive as plain proposals, the hold window never starts, and `organize` and named fills (which
-  need write) are refused. Whether to build the control or drop the write level is #344.
+- **The person sets each connection's level** on the account page. Every connection starts at propose. Raising the
+  level or shortening the hold is signed with a passkey over the exact grant, at the connection's current revision
+  (`setLevel` in [`connections.ts`](../../packages/base/src/connections.ts)). Lowering or lengthening it isn't, and
+  once a connection is below write, what it left held waits for the person. A raise changes no other grant: the
+  selected notes, sensitive access and direct reads stay as they were.
 
 ## 4. What always needs your approval
 

@@ -1,5 +1,5 @@
-import { grantHash } from "@kipi/base";
-import type { Answer, GrantPlan, Level, NoteClass, Signature } from "@kipi/base";
+import { grantHash, isLevel } from "@kipi/base";
+import type { Answer, GrantPlan, NoteClass, Signature } from "@kipi/base";
 import { jwtVerify, SignJWT } from "jose";
 
 import { ACTION_LENGTH, devUserId } from "./auth/identity.ts";
@@ -38,9 +38,6 @@ export interface DevRecord {
 }
 
 type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays">;
-
-const LEVELS: ReadonlyArray<string> = ["read", "propose", "write"] satisfies Array<Level>;
-const isLevel = (level: string): level is Level => LEVELS.includes(level);
 
 async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants | Response> {
   const level = query.get("level");
