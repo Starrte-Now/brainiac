@@ -260,7 +260,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       vault,
       deviceId: config.deviceId,
       token,
-      keepSensitive: config.keepSensitive ?? false,
+      get keepSensitive() {
+        return loadConfig(dir).keepSensitive ?? false;
+      },
       ...(values.background && { background: true }),
       model: async () => {
         const [{ inWorker }, { modelDir }] = await Promise.all([

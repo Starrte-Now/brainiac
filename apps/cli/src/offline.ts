@@ -22,6 +22,7 @@ export interface LocalCopyOptions {
   readonly vault: string | undefined;
   readonly deviceId: string;
   readonly token: string;
+  /** Read again on each call: the person may turn it off while this runs. */
   readonly keepSensitive: boolean;
   readonly background?: boolean;
   readonly now?: () => number;
@@ -119,7 +120,8 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     if (access.manifest !== null)
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);
     for (const { noteId: id, ...synced } of remote) {
-      if (ahead.has(id) && !options.keepSensitive) continue;
+      // The daemon takes these off the disk at its next start. Until then they are here, and no longer the laptop's.
+      if ((synced.class === "sensitive" || ahead.has(id)) && !options.keepSensitive) continue;
       const note = { ...synced, class: ahead.has(id) ? "sensitive" : synced.class };
       const chunks = chunksOf(sql, id, note);
       if (!chunks) continue;
@@ -169,6 +171,7 @@ export function localCopy(options: LocalCopyOptions) {
   let state: Database | undefined;
   let stateIno: number | undefined;
   let seen = -1;
+  let kept: boolean | undefined;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
@@ -187,8 +190,9 @@ export function localCopy(options: LocalCopyOptions) {
       stateIno = ino;
     }
     const stateVersion = version(state);
-    if (copy === undefined || stateVersion !== seen) {
+    if (copy === undefined || stateVersion !== seen || kept !== options.keepSensitive) {
       if (typeof copy === "object") copy.db.close();
+      kept = options.keepSensitive;
       copy = state.transaction(load)(state, options);
       seen = stateVersion;
       indexSeen = undefined;

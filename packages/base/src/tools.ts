@@ -2871,7 +2871,7 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> 
 
 /** What to say when an answer's notes don't hold it, which is never "it isn't there" while search is missing some. */
 const absentOf = (reader: Principal, incomplete: boolean, ctx: Pick<ToolContext, "offline">) => {
-  if (ctx.offline) return "it isn't in this laptop's copy, and may be in the record online";
+  if (ctx.offline) return "search couldn't find it in this laptop's copy, and the record online may have it";
   if (incomplete) return "search couldn't check every note, and look it up with query or get";
   return reader.sensitive
     ? "it isn't in the person's record"
@@ -3382,7 +3382,7 @@ function verifyDraft(
       return {
         ...claim,
         status: "mismatch",
-        message: "Source changed. Read it again and review the bullet.",
+        message: `Source changed${claim.rev !== undefined && claim.rev !== note.rev ? `: you read rev ${claim.rev}, and it is at rev ${note.rev}` : ""}. Read it again and review the bullet.`,
       };
     const current = valueAt(fieldsOf(note), claim.field);
     if (current === undefined)
@@ -3416,9 +3416,11 @@ function verifyDraft(
     uncited: loose,
     message: `${
       ctx.offline
-        ? fine
-          ? "Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified."
-          : "Don't change the draft over this. Each unconfirmed claim differs from this laptop's copy or isn't in it, and the record may be newer or hold what the copy lacks. Tell the person which claims and uncited values couldn't be confirmed offline, and any value the copy has instead."
+        ? claims.length === 0 && fine
+          ? "Nothing was compared: no claim was sent."
+          : fine
+            ? "Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified. When you verify again online, send each claim's rev, the number after @ in its cite, so a change since then shows."
+            : "Don't change the draft over this. Each unconfirmed claim differs from this laptop's copy or isn't in it, and the record may be newer or hold what the copy lacks. Tell the person which claims and uncited values couldn't be confirmed offline, and any value the copy has instead."
         : fine
           ? "Every claim matches the record now, and every number and date in the text matches a value you claimed. Say which values are unverified."
           : "Fix the draft before you send it: use the record's value for each mismatch, drop or correct each missing claim, and for each uncited number or date add a claim, or remove it if the record doesn't hold it. A value from a file's page stays uncited: name its file and page instead. Then verify again."

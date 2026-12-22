@@ -1744,6 +1744,13 @@ const cases: Record<string, () => Promise<void>> = {
       ok(/"status":"recheckOnline"/.test(told) && /Don't change the draft/.test(told), told);
       ok(!/Fix the draft|"mismatch"|"missing"|"record":/.test(told), told);
     }
+    ok(
+      /Nothing was compared/.test(await ask({ mode: "verify", text: "The ferry is cancelled.", claims: [] })),
+    );
+    ok(
+      /search couldn't find it/.test(await ask({ mode: "context", question: "Which boat?" })),
+      "a miss, not an absence",
+    );
     same(at(), before, "and the record heard nothing");
     copy.close();
 
@@ -1754,6 +1761,34 @@ const cases: Record<string, () => Promise<void>> = {
     const again = await fresh.call("ask", claim("8:15"));
     ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
     fresh.close();
+  },
+
+  async "offline, sensitive notes leave every answer once the laptop stops keeping them, before the daemon takes them away"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret ferry plans\n", "sensitive");
+    record.asConnection(true);
+    const token = "brn_e0a1_offline";
+    const v = await open(record, folder("kipi-vault-"), { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
+    v.daemon.stop();
+    const options = { vault: v.root, deviceId: "laptop", token, keepSensitive: true };
+    const copy = localCopy(options);
+    const all = async () => {
+      const calls = [
+        ["ask", { mode: "context", question: "ferry plans" }],
+        ["search", { text: "ferry plans" }],
+        ["get", { ids: [C], body: true }],
+        ["query", {}],
+      ] as const;
+      const answers = await Promise.all(calls.map(([name, args]) => copy.call(name, args)));
+      return answers.map((answer) => JSON.stringify(answer).includes("notes/c.md"));
+    };
+    same(await all(), [true, true, true, true], "while it keeps them");
+    options.keepSensitive = false;
+    same(await all(), [false, false, false, false], "from the next call, in a server already running");
+    copy.close();
   },
 
   async "offline, a scope removed online leaves the copy and its answers at the next sync"() {
