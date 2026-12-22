@@ -18,7 +18,9 @@
     "packages/base": { "entry": ["test/bun.ts", "test/workerd.ts"], "ignoreDependencies": ["bun"] },
     "packages/sync": { "entry": ["test/bun.ts"], "ignoreDependencies": ["bun"] },
     // The daemon's model runs in a worker (embed-worker.ts, started by path), and `vp run bench:offline` runs the bench.
-    "apps/cli": { "entry": ["test/bun.ts", "test/threads.ts", "src/embed-worker.ts", "bench/*.ts"] },
+    "apps/cli": {
+      "entry": ["test/bun.ts", "test/kills-bun.ts", "test/threads.ts", "src/embed-worker.ts", "bench/*.ts"],
+    },
     // vite is there for its `vite/client` types (tsconfig "types"), which the PDF viewer's `?url` imports need.
     "packages/render": { "ignoreDependencies": ["vite"] },
     // Chrome's types are loaded through tsconfig "types".

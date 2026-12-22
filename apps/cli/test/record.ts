@@ -30,7 +30,7 @@ import {
   sealFile,
   serve,
 } from "@kipi/base";
-import type { Connection, NoteClass, NoteRow, Principal, Sql } from "@kipi/base";
+import type { Connection, Mutation, NoteClass, NoteRow, Principal, Sql } from "@kipi/base";
 import type { PlanItem } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 
@@ -229,6 +229,12 @@ export class TestRecord {
       if (digest() !== files) this.#later(peer, () => peer.on.message({ type: "files" }));
     }
     return result;
+  }
+
+  /** The site changes a note, and every open socket hears of it. */
+  site(mutation: Mutation): void {
+    const result = this.#telling(() => mutate(this.sql, mutation, { actor: "site", now: ++this.#now }));
+    if (result.status !== "applied") throw new Error(JSON.stringify(result));
   }
 
   delete(id: string): void {

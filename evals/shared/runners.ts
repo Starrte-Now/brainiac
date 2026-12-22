@@ -330,7 +330,8 @@ export async function run(ask: Ask): Promise<Run> {
       ended,
       Array.fromAsync(createInterface({ input: child.stdout })),
     ]);
-    if (code !== 0) throw new Error(`${bin} exited with ${code}.`);
+    if (code !== 0)
+      throw new Error(`${bin} exited with ${code}: ${lines.at(-1)?.slice(0, 500) ?? "it said nothing"}`);
     const events = parseEvents(lines);
     const done = codex ? fromCodex(events, codexModel(codex.home)) : fromClaude(events);
     checkModel(ask.model, done.model);

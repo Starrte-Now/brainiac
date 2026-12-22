@@ -298,9 +298,16 @@ Each is rare, and none overwrites a save the daemon has seen.
     isn't put back until that edit is resolved.
   - Deleting the vault folder outright also pauses. Nothing is deleted in the record, and `kipi repair` writes the
     folder back, pending changes included.
-- **A write that never got recorded is still the daemon's.** It journals a digest of what it is about to put in the
-  folder (`.kipi/writing`) and clears it once that is recorded. One killed between the two finds its own write at its
-  next start, and doesn't count it toward a pause.
+- **A write a kill cut short is undone.** Changing a file takes several steps: a temp file, a swap (two steps on
+  Windows, and for a rename that changes only the case), setting the old file aside, then recording it all in
+  `state.db`. The daemon first writes down what it is about to do in `.kipi/writing`
+  ([`journal.ts`](../../apps/cli/src/journal.ts)), as names and digests, and clears it once `state.db` has the
+  result. A start that finds it puts the folder back as it was before anything reads it, so no missing or half-made
+  file is taken for something the person did, and the write is made again. If they have saved or deleted the file
+  since, what they did stands and the older text goes to `kipi restore`. The journal is trusted only to move the
+  daemon's own temp files to and from notes.
+- **The record hears of a change only once `state.db` has it.** Messages made inside a transaction wait for its end.
+  Otherwise a kill in between would leave a note in the record that the laptop then makes again.
 - **Many files at once pause uploads alone.** The limits are the same, counted over files the person hasn't been asked
   about. `kipi resume` uploads them. `kipi resume --undo` leaves them on this laptop only, for good, and changes no note
   unless notes are paused too.
@@ -316,8 +323,8 @@ Each is rare, and none overwrites a save the daemon has seen.
   daemon runs per vault, held by an OS lock.
 - **Displaced files are watched for a while.** A file a sync write displaced is kept in `.kipi/displaced` for a few
   minutes and read again after each batch, which catches an editor still writing into its open copy. An editor
-  holding a file open longer than that is missed. Kept files and temp files carry their note's id or name, so the
-  next start recovers a crash mid-write.
+  holding a file open longer than that is missed. Kept files and temp files also carry their note's id or name, for
+  a start that finds one with no journal, as after a power cut that lost it.
 - **A save the system doesn't report still syncs.** The daemon hears of changes from the system, which drops one now
   and then, mostly in a burst or just after a start. So once a minute it also looks over every file's time and size,
   and reads the ones that moved. That took 12 ms for 5,000 files on an M4. How many saves only this found is in the

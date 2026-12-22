@@ -121,11 +121,11 @@ function canSwap(vault: string): boolean {
     rmSync(path, { force: true });
     writeFileSync(path, text, { flag: "wx" });
   }
+  const spare = `${prefix}c`;
   try {
-    return exchange(a, b) === "done";
+    return exchange(a, b, spare) === "done";
   } finally {
-    rmSync(a, { force: true });
-    rmSync(b, { force: true });
+    for (const path of [a, b, spare]) rmSync(path, { force: true });
   }
 }
 
