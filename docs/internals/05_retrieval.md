@@ -105,8 +105,8 @@ The result installs only if the note's revision still matches, so an old result 
 | **search** | "my work on transit apps"              | Keyword and vector rankings fused, plus one hop of linked notes | none       |
 | **open**   | "which of my projects fit an NLP PhD?" | Search, then whole notes to the model                           | yours      |
 
-`describe`'s guide (`GUIDE` in `tools.ts`) sends an agent to [the map](./06_agent-interface.md#the-map) first, then exact
-fields to `query` and open questions to `ask`. Kipi runs no
+`describe`'s guide (`guideOf` in `tools.ts`) sends questions to `ask`, exact fields to `query`, and an agent looking for a
+note to [the map](./06_agent-interface.md#the-map). Kipi runs no
 router.
 
 ## Search

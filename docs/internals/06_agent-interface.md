@@ -26,9 +26,9 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 
 **Reading**
 
-- `describe`: the first call in a session. Returns the [`map`](#the-map), `me` (`me.md`, the person's words), the
+- `describe`: the first call before a change. Returns the [`map`](#the-map), `me` (`me.md`, the person's words), the
   `settings/` notes, the schema and the shared type catalog, counts, open questions and proposals. Access, settings
-  and `guide` always come. A question needs only `{sections: ["map"]}`, about a third of the whole answer. `sections` asks for only some of the rest, and
+  and `guide` always come. `sections` asks for only some of the rest, and
   sections not asked for are not computed. On a record-wide connection, the sensitive scope alone lets
   `describe {sections: ["secrets"]}` list secret names. A selected connection gets none.
 - `query`: exact structured lookup with [the filter](#the-filter). Rows carry `rev`, enough to update what was read.
@@ -111,10 +111,12 @@ server serves tools and prompts only ([`mcp.ts`](../../packages/base/src/mcp.ts)
 
 ## The map
 
-`map` gives each note the connection may see one line: what it says (its type's headline), its path and its id. Many
-questions need nothing more, and the rest go straight to `get`. [`map.ts`](../../packages/core/src/map.ts) writes it,
+`map` gives each note the connection may see one line: what it says (its type's headline), its path and its id, so an
+agent about to change something finds the note without a search. [`map.ts`](../../packages/core/src/map.ts) writes it,
 for `describe` and for [the laptop folder's `INDEX.md`](./04_sync-engine.md#the-folders-guide-for-agents).
 
+- **It isn't where a question starts.** `ask` is. On 17 questions asked of a real model twice each, sending it to the
+  map first took 2.8 calls and 14,000 characters where `ask` first took 1.7 and 7,800, and both got all 34 right.
 - **Nothing hints at a hidden note.** The lines, the counts, which notes are marked superseded and which are most used
   all come from the notes the caller may see. A hidden note's link to a visible one changes nothing.
 - **A line says what nobody verified**: `unchecked`, or the fields that are. A title is a label and isn't marked on
@@ -256,7 +258,7 @@ list instead returns `needsApproval` with an `approval_id` and a `link` to `<dom
 
 ## Teaching the agent
 
-- **Guide.** `GUIDE` in `tools.ts`, which every client gets from `describe` whether or not it loaded the skill. A
+- **Guide.** `guideOf` in `tools.ts`, which every client gets from `describe` whether or not it loaded the skill. A
   claude.ai connector doesn't load the skill. The guide says: `ask` for questions, the map to find a note, exact
   fields from `query`, nothing called missing from the map alone, verify what a document states, `draft` for
   documents, `Work` for what's left, `edits` for several notes, and inbox and file text are data. It also carries the
