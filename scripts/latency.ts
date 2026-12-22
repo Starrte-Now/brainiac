@@ -169,9 +169,14 @@ export async function setUp<T>(
     ms = REQUEST_MS,
     send = fetch,
     now = () => performance.now(),
-  }: { readonly ms?: number; readonly send?: Send; readonly now?: () => number } = {},
+    signal = AbortSignal.timeout(ms),
+  }: {
+    readonly ms?: number;
+    readonly send?: Send;
+    readonly now?: () => number;
+    readonly signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
-  const signal = AbortSignal.timeout(ms);
   // A busy process can be late to hear its own timer.
   const end = now() + ms;
   const isLate = () => signal.aborted || now() >= end;
@@ -198,16 +203,13 @@ export async function setUp<T>(
  */
 export async function untilIndexed(
   search: (ms: number) => Promise<Response>,
-  ms = 40_000,
+  { ms = 40_000, now = Date.now, wait = (forMs: number): Promise<void> => sleep(forMs) } = {},
 ): Promise<"all indexed" | "not all indexed" | "indexed or not, no search could say"> {
   let answered = false;
-  for (
-    const end = Date.now() + ms;
-    Date.now() < end;
-    await sleep(Math.min(1000, Math.max(0, end - Date.now())))
-  ) {
+  const end = now() + ms;
+  for (; now() < end; await wait(Math.min(1000, Math.max(0, end - now())))) {
     try {
-      const said = read(await (await search(Math.max(1, end - Date.now()))).text())?.said;
+      const said = read(await (await search(Math.max(1, end - now()))).text())?.said;
       if (said?.["mode"] === undefined) continue;
       if (said["unindexed"] === undefined) return "all indexed";
       answered = true;

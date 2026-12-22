@@ -186,19 +186,20 @@ it.each([
 
 it("cancels a step of setting up that takes too long, and makes no more of its requests", async () => {
   const asked: Array<string> = [];
-  const late = Promise.withResolvers<Response>();
+  const late = new AbortController();
+  let cancelled: boolean | undefined;
   const step = setUp("the step", (send) => cliToken(...AS, send), {
-    ms: 5,
+    signal: late.signal,
     send: async (url, { signal }) => {
       asked.push(new URL(url).pathname);
+      late.abort();
+      cancelled = signal?.aborted;
       // It answers all the same, once the time is up.
-      signal?.addEventListener("abort", () =>
-        late.resolve(new Response("", { headers: { "set-cookie": "session=1" } })),
-      );
-      return late.promise;
+      return new Response("", { headers: { "set-cookie": "session=1" } });
     },
   });
   await expect(step).rejects.toThrow("failed at the step, no answer in time.");
+  expect(cancelled).toBe(true);
   expect(asked).toEqual(["/dev/sign-in"]);
 });
 
@@ -233,11 +234,22 @@ it("stops the clock when the answer is in, before reading what it says", async (
 const searches = (said: object) => () => reads(said).send();
 const offline = () => Promise.reject(new Error("offline"));
 
-it("says whether the notes were indexed only when a search said so", async () => {
-  expect(await untilIndexed(searches({ mode: "keyword" }), 20)).toBe("all indexed");
+/** Waits for the index on a clock that only its own waits move. */
+async function indexedAfter(search: () => Promise<Response>) {
+  let at = 0;
+  const waits: Array<number> = [];
+  const wait = async (ms: number) => {
+    at += ms;
+    waits.push(ms);
+  };
+  return { said: await untilIndexed(search, { ms: 2500, now: () => at, wait }), waits };
+}
+
+it("says whether the notes were indexed only when a search said so, and stops when its time is up", async () => {
   const waiting = searches({ mode: "keyword", unindexed: { pending: 5 } });
-  expect(await untilIndexed(waiting, 20)).toBe("not all indexed");
-  expect(await untilIndexed(offline, 20)).toBe("indexed or not, no search could say");
+  expect(await indexedAfter(searches({ mode: "keyword" }))).toEqual({ said: "all indexed", waits: [] });
+  expect(await indexedAfter(waiting)).toEqual({ said: "not all indexed", waits: [1000, 1000, 500] });
+  expect((await indexedAfter(offline)).said).toBe("indexed or not, no search could say");
 });
 
 const recordMsFrom = async (header: string) => {

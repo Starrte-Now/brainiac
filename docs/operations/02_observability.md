@@ -131,8 +131,8 @@ made-up notes ([`latency.ts`](../../scripts/latency.ts)). It writes notes, so it
   useful answer is `initialize` and then `ask`. A save and its read start before the save is
   sent, and end when another client, with its own token, has the note. A read without the note counts as failed.
 - **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, from the
-  Worker asking the record until its answer. That includes embedding a question, waking a record that slept, and the hop
-  between the two. The rest is all the time outside that: the caller's network and TLS, the Worker's token check, writing
+  Worker asking the record until its answer. That includes embedding a question and the hop between the two. It
+  includes waking a record that slept too, unless checking the token woke it first. The rest is all the time outside that: the caller's network and TLS, the Worker's token check, writing
   the answer down, and this script between two requests. When the server doesn't say, the
   table says it isn't known. It says so only when a request has `kipi-timing: 1`, because that answer waits for the tool
   to end. Everyone else's is sent as it comes.
