@@ -32,7 +32,12 @@ export interface Access {
   readonly manifest: string | null;
 }
 
-export const META = { owner: "owner", access: "access", syncedAt: "syncedAt" } as const;
+export const META = {
+  owner: "owner",
+  access: "access",
+  syncedAt: "syncedAt",
+  kept: "keptSensitive",
+} as const;
 
 export interface Pause {
   readonly reason: string;
@@ -45,6 +50,8 @@ export type Meta = {
   owner: string;
   access: Json<Access>;
   syncedAt: string;
+  /** Whether the last sync was one that kept sensitive notes, so the copy holds them. */
+  keptSensitive: "1";
   pause: Json<Pause>;
 };
 
@@ -72,7 +79,9 @@ export interface State {
   setPause(pause: Pause | undefined): void;
   access(): Access | undefined;
   setAccess(access: Access | undefined): void;
-  synced(at: number): void;
+  synced(at: number, keepsSensitive: boolean): void;
+  /** The copy holds no sensitive notes from now on. */
+  keepsNone(): void;
   reset(): void;
   close(): void;
 }
@@ -180,7 +189,11 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       return value === undefined ? undefined : fromJson(value);
     },
     setAccess: (access) => setMeta(META.access, access && toJson(access)),
-    synced: (at) => setMeta(META.syncedAt, String(at)),
+    keepsNone: () => setMeta(META.kept, undefined),
+    synced: (at, keepsSensitive) => {
+      setMeta(META.syncedAt, String(at));
+      setMeta(META.kept, keepsSensitive ? "1" : undefined);
+    },
     pause() {
       const value = meta("pause");
       return value === undefined ? undefined : fromJson(value);
@@ -189,7 +202,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
     reset() {
       sql.transaction(() => {
         for (const table of ["sync_client", "sync_remote", "files"]) sql.all(`DELETE FROM ${table}`);
-        for (const key of [META.access, META.syncedAt]) setMeta(key, undefined);
+        for (const key of [META.access, META.syncedAt, META.kept]) setMeta(key, undefined);
         sql.all("UPDATE displaced SET file = NULL");
       });
     },

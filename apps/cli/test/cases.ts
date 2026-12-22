@@ -29,6 +29,7 @@ import { callTool, chunkNote, mutate, PERSON, putChunks, search, serve } from "@
 import { decodeClientMessage, patch } from "@kipi/core";
 import type { NoteState } from "@kipi/core";
 
+import { SyncClient } from "@kipi/sync";
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
 import { Daemon } from "../src/daemon.ts";
 import type { DaemonOptions } from "../src/daemon.ts";
@@ -59,6 +60,16 @@ interface Vault {
   write(path: string, text: string): void;
   until(done: () => boolean | Promise<boolean>, what: string): Promise<void>;
 }
+
+/** How `ask` ranked a question only meaning can answer, and whether it found the note. */
+const asked = async (copy: ReturnType<typeof localCopy>) => {
+  const answer = await copy.call("ask", { mode: "context", question: "night sky" });
+  ok(answer.ok, JSON.stringify(answer));
+  const { mode, notes } = type({ mode: "string", notes: type({ path: "string" }).array() }).assert(
+    answer.value,
+  );
+  return [mode, notes.some(({ path }) => path === "notes/a.md")];
+};
 
 export const folders: Array<string> = [];
 
@@ -1540,7 +1551,8 @@ const cases: Record<string, () => Promise<void>> = {
         ["undo", { run: "x" }],
         ["organize", { notes: [{ id: A, rev: 1, move: "notes/moved.md" }] }],
         ["request_info", { question: "Which school?" }],
-        ["ask", { mode: "context", question: "Which school?" }],
+        ["related", { id: A }],
+        ["draft", { kind: "cv" }],
         ["get", { secrets: ["portal.tum"] }],
         ["photos", {}],
       ] as const;
@@ -1563,6 +1575,12 @@ const cases: Record<string, () => Promise<void>> = {
           method: "tools/call",
           params: { name, arguments: args },
         })),
+        {
+          jsonrpc: "2.0",
+          id: 900,
+          method: "tools/call",
+          params: { name: "ask", arguments: { mode: "context", question: "transit app" } },
+        },
       ];
       const lines: Array<string> = [];
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive, now: () => now });
@@ -1578,7 +1596,7 @@ const cases: Record<string, () => Promise<void>> = {
         id: "number",
         result: {
           "serverInfo?": { name: "string" },
-          "tools?": type({ name: "string" }).array(),
+          "tools?": type({ name: "string", description: "string" }).array(),
           "content?": type({ text: "string" }).array(),
           "isError?": "boolean",
         },
@@ -1595,8 +1613,15 @@ const cases: Record<string, () => Promise<void>> = {
         return text;
       };
       equal(answers.get(0)?.result?.serverInfo?.name, "kipi", `initialize answers offline, ${what}`);
+      const tools = answers.get(1)?.result?.tools ?? [];
+      ok(
+        tools.find(({ name }) => name === "ask")?.description.includes("alsoMentionedIn"),
+        "as online says it",
+      );
+      const said = answerText(900);
+      ok(said.includes("notes/a.md") && /this laptop's copy, last synced/.test(said), said);
       same(
-        answers.get(1)?.result?.tools?.map((t: { name: string }) => t.name),
+        tools.map((t) => t.name),
         [
           "describe",
           "query",
@@ -1622,7 +1647,7 @@ const cases: Record<string, () => Promise<void>> = {
         new Date(type({ syncedAt: "string" }).assert(JSON.parse(answerText(2))).syncedAt),
       );
       ok(syncedAt > 0 && syncedAt <= Date.now(), "the time of the last sync");
-      const ctx = { actor: `connection:${connection.id}`, connection, now };
+      const ctx = { actor: `connection:${connection.id}`, connection, now, passages: true };
       const held = { ...ctx, connection: { ...connection, sensitive: scope && keepSensitive } };
       for (const [i, [name, args]] of calls.entries()) {
         const online = callTool(record.sql, name, args, name === "search" ? held : ctx);
@@ -1665,7 +1690,7 @@ const cases: Record<string, () => Promise<void>> = {
         const text = answerText(id);
         equal(answers.get(id)?.result.isError, true, `${name} refuses offline, ${what}`);
         ok(/can't be reached/.test(text), text);
-        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos" && name !== "get", text);
+        equal(/changed nothing/.test(text), !["related", "draft", "photos", "get"].includes(name), text);
       }
       equal(record.note(A)?.raw.includes("offline edit"), false);
       equal(record.liveCount(), 3, "no note made");
@@ -1677,6 +1702,189 @@ const cases: Record<string, () => Promise<void>> = {
       );
       state.close();
     }
+  },
+
+  async "offline, ask answers from the copy, says how old it is, and never passes a match off as a live check"() {
+    const record = new TestRecord();
+    const seed = (id: string, path: string, fields: string, cls: "normal" | "sensitive" = "normal") => {
+      const raw = `---\nid: ${id}\n${fields}---\nNotes on the ferry.\n`;
+      const made = mutate(record.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: 1 });
+      equal(made.status, "applied", JSON.stringify(made));
+    };
+    seed(A, "notes/a.md", "type: Note\ntitle: Ferry rule\nleaves: 7:40pm\n");
+    seed(B, "notes/b.md", "type: Note\ntitle: Warranty\n");
+    seed(C, "notes/c.md", "type: Note\ntitle: Clinic visit\n", "sensitive");
+    const [old, latest] = ["01M6AAAAAAAAAAAAAAAAAAAAE1", "01M6AAAAAAAAAAAAAAAAAAAAE2"];
+    seed(old, "notes/old.md", "type: Note\ntitle: First fare\nfare: 7\n");
+    seed(latest, "notes/latest.md", "type: Note\ntitle: Fare\nfare: 9\nsupersedes: old.md\n");
+    record.asConnection(true);
+    const token = "brn_e0a1_offline";
+    const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token) });
+    v.daemon.stop();
+    // Changed online since, which the copy can't know.
+    const a = record.note(A)!;
+    mutate(
+      record.sql,
+      { op: "put", noteId: A, baseRev: a.rev, raw: setField(a.raw, "leaves", "8:15pm") },
+      { actor: "site", now: 2 },
+    );
+    const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const ask = async (args: object) => {
+      const answer = await copy.call("ask", args);
+      ok(answer.ok, JSON.stringify(answer));
+      return JSON.stringify(answer.value);
+    };
+    const said = await ask({ mode: "context", question: "When does the ferry leave?" });
+    ok(said.includes("7:40pm") && !said.includes("8:15pm"), "the copy's value");
+    ok(/this laptop's copy, last synced \d{4}-/.test(said) && /"offline":true/.test(said), said);
+    ok(!said.includes("isn't in the person's record"), "a copy never says the record lacks something");
+    ok(!said.includes("Clinic visit") && said.includes("cloud-only"), "nor hides that it left something out");
+
+    const claim = (value: string) => ({
+      mode: "verify",
+      text: `It leaves at ${value}.`,
+      claims: [{ note: A, field: "leaves", value }],
+    });
+    const at = () =>
+      record.sql.all("SELECT (SELECT max(seq) FROM changes) AS seq, (SELECT count(*) FROM audit) AS calls");
+    const before = at();
+    const matches = await ask(claim("7:40pm"));
+    ok(/"status":"matchesCopy"/.test(matches) && /isn't a check of the record/.test(matches), matches);
+    ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
+    const fare = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 7 }] });
+    ok(/"status":"matchesCopy"/.test(fare) && /newer note in this copy replaces/.test(fare), fare);
+    ok(/without rev/.test(fare) && !/send each claim's rev/.test(fare), "online, a rev would refuse it");
+    const mixed = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 9 }] });
+    ok(/"copy":7/.test(mixed) && /newer note in this copy replaces/.test(mixed), mixed);
+    // Each is right in the record, so none may be called wrong or missing, or be told to change.
+    const hidden = {
+      mode: "verify",
+      text: "A visit.",
+      claims: [{ note: C, field: "title", value: "Clinic visit" }],
+    };
+    for (const doubt of [claim("8:15pm"), hidden]) {
+      const told = await ask(doubt);
+      ok(/"status":"recheckOnline"/.test(told) && /Don't change the draft/.test(told), told);
+      ok(!/Fix the draft|"mismatch"|"missing"|"record":/.test(told), told);
+    }
+    const none = await ask({ mode: "verify", text: "The ferry is cancelled.", claims: [] });
+    ok(/Nothing was compared/.test(none) && /"status":"recheckOnline"/.test(none), none);
+    const titled = (rev: number) => ({
+      mode: "verify",
+      text: "A rule.",
+      claims: [{ note: A, rev, field: "title", value: "Ferry rule" }],
+    });
+    // Right in the record at rev 2, which the copy is still behind.
+    const behind = await ask(titled(2));
+    ok(
+      /"status":"unconfirmed"/.test(behind) && /cite rev 2, and this laptop's copy has rev 1/.test(behind),
+      behind,
+    );
+    ok(
+      /search couldn't find it/.test(await ask({ mode: "context", question: "Which boat?" })),
+      "a miss, not an absence",
+    );
+    same(at(), before, "and the record heard nothing");
+    copy.close();
+
+    const online = await open(record, v.root, { tokenKey: tokenKey(token) });
+    await online.until(() => online.read("notes/a.md")?.includes("8:15pm") ?? false, "the newer value");
+    online.daemon.stop();
+    const fresh = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const again = await fresh.call("ask", claim("8:15pm"));
+    ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
+    fresh.close();
+    // Online again, the revision the offline answer cited shows what moved, and checking it writes nothing.
+    const connection = record.asConnection(true);
+    const revs = () => record.sql.all("SELECT id, rev FROM notes ORDER BY id");
+    const held = revs();
+    const live = callTool(record.sql, "ask", titled(1), {
+      actor: `connection:${connection.id}`,
+      connection,
+      now: 3,
+    });
+    ok(/you read rev 1, and it is at rev 2/.test(JSON.stringify(live)), JSON.stringify(live));
+    same(revs(), held);
+  },
+
+  async "offline, sensitive notes leave every answer once the laptop stops keeping them, before the daemon takes them away"() {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "notes/c.md", "secret ferry plans\n", "sensitive");
+    record.asConnection(true);
+    const token = "brn_e0a1_offline";
+    const v = await open(record, folder("kipi-vault-"), { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
+    v.daemon.stop();
+    let unreadable = false;
+    const options = {
+      vault: v.root,
+      deviceId: "laptop",
+      keepSensitive: true,
+      get token() {
+        if (unreadable) throw new Error("the disk failed");
+        return token;
+      },
+    };
+    const copy = localCopy(options);
+    const all = async () => {
+      const calls = [
+        ["ask", { mode: "context", question: "ferry plans" }],
+        ["search", { text: "ferry plans" }],
+        ["get", { ids: [C], body: true }],
+        ["query", {}],
+      ] as const;
+      const answers = await Promise.all(calls.map(([name, args]) => copy.call(name, args)));
+      return answers.map((answer) => JSON.stringify(answer).includes("notes/c.md"));
+    };
+    same(await all(), [true, true, true, true], "while it keeps them");
+    // Just turned on: the last sync kept none, so what is missing is said.
+    const v2 = await open(record, v.root, { tokenKey: tokenKey(token) });
+    v2.daemon.stop();
+    const listed = JSON.stringify(await copy.call("query", {}));
+    ok(!listed.includes("notes/c.md") && /Some sensitive notes may be missing/.test(listed), listed);
+    const v3 = await open(record, v.root, { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v3.until(() => v3.read("notes/c.md") !== undefined, "the sensitive note again");
+    v3.daemon.stop();
+    same(await all(), [true, true, true, true], "and no longer once a sync brings them");
+    ok(
+      !/may be missing|cloud-only/.test(JSON.stringify(await copy.call("query", {}))),
+      "with nothing left to say",
+    );
+    // Last synced by a version that left no mark of it.
+    const state = openState(join(v.root, ".kipi", "state.db"));
+    state.keepsNone();
+    state.close();
+    const upgraded = JSON.stringify(await copy.call("query", {}));
+    ok(upgraded.includes("notes/c.md") && /Some sensitive notes may be missing/.test(upgraded), upgraded);
+    options.keepSensitive = false;
+    unreadable = true;
+    equal((await copy.call("query", {})).ok, false, "a copy that can't be read answers nothing");
+    unreadable = false;
+    same(await all(), [false, false, false, false], "from the next call, in a server already running");
+
+    // Killed as it starts with them off, once their notes are gone.
+    options.keepSensitive = true;
+    const unsure = async () => {
+      const answer = await copy.call("query", {});
+      return answer.ok ? /may be missing/.test(JSON.stringify(answer)) : undefined;
+    };
+    const v4 = await open(record, v.root, { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v4.until(async () => (await unsure()) === false, "a sync that keeps them");
+    v4.daemon.stop();
+    const opening = SyncClient.open.bind(SyncClient);
+    SyncClient.open = async (client) => {
+      await opening(client);
+      throw new Error("killed");
+    };
+    await open(record, v.root, { tokenKey: tokenKey(token) }).then(
+      () => ok(false, "it started"),
+      () => {},
+    );
+    SyncClient.open = opening;
+    same([await all(), await unsure()], [[false, false, false, false], true]);
+    copy.close();
   },
 
   async "offline, a scope removed online leaves the copy and its answers at the next sync"() {
@@ -1954,10 +2162,19 @@ const cases: Record<string, () => Promise<void>> = {
     );
     const requests = model.seen.length;
     equal((await searched(person, "night sky")).mode, "keyword", "the sensitive note isn't embedded yet");
+    same(
+      await asked(person),
+      ["keyword", false],
+      "ask waits for every vector too, and says it is keyword-only",
+    );
     equal(model.seen.length, requests, "the keyword fallback doesn't start question inference");
     model.release();
     await v.daemon.embedded();
     equal((await searched(person, "night sky")).mode, "hybrid");
+    same(await asked(person), ["hybrid", true], "and answers by meaning once they are all here");
+    const embedded = model.seen.length;
+    const refused = await person.call("ask", { mode: "context", question: "night sky", text: "" });
+    same([refused.ok, model.seen.length], [false, embedded], "a call that is refused never runs the model");
     filer.close();
     person.close();
     v.daemon.stop();
@@ -2345,10 +2562,15 @@ const cases: Record<string, () => Promise<void>> = {
         "no revisions in the laptop index",
       );
       again.close();
+      const state = openState(join(root, ".kipi", "state.db"));
+      state.keepsNone(); // a version that old left no mark
+      state.close();
       const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive });
       const answer = await copy.call("get", { ids: [C, question] });
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
+      const said = /cloud-only|may be missing/.exec(JSON.stringify(answer))?.[0];
+      equal(said, scoped ? (keepSensitive ? "may be missing" : "cloud-only") : undefined);
       record.migrateGrades();
       const classified = [A, B, C, question].filter((id) => record.note(id)?.class === "sensitive");
       same(classified, [C, question]);

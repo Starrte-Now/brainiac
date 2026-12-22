@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 
 import type { Answer } from "@kipi/base";
 
-import { configDir, loadConfig, saveConfig } from "./config.ts";
+import { configDir, loadConfig, readConfig, saveConfig } from "./config.ts";
 import type { Config } from "./config.ts";
 import type { Bridge } from "./filing.ts";
 import type { Source } from "./imports.ts";
@@ -260,7 +260,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       vault,
       deviceId: config.deviceId,
       token,
-      keepSensitive: config.keepSensitive ?? false,
+      get keepSensitive() {
+        return readConfig(dir)?.keepSensitive ?? false;
+      },
       ...(values.background && { background: true }),
       model: async () => {
         const [{ inWorker }, { modelDir }] = await Promise.all([
@@ -270,7 +272,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         return inWorker(modelDir(dir), {
           fetch: false,
           idleMs: 5 * 60_000,
-          enabled: () => loadConfig(dir).offlineModel !== false,
+          enabled: () => readConfig(dir)?.offlineModel !== false,
         });
       },
     };

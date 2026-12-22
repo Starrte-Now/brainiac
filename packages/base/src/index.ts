@@ -282,7 +282,7 @@ export {
   ASK_PASSAGES,
   callTool,
   INBOX_LEASE_MS,
-  offlineSearchQuestion,
+  offlineQuestion,
   questionOf,
   readsSecrets,
   SCAN_LIMIT,

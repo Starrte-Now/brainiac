@@ -43,17 +43,24 @@ export function configDir(env = process.env, platform = process.platform, home =
   return posix.join(env["XDG_CONFIG_HOME"] || posix.join(home, ".config"), "kipi");
 }
 
-export function loadConfig(dir: string): Config {
+export function readConfig(dir: string): Config | undefined {
   try {
     const config: unknown = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
     if (!isConfig(config)) throw new Error("Invalid Kipi config.json.");
     return config;
   } catch (error) {
     if (codeOf(error) !== "ENOENT") throw error;
-    const config = { deviceId: randomUUID() };
-    saveConfig(dir, config);
-    return config;
+    return undefined;
   }
+}
+
+/** Makes the config, with a new device id, when there is none. */
+export function loadConfig(dir: string): Config {
+  const found = readConfig(dir);
+  if (found) return found;
+  const config = { deviceId: randomUUID() };
+  saveConfig(dir, config);
+  return config;
 }
 
 export function saveConfig(dir: string, config: Config): void {

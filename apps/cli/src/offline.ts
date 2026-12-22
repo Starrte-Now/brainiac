@@ -4,7 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
-import { callTool, fromJson, embedText, migrate, putChunks, offlineSearchQuestion } from "@kipi/base";
+import { callTool, fromJson, embedText, migrate, putChunks, offlineQuestion } from "@kipi/base";
 import type { Answer, ChunkInput, Sql, ToolContext, ToolName, ToolOutput } from "@kipi/base";
 import type { Fields } from "@kipi/core";
 import { NoteParseError, parseNote } from "@kipi/core";
@@ -22,6 +22,7 @@ export interface LocalCopyOptions {
   readonly vault: string | undefined;
   readonly deviceId: string;
   readonly token: string;
+  /** Read again on each call: the person may turn it off while this runs. */
   readonly keepSensitive: boolean;
   readonly background?: boolean;
   readonly now?: () => number;
@@ -39,6 +40,7 @@ interface Loaded {
   readonly db: Database;
   readonly access: Access;
   readonly syncedAt: number;
+  readonly sensitive: NonNullable<ToolContext["offline"]>["sensitive"];
   readonly notes: ReadonlyMap<string, Held>;
   embedded: number;
   unembedded: number;
@@ -88,7 +90,7 @@ function dataOf(raw: string): Fields | undefined {
   }
 }
 
-function load(state: Database, options: LocalCopyOptions): Loaded | string {
+function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
   if (meta(META.owner) !== options.deviceId)
@@ -119,7 +121,8 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     if (access.manifest !== null)
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);
     for (const { noteId: id, ...synced } of remote) {
-      if (ahead.has(id) && !options.keepSensitive) continue;
+      // The daemon takes these off the disk at its next start. Until then they are here, and no longer the laptop's.
+      if ((synced.class === "sensitive" || ahead.has(id)) && !keepSensitive) continue;
       const note = { ...synced, class: ahead.has(id) ? "sensitive" : synced.class };
       const chunks = chunksOf(sql, id, note);
       if (!chunks) continue;
@@ -132,7 +135,9 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     }
   });
   const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
-  return { sql, db, access, syncedAt, notes, embedded: 0, unembedded };
+  // Only a sync that kept them marks it, so one just turned on, or last synced by an older version, isn't sure.
+  const sensitive = !keepSensitive ? "none" : meta(META.kept) === undefined ? "unsure" : "all";
+  return { sql, db, access, syncedAt, sensitive, notes, embedded: 0, unembedded };
 }
 
 function attach(copy: Loaded, vectors: ReadonlyMap<string, Uint8Array>): void {
@@ -169,6 +174,7 @@ export function localCopy(options: LocalCopyOptions) {
   let state: Database | undefined;
   let stateIno: number | undefined;
   let seen = -1;
+  let kept: boolean | undefined;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
@@ -187,9 +193,13 @@ export function localCopy(options: LocalCopyOptions) {
       stateIno = ino;
     }
     const stateVersion = version(state);
-    if (copy === undefined || stateVersion !== seen) {
+    // Read once a call: it is the config file, and loading the copy asks about every note.
+    const keepSensitive = options.keepSensitive;
+    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive) {
       if (typeof copy === "object") copy.db.close();
-      copy = state.transaction(load)(state, options);
+      copy = undefined;
+      kept = keepSensitive;
+      copy = state.transaction(load)(state, options, keepSensitive);
       seen = stateVersion;
       indexSeen = undefined;
     }
@@ -237,7 +247,8 @@ export function localCopy(options: LocalCopyOptions) {
       createdAt: 0,
     },
     now: (options.now ?? Date.now)(),
-    offline: { syncedAt: loaded.syncedAt, holdsSensitive: options.keepSensitive },
+    offline: { syncedAt: loaded.syncedAt, sensitive: loaded.sensitive },
+    passages: true,
     ...(options.background && { background: true }),
   });
 
@@ -245,10 +256,7 @@ export function localCopy(options: LocalCopyOptions) {
     const before = current(path);
     if (typeof before === "string") return { ok: false, error: before };
     const ctx = context(before);
-    const words =
-      name === "search" && before.embedded > 0
-        ? offlineSearchQuestion(before.sql, args, ctx, LOCAL_MODEL)
-        : undefined;
+    const words = before.embedded > 0 ? offlineQuestion(before.sql, name, args, ctx, LOCAL_MODEL) : undefined;
     if (words === undefined) return callTool(before.sql, name, args, ctx);
 
     const vector = await embedQuestion(words);

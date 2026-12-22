@@ -231,7 +231,7 @@ everything can't pass. [`gates.ts`](../../evals/shared/gates.ts) checks the eval
 | Exact-value and canary eval cases                                                                                 | No failing sample on any supported model    |
 | Retrieval recall@8 on the golden questions, per route, over what each route is held to (`evals/retrieval`)        | ≥ 0.95                                      |
 | The same, where it was first measured: keyword-only partial matches, and hybrid `search` on paraphrases           | ≥ 0.66 and ≥ 0.70                           |
-| A laptop's offline `search` with its own model (`--local`) on paraphrases, every keyword gate still met           | ≥ 0.70 (20 of 28)                           |
+| A laptop's offline `search` and `ask` with its own model (`--local`) on paraphrases, every keyword gate still met | ≥ 0.70 (20 of 28)                           |
 | Hybrid `search` as an agent sends it: the answers it shows, and the share of what it shows that answers           | ≥ 0.95 and ≥ 0.09 (held: 0.11, `main` 0.05) |
 | `agent-search`: answered right and complete, and lists complete                                                   | ≥ 0.90 each, per model                      |
 | Answerability: questions whose answer is in the record get one (not "not in your record")                         | ≥ 0.95                                      |

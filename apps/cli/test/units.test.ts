@@ -11,11 +11,11 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { configDir, loadConfig, saveConfig } from "../src/config.ts";
+import { configDir, loadConfig, readConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
 import {
   isMassChange,
@@ -385,6 +385,17 @@ describe("kipi sensitive", () => {
     expect(run("off").status).toBe(0);
     expect(loadConfig(dir)).toEqual({ deviceId: "test", vault });
     expect(existsSync(join(vault, "INDEX.md"))).toBe(false);
+  });
+});
+
+describe("the config", () => {
+  it("is made by a command, never by reading a setting again while one runs", () => {
+    const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "kipi-config-"))), "kipi");
+    expect(readConfig(dir)).toBeUndefined();
+    expect(existsSync(dir)).toBe(false);
+    const made = loadConfig(dir);
+    expect([loadConfig(dir), readConfig(dir)]).toEqual([made, made]);
+    rmSync(dirname(dir), { recursive: true });
   });
 });
 

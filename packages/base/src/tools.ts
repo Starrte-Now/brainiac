@@ -120,7 +120,8 @@ export interface ToolContext extends Context {
   readonly background?: boolean;
   readonly offline?: {
     readonly syncedAt: number;
-    readonly holdsSensitive: boolean;
+    /** Which sensitive notes the copy has: every one it may, none, or not known until the next sync. */
+    readonly sensitive: "all" | "none" | "unsure";
   };
   readonly vector?: ReadonlyArray<number>;
   readonly model?: string;
@@ -2501,8 +2502,8 @@ const fillForm = tool(
   },
 );
 
-const OFFLINE_READS: ReadonlySet<ToolName> = new Set(["describe", "query", "get", "search"]);
-const ONLINE_READS: ReadonlySet<ToolName> = new Set(["related", "ask", "draft", "photos"]);
+const OFFLINE_READS: ReadonlySet<ToolName> = new Set(["ask", "describe", "query", "get", "search"]);
+const ONLINE_READS: ReadonlySet<ToolName> = new Set(["related", "draft", "photos"]);
 
 const offlineLacks = (what: string) =>
   `${what} kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.`;
@@ -2567,18 +2568,38 @@ const SearchInput = type({
   "limit?": "1 <= number.integer <= 100 | null",
 });
 
-export function offlineSearchQuestion(
+/** The words to embed for a call the laptop's copy answers, once it holds a vector for everything the call may see. */
+export function offlineQuestion(
   sql: Sql,
+  name: string,
   args: unknown,
   ctx: ToolContext,
   model: string,
 ): string | undefined {
-  const input = SearchInput(args);
-  if (input instanceof type.errors || input.text.trim() === "") return undefined;
+  const words = questionOf(name, args);
+  if (words === undefined || words.trim() === "") return undefined;
+  // A call that will be refused isn't worth running the model for.
+  if (name === "ask") {
+    const asking = ask.input(args);
+    if (
+      asking instanceof type.errors ||
+      asking.mode !== "context" ||
+      (asking.text ?? asking.claims ?? undefined) !== undefined
+    )
+      return undefined;
+  }
+  const input = name === "search" ? SearchInput(args) : undefined;
+  if (input instanceof type.errors) return undefined;
   const caller =
     ctx.background && ctx.connection ? { ...ctx, connection: inBackground(ctx.connection) } : ctx;
-  return completeVectors(sql, scoped(caller, input.type ?? undefined), model) ? input.text : undefined;
+  return completeVectors(sql, scoped(caller, input?.type ?? undefined), model) ? words : undefined;
 }
+
+/** What an answer from the laptop's copy has to say of itself: how old it is, and what only the record online holds. */
+const asCopy = ({ offline }: Pick<ToolContext, "offline">) =>
+  offline
+    ? ` This came from this laptop's copy, last synced ${iso(offline.syncedAt)}, not the live record: say so, with the date, and to check again online before relying on it or sending it. Files' text, open proposals and anything newer are only online.`
+    : "";
 
 function fileSidecar(sql: Sql, ctx: Call, sha256: string): NoteRow | undefined {
   const file = getFile(sql, sha256);
@@ -2860,7 +2881,8 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> 
 }
 
 /** What to say when an answer's notes don't hold it, which is never "it isn't there" while search is missing some. */
-const absentOf = (reader: Principal, incomplete: boolean) => {
+const absentOf = (reader: Principal, incomplete: boolean, ctx: Pick<ToolContext, "offline">) => {
+  if (ctx.offline) return "search couldn't find it in this laptop's copy, and the record online may have it";
   if (incomplete) return "search couldn't check every note, and look it up with query or get";
   return reader.sensitive
     ? "it isn't in the person's record"
@@ -3005,7 +3027,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number) {
     ...(gaps && { unindexed: gaps.unindexed }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note["type"] === "Project") && { progress: RESUME }),
-    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${absentOf(reader, gaps !== undefined)}; never fill it from memory.${scopeNoteOf(reader)} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
+    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${absentOf(reader, gaps !== undefined, ctx)}; never fill it from memory.${scopeNoteOf(reader)}${asCopy(ctx)} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;
@@ -3256,7 +3278,7 @@ function passageContext(sql: Sql, ctx: Call, question: string) {
     ...(gaps && { unindexed: gaps.unindexed }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note.type === "Project") && { progress: RESUME }),
-    message: `These passages are the person's record in its own words, best first. When they hold the answer, answer from them now with no other call, and don't check it with verify: that is for documents you write. Copy numbers, dates and names exactly. Cite a passage as <id>#body@<rev> and a value as <id>#<field>@<rev>, field being its key in values. Say "unverified" next to any value its note lists in unverified. For a list, give every note that fits: check alsoMentionedIn, the other notes holding the question's rarest words, each with its line, and run the query in every for a whole kind. If two notes disagree, give both and where each is from. coverage says what this reply did not trace: untraced words are in too many notes to list, and unmatched words are in no text indexed for you, which doesn't prove the fact is absent. If something asked for is missing, search or get once (moreIn names a note's other sections). If it still isn't there, say ${absentOf(reader, gaps !== undefined)}; never fill it from memory.${scopeNoteOf(reader)}${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
+    message: `These passages are the person's record in its own words, best first. When they hold the answer, answer from them now with no other call, and don't check it with verify: that is for documents you write. Copy numbers, dates and names exactly. Cite a passage as <id>#body@<rev> and a value as <id>#<field>@<rev>, field being its key in values. Say "unverified" next to any value its note lists in unverified. For a list, give every note that fits: check alsoMentionedIn, the other notes holding the question's rarest words, each with its line, and run the query in every for a whole kind. If two notes disagree, give both and where each is from. coverage says what this reply did not trace: untraced words are in too many notes to list, and unmatched words are in no text indexed for you, which doesn't prove the fact is absent. If something asked for is missing, search or get once (moreIn names a note's other sections). If it still isn't there, say ${absentOf(reader, gaps !== undefined, ctx)}; never fill it from memory.${scopeNoteOf(reader)}${asCopy(ctx)}${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;
@@ -3338,7 +3360,7 @@ function verifyDraft(
 ) {
   const pinned = new Set(claims.filter((c) => c.rev !== undefined).map((c) => c.note));
   const old =
-    resume || pinned.size > 0
+    resume || pinned.size > 0 || ctx.offline
       ? supersededAmong(
           sql,
           listNotes(sql).flatMap((n) => project(n, principal(ctx)) ?? []),
@@ -3348,49 +3370,107 @@ function verifyDraft(
   const getLive = () => (live ??= livePaths(sql));
   const checked = claims.map((claim) => {
     const note = claimNote(sql, ctx, claim.note, getLive, fromPath);
-    if (!note) return { ...claim, status: "missing", message: `No note ${claim.note}.` };
+    if (!note)
+      return ctx.offline
+        ? {
+            ...claim,
+            status: "unconfirmed",
+            message: `This laptop's copy has no note ${claim.note}. The record may.`,
+          }
+        : { ...claim, status: "missing", message: `No note ${claim.note}.` };
     ctx.shown.add(note.id);
     if (note.type === "ProjectClaim" && (resume || claim.rev !== undefined)) {
       const { source } = fieldsOf(note);
       if (claim.rev === undefined || typeof source !== "string" || source === note.id || !pinned.has(source))
         return {
           ...claim,
-          status: "missing",
+          status: ctx.offline ? "unconfirmed" : "missing",
           message:
             "Cite the ProjectClaim and its supporting note by ID with rev. Read both before rechecking.",
         };
     }
-    if (old?.has(note.id) || (claim.rev !== undefined && claim.rev !== note.rev))
+    if (ctx.offline && claim.rev !== undefined && claim.rev !== note.rev)
+      return {
+        ...claim,
+        status: "unconfirmed",
+        message: `You cite rev ${claim.rev}, and this laptop's copy has rev ${note.rev}. The record online says which is current.`,
+      };
+    const replaced = ctx.offline !== undefined && old?.has(note.id) === true;
+    if (replaced && (resume || pinned.size > 0))
+      return {
+        ...claim,
+        status: "unconfirmed",
+        message: "Another note in this laptop's copy replaces this one. Check online which is current.",
+      };
+    if ((!replaced && old?.has(note.id)) || (claim.rev !== undefined && claim.rev !== note.rev))
       return {
         ...claim,
         status: "mismatch",
-        message: "Source changed. Read it again and review the bullet.",
+        message:
+          claim.rev !== undefined && claim.rev !== note.rev
+            ? `Source changed: you read rev ${claim.rev}, and it is at rev ${note.rev}. Read it again and review the bullet.`
+            : "A newer note replaces this one. Read that one and review the bullet.",
       };
     const current = valueAt(fieldsOf(note), claim.field);
     if (current === undefined)
-      return { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
+      return ctx.offline
+        ? {
+            ...claim,
+            status: "unconfirmed",
+            message: `${note.path} has no field ${claim.field} in this copy.`,
+          }
+        : { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
     const cite = citeOf(note, claim.field);
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
+    // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
+    const newer = replaced && {
+      replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
+    };
     return holds(current, claim.value)
-      ? { ...claim, status: "match", cite, verified, stored: current }
-      : { ...claim, status: "mismatch", record: current, cite, verified };
+      ? {
+          ...claim,
+          status: "match",
+          cite,
+          verified,
+          stored: current,
+          ...newer,
+        }
+      : ctx.offline
+        ? { ...claim, status: "unconfirmed", copy: current, cite, verified, ...newer }
+        : { ...claim, status: "mismatch", record: current, cite, verified };
   });
   const loose = uncited(
     text,
     checked.flatMap((c) => ("stored" in c ? [[c.value, c.stored]] : [])),
   );
   const fine = checked.every((c) => c.status === "match") && loose.length === 0;
+  const again = [
+    checked.some((c) => !("replaced" in c)) &&
+      " When you verify again online, send each claim's rev, the number after @ in its cite, so a change since then shows.",
+    checked.some((c) => "replaced" in c) &&
+      " Leave out the claims marked replaced then: verify the part of the text they cover in a call of its own, without rev.",
+  ]
+    .filter(Boolean)
+    .join("");
   return ok({
-    status: fine ? "ok" : "fix",
+    status: ctx.offline ? (fine && claims.length > 0 ? "matchesCopy" : "recheckOnline") : fine ? "ok" : "fix",
     claims: checked.map((c) => {
       if (!("stored" in c)) return c;
       const { stored: _stored, ...claim } = c;
       return claim;
     }),
     uncited: loose,
-    message: fine
-      ? "Every claim matches the record now, and every number and date in the text matches a value you claimed. Say which values are unverified."
-      : "Fix the draft before you send it: use the record's value for each mismatch, drop or correct each missing claim, and for each uncited number or date add a claim, or remove it if the record doesn't hold it. A value from a file's page stays uncited: name its file and page instead. Then verify again.",
+    message: `${
+      ctx.offline
+        ? claims.length === 0 && fine
+          ? "Nothing was compared: no claim was sent."
+          : fine
+            ? `Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified.${again}`
+            : "Don't change the draft over this. Each unconfirmed claim differs from this laptop's copy or isn't in it, and the record may be newer or hold what the copy lacks. Tell the person which claims and uncited values couldn't be confirmed offline, and any value the copy has instead."
+        : fine
+          ? "Every claim matches the record now, and every number and date in the text matches a value you claimed. Say which values are unverified."
+          : "Fix the draft before you send it: use the record's value for each mismatch, drop or correct each missing claim, and for each uncited number or date add a claim, or remove it if the record doesn't hold it. A value from a file's page stays uncited: name its file and page instead. Then verify again."
+    }${asCopy(ctx)}`,
   });
 }
 
@@ -3735,8 +3815,8 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
           : ctx.offline && !OFFLINE_READS.has(name)
             ? fail(
                 ONLINE_READS.has(name)
-                  ? `Your Kipi record can't be reached, and ${name} needs it: offline, this laptop's copy answers describe, query, get and search. Try again once the record is back online.`
-                  : `Your Kipi record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers describe, query, get and search; try again once the record is back online.`,
+                  ? `Your Kipi record can't be reached, and ${name} needs it: offline, this laptop's copy answers ask, describe, query, get and search. Try again once the record is back online.`
+                  : `Your Kipi record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers ask, describe, query, get and search; try again once the record is back online.`,
               )
             : TOOLS[name].call(sql, args, call);
     // Agents rarely think to say what went wrong, so the second failure in a row asks.
@@ -3787,9 +3867,11 @@ function offlineAnswer(answer: Answer, ctx: Context, offline: NonNullable<ToolCo
         "Only notes in this device’s selection at last sync. Changes to access take effect when it reconnects.",
     }),
     ...(principal(ctx).sensitive &&
-      !offline.holdsSensitive && {
+      offline.sensitive !== "all" && {
         cloudOnly:
-          "Sensitive notes are cloud-only on this laptop, so they aren't in this answer. They are once the record is back online.",
+          offline.sensitive === "none"
+            ? "Sensitive notes are cloud-only on this laptop, so they aren't in this answer. They are once the record is back online."
+            : "Some sensitive notes may be missing from this answer until this laptop next syncs. The record has them all online.",
       }),
   });
 }

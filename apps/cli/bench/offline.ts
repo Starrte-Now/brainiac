@@ -80,7 +80,7 @@ try {
     grants: { level: "read", sensitive: false, holdDays: 0 },
     manifest: null,
   });
-  state.synced(Date.now());
+  state.synced(Date.now(), true);
   await state.store.write({
     saved: {
       clientId: "bench",

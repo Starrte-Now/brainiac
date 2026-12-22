@@ -103,7 +103,7 @@ export async function serveStdio({
       },
       body: line,
     });
-    await answer(await serveTools(local, async (name, args) => offline(name, args)));
+    await answer(await serveTools(local, async (name, args) => offline(name, args), { passages: true }));
     return true;
   };
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
