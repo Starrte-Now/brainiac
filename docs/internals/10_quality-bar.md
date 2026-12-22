@@ -61,7 +61,7 @@ one. If it still fails, a few calls hit a slow path.
 ### What `vp run bench:offline` measures
 
 It times `kipi mcp serve`'s offline search over a vault copy of 20k chunks (the same 1000 notes as `vp run bench`)
-with the laptop model's vectors. It embeds each question with the real model, as `kipi mcp serve` does, so
+with random vectors of the laptop model's size. It embeds each question with the real model, as `kipi mcp serve` does, so
 download the model first.
 
 - **The target is for a question it hasn't seen.** Each part is timed inside the same search, and five questions asked

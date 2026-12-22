@@ -25,7 +25,7 @@ export function inWorker(
     threads?: number;
     script?: string;
   },
-): Embedder & { prepare(): Promise<boolean> } {
+): Embedder & { prepare(): Promise<boolean>; readonly threads: number } {
   let worker: Worker | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let next = 0;
@@ -46,6 +46,8 @@ export function inWorker(
     if (threads === 1) return false;
     threads = 1;
     started.terminate();
+    worker = undefined;
+    if (waiting.size === 0) return true; // the next question starts one, with its idle timer
     worker = start();
     for (const [id, { texts }] of waiting) send(worker, id, texts);
     return true;
@@ -98,6 +100,10 @@ export function inWorker(
   };
   return {
     prepare,
+    /** How many it runs on, which is one once more have failed. */
+    get threads() {
+      return threads;
+    },
     async embed(texts) {
       if (!(await prepare())) throw new ModelMissing("the offline search model is off or isn't downloaded");
       clearTimeout(idle);

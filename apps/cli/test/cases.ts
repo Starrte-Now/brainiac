@@ -2377,6 +2377,20 @@ const cases: Record<string, () => Promise<void>> = {
       same(await Promise.all([model.embed(["a"]), model.embed(["b"])]), [[[1]], [[1]]], how);
       same(await model.embed(["c"]), [[1]], how);
     }
+    const log = join(dir, "started");
+    const late = join(dir, "late.ts");
+    writeFileSync(
+      late,
+      `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(log)}, "started ");
+      self.onmessage = ({ data }) => { postMessage({ id: data.id, vectors: [[data.threads]] }); if (data.threads > 1) setTimeout(() => { throw new Error("late"); }, 5); };`,
+    );
+    const leaky = inWorker(dir, { fetch: false, idleMs: 1_000, threads: 3, script: late });
+    same(await leaky.embed(["a"]), [[3]]);
+    for (let tries = 0; tries < 400 && leaky.threads > 1; tries++) await Bun.sleep(5);
+    await Bun.sleep(60);
+    equal(readFileSync(log, "utf8"), "started ", "one that fails with nothing to answer isn't replaced");
+    same([await leaky.embed(["b"]), leaky.threads], [[[1]], 1]);
+
     const dead = join(dir, "dead.ts");
     writeFileSync(dead, "onmessage = () => { throw new Error('gone'); };");
     const never = inWorker(dir, { fetch: false, idleMs: 1_000, threads: 3, script: dead });
