@@ -202,8 +202,8 @@ export const diaryCases: Record<string, Case> = {
     syncRepos(sql, [githubRepo("R2", "buskoi-app", { private: true })], T0);
     equal(logs(sql)[0]?.class, "sensitive", "a repo that turns private closes its log at once");
     syncRepos(sql, [githubRepo("R5", "tagger")], T0);
-    syncRepos(sql, [githubRepo("R5", "tagger", { private: true })], T0);
-    call(sql, agent, "log", { project: "tagger", repo: "github.com/nadia/tagger", did: "Tagged a note." });
+    syncRepos(sql, [githubRepo("R5", "tagger-pro", { private: true })], T0);
+    call(sql, agent, "log", { project: "tagger", did: "Tagged a note." });
     const late = logs(sql).find(({ title }) => title === "tagger");
     equal(late?.class, "sensitive", "its project still waits for the person to close it");
   },

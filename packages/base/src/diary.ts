@@ -119,14 +119,15 @@ export function closeLog(
       tighten(sql, log, now);
 }
 
-/** What GitHub last said, which a project shows only once the person accepts that it closes. */
-const isPrivate = (sql: Sql, key: string | undefined) =>
-  key !== undefined &&
-  sql
-    .all<{ url: string }>(
-      "SELECT snapshot ->> '$.url' AS url FROM github_repos WHERE snapshot ->> '$.private' = 1",
-    )
-    .some(({ url }) => repoKey(url) === key);
+/** What GitHub last said, which a project shows only once the person accepts that it closes. By id: names change. */
+function isPrivate(sql: Sql, project: NoteRow): boolean {
+  const { synced } = fieldsOf(project);
+  const id = isFields(synced) ? str(synced["repo_id"]) : undefined;
+  return (
+    id !== undefined &&
+    sql.all("SELECT 1 FROM github_repos WHERE repoId = ? AND snapshot ->> '$.private' = 1", id).length > 0
+  );
+}
 
 const said = (line: string) => redact(line).slice(0, 200);
 const bullets = (lines: ReadonlyArray<string>) => lines.map((line) => `- ${line}`).join("\n");
@@ -165,7 +166,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
       note.type === "Project" &&
       (key === undefined ? note.title?.toLowerCase() === title.toLowerCase() : repoOf(note) === key),
   );
-  const open = project?.class === "normal" && !isPrivate(sql, key);
+  const open = project?.class === "normal" && !isPrivate(sql, project);
   const { lead, sections } = sectionsOf(log ? splitNote(log.raw).body : "");
   const held = new Map(sections.map(({ heading, text }) => [heading, text]));
   const latest =
