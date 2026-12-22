@@ -1540,7 +1540,7 @@ const cases: Record<string, () => Promise<void>> = {
         ["undo", { run: "x" }],
         ["organize", { notes: [{ id: A, rev: 1, move: "notes/moved.md" }] }],
         ["request_info", { question: "Which school?" }],
-        ["ask", { mode: "context", question: "Which school?" }],
+        ["related", { id: A }],
         ["get", { secrets: ["portal.tum"] }],
         ["photos", {}],
       ] as const;
@@ -1622,7 +1622,7 @@ const cases: Record<string, () => Promise<void>> = {
         new Date(type({ syncedAt: "string" }).assert(JSON.parse(answerText(2))).syncedAt),
       );
       ok(syncedAt > 0 && syncedAt <= Date.now(), "the time of the last sync");
-      const ctx = { actor: `connection:${connection.id}`, connection, now };
+      const ctx = { actor: `connection:${connection.id}`, connection, now, passages: true };
       const held = { ...ctx, connection: { ...connection, sensitive: scope && keepSensitive } };
       for (const [i, [name, args]] of calls.entries()) {
         const online = callTool(record.sql, name, args, name === "search" ? held : ctx);
@@ -1665,7 +1665,7 @@ const cases: Record<string, () => Promise<void>> = {
         const text = answerText(id);
         equal(answers.get(id)?.result.isError, true, `${name} refuses offline, ${what}`);
         ok(/can't be reached/.test(text), text);
-        equal(/changed nothing/.test(text), name !== "ask" && name !== "photos" && name !== "get", text);
+        equal(/changed nothing/.test(text), name !== "related" && name !== "photos" && name !== "get", text);
       }
       equal(record.note(A)?.raw.includes("offline edit"), false);
       equal(record.liveCount(), 3, "no note made");
@@ -1677,6 +1677,51 @@ const cases: Record<string, () => Promise<void>> = {
       );
       state.close();
     }
+  },
+
+  async "offline, ask answers from the copy, says how old it is, and never passes a match off as a live check"() {
+    const record = new TestRecord();
+    const seed = (id: string, path: string, fields: string, cls: "normal" | "sensitive" = "normal") => {
+      const raw = `---\nid: ${id}\n${fields}---\nNotes on the ferry.\n`;
+      const made = mutate(record.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: 1 });
+      equal(made.status, "applied", JSON.stringify(made));
+    };
+    seed(A, "notes/a.md", "type: Note\ntitle: Ferry rule\nleaves: 7:40\n");
+    seed(B, "notes/b.md", "type: Note\ntitle: Warranty\n");
+    seed(C, "notes/c.md", "type: Note\ntitle: Clinic visit\n", "sensitive");
+    record.asConnection(true);
+    const token = "brn_e0a1_offline";
+    const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token) });
+    v.daemon.stop();
+    // Changed online since, which the copy can't know.
+    const a = record.note(A)!;
+    mutate(
+      record.sql,
+      { op: "put", noteId: A, baseRev: a.rev, raw: setField(a.raw, "leaves", "8:15") },
+      { actor: "site", now: 2 },
+    );
+    const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const ask = async (args: object) => {
+      const answer = await copy.call("ask", args);
+      ok(answer.ok, JSON.stringify(answer));
+      return JSON.stringify(answer.value);
+    };
+    const said = await ask({ mode: "context", question: "When does the ferry leave?" });
+    ok(said.includes("7:40") && !said.includes("8:15"), "the copy's value");
+    ok(/this laptop's copy, last synced \d{4}-/.test(said) && /"offline":true/.test(said), said);
+    ok(!said.includes("isn't in the person's record"), "a copy never says the record lacks something");
+    ok(!said.includes("Clinic visit") && said.includes("cloud-only"), "nor hides that it left something out");
+
+    const claim = (value: string) => ({
+      mode: "verify",
+      text: `It leaves at ${value}.`,
+      claims: [{ note: A, field: "leaves", value }],
+    });
+    const matches = await ask(claim("7:40"));
+    ok(/isn't a check of the record/.test(matches) && !/matches the record now/.test(matches), matches);
+    ok(/"status":"fix"/.test(await ask(claim("8:15"))), "a newer value online isn't confirmed here");
+    copy.close();
+    equal(record.note(A)?.raw.includes("8:15"), true, "and nothing was written");
   },
 
   async "offline, a scope removed online leaves the copy and its answers at the next sync"() {

@@ -4,7 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
-import { callTool, fromJson, embedText, migrate, putChunks, offlineSearchQuestion } from "@kipi/base";
+import { callTool, fromJson, embedText, migrate, putChunks, offlineQuestion } from "@kipi/base";
 import type { Answer, ChunkInput, Sql, ToolContext, ToolName, ToolOutput } from "@kipi/base";
 import type { Fields } from "@kipi/core";
 import { NoteParseError, parseNote } from "@kipi/core";
@@ -238,6 +238,7 @@ export function localCopy(options: LocalCopyOptions) {
     },
     now: (options.now ?? Date.now)(),
     offline: { syncedAt: loaded.syncedAt, holdsSensitive: options.keepSensitive },
+    passages: true,
     ...(options.background && { background: true }),
   });
 
@@ -245,10 +246,7 @@ export function localCopy(options: LocalCopyOptions) {
     const before = current(path);
     if (typeof before === "string") return { ok: false, error: before };
     const ctx = context(before);
-    const words =
-      name === "search" && before.embedded > 0
-        ? offlineSearchQuestion(before.sql, args, ctx, LOCAL_MODEL)
-        : undefined;
+    const words = before.embedded > 0 ? offlineQuestion(before.sql, name, args, ctx, LOCAL_MODEL) : undefined;
     if (words === undefined) return callTool(before.sql, name, args, ctx);
 
     const vector = await embedQuestion(words);
