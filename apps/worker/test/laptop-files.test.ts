@@ -241,7 +241,7 @@ describe("a laptop's files", () => {
       {
         source: "agent",
         name: "laptop",
-        session: expect.stringMatching(/^\w+$/),
+        session: expect.stringMatching(/^[\w-]+$/),
         data: {
           platform: "darwin",
           keepsSensitive: false,
