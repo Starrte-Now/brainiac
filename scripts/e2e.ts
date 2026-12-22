@@ -7,7 +7,8 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
 
-import { TAG_MAX } from "../apps/worker/src/dev.ts";
+import { devUserId } from "../apps/worker/src/auth/identity.ts";
+import { fixtureEmail, TAG_MAX } from "../apps/worker/src/dev.ts";
 import { seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
@@ -44,16 +45,16 @@ async function runScenario(
   };
 
   const context = await browser.newContext();
-  await context.addInitScript(() => {
-    // oxlint-disable-next-line typescript/unbound-method -- kept to call with the storage as `this`, below.
-    const getItem = Storage.prototype.getItem;
-    Storage.prototype.getItem = function (this: Storage, key: string) {
-      const value = getItem.call(this, key);
-      return value === null && key.startsWith("kipi:onboarding:")
-        ? JSON.stringify({ tour: "skipped", ticked: [] })
-        : value;
-    };
-  });
+  // Each account is new, so the first-visit tour would open over every scenario. This is what skipping it saves, under
+  // the key the site reads before it knows who signed in and the one it reads after (apps/web/src/onboarding.ts).
+  await context.addInitScript(
+    (keys) => {
+      for (const key of keys)
+        if (localStorage.getItem(key) === null)
+          localStorage.setItem(key, JSON.stringify({ tour: "skipped" }));
+    },
+    ["", devUserId(fixtureEmail(tag) ?? "")].map((user) => `kipi:onboarding:${user}`),
+  );
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
   if (evidence) mkdirSync(join(evidence, name), { recursive: true });
