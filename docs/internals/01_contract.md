@@ -46,7 +46,8 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
 - **On also accepts their own new GitHub repos as projects.** A fork still waits as a proposal.
 - **The laptop decides what leaves it.** It sends the person's own commit subjects with secrets taken out, runs no program
   a repo's git config names, and keeps its own list of repos to leave out.
-- **A log starts sensitive** unless its project is normal, and turns sensitive as soon as its repo turns private.
+- **A log is sensitive unless the connected GitHub says its repo is public now** and its project is normal. It turns
+  sensitive as soon as the repo turns private.
 
 ### Selected access
 

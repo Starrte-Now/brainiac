@@ -109,29 +109,30 @@ const tighten = (sql: Sql, log: NoteRow, now: number) =>
 /** Closes the log of a repo that turned private, without waiting for its project's own change to be accepted. */
 export function closeLog(
   sql: Sql,
-  { id, repo }: { readonly id: string; readonly repo: string },
+  { id, repo }: { readonly id: string | undefined; readonly repo: string },
   now: number,
 ): void {
   const key = repoKey(repo);
   for (const log of listNotes(sql, { type: "WorkLog" }))
     // By its project too: a repo renamed as it closes has a new address.
-    if (log.deletedAt === null && (fieldsOf(log)["repo"] === key || fieldsOf(log)["project"] === id))
+    if (
+      log.deletedAt === null &&
+      (fieldsOf(log)["repo"] === key || (id !== undefined && fieldsOf(log)["project"] === id))
+    )
       tighten(sql, log, now);
 }
 
 /**
- * Whether GitHub last called this repo private, which its project shows only once the person accepts that. By id, since
- * a name changes, and by address, since a project written by hand has no id and a repo can be made again under one name.
+ * Whether GitHub says now that this project's repo is public, which alone opens its log. A project written by hand, a repo
+ * GitHub isn't connected to and one that turned private all leave it closed, whatever name or address they go by.
  */
-function isPrivate(sql: Sql, project: NoteRow, key: string | undefined): boolean {
+function isPublic(sql: Sql, project: NoteRow): boolean {
   const { synced } = fieldsOf(project);
   const id = isFields(synced) ? str(synced["repo_id"]) : undefined;
-  const addresses = new Set([key, repoOf(project)]);
-  return sql
-    .all<{ repoId: string; url: string }>(
-      "SELECT repoId, snapshot ->> '$.url' AS url FROM github_repos WHERE snapshot ->> '$.private' = 1",
-    )
-    .some(({ repoId, url }) => repoId === id || addresses.has(repoKey(url)));
+  return (
+    id !== undefined &&
+    sql.all("SELECT 1 FROM github_repos WHERE repoId = ? AND snapshot ->> '$.private' = 0", id).length > 0
+  );
 }
 
 const said = (line: string) => redact(line).slice(0, 200);
@@ -171,7 +172,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
       note.type === "Project" &&
       (key === undefined ? note.title?.toLowerCase() === title.toLowerCase() : repoOf(note) === key),
   );
-  const open = project?.class === "normal" && !isPrivate(sql, project, key);
+  const open = project?.class === "normal" && isPublic(sql, project);
   const { lead, sections } = sectionsOf(log ? splitNote(log.raw).body : "");
   const held = new Map(sections.map(({ heading, text }) => [heading, text]));
   const latest =

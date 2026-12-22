@@ -99,7 +99,6 @@ function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
 }
 
 function settle(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlValue>>, now: number): boolean {
-  if (values["private"] === true) closeLog(sql, { id: note.id, repo: str(values["url"]) ?? "" }, now);
   if (values["private"] !== true || note.class !== "normal") return refresh(sql, note, values, now);
   const [waiting] = sql.all(
     "SELECT id FROM proposals WHERE status = 'open' AND actor = ? AND noteId = ?",
@@ -131,6 +130,7 @@ export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Sy
     const known = snapshotOf(sql, repo.id) !== undefined;
     if (known) sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", toJson(values), repo.id);
     const note = projectOf(sql, repo.id);
+    if (repo.private) closeLog(sql, { id: note?.id, repo: repo.url }, now);
     if (note) {
       if (settle(sql, note, values, now)) refreshed++;
       continue;

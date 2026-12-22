@@ -38,7 +38,7 @@ Agents add the work git can't see, such as a talk, a design or research. They ad
 - **A whole project**: Delete its log. It doesn't come back.
 - **Everything**: `kipi diary off`. The logs stay until you delete them.
 
-A log is sensitive unless its project in your record is public, so only agents with sensitive access read it. If a repo turns private on GitHub, its log closes with it.
+A log is sensitive, so only agents with sensitive access read it. The exception is a repo your [connected GitHub](./projects.md#connect-github) says is public. If a repo turns private on GitHub, its log closes with it.
 
 ## New GitHub repos
 

@@ -206,7 +206,7 @@ export const diaryCases: Record<string, Case> = {
     call(sql, agent, "log", { project: "tagger", did: "Tagged a note." });
     const late = logs(sql).find(({ title }) => title === "tagger");
     equal(late?.class, "sensitive", "its project still waits for the person to close it");
-    const byHand = `---\nid: 01M6AM78G0STS7TB29G7A10HRK\ntype: Project\ntitle: diary notes\nurl: https://github.com/nadia/diary\n---\n`;
+    const byHand = `---\nid: 01M6AM78G0STS7TB29G7A10HRK\ntype: Project\ntitle: diary notes\nurl: https://github.com/nadia/unconnected\n---\n`;
     const written = mutate(
       sql,
       { op: "create", path: "facts/projects/dn.md", raw: byHand, class: "normal" },
@@ -215,6 +215,6 @@ export const diaryCases: Record<string, Case> = {
     equal(written.status, "applied");
     call(sql, agent, "log", { project: "diary notes", did: "Wrote it up." });
     const hand = logs(sql).find(({ title }) => title === "diary notes");
-    equal(hand?.class, "sensitive", "a project written by hand names a private repo by its address");
+    equal(hand?.class, "sensitive", "nothing but GitHub says a repo is public");
   },
 };
