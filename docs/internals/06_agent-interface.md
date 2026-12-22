@@ -56,7 +56,8 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 **Changing the record**
 
 - `add`: capture text or a URL into the inbox, optionally attached to a note. It uploads no file bytes.
-- `create`: a new note. Warns with the likely duplicate if one exists.
+- `create`: a new note. Warns with the likely duplicate if one exists. `empty` names the type's plain facts it left
+  out, like a degree's `cgpa`, since an agent that found the note's kind in the map may never have seen those fields.
 - `update`: patch one note, or every note a filter matches, carrying `rev`. It also deletes, restores, moves (every
   link follows, and a sidecar's file moves with it) and withdraws the agent's own proposals.
   - `edits` changes many notes, each with its own `rev`, as one run. All apply, all wait as one proposal, or none

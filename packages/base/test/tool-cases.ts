@@ -567,6 +567,10 @@ export const toolCases: Record<string, Case> = {
         fields: { title: "Library tutor", org: "City Library", start: "2021-01-01" },
       });
       equal(created["status"], "proposed");
+      same(created["empty"], ["kind", "end"]);
+      const whole = { title: "Stage hand", org: "City Theatre", start: "2020-01-01", kind: "job" };
+      const current = call(sql, agent, "create", { type: "Role", fields: { ...whole, current: true } });
+      equal(current["empty"], undefined, "a current role has no end to ask for");
       match(
         refused(sql, agent, "request_info", {
           question: "Which kind?",
