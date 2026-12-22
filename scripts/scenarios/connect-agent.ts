@@ -1,4 +1,4 @@
-import { press } from "./press.ts";
+import { comeBack, press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 export default {
@@ -104,7 +104,7 @@ export default {
         await page.getByText("Waiting for a successful read.").waitFor();
         const result = await agent.call("describe", {});
         if (!result.ok) throw new Error(result.error);
-        await page.getByRole("button", { name: "Check activity" }).click();
+        await comeBack(page);
         await page.getByRole("button", { name: "Connect an agent (done)" }).waitFor();
         await page.goto(account);
         await page.getByRole("link", { name: "Reload connections and permissions" }).click();

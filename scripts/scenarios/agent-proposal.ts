@@ -1,6 +1,7 @@
 import { deepStrictEqual, equal, ok, partialDeepStrictEqual } from "node:assert/strict";
 
 import type { Agent } from "./agent.ts";
+import { comeBack } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
@@ -195,7 +196,7 @@ export const firstProject = {
         const createProject = () =>
           agent.call("create", { type: "Project", fields: { title: "BusKoi", summary } });
         ok((await agent.call("describe", {})).ok);
-        await page.getByRole("button", { name: "Check activity" }).click();
+        await comeBack(page);
         await page.getByRole("button", { name: "Copy example" }).waitFor();
         await page.goto(new URL("/account#connection-permissions", page.url()).href);
         await page.getByRole("button", { name: "Choose notes" }).click();
@@ -230,7 +231,7 @@ export const firstProject = {
         await page.getByRole("button", { name: "Copy question" }).waitFor();
         await page.getByText(/No matching second read/).waitFor();
         await busKoi(freshAgent());
-        await page.getByRole("button", { name: "Check activity" }).click();
+        await comeBack(page);
         await page.getByText(/The same client fetched/).waitFor();
         await page.getByRole("button", { name: "Ask in a fresh chat", exact: true }).waitFor();
         await page.getByRole("button", { name: "Answer and citation match" }).click();
