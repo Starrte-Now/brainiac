@@ -416,6 +416,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   }
   if (command === "doctor") {
     const checks = await doctor(dir, vault, unit().path);
+    if (config.server && token) {
+      const { recordSearch } = await import("./search-health.ts");
+      checks.push(await recordSearch(config.server, token));
+    }
     for (const check of checks) console.log(`${check.ok ? "ok  " : "fix "} ${check.text}`);
     if (checks.some((check) => !check.ok)) process.exitCode = 1;
     return;

@@ -74,6 +74,8 @@ import {
   notePrivacy,
   listNotes,
   retryFile,
+  retryIndex,
+  indexHealth,
   mintToken,
   oauthConnection,
   PERSON,
@@ -121,7 +123,7 @@ import {
   reminderWork,
   usageOf,
 } from "@kipi/base";
-import type { Sample } from "@kipi/base";
+import type { IndexHealth, Sample } from "@kipi/base";
 import type {
   BlockedApp,
   Work,
@@ -1007,6 +1009,18 @@ export class Base extends DurableObject<Env> {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     const result = retryFile(this.sql, sha256, ctx);
+    this.#scheduleAndNotify();
+    return result;
+  }
+
+  unindexed(): IndexHealth {
+    return indexHealth(this.sql, PERSON);
+  }
+
+  retryIndex(noteId: string, caller: Caller): ReturnType<typeof retryIndex> {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const result = retryIndex(this.sql, noteId, ctx);
     this.#scheduleAndNotify();
     return result;
   }

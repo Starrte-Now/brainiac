@@ -13,6 +13,16 @@ import {
   digest,
   decide,
   draftRendering,
+  dueJobs,
+  finishJob,
+  indexHealth,
+  jobInput,
+  LEASE_MS,
+  markDispatched,
+  MAX_ATTEMPTS,
+  PERSON,
+  principalOf,
+  retryIndex,
   mutateAll,
   getNote,
   PACKET_BYTES,
@@ -687,6 +697,131 @@ export const toolCases: Record<string, Case> = {
     const got = call(sql, fresh(), "get", { ids: [plan] })["notes"][0];
     same([context(plan).bodyVerified, got?.["bodyVerified"]], [false, false]);
     ok(String(got && "progress" in got && got.progress).includes(`${plan}#body@2 (unverified)`));
+  },
+
+  "a note whose indexing failed is named to whoever may see it, and one retry brings its current text back": (
+    sql,
+  ) => {
+    migrate(sql);
+    const make = (title: string, word: string, cls: NoteClass = "normal") => {
+      const id = `01M6AAAAAAAAAAAAAAAAAAA${title}`;
+      const raw = `---\nid: ${id}\ntype: Note\ntitle: ${title}\n---\nChose the ${word} grant.\n`;
+      const made = mutate(
+        sql,
+        { op: "create", path: `notes/${title.toLowerCase()}.md`, raw, class: cls },
+        PERSON_CTX,
+      );
+      equal(made.status, "applied", JSON.stringify(made));
+      return id;
+    };
+    const install = (jobId: string) => {
+      const input = jobInput(sql, jobId);
+      return finishJob(sql, jobId, (job) => {
+        if (input && "note" in input) putChunks(sql, job.noteId, job.rev, chunkNote(input.note));
+      });
+    };
+    const fail = (now: number) => {
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
+        markDispatched(
+          sql,
+          dueJobs(sql, now + i * LEASE_MS).map((job) => job.id),
+          now + i * LEASE_MS,
+        );
+      }
+      dueJobs(sql, now + MAX_ATTEMPTS * LEASE_MS);
+    };
+    const open = make("111", "quillfeather");
+    const hidden = make("222", "marlinspike", "sensitive");
+    const floor = as(connection(sql));
+    same(call(sql, floor, "describe", { sections: ["counts"] }).counts?.unindexed, { failed: 0, pending: 1 });
+    fail(T0);
+    const [dead] = sql.all<{ id: string }>("SELECT id FROM jobs WHERE noteId = ?", open);
+    ok(dead);
+
+    // The owner sees both. A connection without the scope learns nothing of the hidden one, not even a count.
+    same(
+      indexHealth(sql, PERSON).failed.map((note) => [note.id, note.found]),
+      [
+        [open, "nothing"],
+        [hidden, "nothing"],
+      ],
+    );
+    const missed = call(sql, floor, "search", { text: "quillfeather" });
+    same([missed["hits"], missed["unindexed"]?.failed.map((note) => note.id)], [[], [open]]);
+    match(String(missed["message"]), /1 note failed to index.*Don't say the record lacks/);
+    const context = call(sql, floor, "ask", { mode: "context", question: "Which grant did I choose?" });
+    ok(!JSON.stringify([missed, context, call(sql, floor, "describe")]).includes(hidden));
+    same(call(sql, floor, "describe", { sections: ["counts"] }).counts?.unindexed, { failed: 1, pending: 0 });
+    const only = as({ ...floor.connection!, selection: { notes: [], types: ["Role"], folders: [] } });
+    ok(!Object.hasOwn(call(sql, only, "search", { text: "quillfeather" }), "unindexed"));
+    // Exact lookup still works, and says so on the note.
+    equal(call(sql, floor, "get", { ids: [open] })["notes"][0]?.["indexing"], "failed");
+
+    same(retryIndex(sql, open, floor), { status: "forbidden", reason: "Only you can ask for that." });
+    same(
+      [retryIndex(sql, open, PERSON_CTX), retryIndex(sql, open, PERSON_CTX)],
+      [{ retried: true }, { retried: false }],
+    );
+    const jobs = () =>
+      sql.all<{ id: string }>("SELECT id FROM jobs WHERE noteId = ? AND kind = 'index'", open);
+    equal(jobs().length, 1);
+    // The dead attempt finishing late changes nothing: its job is gone.
+    equal(install(dead.id), "dropped");
+    equal(install(jobs()[0]?.id ?? ""), "installed");
+    same(ids(sql, floor, { text: "quillfeather" }), [open]);
+    const found = call(sql, floor, "search", { text: "quillfeather" });
+    same([found["hits"].length, Object.hasOwn(found, "unindexed")], [1, false]);
+    ok(!Object.hasOwn(call(sql, floor, "get", { ids: [open] })["notes"][0] ?? {}, "indexing"));
+  },
+
+  "a retry never installs over a later edit, a delete or a note that turned sensitive": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    indexed(sql);
+    sql.all("DELETE FROM jobs");
+    const floor = as(connection(sql));
+    const edit = (rev: number, org: string) =>
+      equal(
+        mutate(
+          sql,
+          { op: "patch", noteId: n.role, baseRev: rev, ops: [{ op: "set", path: ["org"], value: org }] },
+          PERSON_CTX,
+        ).status,
+        "applied",
+      );
+    const failNow = () =>
+      sql.all("UPDATE jobs SET status = 'failed', attempts = ? WHERE noteId = ?", MAX_ATTEMPTS, n.role);
+    const late = (jobId: string, text: string) =>
+      finishJob(sql, jobId, (job) =>
+        putChunks(sql, job.noteId, job.rev, [{ family: "normal", header: "[Role]", text }]),
+      );
+    const jobOf = () => sql.all<{ id: string }>("SELECT id FROM jobs WHERE noteId = ?", n.role)[0]?.id ?? "";
+
+    edit(1, "Lanternfish Labs");
+    failNow();
+    same(
+      indexHealth(sql, principalOf(floor.connection)).failed.map((note) => [note.id, note.found]),
+      [[n.role, "older version"]],
+    );
+    same(retryIndex(sql, n.role, PERSON_CTX), { retried: true });
+    const retried = jobOf();
+    edit(2, "Quillfeather Works");
+    equal(late(retried, "Lanternfish Labs"), "dropped");
+    same(indexHealth(sql, PERSON), { failed: [], pending: 1 });
+
+    failNow();
+    retryIndex(sql, n.role, PERSON_CTX);
+    const beforeClass = jobOf();
+    equal(
+      mutate(sql, { op: "classify", noteId: n.role, baseRev: 3, class: "sensitive" }, PERSON_CTX).status,
+      "applied",
+    );
+    equal(late(beforeClass, "Quillfeather Works"), "dropped");
+    same(call(sql, floor, "search", { text: "Quillfeather" })["hits"], []);
+
+    failNow();
+    equal(mutate(sql, { op: "delete", noteId: n.role, baseRev: 4 }, PERSON_CTX).status, "applied");
+    same(retryIndex(sql, n.role, PERSON_CTX), { error: "No such note." });
+    same(indexHealth(sql, PERSON), { failed: [], pending: 0 });
   },
 
   "checks list what the detectors flag, only from notes the connection may see": (sql, fixtures) => {

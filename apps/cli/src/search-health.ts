@@ -1,0 +1,34 @@
+import { type } from "arktype";
+
+import type { Check } from "./commands.ts";
+import { callRecord } from "./record.ts";
+
+const Described = type({
+  counts: { "unindexed?": { failed: "number", pending: "number" } },
+});
+
+const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
+
+/** What `kipi doctor` says of the record's search, from a `describe` answer: only the notes this device may see. */
+export function searchCheck(described: unknown, server: string): Check {
+  const answer = Described(described);
+  if (answer instanceof type.errors) return { ok: false, text: "Kipi's answer about search made no sense." };
+  const { failed = 0, pending = 0 } = answer.counts.unindexed ?? {};
+  if (failed > 0)
+    return {
+      ok: false,
+      text: `${notes(failed)} in your record can't be fully searched: indexing failed. Retry at ${new URL(server).origin}.`,
+    };
+  if (pending > 0)
+    return { ok: true, text: `${notes(pending)} in your record still being indexed for search.` };
+  return { ok: true, text: "Search in your record holds every note this device may see." };
+}
+
+export async function recordSearch(server: string, token: string): Promise<Check> {
+  try {
+    return searchCheck(await callRecord(server, token, "describe", { sections: ["counts"] }), server);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return { ok: true, text: `Your record's search wasn't checked. ${why}` };
+  }
+}

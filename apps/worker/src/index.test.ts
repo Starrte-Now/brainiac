@@ -385,6 +385,7 @@ describe("no route takes a base id from the request", () => {
     "/api/feedback",
     "/api/onboarding",
     "/api/selection",
+    "/api/unindexed",
     "/api/secrets",
     "/api/fills",
     "/api/files",
@@ -395,6 +396,7 @@ describe("no route takes a base id from the request", () => {
     `/api/notes/${VICTIM}/move`,
     `/api/notes/${VICTIM}/handoff`,
     `/api/notes/${VICTIM}/privacy`,
+    `/api/notes/${VICTIM}/reindex`,
     "/api/connections/claude/sensitive",
   ];
 

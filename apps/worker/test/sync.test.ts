@@ -776,6 +776,19 @@ describe("deciding proposals on the site", () => {
     );
   });
 
+  it("lists the notes search doesn't hold for the person alone, and gives a failed one a new job once", async () => {
+    const user = "reindex";
+    const base = await record(user);
+    const [id = ""] = await base.seed([{ path: TUM, raw, class: "normal" }]);
+    await base.failIndex(id);
+    const listed = await siteCall(user, "/api/unindexed");
+    expect(await listed.json()).toMatchObject({ failed: [{ id, path: TUM, found: "nothing" }] });
+    expect((await mf.dispatchFetch(`${ORIGIN}/api/unindexed`)).status).toBe(401);
+    const retry = async () => (await siteCall(user, `/api/notes/${id}/reindex`, {})).json();
+    expect([await retry(), await retry()]).toEqual([{ retried: true }, { retried: false }]);
+    expect((await siteCall(user, "/api/notes/01M6ZZZZZZZZZZZZZZZZZZZZZZ/reindex", {})).status).toBe(404);
+  });
+
   it("a connection coming, or what one may see changing, tells the person's open tabs, whose file pages show it", async () => {
     const user = "access-notice";
     const base = await record(user);
