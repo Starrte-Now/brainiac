@@ -21,6 +21,7 @@ import { parseNote } from "@kipi/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
+import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
 import { EMBEDDING_FAILURE } from "./index-db.ts";
@@ -159,6 +160,11 @@ export async function doctor(config: string, vault: string, service?: string): P
         },
   );
   for (const text of otherSyncTools(vault)) checks.push({ ok: false, text });
+  for (const name of ownFiles(vault))
+    checks.push({
+      ok: true,
+      text: `${name} is your own file, so Kipi doesn't write its guide for agents there.`,
+    });
   checks.push(offlineModel(config, vault));
 
   const state = openState(join(vault, ".kipi", "state.db"));
@@ -192,6 +198,7 @@ export async function doctor(config: string, vault: string, service?: string): P
       let why: string | undefined;
       try {
         const text = readNote({ root: vault }, path);
+        if (isGuide(text)) continue;
         if (text === null) why = "symlinks and folders named like notes aren't synced";
         else if (text !== undefined && !swaps && parseNote(text).data["id"] === undefined) {
           why = 'this filesystem can\'t add an id safely; add "id:" with a ULID to its front-matter';

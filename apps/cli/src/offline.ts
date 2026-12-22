@@ -7,9 +7,10 @@ import { bunSql } from "@kipi/base/bun";
 import { callTool, fromJson, embedText, migrate, putChunks, offlineSearchQuestion } from "@kipi/base";
 import type { Answer, ChunkInput, Sql, ToolContext, ToolName, ToolOutput } from "@kipi/base";
 import type { Fields } from "@kipi/core";
-import { holdsGrades, str, isUlid, NoteParseError, parseNote, pathKey, resolveRelation } from "@kipi/core";
+import { NoteParseError, parseNote } from "@kipi/core";
 
 import { chunksOf } from "./embeddings.ts";
+import { gradedAhead } from "./guards.ts";
 import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported } from "./model.ts";
 import type { Embedder } from "./model.ts";
 import { META, refuseSymlinks } from "./state.ts";
@@ -87,34 +88,6 @@ function dataOf(raw: string): Fields | undefined {
   }
 }
 
-function gradedAhead(
-  remote: ReadonlyArray<{ noteId: string; path: string; raw: string; class: string }>,
-): Set<string> {
-  const normal = remote.filter((note) => note.class === "normal");
-  const graded = normal.filter((note) => {
-    const data = dataOf(note.raw);
-    return data !== undefined && holdsGrades(data);
-  });
-  const ids = new Set(graded.map((note) => note.noteId));
-  const paths = new Set(graded.map((note) => pathKey(note.path)));
-  for (const note of normal) {
-    const about = dataOf(note.raw);
-    if (about?.["type"] !== "Question") continue;
-    const target = str(about["about"]);
-    if (target === undefined) continue;
-    if (isUlid(target)) {
-      if (ids.has(target)) ids.add(note.noteId);
-      continue;
-    }
-    try {
-      if (paths.has(pathKey(resolveRelation(note.path, target)))) ids.add(note.noteId);
-    } catch {
-      continue;
-    }
-  }
-  return ids;
-}
-
 function load(state: Database, options: LocalCopyOptions): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
@@ -134,7 +107,14 @@ function load(state: Database, options: LocalCopyOptions): Loaded | string {
     )
     .all();
   const notes = new Map<string, Held>();
-  const ahead = gradedAhead(remote);
+  const ahead = gradedAhead(
+    remote.map((note) => ({
+      id: note.noteId,
+      path: note.path,
+      class: note.class,
+      data: dataOf(note.raw) ?? {},
+    })),
+  );
   sql.transaction(() => {
     if (access.manifest !== null)
       sql.all("INSERT INTO schema (version, manifest) VALUES (1, ?)", access.manifest);

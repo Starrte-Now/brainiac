@@ -70,6 +70,7 @@ export interface State {
   setOwner(deviceId: string): void;
   pause(): Pause | undefined;
   setPause(pause: Pause | undefined): void;
+  access(): Access | undefined;
   setAccess(access: Access | undefined): void;
   synced(at: number): void;
   reset(): void;
@@ -174,6 +175,10 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       ),
     owner: () => meta(META.owner),
     setOwner: (deviceId) => setMeta(META.owner, deviceId),
+    access() {
+      const value = meta(META.access);
+      return value === undefined ? undefined : fromJson(value);
+    },
     setAccess: (access) => setMeta(META.access, access && toJson(access)),
     synced: (at) => setMeta(META.syncedAt, String(at)),
     pause() {
