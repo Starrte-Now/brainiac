@@ -5,6 +5,8 @@ export interface Row {
   readonly p50: number;
   readonly p95: number;
   readonly target: number;
+  /** The path this row is judged by until `main` measures it too. A slow runner alone never fails a new row. */
+  readonly against?: string | undefined;
 }
 
 export interface BaselineRow {
@@ -16,10 +18,11 @@ export interface BaselineRow {
 
 export const SLOWER = { p50: 1.2, p95: 1.5 } as const;
 
-const nameOf = (row: Row) => `${row.record} ${row.path}`;
-
-export const baselineOf = (row: Row, baseline: ReadonlyArray<BaselineRow> | undefined) =>
-  baseline?.find((was) => was.name === nameOf(row) && was.mode === row.mode);
+export function baselineOf(row: Row, baseline: ReadonlyArray<BaselineRow> | undefined) {
+  const of = (path: string) =>
+    baseline?.find((was) => was.name === `${row.record} ${path}` && was.mode === row.mode);
+  return of(row.path) ?? (row.against === undefined ? undefined : of(row.against));
+}
 
 export function overBudget(row: Row, baseline: ReadonlyArray<BaselineRow> | undefined): boolean {
   if (row.p95 < row.target) return false;

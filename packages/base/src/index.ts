@@ -274,6 +274,7 @@ export {
   type VaultKeys,
 } from "./vault.ts";
 export {
+  ASK_PASSAGES,
   callTool,
   INBOX_LEASE_MS,
   offlineSearchQuestion,

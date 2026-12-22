@@ -21,6 +21,7 @@ Kipi runs these checks itself, with no model, and each flag names the stored val
 - A note against its own document (the transcript says 3.71, the note says 3.74), another note, or one of your [profiles](./profiles.md).
 - Impossible values: an end date before its start, or a score above the test's maximum.
 - Missing proof, duplicates, and one name spelled two ways.
+- A note saved as a plain Fact that looks like a role, paper, degree or another type.
 - An item that expires within **60 days**, or before an open application needs it ([documents and expiry](./applications.md#documents-and-expiry)).
 - A saved [link](./links.md) that an open application relies on and that is gone.
 - A value you checked more than a year ago.
@@ -66,6 +67,17 @@ Review compares the decisions written in your project notes. A `Decision:` line,
 - **Keep this one and mark the other superseded** keeps the other note as history. **Undo** takes that decision back.
 
 A matching open question shows **Answer existing question**, and a pending change to either note links to **Proposals**. A settings or preference note dated over a year ago that nobody checked is flagged with "Is it still current?".
+
+## Tidy your record
+
+Over months, agents save notes in the wrong place. A paper saved as a plain Fact is missing when you ask for all your papers.
+
+1. Kipi flags these notes as it goes. When five or more are misfiled or saved twice, the weekly email says how many.
+2. Ask your Claude to **"Tidy my record"**. It reads each flagged note and shows you one plan.
+3. Approve the plan with your passkey. Nothing moves before that.
+4. Kipi then asks itself questions about the moved notes, before and after, and your Claude tells you if any got harder to find. One **undo** puts everything back.
+
+If a flagged note really is a plain Fact, mark it **Correct** in Review and the flag goes away.
 
 ## Laptop and offline
 

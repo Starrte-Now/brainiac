@@ -58,6 +58,15 @@ export class BenchBase extends TestBase {
     }));
   }
 
+  /** Which way `ask` answers. Kept in storage, so it holds through the crash a cold sample starts with. */
+  setPassages(on: boolean): void {
+    this.ctx.storage.kv.put("bench:passages", on);
+  }
+
+  protected override passages(): boolean {
+    return this.ctx.storage.kv.get<boolean>("bench:passages") ?? false;
+  }
+
   protected override models() {
     return {
       run: async (_model: string, inputs: { input: Array<string> }) => ({

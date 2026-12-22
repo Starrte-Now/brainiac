@@ -331,9 +331,10 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
   const kept = ordered.filter(shown);
   const sent = new Set<string>();
   const gone = new Set<string>();
+  const stems = new Map<string, string>();
   const hits = kept.slice(0, limit).flatMap(([key, { candidate, score }]): Array<Hit> => {
     const holds = keyword.held(candidate);
-    const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : []);
+    const cut = snippetOf(sql, principal, candidate, holds ? keyword.words : [], stems);
     const matched = holds === "every" ? (near.get(key) ? "both" : "words") : (holds ?? "meaning");
     (cut === undefined ? gone : sent).add(key);
     return cut === undefined
@@ -1069,10 +1070,12 @@ function cosine(question: ReadonlyArray<number>, stored: Int8Array): number | un
   return norm === 0 ? undefined : dot(stored, 0, question) / Math.sqrt(norm);
 }
 
-const isFilePage = (candidate: Candidate): candidate is Candidate & { readonly fileSha: string } =>
+type Place = Pick<Candidate, "owner" | "fileSha" | "page">;
+
+const isFilePage = <P extends Place>(candidate: P): candidate is P & { readonly fileSha: string } =>
   candidate.fileSha !== null && candidate.owner === fileOwner(candidate.fileSha);
 
-const found = (candidate: Candidate): Found =>
+const found = (candidate: Place): Found =>
   isFilePage(candidate)
     ? { fileSha: candidate.fileSha, page: candidate.page ?? 1 }
     : { noteId: candidate.owner };
@@ -1085,21 +1088,23 @@ function snippetOf(
   principal: Principal,
   candidate: Candidate,
   words: ReadonlyArray<string>,
+  stems: Map<string, string>,
 ): { readonly snippet: string; readonly section?: string } | undefined {
   const [chunk] = sql.all<{ header: string; text: string }>(
     "SELECT header, text FROM chunks WHERE id = ?",
     candidate.chunkId,
   );
   if (!chunk) return undefined;
-  if (isFilePage(candidate)) return { snippet: excerpt(chunk.text, words) };
+  if (isFilePage(candidate)) return { snippet: excerpt(chunk.text, words, stems) };
   const note = project(getNote(sql, candidate.owner), principal);
   if (!note || note.deletedAt !== null) return undefined;
   const sections = chunkNote(note);
   const same = sections.find((s) => s.header === chunk.header);
-  const holds = (s: ChunkInput | undefined) => s !== undefined && locate(`${s.header} ${s.text}`, words) >= 0;
+  const holds = (s: ChunkInput | undefined) =>
+    s !== undefined && locate(`${s.header} ${s.text}`, words, stems) >= 0;
   const section = (words.length > 0 ? [same, ...sections].find(holds) : undefined) ?? same ?? sections[0];
   return {
-    snippet: excerpt(section?.text ?? "", words),
+    snippet: excerpt(section?.text ?? "", words, stems),
     ...(section?.heading !== undefined && { section: section.heading }),
   };
 }
@@ -1182,28 +1187,92 @@ function spans(words: ReadonlyArray<string>, i: number, phrase: ReadonlyArray<st
   return 0;
 }
 
+export type Holds = (text: string) => (phrase: string) => boolean;
+
+/**
+ * Whether a text holds a phrase as search matches one: folded, stemmed, in order. One matcher serves one question, so
+ * a word its texts share is cut once.
+ */
+export function phraseMatcher(): Holds {
+  const stems = new Map<string, string>();
+  const wanted = new Map<string, ReadonlyArray<string>>();
+  return (text) => {
+    const have = tokens(text, stems);
+    return (phrase) => {
+      const cut = wanted.get(phrase) ?? tokens(phrase, stems);
+      wanted.set(phrase, cut);
+      return cut.length > 0 && phraseAt(have, cut) >= 0;
+    };
+  };
+}
+
+/**
+ * The notes and file pages the caller may see that hold any of `spellings`, at most `limit`. Each is cut off by a
+ * fixed count of what the caller sees, so nothing here depends on what it can't.
+ */
+export function holdersOf(
+  sql: Sql,
+  principal: Principal,
+  spellings: ReadonlyArray<string>,
+  limit: number,
+): Array<Found> {
+  const owners = selectedOwners(sql, principal);
+  const types = principal.types ? JSON.stringify(principal.types) : null;
+  const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
+  const match = spellings.map(quote).join(" OR ");
+  return families
+    .flatMap((family) =>
+      sql.all<Omit<Candidate, "chunkId" | "stale">>(
+        // DISTINCT hands over each row as it is found, so the limit stops the read; GROUP BY would read every match.
+        `SELECT DISTINCT chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
+           coalesce(notes.class, ${FILE_CLASS}) AS class, notes.type AS type
+         FROM ${FTS[family]} ${visible(`${FTS[family]}.rowid`)}
+           AND ${FTS[family]} MATCH ? AND (notes.rev IS NULL OR notes.rev = chunks.rev)
+           ${owners ? "AND chunks.noteId IN (SELECT value FROM json_each(?))" : ""}
+         LIMIT ?`,
+        family,
+        types,
+        types,
+        match,
+        ...(owners ? [JSON.stringify([...owners])] : []),
+        limit,
+      ),
+    )
+    .filter((candidate) => (owners ? owners.has(candidate.owner) : project(candidate, principal)))
+    .slice(0, limit)
+    .map(found);
+}
+
 const phraseAt = (have: ReadonlyArray<string>, phrase: ReadonlyArray<string>) =>
   have.findIndex((_, i) => phrase.every((token, k) => have[i + k] === token));
 
 // A word as unicode61 cuts one with marks as word characters (schema.ts); the joiners `fold` drops stay inside it.
 const WORD = /[\p{L}\p{N}\p{M}\p{Co}\u200C\u200D]+/gu;
 
-const wordsAt = (text: string, stems?: Map<string, string>) =>
-  Array.from(text.matchAll(WORD), ({ 0: word, index }) => {
-    const cut = stems?.get(word) ?? stem(loose(word));
-    stems?.set(word, cut);
-    return { word: cut, index };
-  }).filter((w) => w.word);
+function stemOf(word: string, stems: Map<string, string> | undefined): string {
+  const known = stems?.get(word);
+  if (known !== undefined) return known;
+  const cut = stem(loose(word));
+  stems?.set(word, cut);
+  return cut;
+}
 
-const tokens = (text: string, stems?: Map<string, string>) => wordsAt(text, stems).map((w) => w.word);
+const wordsAt = (text: string, stems?: Map<string, string>) =>
+  Array.from(text.matchAll(WORD), ({ 0: word, index }) => ({ word: stemOf(word, stems), index })).filter(
+    (w) => w.word,
+  );
+
+/** `wordsAt` without the places: a search reads hundreds of chunks this way, and a match object a word is most of that. */
+const tokens = (text: string, stems?: Map<string, string>) =>
+  (text.match(WORD) ?? []).map((word) => stemOf(word, stems)).filter(Boolean);
 
 const plain = (text: string) => Array.from(text.matchAll(WORD), ([word]) => loose(word)).filter(Boolean);
 
 const SNIPPET = 240;
 
-function excerpt(text: string, words: ReadonlyArray<string>): string {
+function excerpt(text: string, words: ReadonlyArray<string>, stems: Map<string, string>): string {
   const flat = text.replaceAll(/\s+/g, " ").trim().normalize("NFC");
-  const place = locate(flat, words);
+  const place = locate(flat, words, stems);
   const at = place < 0 ? flat.length : place;
   let start = at === flat.length ? 0 : Math.max(0, at - SNIPPET / 3);
   if (start > 0) start = flat.lastIndexOf(" ", start) + 1;
@@ -1214,11 +1283,11 @@ function excerpt(text: string, words: ReadonlyArray<string>): string {
   return `${start > 0 ? "…" : ""}${cut}${end < flat.length ? "…" : ""}`;
 }
 
-function locate(text: string, words: ReadonlyArray<string>): number {
-  const have = wordsAt(text);
+function locate(text: string, words: ReadonlyArray<string>, stems: Map<string, string>): number {
+  const have = wordsAt(text, stems);
   const cut = have.map((w) => w.word);
   const starts = words
-    .map((phrase) => tokens(phrase))
+    .map((phrase) => tokens(phrase, stems))
     .filter((phrase) => phrase.length > 0)
     .map((phrase) => have[phraseAt(cut, phrase)]?.index)
     .filter((index) => index !== undefined);

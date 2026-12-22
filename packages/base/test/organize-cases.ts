@@ -304,6 +304,7 @@ export const organizeCases: Record<string, Case> = {
     }).done;
     equal(done["status"], "applied", JSON.stringify(done));
     same(done["selfTest"], { asked: 1, missed: [{ question: "Fact Japan, March 2024 for ACL", note: jp }] });
+    equal(done.missedBefore, 1, "it was already hard to find before the run");
     match(must(done.message, "self-test result"), new RegExp(`undo \\{run: "${done.run}"\\}`));
   },
 

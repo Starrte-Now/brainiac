@@ -10,9 +10,10 @@ A wrong fact on an application is worse than no answer.
 
 ## Start with describe
 
-To answer a question, call `describe {sections: ["map"]}`: each note's key facts, path and id. To change notes,
-call `describe` whole, with the schema. Follow `agents` house rules.
-For unchecked or waiting work, query Work. If incomplete, say what's unavailable.
+For a question start with `ask` (below). Else call `describe` first: its `map` gives each note's key facts, path
+and id, beside access, schema, settings and guidance. Follow `agents` house rules.
+`get` a note by its map id. `query` by type/fields before `search` by words/meaning. Read links with `related`.
+For unchecked or waiting work, query Work. If incomplete, say what's unavailable. Never guess hidden facts.
 
 ## Offer once in chat
 
@@ -21,15 +22,14 @@ decisions or preferences check the note, Proposal and Question answers. “You c
 Add to agents rules for drafts? Scope unclear. Nothing saved. Edit, decline or stop suggesting this.”
 Group changes. No writes for offers (even request_info) until asked. Drop declines. Pause that topic in chat until resumed.
 For projects offer `## Progress` with `propose:true`. Follow describe for saves and cited resumes. Cite summary and
-next step separately. Label unchecked prose unverified. Offline report syncedAt, gaps and nothing saved.
+next step separately. Label unchecked prose unverified beside its cite. Offline report syncedAt, gaps and nothing saved.
 
 ## Answer from the record
 
-- When a map line answers it, stop looking. When only its note is there, `get` it by id.
-- Else `query` by type/fields, or `ask {mode: "context", question}` with their words, before `search`.
-- The map has no prose: call something absent only after `ask`. Never use memory or typical values.
-- Verify numbers/dates with `ask {mode: "verify", text, claims}` and one `{note, field, value}` per value,
-  fixing mismatches and uncited ones until ok.
+- Call `ask {mode: "context", question}` with their words; it usually holds the answer. Answer only from its
+  notes, citing them as its message says, with no numbers you worked out. If something is missing, `search` or `get` once more.
+- If absent, say so; never use memory or typical values. If notes disagree, give both.
+- `ask {mode: "verify", text, claims}` when that message or a draft says to, then still give the answer.
 
 ## Writing from the record
 

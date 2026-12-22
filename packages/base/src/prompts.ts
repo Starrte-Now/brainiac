@@ -27,6 +27,19 @@ Report them as they are, never judging a requirement from its words. A failing m
 ${RULES}
 Answer with each requirement as met, missing or unsure, the note and value behind it, and what to do next for anything not met. Do not change facts unless I ask; clarification questions are welcome.`,
   },
+  tidy_record: {
+    title: "Tidy my record",
+    description: "Refile misplaced notes and settle duplicates as one plan you approve.",
+    text: () =>
+      `Tidy my Kipi record. Call describe first, then query {"type": "Check", "where": {"detector": {"in": ["misfiled", "duplicate", "spelling", "conflict"]}}} and page through all of it.
+1. Misfiled: get each note and read it. If it is the type the check names, plan to convert it, filling only fields its own text states. Leave a real Fact alone.
+2. Duplicates: name the note to keep and what only the other one says. Never delete a note, and never merge values that disagree: show me both.
+3. Spellings and conflicts: list them for me to decide.
+Show me the whole plan in chat first, grouped, with what stays as it is. When I agree, send the type changes and moves as one organize (100 notes at most, so split a longer one) and give me its approval link. Send merges with update {edits, propose: true}.
+Once it applies, tell me its self-test: how many questions find their note now and how many missed it before. If one that worked before is missed now, offer undo with the run it names. Then query the same checks again and say what is left.
+${RULES}
+Change nothing I haven't agreed to.`,
+  },
   review_record: {
     title: "Review my record",
     description: "Review the record for gaps, open questions and values to check.",
