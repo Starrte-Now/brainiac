@@ -113,7 +113,7 @@ connection's grants closes its open sockets, so its client says hello again. A r
   [`project.ts`](../../packages/base/src/project.ts)), so a socket without the sensitive scope never gets a
   sensitive note.
 - A note the socket may not see, or one that just turned sensitive, comes as deleted and `withheld`, in snapshots
-  too. The device drops it (file, index and history) even while paused. It learns the id and when the note changes,
+  too, and after the note is purged. The device drops it (file, index and history) even while paused. It learns the id and when the note changes,
   nothing else.
 - A hello under a different principal from the one the client's cursor was earned under gets a snapshot.
 - Changes to a hidden note are refused as if there were no note.

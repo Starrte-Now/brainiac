@@ -1300,6 +1300,37 @@ export const privacyCases: Record<string, Case> = {
       );
     },
 
+  "a note purged after it turned sensitive is withheld from a device that was away, not just deleted": (
+    sql,
+    fixtures,
+  ) => {
+    const { ids } = record(sql, fixtures);
+    const [role, tum] = [ids[ROLE], ids["applications/tum-msc-informatics-2027/application.md"]];
+    ok(role && tum);
+    const cursor = currentSeq(sql);
+    const person = { actor: "human", now: T0 };
+    equal(
+      mutate(sql, { op: "classify", noteId: role, baseRev: 1, class: "sensitive" }, person).status,
+      "applied",
+    );
+    for (const noteId of [role, tum]) {
+      const baseRev = getNote(sql, noteId)?.rev ?? 0;
+      equal(mutate(sql, { op: "delete", noteId, baseRev }, person).status, "applied");
+    }
+    purge(sql, T0 + TOMBSTONE_MS);
+    same([getNote(sql, role), getNote(sql, tum)], [undefined, undefined]);
+
+    const gone = (reader: Principal) => {
+      const feed = changesSince(sql, cursor, reader);
+      ok(feed.type === "changes", feed.type);
+      return Object.fromEntries(
+        feed.items.map((item) => [item.noteId, item.deleted && item.withheld === true]),
+      );
+    };
+    same(gone(AGENT), { [role]: true, [tum]: false });
+    same(gone(PERSON), { [role]: false, [tum]: false });
+  },
+
   "a client whose principal changed since its cursor gets a snapshot": (sql, fixtures) => {
     const { ids } = record(sql, fixtures);
     const seq = currentSeq(sql);

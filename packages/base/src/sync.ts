@@ -106,14 +106,18 @@ export function changesSince(
     };
   }
   const notes = sql.all<NoteRow>("SELECT * FROM notes WHERE seq > ? ORDER BY seq", cursor);
-  const purged = sql.all<{ noteId: string; seq: number }>(
-    `SELECT noteId, max(seq) AS seq FROM changes
+  const purged = sql.all<{ id: string; seq: number; sensitive: number }>(
+    `SELECT noteId AS id, max(seq) AS seq, max(sensitive) AS sensitive FROM changes
      WHERE seq > ? AND noteId NOT IN (SELECT id FROM notes) GROUP BY noteId`,
     cursor,
   );
   const items = [
     ...notes.map((note) => (project(note, reader) ? stateOf(note) : withheld(note))),
-    ...purged.map((row) => ({ noteId: row.noteId, seq: row.seq, deleted: true as const })),
+    ...purged.map((row) =>
+      row.sensitive && !reader.sensitive
+        ? withheld(row)
+        : { noteId: row.id, seq: row.seq, deleted: true as const },
+    ),
   ];
   return { type: "changes", from: cursor, to: seq, items };
 }

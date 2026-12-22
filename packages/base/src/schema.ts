@@ -374,6 +374,7 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     "CREATE INDEX audit_created ON audit (createdNote) WHERE createdNote IS NOT NULL",
   ],
   [classifyAreas],
+  ["ALTER TABLE changes ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0"],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
