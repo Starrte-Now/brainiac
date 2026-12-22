@@ -3423,8 +3423,7 @@ function verifyDraft(
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
     // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
     const newer = replaced && {
-      replaced:
-        "A newer note in this copy replaces this one. Say so if the text means the latest. If it means this one, check it online in a call without rev.",
+      replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
     };
     return holds(current, claim.value)
       ? {
@@ -3444,6 +3443,14 @@ function verifyDraft(
     checked.flatMap((c) => ("stored" in c ? [[c.value, c.stored]] : [])),
   );
   const fine = checked.every((c) => c.status === "match") && loose.length === 0;
+  const again = [
+    checked.some((c) => !("replaced" in c)) &&
+      " When you verify again online, send each claim's rev, the number after @ in its cite, so a change since then shows.",
+    checked.some((c) => "replaced" in c) &&
+      " Verify a claim marked replaced online in a call of its own, without rev.",
+  ]
+    .filter(Boolean)
+    .join("");
   return ok({
     status: ctx.offline ? (fine && claims.length > 0 ? "matchesCopy" : "recheckOnline") : fine ? "ok" : "fix",
     claims: checked.map((c) => {
@@ -3457,7 +3464,7 @@ function verifyDraft(
         ? claims.length === 0 && fine
           ? "Nothing was compared: no claim was sent."
           : fine
-            ? "Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified. When you verify again online, send each claim's rev, the number after @ in its cite, so a change since then shows."
+            ? `Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified.${again}`
             : "Don't change the draft over this. Each unconfirmed claim differs from this laptop's copy or isn't in it, and the record may be newer or hold what the copy lacks. Tell the person which claims and uncited values couldn't be confirmed offline, and any value the copy has instead."
         : fine
           ? "Every claim matches the record now, and every number and date in the text matches a value you claimed. Say which values are unverified."

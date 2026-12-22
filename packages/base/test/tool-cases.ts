@@ -2690,7 +2690,8 @@ export const toolCases: Record<string, Case> = {
       const cv = save("applications/tum-msc-informatics-2027/cv-v2.md", true);
       const passed = call(sql, writer, "draft", { verify: "applications/tum-msc-informatics-2027/cv-v2.md" });
       equal(passed["status"], "ok", JSON.stringify(passed));
-      equal(passed["pdf"], `/api/drafts/${cv}/pdf`);
+      ok("pdf" in passed);
+      equal(passed.pdf, `/api/drafts/${cv}/pdf`);
       const rendering = draftRendering(sql, cv, T0);
       ok("source" in rendering, JSON.stringify(rendering));
       equal(rendering.name, "CV_for_TUM.pdf");

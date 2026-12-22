@@ -138,7 +138,8 @@ function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean
   const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
   // A copy last synced by a version without the mark has only the notes themselves to say so.
   const holdsSensitive =
-    keepSensitive && (meta(META.kept) !== undefined || remote.some((note) => note.class === "sensitive"));
+    keepSensitive &&
+    (meta(META.kept) !== undefined || ahead.size > 0 || remote.some((note) => note.class === "sensitive"));
   return { sql, db, access, syncedAt, holdsSensitive, notes, embedded: 0, unembedded };
 }
 

@@ -1752,6 +1752,7 @@ const cases: Record<string, () => Promise<void>> = {
     ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
     const fare = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 7 }] });
     ok(/"status":"matchesCopy"/.test(fare) && /newer note in this copy replaces/.test(fare), fare);
+    ok(/without rev/.test(fare) && !/send each claim's rev/.test(fare), "online, a rev would refuse it");
     const mixed = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 9 }] });
     ok(/"copy":7/.test(mixed) && /newer note in this copy replaces/.test(mixed), mixed);
     // Each is right in the record, so none may be called wrong or missing, or be told to change.
@@ -2535,10 +2536,18 @@ const cases: Record<string, () => Promise<void>> = {
         "no revisions in the laptop index",
       );
       again.close();
+      const state = openState(join(root, ".kipi", "state.db"));
+      state.keepsNone(); // a version that old left no mark
+      state.close();
       const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive });
       const answer = await copy.call("get", { ids: [C, question] });
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
+      equal(
+        JSON.stringify(answer).includes("cloud-only"),
+        scoped && !keepSensitive,
+        "says so only if they are",
+      );
       record.migrateGrades();
       const classified = [A, B, C, question].filter((id) => record.note(id)?.class === "sensitive");
       same(classified, [C, question]);
