@@ -11,7 +11,7 @@ import { asksPassages } from "./env.ts";
 import type { Env } from "./env.ts";
 import { DIGEST_CRON, SWEEP_CRON, VAULT_SWEEP_CRON } from "./crons.ts";
 import { sendDigests } from "./digest.ts";
-import { cliLogin, cliLogout, openSync } from "./devices.ts";
+import { cliFiles, cliLogin, cliLogout, openSync } from "./devices.ts";
 import type { SignedIn } from "./devices.ts";
 import { remind } from "./reminders.ts";
 import { consume } from "./jobs.ts";
@@ -527,6 +527,7 @@ export default {
     if (pathname === "/sync") return openSync(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/login") return cliLogin(request, env, signedIn(request, env, ctx));
     if (pathname === "/cli/logout") return cliLogout(request, env);
+    if (pathname === "/cli/files" || pathname.startsWith("/cli/files/")) return cliFiles(request, env);
     if (pathname === "/sign-in/passkey/options" || pathname === "/sign-in/passkey/check")
       return servePasskeySignIn(request, env, ctx, url);
     if (pathname === "/sign-in") {

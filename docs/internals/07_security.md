@@ -163,7 +163,7 @@ there.
   the type as given, and keeps the filename for the person only and out of every note. Not built yet: byte
   sniffing, decompression limits, rejecting executables and flagging Office macros. Plan limits on notes and
   stored bytes are built ([`plan.ts`](../../packages/base/src/plan.ts)).
-- **File bytes come only from `usercontent.<domain>`** (`USERCONTENT_ORIGIN`,
+- **A browser gets file bytes only from `usercontent.<domain>`** (`USERCONTENT_ORIGIN`,
   [`usercontent.ts`](../../apps/worker/src/usercontent.ts)) at `/f/<token>`. A stage without a custom domain shows
   no files. The site's origin answers `/f/` with 404.
 - **That origin can't act as the person.** Every answer there, 404s included, carries
@@ -173,6 +173,14 @@ there.
 - **File tokens are one file, once, for a minute.** The token (`brf_<base id>_<secret>`) is minted for the person
   only, never a connection. The record keeps its hash and the asking site origin, the only origin CORS lets read
   the bytes.
+- **A laptop gets bytes with its CLI token, from `/cli/files/<id>`** on the site's origin. No page can send that header,
+  and a session opens nothing there. The answer is an attachment of no type, sandboxed and never stored. The record
+  decides what the laptop may keep when it is asked and again once the bytes are read
+  ([`laptop-files.ts`](../../packages/base/src/laptop-files.ts)). Every other id gets the same 404. The device says
+  whether it keeps sensitive notes, which only narrows the answer. The record can't check that claim, and it doesn't
+  need to: the connection's own scope is the limit.
+- **An upload from a laptop's folder answers with the file's id alone**, the same whether or not the record had the file,
+  so the answer tells a connection nothing about a file it can't see.
 - Unclassified and vault originals need a passkey check in the last 10 minutes (`vouched` in
   [`identity.ts`](../../apps/worker/src/auth/identity.ts)).
 - The site shows HTML and SVG in an `<iframe sandbox>` with no flags, images in `<img>`, and fetches a PDF once
@@ -555,7 +563,7 @@ time.
   region. The person's own Claude processes tool output under their Anthropic terms. The cloud extraction and
   embedding models and treg's providers may process data outside the EU. Anything unverified isn't claimed.
 - **Backups, stated honestly.** The record's store keeps 30 days of point-in-time recovery, and file storage is
-  durable. Both cover bugs and mistakes, not an outage of the provider itself. A local copy (markdown only)
+  durable. Both cover bugs and mistakes, not an outage of the provider itself. A local copy (without vault documents)
   is the real off-provider copy. Not built yet: a record export. Targets: one record restored within 4 hours, losing at most 1 hour. Not built
   yet: a quarterly drill that restores a fixture record (notes, files, schema, secret keys) into staging and runs
   the parity tests.

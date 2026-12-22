@@ -1,0 +1,634 @@
+import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+
+import { getFile, setBilling } from "@kipi/base";
+import type { Connection } from "@kipi/base";
+
+import { doctor } from "../src/commands.ts";
+import { Daemon } from "../src/daemon.ts";
+import type { DaemonOptions } from "../src/daemon.ts";
+import { walkVault } from "../src/disk.ts";
+import { fileCloud, Refused } from "../src/file-cloud.ts";
+import type { FileCloud } from "../src/file-cloud.ts";
+import type { FileSync } from "../src/file-sync.ts";
+import { TestRecord } from "./record.ts";
+
+const NOTE = "01M6AAAAAAAAAAAAAAAAAAAAF1";
+const TRANSCRIPT = "Northvale University\nCGPA 3.82 on a scale of 4\n";
+const LETTER = "Nadia Karim joined our lab in 2025.\n";
+const STATEMENT = "Monthly statement\nIBAN: DE89 3704 0044 0532 0130 00\n";
+
+const refusing = () => Response.json({ files: [], refused: "Upload files on the site." });
+
+interface Laptop {
+  readonly root: string;
+  readonly config: string;
+  readonly record: TestRecord;
+  readonly daemon: Daemon;
+  readonly sync: FileSync;
+  readonly connection: Connection;
+  /** Every file in the folder that isn't a note, hidden ones included. */
+  files(): Array<string>;
+  read(path: string): string | undefined;
+  write(path: string, text: string): void;
+  until(done: () => boolean, what: string): Promise<void>;
+  /** A pass with nothing left to settle, so what hasn't happened by now won't. */
+  quiet(): Promise<void>;
+  says(text: string): Promise<boolean>;
+  again(options?: Options): Promise<Laptop>;
+}
+
+interface Options extends Partial<DaemonOptions> {
+  readonly cloud?: (cloud: FileCloud) => FileCloud;
+  readonly off?: () => boolean;
+  readonly maxCopyBytes?: number;
+}
+
+const pathOf = (record: TestRecord, id: string) => getFile(record.sql, id)?.path ?? "";
+const inRecord = (record: TestRecord) =>
+  record.sql.all<{ class: string }>("SELECT class FROM files WHERE deletedBy IS NULL ORDER BY rowid");
+
+/** What no cleared upload is today, and the contract allows: a file, and its note, the person made normal. */
+const loosen = (record: TestRecord, { id, sidecar }: { readonly id: string; readonly sidecar: string }) => {
+  record.sql.all("UPDATE files SET class = 'normal' WHERE sha256 = ?", id);
+  record.sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", sidecar);
+};
+
+export function fileCases(folder: (prefix: string) => string): Record<string, () => Promise<void>> {
+  async function open(
+    record: TestRecord,
+    connection: Connection,
+    options: Options = {},
+    root = folder("kipi-files-"),
+  ): Promise<Laptop> {
+    const { cloud = (own: FileCloud) => own, off, maxCopyBytes, ...rest } = options;
+    const daemon = await Daemon.start({
+      root,
+      deviceId: "laptop",
+      connect: record.connect,
+      debounceMs: 5,
+      files: {
+        cloud: cloud(record.cloud(options.keepSensitive)),
+        settleMs: 0,
+        ...(off && { enabled: () => !off() }),
+        ...(maxCopyBytes !== undefined && { maxCopyBytes }),
+      },
+      ...rest,
+    });
+    const sync = daemon.files;
+    ok(sync);
+    const config = folder("kipi-config-");
+    const until: Laptop["until"] = async (done, what) => {
+      for (let events = 0; !done(); events++) {
+        if (events > 2_000) throw new Error(`never happened: ${what}`);
+        await Promise.race([daemon.nextBatch(), record.nextEvent(), sync.nextPass()]);
+      }
+    };
+    const opened: Laptop = {
+      root,
+      config,
+      record,
+      daemon,
+      sync,
+      connection,
+      files: () =>
+        walkVault(root)
+          .filter((path) => !path.endsWith(".md"))
+          .toSorted(),
+      read: (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined),
+      write: (path, text) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      },
+      until,
+      async quiet() {
+        for (let pass = 0; pass < 4; pass++) {
+          const passed = sync.nextPass();
+          sync.wake(true);
+          await passed;
+        }
+      },
+      says: async (text) => (await doctor(config, root)).some((check) => check.text.includes(text)),
+      again: (next) => open(record, connection, { ...options, ...next }, root),
+    };
+    await until(() => opened.read("notes/a.md") !== undefined, "the first sync");
+    await opened.quiet();
+    return opened;
+  }
+
+  async function laptop(
+    { sensitive = true, keepSensitive = true, ...options }: Options & { readonly sensitive?: boolean } = {},
+    before: (record: TestRecord, root: string) => void = () => {},
+  ): Promise<Laptop> {
+    const record = new TestRecord();
+    record.seed(NOTE, "notes/a.md");
+    const connection = record.asConnection(sensitive);
+    const root = folder("kipi-files-");
+    before(record, root);
+    return open(record, connection, { keepSensitive, ...options }, root);
+  }
+
+  return {
+    async "files: a vault document or an unconfirmed file reaches no laptop, and a sensitive one only with the grant and the device's setting"() {
+      for (const sensitive of [false, true])
+        for (const keepSensitive of [false, true]) {
+          let expected: Array<string> = [];
+          const v = await laptop({ sensitive, keepSensitive }, (record) => {
+            const passportLike = record.upload(STATEMENT, "transcript");
+            const unconfirmed = record.upload("Not said what it is yet.\n");
+            const transcript = record.upload(TRANSCRIPT, "transcript");
+            const letter = record.upload(LETTER, "letter");
+            loosen(record, letter);
+            loosen(record, { ...passportLike, id: "none" });
+            loosen(record, { ...unconfirmed, id: "none" });
+            expected = [letter, ...(sensitive && keepSensitive ? [transcript] : [])]
+              .map(({ id }) => pathOf(record, id))
+              .toSorted();
+          });
+          same(v.files(), expected, `sensitive ${sensitive}, kept ${keepSensitive}`);
+          equal(v.record.opens.length, expected.length, "nothing else was even asked for");
+          for (const path of expected) ok([LETTER, TRANSCRIPT].includes(v.read(path) ?? ""));
+          v.daemon.stop();
+        }
+    },
+
+    async "files: the folder's guide for agents is never uploaded, and names no file or note this laptop may not keep"() {
+      for (const keepSensitive of [false, true]) {
+        const v = await laptop({ keepSensitive });
+        const vaulted = v.record.upload(STATEMENT, "transcript");
+        const unconfirmed = v.record.upload("Not said what it is yet.\n");
+        const transcript = v.record.upload(TRANSCRIPT, "transcript");
+        const letter = v.record.upload(LETTER, "letter");
+        const uploads = [vaulted, unconfirmed, transcript, letter];
+        const site = v.record.client();
+        await v.until(() => site.working(NOTE) !== undefined, "the site to load");
+        const last = "01M6AAAAAAAAAAAAAAAAAAAAF2";
+        site.create(last, "notes/last.md", `---\nid: ${last}\ntype: Note\ntitle: Last\n---\n`, "normal");
+        const guide = () =>
+          ["AGENTS.md", "CLAUDE.md", "INDEX.md"].map((name) => v.read(name) ?? "").join("\n");
+        const named = () => uploads.filter(({ sidecar }) => guide().includes(sidecar));
+        await v.until(() => guide().includes("notes/last.md"), "the map");
+        await v.until(() => v.files().length === (keepSensitive ? 2 : 0), "the files");
+        same(named(), keepSensitive ? uploads : [], "a sidecar is named only where the laptop keeps it");
+        for (const { id } of uploads) ok(!guide().includes(pathOf(v.record, id)), "a file never is");
+
+        const map = v.read("INDEX.md") ?? "";
+        v.write("documents/INDEX (copy).md", map);
+        v.write("documents/index.txt", map);
+        await v.quiet();
+        v.daemon.stop();
+        const again = await v.again();
+        same(
+          [again.record.saves, again.sync.paused()],
+          [[], undefined],
+          "nor do they count as files waiting",
+        );
+        for (const name of ["INDEX", "AGENTS", "index.txt"])
+          ok(!(await again.says(name)), `doctor lists ${name} as a file`);
+        rmSync(join(again.root, "documents/index.txt"));
+
+        again.record.delete(letter.sidecar);
+        await again.until(
+          () => !guide().includes(letter.sidecar) && again.files().length === (keepSensitive ? 1 : 0),
+          "a deleted note to leave the map and its file the folder",
+        );
+        again.daemon.stop();
+      }
+    },
+
+    async "files: a selected connection gets a file only through its selected Document note"() {
+      const record = new TestRecord();
+      record.seed(NOTE, "notes/a.md");
+      const [included, left] = [record.upload(TRANSCRIPT, "transcript"), record.upload(LETTER, "letter")];
+      const connection = record.asConnection(true);
+      record.restrict(connection.id, {
+        selection: { notes: [NOTE, included.sidecar], folders: [], types: [] },
+      });
+      const v = await open(record, connection, { keepSensitive: true });
+      same(v.files(), [pathOf(record, included.id)]);
+      v.write("mine.pdf", "a new scan");
+      await v.quiet();
+      same(record.saves, [], "a selected laptop never sends a file");
+      ok(await v.says("Upload files on the site."));
+      v.daemon.stop();
+      record.restrict(connection.id, { selection: { notes: [NOTE], folders: [], types: [] } });
+      const again = await v.again();
+      same(again.files(), ["mine.pdf"], "the file goes with its note, the person's own stays");
+      equal(getFile(record.sql, left.id)?.deletedBy, null);
+      again.daemon.stop();
+    },
+
+    async "files: one reclassified, or whose note goes, leaves the folder live, and one the person changed stays"() {
+      const v = await laptop();
+      const [transcript, letter, essay] = [TRANSCRIPT, LETTER, "Essay\n"].map((text) =>
+        v.record.upload(text, "other"),
+      );
+      ok(transcript && letter && essay);
+      const [at, beside, edited] = [transcript, letter, essay].map(({ id }) => pathOf(v.record, id));
+      ok(at && beside && edited);
+      await v.until(() => v.files().length === 3, "the files");
+      v.daemon.state.setPause({ reason: "a test pause", at: 0 });
+      writeFileSync(join(v.root, edited), "Essay, with my notes on it\n");
+      v.record.confirm(transcript.id, "passport");
+      v.record.confirm(essay.id, "passport");
+      v.record.delete(letter.sidecar);
+      await v.until(() => v.files().length === 1, "the files to go, though notes are paused");
+      equal(v.read(edited), "Essay, with my notes on it\n");
+      same(readdirSync(join(v.root, ".kipi", "incoming")), [], "no copy is left behind");
+      v.daemon.stop();
+    },
+
+    async "files: access removed takes them off at the next sync, also with file sync off and one moved meanwhile"() {
+      let off = false;
+      const v = await laptop({ off: () => off });
+      const [a, b] = [v.record.upload(TRANSCRIPT, "transcript"), v.record.upload(LETTER, "letter")];
+      await v.until(() => v.files().length === 2, "the files");
+      v.daemon.stop();
+      mkdirSync(join(v.root, "elsewhere"));
+      renameSync(join(v.root, pathOf(v.record, a.id)), join(v.root, "elsewhere", "transcript.txt"));
+      v.record.restrict(v.connection.id, { sensitive: false });
+      off = true;
+      const again = await v.again();
+      same(again.files(), []);
+      equal(getFile(v.record.sql, b.id)?.deletedBy, null, "the record keeps them");
+      again.daemon.stop();
+    },
+
+    async "files: one saved in the folder is uploaded once, unclassified, and stays the person's own"() {
+      const v = await laptop();
+      v.write("documents/statement.txt", STATEMENT);
+      await v.until(() => v.record.saves.length === 1, "the upload");
+      await v.quiet();
+      same(v.record.saves, ["statement.txt"]);
+      same(inRecord(v.record), [{ class: "vault" }], "the checks hold it as on the site");
+      const [proposals] = v.record.sql.all<{ n: number }>("SELECT count(*) AS n FROM proposals");
+      equal(proposals?.n, 0, "a save in the folder isn't an agent's proposal");
+      v.write("documents/copy of it.txt", STATEMENT);
+      renameSync(join(v.root, "documents/statement.txt"), join(v.root, "documents/renamed.txt"));
+      await v.quiet();
+      v.daemon.stop();
+      const again = await v.again();
+      same(again.files(), ["documents/copy of it.txt", "documents/renamed.txt"]);
+      same(v.record.saves, ["statement.txt"], "a rename, a copy and a restart send nothing again");
+      again.daemon.stop();
+    },
+
+    async "files: an upload whose answer was lost is sent again and stays one file"() {
+      let lose = true;
+      const v = await laptop({
+        cloud: (own) => ({
+          ...own,
+          save: async (file, signal) => {
+            const saved = await own.save(file, signal);
+            if (!lose) return saved;
+            lose = false;
+            throw new Error("connection reset.");
+          },
+        }),
+      });
+      v.write("letter.txt", LETTER);
+      await v.until(() => !lose, "the lost answer");
+      ok(await v.says("letter.txt: not synced: it couldn't be uploaded: connection reset."));
+      await v.quiet();
+      same([v.record.saves.length, inRecord(v.record).length], [2, 1]);
+      ok(!(await v.says("letter.txt")));
+      v.daemon.stop();
+    },
+
+    async "files: one the person confirms after uploading it from here isn't downloaded beside the original"() {
+      const v = await laptop();
+      v.write("transcript.txt", TRANSCRIPT);
+      await v.until(() => inRecord(v.record).length === 1, "the upload");
+      const [file] = v.record.sql.all<{ sha256: string }>("SELECT sha256 FROM files");
+      ok(file);
+      v.record.confirm(file.sha256, "transcript");
+      await v.quiet();
+      same([v.files(), v.record.opens], [["transcript.txt"], []]);
+      v.record.confirm(file.sha256, "passport");
+      await v.quiet();
+      equal(v.read("transcript.txt"), TRANSCRIPT, "never removed for turning out to be a vault document");
+      const [note] = v.record.sql.all<{ id: string }>("SELECT id FROM notes WHERE type = 'Document'");
+      ok(note);
+      v.record.delete(note.id);
+      await v.quiet();
+      same(
+        [v.read("transcript.txt"), v.record.saves.length],
+        [TRANSCRIPT, 1],
+        "nor sent back once deleted there",
+      );
+      v.daemon.stop();
+    },
+
+    async "files: an edit is a new upload, a delete here deletes nothing there, and neither comes back unasked"() {
+      const v = await laptop();
+      const [a, b] = [v.record.upload(TRANSCRIPT, "transcript"), v.record.upload(LETTER, "letter")];
+      const [at, beside] = [pathOf(v.record, a.id), pathOf(v.record, b.id)];
+      await v.until(() => v.files().length === 2, "the files");
+      writeFileSync(join(v.root, at), `${TRANSCRIPT}Corrected.\n`);
+      rmSync(join(v.root, beside));
+      await v.until(() => inRecord(v.record).length === 3, "the edit to upload");
+      await v.quiet();
+      same(
+        inRecord(v.record).map((file) => file.class),
+        ["sensitive", "sensitive", "unclassified"],
+      );
+      v.daemon.stop();
+      const again = await v.again();
+      same(again.files(), [at], "not downloaded again on a restart");
+      ok(await again.says("Still in your record, though deleted or changed here: 2 files."));
+      again.sync.fetchAgain();
+      await again.until(() => again.read(beside) === LETTER, "the deleted file to come back");
+      await again.quiet();
+      equal(again.read(at), `${TRANSCRIPT}Corrected.\n`, "never written over the person's edit");
+      ok(await again.says("something else here has this name"));
+      again.daemon.stop();
+    },
+
+    async "files: a file follows its note's move, and one the person moved stays where they put it"() {
+      const v = await laptop();
+      const [a, b] = [v.record.upload(TRANSCRIPT, "transcript"), v.record.upload(LETTER, "letter")];
+      await v.until(() => v.files().length === 2, "the files");
+      mkdirSync(join(v.root, "mine"));
+      renameSync(join(v.root, pathOf(v.record, b.id)), join(v.root, "mine/letter.txt"));
+      await v.quiet();
+      v.record.move(a.sidecar, "documents/transcript.md");
+      v.record.move(b.sidecar, "documents/letter.md");
+      await v.until(() => v.read(pathOf(v.record, a.id)) === TRANSCRIPT, "the file to follow");
+      await v.quiet();
+      same(v.files(), [pathOf(v.record, a.id), "mine/letter.txt"].toSorted());
+      ok(pathOf(v.record, a.id).startsWith("documents/files/"));
+      same([v.record.saves, v.record.opens.length], [[], 2]);
+      v.daemon.stop();
+    },
+
+    async "files: a corrupted download is refused and tried again"() {
+      let corrupt = true;
+      const v = await laptop({
+        cloud: (own) => ({
+          ...own,
+          open: async (id, signal) => {
+            const got = await own.open(id, signal);
+            return got && corrupt
+              ? { ...got, bytes: got.bytes.map((byte, i) => (i === 3 ? byte ^ 1 : byte)) }
+              : got;
+          },
+        }),
+      });
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      await v.until(() => v.record.opens.length > 0, "the download");
+      await v.quiet();
+      same(v.files(), []);
+      ok(await v.says("didn't match its checksum"));
+      corrupt = false;
+      await v.quiet();
+      equal(v.read(pathOf(v.record, id)), TRANSCRIPT);
+      ok(!(await v.says("checksum")));
+      v.daemon.stop();
+    },
+
+    async "files: an interruption leaves no partial file, and the next start finishes"() {
+      const started = Promise.withResolvers<void>();
+      const v = await laptop({
+        cloud: (own) => ({
+          ...own,
+          open: (_id, signal) =>
+            new Promise((_, reject) => {
+              signal.addEventListener("abort", () => reject(new Error("cut")));
+              started.resolve();
+            }),
+        }),
+      });
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      await started.promise;
+      v.daemon.stop();
+      same(v.files(), []);
+      writeFileSync(join(v.root, ".kipi", "incoming", "0123456789abcdef"), TRANSCRIPT.slice(0, 9));
+      let steps = 0;
+      const crashing = await v.again({
+        cloud: (own) => own,
+        disk: {
+          step: (step) => {
+            if (step === "temp" && steps++ === 0) throw new Error("the disk is full.");
+          },
+        },
+      });
+      same(readdirSync(join(v.root, ".kipi", "incoming")), [], "what a crash left is cleared");
+      await crashing.quiet();
+      equal(crashing.read(pathOf(v.record, id)), TRANSCRIPT);
+      crashing.daemon.stop();
+    },
+
+    async "files: a crash right after placing one never leaves it taken for the person's own"() {
+      const v = await laptop();
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      await v.until(() => v.files().length === 1, "the file");
+      await v.quiet();
+      v.daemon.stop();
+      const again = await v.again({ off: () => true });
+      const [placed] = again.sync.store.held();
+      ok(placed);
+      again.sync.store.hold({ ...placed, place: null, gone: true });
+      again.daemon.stop();
+      v.record.confirm(id, "passport");
+      const later = await v.again();
+      same([later.files(), v.record.saves], [[], []]);
+      later.daemon.stop();
+    },
+
+    async "files: a name something else here has is never written over, and the same bytes there are taken as it"() {
+      let same1 = "";
+      let other = "";
+      const v = await laptop({}, (record, root) => {
+        same1 = pathOf(record, record.upload(TRANSCRIPT, "transcript").id);
+        other = pathOf(record, record.upload(LETTER, "letter").id);
+        mkdirSync(dirname(join(root, other)), { recursive: true });
+        writeFileSync(join(root, same1), TRANSCRIPT);
+        writeFileSync(join(root, other), LETTER.replace("Nadia", "NADIA"));
+      });
+      equal(v.read(other), LETTER.replace("Nadia", "NADIA"));
+      ok(await v.says(`${other}: not synced: something else here has this name`));
+      equal(v.record.opens.length, 2, "compared once, not on every pass");
+      ok(await v.says("Files paused: 1 file in this folder from before file sync"));
+      v.daemon.stop();
+    },
+
+    async "files: ones here before the first sync wait for the person, who can upload them or keep them here"() {
+      for (const undo of [false, true]) {
+        const v = await laptop({}, (_, root) => {
+          for (const name of ["a.txt", "b.txt"]) writeFileSync(join(root, name), `${name}\n`);
+        });
+        same(v.record.saves, []);
+        ok(await v.says("Files paused: 2 files in this folder from before file sync"));
+        await v.daemon.resume({ undo });
+        await v.quiet();
+        same(new Set<string>(v.record.saves), new Set(undo ? [] : ["a.txt", "b.txt"]));
+        equal(v.sync.paused(), undefined);
+        renameSync(join(v.root, "a.txt"), join(v.root, "c.txt"));
+        writeFileSync(join(v.root, "b.txt"), "b, edited\n");
+        v.write("new.txt", "new\n");
+        await v.until(() => v.record.saves.includes("new.txt"), "a new file to go up on its own");
+        await v.quiet();
+        equal(v.record.saves.length, undo ? 1 : 4, "a kept file stays kept, renamed or edited");
+        equal(await v.says("2 files kept on this laptop only"), undo);
+        v.daemon.stop();
+      }
+    },
+
+    async "files: many at once pause uploads alone"() {
+      const v = await laptop();
+      for (let i = 0; i < 6; i++) v.write(`scans/${i}.txt`, `scan ${i}\n`);
+      await v.until(() => v.sync.paused() !== undefined, "the pause");
+      same(v.record.saves, []);
+      equal(v.daemon.paused(), undefined, "notes keep syncing");
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      await v.until(() => v.read(pathOf(v.record, id)) === TRANSCRIPT, "downloads keep coming");
+      await v.daemon.resume();
+      await v.until(() => v.record.saves.length === 6, "the uploads");
+      v.daemon.stop();
+    },
+
+    async "files: temporary, hidden, empty, oversized and still-growing files and symlinks stay here, and doctor says why"() {
+      const outside = join(folder("kipi-outside-"), "secret.txt");
+      writeFileSync(outside, "not yours\n");
+      const v = await laptop();
+      const names = [
+        ".DS_Store",
+        "~$cv.docx",
+        "movie.mp4.part",
+        "x.pdf.download/x.pdf",
+        "old.txt~",
+        ".git/config",
+      ];
+      for (const name of names) v.write(name, "x\n");
+      v.write("empty.pdf", "");
+      v.write("big.bin", "x");
+      truncateSync(join(v.root, "big.bin"), 25 * 1024 * 1024 + 1);
+      v.write("okf-base.yaml", "types: {}\n");
+      symlinkSync(outside, join(v.root, "link.txt"));
+      symlinkSync(dirname(outside), join(v.root, "linked"));
+      let size = 0;
+      v.write("growing.txt", "");
+      for (let pass = 0; pass < 6; pass++) {
+        size += 1;
+        writeFileSync(join(v.root, "growing.txt"), "x".repeat(size));
+        const passed = v.sync.nextPass();
+        v.sync.wake();
+        await passed;
+      }
+      ok(size === 6 && !v.record.saves.includes("growing.txt"), "not sent while it grows");
+      await v.until(() => v.record.saves.length > 0, "it to go once it stops");
+      await v.quiet();
+      same(v.record.saves, ["growing.txt"]);
+      for (const text of [
+        "empty.pdf: not uploaded: it's empty.",
+        "big.bin: not uploaded: it's larger than the 25 MB a file can be.",
+        "okf-base.yaml: not uploaded: your record keeps its own copy of this.",
+        "link.txt: not uploaded: symlinks and special files aren't followed.",
+        "linked: not uploaded: symlinks and special files aren't followed.",
+        "5 files skipped: hidden or temporary.",
+      ])
+        ok(await v.says(text), text);
+      v.daemon.stop();
+      v.write("waiting.txt", "saved while the daemon was off\n");
+      ok(await v.says("1 file waiting to upload: waiting.txt."));
+    },
+
+    async "files: a file the record refuses is reported and not sent again until the person asks"() {
+      const v = await laptop();
+      setBilling(v.record.sql, true);
+      v.record.sql.all("UPDATE files SET bytes = bytes");
+      v.record.upload(LETTER, "letter");
+      v.record.sql.all("UPDATE files SET bytes = ?", 200 * 1024 * 1024);
+      v.write("mine.txt", "one more\n");
+      await v.until(() => v.record.saves.length === 1, "the upload");
+      await v.quiet();
+      equal(v.record.saves.length, 1);
+      ok(await v.says("mine.txt: not synced: Your free plan holds 200 MB of files"));
+      setBilling(v.record.sql, false);
+      await v.daemon.resume();
+      await v.quiet();
+      same([v.record.saves.length, inRecord(v.record).length], [2, 2]);
+      v.daemon.stop();
+    },
+
+    async "files: switched off, nothing goes either way; past the size a laptop keeps, the rest stays in the record"() {
+      let off = true;
+      const v = await laptop({ off: () => off, maxCopyBytes: TRANSCRIPT.length + 1 });
+      v.record.upload(LETTER, "letter");
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      v.write("mine.txt", "mine\n");
+      await v.quiet();
+      same([v.files(), v.record.saves], [["mine.txt"], []]);
+      off = false;
+      await v.quiet();
+      same(v.files(), ["mine.txt", pathOf(v.record, id)].toSorted(), "the newest first");
+      ok(await v.says("a laptop keeps"));
+      v.daemon.stop();
+    },
+
+    async "files: deleting the folder deletes nothing in the record, and repair downloads them again"() {
+      const v = await laptop();
+      const { id } = v.record.upload(TRANSCRIPT, "transcript");
+      await v.until(() => v.files().length === 1, "the file");
+      rmSync(v.root, { recursive: true, force: true });
+      v.sync.wake();
+      ok(v.daemon.paused());
+      await v.daemon.repair();
+      await v.until(() => v.read(pathOf(v.record, id)) === TRANSCRIPT, "the file to come back");
+      equal(getFile(v.record.sql, id)?.deletedBy, null);
+      v.daemon.stop();
+    },
+
+    async "files: the client sends its token and the device's setting, follows no redirect and reads a refusal"() {
+      const id = "a".repeat(64);
+      const asked: Array<string> = [];
+      let answer: () => Response | Promise<Response> = refusing;
+      const server = Bun.serve({
+        port: 0,
+        fetch(request) {
+          const url = new URL(request.url);
+          const { headers } = request;
+          asked.push(
+            [
+              request.method,
+              url.pathname + url.search,
+              headers.get("authorization"),
+              headers.get("x-file-name"),
+            ].join(" "),
+          );
+          return answer();
+        },
+      });
+      const { signal } = new AbortController();
+      const cloud = fileCloud(`http://localhost:${server.port}`, "brn_1_x", true);
+      same(await cloud.list(signal), { files: [], refused: "Upload files on the site." });
+      answer = () => new Response("gone", { status: 404 });
+      equal(await cloud.open(id, signal), undefined);
+      await rejects(cloud.list(signal), /doesn't sync files yet/);
+      answer = () => Response.json({ error: "That file is empty." }, { status: 400 });
+      await rejects(cloud.save({ bytes: new Uint8Array(1), name: "Résumé.pdf" }, signal), Refused);
+      answer = () => Response.redirect("https://elsewhere.invalid/");
+      await rejects(cloud.list(signal));
+      answer = () => Response.json({ files: [{ id: "../x", path: "a", bytes: 1, class: "normal" }] });
+      await rejects(cloud.list(signal));
+      same(asked.slice(0, 2), [
+        "GET /cli/files?sensitive=1 Bearer brn_1_x ",
+        `GET /cli/files/${id}?sensitive=1 Bearer brn_1_x `,
+      ]);
+      equal(asked[3], "POST /cli/files?sensitive=1 Bearer brn_1_x R%C3%A9sum%C3%A9.pdf");
+      await rejects(fileCloud("http://kipi.example", "brn_1_x", false).list(signal), /isn't https/);
+      await server.stop(true);
+    },
+  };
+}

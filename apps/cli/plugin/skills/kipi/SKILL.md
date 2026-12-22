@@ -93,5 +93,5 @@ never copy passport, ID or account numbers into notes. If you can't see a photo,
 
 ## Never touch the vault files
 
-Never change files in the Kipi folder or read sensitive folders, `documents/files/`, `unorganized/` or
+Never change files in the Kipi folder or read private folders, any `files/` folder, `unorganized/` or
 `inbox/` from disk. The tools attribute and check changes; the hook refuses direct access.

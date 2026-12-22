@@ -229,13 +229,25 @@ was sent from, whether or not they share usage. Turning sharing off deletes earl
 
 ### What a laptop copy holds
 
-- **Normal notes by default.** Not built yet: their files on disk. The daemon syncs markdown only.
+- **Normal notes by default, with their files.** `kipi files off` leaves only notes syncing.
 - **Sensitive notes stay in the cloud** unless the person chooses "keep sensitive notes on this laptop" for a device
   they marked as theirs.
-- **Vault-document files are never written to disk**, only their sidecar notes.
+- **Kipi never writes a vault document to disk**, only its sidecar note. A file whose checks haven't finished, or whose
+  kind the person hasn't confirmed, counts as one.
+- **A cleared file goes to a laptop only beside a note that laptop may hold.** A normal file goes to any connection that
+  sees its note. A sensitive file needs both the connection's sensitive scope and the device's setting. A selected
+  connection gets a file only through its selected Document note. The record decides each time
+  ([`laptop-files.ts`](../../packages/base/src/laptop-files.ts)), and the device's setting can only narrow the answer.
+  Every upload that clears is sensitive today.
+- **A file that stops being allowed leaves the disk at the next sync**: reclassified, its note withheld or deleted, or
+  the access removed. That holds with file sync off or paused. A copy the person has edited is theirs and stays. A
+  connection hears nothing of a file it may not have, beyond what its sidecar note shows.
+- **A file the person saves in the folder is theirs.** It is uploaded as an unattributed edit (§3) and starts
+  unclassified. Kipi never moves or deletes that original, even when the file turns out to be a vault document.
+- **Deleting or changing a file on the laptop never deletes it in the record.**
 - **On disk, the sensitive scope binds only Kipi's tools**, not other programs that read files, and Kipi says so.
-  Kipi's Claude Code hook also blocks agents' file reads of the folders that hold sensitive notes, vault documents
-  and the inbox ([`hook.ts`](../../apps/cli/src/hook.ts)).
+  Kipi's Claude Code hook also blocks agents' file reads of the folders that hold sensitive notes, vault documents,
+  notes' files and the inbox ([`hook.ts`](../../apps/cli/src/hook.ts)).
 - Not built yet: making any note or folder local-only when a local copy exists. That trades its cloud features for
   never leaving the disk.
 

@@ -20,10 +20,11 @@ Set `KIPI_TOKEN` to use a token without saving it, for CI and scripts. While a t
 | `kipi daemon install [--vault <dir>] [--server <url>]`        | Install the login service, so the daemon syncs the folder whenever you are logged in.                                                         |
 | `kipi daemon run [--vault <dir>] [--server <url>] [--repair]` | Sync in the foreground. `--repair` compares every file with the record first.                                                                 |
 | `kipi daemon uninstall`                                       | Stop the daemon and remove its login service. The folder and your sign-in stay.                                                               |
-| `kipi resume [--undo]`                                        | Sync changes the daemon paused, or with `--undo`, write the record's versions back over them.                                                 |
+| `kipi resume [--undo]`                                        | Sync what the daemon paused. With `--undo`, write the record's versions back over notes and leave waiting files on this laptop only.          |
 | `kipi repair`                                                 | Compare every file with the record, rebuild the local index, and write back a deleted folder. Runs in the foreground if no daemon is running. |
 | `kipi restore <file> [<version>]`                             | List the versions sync writes replaced in the last 7 days, or put one back (1 is the newest).                                                 |
 | `kipi doctor`                                                 | List everything that keeps the folder from syncing, and how to fix it.                                                                        |
+| `kipi files [on\|off\|fetch]`                                 | Show, turn on, or turn off file sync. `fetch` downloads files you deleted here that this laptop may keep.                                     |
 | `kipi search [--offline-model on\|off]`                       | Show or change offline meaning search. `off` deletes the model and keeps offline search keyword-only.                                         |
 
 `--vault` and `--server` are remembered, so you pass them once. See [Local copy and offline use](./local-copy.md).

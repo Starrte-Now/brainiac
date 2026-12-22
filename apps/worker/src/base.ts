@@ -15,8 +15,12 @@ import {
   changesSince,
   classifyFile,
   dataKey,
+  fileId,
   getFile,
   inBackground,
+  laptopFiles,
+  laptopFilesDigest,
+  savingInFolder,
   installFile,
   installLookup,
   installLink,
@@ -142,6 +146,7 @@ import type {
   Extracted,
   FileView,
   Found,
+  LaptopFile,
   LinkSeen,
   Snapshot,
   LinkWork,
@@ -213,6 +218,8 @@ const Socket = schema({
   "attempt?": "number",
   "supportsSelection?": "boolean",
   "disclosed?": { digest: "string", seq: "number" },
+  // The files a laptop's connection may keep, as it was last told to list them.
+  "files?": "string",
 });
 type Socket = typeof Socket.infer;
 const Attachment = Socket.or("null");
@@ -245,6 +252,8 @@ export interface Caller {
   readonly runId?: string;
   readonly approvalId?: string;
   readonly review?: string;
+  /** A save in the connection's own folder, not a call it made (contract §3). */
+  readonly inFolder?: true;
 }
 
 const REMEMBERED_CALLS = 100;
@@ -288,11 +297,12 @@ export class Base extends DurableObject<Env> {
   }
 
   private context(caller: Caller): Context | Forbidden {
-    const { connectionId, ...rest } = caller;
+    const { connectionId, inFolder, ...rest } = caller;
     const now = Date.now();
     if (connectionId === undefined) return { ...rest, now };
-    const connection = getConnection(this.sql, connectionId);
-    if (!connection) return { status: "forbidden", reason: "This connection was disconnected." };
+    const found = getConnection(this.sql, connectionId);
+    if (!found) return { status: "forbidden", reason: "This connection was disconnected." };
+    const connection = inFolder ? savingInFolder(found) : found;
     return { ...rest, actor: `connection:${connection.id}`, connection, now };
   }
 
@@ -1063,6 +1073,42 @@ export class Base extends DurableObject<Env> {
     return { bytes, mime: file.mime, origin };
   }
 
+  laptopFiles(connectionId: string, keepsSensitive: boolean): Array<LaptopFile> | Forbidden {
+    const ctx = this.context({ actor: "laptop", connectionId });
+    if ("status" in ctx) return ctx;
+    return ctx.connection ? laptopFiles(this.sql, ctx.connection, keepsSensitive) : [];
+  }
+
+  async openLaptopFile(
+    connectionId: string,
+    keepsSensitive: boolean,
+    id: string,
+  ): Promise<{ readonly bytes: Uint8Array; readonly sha256: string } | null> {
+    const allowed = () => {
+      const files = this.laptopFiles(connectionId, keepsSensitive);
+      return !("status" in files) && files.some((file) => file.id === id);
+    };
+    const file = allowed() ? getFile(this.sql, id) : undefined;
+    if (!file) return null;
+    const [key, object] = await Promise.all([this.dataKey(), this.env.BLOBS.get(file.r2Key)]);
+    if (!object) throw new Error(`The record's file ${id} is missing from R2.`);
+    const bytes = unseal(key, new Uint8Array(await object.arrayBuffer()), `file:${id}`);
+    // Reclassified, moved out of the selection or disconnected while it loaded: it stays here.
+    if (!allowed()) return null;
+    return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+  }
+
+  /** Answers with the file's id alone, the same whether or not the record had it or the connection may see it. */
+  async saveLaptopFile(
+    connectionId: string,
+    bytes: Uint8Array,
+    input: { readonly mime: string; readonly name?: string },
+  ): Promise<{ readonly id: string } | Forbidden | { readonly error: string }> {
+    const saved = await this.upload(bytes, input, { actor: "laptop", connectionId, inFolder: true });
+    if ("status" in saved || "error" in saved) return saved;
+    return { id: fileId(await this.dataKey(), bytes) };
+  }
+
   secrets(caller: Caller): Array<SecretView> | Forbidden {
     const ctx = this.context(caller);
     return "status" in ctx ? ctx : listSecrets(this.sql, ctx);
@@ -1142,14 +1188,16 @@ export class Base extends DurableObject<Env> {
       send({ type: "error", message: "Update Kipi before syncing selected notes." });
       return ws.close(4002, "Update Kipi before syncing selected notes.");
     }
-    if (message.type === "hello")
+    if (message.type === "hello") {
+      const connection = connectionOf(this.sql, socket.actor);
       ws.serializeAttachment({
         ...socket,
         clientId: message.clientId,
         attempt: message.attempt,
         supportsSelection: !!message.supportsSelection,
+        ...(connection && { files: laptopFilesDigest(this.sql, connection) }),
       } satisfies Socket);
-    else if (message.clientId !== socket.clientId)
+    } else if (message.clientId !== socket.clientId)
       return send({ type: "error", message: "Say hello first." });
     let served;
     try {
@@ -1441,6 +1489,19 @@ export class Base extends DurableObject<Env> {
       if (now[type] === this.#heard[type]) continue;
       this.#heard[type] = now[type];
       this.#toPerson(type);
+      if (type === "files") this.#tellLaptops();
+    }
+  }
+
+  #tellLaptops(): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      const socket = Attachment.assert(ws.deserializeAttachment());
+      const connection = socket?.clientId ? connectionOf(this.sql, socket.actor) : undefined;
+      if (!socket || !connection) continue;
+      const files = laptopFilesDigest(this.sql, connection);
+      if (files === socket.files) continue;
+      ws.serializeAttachment({ ...socket, files } satisfies Socket);
+      this.#send(ws, JSON.stringify({ type: "files" } satisfies ServerMessage));
     }
   }
 

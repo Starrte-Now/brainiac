@@ -31,6 +31,8 @@ import {
 import type { Disk, Placed } from "./disk.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
+import { FileSync } from "./file-sync.ts";
+import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
 import { checkpoint, openIndex } from "./index-db.ts";
@@ -63,12 +65,14 @@ export interface DaemonOptions {
   readonly graceMs?: number;
   readonly appVersion?: string;
   readonly disk?: Pick<Disk, "step" | "exchange">;
+  readonly files?: FileSyncOptions;
 }
 
 const DEBOUNCE_MS = 300;
 const MAX_WAIT_MS = 2_000;
 const GRACE_MS = 2_000;
 const ASIDE_MS = 10 * 60_000;
+const NAMES_FILE = /^["']?file["']?\s*:/m;
 
 function idOf(text: string): string | undefined | Error {
   try {
@@ -110,6 +114,7 @@ export class Daemon {
   readonly #disk: Disk;
   readonly #inICloud: boolean;
   readonly #guide: FolderGuide;
+  readonly files: FileSync | undefined;
 
   private constructor(options: DaemonOptions, state: State, index: Index, repairing: boolean) {
     this.root = options.root;
@@ -132,6 +137,19 @@ export class Daemon {
       delayMs: options.debounceMs ?? DEBOUNCE_MS,
     });
     this.#rememberFolder();
+    this.files =
+      options.files &&
+      new FileSync(
+        {
+          disk: this.#disk,
+          keepsSensitive: options.keepSensitive ?? false,
+          sql: () => this.#state.sql,
+          isGone: () => this.#isGone(),
+          isPaused: () => this.#state.pause() !== undefined,
+          notes: () => this.#client.state.remote.size,
+        },
+        options.files,
+      );
   }
 
   static async start(options: DaemonOptions): Promise<Daemon> {
@@ -283,6 +301,7 @@ export class Daemon {
   #connect(): void {
     let access: Access | undefined;
     let welcomed = false;
+    let greeted = false;
     this.#link = this.#options.connect({
       open: () => this.#client.connect(),
       close: (code) => {
@@ -296,19 +315,28 @@ export class Daemon {
         this.#guide.touch();
         if (message.type === "welcome" && !this.#gone) {
           if (!welcomed) this.#state.setAccess(undefined);
-          welcomed = true;
+          welcomed = greeted = true;
           access =
             message.connection && tokenKey !== undefined
               ? { token: tokenKey, grants: message.connection, manifest: message.manifest ?? null }
               : undefined;
         }
         if (message.type === "manifest") return this.#client.connect();
+        if (message.type === "files") return this.files?.wake(true);
         if (
           !this.#gone &&
           ((message.type === "snapshot" && message.selected) ||
             (message.type === "changes" && message.items.some((item) => item.deleted && item.withheld)))
         )
           this.#state.setAccess(undefined);
+        const filesMoved =
+          message.type === "changes" &&
+          message.items.some(
+            (item) =>
+              item.deleted ||
+              NAMES_FILE.test(item.raw) ||
+              NAMES_FILE.test(this.#client.state.remote.get(item.noteId)?.raw ?? ""),
+          );
         this.#client.receive(message, () => {
           if (this.#gone) return;
           if (access) this.#state.setAccess(access);
@@ -326,12 +354,15 @@ export class Daemon {
         this.#caughtUp = true;
         if (this.#repairing) this.#reconcile();
         else if (first) this.#reflect(this.#everyNote());
+        if (filesMoved || greeted) this.files?.wake(true);
+        greeted = false;
       },
     });
   }
 
   stop(): void {
     this.#guide.stop();
+    this.files?.stop();
     this.#truncateLog();
     clearTimeout(this.#timer);
     clearTimeout(this.#grace);
@@ -382,6 +413,7 @@ export class Daemon {
       this.#rescan = false;
       if (!this.#isGone()) this.#local(rescan ? this.#scan() : this.#expand(names), true);
       if (!this.#isGone()) this.#checkAsides();
+      if (rescan || names.some((name) => !isNote(name, this.#inICloud))) this.files?.wake();
       this.#guide.touch();
       for (const done of this.#batches) done();
     }, wait);
@@ -871,6 +903,9 @@ export class Daemon {
   }
 
   async resume(options: { readonly undo?: boolean } = {}): Promise<void> {
+    const filesOnly = this.files?.paused() !== undefined && this.paused() === undefined;
+    this.files?.resume(options.undo);
+    if (filesOnly) return;
     if (this.#isGone()) this.#recreate();
     this.#state.setPause(undefined);
     if (options.undo) {
@@ -912,6 +947,7 @@ export class Daemon {
     this.#index.built();
     this.#embedding?.touch(this.#client.state.remote.keys());
     this.#repairing = true;
+    this.files?.recheck();
     if (!recreated) this.#client.connect();
   }
 

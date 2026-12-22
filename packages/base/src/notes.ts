@@ -102,10 +102,13 @@ export function listNotes(sql: Sql, filter: { readonly type?: string } = {}): Ar
       );
 }
 
-export function selectedFiles(sql: Sql, reader: Principal): Set<string> {
+/** The files a reader's own notes name. A selection reaches a file only through its Document note. */
+export function namedFiles(sql: Sql, reader: Principal): Set<string> {
   const paths = new Set<string>();
-  for (const note of listNotes(sql, { type: "Document" })) {
-    if (!project(note, reader)) continue;
+  for (const note of sql.all<NoteRow>(
+    `SELECT ${COLUMNS} FROM notes WHERE deletedAt IS NULL AND fm ->> '$.file' IS NOT NULL`,
+  )) {
+    if (!project(note, reader) || (reader.selection && note.type !== "Document")) continue;
     const path = attachmentPath(note);
     if (path) paths.add(pathKey(path));
   }

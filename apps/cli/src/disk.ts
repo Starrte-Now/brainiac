@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -12,11 +12,12 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join, posix, sep } from "node:path";
+import { basename, dirname, extname, join, posix, sep } from "node:path";
 
-import { isUlid, normalizePath } from "@kipi/core";
+import { isUlid, normalizePath, pathKey } from "@kipi/core";
 
 import { codeOf } from "./errors.ts";
 import { exchange } from "./swap.ts";
@@ -263,4 +264,108 @@ export function remove(disk: Disk, path: string, expected: string, noteId?: stri
     ...(kept !== undefined && { aside: kept }),
     ...(unseen !== undefined && { unseen }),
   };
+}
+
+/** The exact bytes a file is expected to hold. Anything else at its path is the person's own. */
+export interface Copy {
+  readonly sha256: string;
+  readonly bytes: number;
+}
+
+export type Outcome = "done" | "missing" | "changed" | "taken";
+
+export const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+const incoming = (disk: Disk) => asideFolder({ ...disk, aside: join(disk.root, ".kipi", "incoming") });
+
+function stage(disk: Disk): string {
+  const folder = incoming(disk);
+  if (!folder) throw new Error("The vault's .kipi folder isn't a plain folder, so files can't be written.");
+  return join(folder, randomBytes(8).toString("hex"));
+}
+
+/** A crash can leave a verified file here on its way in or out. The record or the person's folder has the other copy. */
+export function clearIncoming(disk: Disk): void {
+  const folder = incoming(disk);
+  if (folder) for (const name of readdirSync(folder)) rmSync(join(folder, name), { force: true });
+}
+
+export function holds(disk: Disk, path: string, copy: Copy): boolean {
+  return inVault(disk, path) && isCopy(join(disk.root, path), copy);
+}
+
+function isCopy(full: string, copy: Copy): boolean {
+  if (kind(full) !== "file" || lstatSync(full).size !== copy.bytes) return false;
+  return sha256Of(readFileSync(full)) === copy.sha256;
+}
+
+/** Puts a file in the folder whole or not at all, and never over anything. */
+export function placeFile(disk: Disk, path: string, bytes: Uint8Array): Outcome {
+  const full = join(disk.root, path);
+  if (!inVault(disk, path) || kind(full) !== "none") return "taken";
+  const staged = stage(disk);
+  try {
+    const fd = openSync(staged, "wx");
+    try {
+      writeFileSync(fd, bytes);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    disk.step?.("temp", path);
+    mkdirSync(dirname(full), { recursive: true });
+    return inVault(disk, path) && linked(staged, full) ? "done" : "taken";
+  } finally {
+    rmSync(staged, { force: true });
+  }
+}
+
+function linked(from: string, to: string): boolean {
+  try {
+    linkSync(from, to);
+    return true;
+  } catch (error) {
+    if (codeOf(error) === "EEXIST") return false;
+    throw error;
+  }
+}
+
+/** Takes a file off the disk only while it still holds what Kipi put there. */
+export function removeFile(disk: Disk, path: string, copy: Copy): Outcome {
+  if (!inVault(disk, path)) return "changed";
+  const full = join(disk.root, path);
+  if (kind(full) === "none") return "missing";
+  if (!isCopy(full, copy)) return "changed";
+  const staged = stage(disk);
+  renameSync(full, staged);
+  disk.step?.("swapped", path);
+  if (!isCopy(staged, copy)) {
+    const ext = extname(full);
+    const beside = `${full.slice(0, full.length - ext.length)} (kept ${basename(staged)})${ext}`;
+    if (!linked(staged, full)) linkSync(staged, beside);
+    rmSync(staged, { force: true });
+    return "changed";
+  }
+  rmSync(staged, { force: true });
+  return "done";
+}
+
+export function moveFile(disk: Disk, from: string, to: string, copy: Copy): Outcome {
+  if (!inVault(disk, from) || !inVault(disk, to)) return "taken";
+  const [source, target] = [join(disk.root, from), join(disk.root, to)];
+  if (kind(source) === "none") return "missing";
+  if (!isCopy(source, copy)) return "changed";
+  if (pathKey(from) === pathKey(to) && kind(target) !== "none") {
+    const [a, b] = [lstatSync(source), lstatSync(target)];
+    if (a.dev !== b.dev || a.ino !== b.ino) return "taken";
+    const staged = stage(disk);
+    renameSync(source, staged);
+    renameSync(staged, target);
+    return "done";
+  }
+  mkdirSync(dirname(target), { recursive: true });
+  if (!inVault(disk, to)) return "taken";
+  if (!linked(source, target) && !isCopy(target, copy)) return "taken";
+  removeFile(disk, from, copy);
+  return "done";
 }
