@@ -1,9 +1,10 @@
+import { labelsOf } from "@kipi/core";
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { sign } from "../approve.ts";
 import { ready, SENSITIVE_EXAMPLES, showsConnections, stepsFor, unreachable } from "../handoff.ts";
-import type { Access, HandoffView, Step } from "../handoff.ts";
+import type { HandoffView, Step } from "../handoff.ts";
 import { calm } from "../motion.ts";
 import { ask, errorOf, jsonPost } from "../ask.ts";
 import { handoffViewOf } from "../decode.ts";
@@ -13,20 +14,6 @@ import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const MINUTE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-const day = (c: Access) => `${c.name}, connected ${DAY.format(c.connectedAt)}`;
-
-function labelsOf(connections: ReadonlyArray<Access>): ReadonlyMap<string, string> {
-  const counts = new Map<string, number>();
-  for (const c of connections) counts.set(day(c), (counts.get(day(c)) ?? 0) + 1);
-  return new Map(
-    connections.map((c) => [
-      c.id,
-      (counts.get(day(c)) ?? 0) > 1 ? `${c.name}, connected ${MINUTE.format(c.connectedAt)}` : day(c),
-    ]),
-  );
-}
 
 async function post(path: string, body: object) {
   const answer = await ask(path, jsonPost(body));
