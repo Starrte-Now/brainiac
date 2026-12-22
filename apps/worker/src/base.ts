@@ -245,6 +245,8 @@ export interface Caller {
 }
 
 const REMEMBERED_CALLS = 100;
+/** A longer call is a write or an import, which nobody repeats by habit. */
+const REMEMBERED_CHARS = 2_000;
 const REPEAT_MS = 10 * 60_000;
 
 export class Base extends DurableObject<Env> {
@@ -352,14 +354,13 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /** Digests of the last calls and when each was made, to tell a repeat. In memory only. */
+  /** The last short calls and when each was made, to tell a repeat. In memory only. */
   readonly #lastCalls = new Map<string, number>();
 
   #isRepeat(from: string, name: string, args: unknown): boolean {
     const now = Date.now();
-    const call = createHash("sha256")
-      .update(JSON.stringify([from, name, args]))
-      .digest("base64url");
+    const call = JSON.stringify([from, name, args]);
+    if (call.length > REMEMBERED_CHARS) return false;
     const before = this.#lastCalls.get(call);
     this.#lastCalls.delete(call);
     this.#lastCalls.set(call, now);
