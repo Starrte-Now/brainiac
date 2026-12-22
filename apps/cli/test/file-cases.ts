@@ -602,6 +602,41 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.daemon.stop();
     },
 
+    async "files: a document still being embedded is found by its words, and never costs the notes their meaning"() {
+      const gate = Promise.withResolvers<void>();
+      const batches: Array<number> = [];
+      const v = await laptop({
+        tokenKey: tokenKey(TOKEN),
+        embedder: {
+          async embed(texts) {
+            const pages = texts.filter((text) => text.includes("birdwatching")).length;
+            if (pages > 0) {
+              batches.push(texts.length);
+              if (batches.length === 2) await gate.promise;
+            }
+            return byWord.embed(texts);
+          },
+        },
+      });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(
+        letter.id,
+        Array.from({ length: 10 }, (_, i) => `Page ${i}: weekend birdwatching.`),
+      );
+      await v.until(() => batches.length === 2, "the second batch to start");
+      const copy = offlineCopy(v);
+      equal((await said(copy, "search", { text: "start" })).mode, "hybrid", "notes keep their meaning");
+      same(await documents(copy, "birdwatching"), [letter.id], "the document has its words");
+      v.record.seed("01M6AAAAAAAAAAAAAAAAAAAAF3", "notes/later.md", "one more birdwatching note\n");
+      v.record.site({ op: "move", noteId: NOTE, baseRev: 1, path: "notes/moved.md" });
+      await v.until(() => v.read("notes/later.md") !== undefined, "a note made meanwhile");
+      gate.resolve();
+      await v.daemon.embedded();
+      same(batches, [4, 4, 1, 2], "a few pages at a time, and the note before the pages left");
+      copy.close();
+      v.daemon.stop();
+    },
+
     async "files: kipi doctor counts a document's pages among what is still to embed"() {
       const gate = Promise.withResolvers<boolean>();
       const v = await laptop({

@@ -80,8 +80,10 @@ The result installs only if the note's revision still matches, so an old result 
   version of each note the device keeps, in the background. A synced delete or loss of access removes a note's
   vectors as soon as the index can be written. Sync continues if the index is locked, and the daemon retries the
   purge.
-- **Offline ranking needs every vector.** It embeds the question, in a separate worker, only when every chunk in the
-  caller's scope has a vector, then uses the shared ranking. Otherwise, or with no model, it falls back to
+- **Offline ranking needs every note's vectors.** It embeds the question, in a separate worker, only when every note in
+  the caller's scope has them, then uses the shared ranking. A document's pages don't count, since one takes the daemon
+  about 2 s on one thread: it embeds the notes first, then a few pages at a time, and until then a page is found by its
+  words alone. Otherwise, or with no model, it falls back to
   `mode: "keyword"` and says so.
 
 ### Languages
