@@ -269,8 +269,8 @@ list instead returns `needsApproval` with an `approval_id` and a `link` to `<dom
   answers. Quote values exactly as returned. Run `verify` on documents. Dry-run bulk changes. Never write
   vault files directly.
 - **Hook.** The plugin installs a Claude Code hook ([`hook.ts`](../../apps/cli/src/hook.ts)) that blocks Edit, Write
-  and shell commands touching the vault path, and Read, Grep and Glob on sensitive folders, `documents/files/`,
-  `unorganized/` and `inbox/`, and on `INDEX.md` where the laptop keeps sensitive notes. It points to the tools. It is advisory: other programs can still read and write the
+  and shell commands touching the vault path, and Read, Grep and Glob on the folders that hold private notes, any
+  `files/` folder, `unorganized/` and `inbox/`, and on `INDEX.md` where the laptop keeps sensitive notes. It points to the tools. It is advisory: other programs can still read and write the
   folder, and their edits sync as unattributed ([contract](./01_contract.md) §3).
 - **Prompts.** "File my inbox", "What's missing for an application", "Tidy my record" and "Review my record"
   ([`prompts.ts`](../../packages/base/src/prompts.ts)), so a subscription user starts common jobs in one line.

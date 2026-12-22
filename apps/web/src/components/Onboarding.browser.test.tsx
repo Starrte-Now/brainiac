@@ -5,12 +5,14 @@ import { render } from "../../test/render.tsx";
 import { reopenChecklist, save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
 
+const agent = vi.hoisted(() => ({ connected: false }));
+
 vi.mock(import("../record.ts"), async (importOriginal) => {
   const fixture = await import("../../test/tab.ts");
   const { client } = fixture.tab();
   return {
     ...(await importOriginal()),
-    api: async () => Response.json({ connected: false, observed: false, project: null }),
+    api: async () => Response.json({ connected: agent.connected, observed: false, project: null }),
     useRecord: () => ({
       status: "live",
       client,
@@ -25,6 +27,7 @@ vi.mock(import("../record.ts"), async (importOriginal) => {
 
 beforeEach(() => {
   localStorage.clear();
+  agent.connected = false;
   setLive({ tour: undefined, row: undefined, offered: false });
 });
 
@@ -59,6 +62,19 @@ it("offers setup without manual completion and explains unobservable reads", asy
   await expect
     .element(screen.getByRole("button", { name: "Answer and citation match" }))
     .not.toBeInTheDocument();
+});
+
+it("Check activity, or coming back to the tab, notices the agent's first read", async () => {
+  for (const check of ["button", "focus"]) {
+    agent.connected = false;
+    await using screen = await render(checklist);
+    await screen.getByRole("button", { name: /Connect an agent/ }).click();
+    await expect.element(screen.getByText("Waiting for a successful read.")).toBeVisible();
+    agent.connected = true;
+    if (check === "button") await screen.getByRole("button", { name: "Check activity" }).click();
+    else dispatchEvent(new Event("focus"));
+    await expect.element(screen.getByRole("button", { name: "Connect an agent (done)" })).toBeVisible();
+  }
 });
 
 it("Not now on the first-visit offer remembers it and opens the tour's row", async () => {

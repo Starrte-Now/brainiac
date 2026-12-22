@@ -357,6 +357,7 @@ describe("no route takes a base id from the request", () => {
     "/account/passkeys/remove",
     "/cli/login",
     "/cli/logout",
+    "/cli/files",
     "/connectors/github/webhook",
     "/connectors/github/install",
     "/connectors/github/setup",

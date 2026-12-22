@@ -1,4 +1,4 @@
-import { isEmail, validSelection } from "@kipi/base";
+import { isEmail, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
 import type { FileToken, Signature, NeedsApproval } from "@kipi/base";
 import { type } from "arktype";
 import { EXTENSION_ORIGIN, isPlanItem } from "@kipi/core";
@@ -24,8 +24,6 @@ export type Session = () => Promise<
     }
   | undefined
 >;
-
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 const SHA = /^[0-9a-f]{64}$/;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -306,17 +304,9 @@ async function serveApi(
       const files = await record.files(PERSON);
       return "status" in files ? refusal(files) : json({ files });
     }
-    const mime = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-    if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) return tooLarge();
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    if (bytes.byteLength > MAX_UPLOAD_BYTES) return tooLarge();
-    if (bytes.byteLength === 0) return failed(400, "That file is empty.");
-    const name = fileName(request.headers.get(FILE_NAME));
-    const uploaded = await record.upload(
-      bytes,
-      { mime: MIME.test(mime) ? mime : "application/octet-stream", ...(name !== undefined && { name }) },
-      PERSON,
-    );
+    const sent = await readUpload(request);
+    if (sent instanceof Response) return sent;
+    const uploaded = await record.upload(sent.bytes, sent.input, PERSON);
     if ("status" in uploaded || "error" in uploaded) return refusal(uploaded);
     return json({ file: uploaded.file, sidecar: uploaded.sidecar });
   }
@@ -596,9 +586,29 @@ function fileName(header: string | null): string | undefined {
   }
 }
 
+/** What an upload sent, from the site or a laptop's folder, or why it isn't taken. */
+export async function readUpload(request: Request): Promise<
+  | {
+      readonly bytes: Uint8Array;
+      readonly input: { readonly mime: string; readonly name?: string };
+    }
+  | Response
+> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) return tooLarge();
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) return tooLarge();
+  if (bytes.byteLength === 0) return failed(400, "That file is empty.");
+  const mime = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const name = fileName(request.headers.get(FILE_NAME));
+  return {
+    bytes,
+    input: { mime: MIME.test(mime) ? mime : "application/octet-stream", ...(name !== undefined && { name }) },
+  };
+}
+
 const tooLarge = () => failed(413, `Files can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
 
 type Refusal = { readonly status: "forbidden"; readonly reason: string } | { readonly error: string };
 
-const refusal = (result: Refusal) =>
+export const refusal = (result: Refusal) =>
   "status" in result ? failed(403, result.reason) : failed(400, result.error);

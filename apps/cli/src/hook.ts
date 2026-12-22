@@ -126,15 +126,19 @@ export function refusal(
   }
 
   if (READS.has(call.tool_name)) {
-    const parts = call.tool_name === "Glob" ? (text(input["pattern"])?.split("/") ?? []) : [];
-    const wild = parts.findIndex((part) => /[*?[{]/.test(part));
-    const fixed = (wild < 0 ? parts : parts.slice(0, wild)).join("/") || ".";
+    const pattern = call.tool_name === "Glob" ? (text(input["pattern"])?.split("/") ?? []) : [];
+    const wild = pattern.findIndex((part) => /[*?[{]/.test(part));
+    const fixed = (wild < 0 ? pattern : pattern.slice(0, wild)).join("/") || ".";
     const target = at(text(input["file_path"]) ?? text(input["path"]) ?? ".", fixed);
     const blocked = [...PRIVATE, ...(keepSensitive ? [INDEX] : [])]
       .map((folder) => join(vault, folder))
       .find((folder) => within(target, folder) || within(folder, target));
-    if (blocked)
-      return `${blocked} holds sensitive notes, vault documents or raw inbox input, so it isn't read from disk. ${tools}, which apply this connection's permissions.`;
+    // A note's file sits in a files/ folder beside it, and every file the upload checks clear is sensitive.
+    const parts = relative(vault, target).split(sep);
+    const files = within(target, vault) ? parts.findIndex((part) => part.toLowerCase() === "files") : -1;
+    const beside = files < 0 ? undefined : join(vault, ...parts.slice(0, files + 1));
+    if (blocked ?? beside)
+      return `${blocked ?? beside} holds sensitive notes, vault documents or raw inbox input, so it isn't read from disk. ${tools}, which apply this connection's permissions.`;
   }
   return undefined;
 }

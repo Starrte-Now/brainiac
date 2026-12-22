@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { configDir, loadConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
-import { isMassChange, isNote, otherSyncTools } from "../src/guards.ts";
+import { isMassChange, isNote, isTemporary, otherSyncTools, unplaceable } from "../src/guards.ts";
 import type { ToolCall } from "../src/hook.ts";
 import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
@@ -43,6 +43,36 @@ describe("what the daemon takes from disk", () => {
     expect(isMassChange(5, 60)).toBe(false);
     expect(isMassChange(50, 10_000)).toBe(false);
     expect(isMassChange(51, 10_000)).toBe(true);
+  });
+});
+
+describe("which files the daemon moves", () => {
+  it("never uploads what an editor, a browser or the system leaves while it works", () => {
+    for (const path of [
+      ".DS_Store",
+      "scans/.~kipi-1234abcd-a.pdf",
+      "~$cv.docx",
+      "cv.docx~",
+      "a.tmp",
+      "film.mp4.crdownload",
+      "x.pdf.download/x.pdf",
+      "scans/Thumbs.db",
+      ".git/config",
+    ])
+      expect(isTemporary(path), path).toBe(true);
+    for (const path of ["cv.pdf", "part.txt", "downloads/cv.pdf", "a.template.docx", "tmp/cv.pdf"])
+      expect(isTemporary(path), path).toBe(false);
+  });
+
+  it("never writes a file where it would be a note, hidden or, on Windows, something else", () => {
+    expect(unplaceable("unorganized/files/a.pdf", "win32")).toBeUndefined();
+    expect(unplaceable("unorganized/files/a.md")).toMatch(/note/);
+    expect(unplaceable("unorganized/files/A.MD")).toMatch(/note/);
+    expect(unplaceable(".git/hooks/post-checkout")).toMatch(/hidden/);
+    for (const path of ["a.pdf:stream", "folder./a.pdf", "a.pdf ", "what?.pdf"]) {
+      expect(unplaceable(path, "win32"), path).toMatch(/Windows/);
+      expect(unplaceable(path, "linux"), path).toBeUndefined();
+    }
   });
 });
 
@@ -229,6 +259,8 @@ describe("kipi hook", () => {
       ["Read", { file_path: join(vault, "facts/tests/ielts-2026-11.md") }],
       ["Read", { file_path: join(vault, "facts/education/bsc-northvale.md") }],
       ["Read", { file_path: join(vault, "documents/files/transcript-bsc.pdf") }],
+      ["Read", { file_path: join(vault, "applications/tum/files/transcript-bsc.pdf") }],
+      ["Grep", { pattern: "cgpa", path: join(vault, "applications/tum/Files") }],
       ["Read", { file_path: join(vault, "unorganized/upload-2026-11-15-0a1b2c3d4e5f.md") }],
       ["Read", { file_path: "inbox/a.md" }, vault],
       ["Read", { file_path: join(code, "ids/passport.md") }],
@@ -256,6 +288,7 @@ describe("kipi hook", () => {
     const calls: Array<[string, ToolCall["tool_input"], string?]> = [
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
+      ["Read", { file_path: join(code, "files/main.ts") }],
       ["Edit", { file_path: join(code, "main.ts") }],
       ["Write", { file_path: join(home, "kipi-notes.md") }],
       ["Bash", { command: "ls -la" }],

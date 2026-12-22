@@ -1,8 +1,9 @@
-import { tokenBase, validSelection } from "@kipi/base";
+import { refuseUpload, tokenBase, validSelection } from "@kipi/base";
 
 import { cliLoginDone, cliLoginInvalid, cliLoginPage } from "./auth/pages.ts";
 import { ACTOR_HEADER } from "./base.ts";
 import type { Env } from "./env.ts";
+import { readUpload, refusal } from "./site.ts";
 
 export type SignedIn = () => Promise<
   { readonly baseId: string; readonly email: () => Promise<string | undefined> } | undefined
@@ -104,3 +105,47 @@ export async function cliLogout(request: Request, env: Pick<Env, "BASE">): Promi
   if (!token || !(await record?.logout(token))) return refused(401, "Unauthorized");
   return new Response(null, { status: 204 });
 }
+
+const FILE = /^\/cli\/files\/([0-9a-f]{64})$/;
+
+/**
+ * The files of a laptop's copy, for its CLI token alone: what it may keep, one file's bytes, and a file saved in its
+ * folder. `?sensitive=1` says the device keeps sensitive notes, which only ever narrows what the record decides.
+ */
+export async function cliFiles(request: Request, env: Pick<Env, "BASE">): Promise<Response> {
+  const { pathname, searchParams } = new URL(request.url);
+  const token = bearer(request);
+  const record = token === undefined ? undefined : recordOf(env, tokenBase(token));
+  const connection = token === undefined ? undefined : await record?.authenticate(token);
+  if (!record || !connection) return refused(401, "Unauthorized");
+  const keepsSensitive = searchParams.get("sensitive") === "1";
+  const noUploads = refuseUpload({ actor: `connection:${connection.id}`, now: 0, connection }, undefined);
+  if (request.method === "POST" && pathname === "/cli/files") {
+    if (noUploads) return refusal(noUploads);
+    const sent = await readUpload(request);
+    if (sent instanceof Response) return sent;
+    const saved = await record.saveLaptopFile(connection.id, sent.bytes, sent.input);
+    return "id" in saved ? listing(saved) : refusal(saved);
+  }
+  if (request.method !== "GET") return refused(405, "Method not allowed");
+  if (pathname === "/cli/files") {
+    const files = await record.laptopFiles(connection.id, keepsSensitive);
+    if ("status" in files) return refusal(files);
+    return listing({ files, ...(noUploads && "reason" in noUploads && { refused: noUploads.reason }) });
+  }
+  const id = FILE.exec(pathname)?.[1];
+  const file = id === undefined ? null : await record.openLaptopFile(connection.id, keepsSensitive, id);
+  if (!file) return refused(404, "Not found");
+  return new Response(file.bytes, {
+    headers: {
+      "cache-control": "private, no-store",
+      "content-disposition": "attachment",
+      "content-security-policy": "sandbox; default-src 'none'",
+      "content-type": "application/octet-stream",
+      "x-content-type-options": "nosniff",
+      "x-file-sha256": file.sha256,
+    },
+  });
+}
+
+const listing = (body: object) => Response.json(body, { headers: { "cache-control": "no-store" } });

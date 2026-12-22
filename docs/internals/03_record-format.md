@@ -24,15 +24,16 @@ applying to TUM.
 └── .kipi/           state.db  index.db                    never synced
 ```
 
-The tree is the record as the site sees it. A local copy leaves out sensitive folders unless that device opts in,
-and never holds vault-document files. In `.kipi/`, `state.db` holds pending changes with their base text and must be
-kept. `index.db` is the search index and can be rebuilt.
+The tree is the record as the site sees it. A local copy leaves out sensitive notes and files unless that device opts
+in, and Kipi never writes a vault document to it. In `.kipi/`, `state.db` holds pending changes with their base text
+and must be kept. `index.db` is the search index and can be rebuilt.
 
 ## Files live beside their sidecars
 
 - **Every file has a sidecar note** (Document or Photo): what it is, who issued it, when it expires, which fields it
   proves. Its `file:` is a path relative to the note, like a relation. The cloud finds the stored file by the resolved
-  path. A local copy syncs markdown only, so it holds the sidecar note and not the file.
+  path. A local copy holds the file at that same path when the [contract](./01_contract.md) lets it (§5). A file first
+  saved in the laptop's folder stays where the person saved it, so there the sidecar's `file:` names no file.
 - **An upload gets a place and a sidecar in one transaction**, in `unorganized/`
   ([`vault.ts`](../../packages/base/src/vault.ts)). The person's filename can print a secret
   (`Passport_A1234567.pdf`), so it names nothing and no note holds it. It is kept on the file for the person only.
