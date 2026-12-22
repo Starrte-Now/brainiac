@@ -137,7 +137,7 @@ function isSafe(disk: Disk, op: Op, isNote: (path: string) => boolean): boolean 
   const paths = [op.path, ...(op.op === "rename" ? [op.to] : op.op === "place" && op.from ? [op.from] : [])];
   return (
     paths.every((path) => isNote(path) && inVault(disk, path)) &&
-    temps.every((temp) => isTempOf(temp, op.path)) &&
+    temps.every((temp) => isTempOf(temp, op.path) && kind(join(disk.root, temp)) !== "other") &&
     (op.op === "rename" || op.aside === null || ASIDE_NAME.test(op.aside)) &&
     (op.op === "rename" || op.noteId === undefined || isUlid(op.noteId))
   );
@@ -160,7 +160,12 @@ interface Found {
  * what they did, and the text it had before is handed to `keep`. Doing it twice changes nothing more, so a kill in
  * here is no different.
  */
-function undo(disk: Disk, ops: ReadonlyArray<Op>, { keep, changed }: Found): void {
+function undo(
+  disk: Disk,
+  ops: ReadonlyArray<Op>,
+  isNote: (path: string) => boolean,
+  { keep, changed }: Found,
+): void {
   const at = (path: string) => join(disk.root, path);
   const digest = (path: string) => {
     const text = readPlain(at(path));
@@ -238,6 +243,8 @@ function undo(disk: Disk, ops: ReadonlyArray<Op>, { keep, changed }: Found): voi
   };
   for (const op of ops.toReversed()) {
     try {
+      // Again, as what is on the disk now decides it: a step before this one, or something else, may have changed it.
+      if (!isSafe(disk, op, isNote)) continue;
       undoOne(op);
     } catch (error) {
       // A program may hold the file. What is left beside it is still found by its name, and kept for `kipi restore`.
@@ -256,6 +263,6 @@ export function recover(
   isNote: (path: string) => boolean,
   found: Found,
 ): void {
-  undo(disk, unfinished(disk, done, isNote), found);
+  undo(disk, unfinished(disk, done, isNote), isNote, found);
   discard(disk.root);
 }

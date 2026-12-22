@@ -2925,9 +2925,18 @@ cases["a journal something else wrote moves nothing but notes, and a broken one 
       { op: "remove", path: "notes/planted.md", moved: "outside.md", aside: null },
       { op: "place", path: a, was: null, now: "0".repeat(64), made: a, staged: a, spare: a, aside: null },
     ];
+    const linked = "notes/.~kipi-deadbeef-linked.md";
+    symlinkSync(join(v.root, "outside.md"), join(v.root, linked));
+    lines.push({ op: "remove", path: "notes/linked.md", moved: linked, aside: null });
     v.write(".kipi/writing", `${lines.map((line) => JSON.stringify(line)).join("\n")}\n{"op":"pla`);
     const again = await open(v.record, v.root);
-    for (const path of ["notes/x.js", ".obsidian/main.js", "../planted.md", "notes/planted.md"])
+    for (const path of [
+      "notes/x.js",
+      ".obsidian/main.js",
+      "../planted.md",
+      "notes/planted.md",
+      "notes/linked.md",
+    ])
       equal(again.read(path), undefined, path);
     equal(again.read("notes/a.md"), v.record.note(A)?.raw);
     again.daemon.stop();
