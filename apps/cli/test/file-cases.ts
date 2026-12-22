@@ -471,6 +471,20 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.daemon.stop();
     },
 
+    async "files: a file that never stops growing never keeps a deleted document's text here"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN), settleMs: 1 });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      rmSync(join(v.root, pathOf(v.record, letter.id)));
+      for (let size = 1; textsOf(v).length > 0; size++) {
+        v.write("growing.txt", "x".repeat(LETTER.length + size));
+        v.sync.wake();
+        await v.sync.nextPass();
+      }
+      v.daemon.stop();
+    },
+
     async "files: a document deleted while nothing ran takes its text with it at the next start, out of reach or not"() {
       const v = await laptop({ tokenKey: tokenKey(TOKEN) });
       const letter = v.record.upload(LETTER, "letter");

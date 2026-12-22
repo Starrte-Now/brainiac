@@ -503,14 +503,16 @@ export class FileSync {
   /** The documents still here. One of another size was edited, though it may never be hashed, as when it is empty. */
   #here(): Set<string> {
     const { root } = this.#host.disk;
+    const settling = new Set([...this.#settling.values()].map(({ size }) => size));
     return new Set(
       this.store
         .held()
         .filter((file) => {
           if (file.gone) return false;
-          // Nothing there may be a move, which the scan follows. Something else there, a link included, is not it.
+          // One that is missing may have been moved, while a file of its size settles somewhere for the scan to follow.
+          // Something else in its place, a link included, is not it.
           const there = plainFile(root, file.path);
-          return there ? there.size === file.bytes : !isTaken(root, file.path);
+          return there ? there.size === file.bytes : settling.has(file.bytes) && !isTaken(root, file.path);
         })
         .map((file) => file.id),
     );
