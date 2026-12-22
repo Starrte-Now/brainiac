@@ -59,7 +59,7 @@ export function passagesOf(body: string): Array<Passage> {
 }
 
 /** The share of the question a text holds, each word weighed by how rare it is in the record. */
-export function shareOf(text: string, words: ReadonlyArray<Word>, matcher: Holds): number {
+function shareOf(text: string, words: ReadonlyArray<Word>, matcher: Holds): number {
   const whole = words.reduce((sum, word) => sum + word.weight, 0);
   if (whole === 0) return 0;
   const holds = matcher(text);
