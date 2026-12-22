@@ -80,6 +80,9 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
   as a proposal whatever the level. Anything the record already has, by type key, title or inbox text, comes back
   `duplicate`, so importing again changes nothing.
 
+- `log`: add a line to a project's work diary, or git's months from `kipi diary` ([contract](./01_contract.md) §3). It
+  refuses until the diary is on, which `describe` says. A CV and a form get a log as one line a month (`logText` in
+  [`diary.ts`](../../packages/base/src/diary.ts)), so two years on ten projects still fit in one answer.
 - `report`: tell the Kipi team that Kipi failed, confused or misled the agent, or that something is missing. The same
   tool failing twice in a row for one connection adds a line to the error that suggests it. It changes nothing in the
   record, and the words are redacted before they leave ([contract](./01_contract.md), §5).

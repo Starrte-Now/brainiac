@@ -1652,6 +1652,7 @@ const cases: Record<string, () => Promise<void>> = {
           "inbox",
           "photos",
           "fill_form",
+          "log",
           "report",
         ],
       );

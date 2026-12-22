@@ -160,7 +160,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     folder: "settings",
     key: ["kind"],
     fields: {
-      kind: { values: ["agents", "glossary", "views", "review", "outputs"], required: true },
+      kind: { values: ["agents", "glossary", "views", "review", "outputs", "diary"], required: true },
       terms: { kind: "mapping", example: "{CGPA: GPA, NTU: Northvale Technical University}" },
     },
   },
@@ -206,6 +206,20 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       summary: { kind: "text" },
       sources: { kind: "list" },
       synced: { kind: "mapping", example: "{repo_id: R_kgDOJx, stars: 214}" },
+    },
+  },
+  /** What someone worked on, month by month, kept by the work diary (packages/base/src/diary.ts). */
+  WorkLog: {
+    version: 1,
+    folder: "facts/projects/log",
+    headline: "{title} · {first} to {last}",
+    fields: {
+      repo: { kind: "text", example: "github.com/nadiakarim/buskoi" },
+      project: { kind: "text" },
+      first: { kind: "date", example: "2025-03" },
+      last: { kind: "date", example: "2026-12" },
+      stack: { kind: "list", example: "[TypeScript, react]" },
+      links: { kind: "list", example: "[https://buskoi.example]" },
     },
   },
   ProjectClaim: {

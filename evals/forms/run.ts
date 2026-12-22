@@ -29,6 +29,7 @@ import {
   newRecord,
   SECRET_NAMES,
   SECRET_VALUES,
+  work,
   yearOfUse,
 } from "./world.ts";
 
@@ -63,7 +64,8 @@ if (options.dryRun) {
   for (const c of options.cases) {
     console.log(`${c.id} (difficulty ${c.difficulty}, ${fieldsOf(c.form).length} fields):`);
     const mcp = { url: "http://127.0.0.1:<port>/mcp", token: "<token>" };
-    if (c.before) dryRun({ prompt: c.before.prompt, model: options.model, mcp, system });
+    if (c.before && c.before.kind !== "works")
+      dryRun({ prompt: c.before.prompt, model: options.model, mcp, system });
     dryRun({ prompt: promptOf(c), model: options.model, mcp, system });
   }
   process.exit(0);
@@ -148,7 +150,15 @@ async function trial(c: Case, sample: number): Promise<Trial & { readonly row: R
   const sql = RECORDS[c.record]();
   let photos: Photos = new Map();
   let filing: Awaited<ReturnType<typeof session>> | undefined;
-  if (c.before) {
+  if (c.before?.kind === "works")
+    writeFileSync(
+      `${base}-diary.txt`,
+      [
+        ...(await work(sql, connection(sql, "write", true).connection)),
+        ...listNotes(sql).map(({ raw }) => raw),
+      ].join("\n"),
+    );
+  else if (c.before) {
     if (c.before.kind === "brings") {
       const brought = await bring(sql, connection(sql, "write", true).connection, c.before);
       ({ photos } = brought);

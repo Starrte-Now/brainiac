@@ -62,6 +62,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 
 - [Applications](./applications.md): The tracker, requirements, drafts and CVs, documents and expiry, packets, and letters.
 - [Projects](./projects.md): Projects, your personal contributions, and the GitHub connection.
+- [Work diary](./diary.md): what you build, logged from git on your laptop, ready for a CV
 - [Papers](./papers.md): Papers, DOIs, and ORCID.
 - [Profiles and drift checks](./profiles.md): Your profiles elsewhere and checking them for drift.
 - [Saved links](./links.md): Saving links and page snapshots.

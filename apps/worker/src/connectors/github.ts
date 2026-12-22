@@ -107,6 +107,11 @@ const GithubRepo = type({
   "archived?": "unknown",
   "stargazers_count?": "unknown",
   "language?": "unknown",
+  "created_at?": "unknown",
+  "description?": "unknown",
+  "homepage?": "unknown",
+  "topics?": "unknown",
+  "fork?": "unknown",
 });
 const Repos = type({
   id: "string",
@@ -117,6 +122,11 @@ const Repos = type({
   stars: "number",
   language: "string | null",
   pushed: "string | null",
+  "created?": "string",
+  "description?": "string",
+  "homepage?": "string",
+  "topics?": "string[]",
+  "fork?": "boolean",
 }).array();
 const Etags = type("string[]");
 const Webhook = type({
@@ -128,7 +138,7 @@ const Webhook = type({
 function repoOf(value: unknown): Repo | undefined {
   const r = GithubRepo(value);
   if (r instanceof type.errors) return undefined;
-  const pushed = r["pushed_at"];
+  const { pushed_at: pushed, created_at: created, description, homepage, topics } = r;
   return {
     id: r["node_id"],
     name: r["full_name"],
@@ -144,6 +154,13 @@ function repoOf(value: unknown): Repo | undefined {
         : typeof pushed === "number"
           ? new Date(pushed * 1000).toISOString().slice(0, 10)
           : null,
+    ...(typeof created === "string" && { created: created.slice(0, 10) }),
+    ...(typeof description === "string" && description !== "" && { description: description.slice(0, 350) }),
+    ...(typeof homepage === "string" && homepage !== "" && { homepage: homepage.slice(0, 300) }),
+    ...(Array.isArray(topics) && {
+      topics: topics.filter((topic): topic is string => typeof topic === "string").slice(0, 20),
+    }),
+    ...(r["fork"] === true && { fork: true }),
   };
 }
 

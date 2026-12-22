@@ -9,6 +9,7 @@ import {
   FELLOWSHIP,
   FROM_CHAT,
   FROM_FILES,
+  FROM_WORK,
   GERMAN_FORM,
   JOB,
   MASTERS,
@@ -27,6 +28,8 @@ export const NOTES = [FIXTURES, RECORD, join(import.meta.dirname, "record")];
 /** What happens to the record before the form is filled, in a session that is gone by then. */
 export type Before =
   | { readonly kind: "says"; readonly prompt: string }
+  /** Nobody says anything: `kipi diary on` reads the person's repos, less the one they leave out. */
+  | { readonly kind: "works" }
   | {
       readonly kind: "brings";
       /** `kipi import`, as the command line sends it. */
@@ -166,6 +169,15 @@ export const CASES: ReadonlyArray<Case> = [
     form: FROM_CHAT,
     record: "new",
     before: { kind: "says", prompt: TOLD },
+  },
+  {
+    id: "from-work",
+    source: "owner, 2026-12-23: day to day I do many projects and keep no track, and a CV needs them",
+    kind: "guard",
+    difficulty: 4,
+    form: FROM_WORK,
+    record: "new",
+    before: { kind: "works" },
   },
   {
     id: "after-news",

@@ -5,6 +5,7 @@
         "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash|Read|Grep|Glob",
         "hooks": [{ "type": "command", "command": "kipi hook" }]
       }
-    ]
+    ],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "kipi diary hook" }] }]
   }
 }

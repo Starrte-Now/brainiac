@@ -14,6 +14,7 @@ For a question start with `ask`, for a form with `draft` (below). Else call `des
 note's key facts, path and id, beside access, schema, settings and guidance. Follow `agents` house rules.
 `get` a note by its map id. `query` by type/fields before `search` by words/meaning. Read links with `related`.
 For unchecked or waiting work, query Work. If incomplete, say what's unavailable. Never guess hidden facts.
+If describe says `diary` is on, `log` each finished piece of work git won't show.
 
 ## Offer once in chat
 

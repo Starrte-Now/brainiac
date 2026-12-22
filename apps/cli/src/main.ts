@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import type { Answer } from "@kipi/base";
 
 import { configDir, loadConfig, readConfig, saveConfig } from "./config.ts";
-import type { Config } from "./config.ts";
+import type { Config, Diary } from "./config.ts";
 import type { Bridge } from "./filing.ts";
 import type { Source } from "./imports.ts";
 import { serveStdio } from "./mcp.ts";
@@ -25,6 +25,7 @@ kipi import [<file or folder>...] [--vault <folder>]
 kipi questions [--all] [--json]
 kipi photos [--json]
 kipi filing [on|off|now]
+kipi diary [on|off|show|log|skip] [<folder>...]
 kipi files [on|off|fetch]
 kipi sensitive [on|off]
 kipi search [--offline-model on|off]
@@ -399,6 +400,107 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         ? `Filing is on with ${config.filing.claude}.`
         : "Filing is off: kipi filing on turns it on.",
     );
+  }
+  if (command === "diary") {
+    const { lately, reposIn, sendWork, setDiary, shown, workIn } = await import("./diary.ts");
+    const repos = (rest.length > 0 ? rest : ["."]).flatMap((path) => {
+      const found = reposIn(resolve(path));
+      // Inside a repo, the folder names it; git finds its root.
+      return found.length > 0 ? found : [resolve(path)];
+    });
+    if (sub === "show") {
+      let any = false;
+      for (const repo of repos) {
+        const work = await workIn(repo);
+        if (!work) continue;
+        any = true;
+        console.log(`${shown(work).join("\n")}\n`);
+      }
+      return console.log(
+        any
+          ? "Nothing has left this computer. kipi diary on sends this, and keeps it current."
+          : "No commits of yours here. The diary counts the ones under the email git uses (git config user.email).",
+      );
+    }
+    if (sub === "hook") {
+      // Claude Code's SessionEnd hook. It must not hold the session up or fail it, so the work goes on alone.
+      if (!config.diary?.on || !config.server || !token) return;
+      const said: unknown = JSON.parse(await Bun.stdin.text());
+      if (typeof said !== "object" || said === null || !("cwd" in said) || typeof said.cwd !== "string")
+        return;
+      const { cwd } = said;
+      const [bin = process.execPath, ...args] = self();
+      spawn(bin, [...args, "diary", "log", cwd], { detached: true, stdio: "ignore" }).unref();
+      return;
+    }
+    const { diary } = config;
+    if (sub === undefined)
+      return console.log(
+        !diary?.on
+          ? "The work diary is off. kipi diary show <folder> prints what it would log, and kipi diary on <folder> turns it on."
+          : diary.sent
+            ? "The work diary is on: what you build in a repo is logged when an agent's session in it ends, and with kipi diary log."
+            : `The work diary waits for you: accept its setting under Proposals at ${config.server ?? "your Kipi site"}. Your projects go then.`,
+      );
+    if (!["on", "off", "log", "skip"].includes(sub)) fail(USAGE);
+    if (!config.server || !token) fail("kipi diary needs kipi login first.");
+    const server = config.server;
+    const { callRecord } = await import("./record.ts");
+    const call = (name: string, args: unknown) => callRecord(server, token, name, args);
+    // Read again for each change: a session's hook and the person's own command can run at once.
+    const kept = (): Diary => ({ on: false, folders: [], skip: [], sent: false, ...loadConfig(dir).diary });
+    const change = (part: Partial<Diary>) => {
+      const next = { ...kept(), ...part };
+      saveConfig(dir, { ...loadConfig(dir), diary: next });
+      return next;
+    };
+    /** The whole history the first time the record takes it, and only what is recent after that. */
+    const send = async (these: ReadonlyArray<string>) => {
+      const { sent, folders } = kept();
+      const { logged, lines, asked, off } = await sendWork(
+        sent ? these : folders.flatMap((folder) => reposIn(folder)),
+        call,
+        { stopped: () => !kept().on, skip: () => kept().skip, ...(sent && { since: lately(new Date()) }) },
+      );
+      for (const line of lines) console.log(line);
+      if (off)
+        return console.log(
+          `Nothing went yet: accept the "Work diary" setting under Proposals at ${server}. Your projects go by themselves after that.`,
+        );
+      if (!sent && asked > 0 && kept().on) change({ sent: true });
+      console.log(`Logged ${logged} ${logged === 1 ? "project" : "projects"}.`);
+    };
+    try {
+      if (sub === "skip") {
+        const work = await workIn(repos[0] ?? ".");
+        if (!work) fail("This folder isn't a repo with commits of yours.");
+        const name = work.repo ?? work.project;
+        change({ skip: [...new Set([...kept().skip, name])] });
+        await setDiary(call, { skip: name });
+        return console.log(
+          `${work.project} is left out from now on. Delete its log on the site to remove what is there.`,
+        );
+      }
+      if (sub === "log") {
+        if (!diary?.on) fail("The work diary is off: kipi diary on <folder> first.");
+        return await send(repos);
+      }
+      if (sub === "off") {
+        change({ on: false, folders: [], sent: false });
+        const status = await setDiary(call, { on: false });
+        return console.log(
+          `This laptop sends nothing more. ${status === "applied" ? "" : `Accept the change under Proposals at ${server}, so agents stop adding lines too. `}The logs stay: delete the ones you don't want on the site.`,
+        );
+      }
+      const folders = [
+        ...new Set([...kept().folders, ...(rest.length > 0 ? rest : ["."]).map((path) => resolve(path))]),
+      ];
+      change({ on: true, folders, sent: false });
+      await setDiary(call, { on: true });
+      return await send([]);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
   }
   if (command === "files") {
     const { request } = await import("./commands.ts");

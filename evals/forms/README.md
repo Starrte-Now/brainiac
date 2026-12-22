@@ -18,7 +18,8 @@ Three records ([`world.ts`](world.ts)):
   every note by counting, and looked efficient doing it.
 - **Crowded**: the same facts under 1,200 daily notes, many of them other people's phone numbers, visas and blood groups.
 - **New**: empty. An earlier session, gone by the time the form comes, files a LinkedIn export, a CV, a scan and a photo,
-  or one long message in two languages. The person accepts what it proposed.
+  or one long message in two languages. The person accepts what it proposed. In `from-work` nobody says anything:
+  `kipi diary on` reads five git repos made for the run, one of them a client's that is left out and one a team's.
 
 ## Forms
 
@@ -82,6 +83,9 @@ research question of its own: the rules now ask it to say so.
 
 Not measured: GPT, which was out of usage, and the claude.ai connector itself (`--no-skill` gives a model what the
 connector would, and filled 167 of 167 fields).
+
+`from-work`, three samples a model: the person's projects, dates and results all came from git, with no teammate's work,
+client's name or committed key in any of six. Without the diary the record holds none of it.
 
 ## Adding a form
 

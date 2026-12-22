@@ -1,5 +1,6 @@
 import { splitNote } from "@kipi/core";
 
+import { logText } from "./diary.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Principal } from "./project.ts";
 import { search } from "./search.ts";
@@ -9,6 +10,8 @@ import type { Sql } from "./sql.ts";
 export const CLIENT_SHOWS = 50_000;
 /** What the notes in one answer may take: the rules, names and message beside them need the rest. */
 export const ANSWER_CHARS = CLIENT_SHOWS - 8_000;
+/** What a year or more of work on one project takes: its largest pieces, newest first. */
+export const LOG_CHARS = 1_500;
 /** A longer note is cut, so one long page can't push out the facts beside it. */
 const NOTE_CHARS = 6_000;
 
@@ -32,8 +35,9 @@ export const folderOf = (path: string) => path.split("/").slice(0, -1).join("/")
 const REPEATED = /^(?:id|type|verified):.*(?:\r?\n|$)(?:[ \t]+.*(?:\r?\n|$))*/gm;
 
 /** The note as it was written, less `REPEATED`. Cut as text: parsing a thousand notes takes longer than ranking them. */
-function formText({ raw }: NoteRow): { readonly text: string; readonly cut?: true } {
-  const { yaml, body } = splitNote(raw);
+function formText({ raw, type }: NoteRow): { readonly text: string; readonly cut?: true } {
+  const { yaml, body: whole } = splitNote(raw);
+  const body = type === "WorkLog" ? logText(raw, LOG_CHARS) : whole;
   const text = `${yaml.replaceAll(REPEATED, "").trim()}\n\n${body.trim()}`.trim();
   return text.length > NOTE_CHARS ? { text: text.slice(0, NOTE_CHARS), cut: true } : { text };
 }
