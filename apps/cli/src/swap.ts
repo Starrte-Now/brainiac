@@ -57,8 +57,9 @@ function posix(): Swap | undefined {
 
 /**
  * ReplaceFileW puts a's file at b and moves b's file, as one file object (so an editor's open handle follows
- * it), to the backup name `spare`; a's name is free then, and the displaced file takes it. Not one step: a
- * crash between the two leaves the displaced file at `spare`, a temp name the daemon recovers on its next start.
+ * it), to the backup name `spare`; a's name is free then, and the displaced file takes it. Not one step, and nor
+ * is ReplaceFileW itself: a kill can leave b's name empty. The journal has all three names, and the next start undoes
+ * it (journal.ts).
  */
 function windows(): Swap {
   const { symbols } = dlopen("kernel32.dll", {
@@ -99,7 +100,7 @@ function windows(): Swap {
 
 let native: Swap | undefined | null = null;
 
-export function exchange(a: string, b: string, spare = `${a}~`): Outcome {
+export function exchange(a: string, b: string, spare: string): Outcome {
   if (native === null) native = load();
   return native ? native(a, b, spare) : "unsupported";
 }

@@ -26,12 +26,14 @@ import {
   readNote,
   readPlain,
   remove,
-  sha256Of,
   tempTarget,
   walkVault,
-  writeJournal,
+  sha256Of,
+  tempBeside,
 } from "./disk.ts";
-import type { Disk, Journal, Placed } from "./disk.ts";
+import type { Disk, Placed } from "./disk.ts";
+import { openJournal, recover } from "./journal.ts";
+import type { Journal } from "./journal.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync, leaveSensitive } from "./file-sync.ts";
@@ -133,6 +135,7 @@ export class Daemon {
   readonly held = new Map<string, string>();
   readonly #batches = new Set<() => void>();
   readonly #disk: Disk;
+  readonly #unjournaled: Disk;
   readonly #journal: Journal;
   readonly #inICloud: boolean;
   readonly #guide: FolderGuide;
@@ -144,16 +147,19 @@ export class Daemon {
     this.#state = state;
     this.#index = index;
     this.#repairing = repairing;
-    this.#journal = writeJournal(options.root);
+    this.#journal = openJournal(options.root);
     this.#disk = {
       root: options.root,
       aside: join(options.root, ".kipi", "displaced"),
       ...options.disk,
-      writing: (text) => this.#journal.add(text),
+      journal: this.#journal,
     };
     this.#inICloud = inICloud(options.root);
+    // The guide can always be made again, and no transaction records it, so its writes aren't journaled.
+    const { journal: _, ...unjournaled } = this.#disk;
+    this.#unjournaled = unjournaled;
     this.#guide = new FolderGuide({
-      disk: this.#disk,
+      disk: unjournaled,
       keepSensitive: options.keepSensitive ?? false,
       ready: () => !this.#isGone(),
       notes: () => this.#client.state.remote,
@@ -209,6 +215,22 @@ export class Daemon {
     const { index, fresh } = openIndex(join(options.root, ".kipi", "index.db"));
     const repairing = Boolean(options.repair) || copied || state.allKnown().length === 0;
     const daemon = new Daemon(options, state, index, repairing);
+    // First of all: until a write that was cut short is undone, the folder says things the person never did.
+    recover(daemon.#disk, state.wrote(), (path) => isNote(path, icloud), {
+      keep: ({ path, text, noteId, aside }) => {
+        if (aside !== undefined && state.asides().some((kept) => kept.file === aside)) return;
+        state.displace(path, text, daemon.#now(), noteId, aside);
+      },
+      changed: (path, noteId, digest) => {
+        const saved = readPlain(join(options.root, path));
+        if (noteId === undefined || saved === undefined || idOf(saved) !== noteId) return;
+        const [remote] = state.sql.all<{ raw: string }>(
+          "SELECT raw FROM sync_remote WHERE noteId = ?",
+          noteId,
+        );
+        if (remote && sha256Of(remote.raw) === digest) state.setKnown({ path, noteId, text: remote.raw });
+      },
+    });
     if (copied) daemon.#dropKept();
     await daemon.#attach();
     if (fresh) {
@@ -309,7 +331,10 @@ export class Daemon {
     return {
       store: this.#state.store,
       cachedIds: () => (this.#gone ? [] : this.#state.cachedIds()),
-      send: (message: ClientMessage) => this.#link?.send(message),
+      send: (message: ClientMessage) => {
+        if (this.#depth > 0) this.#outbox.push(message);
+        else this.#link?.send(message);
+      },
       newClientId: ulid,
       schemaVersion: SCHEMA_VERSION,
       appVersion: this.#options.appVersion ?? "dev",
@@ -321,7 +346,15 @@ export class Daemon {
     // Before opening takes the notes away, so being killed between the two never leaves a mark for notes that are gone.
     if (!this.#options.keepSensitive) this.#state.keepsNone();
     this.#client = await SyncClient.open(this.#clientOptions());
-    for (const [id, remote] of this.#client.state.remote) this.#recordPaths.set(id, remote.path);
+    const { remote: notes, pending, blocked } = this.#client.state;
+    // A file that isn't where the record has its note, with no move of the person's own to say why, was still to be
+    // moved when the last daemon stopped.
+    const movedHere = new Set([
+      ...pending.flatMap((p) => (p.change.kind === "move" ? [p.noteId] : [])),
+      ...[...blocked].flatMap(([id, all]) => (all.some((b) => b.change.kind === "move") ? [id] : [])),
+    ]);
+    for (const [id, { path }] of notes)
+      this.#recordPaths.set(id, movedHere.has(id) ? path : (this.#state.pathOf(id) ?? path));
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
@@ -385,6 +418,8 @@ export class Daemon {
         }
         const first = !this.#caughtUp;
         this.#caughtUp = true;
+        if (first && this.#absent.size > 0) this.#local([...this.#absent], true);
+        this.#absent.clear();
         if (this.#repairing) this.#reconcile();
         else if (first) this.#reflect(this.#everyNote());
         if (filesMoved || greeted) this.files?.wake(true);
@@ -412,16 +447,24 @@ export class Daemon {
   #atomically(fn: () => void): void {
     this.#depth++;
     try {
-      this.#state.sql.transaction(fn);
+      this.#state.sql.transaction(() => {
+        fn();
+        if (this.#depth === 1 && this.#journal.id !== undefined) this.#state.setWrote(this.#journal.id);
+      });
     } finally {
       this.#depth--;
     }
     if (this.#depth > 0) return;
+    // After one that failed they wait for the next: the client still has the change, and saves it all again then.
+    for (const message of this.#outbox.splice(0)) this.#link?.send(message);
+    this.#options.disk?.step?.("committed", "");
     this.#journal.clear();
     this.#truncateLog(); // a checkpoint can't run inside a transaction
   }
 
   #depth = 0;
+  /** Messages made inside a transaction. The record hears of a change only once this laptop is sure of it. */
+  readonly #outbox: Array<ClientMessage> = [];
 
   #watch(): void {
     this.#watcher = (this.#options.watch ?? watch)(this.root, { recursive: true }, (_event, name) => {
@@ -588,11 +631,8 @@ export class Daemon {
         return typeof id === "string" && gone.get(id) === c.text ? [id] : [];
       }),
     );
-    const ours = ({ text }: (typeof changes)[number]) =>
-      text !== undefined && this.#journal.left.size > 0 && this.#journal.left.has(sha256Of(text));
     const notes = new Set(
       changes
-        .filter((change) => !ours(change))
         .map((c) => c.known?.noteId ?? (c.text && idOf(c.text)) ?? c.path)
         .filter((note) => typeof note !== "string" || !moves.has(note)),
     );
@@ -704,7 +744,13 @@ export class Daemon {
     return this.#client.state.remote.get(id)?.class === "sensitive" && !this.#options.keepSensitive;
   }
 
+  /** Files gone before the record has said whether it has their notes. */
+  readonly #absent = new Set<string>();
+
   #deleted(known: Known): void {
+    // The last daemon may have sent this note and stopped before it heard, so it isn't known to be there yet.
+    if (!this.#caughtUp && this.#client.working(known.noteId) === undefined)
+      return void this.#absent.add(known.path);
     this.#state.forget(known.path);
     if (this.#state.pathOf(known.noteId) !== undefined) return;
     this.#index.drop(known.noteId);
@@ -778,10 +824,14 @@ export class Daemon {
     if (pathKey(from) === pathKey(to)) {
       const fromFull = join(this.root, from);
       const toFull = join(this.root, to);
-      const tmp = join(dirname(toFull), `.~kipi-case-${id}-${process.pid}-${Date.now()}.tmp`);
+      const spare = tempBeside(from);
+      const tmp = join(this.root, spare);
+      this.#journal.add({ op: "rename", path: from, to, spare });
       renameSync(fromFull, tmp);
+      this.#options.disk?.step?.("swapped", from);
       try {
         renameSync(tmp, toFull);
+        this.#options.disk?.step?.("kept", to);
       } catch (error) {
         try {
           renameSync(tmp, fromFull);
@@ -797,7 +847,7 @@ export class Daemon {
     if (!there) this.#guide.yield(to);
     const why = `Something else has this name, so the record's move of note ${id} isn't written here.`;
     const placed =
-      there && there.noteId !== id ? undefined : place(this.#disk, to, known.text, undefined, id);
+      there && there.noteId !== id ? undefined : place(this.#disk, to, known.text, undefined, id, from);
     if (placed) this.#keep(to, placed, id);
     if (!placed || placed.taken || placed.waiting || placed.disk === undefined) {
       this.held.set(to, why);
@@ -874,7 +924,9 @@ export class Daemon {
       if (text === "") {
         if (path !== undefined)
           this.held.set(path, "An empty save was replaced by a sync write; `kipi restore` has it.");
-      } else if (noteId !== undefined) this.#late(noteId, text, base);
+        // An edit to a note nobody has made would be refused. `kipi restore` has the text.
+      } else if (noteId !== undefined && this.#client.working(noteId) !== undefined)
+        this.#late(noteId, text, base);
     });
   }
 
@@ -952,7 +1004,8 @@ export class Daemon {
   #removeWithheld(id: string, path: string): void {
     let expected = this.#state.known(path)?.text;
     for (let tries = 0; expected !== undefined && tries < 5; tries++) {
-      const placed = remove({ ...this.#disk, discardUnkept: true }, path, expected, id);
+      // Not journaled: a note that must leave this laptop is never put back.
+      const placed = remove({ ...this.#unjournaled, discardUnkept: true }, path, expected, id);
       if (placed.aside !== undefined) this.#keep(path, placed, id);
       if (placed.unseen === undefined || placed.taken) break;
       this.#late(id, placed.unseen, expected);

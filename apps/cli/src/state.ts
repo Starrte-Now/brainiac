@@ -37,6 +37,7 @@ export const META = {
   access: "access",
   syncedAt: "syncedAt",
   kept: "keptSensitive",
+  wrote: "wrote",
 } as const;
 
 export interface Pause {
@@ -52,6 +53,7 @@ export type Meta = {
   syncedAt: string;
   /** Whether the last sync was one that kept sensitive notes, so the copy holds them. */
   keptSensitive: "1";
+  wrote: string;
   pause: Json<Pause>;
 };
 
@@ -80,6 +82,9 @@ export interface State {
   access(): Access | undefined;
   setAccess(access: Access | undefined): void;
   synced(at: number, keepsSensitive: boolean): void;
+  /** The journal whose writes this state includes (journal.ts). */
+  wrote(): string | undefined;
+  setWrote(journal: string): void;
   /** The copy holds no sensitive notes from now on. */
   keepsNone(): void;
   reset(): void;
@@ -189,6 +194,8 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
       return value === undefined ? undefined : fromJson(value);
     },
     setAccess: (access) => setMeta(META.access, access && toJson(access)),
+    wrote: () => meta(META.wrote),
+    setWrote: (journal) => setMeta(META.wrote, journal),
     keepsNone: () => setMeta(META.kept, undefined),
     synced: (at, keepsSensitive) => {
       setMeta(META.syncedAt, String(at));

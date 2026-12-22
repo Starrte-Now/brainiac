@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
-  constants,
   existsSync,
   fsyncSync,
   linkSync,
@@ -21,11 +20,13 @@ import { basename, dirname, extname, join, posix, sep } from "node:path";
 import { isUlid, normalizePath, pathKey } from "@kipi/core";
 
 import { codeOf } from "./errors.ts";
+import type { Journal } from "./journal.ts";
 import { exchange } from "./swap.ts";
 
 const NAME_MAX = 255;
 
-export type Step = "temp" | "swapped" | "read";
+/** Where a write is, for tests that stop it there. */
+export type Step = "journaled" | "made" | "temp" | "swapped" | "read" | "kept" | "committed";
 
 export interface Placed {
   readonly disk: string | undefined;
@@ -42,8 +43,8 @@ export interface Disk {
   readonly discardUnkept?: boolean;
   readonly step?: (step: Step, path: string) => void;
   readonly exchange?: typeof exchange;
-  /** Told what is about to be put in the folder (`writeJournal`). */
-  readonly writing?: (text: string) => void;
+  /** Told what is about to happen to the folder, before it does. */
+  readonly journal?: Pick<Journal, "add">;
 }
 
 const read = (path: string): string | undefined => {
@@ -122,22 +123,31 @@ export function tempTarget(path: string): string | undefined {
   return target ? posix.join(posix.dirname(path), target) : undefined;
 }
 
-function tempName(full: string): string {
-  const name = `${TEMP}${randomBytes(4).toString("hex")}-${basename(full)}`;
-  return join(dirname(full), Buffer.byteLength(name) > NAME_MAX ? name.slice(0, TEMP.length + 8) : name);
+/** A new temp name beside the file at `path`. */
+export function tempBeside(path: string): string {
+  const name = `${TEMP}${randomBytes(4).toString("hex")}-${posix.basename(path)}`;
+  return posix.join(
+    posix.dirname(path),
+    Buffer.byteLength(name) > NAME_MAX ? name.slice(0, TEMP.length + 8) : name,
+  );
 }
 
-function temp(full: string, text: string): string {
-  mkdirSync(dirname(full), { recursive: true });
-  const path = tempName(full);
-  const fd = openSync(path, "wx");
+export const isTempOf = (temp: string, path: string): boolean =>
+  posix.basename(temp).startsWith(TEMP) &&
+  posix.dirname(temp) === posix.dirname(path) &&
+  !temp.includes("\\");
+
+/** Writes a file under one name and gives it `staged` only once it is whole, so no half of one is taken for it. */
+function writeWhole(disk: Disk, made: string, staged: string, text: string): void {
+  const fd = openSync(join(disk.root, made), "wx");
   try {
     writeSync(fd, text);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
   }
-  return path;
+  disk.step?.("made", made);
+  renameSync(join(disk.root, made), join(disk.root, staged));
 }
 
 export const ASIDE_NAME = /^\d+-[0-9a-f]{8}-([0-9A-Z]{26})$/;
@@ -147,12 +157,19 @@ function realFolder(dir: string): boolean {
   return stat.isDirectory() && !stat.isSymbolicLink();
 }
 
-export function asideFolder(disk: Disk): string | undefined {
-  if (!disk.aside) return undefined;
+/** The vault's own `.kipi`, or nothing when something else is there, such as a link out of the vault. */
+export function metaFolder(root: string): string | undefined {
   try {
-    const meta = dirname(disk.aside);
-    if (!realFolder(meta) || realpathSync(meta) !== join(realpathSync(disk.root), basename(meta)))
-      return undefined;
+    const meta = join(root, ".kipi");
+    return realFolder(meta) && realpathSync(meta) === join(realpathSync(root), ".kipi") ? meta : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function asideFolder(disk: Disk): string | undefined {
+  if (!disk.aside || !metaFolder(disk.root)) return undefined;
+  try {
     try {
       mkdirSync(disk.aside);
     } catch (error) {
@@ -164,7 +181,7 @@ export function asideFolder(disk: Disk): string | undefined {
   }
 }
 
-function kind(path: string): "file" | "none" | "other" {
+export function kind(path: string): "file" | "none" | "other" {
   try {
     return lstatSync(path).isFile() ? "file" : "other";
   } catch (error) {
@@ -173,10 +190,14 @@ function kind(path: string): "file" | "none" | "other" {
   }
 }
 
-function keep(disk: Disk, file: string, noteId: string | undefined): string | undefined {
-  const folder = noteId !== undefined && isUlid(noteId) ? asideFolder(disk) : undefined;
-  if (folder) {
-    const name = `${Date.now()}-${randomBytes(4).toString("hex")}-${noteId}`;
+const asideName = (disk: Disk, noteId: string | undefined): string | null =>
+  noteId !== undefined && isUlid(noteId) && asideFolder(disk)
+    ? `${Date.now()}-${randomBytes(4).toString("hex")}-${noteId}`
+    : null;
+
+function keep(disk: Disk, file: string, name: string | null): string | undefined {
+  const folder = name === null ? undefined : asideFolder(disk);
+  if (folder && name !== null) {
     try {
       renameSync(file, join(folder, name));
       return name;
@@ -184,50 +205,6 @@ function keep(disk: Disk, file: string, noteId: string | undefined): string | un
   }
   if (disk.discardUnkept) rmSync(file, { force: true });
   return undefined;
-}
-
-/**
- * What the daemon is about to put in the folder, kept until it is recorded. One killed between the two finds its own
- * write at its next start, and this is how it knows it from the person's. Digests only: a note's text stays in its file.
- */
-export interface Journal {
-  /** What the last daemon was writing when it was killed. */
-  readonly left: ReadonlySet<string>;
-  add(text: string): void;
-  clear(): void;
-}
-
-export function writeJournal(root: string): Journal {
-  const meta = join(root, ".kipi");
-  const file = join(meta, "writing");
-  const left = new Set((readPlain(file) ?? "").split("\n").filter(Boolean));
-  let empty = left.size === 0;
-  return {
-    left,
-    add(text) {
-      try {
-        if (!realFolder(meta)) return;
-        const fd = openSync(
-          file,
-          constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
-          0o600,
-        );
-        try {
-          writeSync(fd, `${sha256Of(text)}\n`);
-          empty = false;
-        } finally {
-          closeSync(fd);
-        }
-      } catch {
-        // Without it a kill at the wrong moment may count one change too many. The write itself matters more.
-      }
-    },
-    clear() {
-      if (empty) return;
-      empty = true;
-      rmSync(file, { force: true });
-    },
-  };
 }
 
 const TAKEN: Placed = { disk: undefined, taken: true };
@@ -238,46 +215,65 @@ export function place(
   text: string,
   expected: string | undefined,
   noteId?: string,
+  /** Where the note's file is now, when this is the first half of moving it. */
+  from?: string,
 ): Placed {
   const full = join(disk.root, path);
   if (kind(full) === "other") return TAKEN;
   mkdirSync(dirname(full), { recursive: true });
   if (!inVault(disk, path)) return TAKEN;
-  const staged = temp(full, text);
+  const [made, staged, spare] = [tempBeside(path), tempBeside(path), tempBeside(path)];
+  const aside = expected === undefined ? null : asideName(disk, noteId);
+  disk.journal?.add({
+    op: "place",
+    path,
+    ...(noteId !== undefined && { noteId }),
+    was: expected === undefined ? null : sha256Of(expected),
+    now: sha256Of(text),
+    made,
+    staged,
+    spare,
+    aside,
+    ...(from !== undefined && { from }),
+  });
+  disk.step?.("journaled", path);
+  writeWhole(disk, made, staged, text);
   disk.step?.("temp", path);
-  disk.writing?.(text);
+  const stagedFull = join(disk.root, staged);
   let kept: string | undefined;
   let retained = false;
   try {
     if (expected === undefined) {
       try {
-        linkSync(staged, full);
+        linkSync(stagedFull, full);
+        disk.step?.("swapped", path);
         return { disk: text };
       } catch (error) {
         if (codeOf(error) !== "EEXIST") throw error;
-        return kind(full) === "none" ? place(disk, path, text, undefined, noteId) : TAKEN;
+        return kind(full) === "none" ? place(disk, path, text, undefined, noteId, from) : TAKEN;
       }
     }
     const swap = disk.exchange ?? exchange;
-    const outcome = swap(staged, full, tempName(full));
+    const outcome = swap(stagedFull, full, join(disk.root, spare));
     if (outcome === "unsupported") return { disk: readPlainFile(full), waiting: true };
     if (outcome === "missing") return { disk: undefined };
-    if (kind(staged) !== "file") {
-      swap(staged, full, tempName(full));
+    if (kind(stagedFull) !== "file") {
+      swap(stagedFull, full, join(disk.root, spare));
       return TAKEN;
     }
     retained = true;
     disk.step?.("swapped", path);
-    const displaced = readFileSync(staged, "utf8");
+    const displaced = readFileSync(stagedFull, "utf8");
     disk.step?.("read", path);
-    kept = keep(disk, staged, noteId);
-    const aside = kept === undefined ? {} : { aside: kept };
-    if (displaced === "") return { disk: text, displaced: expected, ...aside };
+    kept = keep(disk, stagedFull, aside);
+    disk.step?.("kept", path);
+    const setAside = kept === undefined ? {} : { aside: kept };
+    if (displaced === "") return { disk: text, displaced: expected, ...setAside };
     return displaced === expected
-      ? { disk: text, displaced, ...aside }
-      : { disk: text, displaced, unseen: displaced, ...aside };
+      ? { disk: text, displaced, ...setAside }
+      : { disk: text, displaced, unseen: displaced, ...setAside };
   } finally {
-    if (!retained) rmSync(staged, { force: true });
+    if (!retained) rmSync(stagedFull, { force: true });
   }
 }
 
@@ -288,7 +284,17 @@ export function remove(disk: Disk, path: string, expected: string, noteId?: stri
   const there = kind(full);
   if (there === "none") return { disk: undefined };
   if (there === "other") return TAKEN;
-  const moved = tempName(full);
+  const temp = tempBeside(path);
+  const aside = asideName(disk, noteId);
+  disk.journal?.add({
+    op: "remove",
+    path,
+    ...(noteId !== undefined && { noteId }),
+    moved: temp,
+    aside,
+  });
+  disk.step?.("journaled", path);
+  const moved = join(disk.root, temp);
   try {
     renameSync(full, moved);
   } catch (error) {
@@ -313,7 +319,8 @@ export function remove(disk: Disk, path: string, expected: string, noteId?: stri
   }
   let kept: string | undefined;
   if (back) rmSync(moved, { force: true });
-  else kept = keep(disk, moved, noteId);
+  else kept = keep(disk, moved, aside);
+  disk.step?.("kept", path);
   const found = readPlainFile(full);
   const unseen = found ?? (text === expected ? undefined : text);
   return {
