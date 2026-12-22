@@ -265,13 +265,15 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       },
       ...(values.background && { background: true }),
       model: async () => {
-        const [{ inWorker }, { modelDir }] = await Promise.all([
+        const [{ inWorker }, { modelDir }, { threadsFor }] = await Promise.all([
           import("./offline-model.ts"),
           import("./model.ts"),
+          import("./runtime.ts"),
         ]);
         return inWorker(modelDir(dir), {
           fetch: false,
           idleMs: 5 * 60_000,
+          threads: threadsFor(),
           enabled: () => readConfig(dir)?.offlineModel !== false,
         });
       },

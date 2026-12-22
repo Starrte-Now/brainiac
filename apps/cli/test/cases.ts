@@ -7,17 +7,18 @@ import {
   ftruncateSync,
   lstatSync,
   mkdirSync,
-  openSync,
-  readdirSync,
-  writeSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
-  writeFileSync,
+  truncateSync,
   utimesSync,
+  writeFileSync,
+  writeSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -39,8 +40,17 @@ import { embedInBackground } from "../src/embeddings.ts";
 import { openIndex } from "../src/index-db.ts";
 import { socketLink } from "../src/link.ts";
 import { serveStdio } from "../src/mcp.ts";
-import { download, LOCAL_MODEL, ModelMissing, ModelUnsupported, openModel } from "../src/model.ts";
+import {
+  download,
+  LOCAL_MODEL,
+  MODEL_FILES,
+  ModelMissing,
+  ModelUnsupported,
+  openModel,
+} from "../src/model.ts";
 import type { Embedder, ModelFile } from "../src/model.ts";
+import { inWorker } from "../src/offline-model.ts";
+import { threadsFor } from "../src/runtime.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";
@@ -2328,6 +2338,53 @@ const cases: Record<string, () => Promise<void>> = {
     same(left(), ["weights.bin"], "the daemon fetches missing weights even with no chunks waiting");
     same(restored.seen, [], "existing vectors are reused");
     restarted.daemon.stop();
+  },
+
+  async "the model's threads start from a compiled kipi, as they do from its source"() {
+    const cli = join(import.meta.dirname, "..");
+    const binary = join(folder("kipi-threads-"), process.platform === "win32" ? "threads.exe" : "threads");
+    const build = ["build", "--compile", "--root", "src", "test/threads.ts", "src/embed-thread.ts"];
+    for (const command of [
+      [process.execPath, "test/threads.ts"],
+      [process.execPath, ...build, "--outfile", binary],
+      [binary],
+    ]) {
+      const ran = Bun.spawnSync(command, { cwd: cli, stderr: "pipe" });
+      equal(ran.exitCode, 0, `${command.join(" ")}: ${String(ran.stderr)}`);
+      if (command.includes("build")) continue;
+      const said = String(ran.stdout);
+      ok(said.includes('"threads":2') && said.includes("Failed to load model"), said);
+    }
+  },
+
+  async "a laptop whose model can't start threads answers on one, and from then on asks for one"() {
+    const dir = folder("kipi-model-");
+    for (const { name, size } of MODEL_FILES) {
+      writeFileSync(join(dir, name), "");
+      truncateSync(join(dir, name), size);
+    }
+    const failures = {
+      "it dies": "throw new Error('no worker for a thread')",
+      "it says it failed": "return postMessage({ id: data.id, error: 'initWasm() failed' })",
+    };
+    for (const [how, failure] of Object.entries(failures)) {
+      const script = join(dir, `${how.replaceAll(" ", "-")}.ts`);
+      writeFileSync(
+        script,
+        `onmessage = ({ data }) => { if (data.threads > 1) ${failure}; postMessage({ id: data.id, vectors: [[data.threads]] }); };`,
+      );
+      const model = inWorker(dir, { fetch: false, idleMs: 1_000, threads: 3, script });
+      same(await Promise.all([model.embed(["a"]), model.embed(["b"])]), [[[1]], [[1]]], how);
+      same(await model.embed(["c"]), [[1]], how);
+    }
+    const dead = join(dir, "dead.ts");
+    writeFileSync(dead, "onmessage = () => { throw new Error('gone'); };");
+    const never = inWorker(dir, { fetch: false, idleMs: 1_000, threads: 3, script: dead });
+    await never.embed(["a"]).then(
+      () => ok(false, "it answered"),
+      (error: unknown) => ok(/worker stopped/.test(String(error)), String(error)),
+    );
+    same([1, 2, 4, 8, 20].map(threadsFor), [1, 1, 2, 3, 3], "never more than half the cores");
   },
 
   async "doctor reports when the runtime cannot embed notes"() {

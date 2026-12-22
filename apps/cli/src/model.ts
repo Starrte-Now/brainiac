@@ -127,6 +127,7 @@ export async function openModel(
   dir: string,
   wasm: Uint8Array,
   files: ReadonlyArray<ModelFile> = MODEL_FILES,
+  threads = 1,
 ): Promise<Embedder> {
   const bytes = new Map<string, Uint8Array>();
   for (const file of files) {
@@ -140,11 +141,9 @@ export async function openModel(
     bytes.set(file.name, data);
   }
   const [ort, { Tokenizer }] = await Promise.all([
-    import("onnxruntime-web/wasm"),
+    import("./runtime.ts").then(({ runtime }) => runtime(wasm, threads)),
     import("@huggingface/tokenizers"),
   ]);
-  ort.env.wasm.numThreads = 1;
-  ort.env.wasm.wasmBinary = wasm;
   const session = await ort.InferenceSession.create(must(bytes.get("model_q4.onnx"), "model_q4.onnx"), {
     externalData: [
       { path: "model_q4.onnx_data", data: must(bytes.get("model_q4.onnx_data"), "model_q4.onnx_data") },

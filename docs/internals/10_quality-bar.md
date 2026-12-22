@@ -7,17 +7,17 @@ right answer easy and a wrong number catchable, and evals measure that on the mo
 
 ## Fast, with numbers
 
-| Path                                                      | Target (p95)                | Checked by                                                                          |
-| --------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------- |
-| First screen (returning user)                             | < 300 ms, from IndexedDB    | Not measured yet (plan: a Playwright trace on a preview stage, every PR)            |
-| An edit on the site reaching another tab or phone         | < 300 ms                    | Not measured yet (plan: sync e2e with two browsers)                                 |
-| An edit on the site reaching a file on a laptop           | < 1 s                       | Not measured yet (plan: sync e2e with a simulated daemon)                           |
-| MCP `query`, `get`, `related` and `describe`, warm record | < 80 ms server time         | `vp run bench` (the record's tool call), on the fixture and a busy record, every PR |
-| Merging two edited 10,000-line bodies                     | < 80 ms                     | `vp run bench` (the merge alone, inside the record)                                 |
-| MCP `search` and `ask` context, warm                      | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record |
-| Same, cold record (after hibernation, vectors reloaded)   | < 600 ms                    | `vp run bench`, the instance aborted before each call (process start left out)      |
-| Offline `search`, warm, 20k chunks                        | < 250 ms, question included | `vp run bench:offline`: 218 ms measured on a Mac mini (Apple M4, 16 GB)             |
-| Upload to searchable (10-page PDF)                        | < 20 s                      | Not measured yet (plan: the ingest test)                                            |
+| Path                                                      | Target (p95)                | Checked by                                                                             |
+| --------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| First screen (returning user)                             | < 300 ms, from IndexedDB    | Not measured yet (plan: a Playwright trace on a preview stage, every PR)               |
+| An edit on the site reaching another tab or phone         | < 300 ms                    | Not measured yet (plan: sync e2e with two browsers)                                    |
+| An edit on the site reaching a file on a laptop           | < 1 s                       | Not measured yet (plan: sync e2e with a simulated daemon)                              |
+| MCP `query`, `get`, `related` and `describe`, warm record | < 80 ms server time         | `vp run bench` (the record's tool call), on the fixture and a busy record, every PR    |
+| Merging two edited 10,000-line bodies                     | < 80 ms                     | `vp run bench` (the merge alone, inside the record)                                    |
+| MCP `search` and `ask` context, warm                      | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record    |
+| Same, cold record (after hibernation, vectors reloaded)   | < 600 ms                    | `vp run bench`, the instance aborted before each call (process start left out)         |
+| Offline `search`, warm, 20k chunks                        | < 250 ms, question included | `vp run bench:offline`: 218 ms on an Intel i7-13700H laptop, 183 ms on a Mac mini (M4) |
+| Upload to searchable (10-page PDF)                        | < 20 s                      | Not measured yet (plan: the ingest test)                                               |
 
 [`bench.ts`](../../apps/worker/bench/bench.ts) holds the same targets in code. Change both together.
 
@@ -64,12 +64,26 @@ It times `kipi mcp serve`'s offline search over a vault copy of 20k chunks (the 
 with the laptop model's vectors. It embeds each question with the real model, as `kipi mcp serve` does, so
 download the model first.
 
-- **The question's embedding is most of it.** On the Mac mini p50 is 203 ms, about 165 ms of it the embedding:
-  EmbeddingGemma on one WebAssembly thread, the most a compiled binary can start. Ranking and the worker round
-  trip are the rest. A slower laptop's single thread moves the embedding most, so measure there before tightening
-  the target.
-- **The first search pays the load.** Loading the copy and opening the model takes about 2 s on the M4. The model
-  closes after five idle minutes, and the next search pays that again.
+- **The target is for a question it hasn't seen.** Each part is timed inside the same search, and five questions asked
+  over and over are a row of their own, so nothing kept from the last answer can flatter it.
+- **The question's embedding is most of it.** About two thirds of a short question's embedding takes the same time
+  however long it is (139 ms at 8 tokens, 170 at 16, 353 at 64 on the M4). That fits ONNX Runtime's WebAssembly build
+  unpacking the model's 4-bit weights for every question, though that wasn't profiled. Threads share the work, so
+  `kipi mcp serve` gives it up to three ([`runtime.ts`](../../apps/cli/src/runtime.ts)). The daemon's indexing stays
+  on one.
+
+  | p95 over 20k chunks                  | one thread           | three threads |
+  | ------------------------------------ | -------------------- | ------------- |
+  | Intel i7-13700H laptop, Linux, on AC | 435 ms               | 218 ms        |
+  | Apple M4 Mac mini, 16 GB             | 224 ms, repeats only | 183 ms        |
+
+  With all 20 of the laptop's cores already busy, an embedding took 312 ms (p50) on three threads and 614 on one. A
+  fourth thread was slower on the M4, and six were slower on the Intel. The numbers a question becomes are the same.
+
+- **A laptop that can't start threads answers on one.** That costs its first question up to 5 s more.
+- **The first search pays the load.** Loading the copy and opening the model takes about 2 s on the M4 and 3.3 s on the
+  Intel laptop, half of it the model. The model closes after five idle minutes, and the next search pays that again.
+  The bench's process uses about 1.1 GB at its most, with one thread or three.
 - **Laptop only.** A CI runner has no model and its speed varies.
 
 ## Tests

@@ -68,7 +68,8 @@ The result installs only if the note's revision still matches, so an old result 
 - **Offline edits become searchable once synced**, by keyword first and by meaning once embedded.
 - **The laptop runs its own model**, quantized and pinned by SHA-256 per file in
   [`model.ts`](../../apps/cli/src/model.ts), on ONNX Runtime's WebAssembly with SIMD. Through the compiled CLI it ran
-  on macOS ARM64 and Linux ARM64 (glibc). Windows and native x64 are unverified. An emulated x64 runtime without AVX
+  on macOS ARM64, Linux ARM64 (glibc) and Linux x64. Its threads start from a compiled binary on Windows too, in CI,
+  where the model itself is unverified. An emulated x64 runtime without AVX
   couldn't run it, and search stayed keyword-only.
 - **The model downloads on first use** into the CLI data folder, and each file is checked against its pinned hash
   before loading. A failed or stalled download is discarded and retried with backoff. `kipi doctor` reports coverage

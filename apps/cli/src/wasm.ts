@@ -9,8 +9,8 @@ import type { Embedder } from "./model.ts";
  * The model in `dir` (`openModel`), with the files it read collected at once: ONNX Runtime has copied them into its
  * own memory, and left to the collector they hold some 300 MB more for a while.
  */
-export async function open(dir: string): Promise<Embedder> {
-  const model = await openModel(dir, readFileSync(path));
+export async function open(dir: string, threads: number): Promise<Embedder> {
+  const model = await openModel(dir, readFileSync(path), undefined, threads);
   Bun.gc(true);
   return model;
 }

@@ -12,38 +12,64 @@ type Reply = {
 
 export function inWorker(
   dir: string,
-  { fetch, idleMs, enabled = () => true }: { fetch: boolean; idleMs: number; enabled?: () => boolean },
+  {
+    fetch,
+    idleMs,
+    enabled = () => true,
+    threads: wanted = 1,
+    script = new URL("./embed-worker.ts", import.meta.url).href,
+  }: {
+    fetch: boolean;
+    idleMs: number;
+    enabled?: () => boolean;
+    threads?: number;
+    script?: string;
+  },
 ): Embedder & { prepare(): Promise<boolean> } {
   let worker: Worker | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let next = 0;
+  let threads = wanted;
   let fetching: Promise<void> | undefined;
   const waiting = new Map<
     number,
-    { resolve: (vectors: Array<Array<number>>) => void; reject: (error: Error) => void }
+    {
+      texts: ReadonlyArray<string>;
+      resolve: (vectors: Array<Array<number>>) => void;
+      reject: (error: Error) => void;
+    }
   >();
+  const send = (to: Worker, id: number, texts: ReadonlyArray<string>) =>
+    to.postMessage({ id, dir, texts, threads }, []);
+  /** Where threads can't start, one still answers, only slower. */
+  const again = (started: Worker) => {
+    if (threads === 1) return false;
+    threads = 1;
+    started.terminate();
+    worker = start();
+    for (const [id, { texts }] of waiting) send(worker, id, texts);
+    return true;
+  };
   const fail = (started: Worker, why: string) => {
-    if (worker !== started) return;
+    if (worker !== started || again(started)) return;
     worker = undefined;
     clearTimeout(idle);
     for (const { reject } of waiting.values()) reject(new Error(`the model's worker stopped: ${why}`));
     waiting.clear();
   };
   const start = () => {
-    const started = new Worker(new URL("./embed-worker.ts", import.meta.url).href);
+    const started = new Worker(script);
     started.addEventListener("error", (event) => fail(started, event.message));
     started.addEventListener("close", () => fail(started, "it exited"));
     started.addEventListener("message", ({ data }: MessageEvent<Reply>) => {
       if (worker !== started) return;
+      const unsupported = data.error?.includes("WebAssembly SIMD is not supported");
+      if (data.error !== undefined && !data.missing && !unsupported && again(started)) return;
       const request = waiting.get(data.id);
       waiting.delete(data.id);
       if (data.vectors) request?.resolve(data.vectors);
       else {
-        const ErrorType = data.missing
-          ? ModelMissing
-          : data.error?.includes("WebAssembly SIMD is not supported")
-            ? ModelUnsupported
-            : Error;
+        const ErrorType = data.missing ? ModelMissing : unsupported ? ModelUnsupported : Error;
         request?.reject(new ErrorType(data.error));
       }
       if (waiting.size > 0) return;
@@ -78,9 +104,9 @@ export function inWorker(
       worker ??= start();
       const id = next++;
       const answer = new Promise<Array<Array<number>>>(
-        (resolve, reject) => void waiting.set(id, { resolve, reject }),
+        (resolve, reject) => void waiting.set(id, { texts, resolve, reject }),
       );
-      worker.postMessage({ id, dir, texts }, []);
+      send(worker, id, texts);
       return answer;
     },
   };
