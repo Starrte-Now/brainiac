@@ -122,6 +122,21 @@ out of public issues.
 1.10. Each sample names its connection by a short hash. Your own searches on `vp run dev` are kept on your database
 branch, so `--stage dev_$USER` reads them back.
 
+## Measure what an agent waits for
+
+`vp run latency --stage <pr-12|standalone>` times calls from outside, as an agent does, against a new test account with
+made-up notes ([`latency.ts`](../../scripts/latency.ts)). It writes notes, so it refuses prod.
+
+- **Where each wait starts and ends.** From sending a request until its whole answer has arrived. A new chat's first
+  useful answer is `initialize` and then `ask`. Another client's read of a save starts before the save is sent.
+- **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, how long
+  the record took, a question's embedding included. The rest is network, TLS and the Worker's token check. When the
+  server doesn't say, the table says it isn't known.
+- **Failed calls are counted, not dropped**, and a p95 needs 20 measurements. What a model takes to write is in none.
+- **To compare two versions**, run both from the same machine and network, one after the other. If the record's time
+  moved, look at the record, search or embedding (`vp run bench`, `vp run search-stats`). If only the rest moved, look at
+  the network or the size of the answers. How long an edit takes to reach a laptop's folder is `vp run e2e:sync`.
+
 ## Where people and agents get stuck
 
 ```sh
