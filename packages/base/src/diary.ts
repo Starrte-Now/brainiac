@@ -1,4 +1,15 @@
-import { isFields, isYamlList, parseNote, patch, redact, sectionsOf, splitNote, str, ulid } from "@kipi/core";
+import {
+  isFields,
+  isYamlList,
+  parseNote,
+  patch,
+  redact,
+  sectionsOf,
+  splitNote,
+  str,
+  ulid,
+  trimFolder,
+} from "@kipi/core";
 import type { Fields, PatchOp, YamlValue } from "@kipi/core";
 
 import { mutate } from "./mutate.ts";
@@ -51,10 +62,7 @@ export function repoKey(repo: string): string {
     // Up to the last @ before the path, since a password can hold one.
     .replace(/^[^/]*@/, "")
     .split(/[?#]/);
-  return address
-    .replace(/:(?!\d+\/)/, "/")
-    .replace(/\/*$/, "")
-    .replace(/\.git$/, "");
+  return trimFolder(address.replace(/:(?!\d+\/)/, "/")).replace(/\.git$/, "");
 }
 
 const settingOf = (sql: Sql): Fields | undefined =>
@@ -111,6 +119,15 @@ export function closeLog(
       tighten(sql, log, now);
 }
 
+/** What GitHub last said, which a project shows only once the person accepts that it closes. */
+const isPrivate = (sql: Sql, key: string | undefined) =>
+  key !== undefined &&
+  sql
+    .all<{ url: string }>(
+      "SELECT snapshot ->> '$.url' AS url FROM github_repos WHERE snapshot ->> '$.private' = 1",
+    )
+    .some(({ url }) => repoKey(url) === key);
+
 const said = (line: string) => redact(line).slice(0, 200);
 const bullets = (lines: ReadonlyArray<string>) => lines.map((line) => `- ${line}`).join("\n");
 const linesIn = (text: string) =>
@@ -148,6 +165,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
       note.type === "Project" &&
       (key === undefined ? note.title?.toLowerCase() === title.toLowerCase() : repoOf(note) === key),
   );
+  const open = project?.class === "normal" && !isPrivate(sql, key);
   const { lead, sections } = sectionsOf(log ? splitNote(log.raw).body : "");
   const held = new Map(sections.map(({ heading, text }) => [heading, text]));
   const latest =
@@ -189,7 +207,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
   // What a private repo is about is the person's to share: the project's own class decides, or sensitive.
   const ctx: Context = { actor: DIARY_ACTOR, now };
   if (log) {
-    if (project?.class !== "normal") tighten(sql, log, now);
+    if (!open) tighten(sql, log, now);
     const raw = patch(log.raw, ops);
     if (raw === log.raw) return { status: "logged" };
     const put = mutate(
@@ -207,7 +225,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
   const id = ulid(now);
   const path = freePath(sql, "WorkLog", title, id);
   const raw = patch("", [{ op: "set", path: ["id"], value: id }, ...ops]);
-  const made = mutate(sql, { op: "create", path, raw, class: project?.class ?? "sensitive" }, ctx);
+  const made = mutate(sql, { op: "create", path, raw, class: open ? "normal" : "sensitive" }, ctx);
   return made.status === "applied"
     ? { status: "logged" }
     : { status: "invalid", message: `The log couldn't be saved: ${JSON.stringify(made)}` };

@@ -126,6 +126,20 @@ function stackOf(files: ReadonlyArray<string>, dir: string): Array<string> {
   return [...new Set([...languages, ...named])].slice(0, 12);
 }
 
+/** Text without its HTML tags and comments. One left open takes the rest with it, so no half of a tag stays. */
+function withoutTags(text: string): string {
+  let out = "";
+  let from = 0;
+  for (let open = text.indexOf("<"); open >= 0; open = text.indexOf("<", from)) {
+    out += text.slice(from, open);
+    const end = text.startsWith("<!--", open) ? "-->" : ">";
+    const close = text.indexOf(end, open);
+    if (close < 0) return out;
+    from = close + end.length;
+  }
+  return out + text.slice(from);
+}
+
 /** What the README says the project is: its first plain paragraph, and the pictures and site it shows. */
 function readmeOf(files: ReadonlyArray<string>, dir: string) {
   const name = files.find((file) => /^readme(\.md|\.markdown|\.txt)?$/i.test(file));
@@ -136,15 +150,14 @@ function readmeOf(files: ReadonlyArray<string>, dir: string) {
   } catch {
     return { links: [] };
   }
-  const about = text
+  const about = withoutTags(text)
     .replaceAll(/```[\s\S]*?```/g, "")
-    .replaceAll(/<!--[\s\S]*?-->/g, "")
     .split(/\n\s*\n/)
     .map((paragraph) =>
       paragraph
         .replaceAll(/!\[[^\]]*\]\([^)]*\)/g, "")
         .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replaceAll(/<[^>]+>|[*_`]/g, "")
+        .replaceAll(/[*_`]/g, "")
         .replaceAll(/\s+/g, " ")
         .trim(),
     )

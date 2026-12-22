@@ -56,7 +56,7 @@ describe("kipi diary, reading a repo", () => {
     const { commit } = repo(dir, "git@github.com:Nadia/BusKoi.git");
     commit("2026-10-03", "Initial commit", {
       "README.md":
-        "# BusKoi\n\n![badge](https://img.shields.io/x.png)\n\nLive bus arrival times for [Dhaka](https://dhaka.example), from the operator's GPS feed.\n\n![map](https://buskoi.example/map.png)\n",
+        '<!-- draft > notes -->\n# BusKoi\n\n<p align="center"><img src="logo.png"></img></p>\n\n![badge](https://img.shields.io/x.png)\n\nLive bus arrival times for [Dhaka](https://dhaka.example), from the operator\'s GPS feed.\n\n![map](https://buskoi.example/map.png)\n',
       "package.json": '{\n  "dependencies": {\n    "react": "20.0.0",\n    "left-pad": "1.0.0"\n  }\n}\n',
     });
     commit("2026-10-05", "feat: show buses on the map (#12)", { "src/map.ts": code(60) });
