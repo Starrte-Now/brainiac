@@ -200,8 +200,8 @@ import type { Db } from "./registry.ts";
 import type { Samples } from "./samples.ts";
 import { clientOf, writeEvents } from "./telemetry.ts";
 import type { Dataset, Embed } from "./telemetry.ts";
-import { usageIn } from "./usage.ts";
-import type { Usage } from "./usage.ts";
+import { laptopEvent, usageIn } from "./usage.ts";
+import type { LaptopHealth, Usage } from "./usage.ts";
 
 const RETRY_MS = 60_000;
 
@@ -1096,6 +1096,12 @@ export class Base extends DurableObject<Env> {
     // Reclassified, moved out of the selection or disconnected while it loaded: it stays here.
     if (!allowed()) return null;
     return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+  }
+
+  /** Keeps how a laptop's sync is going (usage.ts), while its person shares usage. */
+  async laptopHealth(connectionId: string, health: LaptopHealth): Promise<void> {
+    const record = this.ctx.id.toString();
+    await this.usage().add(record, [laptopEvent(health, connectionTag(record, connectionId))]);
   }
 
   /** Answers with the file's id alone, the same whether or not the record had it or the connection may see it. */

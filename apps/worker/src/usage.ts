@@ -85,6 +85,38 @@ export const SiteEvents = type({
     .atMostLength(100),
 });
 
+const Count = type("0 <= number.integer <= 1000000");
+
+/**
+ * How sync is going on a laptop (apps/cli health.ts): counts, and labels for why a thing isn't synced. A label is a
+ * short lowercase word, so nothing a laptop sends can carry a file's name or a note's words.
+ */
+export const LaptopHealth = type({
+  "+": "reject",
+  platform: "/^[a-z0-9]{1,16}$/",
+  keepsSensitive: "boolean",
+  filesOn: "boolean",
+  paused: "'no' | 'notes' | 'files'",
+  notes: Count,
+  copies: Count,
+  pending: Count,
+  held: type({ "[/^[a-z-]{1,24}$/]": Count, "+": "reject" }).narrow(
+    (held, ctx) => Object.keys(held).length <= 24 || ctx.mustBe("at most 24 labels"),
+  ),
+});
+export type LaptopHealth = typeof LaptopHealth.infer;
+
+/** One flat event: `held.name-taken: 2` reads as a column in a query. */
+export const laptopEvent = ({ held, ...counts }: LaptopHealth, session: string): UsageEvent => ({
+  source: "agent",
+  name: "laptop",
+  session,
+  data: {
+    ...counts,
+    ...Object.fromEntries(Object.entries(held).map(([label, times]) => [`held.${label}`, times])),
+  },
+});
+
 /** A message the person wrote to the team, from the page (as `/n/:id`) and tab they wrote it in. */
 export const Feedback = type({
   "+": "reject",

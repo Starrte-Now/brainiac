@@ -79,3 +79,16 @@ it("counts setup by the furthest anyone got, and prints words people and agents 
 it("skips rows it can't read", () => {
   expect(parseEvents([event("a", "site", "view", {}), { baseId: "b" }, null])).toHaveLength(1);
 });
+
+const laptop = (baseId: string, trouble: Record<string, string | number>) =>
+  event(baseId, "agent", "laptop", Object.assign({ platform: "darwin", paused: "no", notes: 40 }, trouble));
+
+it("says what each laptop's latest report has wrong, and nothing it has since got past", () => {
+  const { laptops } = summarize([
+    laptop("a", { paused: "notes" }),
+    laptop("a", { "held.broken-yaml": 2 }),
+    laptop("b", { "held.broken-yaml": 1 }),
+    laptop("c", {}),
+  ]);
+  expect(laptops).toEqual([{ what: "not synced: broken-yaml (darwin)", people: 2, times: 2 }]);
+});

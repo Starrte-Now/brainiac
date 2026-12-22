@@ -144,6 +144,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       { socketLink },
       { fileCloud },
       { removeMap },
+      { healthOf, reportHealth },
     ] = await Promise.all([
       import("./commands.ts"),
       import("./daemon.ts"),
@@ -153,6 +154,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       import("./link.ts"),
       import("./file-cloud.ts"),
       import("./folder-guide.ts"),
+      import("./health.ts"),
     ]);
     let unlock: () => void;
     try {
@@ -216,6 +218,11 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (what === "files") daemon.files?.wake(true);
       if (what === "fetch") daemon.files?.fetchAgain();
     });
+    if (token)
+      reportHealth(server, token, () => {
+        const { keepSensitive = false, files } = loadConfig(dir);
+        return healthOf(daemon, { keepsSensitive: keepSensitive, filesOn: files !== false });
+      });
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
         daemon.stop();

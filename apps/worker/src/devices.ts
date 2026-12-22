@@ -1,9 +1,11 @@
 import { refuseUpload, tokenBase, validSelection } from "@kipi/base";
+import { type } from "arktype";
 
 import { cliLoginDone, cliLoginInvalid, cliLoginPage } from "./auth/pages.ts";
 import { ACTOR_HEADER } from "./base.ts";
 import type { Env } from "./env.ts";
 import { readUpload, refusal } from "./site.ts";
+import { LaptopHealth } from "./usage.ts";
 
 export type SignedIn = () => Promise<
   { readonly baseId: string; readonly email: () => Promise<string | undefined> } | undefined
@@ -146,6 +148,19 @@ export async function cliFiles(request: Request, env: Pick<Env, "BASE">): Promis
       "x-file-sha256": file.sha256,
     },
   });
+}
+
+/** How sync is going on a laptop, from its daemon (usage.ts `LaptopHealth`). */
+export async function cliHealth(request: Request, env: Pick<Env, "BASE">): Promise<Response> {
+  if (request.method !== "POST") return refused(405, "Method not allowed");
+  const token = bearer(request);
+  const record = token === undefined ? undefined : recordOf(env, tokenBase(token));
+  const connection = token === undefined ? undefined : await record?.authenticate(token);
+  if (!record || !connection) return refused(401, "Unauthorized");
+  const health = LaptopHealth(await request.json().catch(() => undefined));
+  if (health instanceof type.errors) return refused(400, "Not a laptop's health");
+  await record.laptopHealth(connection.id, health);
+  return new Response(null, { status: 204 });
 }
 
 const listing = (body: object) => Response.json(body, { headers: { "cache-control": "no-store" } });

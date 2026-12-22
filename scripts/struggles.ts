@@ -113,6 +113,25 @@ function loops(calls: ReadonlyArray<Event>): Array<{ readonly what: string; read
   });
 }
 
+/** What each laptop's latest report (apps/cli health.ts) says is wrong with its sync now. */
+function laptopTrouble(
+  events: ReadonlyArray<Event>,
+): Array<{ readonly what: string; readonly baseId: string }> {
+  const laptops = Map.groupBy(
+    events.filter((event) => event.name === "laptop"),
+    (event) => `${event.baseId}:${event.session}`,
+  );
+  return [...laptops.values()].flatMap((own) => {
+    const last = own.toSorted((a, b) => b.at - a.at)[0];
+    if (!last) return [];
+    const { baseId, data } = last;
+    return [
+      ...(data["paused"] === "no" ? [] : [`sync paused: ${word(data["paused"])}`]),
+      ...Object.keys(data).flatMap((key) => (key.startsWith("held.") ? [`not synced: ${key.slice(5)}`] : [])),
+    ].map((what) => ({ what: `${what} (${word(data["platform"])})`, baseId }));
+  });
+}
+
 const STEPS = ["tour", "connect", "add", "check", "reuse"] as const;
 
 /** Everything the report prints, from the events of a period. */
@@ -154,6 +173,7 @@ export function summarize(events: ReadonlyArray<Event>) {
       ...loops(calls),
     ]),
     work: agentWork(events),
+    laptops: ranked(laptopTrouble(events)),
     reports: said("report"),
     feedback: said("feedback"),
     struggling: [...people]
@@ -202,6 +222,7 @@ export function lines(
       summary.tools.map((t) => `${t.tool}: ${t.calls} calls, ${t.failed} failed, ${t.empty} found nothing`),
     ),
     ...workSections(summary.work).flatMap(({ title, rows }) => section(title, rows)),
+    ...section("Laptops: what isn't syncing now", summary.laptops.map(problemLine)),
     ...section(
       "Agents: reports",
       summary.reports.map(

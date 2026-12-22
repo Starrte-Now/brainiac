@@ -216,6 +216,9 @@ agents get stuck. An event holds:
 - from each agent call ([`usage.ts`](../../packages/base/src/usage.ts)): the tool, the client, how it ended, the
   names of its arguments, and why it failed with every argument's value masked. Also numbers about it: how long the
   call and its answer were, how many notes it returned, how long it waited, and whether it repeated an earlier call;
+- from each laptop ([`health.ts`](../../apps/cli/src/health.ts)), at most every 15 minutes: its platform, how many notes
+  and files it holds or waits to send, and how many aren't synced for each of a fixed set of reasons. The reasons in
+  words stay on the laptop, since they can name a file;
 - what an agent says with the `report` tool, redacted inside the record first.
 
 Apart from an agent's own words in a report, an event never holds a note's text, title, path or id, a field's value,
