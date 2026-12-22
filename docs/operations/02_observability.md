@@ -133,7 +133,7 @@ vp run struggles --stage prod --json
 
 [`struggles.ts`](../../scripts/struggles.ts) reads "Help improve Kipi" events ([contract](../internals/01_contract.md),
 §5) from the stage's shared database. It prints how many people finished each setup step, what went wrong on the site,
-which agent calls failed and why, what agents' work costs (below), what agents said with `report`, messages from "Something off?", and who hit the most
+which agent calls failed and why, what each laptop's latest report says isn't syncing, what agents' work costs (below), what agents said with `report`, messages from "Something off?", and who hit the most
 problems. A line like `3 people, 11x  form left: form.move at input.path on /n/:id` names the control by its markup,
 so search the web app for the class or the `data-usage` name.
 

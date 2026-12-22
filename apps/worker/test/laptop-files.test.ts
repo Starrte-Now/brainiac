@@ -209,4 +209,50 @@ describe("a laptop's files", () => {
     await after;
     expect(plain.seen).not.toContain("files");
   });
+
+  it("keeps how a laptop's sync is going as counts and labels, and nothing that could name a file", async () => {
+    const { base, token } = await laptop("health");
+    const send = (body: object, bearer = token) =>
+      mf.dispatchFetch(`${SITE}/cli/health`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const health = {
+      platform: "darwin",
+      keepsSensitive: false,
+      filesOn: true,
+      paused: "no",
+      notes: 40,
+      copies: 2,
+      pending: 0,
+      held: { "name-taken": 2 },
+    };
+    expect((await send(health)).status).toBe(204);
+    for (const bad of [
+      { ...health, held: { "my passport.pdf": 1 } },
+      { ...health, paused: "5 notes changed on disk" },
+      { ...health, note: "a note's words" },
+    ])
+      expect((await send(bad)).status).toBe(400);
+    expect((await send(health, "brn_nobody")).status).toBe(401);
+    const kept: unknown = JSON.parse(await base.usageEvents());
+    expect(kept).toEqual([
+      {
+        source: "agent",
+        name: "laptop",
+        session: expect.stringMatching(/^[\w-]+$/),
+        data: {
+          platform: "darwin",
+          keepsSensitive: false,
+          filesOn: true,
+          paused: "no",
+          notes: 40,
+          copies: 2,
+          pending: 0,
+          "held.name-taken": 2,
+        },
+      },
+    ]);
+  });
 });

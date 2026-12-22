@@ -79,6 +79,13 @@ function fromEvents(events: ReadonlyArray<Event>, stage: string): Array<Problem>
       times,
       next: more,
     })),
+    ...summary.laptops.map(({ what, people, times }) => ({
+      harm: what.startsWith("sync paused") ? ("broken" as const) : ("stuck" as const),
+      what: `laptop: ${what}`,
+      people,
+      times,
+      next: "apps/cli/src/health.ts says which reason each label stands for",
+    })),
     ...said.flatMap(([what, all]) =>
       all.length === 0
         ? []
@@ -201,9 +208,7 @@ async function main() {
   });
   const { stage, since } = values;
   if (!stage) throw new Error("Pass --stage, e.g. --stage prod.");
-  const blind: Array<string> = [
-    "sync on people's laptops: the daemon sends no telemetry. `kipi doctor` on the laptop says what it couldn't sync.",
-  ];
+  const blind: Array<string> = [];
   const see = async <T>(source: string, read: () => Promise<T>): Promise<T | undefined> => {
     try {
       return await read();

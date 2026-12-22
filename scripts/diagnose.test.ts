@@ -17,6 +17,8 @@ const call = (baseId: string, at: number, data: Event["data"]) =>
   event(baseId, { source: "agent", name: "call", at, data });
 const steps = (baseId: string, done: string) =>
   event(baseId, { name: "steps", data: { done, tour: "done" } });
+const laptop = (baseId: string, data: Event["data"]) =>
+  event(baseId, { source: "agent", name: "laptop", data });
 const request = (status: number, outcome = "ok") => ({
   time: 0,
   ray: "0123456789abcdef",
@@ -75,6 +77,20 @@ it("counts a client hanging up, a refused call and an approval as what they are"
   });
   expect(problems.map(({ harm, what }) => [harm, what])).toEqual([
     ["stuck", "agent: update: forbidden: level"],
+  ]);
+});
+
+it("lists a laptop whose sync is paused as broken, and one with a note it can't sync as stuck", () => {
+  const problems = rank({
+    stage: "prod",
+    events: [
+      laptop("ada", { platform: "win32", paused: "no", "held.name-taken": 3 }),
+      laptop("ben", { platform: "linux", paused: "notes" }),
+    ],
+  });
+  expect(problems.map(({ harm, what }) => [harm, what])).toEqual([
+    ["broken", "laptop: sync paused: notes (linux)"],
+    ["stuck", "laptop: not synced: name-taken (win32)"],
   ]);
 });
 

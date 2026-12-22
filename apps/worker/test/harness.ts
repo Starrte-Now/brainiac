@@ -19,7 +19,7 @@ import type { PlanItem } from "@kipi/core";
 import { Base } from "../src/base.ts";
 import type { JobMessage } from "../src/base.ts";
 import type { Samples } from "../src/samples.ts";
-import { cliFiles, cliLogin, cliLogout, openSync } from "../src/devices.ts";
+import { cliFiles, cliHealth, cliLogin, cliLogout, openSync } from "../src/devices.ts";
 import type { SignedIn } from "../src/devices.ts";
 import type { Env } from "../src/env.ts";
 import { consume } from "../src/jobs.ts";
@@ -475,6 +475,7 @@ export default {
     if (pathname === "/sync") return openSync(request, env, fakeSession(request, env));
     if (pathname === "/cli/login") return cliLogin(request, env, fakeSession(request, env));
     if (pathname === "/cli/logout") return cliLogout(request, env);
+    if (pathname === "/cli/health") return cliHealth(request, env);
     if (pathname === "/cli/files" || pathname.startsWith("/cli/files/")) return cliFiles(request, env);
     return new Response("Not found", { status: 404 });
   },
