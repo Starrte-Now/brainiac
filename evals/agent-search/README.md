@@ -69,8 +69,8 @@ run_pair() {
   if [[ $version == candidate ]]; then
     baseline=(--baseline "$dir/base-tools/results.ndjson")
   fi
-  vp run eval:mcp-tool-use --model "$model" --case describe-first --case query-before-search \
-    --case verify-before-numbers --case cgpa-canary --case ielts-writing-canary \
+  vp run eval:mcp-tool-use --model "$model" --case ask-first --case query-before-search \
+    --case answer-from-passages --case cgpa-canary --case ielts-writing-canary \
     --out "$dir/$version-tools" "${baseline[@]}" || test -s "$dir/$version-tools/results.ndjson"
 }
 run_pair base

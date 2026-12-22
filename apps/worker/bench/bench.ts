@@ -61,12 +61,28 @@ const CASES = [
     tool: "ask",
     args: { mode: "context", question: "Which IELTS score should I send to TUM?" },
   },
+  {
+    record: FIXTURE,
+    path: "ask passages",
+    warm: 150,
+    tool: "ask",
+    passages: true,
+    args: { mode: "context", question: "Which IELTS score should I send to TUM?" },
+  },
   { record: BIG, path: "search", warm: 150, tool: "search", args: { text: "swahili corpus baseline" } },
   {
     record: BIG,
     path: "ask context",
     warm: 150,
     tool: "ask",
+    args: { mode: "context", question: "Which grant paid for the corpus?" },
+  },
+  {
+    record: BIG,
+    path: "ask passages",
+    warm: 150,
+    tool: "ask",
+    passages: true,
     args: { mode: "context", question: "Which grant paid for the corpus?" },
   },
   {
@@ -81,6 +97,18 @@ const CASES = [
     path: "ask, long",
     warm: 150,
     tool: "ask",
+    args: {
+      mode: "context",
+      question:
+        "Which grant paid for the corpus, the thesis draft, the python kernel, the seminar award and the baseline metric tokens?",
+    },
+  },
+  {
+    record: BIG,
+    path: "passages, long",
+    warm: 150,
+    tool: "ask",
+    passages: true,
     args: {
       mode: "context",
       question:
@@ -172,6 +200,11 @@ async function call(base: DurableObjectStub<BenchBase>, { tool, args }: { tool: 
   return answer.value;
 }
 
+/** Only a case that asks has two ways to answer, and choosing one is a write, so the other cases skip it. */
+async function choose(base: DurableObjectStub<BenchBase>, bench: (typeof CASES)[number]) {
+  if (bench.tool === "ask") await base.setPassages("passages" in bench);
+}
+
 async function time(base: DurableObjectStub<BenchBase>, bench: (typeof CASES)[number]) {
   const start = performance.now();
   await call(base, bench);
@@ -207,6 +240,7 @@ async function measure() {
   for (const bench of CASES) {
     const base = record(bench.record);
     await base.takePoints();
+    await choose(base, bench);
     await call(base, bench);
     const [point] = parseRows(await base.takePoints()).searches;
     if (point)
@@ -220,11 +254,13 @@ async function measure() {
   const warmed = { [FIXTURE]: record(FIXTURE), [BIG]: record(BIG), [BUSY]: record(BUSY) };
   for (let round = 0; round < WARMUP + SAMPLES.warm; round++)
     for (const result of results) {
+      await choose(warmed[result.bench.record], result.bench);
       const elapsed = await time(warmed[result.bench.record], result.bench);
       if (round >= WARMUP) result.warm.push(elapsed);
     }
   for (let round = 0; round < SAMPLES.cold; round++)
     for (const result of results) {
+      await choose(record(result.bench.record), result.bench);
       await record(result.bench.record)
         .crash()
         .catch(() => {});

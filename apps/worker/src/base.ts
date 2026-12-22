@@ -185,6 +185,7 @@ import { Client } from "pg";
 
 import { polarApp } from "./billing.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
+import { asksPassages } from "./env.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
 import { connectionTag, samplesIn } from "./samples.ts";
@@ -439,6 +440,7 @@ export class Base extends DurableObject<Env> {
       connection,
       now,
       observe: (event) => void observed.push(event),
+      passages: this.passages(),
       ...(via.background && { background: true }),
       ...(vector && { vector }),
       ...(key && { key }),
@@ -671,6 +673,10 @@ export class Base extends DurableObject<Env> {
 
   protected telemetry(): Dataset | undefined {
     return this.env.SEARCH;
+  }
+
+  protected passages(): boolean {
+    return asksPassages(this.env);
   }
 
   protected models(): Pick<Models, "run"> | undefined {

@@ -23,6 +23,7 @@ export interface McpOptions {
   readonly oauth?: (
     request: Request,
   ) => Promise<{ readonly userId: string; readonly clientId: string } | undefined>;
+  readonly passages?: boolean;
   readonly devUser?: (token: string) => Promise<string | undefined>;
 }
 
@@ -89,5 +90,7 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     ...(request.headers.get(BACKGROUND_HEADER) === "1" && { background: true }),
     origin,
   };
-  return serveTools(request, (name, args) => record.tool(via, name, args));
+  return serveTools(request, (name, args) => record.tool(via, name, args), {
+    ...(options.passages && { passages: true }),
+  });
 }
