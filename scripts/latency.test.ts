@@ -201,6 +201,34 @@ it("cancels a step of setting up that takes too long, and makes no more of its r
   expect(asked).toEqual(["/dev/sign-in"]);
 });
 
+it("counts a step late by the clock, though its timer hasn't fired yet", async () => {
+  const asked: Array<string> = [];
+  let at = 0;
+  const step = setUp("the step", (send) => cliToken(...AS, send), {
+    now: () => at,
+    send: async (url) => {
+      asked.push(new URL(url).pathname);
+      at = 60_000;
+      return new Response("", { headers: { "set-cookie": "session=1" } });
+    },
+  });
+  await expect(step).rejects.toThrow("failed at the step, no answer in time.");
+  expect(asked).toEqual(["/dev/sign-in"]);
+});
+
+it("stops the clock when the answer is in, before reading what it says", async () => {
+  let at = 0;
+  const res = new Response('{"result":{}}');
+  Object.defineProperty(res, "ok", {
+    get: () => {
+      at += 100;
+      return true;
+    },
+  });
+  expect((await timed([{ send: async () => res }], () => at)).totalMs).toBe(0);
+  expect(at).toBe(100);
+});
+
 const searches = (said: object) => () => reads(said).send();
 const offline = () => Promise.reject(new Error("offline"));
 

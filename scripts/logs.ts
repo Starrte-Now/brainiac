@@ -159,7 +159,9 @@ export async function cloudflare(path: string, token: string, init: RequestInit 
     }),
   )(await res.json());
   if (!body.success) {
-    const message = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
+    // Cloudflare quotes the address it was asked for, and the account's id is in it.
+    const said = body.errors?.map((e) => e.message).join("; ") ?? res.statusText;
+    const message = said.replaceAll(/\/accounts\/[^/\s]+/g, "/accounts/…");
     throw new Error(
       res.status === 403
         ? `Cloudflare refused (${message}). Stored logs need Workers Observability Read and --tail ` +

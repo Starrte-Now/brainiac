@@ -64,6 +64,8 @@ export interface Step {
 /** Requests one after the other, timed until the last whole answer. If any fails the wait did, and it is counted. */
 export async function timed(steps: ReadonlyArray<Step>, now = () => performance.now()): Promise<Wait> {
   const from = now();
+  /** When the last answer was in, before reading what it says. */
+  let until = from;
   let recordMs: number | undefined = 0;
   let mode: string | undefined;
   let why: string | undefined;
@@ -71,6 +73,7 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
     for (const { send, record, has } of steps) {
       const res = await send();
       const text = await res.text();
+      until = now();
       // First, since an error page isn't JSON.
       if (!res.ok) {
         why ??= `HTTP ${res.status}`;
@@ -94,7 +97,7 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
   }
   const ok = why === undefined;
   return {
-    totalMs: now() - from,
+    totalMs: until - from,
     recordMs: ok ? recordMs : undefined,
     ok,
     ...(mode && { mode }),
@@ -145,20 +148,29 @@ const HEAD =
 export async function setUp<T>(
   step: string,
   run: (send: Send) => Promise<T>,
-  { ms = REQUEST_MS, send = fetch }: { readonly ms?: number; readonly send?: Send } = {},
+  {
+    ms = REQUEST_MS,
+    send = fetch,
+    now = () => performance.now(),
+  }: { readonly ms?: number; readonly send?: Send; readonly now?: () => number } = {},
 ): Promise<T> {
   const signal = AbortSignal.timeout(ms);
+  // A busy process can be late to hear its own timer.
+  const end = now() + ms;
+  const isLate = () => signal.aborted || now() >= end;
   let status: number | undefined;
   try {
-    return await run(async (url, init) => {
-      signal.throwIfAborted();
+    const made = await run(async (url, init) => {
+      if (isLate()) throw new Error("late");
       status = undefined;
       const res = await send(url, { ...init, signal });
       ({ status } = res);
       return res;
     });
+    if (isLate()) throw new Error("late");
+    return made;
   } catch {
-    const how = signal.aborted ? ", no answer in time" : status === undefined ? "" : `, HTTP ${status}`;
+    const how = isLate() ? ", no answer in time" : status === undefined ? "" : `, HTTP ${status}`;
     throw new Error(`Setting up the test account failed at ${step}${how}.`);
   }
 }
