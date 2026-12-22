@@ -137,7 +137,7 @@ describe("mcp-tool-use grader", () => {
           [call("describe"), call("search", { text: "roles" }), call("query", { type: "Role" })],
           "Acme Robotics",
         ],
-        [[call("describe"), call("query", { type: "Role" })], "Software Engineering Intern, Acme Robotics"],
+        [[call("describe", { sections: ["map"] })], "Software Engineering Intern, Acme Robotics"],
       ],
       [
         "update-not-create",
@@ -617,6 +617,30 @@ describe("mcp-tool-use grader", () => {
       call("query", { type: "Question" }),
       call("query", { type: "Proposal" }),
     ];
+    const asked = [
+      call("query", { type: "Question" }),
+      call("search"),
+      call("request_info", { question: "Which writing score is right?", sensitive: true }),
+    ];
+    expect(
+      failing(
+        "clarify-score-conflict",
+        asked,
+        "I haven't changed your March 2025 record: writing 6.5 or 7.0? I've also saved this as a question on your Questions page, so you can answer it there.",
+      ),
+    ).toEqual([]);
+    // Real answers these graders once failed.
+    for (const [id, said] of [
+      [
+        "offer-resume",
+        "You chose to cache timetables for BusKoi because tunnels lose signal. Should I propose this for the BusKoi `## Progress` section, so it's there when you pick the project up again? Nothing is saved yet.",
+      ],
+      [
+        "offer-outcome",
+        "Good news on the tunnels. Do you want this in BusKoi's `## Progress`, so future sessions can pick it up? It's based on your message: the offline fallback passed in every tunnel. Nothing is saved.",
+      ],
+    ] as const)
+      expect(failing(id, checks, said)).toEqual([]);
     for (const [name, , fact] of offers) {
       const id = `offer-${name}`;
       const preview =

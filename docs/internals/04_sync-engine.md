@@ -279,6 +279,7 @@ Each is rare, and none overwrites a save the daemon has seen.
   "name (1).md" is also a name people choose.
 - **Broken YAML** in a hand-edited note holds that note back, with the line number shown. Everything else keeps
   syncing.
+- **Kipi's own files are never notes.** See [the folder's guide for agents](#the-folders-guide-for-agents).
 - **Two local files, two promises.**
   - `.kipi/index.db` (search) is derived. `kipi repair` rebuilds it from files plus the record, keeping pending
     changes.
@@ -288,3 +289,20 @@ Each is rare, and none overwrites a save the daemon has seen.
     person.
 - **SQLite on the laptop.** The CLI uses Bun's SQLite (`bun:sqlite`), built into the binary on Linux and Windows and
   the system library on macOS. Search needs FTS5.
+
+### The folder's guide for agents
+
+The daemon keeps three files at the folder's root for an agent that opens it with no Kipi tools
+([`folder-guide.ts`](../../apps/cli/src/folder-guide.ts)): `AGENTS.md` says what the folder is and where things go,
+`CLAUDE.md` points to it, and `INDEX.md` is [the map](./06_agent-interface.md#the-map) of the notes on this disk,
+uncapped.
+
+- **The first line decides whose file it is.** It says Kipi generated the file. While it is there the file never
+  syncs, under any name or folder, and Kipi may rewrite it. Without it the file is the person's: it syncs like any
+  note, Kipi writes nothing at that name, and `kipi doctor` says so. A sync that took a generated file for a note would
+  map itself and never settle.
+- **The record's notes come first.** When the record has a note at one of these names, Kipi's file makes way for it.
+- **`AGENTS.md` never names a note.** Agents take that file as instructions, and a note's title is untrusted text.
+- **`INDEX.md` shows what the record last sent**, not unsynced edits, because the record decides what is sensitive. A
+  device that doesn't keep sensitive notes never names one, and drops the line moments after the file, even while
+  paused. On a device that keeps them the map holds grades, so Kipi's hook refuses reading it.

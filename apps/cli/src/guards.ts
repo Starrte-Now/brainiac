@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 
+import { holdsGrades, isUlid, pathKey, resolveRelation, str } from "@kipi/core";
+import type { Fields } from "@kipi/core";
+
 const CONFLICT_COPY = [
   / \(conflicted copy[^)]*\)\.md$/i, // Dropbox, Obsidian Sync
   /\.sync-conflict-[^/]*\.md$/i, // Syncthing
@@ -48,3 +51,35 @@ export const inICloud = (root: string) =>
 
 export const isMassChange = (changed: number, total: number) =>
   changed > 50 || (changed >= 5 && changed * 10 > total);
+
+/**
+ * The notes still classed normal that the record will make sensitive once it catches up: those holding grades, and the
+ * questions about them.
+ */
+export function gradedAhead(
+  notes: ReadonlyArray<{
+    readonly id: string;
+    readonly path: string;
+    readonly class: string;
+    readonly data: Fields;
+  }>,
+): Set<string> {
+  const normal = notes.filter((note) => note.class === "normal");
+  const graded = normal.filter((note) => holdsGrades(note.data));
+  const ids = new Set(graded.map((note) => note.id));
+  const paths = new Set(graded.map((note) => pathKey(note.path)));
+  for (const { id, path, data } of normal) {
+    const target = data["type"] === "Question" ? str(data["about"]) : undefined;
+    if (target === undefined) continue;
+    if (isUlid(target)) {
+      if (ids.has(target)) ids.add(id);
+      continue;
+    }
+    try {
+      if (paths.has(pathKey(resolveRelation(path, target)))) ids.add(id);
+    } catch {
+      continue;
+    }
+  }
+  return ids;
+}

@@ -4,6 +4,9 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { type } from "arktype";
 
+/** The generated map at the folder's root (folder-guide.ts). It names sensitive notes where the laptop keeps them. */
+export const INDEX = "INDEX.md";
+
 const PRIVATE = [
   "facts/education",
   "facts/tests",
@@ -80,7 +83,14 @@ export const slashed = (path: string) => path.replaceAll(sep, "/");
 
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
-export function refusal(call: ToolCall, configured: string, home = homedir()): string | undefined {
+export function refusal(
+  call: ToolCall,
+  configured: string,
+  {
+    home = homedir(),
+    keepSensitive = false,
+  }: { readonly home?: string; readonly keepSensitive?: boolean } = {},
+): string | undefined {
   const input = call.tool_input;
   const vault = real(configured);
   // Joined without normalizing, so `real` sees `link/..` as the OS does.
@@ -120,9 +130,9 @@ export function refusal(call: ToolCall, configured: string, home = homedir()): s
     const wild = parts.findIndex((part) => /[*?[{]/.test(part));
     const fixed = (wild < 0 ? parts : parts.slice(0, wild)).join("/") || ".";
     const target = at(text(input["file_path"]) ?? text(input["path"]) ?? ".", fixed);
-    const blocked = PRIVATE.map((folder) => join(vault, folder)).find(
-      (folder) => within(target, folder) || within(folder, target),
-    );
+    const blocked = [...PRIVATE, ...(keepSensitive ? [INDEX] : [])]
+      .map((folder) => join(vault, folder))
+      .find((folder) => within(target, folder) || within(folder, target));
     if (blocked)
       return `${blocked} holds sensitive notes, vault documents or raw inbox input, so it isn't read from disk. ${tools}, which apply this connection's permissions.`;
   }

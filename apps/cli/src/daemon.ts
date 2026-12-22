@@ -13,7 +13,7 @@ import type { FSWatcher } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 
 import { SCHEMA_VERSION } from "@kipi/base";
-import { isUlid, normalizePath, parseNote, patch, pathKey, ulid } from "@kipi/core";
+import { isUlid, normalizePath, parseManifest, parseNote, patch, pathKey, ulid } from "@kipi/core";
 import type { ClientMessage, ServerMessage } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
 
@@ -31,6 +31,7 @@ import {
 import type { Disk, Placed } from "./disk.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
+import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
 import { checkpoint, openIndex } from "./index-db.ts";
 import type { Index } from "./index-db.ts";
@@ -108,6 +109,7 @@ export class Daemon {
   readonly #batches = new Set<() => void>();
   readonly #disk: Disk;
   readonly #inICloud: boolean;
+  readonly #guide: FolderGuide;
 
   private constructor(options: DaemonOptions, state: State, index: Index, repairing: boolean) {
     this.root = options.root;
@@ -117,6 +119,18 @@ export class Daemon {
     this.#repairing = repairing;
     this.#disk = { root: options.root, aside: join(options.root, ".kipi", "displaced"), ...options.disk };
     this.#inICloud = inICloud(options.root);
+    this.#guide = new FolderGuide({
+      disk: this.#disk,
+      keepSensitive: options.keepSensitive ?? false,
+      ready: () => !this.#isGone(),
+      notes: () => this.#client.state.remote,
+      pathOf: (id) => this.#state.pathOf(id),
+      manifest: () => {
+        const yaml = this.#state.access()?.manifest;
+        return yaml ? parseManifest(yaml) : null;
+      },
+      delayMs: options.debounceMs ?? DEBOUNCE_MS,
+    });
     this.#rememberFolder();
   }
 
@@ -162,6 +176,7 @@ export class Daemon {
       daemon.#local(daemon.#scan(), true);
     }
     daemon.#connect();
+    daemon.#guide.touch();
     return daemon;
   }
 
@@ -278,6 +293,7 @@ export class Daemon {
       },
       message: (message) => {
         const { tokenKey } = this.#options;
+        this.#guide.touch();
         if (message.type === "welcome" && !this.#gone) {
           if (!welcomed) this.#state.setAccess(undefined);
           welcomed = true;
@@ -315,6 +331,7 @@ export class Daemon {
   }
 
   stop(): void {
+    this.#guide.stop();
     this.#truncateLog();
     clearTimeout(this.#timer);
     clearTimeout(this.#grace);
@@ -365,6 +382,7 @@ export class Daemon {
       this.#rescan = false;
       if (!this.#isGone()) this.#local(rescan ? this.#scan() : this.#expand(names), true);
       if (!this.#isGone()) this.#checkAsides();
+      this.#guide.touch();
       for (const done of this.#batches) done();
     }, wait);
   }
@@ -421,6 +439,7 @@ export class Daemon {
         return [];
       }
       const known = this.#state.known(path);
+      if (!known && isGuide(text)) return [];
       return text === known?.text ? [] : [{ path, text, known }];
     });
     const deleting = new Set(
@@ -600,6 +619,7 @@ export class Daemon {
       if (known && remote && this.#index.classOf(id) !== remote.class) this.#indexFile(path, id, known.text);
       return;
     }
+    if (!known) this.#guide.yield(path);
     let placed: Placed;
     if (desired !== undefined) placed = place(this.#disk, path, desired, known?.text, id);
     else if (known) placed = remove(this.#disk, path, known.text, id);
@@ -645,6 +665,7 @@ export class Daemon {
       return true;
     }
     const there = this.#state.known(to);
+    if (!there) this.#guide.yield(to);
     const why = `Something else has this name, so the record's move of note ${id} isn't written here.`;
     const placed =
       there && there.noteId !== id ? undefined : place(this.#disk, to, known.text, undefined, id);
@@ -750,6 +771,10 @@ export class Daemon {
       const file = join(this.root, name);
       const text = readPlain(file);
       if (text === undefined) continue;
+      if (isGuide(text)) {
+        rmSync(file, { force: true });
+        continue;
+      }
       const known = target === undefined ? undefined : this.#state.known(target);
       const id = known?.noteId ?? idOf(text);
       this.#leftover(typeof id === "string" ? id : undefined, target, text);

@@ -46,6 +46,12 @@ Each summary also compares `search` with the supplied route (a case's `query` wh
 questions, with the upload-only questions apart (`replay` in `cases.ts`). This measures one call with a known route.
 See [agent-search](../agent-search/README.md) for what agents actually choose and what all their calls cost.
 
+## Fewest calls
+
+[`calls.ts`](calls.ts) asks what a value costs to reach: for a dozen plain questions, the fewest calls and characters
+from `describe` to an answer that shows the value beside its note. Run it before and after changing `describe`'s map
+or its cap (`MAP_CHARS` in `packages/base/src/tools.ts`). It is reported, not gated.
+
 ## Gates
 
 Recall@8 at the quality bar's floor (0.95) for each route over what it can find. Which cases each run holds each

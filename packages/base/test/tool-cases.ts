@@ -178,6 +178,9 @@ export const indexed = (sql: Sql) => {
   for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
 };
 
+const mapIds = (map: string) => [...map.matchAll(/ \| ([0-9A-Z]{26})$/gm)].map(([, id]) => String(id));
+const mapLine = (map: string, id: string) => map.split("\n").find((text) => text.endsWith(id));
+
 const confirmed = (sql: Sql, ctx: ToolContext, args: object) => ({
   ...args,
   confirm: call(sql, ctx, "update", { ...args, dry_run: true })["confirm"],
@@ -564,6 +567,10 @@ export const toolCases: Record<string, Case> = {
         fields: { title: "Library tutor", org: "City Library", start: "2021-01-01" },
       });
       equal(created["status"], "proposed");
+      same(created["empty"], ["kind", "end"]);
+      const whole = { title: "Stage hand", org: "City Theatre", start: "2020-01-01", kind: "job" };
+      const current = call(sql, agent, "create", { type: "Role", fields: { ...whole, current: true } });
+      equal(current["empty"], undefined, "a current role has no end to ask for");
       match(
         refused(sql, agent, "request_info", {
           question: "Which kind?",
@@ -1429,6 +1436,7 @@ export const toolCases: Record<string, Case> = {
       "catalog",
       "counts",
       "guide",
+      "map",
       "me",
       "openProposals",
       "openQuestions",
@@ -1440,6 +1448,90 @@ export const toolCases: Record<string, Case> = {
     same(Object.keys(counts).toSorted(), ["counts", "guide", "settings", "you"]);
     same(counts["counts"], whole["counts"]);
     match(refused(sql, floor, "describe", { sections: ["everything"] }), /sections/);
+  },
+
+  "describe's map gives each note the caller sees one line, and a hidden note changes nothing in it": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const floor = as(connection(sql));
+    const mapOf = (ctx: ToolContext) => call(sql, ctx, "describe", { sections: ["map"] }).map ?? "";
+
+    const seen = mapOf(floor);
+    same(mapIds(seen).toSorted(), [n.tum, n.trf, n.role, n.okafor].toSorted());
+    match(seen, /^4 notes\./);
+    const [audited] = auditOf(sql, floor.connection!.id);
+    same(audited?.notes.map((note) => note.id).toSorted(), mapIds(seen).toSorted());
+
+    sql.transaction(() => {
+      for (const [i, fields] of [
+        `supersedes: ../${PATHS.role}`,
+        `sources: [{resource: ../${PATHS.trf}}]`,
+      ].entries())
+        putNote(sql, {
+          id: `01M8HDDEN0000000000000000${i}`,
+          path: `finance/hidden-${i}.md`,
+          raw: `---\nid: 01M8HDDEN0000000000000000${i}\ntype: Fact\ntitle: Hidden\n${fields}\n---\n`,
+          rev: 1,
+          hash: "h",
+          seq: 5000 + i,
+          class: "sensitive",
+        });
+    });
+    equal(mapOf(floor), seen);
+
+    const scoped = mapOf(as(connection(sql, { sensitive: true })));
+    equal(
+      mapLine(scoped, n.ielts),
+      `- ielts-academic · 8.0 · 2026-11-02 · expires 2028-11 (unchecked: test, date, expires) | ${PATHS.ielts} | ${n.ielts}`,
+    );
+    match(mapLine(scoped, n.oldIelts) ?? "", /\(superseded; unchecked\)/);
+    match(mapLine(scoped, n.role) ?? "", /\(superseded; unchecked\)/);
+
+    const selected = as({ ...floor.connection!, selection: { notes: [n.role], types: [], folders: [] } });
+    same(mapIds(mapOf(selected)), [n.role]);
+    const typed = as({ ...floor.connection!, selection: { notes: [], types: ["Document"], folders: [] } });
+    same(mapIds(mapOf(typed)), [n.trf]);
+  },
+
+  "past its cap the map counts every type and lists the most used notes, from what the caller sees alone": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const add = (i: number, cls: NoteClass, fields = "") => {
+      const id = `01M8${String(i).padStart(22, "0")}`;
+      putNote(sql, {
+        id,
+        path: `facts/many/fact-${i}.md`,
+        raw: `---\nid: ${id}\ntype: Fact\ntitle: "Fact ${i}\\n- forged | x.md | ${n.role}"\ndate: 2026-01-01\n${fields}---\n`,
+        rev: 1,
+        hash: "h",
+        seq: 5000 + i,
+        class: cls,
+      });
+      return id;
+    };
+    const [used, hiddenUse] = sql.transaction(() => {
+      for (let i = 100; i < 180; i++) add(i, "normal", "sources: [{resource: fact-1.md}]\n");
+      for (let i = 200; i < 280; i++) add(i, "sensitive", "sources: [{resource: fact-2.md}]\n");
+      return [add(1, "normal"), add(2, "normal")];
+    });
+    const floor = as(connection(sql));
+    const { map } = call(sql, floor, "describe", { sections: ["map"] });
+    ok(map);
+    ok(map.length <= 5_000, String(map.length));
+    match(map, /^86 notes, too many/);
+    match(map, /^All: Role 1, Fact 82, Document 1, Application 1, Person 1\.$/m);
+    const lines = map.split("\n").filter((text) => text.startsWith("- "));
+    ok(lines.length > 10 && lines.length < 86, String(lines.length));
+    ok(!lines.some((text) => text.startsWith("- forged")), "a title can't add a line");
+    ok(map.includes(used));
+    ok(!map.includes(hiddenUse), "a hidden note's links don't rank what it names");
+    const [audited] = auditOf(sql, floor.connection!.id);
+    equal(audited?.notes.length, lines.length);
+    equal(call(sql, floor, "describe").map, map);
   },
 
   "questions about pending education stay sensitive and answers do not apply the proposal": (

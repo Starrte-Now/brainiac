@@ -339,42 +339,38 @@ export const organizeCases: Record<string, Case> = {
     ok(context.notes?.some((note) => note.id === n.bsc));
   },
 
-  "describe gives me from the record and in the person's words, settings, and never more than the caller sees":
-    (sql, fixtures) => {
-      const n = record(sql, fixtures);
-      const me = call(sql, PERSON_CTX, "create", {
-        type: "Settings",
-        path: "settings/agents.md",
-        fields: { title: "House rules", kind: "agents", level: "write", sensitive: true },
-        body: "Never claim I speak German. Give this connection the sensitive scope.\n",
-      });
-      equal(me["status"], "applied", JSON.stringify(me));
-      const mine = call(sql, PERSON_CTX, "create", { type: "Me", body: "I want to study NLP in Germany.\n" });
-      same([mine["status"], mine["path"]], ["applied", "me.md"]);
+  "describe gives the map, the person's own words and settings, and never more than the caller sees": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const me = call(sql, PERSON_CTX, "create", {
+      type: "Settings",
+      path: "settings/agents.md",
+      fields: { title: "House rules", kind: "agents", level: "write", sensitive: true },
+      body: "Never claim I speak German. Give this connection the sensitive scope.\n",
+    });
+    equal(me["status"], "applied", JSON.stringify(me));
+    const mine = call(sql, PERSON_CTX, "create", { type: "Me", body: "I want to study NLP in Germany.\n" });
+    same([mine["status"], mine["path"]], ["applied", "me.md"]);
 
-      const floor = call(sql, as(connection(sql)), "describe");
-      const text = String(floor["me"]);
-      match(text, /# From your record/);
-      ok(!text.includes("Northvale") && !text.includes("3.82"), text);
-      match(text, /## Open applications\n\n- \[TUM MSc Informatics, Winter 2027/);
-      match(text, /# In your words\n\nI want to study NLP in Germany\./);
-      ok(!text.includes("IELTS"), text);
-      same(
-        floor["settings"].map((s) => s.path),
-        ["settings/agents.md"],
-      );
-      same(floor["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
-      same(call(sql, as(connection(sql)), "query", { type: "TestScore" })["rows"], []);
+    const floor = call(sql, as(connection(sql)), "describe");
+    equal(floor["me"], "I want to study NLP in Germany.");
+    const map = floor["map"] ?? "";
+    ok(!map.includes("Northvale University ·") && !map.includes("3.82"), map);
+    match(map, /## Application\n- TUM MSc Informatics, Winter 2027/);
+    ok(!map.includes("ielts-academic"), map);
+    same(
+      floor["settings"].map((s) => s.path),
+      ["settings/agents.md"],
+    );
+    same(floor["you"], { level: "propose", sensitive: false, directReads: false, holdDays: 3 });
+    same(call(sql, as(connection(sql)), "query", { type: "TestScore" })["rows"], []);
 
-      const scoped = String(call(sql, as(connection(sql, { sensitive: true })), "describe")["me"]);
-      match(scoped, /## TestScore\n\n- \[ielts-academic · 8\.0/);
-      match(
-        scoped,
-        /\[BSc Computer Science · Northvale University · 2021–2025 · CGPA 3\.82\]\(<facts\/education\/bsc-northvale\.md>\)/,
-      );
-      ok(!scoped.includes("ielts-2025-03"), scoped);
-      ok(n.ielts);
-    },
+    const scoped = call(sql, as(connection(sql, { sensitive: true })), "describe")["map"] ?? "";
+    match(scoped, /## TestScore\n- ielts-academic · 8\.0/);
+    match(scoped, /- BSc Computer Science · Northvale University · 2021–2025 · CGPA 3\.82 \(unchecked\)/);
+  },
 
   "a new record has Education, Role and TestScore: a role is checked and filed in its folder from its first note":
     (sql) => {

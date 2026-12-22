@@ -184,7 +184,7 @@ describe("kipi hook", () => {
   symlinkSync(join(vault, "identity"), join(code, "ids"), "junction");
   afterAll(() => rmSync(home, { recursive: true, force: true }));
   const check = (tool_name: string, tool_input: ToolCall["tool_input"], cwd = code) =>
-    refusal({ tool_name, tool_input, cwd }, vault, home);
+    refusal({ tool_name, tool_input, cwd }, vault, { home });
 
   it("refuses edits and shell commands anywhere in the vault", () => {
     const calls: Array<[string, ToolCall["tool_input"], string?]> = [
@@ -218,7 +218,7 @@ describe("kipi hook", () => {
       String.raw`ls "$HOME"/My\ Record`,
     ])
       expect(
-        refusal({ tool_name: "Bash", tool_input: { command }, cwd: home }, spaced, home),
+        refusal({ tool_name: "Bash", tool_input: { command }, cwd: home }, spaced, { home }),
         command,
       ).toMatch(/Kipi record/);
   });
@@ -244,6 +244,12 @@ describe("kipi hook", () => {
       calls.push(["Read", { file_path: join(code, "ids") + "/../facts/tests/ielts-2026-11.md" }]);
     for (const [tool, input, cwd] of calls)
       expect(check(tool, input, cwd), `${tool} ${JSON.stringify(input)}`).toMatch(/isn't read from disk/);
+  });
+
+  it("refuses the folder's map only where it names sensitive notes", () => {
+    const call = { tool_name: "Read", tool_input: { file_path: join(vault, "INDEX.md") }, cwd: code };
+    expect(refusal(call, vault, { home })).toBeUndefined();
+    expect(refusal(call, vault, { home, keepSensitive: true })).toMatch(/isn't read from disk/);
   });
 
   it("lets everything else through", () => {

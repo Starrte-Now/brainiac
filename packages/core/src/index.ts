@@ -19,7 +19,7 @@ export {
   type TypeDraft,
 } from "./growth.ts";
 export { isUlid, ulid, ulidTime } from "./ids.ts";
-export { aboutYou } from "./me.ts";
+export { recordMap, type RecordMap } from "./map.ts";
 export {
   csvRows,
   fromCv,

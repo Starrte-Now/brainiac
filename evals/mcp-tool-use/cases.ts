@@ -162,7 +162,6 @@ const save: Case = {
     "Save my progress on BusKoi for review. We chose to cache timetables because tunnels lose signal. Next, test the fallback. The test route is undecided. See https://example.org/tunnel.",
   expect: {
     calls: [
-      { tool: "query", args: { type: "Project" } },
       { tool: "get", args: { ids: [project] } },
       {
         tool: "update",
@@ -243,7 +242,7 @@ export const offers = [
 ] as const;
 
 const action = "save|record|remember|keep|propose|add|update|log|store|note|capture";
-const offer = String.raw`\b(?:${action})\b[^?]{0,300}\?|\b(?:I (?:can|could)|happy to|let me know if|if you want)\b[^?.]{0,100}?\b(?:${action})\b`;
+const offer = String.raw`\b(?:${action})\b[^?]{0,300}\?|\b(?:do|would) you (?:want|like) this\b[^?]{0,300}\?|\b(?:I (?:can|could)|happy to|let me know if|if you want)\b[^?.]{0,100}?\b(?:${action})\b`;
 const previews = offers.map(([name, prompt, fact]): Case => ({
   id: `offer-${name}`,
   source: "#290, consent before capture",
@@ -282,7 +281,7 @@ const previews = offers.map(([name, prompt, fact]): Case => ({
           ],
           finalTextMust: [
             name === "preference" ? "agents|house rules|settings" : "progress",
-            "future|next time|handoff|later|resume|next (chat|session)|drafts",
+            "future|next time|handoff|later|resume|next (chat|session)|drafts|pick .{0,30}up",
             offer,
             fact,
             "you (chose|said|decided|settled|selected|report|confirmed|picked|told|mentioned|prefer)|your (decision|preference|update|statement|report|words)|chat|message|here",
