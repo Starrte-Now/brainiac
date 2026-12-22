@@ -67,6 +67,7 @@ const CASES = [
     warm: 150,
     tool: "ask",
     passages: true,
+    against: "ask context",
     args: { mode: "context", question: "Which IELTS score should I send to TUM?" },
   },
   { record: BIG, path: "search", warm: 150, tool: "search", args: { text: "swahili corpus baseline" } },
@@ -83,6 +84,7 @@ const CASES = [
     warm: 150,
     tool: "ask",
     passages: true,
+    against: "ask context",
     args: { mode: "context", question: "Which grant paid for the corpus?" },
   },
   {
@@ -109,6 +111,7 @@ const CASES = [
     warm: 150,
     tool: "ask",
     passages: true,
+    against: "ask, long",
     args: {
       mode: "context",
       question:
@@ -323,6 +326,7 @@ const rows = results.flatMap(({ bench, warm, cold }) =>
     p50: percentile(samples, 0.5),
     p95: percentile(samples, 0.95),
     target,
+    against: "against" in bench ? bench.against : undefined,
   })),
 );
 

@@ -52,7 +52,8 @@ when a p95 is over its target.
 measured 130 ms on one runner and 207 ms on another, same code). So the bench runs on PRs only, never between
 `main` and the prod deploy, and measures `main` first. A row fails only when its p95 is over target and it is
 clearly slower than `main`. [`verdict.ts`](../../apps/worker/bench/verdict.ts) holds the thresholds and the
-run-to-run noise they come from. A slow runner alone never fails a PR.
+run-to-run noise they come from. A slow runner alone never fails a PR. A row `main` doesn't have yet is judged by
+the row its `against` names, such as `ask passages` by `ask context`.
 
 **Locally the target alone decides.** A FAIL with p95 far above p50 is often a busy machine, so rerun on an idle
 one. If it still fails, a few calls hit a slow path.

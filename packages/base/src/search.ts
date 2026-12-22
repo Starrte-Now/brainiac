@@ -1249,14 +1249,22 @@ const phraseAt = (have: ReadonlyArray<string>, phrase: ReadonlyArray<string>) =>
 // A word as unicode61 cuts one with marks as word characters (schema.ts); the joiners `fold` drops stay inside it.
 const WORD = /[\p{L}\p{N}\p{M}\p{Co}\u200C\u200D]+/gu;
 
-const wordsAt = (text: string, stems?: Map<string, string>) =>
-  Array.from(text.matchAll(WORD), ({ 0: word, index }) => {
-    const cut = stems?.get(word) ?? stem(loose(word));
-    stems?.set(word, cut);
-    return { word: cut, index };
-  }).filter((w) => w.word);
+function stemOf(word: string, stems: Map<string, string> | undefined): string {
+  const known = stems?.get(word);
+  if (known !== undefined) return known;
+  const cut = stem(loose(word));
+  stems?.set(word, cut);
+  return cut;
+}
 
-const tokens = (text: string, stems?: Map<string, string>) => wordsAt(text, stems).map((w) => w.word);
+const wordsAt = (text: string, stems?: Map<string, string>) =>
+  Array.from(text.matchAll(WORD), ({ 0: word, index }) => ({ word: stemOf(word, stems), index })).filter(
+    (w) => w.word,
+  );
+
+/** `wordsAt` without the places: a search reads hundreds of chunks this way, and a match object a word is most of that. */
+const tokens = (text: string, stems?: Map<string, string>) =>
+  (text.match(WORD) ?? []).map((word) => stemOf(word, stems)).filter(Boolean);
 
 const plain = (text: string) => Array.from(text.matchAll(WORD), ([word]) => loose(word)).filter(Boolean);
 
