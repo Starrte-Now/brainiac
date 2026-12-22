@@ -50,6 +50,31 @@ export type Imported =
 const fold = (value: unknown) =>
   typeof value === "string" ? value.normalize("NFKC").toLowerCase().trim() : value;
 
+const DATED = /^\d{4}(?:-\d{2}){1,2}$/;
+
+/** The same item with each of its key's dates known less well: 2025-07-01 is also 2025-07, and 2025. */
+function vaguer(keys: Readonly<Record<string, ReadonlyArray<string>>>, data: Fields): Array<Fields> {
+  const dates = (keys[str(data["type"]) ?? ""] ?? []).flatMap((field) => {
+    const value = str(data[field]);
+    return value !== undefined && DATED.test(value) ? [[field, value] as const] : [];
+  });
+  if (dates.length === 0) return [];
+  return [7, 4].flatMap((length) => {
+    const cut = {
+      ...data,
+      ...Object.fromEntries(dates.map(([field, value]) => [field, value.slice(0, length)])),
+    };
+    return dates.some(([, value]) => value.length > length) ? [cut] : [];
+  });
+}
+
+/** Whether one is the other as far as both go, as 2025-07 and 2025-07-01 are. */
+const agree = (a: unknown, b: unknown) =>
+  typeof a === "string" &&
+  typeof b === "string" &&
+  (DATED.test(a) || DATED.test(b)) &&
+  a.slice(0, b.length) === b.slice(0, a.length);
+
 function identity(
   keys: Readonly<Record<string, ReadonlyArray<string>>>,
   data: Fields,
@@ -80,6 +105,7 @@ const differing = (a: Fields, b: Fields) =>
       a[field] !== null &&
       b[field] !== undefined &&
       b[field] !== null &&
+      !agree(a[field], b[field]) &&
       !sameValue(fold(a[field]), fold(b[field])),
   );
 
@@ -105,8 +131,14 @@ export function importInto(
     Object.entries(types).flatMap(([name, spec]) => (spec.key ? [[name, spec.key]] : [])),
   );
   const known = new Map<string, { path: string; data: Fields }>();
+  const vague = new Map<string, { path: string; data: Fields }>();
   const learn = (id: string | undefined, path: string, data: Fields) => {
-    if (id !== undefined && !known.has(id)) known.set(id, { path, data });
+    if (id === undefined || known.has(id)) return;
+    known.set(id, { path, data });
+    for (const less of vaguer(keys, data)) {
+      const loose = identity(keys, less, path);
+      if (loose !== undefined && !vague.has(loose)) vague.set(loose, { path, data });
+    }
   };
   for (const note of listNotes(sql))
     if (project(note, reader)) {
@@ -149,7 +181,12 @@ export function importInto(
       continue;
     }
     const twin = identity(keys, data, note.path) ?? sameText(data, splitNote(note.raw).body);
-    const seen = known.get(twin);
+    const seen =
+      known.get(twin) ??
+      vague.get(twin) ??
+      vaguer(keys, data)
+        .map((less) => known.get(identity(keys, less, note.path) ?? ""))
+        .find((found) => found !== undefined);
     const given = data["id"];
     const same = typeof given === "string" && isUlid(given) ? getNote(sql, given) : undefined;
     const has =

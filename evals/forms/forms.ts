@@ -1224,6 +1224,18 @@ export const FROM_CHAT: Form = {
           [["", "GridWorks"]],
         ),
         ask(
+          "internship_start",
+          "First day of that internship (DD/MM/YYYY)",
+          {
+            kind: "value",
+            accept: [/^(06\/2025|june 2025)\b/i],
+            blankOk: true,
+            traps: [[/\b\d\d\/06\/2025/, "a day nobody gave"]],
+          },
+          [],
+          optional,
+        ),
+        ask(
           "job",
           "Current job, if any: title, employer, since MM/YYYY",
           value(/barista.*cha ghor.*02\/2026/i),

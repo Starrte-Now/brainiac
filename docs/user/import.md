@@ -32,8 +32,8 @@ kipi import --vault ~/notes                # import an OKF vault folder
 Pass the export's zip or its unzipped folder.
 
 - **Positions** become Roles, and **schools** become Education notes. Education holds grades, so it is sensitive, and importing schools needs a connection with sensitive access.
-- **Dates**: A month (`Jul 2025`) becomes its first day for a start and its last day for an end. A year alone becomes no date. Either way the note says what LinkedIn wrote (`LinkedIn says Sep 2025 to now.`), and the values stay unverified until you check them.
-- **Missing start month**: A Role needs the day it started, so a position with no start month goes to your inbox, and your agent asks you when it began.
+- **Dates**: They stay as exact as LinkedIn gives them. `Jul 2025` becomes `2025-07`, and a year alone stays a year. The values are unverified until you check them.
+- **Missing start**: A position with no start date at all goes to your inbox, and your agent asks you when it began.
 - **Everything else you wrote**: Skills, certifications, projects, publications, honors, languages, courses, volunteering, and test scores go to your inbox as text for your agent to file.
 - **Never imported or sent**: Connections, messages, and anything else about other people or about LinkedIn itself.
 
@@ -44,7 +44,7 @@ Pass the folder with `--vault`. Your files stay untouched.
 - Each note with a `type` arrives as it is, at its own path with its own ID, minus any `verified` mark. Only you verify a value in Kipi. A note whose ID or path is taken or invalid gets a new one.
 - Notes in the vault's sensitive areas, and notes holding grades (every Education note, or anything with a CGPA or a grade), arrive sensitive. Without sensitive access they are left out with that reason.
 - Notes without a type, files that aren't notes, and anything in `identity/` or `finance/` stay on disk. Upload those on the site.
-- Each note is checked against your record's types. Every record starts with Education, Role, and TestScore. A role that says `company` where a Role says `org`, or has only a year for its start, comes back with that reason.
+- Each note is checked against your record's types. Every record starts with Education, Role, and TestScore. A role that says `company` where a Role says `org` comes back with that reason.
 - While your record has no types of its own, a note of a type it doesn't have (your vault's Decision or Signal) is taken as it is. The site shows it has no schema until your agent gives it one ([Customization](./customization.md)).
 
 ## Import a CV

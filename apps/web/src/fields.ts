@@ -27,6 +27,8 @@ export interface Field {
 
 const HEADER = new Set(["id", "type", "verified"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A month or a year alone. The browser's date box shows one as empty, so it is edited as text. */
+export const isPartDate = (value: unknown) => typeof value === "string" && /^\d{4}(?:-\d{2})?$/.test(value);
 
 function inferred(value: unknown): FieldSpec {
   if (typeof value === "number") return { kind: "number" };

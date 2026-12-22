@@ -83,14 +83,13 @@ export function csvRows(text: string): Array<Record<string, string>> {
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-export function linkedInDate(text: string, end: boolean): string | undefined {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+/** The date as LinkedIn gives it, to the day, the month or only the year: never more than it says. */
+export function linkedInDate(text: string): string | undefined {
+  if (/^\d{4}(?:-\d{2}-\d{2})?$/.test(text)) return text;
   const match = /^([a-z]{3})[a-z]*\.? (\d{4})$/i.exec(text);
   const month = MONTHS.indexOf(match?.[1]?.toLowerCase() ?? "");
   if (!match || month < 0) return undefined;
-  const year = Number(match[2]);
-  const day = end ? new Date(Date.UTC(year, month + 1, 0)).getUTCDate() : 1;
-  return `${match[2]}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return `${match[2]}-${String(month + 1).padStart(2, "0")}`;
 }
 
 const slug = (text: string) =>
@@ -109,12 +108,6 @@ function draft(type: string, fields: Readonly<Record<string, YamlValue | undefin
   for (const [key, value] of Object.entries(fields))
     if (value !== undefined && value !== "") ops.push({ op: "set", path: [key], value });
   return patch("", ops) + body;
-}
-
-const whole = (text: string) => text === "" || /^\d{4}-\d{2}-\d{2}$/.test(text);
-
-function periodSaid(start: string, end: string): string {
-  return whole(start) && whole(end) ? "" : `LinkedIn says ${start || "?"} to ${end || "now"}.\n`;
 }
 
 const FILED_BY_CLAUDE: Readonly<Record<string, { readonly sensitive?: boolean }>> = {
@@ -166,14 +159,14 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
           });
           continue;
         }
-        const start = linkedInDate(started, false);
-        const end = linkedInDate(finished, true);
+        const start = linkedInDate(started);
+        const end = linkedInDate(finished);
         if (start === undefined) {
           undated.push(row);
           continue;
         }
         const title = `${role}, ${org}`;
-        const body = periodSaid(started, finished) + (row["Description"] ?? "");
+        const body = row["Description"] ?? "";
         notes.push({
           path: `facts/roles/${slug(`${title} ${start.slice(0, 4)}`)}.md`,
           // An empty "Finished On" is how LinkedIn says the person works there now.
@@ -189,17 +182,13 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
           continue;
         }
         const [started, finished] = [row["Start Date"] ?? "", row["End Date"] ?? ""];
-        const start = linkedInDate(started, false);
-        const end = linkedInDate(finished, true);
+        const start = linkedInDate(started);
+        const end = linkedInDate(finished);
         const title = degree ? `${degree}, ${institution}` : institution;
         const notesText = [row["Notes"], row["Activities"]].filter(Boolean).join("\n\n");
         notes.push({
           path: `facts/education/${slug(title)}.md`,
-          raw: draft(
-            "Education",
-            { title, institution, degree, start, end },
-            periodSaid(started, finished) + notesText,
-          ),
+          raw: draft("Education", { title, institution, degree, start, end }, notesText),
         });
       }
     } else if (Object.hasOwn(FILED_BY_CLAUDE, name) && rows.length > 0) {
@@ -210,8 +199,8 @@ export function fromLinkedIn(files: ReadonlyMap<string, string>): Plan {
     } else other++;
   }
   if (undated.length > 0) {
-    const what = `Positions.csv, ${undated.length} ${undated.length === 1 ? "role" : "roles"} without a start month`;
-    const said = `From the person's LinkedIn export (Positions.csv), sent by kipi import. LinkedIn has no start month for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
+    const what = `Positions.csv, ${undated.length} ${undated.length === 1 ? "role" : "roles"} without a start date`;
+    const said = `From the person's LinkedIn export (Positions.csv), sent by kipi import. LinkedIn has no start date for ${undated.length === 1 ? "this role" : "these roles"}, so ${undated.length === 1 ? "it isn't a note" : "they aren't notes"} yet: ask the person when each started.\n\n${listed(undated)}\n`;
     if (scan(said).length > 0) left.push({ what, why: SECRET });
     else inbox.push({ label: what, text: said });
   }
@@ -244,6 +233,8 @@ function sensitiveArea(path: string): boolean {
 const inArea = (path: string, areas: ReadonlyArray<string>) =>
   areas.some((area) => path.toLowerCase().startsWith(area));
 
+const PERIOD: ReadonlySet<string> = new Set(["start", "end", "date", "issued"]);
+
 export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan {
   const notes: Array<Draft> = [];
   const left: Array<{ what: string; why: string }> = [];
@@ -271,7 +262,16 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
       left.push({ what: path, why: scan(raw).length > 0 ? SECRET : VAULT_AREA });
       continue;
     }
-    const kept = "verified" in data ? patch(raw, [{ op: "unset", path: ["verified"] }]) : raw;
+    // YAML reads `start: 2019` as a number, and a year is a date here.
+    const years = Object.entries(data).flatMap(([key, value]) =>
+      PERIOD.has(key) && typeof value === "number" && /^[12]\d{3}$/.test(String(value))
+        ? [{ op: "set" as const, path: [key], value: String(value) }]
+        : [],
+    );
+    const kept = patch(raw, [
+      ...("verified" in data ? [{ op: "unset" as const, path: ["verified"] }] : []),
+      ...years,
+    ]);
     notes.push({ raw: kept, path, ...(sensitiveArea(path) && { sensitive: true }) });
   }
   if (attachments > 0)

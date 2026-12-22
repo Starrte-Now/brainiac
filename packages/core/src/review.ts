@@ -109,6 +109,9 @@ const TESTS: Readonly<
 
 const isDate = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value);
+/** A date, or as much of one as is known: 2025-07, or 2025. */
+const isPeriod = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value);
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -421,7 +424,7 @@ function impossible(note: ReviewNote, now: number, add: Add) {
   for (const [first, second] of DATE_ORDER) {
     const a = data[first];
     const b = data[second];
-    if (isDate(a) && isDate(b) && b < a)
+    if (isPeriod(a) && isPeriod(b) && b.slice(0, a.length) < a.slice(0, b.length))
       add({
         noteId: note.id,
         detector: "impossible",
