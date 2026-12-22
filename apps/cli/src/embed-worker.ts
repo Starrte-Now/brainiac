@@ -6,13 +6,13 @@ declare const self: Worker;
 
 let model: Promise<Embedder> | undefined;
 
-type Request = MessageEvent<{ id: number; dir: string; texts: Array<string> }>;
+type Request = MessageEvent<{ id: number; dir: string; texts: Array<string>; threads: number }>;
 
 self.addEventListener("message", (event: Request) => void handle(event));
 
 async function handle({ data }: Request) {
   try {
-    model ??= open(data.dir);
+    model ??= open(data.dir, data.threads);
     self.postMessage({ id: data.id, vectors: await (await model).embed(data.texts) }, []);
   } catch (error) {
     model = undefined;

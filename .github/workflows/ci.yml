@@ -96,7 +96,7 @@ jobs:
         shell: pwsh
         working-directory: apps/cli
         run: |
-          pnpm exec bun build --compile src/main.ts src/embed-worker.ts --outfile dist/kipi.exe
+          pnpm exec bun build --compile src/main.ts src/embed-worker.ts src/embed-thread.ts --outfile dist/kipi.exe
           ./dist/kipi.exe daemon install --vault "$env:RUNNER_TEMP\vault" --server http://127.0.0.1:9
           if ($LASTEXITCODE) { exit 1 }
           $task = schtasks /Query /TN "Kipi daemon" /XML | Out-String
