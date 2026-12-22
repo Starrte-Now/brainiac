@@ -81,6 +81,8 @@ function within(path: string, folder: string): boolean {
 /** `path` as a shell command writes it: on Windows the shell (Git Bash) takes `\` as an escape, so with `/`. */
 export const slashed = (path: string) => path.replaceAll(sep, "/");
 
+const isKipi = (word: string) => /(^|[\\/])kipi(\.exe)?$/i.test(word);
+
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 export function refusal(
@@ -122,12 +124,15 @@ export function refusal(
       ["-c", "eval"].includes(words[i - 1] ?? "") ? shellWords(word) : [],
     );
     const all = [...words, ...nested];
-    // As the CLI reads them: options may sit anywhere among a command's words.
-    const turnsOn = (at: number) => {
-      const [command, choice] = all.slice(at + 1).filter((word) => !word.startsWith("-"));
-      return command === "sensitive" && choice === "on";
-    };
-    if (all.some((word, i) => /(^|[\\/])kipi(\.exe)?$/i.test(word) && turnsOn(i)))
+    // Anything between the words is an option, so a kipi command that says both is refused.
+    const turnsOn = all.some((word, at) => {
+      if (!isKipi(word)) return false;
+      const next = all.findIndex((other, i) => i > at && isKipi(other));
+      const said = all.slice(at + 1, next < 0 ? undefined : next);
+      const sensitive = said.indexOf("sensitive");
+      return sensitive >= 0 && said.includes("on", sensitive);
+    });
+    if (turnsOn)
       return "Only the person turns on keeping sensitive notes on this laptop. Ask them to run `kipi sensitive on` in their own terminal.";
     if (named || [".", ...words, ...nested].some((word) => within(at(word), vault)))
       return `This command touches ${vault}, the person's Kipi record. Don't read or change it from the shell. ${tools}.`;
