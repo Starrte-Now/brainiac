@@ -224,6 +224,12 @@ export async function doctor(config: string, vault: string, service?: string): P
   return checks;
 }
 
+/** What offline search does without until the daemon has embedded the rest: a page costs only its own meaning. */
+export const stillToEmbed = (notesLeft: boolean, left: number): string => {
+  if (notesLeft) return "; it is keyword-only until the daemon has the notes";
+  return left > 0 ? "; documents are found by their words until the daemon has the rest" : "";
+};
+
 function offlineModel(config: string, vault: string): Check {
   if (loadConfig(config).offlineModel === false)
     return {
@@ -297,7 +303,7 @@ function offlineModel(config: string, vault: string): Check {
     };
   return {
     ok: true,
-    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${notesLeft ? "; it is keyword-only until the daemon has the notes" : embedded < chunks ? "; documents are found by their words until the daemon has the rest" : ""}.`,
+    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${stillToEmbed(notesLeft, chunks - embedded)}.`,
   };
 }
 

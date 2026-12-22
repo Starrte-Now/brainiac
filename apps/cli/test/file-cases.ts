@@ -18,7 +18,8 @@ import { getFile, setBilling } from "@kipi/base";
 import type { Connection } from "@kipi/base";
 import { type } from "arktype";
 
-import { doctor } from "../src/commands.ts";
+import { doctor, stillToEmbed } from "../src/commands.ts";
+import { configDir, readConfig, saveConfig } from "../src/config.ts";
 import { Daemon } from "../src/daemon.ts";
 import type { DaemonOptions } from "../src/daemon.ts";
 import { walkVault } from "../src/disk.ts";
@@ -694,21 +695,51 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       }
     },
 
-    async "files: kipi doctor counts a document's pages among what is still to embed"() {
+    async "files: kipi doctor counts a document's pages, and says keyword-only only while a note waits"() {
       const gate = Promise.withResolvers<boolean>();
       const v = await laptop({
         tokenKey: tokenKey(TOKEN),
         embedder: { ...byWord, prepare: () => gate.promise },
       });
       const letter = v.record.upload(LETTER, "letter");
-      const before = v.record.sql.all("SELECT 1 FROM notes WHERE deletedAt IS NULL").length;
+      const all = v.record.liveCount() + PAGES.length;
       v.record.reads(letter.id, PAGES);
       await v.until(() => textsOf(v).length === 1, "its text");
-      ok(await v.says(`0 of ${before + PAGES.length} chunks embedded`));
+      ok(await v.says(`0 of ${all} chunks embedded`));
       gate.resolve(true);
       await v.daemon.embedded();
-      ok(await v.says(`${before + PAGES.length} of ${before + PAGES.length} chunks embedded`));
+      ok(await v.says(`${all} of ${all} chunks embedded`));
       v.daemon.stop();
+      ok(stillToEmbed(true, 5).includes("keyword-only"));
+      ok(!stillToEmbed(false, 2).includes("keyword-only") && stillToEmbed(false, 2) !== "");
+      equal(stillToEmbed(false, 0), "");
+    },
+
+    async "files: kipi files off with no daemon closes documents until one has synced, though files are on again"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.daemon.stop();
+      const home = folder("kipi-home-");
+      const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_CONFIG_HOME: home };
+      const config = configDir(env, process.platform, home);
+      saveConfig(config, { deviceId: "laptop", vault: v.root, server: "https://kipi.test", token: TOKEN });
+      for (const turn of ["off", "on"]) {
+        const run = Bun.spawnSync([process.execPath, "src/main.ts", "files", turn], {
+          cwd: join(import.meta.dirname, ".."),
+          env,
+        });
+        equal(run.exitCode, 0, run.stderr.toString());
+        equal(readConfig(config)?.files, turn === "off" ? false : undefined, "in this home, no other");
+      }
+      const copy = offlineCopy(v);
+      same(await documents(copy, "birdwatching"), []);
+      const again = await v.again();
+      await again.quiet();
+      same(await documents(copy, "birdwatching"), [letter.id], "back once the record has said so");
+      copy.close();
+      again.daemon.stop();
     },
 
     async "files: turning files or sensitive notes off takes the texts away, before the record can be reached"() {
