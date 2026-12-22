@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AFTER, kill, SCENARIOS } from "./kills.ts";
+import { AFTER, kill, SCENARIOS, slowest } from "./kills.ts";
 
 const [part = "0", parts = "1", all] = Bun.argv.slice(2);
 /** What the person does next, and whether the swap takes two steps. */
@@ -59,5 +59,5 @@ async function work(): Promise<void> {
 }
 await Promise.all(Array.from({ length: process.platform === "win32" ? 2 : runs.length }, work));
 [...folders].forEach(clear);
-console.log(JSON.stringify({ kills, wrong }));
+console.log(JSON.stringify({ kills, wrong, slowest }));
 process.exit(0);

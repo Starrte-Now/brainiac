@@ -171,8 +171,12 @@ const start = (room: Room, options: Partial<DaemonOptions> = {}) =>
     ...options,
   });
 
-async function until(done: () => boolean, ms = 10_000): Promise<boolean> {
-  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(2)) if (done()) return true;
+/** The longest any wait for the two sides took, in ms. Windows in CI has taken over ten seconds. */
+export let slowest = 0;
+async function until(done: () => boolean, ms = 30_000): Promise<boolean> {
+  const began = Date.now();
+  while (!done() && Date.now() < began + ms) await Bun.sleep(2);
+  slowest = Math.max(slowest, Date.now() - began);
   return done();
 }
 
@@ -268,7 +272,7 @@ export async function kill(
     const asks = scenario.disagrees?.includes(after) ?? false;
     const did = await until(() => settled() || (asks && again.client.state.blocked.size > 0));
     if (did) await Bun.sleep(8);
-    const where = `on the ${time} start after ${passed.slice(-8).join()}: ${JSON.stringify({ folder: Object.fromEntries(inFolder(left.root).map((path) => [path, read(left.root, path)])), record: live(record), blocked: [...again.client.state.blocked.values()].flat().map((b) => b.reason) })}`;
+    const where = `on the ${time} start after ${passed.slice(-8).join()}: ${JSON.stringify({ folder: Object.fromEntries(inFolder(left.root).map((path) => [path, read(left.root, path)])), record: live(record), pending: again.client.state.pending.length, blocked: [...again.client.state.blocked.values()].flat().map((b) => b.reason) })}`;
     try {
       if (!asks) {
         ok(did && settled(), `the two sides agree ${where}`);
