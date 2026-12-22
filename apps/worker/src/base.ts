@@ -244,6 +244,9 @@ export interface Caller {
   readonly review?: string;
 }
 
+const REMEMBERED_CALLS = 20;
+const REPEAT_MS = 10 * 60_000;
+
 export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
   readonly #indexWaiters = new Set<() => void>();
@@ -340,12 +343,31 @@ export class Base extends DurableObject<Env> {
     args: unknown,
   ): Promise<Answer> {
     let answer: Answer | undefined;
+    const started = Date.now();
     try {
       answer = await this.#answer(via, name, args);
       return answer;
     } finally {
-      this.#reportUsage(via, name, args, answer);
+      this.#reportUsage(via, name, args, answer, Date.now() - started);
     }
+  }
+
+  /** The last calls of each connection, to tell a repeat. In memory only: the arguments never leave with an event. */
+  readonly #lastCalls = new Map<string, Map<string, number>>();
+
+  #isRepeat(from: string, name: string, args: unknown): boolean {
+    const now = Date.now();
+    const calls = this.#lastCalls.get(from) ?? new Map<string, number>();
+    this.#lastCalls.set(from, calls);
+    const call = `${name} ${JSON.stringify(args)}`;
+    const before = calls.get(call);
+    calls.delete(call);
+    calls.set(call, now);
+    for (const oldest of calls.keys()) {
+      if (calls.size <= REMEMBERED_CALLS) break;
+      calls.delete(oldest);
+    }
+    return before !== undefined && now - before < REPEAT_MS;
   }
 
   /** Sends what a tool call came to (packages/base usage.ts) after the answer: Neon is never awaited on a call. */
@@ -354,6 +376,7 @@ export class Base extends DurableObject<Env> {
     name: string,
     args: unknown,
     answer: Answer | undefined,
+    waitMs: number,
   ): void {
     try {
       const connection =
@@ -372,6 +395,8 @@ export class Base extends DurableObject<Env> {
         ),
         conn: connection && connectionTag(this.ctx.id.toString(), connection.id),
         background: via.background ?? false,
+        waitMs,
+        repeat: this.#isRepeat(connection?.id ?? "", name, args),
       });
       this.ctx.waitUntil(
         this.usage()

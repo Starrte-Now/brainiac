@@ -79,7 +79,7 @@ A sample never holds a file, a note's text or field values, a secret, or anythin
 - The pages you open, the buttons you press, and the ones that did nothing.
 - Errors you were shown, forms you left half done, and the field you stopped at, by its name.
 - How long things took, and which setup steps you finished.
-- Each tool your agent called, whether it worked, and why it failed, with the values it sent left out.
+- Each tool your agent called, whether it worked, and why it failed, with the values it sent left out. Also how long the call and the answer were, how many notes came back, how long it waited, and whether it asked the same thing twice.
 - What your agent tells the team when Kipi fails it. Emails, links, logins, long numbers, and IDs are removed.
 
 Your agent is asked to leave what your record says out of that. Nothing else shared holds what you type, what a note says, its title, or what your agent searched for. Turn it off in **Account → Help improve Kipi**. That deletes everything kept, and you can turn it back on whenever you like.

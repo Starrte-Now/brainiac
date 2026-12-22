@@ -86,6 +86,14 @@ function outcomeOf(value: unknown, args: unknown): { readonly outcome: string; r
   return { outcome: Array.isArray(list) && list.length === 0 ? "empty" : "ok" };
 }
 
+const sizeOf = (value: unknown) => (value === undefined ? 0 : JSON.stringify(value).length);
+
+/** How many hits, rows or notes an answer holds, when it is a list. */
+function itemsIn(value: unknown): { readonly items?: number } {
+  const list = field(value, "hits") ?? field(value, "rows") ?? field(value, "notes");
+  return Array.isArray(list) ? { items: list.length } : {};
+}
+
 /** One tool call: which, by which app, what came back. `answer` is undefined when the record itself failed. */
 export interface AgentCall {
   readonly tool: string;
@@ -96,10 +104,23 @@ export interface AgentCall {
   /** The connection's short hash, or undefined for one the person ended. */
   readonly conn: string | undefined;
   readonly background: boolean;
+  /** How long the call waited on storage and models. A record's clock stands still while it computes. */
+  readonly waitMs?: number;
+  /** The connection sent this very call moments ago. */
+  readonly repeat?: boolean;
 }
 
 /** The events a call makes: the call itself and, for an accepted `report`, what the agent said. */
-export function usageOf({ tool, args, answer, client, conn, background }: AgentCall): Array<UsageEvent> {
+export function usageOf({
+  tool,
+  args,
+  answer,
+  client,
+  conn,
+  background,
+  waitMs,
+  repeat,
+}: AgentCall): Array<UsageEvent> {
   const from = { source: "agent" as const, ...(conn !== undefined && { session: conn }) };
   const known = Object.hasOwn(TOOLS, tool);
   const came =
@@ -119,7 +140,11 @@ export function usageOf({ tool, args, answer, client, conn, background }: AgentC
       args: Object.keys(typeof args === "object" && args !== null ? args : {})
         .filter((key) => /^\w{1,40}$/.test(key))
         .slice(0, 20),
-      ...(answer?.ok && { chars: answer.value === undefined ? 0 : JSON.stringify(answer.value).length }),
+      sent: sizeOf(args),
+      ...(answer && { chars: answer.ok ? sizeOf(answer.value) : answer.error.length }),
+      ...(answer?.ok && itemsIn(answer.value)),
+      ...(waitMs !== undefined && { waitMs }),
+      ...(repeat && { repeat }),
       ...(background && { background }),
     },
   };

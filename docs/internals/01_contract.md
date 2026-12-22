@@ -213,7 +213,8 @@ agents get stuck. An event holds:
   that did nothing, errors shown, crashes, forms left half done and the field they stopped at, slow and failed
   requests, passkey outcomes and which setup steps are done;
 - from each agent call ([`usage.ts`](../../packages/base/src/usage.ts)): the tool, the client, how it ended, the
-  names of its arguments, and why it failed with every argument's value masked;
+  names of its arguments, and why it failed with every argument's value masked. Also numbers about it: how long the
+  call and its answer were, how many notes it returned, how long it waited, and whether it repeated an earlier call;
 - what an agent says with the `report` tool, redacted inside the record first.
 
 Apart from an agent's own words in a report, an event never holds a note's text, title, path or id, a field's value,
