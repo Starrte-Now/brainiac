@@ -3037,6 +3037,9 @@ const TRACED_NOTES = 45;
 
 const TRACED_WORDS = 3;
 
+/** Each word costs a lookup, so a pasted page can't hold the record up. No question asks for this many things. */
+const ASKED_WORDS = 64;
+
 const MENTIONS = 24;
 
 const PASSAGE_LINKED = 8;
@@ -3046,19 +3049,23 @@ const spelled = (of: ReadonlyArray<{ readonly spellings: ReadonlyArray<string> }
 
 /** Each word of the question with the notes and pages that hold it, rarest first. */
 function wordsOf(sql: Sql, reader: Principal, question: string) {
-  return questionSlots(sql, reader, question)
+  const slots = questionSlots(sql, reader, question);
+  const held = holdersOf(sql, reader);
+  const words = slots
+    .slice(0, ASKED_WORDS)
     .map((spellings) => {
-      const holders = holdersOf(sql, reader, spellings, TRACED_NOTES + 1);
+      const holders = held(spellings, TRACED_NOTES + 1);
       return { spellings, holders, weight: Math.log(1 + 200 / Math.max(holders.length, 1)) };
     })
     .toSorted((a, b) => a.holders.length - b.holders.length);
+  return { words, untried: slots.length - words.length };
 }
 
 /** Search ranks notes, so a second source or the last item of a list can rank out of sight. This names every other one. */
 function mentionsOf(
   sql: Sql,
   ctx: Call,
-  words: ReturnType<typeof wordsOf>,
+  words: ReturnType<typeof wordsOf>["words"],
   sent: ReadonlyMap<string, string>,
   matcher: Holds,
 ) {
@@ -3094,7 +3101,7 @@ function mentionsOf(
 }
 
 /** A named kind whole: its query, and each of its notes not already sent as one row of values. */
-function kindRows(sql: Sql, kinds: ReadonlyArray<Kind>, sent: ReadonlyMap<string, unknown>) {
+function kindRows(sql: Sql, ctx: Call, kinds: ReadonlyArray<Kind>, sent: ReadonlyMap<string, unknown>) {
   const named = new Set(sent.keys());
   return kinds.map(({ name, query: lists, notes }) => {
     const rows = notes.filter(({ id }) => !named.has(id));
@@ -3102,6 +3109,7 @@ function kindRows(sql: Sql, kinds: ReadonlyArray<Kind>, sent: ReadonlyMap<string
       const note = getNote(sql, id);
       if (!note) return [];
       named.add(id);
+      ctx.shown.add(id);
       return [{ ...summary(note), rev: note.rev, ...valuesOf(fieldsOf(note)) }];
     });
     return {
@@ -3125,7 +3133,7 @@ function passageContext(sql: Sql, ctx: Call, question: string) {
     ...(ctx.whole && { whole: true }),
   });
   ctx.searched = true;
-  const words = wordsOf(sql, reader, question);
+  const { words, untried } = wordsOf(sql, reader, question);
   const matcher = phraseMatcher();
   const kinds = namedKinds(sql, reader, question);
   const evidence = evidenceFor(sql, ctx);
@@ -3232,11 +3240,12 @@ function passageContext(sql: Sql, ctx: Call, question: string) {
     pages: pages.pages,
     linked,
     ...(mentions.listed.length > 0 && { alsoMentionedIn: mentions.listed }),
-    ...(kinds.length > 0 && { every: kindRows(sql, kinds, taken) }),
+    ...(kinds.length > 0 && { every: kindRows(sql, ctx, kinds, taken) }),
     coverage: {
       traced: spelled(mentions.traced),
       ...(untraced.length > 0 && { untraced }),
       ...(unmatched.length > 0 && { unmatched }),
+      ...(untried > 0 && { wordsNotTried: untried }),
       ...(mentions.left > 0 && {
         notListed: mentions.left,
         next: { tool: "search", text: spelled(mentions.traced)[0] ?? "", limit: 100 },
@@ -3387,8 +3396,8 @@ function verifyDraft(
 
 /** What `ask` says of itself when its context is passages (`ToolContext.passages`). */
 export const ASK_PASSAGES = `Answer from the record. For a plain question call this first, without describe. For project progress use get and check open proposals separately.
-mode "context" with question (the person's words): the passages that answer it, best first, with each note's values (the unchecked ones in unverified), alsoMentionedIn (every other note holding the question's rarest words, with the line) and every (a whole kind the question names). One call usually answers: follow its message. If the record lacks the answer, say so; never answer from memory.
-mode "verify" checks a document you write (CV, SOP, letter), not an answer: text (the draft) and claims, one {note, field, value} for each value the draft states (note is an id or path). A mismatch gives the record's value to use instead, and uncited lists numbers and dates no claim covers. A value read from a file's page can't be claimed: name its file and page instead. A claim covers one mention, so a value stated twice takes a claim each, and saying it of the right field is yours to get right.`;
+mode "context" with question (the person's words): the passages that answer it, best first, with each note's values (the unchecked ones in unverified), alsoMentionedIn (every other note holding the question's rarest words, with the line) and every (a whole kind the question names). One call usually answers: follow its message. If it lacks the answer, say so; never use memory.
+mode "verify" checks a document you write (CV, SOP, letter), not an answer: text (the draft) and claims, one {note, field, value} for each value the draft states (note is an id or path). A mismatch gives the record's value to use instead, and uncited lists numbers and dates without one. A value read from a file's page can't be claimed: name its file and page instead. A claim covers one mention, so a value stated twice takes a claim each, and saying it of the right field is yours to get right.`;
 
 const ask = tool(
   `Answer from the record. For project progress use get and check open proposals separately.
@@ -3397,7 +3406,7 @@ mode "verify" with text (your draft answer) and claims: one {note, field, value}
   type({
     "+": "reject",
     mode: "'context' | 'verify'",
-    "question?": "string | null",
+    "question?": "string <= 20000 | null",
     "limit?": "1 <= number.integer <= 20 | null",
     "text?": "string <= 20000 | null",
     "claims?": Claim.array().atMostLength(100).or("null"),

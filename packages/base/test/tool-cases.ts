@@ -556,6 +556,14 @@ export const toolCases: Record<string, Case> = {
         { kind: "award", notes: 2, query: { where: { tags: { has: "award" } } } },
       ]);
       equal(call(sql, agent, "search", { text: "Northvale" })["every"], undefined);
+      const listed = passagesFor(sql, agent, "List every role I've had, paid or not.");
+      same(listed.every?.flatMap(({ rest }) => rest?.map(({ id }) => id) ?? []).toSorted(), roles.toSorted());
+      const audited = auditOf(sql, agent.connection?.id ?? "")[0]?.notes.map(({ id }) => id) ?? [];
+      same(
+        roles.filter((id) => !audited.includes(id)),
+        [],
+        "every note it was sent is in the audit log",
+      );
       equal(
         call(sql, agent, "request_info", { question: "When did it end?", note: PATHS.role, field: "end" })[
           "status"
@@ -2595,6 +2603,10 @@ export const toolCases: Record<string, Case> = {
       match(JSON.stringify(deep.notes.find((note) => note.id === long)?.passages), /41 degrees/);
       ok(!deep.coverage.unmatched?.some((word) => /zorblat/.test(word)));
       same(passagesFor(sql, agent, "zorblat xylofrob").coverage.unmatched, ["xylofrob"]);
+      const pasted = Array.from({ length: 100 }, (_, i) => `zz${i}`).join(" ");
+      const { unmatched, wordsNotTried } = passagesFor(sql, agent, pasted).coverage;
+      same([unmatched?.length, wordsNotTried], [64, 36]);
+      match(refused(sql, agent, "ask", { mode: "context", question: "z".repeat(20_001) }), /question/);
 
       const both = passagesFor(sql, agent, "How did quarterly yield change at the quokka site?");
       const sent = JSON.stringify(both.notes);
