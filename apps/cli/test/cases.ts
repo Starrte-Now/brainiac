@@ -2435,6 +2435,7 @@ const cases: Record<string, () => Promise<void>> = {
       deviceId: "laptop",
       connect: socketLink(`http://localhost:${port}`, "the token"),
       debounceMs: 20,
+      sweepMs: 250,
     });
     const until = async (done: () => boolean, what: string) => {
       for (let events = 0; !done(); events++) {

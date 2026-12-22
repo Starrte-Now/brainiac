@@ -78,6 +78,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       deviceId: "laptop",
       connect: record.connect,
       debounceMs: 5,
+      sweepMs: 250,
       files: {
         cloud: cloud(record.cloud(options.keepSensitive)),
         settleMs: 0,
