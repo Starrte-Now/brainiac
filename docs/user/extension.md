@@ -37,7 +37,7 @@ The page never shows a value. **Forget** removes a secret from the vault.
 - It fills text, dates, dropdowns, radio buttons and checkboxes. A field it couldn't fill is named, so you can do that one yourself.
 - A date whose day and month could be swapped (02/11/2026) stays out of a date picker. Ask your agent to send it as 2026-11-02.
 - Secrets go only to their saved domain or its subdomains, over https. A lookalike domain is refused and flagged as likely phishing.
-- Your passport or ID number fills on any site when you leave its **Address** empty, which is how it is saved from a photo. Your passkey approves each site by name.
+- Your passport or ID number fills on any site when you leave its **Address** empty, which is how it is saved from a photo. Start its name with `passport.`, `nid.`, `id.`, `visa.` or `license.` so Kipi knows it is one. Your passkey approves each site by name.
 - If the page changes after you press **Fill**, nothing is filled. Open the extension on the page again and press **Fill**.
 - A label shared by two forms fills only the form with the most named fields, and nothing on a tie.
 - You submit the form yourself.

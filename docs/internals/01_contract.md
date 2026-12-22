@@ -158,7 +158,8 @@ a removed one neither signs in nor approves. A person who loses them all signs i
 - **A fill gives the agent nothing.** A write connection can request a fill by name without either grant. The
   extension delivers it only when the person presses Fill on the saved domain, after any required passkey approval.
 - **An ID number may fill anywhere, one passkey a site.** Every portal asks for the same passport number, so an ID
-  number (one an IdDocument names) with no saved site fills on any https page. The passkey check names that page's
+  number with no saved site fills on any https page. The secret's own name says it is one (`passport.uto`, `nid.bd`),
+  since agents can't name secrets and can write notes. The passkey check names that page's
   host each time, no setting skips it, and a page that imitates any site the person has secrets for is refused. Every
   other secret stays on its saved domain.
 

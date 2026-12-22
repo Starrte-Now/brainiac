@@ -243,19 +243,24 @@ const savedDomains = (sql: Sql): ReadonlyArray<string> =>
     .map(({ domain }) => domain);
 
 /**
+ * An ID number, by the secret's own name: the passport reader gives `passport.`, and the person gives the rest. A note's
+ * `number` can't make one, since an agent writes notes and could point it at a password.
+ */
+const ID_NAME = /^(?:passport|national-id|nid|id|visa|license)\./;
+const fillsAnywhere = ({ name, domain }: SecretRow) => domain === null && ID_NAME.test(name);
+
+/**
  * Why a secret can't go to a page. An ID number with no saved site may go to any, since every portal asks for the same
  * one. It can't be set to fill without asking, so the person's passkey names the site each time.
  */
 function refusal(sql: Sql, secret: SecretRow, host: string): string | undefined {
   if (secret.policy === "never") return `${secret.name} is set never to be filled.`;
-  if (secret.domain === null && idNumbers(sql).has(secret.name)) {
-    const domains = savedDomains(sql);
-    const imitated = domains.some((domain) => placement(host, domain) === "on")
-      ? undefined
-      : domains.find((domain) => placement(host, domain) === "lookalike");
-    return imitated === undefined
-      ? undefined
-      : `${host} imitates ${imitated}, a site the person has secrets saved for: it may be a phishing page. Don't enter anything there, and tell the person.`;
+  if (fillsAnywhere(secret)) {
+    const places = new Set(savedDomains(sql).map((domain) => placement(host, domain)));
+    // Which site it imitates stays unsaid: the agent asked about this secret, not the person's others.
+    return places.has("lookalike") && !places.has("on")
+      ? `${host} imitates a site the person has secrets saved for: it may be a phishing page. Don't enter anything there, and tell the person.`
+      : undefined;
   }
   if (secret.domain === null)
     return `${secret.name} has no saved domain, so it fills nowhere yet. Ask the person to save the portal's domain with it on the site.`;
@@ -263,7 +268,7 @@ function refusal(sql: Sql, secret: SecretRow, host: string): string | undefined 
   if (where === "lookalike")
     return `${host} imitates ${secret.domain}, where ${secret.name} is saved: it may be a phishing page. Don't enter anything there, and tell the person.`;
   if (where === "elsewhere")
-    return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.${idNumbers(sql).has(secret.name) ? " It is an ID number: with its site cleared on the Secrets page, it fills on any site the person approves." : ""}`;
+    return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.${ID_NAME.test(secret.name) ? " It is an ID number: with its site cleared on the Secrets page, it fills on any site the person approves." : ""}`;
   return undefined;
 }
 
