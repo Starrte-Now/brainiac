@@ -3,7 +3,7 @@ import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { MANIFEST, MAX_UPLOAD_BYTES } from "@kipi/base";
-import type { LaptopFile, Sql } from "@kipi/base";
+import type { LaptopFile, ReadFile, Sql } from "@kipi/base";
 
 import {
   clearIncoming,
@@ -268,7 +268,13 @@ export class FileSync {
     this.#failed = false;
     this.#issues = new Map();
     const on = this.#options.enabled?.() ?? true;
-    if (!on) this.#keepTexts([]);
+    if (!on) this.#dropTexts(() => true);
+    else if (fileTexts(this.#host.sql()).files().length > 0) {
+      // Before asking the record, which may be out of reach: a document deleted here takes its text with it now.
+      await this.#scan();
+      const here = this.#here();
+      this.#dropTexts((file) => !here.has(file.id));
+    }
     if (!on && !this.store.held().some((file) => !file.own)) {
       this.store.setIssues([]);
       this.store.setNote("error", undefined);
@@ -439,13 +445,20 @@ export class FileSync {
 
   /** A document's text stays only while the record allows the document here and the person hasn't deleted it. */
   #keepTexts(files: ReadonlyArray<LaptopFile>): void {
-    const here = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+    const here = this.#here();
     const changed = fileTexts(this.#host.sql()).keepOnly(files.filter((file) => here.has(file.id)));
     if (changed.length > 0) this.#host.textsChanged(changed);
   }
 
+  #here = () => new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+
+  #dropTexts(gone: (file: ReadFile) => boolean): void {
+    const dropped = fileTexts(this.#host.sql()).drop(gone);
+    if (dropped.length > 0) this.#host.textsChanged(dropped);
+  }
+
   async #downloadTexts(files: ReadonlyArray<LaptopFile>): Promise<void> {
-    const here = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+    const here = this.#here();
     const have = new Set(
       fileTexts(this.#host.sql())
         .files()
@@ -457,7 +470,7 @@ export class FileSync {
         const got = await this.#options.cloud.text(file.id, this.#abort.signal);
         this.#check();
         // Read again since the list, or turned off here: the next pass has what holds now.
-        if (got?.version !== file.text.version || !(this.#options.enabled?.() ?? true)) return;
+        if (got?.reading !== file.text.reading || !(this.#options.enabled?.() ?? true)) return;
         fileTexts(this.#host.sql()).keep(file, got.pages);
         this.#host.textsChanged([file.id]);
       } catch (error) {
@@ -600,7 +613,6 @@ export class FileSync {
 export function leaveSensitive(disk: Disk, sql: Sql, keeps: boolean): void {
   const store = fileStore(sql);
   if (keeps) return store.setNote("sensitive", "1");
-  fileTexts(sql).dropSensitive();
   if (store.note("sensitive") === undefined) return;
   let left = false;
   for (const file of store.held()) {

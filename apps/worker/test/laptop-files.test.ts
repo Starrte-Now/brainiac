@@ -136,14 +136,14 @@ describe("a laptop's files", () => {
     const read = base.nextFileInstall();
     await base.dispatch();
     expect(await read).toBe("installed");
-    const version = expect.any(Number);
+    const reading = expect.any(String);
     expect((await list()).files).toMatchObject([
-      { id: file.sha256, text: { version, mime: "text/plain", kind: "transcript" } },
+      { id: file.sha256, text: { reading, mime: "text/plain", kind: "transcript" } },
     ]);
     const path = `/${file.sha256}/text`;
     const got = await ask(`${path}?sensitive=1`);
     expect(got.headers.get("cache-control")).toBe("no-store");
-    expect(await got.json()).toEqual({ version, pages: [{ page: 1, text: TRANSCRIPT.trim() }] });
+    expect(await got.json()).toEqual({ reading, pages: [{ page: 1, text: TRANSCRIPT.trim() }] });
     for (const refusal of [await ask(path), await plain.ask(`${path}?sensitive=1`)])
       expect([refusal.status, await refusal.text()]).toEqual([404, "Not found"]);
     await base.classifyFile(file.sha256, "passport", { actor: "human" });

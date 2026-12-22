@@ -17,7 +17,7 @@ export interface FileCloud {
   text(
     id: string,
     signal: AbortSignal,
-  ): Promise<{ readonly version: number; readonly pages: ReadonlyArray<LaptopPage> } | undefined>;
+  ): Promise<{ readonly reading: string; readonly pages: ReadonlyArray<LaptopPage> } | undefined>;
   save(file: { bytes: Uint8Array; name: string }, signal: AbortSignal): Promise<{ id: string }>;
 }
 
@@ -31,12 +31,12 @@ const Files = type({
     path: "string",
     bytes: "number.integer >= 0",
     class: "'normal' | 'sensitive'",
-    "text?": { version: "number.integer >= 0", mime: "string", kind: "string | null" },
+    "text?": { reading: "string", mime: "string", kind: "string | null" },
   }).array(),
   "refused?": "string",
 });
 const Text = type({
-  version: "number.integer >= 0",
+  reading: "string",
   pages: type({ page: "1 <= number.integer <= 100000", text: "string" }).array(),
 });
 const Saved = type({ id: Id });

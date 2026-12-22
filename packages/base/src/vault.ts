@@ -13,7 +13,7 @@ import type { NoteRow } from "./notes.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden, MutationResult } from "./mutate.ts";
 import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
-import { chunkFile, fileOwner, putChunks } from "./search.ts";
+import { chunkFile, fileOwner, putFileChunks } from "./search.ts";
 import { fromJson, toJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
 
@@ -167,10 +167,12 @@ export interface FileRow {
   readonly textConsent: 0 | 1;
   readonly deletedBy: string | null;
   readonly pageImages: 0 | 1 | null;
+  /** Which reading of its text is searched. Null when none is. */
+  readonly reading: string | null;
 }
 
 const COLUMNS =
-  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy, pageImages";
+  "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy, pageImages, reading";
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
@@ -338,9 +340,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         textConsent: confirmedAt === null ? 0 : 1,
         deletedBy: null,
         pageImages: null,
+        reading: null,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -364,6 +367,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.textConsent,
         row.deletedBy,
         row.pageImages,
+        row.reading,
       );
       followUp(sql, row);
       const sidecar = placed(sql, row, upload.name, ctx);
@@ -925,7 +929,7 @@ export const textClass = (file: Pick<FileRow, "class" | "textRead">): "normal" |
 const reach = (file: Pick<FileRow, "class" | "textRead">) => RANK[textClass(file) ?? file.class];
 
 function followUp(sql: Sql, file: FileRow, before: FileClass = file.class): void {
-  if (!textClass(file) || file.class !== before) putChunks(sql, fileOwner(file.sha256), file.rev, []);
+  if (!textClass(file) || file.class !== before) putFileChunks(sql, file.sha256, file.rev, []);
   if (needsJob(file)) enqueue(sql, "file", fileOwner(file.sha256), file.rev);
 }
 
@@ -1049,12 +1053,11 @@ export function installFile(
       updated.pageImages,
       file.sha256,
     );
-    const owner = fileOwner(file.sha256);
     const family = textClass(updated);
-    if (!family || pages === undefined) return putChunks(sql, owner, file.rev, []);
-    putChunks(
+    if (!family || pages === undefined) return putFileChunks(sql, file.sha256, file.rev, []);
+    putFileChunks(
       sql,
-      owner,
+      file.sha256,
       file.rev,
       chunkFile(file, pages).map((chunk, i) => {
         const vector = vectors[i];

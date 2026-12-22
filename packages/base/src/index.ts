@@ -204,6 +204,7 @@ export {
   LONG_BODY,
   fileOwner,
   putChunks,
+  putFileChunks,
   quantize,
   search,
   type Neighbor,

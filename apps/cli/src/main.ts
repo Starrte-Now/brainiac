@@ -264,6 +264,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       get keepSensitive() {
         return readConfig(dir)?.keepSensitive ?? false;
       },
+      get files() {
+        return readConfig(dir)?.files !== false;
+      },
       ...(values.background && { background: true }),
       model: async () => {
         const [{ inWorker }, { modelDir }, { threadsFor }] = await Promise.all([
@@ -517,7 +520,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       saveConfig(dir, { ...config, files: false });
       running("files");
       return console.log(
-        "File sync is off: nothing is downloaded or uploaded. Files already here stay, except one your record stops letting this laptop keep.",
+        "File sync is off: nothing is downloaded or uploaded, and offline search no longer reads documents. Files already here stay, except one your record stops letting this laptop keep.",
       );
     }
     if (sub === "fetch") {

@@ -4,17 +4,17 @@ import type { Json } from "@kipi/base";
 
 type Row = Omit<ReadFile, "text"> & ReadFile["text"] & { readonly pages: Json<ReadonlyArray<LaptopPage>> };
 
-const COLUMNS = "id, path, bytes, class, version, mime, kind";
+const COLUMNS = "id, path, bytes, class, reading, mime, kind";
 
-const fileOf = ({ version, mime, kind, ...file }: Omit<Row, "pages">): ReadFile => ({
+const fileOf = ({ reading, mime, kind, ...file }: Omit<Row, "pages">): ReadFile => ({
   ...file,
-  text: { version, mime, kind },
+  text: { reading, mime, kind },
 });
 
 export const createTexts = (sql: Sql): void =>
   void sql.all(
     `CREATE TABLE IF NOT EXISTS file_texts (id TEXT PRIMARY KEY, path TEXT NOT NULL, bytes INTEGER NOT NULL,
-      class TEXT NOT NULL, version INTEGER NOT NULL, mime TEXT NOT NULL, kind TEXT, pages TEXT NOT NULL)`,
+      class TEXT NOT NULL, reading TEXT NOT NULL, mime TEXT NOT NULL, kind TEXT, pages TEXT NOT NULL)`,
   );
 
 /**
@@ -39,7 +39,7 @@ export const fileTexts = (sql: Sql) => ({
       path,
       bytes,
       cls,
-      text.version,
+      text.reading,
       text.mime,
       text.kind,
       toJson(pages),
@@ -50,7 +50,7 @@ export const fileTexts = (sql: Sql) => ({
     return sql.transaction(() =>
       this.files().flatMap((had) => {
         const now = wanted.get(had.id);
-        if (now?.text.version !== had.text.version) {
+        if (now?.text.reading !== had.text.reading) {
           sql.all("DELETE FROM file_texts WHERE id = ?", had.id);
           return [had.id];
         }
@@ -66,7 +66,14 @@ export const fileTexts = (sql: Sql) => ({
       }),
     );
   },
-  dropSensitive: () => void sql.all("DELETE FROM file_texts WHERE class = 'sensitive'"),
+  /** Drops those `gone` says, and answers which. */
+  drop(gone: (file: ReadFile) => boolean): Array<string> {
+    const ids = this.files()
+      .filter(gone)
+      .map((file) => file.id);
+    for (const id of ids) sql.all("DELETE FROM file_texts WHERE id = ?", id);
+    return ids;
+  },
 });
 
 export const isRead = (file: LaptopFile): file is ReadFile => file.text !== undefined;

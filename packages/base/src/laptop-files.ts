@@ -7,7 +7,7 @@ import { extracts, PIPELINE } from "./pages.ts";
 import { chunkFile, fileOwner } from "./search.ts";
 import type { ChunkInput } from "./search.ts";
 import type { Sql } from "./sql.ts";
-import { placedFiles } from "./vault.ts";
+import { getFile, placedFiles } from "./vault.ts";
 import type { FileRow } from "./vault.ts";
 
 /** A file a laptop may keep on disk (docs/internals/01_contract.md, "What a laptop copy holds"). */
@@ -16,12 +16,13 @@ export interface LaptopFile {
   readonly path: string;
   readonly bytes: number;
   readonly class: "normal" | "sensitive";
-  /** There when the file's text is read, for offline search. Its bytes never change, so only a new reading does. */
+  /** There when the file's text is read, for offline search. */
   readonly text?: LaptopText;
 }
 
 interface LaptopText {
-  readonly version: number;
+  /** Which reading of the file it is. The same bytes can be read again, and say something else. */
+  readonly reading: string;
   readonly mime: string;
   readonly kind: string | null;
 }
@@ -41,42 +42,41 @@ const isCleared = <F extends FileRow>(file: F): file is Cleared<F> =>
   (!extracts(file.mime) || file.pipelineVersion >= PIPELINE);
 
 /** `keepsSensitive` is the device's own setting: it can only narrow what the connection was granted. */
-export function laptopFiles(sql: Sql, connection: Connection, keepsSensitive: boolean): Array<LaptopFile> {
+export function laptopFiles(
+  sql: Sql,
+  connection: Connection,
+  keepsSensitive: boolean,
+  candidates: ReadonlyArray<FileRow> = placedFiles(sql),
+): Array<LaptopFile> {
   const sensitive = connection.sensitive && keepsSensitive;
   const named = namedFiles(sql, { ...principalOf(connection), sensitive });
-  return placedFiles(sql)
+  return candidates
     .filter(isCleared)
     .filter((file) => (sensitive || file.class === "normal") && named.has(file.sha256))
-    .map((file) => ({
-      id: file.sha256,
-      path: file.path,
-      bytes: file.bytes,
-      class: file.class,
-      ...(isRead(sql, file) && {
-        text: { version: file.pipelineVersion, mime: file.mime, kind: file.kind },
-      }),
-    }));
+    .flatMap(({ sha256: id, path, bytes, class: cls, reading, mime, kind }) =>
+      path === null
+        ? []
+        : [{ id, path, bytes, class: cls, ...(reading !== null && { text: { reading, mime, kind } }) }],
+    );
 }
 
-const isRead = (sql: Sql, file: Cleared<FileRow>) =>
-  sql.all("SELECT 1 FROM chunks WHERE noteId = ? AND family = ? LIMIT 1", fileOwner(file.sha256), file.class)
-    .length > 0;
-
-/** The text of a file this laptop may keep, page by page, and the reading it is from. */
+/** The text of a file this laptop may keep, page by page, and which reading it is. */
 export function laptopFileText(
   sql: Sql,
   connection: Connection,
   keepsSensitive: boolean,
   id: string,
-): { readonly version: number; readonly pages: ReadonlyArray<LaptopPage> } | undefined {
-  const file = laptopFiles(sql, connection, keepsSensitive).find((each) => each.id === id);
+): { readonly reading: string; readonly pages: ReadonlyArray<LaptopPage> } | undefined {
+  const row = getFile(sql, id);
+  if (!row || row.deletedBy !== null) return undefined;
+  const [file] = laptopFiles(sql, connection, keepsSensitive, [row]);
   if (!file?.text) return undefined;
   const pages = sql.all<LaptopPage>(
     "SELECT page, text FROM chunks WHERE noteId = ? AND family = ? ORDER BY page",
     fileOwner(id),
     file.class,
   );
-  return { version: file.text.version, pages };
+  return { reading: file.text.reading, pages };
 }
 
 export type ReadFile = LaptopFile & { readonly text: LaptopText };
@@ -101,7 +101,7 @@ export const placeLaptopFile = (sql: Sql, file: ReadFile): void =>
     file.bytes,
     file.class,
     file.text.kind,
-    file.text.version,
+    PIPELINE,
     file.path,
   );
 

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { fieldsText, isFields, sectionsOf, splitNote } from "@kipi/core";
 
 import { meetsRelations } from "./applications.ts";
@@ -104,6 +106,19 @@ export function putChunks(
       sql.all("INSERT INTO vectors (chunkId, model, q) VALUES (?, ?, ?)", row.id, model, chunk.vector);
     }
   }
+}
+
+/** A file's text in the record, with a digest of it: a file can be read again and say something else. */
+export function putFileChunks(
+  sql: Sql,
+  sha256: string,
+  rev: number,
+  chunks: ReadonlyArray<ChunkInput>,
+): void {
+  putChunks(sql, fileOwner(sha256), rev, chunks);
+  const said = JSON.stringify(chunks.map(({ page, text }) => [page, text]));
+  const reading = chunks.length === 0 ? null : createHash("sha256").update(said).digest("base64url");
+  sql.all("UPDATE files SET reading = ? WHERE sha256 = ? AND reading IS NOT ?", reading, sha256, reading);
 }
 
 export function refreshChunks(sql: Sql, owner: string, rev: number, chunks: ReadonlyArray<ChunkInput>): void {

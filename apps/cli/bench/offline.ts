@@ -141,6 +141,7 @@ try {
       deviceId: "bench",
       token: TOKEN,
       keepSensitive: false,
+      files: true,
       ...(embedder && { model: async () => embedder }),
     });
   /** What one search took, and how much of it was the question's embedding, timed inside that same search. */

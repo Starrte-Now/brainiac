@@ -37,6 +37,8 @@ export interface LocalCopyOptions {
   readonly token: string;
   /** Read again on each call: the person may turn it off while this runs. */
   readonly keepSensitive: boolean;
+  /** Whether files are on, read again on each call too: with them off, no document is searched. */
+  readonly files: boolean;
   readonly background?: boolean;
   readonly now?: () => number;
   readonly model?: () => Promise<Embedder>;
@@ -105,7 +107,12 @@ function dataOf(raw: string): Fields | undefined {
   }
 }
 
-function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean): Loaded | string {
+function load(
+  state: Database,
+  options: LocalCopyOptions,
+  keepSensitive: boolean,
+  withFiles: boolean,
+): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
   if (meta(META.owner) !== options.deviceId)
@@ -151,7 +158,7 @@ function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean
       notes.add(id);
     }
     // An older daemon's copy has no table for them.
-    if (!state.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) return;
+    if (!withFiles || !state.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) return;
     const texts = fileTexts(bunSql(state));
     const files = texts.files().filter((each) => each.class === "normal" || keepSensitive);
     for (const each of files) placeLaptopFile(sql, each);
@@ -202,6 +209,7 @@ export function localCopy(options: LocalCopyOptions) {
   let stateIno: number | undefined;
   let seen = -1;
   let kept: boolean | undefined;
+  let hadFiles: boolean | undefined;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
@@ -221,12 +229,13 @@ export function localCopy(options: LocalCopyOptions) {
     }
     const stateVersion = version(state);
     // Read once a call: it is the config file, and loading the copy asks about every note.
-    const keepSensitive = options.keepSensitive;
-    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive) {
+    const { keepSensitive, files } = options;
+    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive || hadFiles !== files) {
       if (typeof copy === "object") copy.db.close();
       copy = undefined;
       kept = keepSensitive;
-      copy = state.transaction(load)(state, options, keepSensitive);
+      hadFiles = files;
+      copy = state.transaction(load)(state, options, keepSensitive, files);
       seen = stateVersion;
       indexSeen = undefined;
     }

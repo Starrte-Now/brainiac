@@ -73,7 +73,7 @@ export function embedInBackground(options: {
   /** What an owner's text is from now: it changes when the text may have, and there is none once the owner is gone. */
   const sourceOf = (owner: string): Remote | string | undefined => {
     const file = fileAt(owner);
-    return file ? `${file.text.version} ${file.text.kind ?? ""}` : options.note(owner);
+    return file ? `${file.text.reading} ${file.text.kind ?? ""}` : options.note(owner);
   };
   function chunksAt(owner: string): ReadonlyArray<ChunkInput> {
     const file = fileAt(owner);

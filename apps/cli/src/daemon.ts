@@ -182,7 +182,11 @@ export class Daemon {
           isGone: () => this.#isGone(),
           isPaused: () => this.#state.pause() !== undefined,
           notes: () => this.#client.state.remote.size,
-          textsChanged: (ids) => this.#embedding?.touch(ids.map(fileOwner)),
+          textsChanged: (ids) => {
+            this.#purged = true;
+            this.#truncateLog();
+            this.#embedding?.touch(ids.map(fileOwner));
+          },
         },
         options.files,
       );
@@ -366,6 +370,12 @@ export class Daemon {
     for (const [id, { path }] of notes)
       this.#recordPaths.set(id, movedHere.has(id) ? path : (this.#state.pathOf(id) ?? path));
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
+    const filesOff = this.#options.files?.enabled?.() === false;
+    const dropped = fileTexts(this.#state.sql).drop(
+      (file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive),
+    );
+    if (dropped.length > 0) this.#purged = true;
+    this.#truncateLog();
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));

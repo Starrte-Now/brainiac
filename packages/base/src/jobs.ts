@@ -8,7 +8,7 @@ import { linksDue, nextLinkCheck } from "./links.ts";
 import { nextLookup, papersDue } from "./papers.ts";
 import { nextProfileCheck, profilesDue } from "./profiles.ts";
 import { nextReminder, REMINDERS, remindersDue } from "./reminders.ts";
-import { CHUNKS, EMBED_MODEL, fileOwner, isFileOwner, putChunks } from "./search.ts";
+import { CHUNKS, EMBED_MODEL, fileOwner, isFileOwner, putChunks, putFileChunks } from "./search.ts";
 import { fromJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
 import { getFile, needsJob } from "./vault.ts";
@@ -151,7 +151,7 @@ export function reindex(sql: Sql): boolean {
       Pick<FileRow, "sha256" | "rev" | "mime" | "class" | "pipelineVersion" | "textRead">
     >("SELECT sha256, rev, mime, class, pipelineVersion, textRead FROM files")) {
       if (!needsJob(file)) continue;
-      if (file.pipelineVersion < PIPELINE) putChunks(sql, fileOwner(file.sha256), file.rev, []);
+      if (file.pipelineVersion < PIPELINE) putFileChunks(sql, file.sha256, file.rev, []);
       enqueue(sql, "file", fileOwner(file.sha256), file.rev);
     }
     sql.all(
@@ -251,6 +251,7 @@ export function purgeFiles(sql: Sql, now: number): void {
       (proposed.has(pathKey(file.path)) || otherSidecars(sql, "", file.path).length > 0)
     )
       continue;
+    // Not `putFileChunks`: an old record runs this before its files have a reading to clear, and the row goes too.
     putChunks(sql, fileOwner(file.sha256), 0, []);
     sql.all("DELETE FROM jobs WHERE noteId = ?", fileOwner(file.sha256));
     sql.all("DELETE FROM file_tokens WHERE sha256 = ?", file.sha256);

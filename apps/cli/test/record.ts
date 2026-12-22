@@ -10,7 +10,6 @@ import {
   connectionOf,
   currentSeq,
   dataKey,
-  fileOwner,
   getConnection,
   getFile,
   getNote,
@@ -27,7 +26,7 @@ import {
   principalOf,
   readText,
   PIPELINE,
-  putChunks,
+  putFileChunks,
   recordApproval,
   recordUpload,
   refuseUpload,
@@ -52,6 +51,7 @@ interface Peer {
 const BEFORE_GRADES = 30;
 
 export function restoreBeforeGrades(sql: Sql) {
+  sql.all("ALTER TABLE files DROP COLUMN reading");
   sql.all("ALTER TABLE files DROP COLUMN pageImages");
   sql.all("ALTER TABLE audit DROP COLUMN searched");
   sql.all("DROP TABLE last_searches");
@@ -219,16 +219,16 @@ export class TestRecord {
   }
 
   /** The record's job has read the file's text, as `installFile` leaves it. */
-  reads(id: string, pages: ReadonlyArray<string>, version = PIPELINE): void {
+  reads(id: string, pages: ReadonlyArray<string>): void {
     this.#telling(() => {
-      this.sql.all("UPDATE files SET pipelineVersion = ? WHERE sha256 = ?", version, id);
+      this.sql.all("UPDATE files SET pipelineVersion = ? WHERE sha256 = ?", PIPELINE, id);
       const { class: cls, kind, mime } = getFile(this.sql, id)!;
       if (cls !== "normal" && cls !== "sensitive") return;
       const chunks = laptopChunks(
-        { id, class: cls, text: { version, mime, kind } },
+        { id, class: cls, text: { reading: "", mime, kind } },
         pages.map((text, i) => ({ page: i + 1, text })),
       );
-      putChunks(this.sql, fileOwner(id), 0, chunks);
+      putFileChunks(this.sql, id, 0, chunks);
     });
   }
 

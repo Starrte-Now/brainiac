@@ -78,8 +78,28 @@ const byWord = {
   embed: async (texts: ReadonlyArray<string>) =>
     texts.map((text) => (text.includes("birdwatching") ? [1, 0.1] : [0.1, 1])),
 };
-const offlineCopy = (v: Laptop, keepSensitive = true) =>
-  localCopy({ vault: v.root, deviceId: "laptop", token: TOKEN, keepSensitive, model: async () => byWord });
+const offlineCopy = (v: Laptop, keepSensitive = true, files = true) =>
+  localCopy({
+    vault: v.root,
+    deviceId: "laptop",
+    token: TOKEN,
+    keepSensitive,
+    files,
+    model: async () => byWord,
+  });
+const UNREACHABLE: FileCloud = {
+  list: () => Promise.reject(new Error("offline.")),
+  open: () => Promise.reject(new Error("offline.")),
+  text: () => Promise.reject(new Error("offline.")),
+  save: () => Promise.reject(new Error("offline.")),
+};
+/** What someone reading the laptop's databases byte by byte would see. */
+const onDisk = (v: Laptop) =>
+  ["state.db", "state.db-wal", "index.db", "index.db-wal"]
+    .map((name) => join(v.root, ".kipi", name))
+    .filter((path) => existsSync(path))
+    .map((path) => readFileSync(path, "latin1"))
+    .join("");
 const Said = type({
   "mode?": "string",
   "hits?": type({ "file?": "string", "page?": "number", "note?": { id: "string" } }).array(),
@@ -395,10 +415,34 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
         await v.until(() => textsOf(v).length === 0, `its text to go: ${way}`);
         await v.daemon.embedded();
         ok(!vectorsOf(v).includes(`file:${letter.id}`), `its vectors, ${way}`);
+        ok(!onDisk(v).includes("birdwatching"), `nor in what the databases have let go of, ${way}`);
         v.daemon.stop();
         const copy = offlineCopy(v);
         same(await documents(copy, "birdwatching"), [], way);
         copy.close();
+      }
+    },
+
+    async "files: a document deleted here takes its text with it while the record is out of reach, or notes are paused"() {
+      for (const how of ["out of reach", "paused"]) {
+        let away = false;
+        const v = await laptop({
+          tokenKey: tokenKey(TOKEN),
+          embedder: byWord,
+          cloud: (own) => ({ ...own, list: (signal) => (away ? UNREACHABLE : own).list(signal) }),
+        });
+        const letter = v.record.upload(LETTER, "letter");
+        v.record.reads(letter.id, PAGES);
+        await v.until(() => textsOf(v).length === 1, "its text");
+        await v.daemon.embedded();
+        if (how === "paused") v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
+        else away = true;
+        rmSync(join(v.root, pathOf(v.record, letter.id)));
+        await v.quiet();
+        same(textsOf(v), [], how);
+        await v.daemon.embedded();
+        ok(!vectorsOf(v).includes(`file:${letter.id}`), `its vectors, ${how}`);
+        v.daemon.stop();
       }
     },
 
@@ -410,20 +454,18 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
         await v.until(() => textsOf(v).length === 1, "its text");
         v.daemon.stop();
         const away = offlineCopy(v, keepSensitive);
+        const noFiles = offlineCopy(v, true, false);
+        same(await documents(noFiles, "birdwatching"), [], "files off, before the daemon runs again");
+        noFiles.close();
         same(await documents(away, "birdwatching"), keepSensitive ? [letter.id] : []);
         away.close();
-        const unreachable: FileCloud = {
-          list: () => Promise.reject(new Error("offline.")),
-          open: () => Promise.reject(new Error("offline.")),
-          text: () => Promise.reject(new Error("offline.")),
-          save: () => Promise.reject(new Error("offline.")),
-        };
         const again = await v.again({
           keepSensitive,
-          cloud: () => unreachable,
+          cloud: () => UNREACHABLE,
           off: () => keepSensitive,
         });
         same(textsOf(again), [], keepSensitive ? "files off" : "sensitive off");
+        ok(!onDisk(again).includes("birdwatching"), "nor in what the database has let go of");
         again.daemon.stop();
       }
     },
@@ -436,8 +478,12 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.daemon.stop();
       const again = await v.again();
       equal(v.record.texts.length, 1, "the text was here already");
-      v.record.reads(letter.id, ["Now it says orienteering."], 9);
-      await again.until(() => fileTexts(again.daemon.state.sql).file(letter.id)?.text.version === 9, "it");
+      const before = fileTexts(again.daemon.state.sql).file(letter.id)?.text.reading;
+      v.record.reads(letter.id, ["Now it says orienteering."]);
+      await again.until(() => {
+        const now = fileTexts(again.daemon.state.sql).file(letter.id)?.text.reading;
+        return now !== undefined && now !== before;
+      }, "the new reading");
       again.daemon.stop();
       const copy = offlineCopy(again);
       same(await documents(copy, "birdwatching"), [], "the old text is gone");
@@ -454,7 +500,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
           async text(id, signal) {
             if (answer === "fails") throw new Error("the connection closed.");
             const got = await own.text(id, signal);
-            return got && answer === "older" ? { ...got, version: 1 } : got;
+            return got && answer === "older" ? { ...got, reading: "an older one" } : got;
           },
         }),
       });
