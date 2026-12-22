@@ -7,6 +7,7 @@ import type { Identity, Who } from "./auth/identity.ts";
 import { accountPage, authScript, consentPage, landing, signInPage } from "./auth/pages.ts";
 import type { JobMessage } from "./base.ts";
 import { checkoutUrl, polarApp, portalUrl, webhook as polarWebhook } from "./billing.ts";
+import { asksPassages } from "./env.ts";
 import type { Env } from "./env.ts";
 import { DIGEST_CRON, SWEEP_CRON, VAULT_SWEEP_CRON } from "./crons.ts";
 import { sendDigests } from "./digest.ts";
@@ -474,6 +475,7 @@ export default {
       const oauth = (await identityOf(env)).oauth;
       return withDb(env, ctx, (pool) =>
         serveMcp(request, records(env, pool), {
+          passages: asksPassages(env),
           ...(oauth && { oauth: (asking) => oauth.client(asking) }),
           ...(devToken && {
             devUser: async (token) => (await import("./dev.ts")).mcpTokenUser(token, devToken),

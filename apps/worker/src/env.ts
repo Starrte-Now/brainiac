@@ -36,6 +36,10 @@ export interface Env {
   EMAIL_FROM?: string;
   SITE_ORIGIN?: string;
   STAGE: string;
+  /** "off" answers `ask` with whole notes, as before passages. */
+  ASK_PASSAGES?: string;
   USERCONTENT_ORIGIN?: string;
   DEV_SIGN_IN_TOKEN?: string;
 }
+
+export const asksPassages = (env: Pick<Env, "ASK_PASSAGES">): boolean => env.ASK_PASSAGES !== "off";

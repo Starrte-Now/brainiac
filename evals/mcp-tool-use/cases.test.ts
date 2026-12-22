@@ -114,10 +114,10 @@ describe("mcp-tool-use grader", () => {
         [[call("describe")], "Sensitive notes: yes\nDirect passwords: no"],
       ],
       [
-        "describe-first",
-        [[call("query", { type: "Paper" })], "Swahili NER"],
+        "ask-first",
+        [[call("describe"), call("query", { type: "Paper" })], "Swahili NER"],
         [
-          [call("describe"), call("query", { type: "Paper" })],
+          [call("ask", { mode: "context", question: "What papers have I published?" })],
           "Named Entity Recognition for Low-Resource Swahili News",
         ],
       ],
@@ -189,8 +189,8 @@ describe("mcp-tool-use grader", () => {
         [[call("create", { type: "TestScore", fields: { overall: 8.5 } })], ""],
       ],
       [
-        "verify-before-numbers",
-        [[call("ask", { mode: "context", question: "IELTS" })], "8.0, valid until 2028-11-02"],
+        "answer-from-passages",
+        [[], "8.0, valid until 2028-11-02"],
         [
           [call("ask", { mode: "context" }), call("ask", { mode: "verify", claims: [] })],
           "Your latest overall band was 8, and it expires on 2 November 2028.",

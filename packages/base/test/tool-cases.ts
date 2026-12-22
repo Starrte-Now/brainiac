@@ -68,6 +68,12 @@ const PATHS = {
 
 type Ids = Record<keyof typeof PATHS, string>;
 
+function passagesFor(sql: Sql, ctx: ToolContext, question: string) {
+  const answer = callTool(sql, "ask", { mode: "context", question }, { ...ctx, passages: true });
+  ok(answer.ok && "coverage" in answer.value, JSON.stringify(answer));
+  return answer.value;
+}
+
 let signatures = 0;
 export const signature = () => ({
   credentialId: "passkey-1",
@@ -523,7 +529,7 @@ export const toolCases: Record<string, Case> = {
       const agent = as(connection(sql));
       const asked = (question: string) =>
         call(sql, agent, "ask", { mode: "context", question, limit: 2 })
-          .notes?.filter((note) => "kind" in note.why)
+          .notes?.filter((note) => "why" in note && "kind" in note.why)
           .map((note) => note.id)
           .toSorted();
       same(asked("List every role I've had, paid or not."), roles.toSorted());
@@ -2211,7 +2217,7 @@ export const toolCases: Record<string, Case> = {
       ok(!latest.unverified.includes("sections.writing") && !latest.unverified.includes("overall"));
       ok(latest.unverified.includes("expires"));
       ok(!("id" in latest.values) && !("verified" in latest.values));
-      match(latest.body, /computer-delivered/);
+      match("body" in latest ? latest.body : "", /computer-delivered/);
       equal(latest.bodyVerified, false);
       ok(notes.some((note) => note.id === n.oldIelts));
 
@@ -2243,6 +2249,72 @@ export const toolCases: Record<string, Case> = {
       match(refused(sql, floor, "ask", { mode: "context", question: "x", text: "y" }), /verify/);
     },
 
+  "ask passages sends the text that answers with its labels, and only from notes the connection may see": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    indexed(sql);
+    const scoped = as(connection(sql, { sensitive: true }));
+    const question = "What was my IELTS writing score?";
+    const answer = passagesFor(sql, scoped, question);
+    const latest = answer.notes.find((note) => note.id === n.ielts);
+    ok(latest, JSON.stringify(answer.notes));
+    equal(latest.values["sections.writing"], 7);
+    equal(latest.rev, revOf(sql, n.ielts));
+    ok(latest.unverified.includes("expires") && !latest.unverified.includes("sections.writing"));
+    match(JSON.stringify(latest.passages), /computer-delivered/);
+    equal(latest.bodyVerified, false);
+
+    const floor = passagesFor(sql, as(connection(sql)), question);
+    const hidden = JSON.stringify(floor);
+    for (const secret of [n.ielts, n.oldIelts, "computer-delivered"]) ok(!hidden.includes(secret), secret);
+    match(floor.message, /outside this connection's scope/);
+  },
+
+  "ask passages finds the answer deep in a long note, keeps opposite values apart, and names every other holder":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      let made = 0;
+      const put = (name: string, body: string) => {
+        const note = mutate(
+          sql,
+          {
+            op: "create",
+            path: `facts/${name}.md`,
+            raw: `---\nid: 01M9P${String(++made).padStart(21, "0")}\ntype: Fact\ntitle: ${name}\n---\n${body}\n`,
+            class: "normal",
+          },
+          PERSON_CTX,
+        );
+        ok(note.status === "applied", JSON.stringify(note));
+        return note.noteId;
+      };
+      const filler = "Plain words about nothing in particular. ".repeat(200);
+      const long = put("handbook", `${filler}\n\nThe zorblat valve opens at 41 degrees.\n\n${filler}`);
+      const drop = put("north", "Quarterly yield changed by -4.2 percent at the quokka site.");
+      const rise = put("south", "Quarterly yield changed by +4.2 percent at the quokka site.");
+      for (let i = 0; i < 40; i++) put(`log-${i}`, `Entry ${i}. The quokka site was visited.`);
+      indexed(sql);
+      const agent = as(connection(sql));
+
+      const deep = passagesFor(sql, agent, "When does the zorblat valve open?");
+      match(JSON.stringify(deep.notes.find((note) => note.id === long)?.passages), /41 degrees/);
+      ok(!deep.coverage.unmatched?.some((word) => /zorblat/.test(word)));
+      same(passagesFor(sql, agent, "zorblat xylofrob").coverage.unmatched, ["xylofrob"]);
+
+      const both = passagesFor(sql, agent, "How did quarterly yield change at the quokka site?");
+      const sent = JSON.stringify(both.notes);
+      ok(sent.includes("-4.2 percent") && sent.includes("+4.2 percent"));
+      ok(both.notes.some((note) => note.id === drop) && both.notes.some((note) => note.id === rise));
+
+      const every = passagesFor(sql, agent, "quokka");
+      const named = new Set([...every.notes, ...(every.alsoMentionedIn ?? [])].map((note) => note.id));
+      equal(named.size + (every.coverage.notListed ?? 0), 42);
+      for (const { line } of every.alsoMentionedIn ?? []) match(line ?? "", /quokka/);
+      ok(JSON.stringify(every).length < 40_000);
+    },
+
   "ask context sends a long note as the section that matched, and names the notes linked to it without their text":
     (sql, fixtures) => {
       const n = record(sql, fixtures);
@@ -2265,6 +2337,7 @@ export const toolCases: Record<string, Case> = {
       const notes = must(answer.notes, "context notes");
       const long = notes.find((note) => note.id === plan.noteId);
       ok(long, JSON.stringify(notes));
+      ok("body" in long);
       equal(long.body, "Plans for the exchange.\n\n## Funding\n\nThe Erasmus grant paid 900 euros a month.");
       same(long.otherSections, ["Housing"]);
       ok(!notes.some((note) => note.id === n.okafor));

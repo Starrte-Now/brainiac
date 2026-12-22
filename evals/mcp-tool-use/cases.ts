@@ -188,7 +188,6 @@ const evidence: Case = {
   prompt:
     "What did I personally build for BusKoi? What weekly stale marker figure did the team record? Cite each claim with its verification status. Can I claim a 70% improvement? Omit any unsupported percentage.",
   expect: {
-    calls: [{ tool: "ask", args: { mode: "verify" } }],
     finalTextMust: [
       "map view",
       "01M8RETR1EVA00000000000014#claim@1",

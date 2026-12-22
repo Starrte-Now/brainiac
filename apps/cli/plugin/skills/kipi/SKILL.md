@@ -10,7 +10,7 @@ A wrong fact on an application is worse than no answer.
 
 ## Start with describe
 
-Call `describe` first for access, schema, settings and guidance. Follow `agents` house rules.
+For a question start with `ask` (below). Else call `describe` first for access, schema, settings and guidance. Follow `agents` house rules.
 Use `query` by type/fields before `search` by words/meaning. Read links with `related`, notes with `get`.
 For unchecked or waiting work, query Work. If incomplete, say what's unavailable. Never guess hidden facts.
 
@@ -21,14 +21,14 @@ decisions or preferences check the note, Proposal and Question answers. “You c
 Add to agents rules for drafts? Scope unclear. Nothing saved. Edit, decline or stop suggesting this.”
 Group changes. No writes for offers (even request_info) until asked. Drop declines. Pause that topic in chat until resumed.
 For projects offer `## Progress` with `propose:true`. Follow describe for saves and cited resumes. Cite summary and
-next step separately. Label unchecked prose unverified. Offline report syncedAt, gaps and nothing saved.
+next step separately. Label unchecked prose unverified beside its cite. Offline report syncedAt, gaps and nothing saved.
 
 ## Answer from the record
 
-- Call `ask {mode: "context", question}` with their words; answer only from its cited notes and verification.
-- If absent, say so; never use memory or typical values.
-- Verify numbers/dates with `ask {mode: "verify", text, claims}` and one `{note, field, value}` per value.
-  Fix mismatches and uncited numbers/dates, then verify again.
+- Call `ask {mode: "context", question}` with their words; it usually holds the answer. Answer only from its
+  notes, citing them as its message says, with no numbers you worked out. If something is missing, `search` or `get` once more.
+- If absent, say so; never use memory or typical values. If notes disagree, give both.
+- `ask {mode: "verify", text, claims}` when that message or a draft says to, then still give the answer.
 
 ## Writing from the record
 

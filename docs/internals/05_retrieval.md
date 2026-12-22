@@ -188,6 +188,31 @@ takes any spelling, both ways, in the cloud and on a laptop. Only glossary notes
 
 ## Context, citations and verify
 
+`ask` context answers with passages, unless the stage sets `ASK_PASSAGES=off`, which brings back whole notes.
+
+### Context as passages
+
+Whole notes filled a reply with eight of them, so a second source or the last item of a list fell out, and agents
+called again to look for it. Passages ([`passages.ts`](../../packages/base/src/passages.ts), `passageContext` in
+`tools.ts`) fit the text that answers from many notes in one reply.
+
+- **Cut when asked.** The notes `search` ranks are split into passages of about a paragraph from their current text.
+  Nothing extra is indexed or embedded, so the switch needs no re-index and a passage is never out of date.
+- **The best-ranked notes always go in** (`SURE_NOTES`), the first few with several passages (`WHOLE_NOTES`). The
+  answer is often in a field, or in other words than the question's, where counting words would drop it. Then the
+  passages holding most of the question fill `PASSAGE_CHARS`, each further one of a note counting for less.
+- **`alsoMentionedIn` names the other notes** that hold the question's rarest words, each with its line, so a fact
+  in a misfiled note still shows. `every` lists a named kind's remaining notes as rows of values.
+- **`coverage` says what the reply left out:** words too common to trace, notes not listed (with the `search` that
+  lists them), and `unmatched` words, which are in no text indexed for this caller. That isn't proof a fact is absent.
+- **The same rules as whole notes.** Each note goes through `project`, with its rev, its `unverified` fields and
+  `bodyVerified`. Word counts cover only what the caller may see, and stop at a fixed count (`holdersOf` in
+  `search.ts`).
+- **The reply tells the agent not to `verify` a plain answer.** The passages are the record's own words, and in
+  trials checking them added a call, found nothing, and sometimes ended the turn before the answer was given.
+
+### Context as whole notes
+
 - **Context is whole notes**, capped (`CONTEXT_CHARS` in `tools.ts`), `me.md` first.
   - Each value goes by its field. Values nobody verified are named once in `unverified`, and how to cite is said
     once. A cite and flag beside every value were two thirds of what `ask` sent.
