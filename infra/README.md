@@ -78,7 +78,7 @@ would make a new one. Rotating the per-record data keys themselves is not built.
 
 ## Migrations
 
-`infra/migrations/*.sql` holds the Neon schema for everything shared across records: accounts, the base registry,
+`infra/migrations/*.sql` holds the Neon schema for everything shared across records: the base registry,
 passkey approvals, the connectors and search samples. Every deploy applies new files to
 the stage's branch, in order, before the Worker updates; `vp run plan` shows the branch as an update while a file is pending (read the diff for which). History is forward only: an
 applied file is never edited, and a change goes in a new file that sorts after the others (`scripts/migrations.test.ts` pins each applied file).

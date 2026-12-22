@@ -357,15 +357,6 @@ which passkey answered which challenge ([Passkeys](#passkeys)), and it can't end
 
 - **A record's owner is the Clerk user id** (`bases.ownerId`). Kipi stores no address and asks Clerk's Backend
   API for the verified primary address when needed.
-- **Every way in claims the old account's record.** A person's first request through Clerk, from the site or an
-  MCP client, claims the record of the Better Auth account with the same verified address (`claim` in
-  [`registry.ts`](../../apps/worker/src/registry.ts)). Both sides proved the address, and a code to it was already
-  the way into that account. `baseOf`'s signature enforces the claim, since a record made without claiming would
-  orphan the old one.
-- It claims one record. Of two old accounts that spelled one address in different case, it takes Clerk's
-  spelling, then the older.
-- Old Better Auth passkeys don't move. Better Auth's tables stay in the shared database only for the claim, which
-  reads `user` once per person. Drop them once everyone has signed in.
 
 ### Passkeys
 

@@ -2700,6 +2700,128 @@ cases["remote classify with keepSensitive updates index.db privacy family"] = as
   v.daemon.stop();
 };
 
+const GUIDES = ["AGENTS.md", "CLAUDE.md", "INDEX.md"];
+
+cases["the folder's guide for agents maps its notes, and never syncs"] = async () => {
+  const v = await vault();
+  await v.until(() => v.read("INDEX.md")?.includes(C) ?? false, "the map");
+  const index = v.read("INDEX.md")!;
+  for (const id of [A, B, C])
+    ok(index.includes(`| notes/${id === A ? "a" : id === B ? "b" : "c"}.md | ${id}`));
+  const agents = v.read("AGENTS.md")!;
+  ok(agents.split("\n").length < 60, agents);
+  ok(!agents.includes("notes/a.md"), "AGENTS.md routes and holds no note");
+  equal(v.read("CLAUDE.md")?.trimEnd().split("\n").length, 1);
+  ok(v.read("CLAUDE.md")?.startsWith("@AGENTS.md "));
+
+  const site = v.record.client();
+  await v.until(() => site.working(A) !== undefined, "the site to load");
+  site.edit(A, setField(site.working(A)!, "title", "Renamed on the site"));
+  await v.until(() => v.read("INDEX.md")?.includes("Renamed on the site") ?? false, "the map to follow");
+  writeFileSync(join(v.root, "notes", "copied.md"), v.read("INDEX.md")!);
+  await v.daemon.resume();
+  await v.until(() => synced(v, A), "settled");
+  equal(v.record.liveCount(), 3);
+  same([...v.daemon.held.keys()], []);
+  for (const name of GUIDES) equal(v.daemon.state.known(name), undefined);
+  v.daemon.stop();
+
+  const again = await open(v.record, v.root);
+  equal(v.record.liveCount(), 3);
+  again.daemon.stop();
+};
+
+cases["a person's own file keeps its name from the guide, syncs as a note, and doctor says so"] =
+  async () => {
+    const root = folder("kipi-vault-");
+    const mine = "# How I keep this folder\n";
+    writeFileSync(join(root, "agents.md"), mine);
+    const v = await vault({}, root);
+    await v.until(() => v.record.byPath("agents.md") !== undefined, "the person's file to sync");
+    await v.until(() => v.read("INDEX.md")?.includes(C) ?? false, "the map");
+    ok(v.read("agents.md")?.endsWith(mine));
+    same(
+      readdirSync(root)
+        .filter((name) => name.endsWith(".md"))
+        .toSorted(),
+      ["INDEX.md", "agents.md"],
+      "no pointer to a file Kipi didn't write",
+    );
+    const said = (await doctor(folder("kipi-config-"), root)).filter((check) =>
+      check.text.includes("your own"),
+    );
+    same(
+      said.map(({ ok: fine, text }) => [fine, text.split(" ")[0]]),
+      [[true, "agents.md"]],
+    );
+
+    writeFileSync(join(root, "INDEX.md"), v.read("INDEX.md")!.split("\n").slice(2).join("\n"));
+    await v.until(() => v.record.byPath("INDEX.md") !== undefined, "the map the person took over to sync");
+    ok(v.record.byPath("INDEX.md")?.raw.includes("# Notes in this folder"));
+    v.daemon.stop();
+  };
+
+cases["a note the record has at a guide's name takes the file"] = async () => {
+  const v = await vault();
+  await v.until(() => v.read("INDEX.md")?.includes(C) ?? false, "the map");
+  const site = v.record.client();
+  await v.until(() => site.working(A) !== undefined, "the site to load");
+  const id = "01M6AAAAAAAAAAAAAAAAAAAAD1";
+  site.create(id, "INDEX.md", `---\nid: ${id}\ntype: Note\ntitle: Mine\n---\nmy own index\n`, "normal");
+  await v.until(() => v.read("INDEX.md")?.includes("my own index") ?? false, "the note on disk");
+  await v.daemon.resume();
+  v.write("notes/b.md", setField(v.read("notes/b.md")!, "status", "later"));
+  await v.until(() => v.record.note(B)?.raw.includes("status: later") ?? false, "a later batch");
+  v.daemon.stop();
+  ok(v.read("INDEX.md")?.includes("my own index"));
+  equal(v.daemon.held.size, 0);
+};
+
+cases["the guide names a sensitive note only on a device that keeps them, even while paused"] = async () => {
+  const record = new TestRecord();
+  record.seed(A, "notes/a.md", "start\n", "normal", "CANARY-7Q3X");
+  record.seed(B, "notes/b.md");
+  const raw = `---\nid: ${C}\ntype: Education\ntitle: BSc\ninstitution: Northvale\ndegree: BSc\ncgpa: 3.82\n---\n`;
+  record.stale(C, "facts/education/bsc.md", raw, "normal");
+  const v = await open(record, folder("kipi-vault-"));
+  await v.until(
+    () => v.read("facts/education/bsc.md") === raw,
+    "the grade note from before grades were sensitive",
+  );
+  await v.until(() => v.read("INDEX.md")?.includes("CANARY-7Q3X") ?? false, "the map");
+  const told = () => GUIDES.map((name) => v.read(name)).join("\n");
+  ok(!told().includes("Northvale") && !told().includes(C), "grades are held back before the record says so");
+  v.daemon.state.setPause({ reason: "a test pause", at: Date.now() });
+  record.classify(A, "sensitive");
+  await v.until(() => !told().includes("CANARY-7Q3X"), "the note to leave the map");
+  ok(!told().includes(A));
+  v.daemon.state.setPause(undefined);
+  v.daemon.stop();
+
+  const keeps = await Daemon.start({
+    root: v.root,
+    deviceId: "laptop",
+    connect: record.connect,
+    debounceMs: 20,
+    keepSensitive: true,
+  });
+  const kept: Vault = { ...v, daemon: keeps };
+  for (let i = 0; i < 2_000 && !told().includes("CANARY-7Q3X"); i++)
+    await Promise.race([keeps.nextBatch(), record.nextEvent()]);
+  ok(told().includes("CANARY-7Q3X"), "a device that keeps sensitive notes maps them");
+  ok(kept.read("INDEX.md")?.includes(C));
+  keeps.stop();
+
+  const stopped = await Daemon.start({
+    root: v.root,
+    deviceId: "laptop",
+    connect: () => ({ send: () => {}, close: () => {} }),
+    debounceMs: 20,
+  });
+  stopped.stop();
+  ok(!told().includes("CANARY-7Q3X") && !told().includes(C), "and forgets them once it stops keeping them");
+};
+
 export { cases };
 
 /**

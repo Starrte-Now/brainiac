@@ -11,10 +11,6 @@ it("wakes each record not yet on the current key, counts it until it rewraps, an
     ["ada+gone", "2026-11-01"],
     ["ada+broken", null],
   ] as const) {
-    await db.query(
-      `insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Ada', $2, true)`,
-      [tag, `${tag}@example.edu`],
-    );
     await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $1, $2)`, [tag, deleted]);
   }
   expect(await waitingToRewrap(db, "key-two")).toBe(3);
