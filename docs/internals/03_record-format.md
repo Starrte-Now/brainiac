@@ -123,6 +123,10 @@ instead, and Correct records `fields: [], body: true`. Approvals then guard the 
 checked value ([the contract](./01_contract.md), §4). So moving a note the body links to (which rewrites the link)
 needs approval, and so does a laptop editor that only changes line endings.
 
+- **An edit drops the checks it made stale**, once it is approved: the changed values leave `fields`, and a changed
+  body drops `body: true`. The other checks stay. A new value is unchecked until the person checks it, so it no longer
+  needs approval either. Changing any value of a ProjectClaim drops its whole check. A move keeps every check, since
+  it only rewrites links.
 - **`body` is a flag of its own**, so a front-matter field named `body` is never taken for it.
 - **A checked body stays checked.** It keeps showing on the card after the note gains a value field, and Correct then
   checks both.

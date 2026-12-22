@@ -657,7 +657,9 @@ describe("approving a blocked edit on the site", () => {
 
     expect(await tool({ ...call, approval_id: approvalId })).toMatchObject({ status: "applied", rev: 2 });
     expect(await base.noteRaw(id)).toContain("overall: 8.5");
-    expect(await tool({ ...call, rev: 2, set: { overall: 9 }, approval_id: approvalId })).toMatchObject({
+    expect(
+      await tool({ ...call, rev: 2, set: { sections: { writing: 6 } }, approval_id: approvalId }),
+    ).toMatchObject({
       status: "needsApproval",
     });
   });
