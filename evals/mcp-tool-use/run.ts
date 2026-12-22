@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { callTool, chunkNote, listNotes, putChunks, project } from "../../packages/base/src/index.ts";
+import { callTool, listNotes, project } from "../../packages/base/src/index.ts";
 import type { Connection, Sql } from "../../packages/base/src/index.ts";
 import { fieldsOf } from "../../packages/base/src/notes.ts";
 import { str } from "../../packages/core/src/index.ts";
@@ -16,6 +16,7 @@ import {
   connection,
   FIXTURES,
   fixtureRecord,
+  indexNotes,
   openChanges,
   PERSON,
   serve,
@@ -143,8 +144,7 @@ for (const c of options.cases)
             throw new Error(`Setup ${c.id}: ${JSON.stringify(replied)}`);
         }
       }
-      if (c.setup?.length)
-        for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
+      if (c.setup?.length) indexNotes(sql);
       const uploaded =
         c.upload === "certificate" ? uploadCertificate(sql) : c.upload === "cv" ? uploadCv(sql) : undefined;
       const prompt = uploaded === undefined ? c.prompt : c.prompt.replaceAll("{upload}", uploaded);

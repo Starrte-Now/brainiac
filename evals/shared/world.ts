@@ -82,8 +82,14 @@ export function fixtureRecord(...more: ReadonlyArray<string>) {
     if (result.status !== "applied") throw new Error(`${path}: ${JSON.stringify(result)}`);
     ids[path] = result.noteId;
   }
-  for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
+  indexNotes(sql);
   return { sql, ids };
+}
+
+/** Indexes every note, as the record's jobs do. A job left waiting makes every answer say that search is incomplete. */
+export function indexNotes(sql: Sql): void {
+  for (const note of listNotes(sql)) putChunks(sql, note.id, note.rev, chunkNote(note));
+  sql.all("DELETE FROM jobs WHERE kind = 'index'");
 }
 
 export function openChanges(sql: Sql) {

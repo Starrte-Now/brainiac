@@ -28,6 +28,11 @@ one writes only its cases and graders. The flags are `flags` in `cli.ts`. `runne
 `/mcp` as its only MCP server and none of the machine's settings, so a run measures Kipi rather than a person's
 setup, and throws when a model other than the one asked for answered, rather than grading a cheaper model's answer.
 
+## Comparing two versions
+
+[`bench`](bench/README.md) runs an eval on this tree and another version side by side, and says whether what moved
+could be chance.
+
 ## Release gates
 
 A run checks the [release gates](../docs/internals/10_quality-bar.md#release-gates) its eval measures, through
