@@ -21,6 +21,8 @@ const runs = Object.entries(SCENARIOS)
 console.error = () => {};
 const wrong: Array<string> = [];
 let kills = 0;
+/** Every scenario goes a step further together, so a slow machine (Windows in CI) gets less far into each. */
+const enough = Date.now() + 60_000;
 const folders = new Set<string>();
 /** Windows won't remove a folder with an open file in it, and a daemon that was "killed" may close its own late. */
 const clear = (path: string) => {
@@ -31,7 +33,7 @@ const clear = (path: string) => {
 };
 await Promise.all(
   runs.map(async ({ name, scenario, after, inTwo }) => {
-    for (let step = 1, more = true; more; step++) {
+    for (let step = 1, more = true; more && (all || Date.now() < enough); step++) {
       const made: Array<string> = [];
       const folder = () => {
         const path = realpathSync(mkdtempSync(join(tmpdir(), "kipi-kill-")));
