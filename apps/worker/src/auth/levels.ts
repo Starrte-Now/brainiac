@@ -112,6 +112,7 @@ for (const form of document.querySelectorAll("[data-levels]")) {
       show();
       failed.textContent = error.message;
       save.focus();
+      failed.scrollIntoView({ block: "nearest" });
     }
   });
 }`;
