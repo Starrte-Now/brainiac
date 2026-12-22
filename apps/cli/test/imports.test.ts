@@ -151,13 +151,9 @@ describe("kipi import, on vaults people really have", () => {
     expect(again.lines[0]).toBe("Already in your record: 26 items.");
   });
 
-  it("keeps ID and money notes on the laptop, each for its own reason, and refuses a role with only a year", async () => {
+  it("keeps ID and money notes on the laptop, each for its own reason, and takes a role with only a year", async () => {
     const { source, first } = await importing("jobseeker");
-    expect(first.lines).toEqual([
-      "Proposed 9 notes: each waits for you to accept or reject it.",
-      "Not imported: 1 note.",
-      "  facts/roles/library-volunteer.md: start must be a date like 2026-11-02 (was a number). Example: start: 2026-11-02",
-    ]);
+    expect(first.lines).toEqual(["Proposed 10 notes: each waits for you to accept or reject it."]);
     expect(left(source)).toEqual([
       expect.stringMatching(/^facts\/roles\/payroll-note\.md: it prints an ID or account number/),
       expect.stringMatching(/^finance\/salary-history\.md: it's in identity\/ or finance\//),
@@ -171,7 +167,7 @@ describe("kipi import, on vaults people really have", () => {
     expect(first.lines.slice(-3)).toEqual([
       "Not imported: 2 notes.",
       expect.stringMatching(
-        /^ {2}Rôles\/Stage d'été 2024\.md: start must be a date like 2026-11-02 \(was "June 2024"\)/,
+        /^ {2}Rôles\/Stage d'été 2024\.md: start must be a date like 2026-11-02, .* \(was "June 2024"\)/,
       ),
       expect.stringMatching(/^ {2}templates\/role-template\.md: org is required/),
     ]);

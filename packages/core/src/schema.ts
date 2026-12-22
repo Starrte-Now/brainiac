@@ -93,13 +93,23 @@ export function parseRequirement(item: unknown): typeof Requirement.infer | { re
   return requirement instanceof type.errors ? { invalid: requirement.summary } : requirement;
 }
 
+/** Whether a date, a month or a year is one the calendar has. */
+const isDay = (text: string) =>
+  !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+
+/** Reminders and deadlines count days to these, so a month alone would be a date nobody is warned about. */
+const NEEDS_DAY: ReadonlySet<string> = new Set(["expires", "deadline"]);
+const WHOLE_DATE = type(/^\d{4}-\d{2}-\d{2}$/)
+  .narrow(isDay)
+  .describe("a whole date like 2026-11-02 (the last day, when only the month is known)");
+
 const KINDS = {
   text: type("string"),
   number: type("number"),
   boolean: type("boolean"),
-  date: type(/^\d{4}-\d{2}-\d{2}$/)
-    .narrow((s) => !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s))
-    .describe("a date like 2026-11-02"),
+  date: type(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/)
+    .narrow(isDay)
+    .describe('a date like 2026-11-02, or 2026-11 or "2026" when the rest isn\'t known'),
   relation: type("string")
     .narrow(isRelationPath)
     .describe("a relative path to a note, like ../people/dr-okafor.md"),
@@ -333,7 +343,12 @@ export function validate(
   }
   for (const [field, fieldSpec] of Object.entries(spec.fields)) {
     const reference = spec === BUILT_IN_TYPES["ProjectClaim"] && (field === "project" || field === "source");
-    issues.push(check(field, fieldSpec, data[field], reference ? ULID : undefined));
+    const kind = reference
+      ? ULID
+      : fieldSpec.kind === "date" && NEEDS_DAY.has(field)
+        ? WHOLE_DATE
+        : undefined;
+    issues.push(check(field, fieldSpec, data[field], kind));
   }
   if (spec === BUILT_IN_TYPES["ProjectClaim"]) {
     const unit = (str(data["unit"]) ?? "").trim();

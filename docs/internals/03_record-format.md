@@ -60,6 +60,10 @@ for sync, and a relation by id never needs rewriting.
 
 - **Headline.** A template (`"{degree} · {institution} · {end|year}"`) that is the note's line in the overview. A part
   whose value is missing is left out, never guessed.
+- **A date is as exact as its source.** `2026-11-02`, `2026-11` or `"2026"` (in quotes, since YAML reads a bare year as
+  a number). Agents once had to give a day, so they made one up and a form later stated it as fact. `expires` and
+  `deadline` still need a whole date, because reminders count days to them. An import treats dates as equal when they
+  agree as far as both go, so a role filed to the day isn't added again from LinkedIn.
 - **Key.** The fields that name one item (`[test, date]`). Two notes with equal keys are a conflict if they disagree
   and a duplicate if not. A type without a `key` is checked for neither.
 - **Sources.** A Document's `extracted` mapping holds the values it prints. A note's source (`{resource, page,

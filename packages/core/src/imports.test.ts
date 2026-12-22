@@ -26,13 +26,11 @@ describe("reading a LinkedIn export", () => {
     ]);
   });
 
-  it("turns a month into its first or last day, and never makes a date from a year alone", () => {
-    expect(linkedInDate("Jul 2025", false)).toBe("2025-07-01");
-    expect(linkedInDate("Sep 2025", true)).toBe("2025-09-30");
-    expect(linkedInDate("Feb 2028", true)).toBe("2028-02-29");
-    expect(linkedInDate("2025-03-14", true)).toBe("2025-03-14");
-    expect(linkedInDate("2021", false)).toBeUndefined();
-    expect(linkedInDate("", true)).toBeUndefined();
+  it("keeps a month a month and a year a year, and never makes up a day", () => {
+    expect(linkedInDate("Jul 2025")).toBe("2025-07");
+    expect(linkedInDate("2025-03-14")).toBe("2025-03-14");
+    expect(linkedInDate("2021")).toBe("2021");
+    expect(linkedInDate("")).toBeUndefined();
   });
 
   it("makes each position a Role and each school an Education, and sends the rest about the person to the inbox", () => {
@@ -46,6 +44,8 @@ describe("reading a LinkedIn export", () => {
           title: "BSc Computer Science, Northvale University",
           institution: "Northvale University",
           degree: "BSc Computer Science",
+          start: "2021",
+          end: "2025",
         },
       ],
       [
@@ -54,7 +54,7 @@ describe("reading a LinkedIn export", () => {
           type: "Role",
           title: "Teaching Assistant, Northvale University",
           org: "Northvale University",
-          start: "2025-09-01",
+          start: "2025-09",
           current: true,
         },
       ],
@@ -64,17 +64,15 @@ describe("reading a LinkedIn export", () => {
           type: "Role",
           title: "Software Engineering Intern, Acme Robotics",
           org: "Acme Robotics",
-          start: "2025-07-01",
-          end: "2025-09-30",
+          start: "2025-07",
+          end: "2025-09",
         },
       ],
     ]);
     expect(plan.notes[0]?.raw).toMatch(
-      /---\nLinkedIn says 2021 to 2025\.\nThesis on low-resource named entity recognition\.\n\nProgramming club$/,
+      /---\nThesis on low-resource named entity recognition\.\n\nProgramming club$/,
     );
-    expect(plan.notes[1]?.raw).toMatch(
-      /---\nLinkedIn says Sep 2025 to now\.\nRuns the weekly Compilers labs, for 120 students\.$/,
-    );
+    expect(plan.notes[1]?.raw).toMatch(/---\nRuns the weekly Compilers labs, for 120 students\.$/);
     expect(plan.inbox.map((item) => item.label)).toEqual(["Certifications.csv, 1 row", "Skills.csv, 4 rows"]);
     expect(plan.inbox[1]?.text).toContain("- Name: Python\n- Name: TypeScript\n");
     expect(JSON.stringify(plan)).not.toContain("Okafor");
@@ -103,26 +101,22 @@ describe("reading a LinkedIn export", () => {
   });
 });
 
-describe("a LinkedIn role with only a year", () => {
-  it("goes to the inbox for the person's Claude to ask about, never into a Role with a date nobody gave", () => {
+describe("a LinkedIn role with only a year, or no start at all", () => {
+  it("keeps the year, and asks through the inbox only for a start LinkedIn doesn't give", () => {
     const plan = fromLinkedIn(
       new Map([
         [
           "Positions.csv",
-          "Company Name,Title,Description,Location,Started On,Finished On\nNorthvale City Library,Coding Club Volunteer,Saturday classes.,Northvale,2019,2020\nAcme Robotics,Intern,,Northvale,Jun 2025,Aug 2025\n",
+          "Company Name,Title,Started On,Finished On\nNorthvale City Library,Coding Club Volunteer,2019,2020\nAcme Robotics,Intern,,Aug 2025\n",
         ],
       ]),
     );
-    expect(plan.notes.map((note) => note.path)).toEqual(["facts/roles/intern-acme-robotics-2025.md"]);
-    expect(plan.inbox).toEqual([
-      {
-        label: "Positions.csv, 1 role without a start month",
-        text: expect.stringContaining(
-          "- Company Name: Northvale City Library; Title: Coding Club Volunteer; Description: Saturday classes.; Location: Northvale; Started On: 2019; Finished On: 2020",
-        ),
-      },
+    expect(plan.notes.map((note) => parseNote(note.raw).data)).toMatchObject([
+      { org: "Northvale City Library", start: "2019", end: "2020" },
     ]);
-    expect(plan.left).toEqual([]);
+    expect(plan.inbox).toMatchObject([
+      { label: "Positions.csv, 1 role without a start date", text: expect.stringContaining("Acme Robotics") },
+    ]);
   });
 });
 
@@ -322,14 +316,14 @@ describe("reading a LinkedIn export (property)", () => {
           .join("")}`;
         const plan = fromLinkedIn(new Map([["Positions.csv", csv]]));
         const asked = [...plan.inbox.map((item) => item.label), ...plan.left.map((item) => item.what)]
-          .map((label) => /^Positions\.csv, (\d+) roles? without a start month$/.exec(label)?.[1])
+          .map((label) => /^Positions\.csv, (\d+) roles? without a start date$/.exec(label)?.[1])
           .find((count) => count !== undefined);
-        const leftOut = plan.left.filter((item) => !item.what.endsWith("without a start month")).length;
+        const leftOut = plan.left.filter((item) => !item.what.endsWith("without a start date")).length;
         expect(plan.notes.length + Number(asked ?? 0) + leftOut).toBe(rows.length);
         for (const note of plan.notes) {
           const { data } = parseNote(note.raw);
           expect(data).toMatchObject({ type: "Role", org: expect.any(String), title: expect.any(String) });
-          expect(str(data["start"])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          expect(str(data["start"])).toMatch(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/);
           expect(note.raw).not.toContain("GB29NWBK60161331926819");
         }
         for (const item of plan.inbox) expect(item.text).not.toContain("GB29NWBK60161331926819");

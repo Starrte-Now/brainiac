@@ -4,7 +4,7 @@ import type { SyncClient } from "@kipi/sync";
 import { SealCheck } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
-import { commitField, editField, inputOf, shownOf } from "../fields.ts";
+import { commitField, editField, inputOf, isPartDate, shownOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
 import { notesOf, saveOnline } from "../record.ts";
@@ -170,7 +170,7 @@ function FieldInput({
     control = (
       <input
         id={id}
-        type={spec.kind === "date" ? "date" : "text"}
+        type={spec.kind === "date" && !isPartDate(field.value) ? "date" : "text"}
         readOnly={disabled}
         inputMode={spec.kind === "number" ? "decimal" : undefined}
         value={text}
@@ -178,7 +178,9 @@ function FieldInput({
         aria-describedby={issue || reverted ? `${id}-issue` : undefined}
         placeholder={spec.example === undefined ? undefined : `e.g. ${String(spec.example)}`}
         onChange={(event) =>
-          spec.kind === "date" ? dated(event.currentTarget.value) : typed(event.currentTarget.value)
+          event.currentTarget.type === "date"
+            ? dated(event.currentTarget.value)
+            : typed(event.currentTarget.value)
         }
         onBlur={(event) =>
           (editing.current || event.currentTarget.validity.badInput) && settle(event.currentTarget)

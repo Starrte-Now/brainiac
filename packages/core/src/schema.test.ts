@@ -51,8 +51,15 @@ describe("validate", () => {
     ]);
     const [date] = validate(manifest, { ...valid, date: "2026-02-30" });
     expect(date?.message).toBe(
-      'date must be a date like 2026-11-02 (was "2026-02-30"). Example: date: 2026-11-02',
+      'date must be a date like 2026-11-02, or 2026-11 or "2026" when the rest isn\'t known (was "2026-02-30"). Example: date: 2026-11-02',
     );
+  });
+
+  it("takes a month or a year for a date, and a whole one where days are counted to it", () => {
+    for (const date of ["2026-11", "2026"]) expect(validate(manifest, { ...valid, date })).toEqual([]);
+    for (const date of ["2026-13", "26", "2026-1"])
+      expect(validate(manifest, { ...valid, date }), date).toHaveLength(1);
+    expect(validate(NO_MANIFEST, { ...valid, expires: "2028-11" })[0]?.message).toMatch(/whole date/);
   });
 
   it("reports missing required fields and a bad id or relation", () => {

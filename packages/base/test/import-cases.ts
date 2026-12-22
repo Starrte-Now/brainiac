@@ -35,6 +35,14 @@ Northvale University,2021,2025,Thesis on low-resource named entity recognition.,
   ["Skills.csv", "Name\nPython\nTypeScript\n"],
 ]);
 
+const roleFrom = (
+  start: string,
+  org = "Acme Robotics",
+  title = "Software Engineering Intern, Acme Robotics",
+) => ({
+  raw: `---\ntype: Role\ntitle: ${title}\norg: ${org}\nstart: "${start}"\n---\n`,
+});
+
 function record(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
   migrate(sql);
   for (const { path, raw } of fixtures) {
@@ -190,7 +198,7 @@ export const importCases: Record<string, Case> = {
         type: "Role",
         title: "Teaching Assistant, Northvale University",
         org: "Northvale University",
-        start: "2025-09-01",
+        start: "2025-09",
         current: true,
         id: role.id,
       });
@@ -285,6 +293,23 @@ export const importCases: Record<string, Case> = {
     same(stale?.differs, ["cgpa"]);
     same([agreeing?.status, agreeing?.differs], ["duplicate", undefined]);
     equal(openProposals(sql).length, 0);
+  },
+
+  "a role known to the month or the year is the role the record has to the day, and the other way round": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const ctx = as(connection(sql, "write"));
+    const [month, year, other] = importing(sql, ctx, {
+      notes: [roleFrom("2025-07"), roleFrom("2025"), roleFrom("2025-08")],
+    });
+    same([month?.status, month?.differs, year?.status], ["duplicate", undefined, "duplicate"]);
+    equal(other?.status, "proposed");
+    const [first, again] = importing(sql, ctx, {
+      notes: [roleFrom("2024-03", "Lab", "Helper"), roleFrom("2024-03-09", "Lab", "Helper")],
+    });
+    same([first?.status, again?.status], ["proposed", "duplicate"]);
   },
 
   "a note with no title and no key is one item by where it is, so importing it again proposes nothing": (
