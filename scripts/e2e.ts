@@ -87,7 +87,11 @@ async function runScenario(
       .locator("#error")
       .textContent({ timeout: 1_000 })
       .catch(() => "");
-    const why = redact(error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error));
+    // Playwright names what it was waiting for in its call log, under the line that says it timed out.
+    const said = error instanceof Error ? error.message.split("\n") : [String(error)];
+    const why = redact(
+      [said[0], said.find((line) => line.includes("waiting for"))?.trim()].filter(Boolean).join(" "),
+    );
     const failure = `${current}: ${why}${alert ? `\n      page says: ${alert}` : ""}\n      screenshot: ${shot}`;
     console.log(`FAIL  ${name} › ${failure}`);
     return { name, failure, ...(inSteps && { step: current }) };
