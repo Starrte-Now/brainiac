@@ -185,6 +185,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
 
         const map = v.read("INDEX.md") ?? "";
         v.write("documents/INDEX (copy).md", map);
+        v.write("documents/index.txt", map);
         await v.quiet();
         v.daemon.stop();
         const again = await v.again();
@@ -193,7 +194,9 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
           [[], undefined],
           "nor do they count as files waiting",
         );
-        ok(!(await again.says("INDEX")) && !(await again.says("AGENTS")), "doctor lists none as a file");
+        for (const name of ["INDEX", "AGENTS", "index.txt"])
+          ok(!(await again.says(name)), `doctor lists ${name} as a file`);
+        rmSync(join(again.root, "documents/index.txt"));
 
         again.record.delete(letter.sidecar);
         await again.until(

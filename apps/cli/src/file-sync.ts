@@ -21,6 +21,7 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
+import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
 const SETTLE_MS = 5_000;
@@ -30,6 +31,10 @@ const UPLOADS_AT_ONCE = 2;
 const MAX_COPY_BYTES = 2 * 1024 ** 3;
 
 const MB = 1024 * 1024;
+
+/** In place of a digest: a file Kipi wrote for agents (folder-guide.ts), renamed. It is never the person's to upload. */
+const GUIDE = "guide";
+const GUIDE_BYTES = 512;
 
 export interface FileSyncOptions {
   readonly cloud: FileCloud;
@@ -348,7 +353,8 @@ export class FileSync {
     { size, mtimeMs }: { readonly size: number; readonly mtimeMs: number },
     cached: SeenFile | undefined,
   ): Promise<string | undefined> {
-    if (cached?.size === size && cached.mtimeMs === mtimeMs) return cached.sha256;
+    if (cached?.size === size && cached.mtimeMs === mtimeMs)
+      return cached.sha256 === GUIDE ? undefined : cached.sha256;
     const now = performance.now();
     const settling = this.#settling.get(path);
     if (settling?.size !== size || settling.mtimeMs !== mtimeMs) {
@@ -365,10 +371,11 @@ export class FileSync {
     }
     this.#check();
     if (!read) return undefined;
-    const sha256 = sha256Of(read.bytes);
+    const guide = isGuide(Buffer.from(read.bytes.subarray(0, GUIDE_BYTES)).toString());
+    const sha256 = guide ? GUIDE : sha256Of(read.bytes);
     this.store.see({ path, size: read.bytes.length, mtimeMs: read.mtimeMs, sha256 });
     this.#settling.delete(path);
-    return sha256;
+    return guide ? undefined : sha256;
   }
 
   /** Follows what the person did to the files the record knows, and gives back the ones it doesn't. */
@@ -588,6 +595,7 @@ export function fileChecks(root: string, sql: Sql, on: boolean): Array<FileCheck
     if (issues.has(path)) continue;
     const was = seen.get(path);
     const unchanged = was?.size === judged.size && was.mtimeMs === judged.mtimeMs;
+    if (unchanged && was.sha256 === GUIDE) continue;
     if (unchanged ? inRecord.has(was.sha256) : byPath.has(path) && was === undefined) continue;
     if (was?.choice === "keep") kept++;
     else waiting.push(path);
