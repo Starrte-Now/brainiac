@@ -8,12 +8,14 @@ export {
   folderIssue,
   trimFolder,
   GRADE_FIELDS,
+  gradeType,
   gradeFields,
   gradeOccurrences,
   holdsGrades,
   mergeType,
   newTypeIssues,
   sensitiveArea,
+  startsSensitive,
   type TypeDraft,
 } from "./growth.ts";
 export { isUlid, ulid, ulidTime } from "./ids.ts";

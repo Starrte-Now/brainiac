@@ -1,4 +1,4 @@
-import { classifyGrades } from "./mutate.ts";
+import { classifyAreas, classifyGrades } from "./mutate.ts";
 import { purgeFiles } from "./jobs.ts";
 import type { Sql } from "./sql.ts";
 import { placeExistingUploads } from "./vault.ts";
@@ -373,6 +373,7 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     "ALTER TABLE audit ADD COLUMN createdNote TEXT",
     "CREATE INDEX audit_created ON audit (createdNote) WHERE createdNote IS NOT NULL",
   ],
+  [classifyAreas],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

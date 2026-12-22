@@ -319,9 +319,15 @@ export const importCases: Record<string, Case> = {
       });
       equal(text?.status, "forbidden", JSON.stringify(text));
       equal(listNotes(sql).length, notes);
-      const [normal] = importing(sql, floor, { notes: [{ raw, path: "people/dr-okafor.md" }] });
+      const [unmarked] = importing(sql, floor, { notes: [{ raw, path: "people/dr-okafor.md" }] });
+      same([unmarked?.status, unmarked?.path], ["forbidden", "people/dr-okafor.md"]);
+      const taken = "facts/education/bsc-northvale.md";
+      equal(getNoteByPath(sql, taken)?.class, "sensitive");
+      const [normal] = importing(sql, floor, {
+        notes: [{ raw: "---\ntype: Fact\ntitle: Campus map\ntags: [x]\n---\n", path: taken }],
+      });
       equal(normal?.status, "proposed", JSON.stringify(normal));
-      ok(normal.path !== "people/dr-okafor.md");
+      ok(normal.path !== taken);
       const [seen] = importing(sql, as(connection(sql, "propose", true)), {
         notes: [{ raw, path: "people/dr-okafor.md", sensitive: true }],
       });

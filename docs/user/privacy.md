@@ -12,7 +12,7 @@ Your record is yours alone. Kipi sorts every note into a privacy class, checks e
 
 The rules are the same on the site, on a laptop, and for every agent.
 
-> Note: A test score note that your agent or your laptop folder creates isn't made sensitive automatically yet, unless it holds a grade field. Imported ones are. Make it sensitive under **Privacy** on its note.
+> Note: A test score, or any new note in a sensitive folder such as `facts/tests/`, starts sensitive no matter who creates it. If you move a normal note into such a folder, it stays normal until you make it sensitive.
 
 ### Make a note sensitive or normal
 

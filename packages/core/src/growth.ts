@@ -337,8 +337,20 @@ export const gradeOccurrences = (data: Partial<Fields>): Array<string> => {
   return out;
 };
 
+const GRADE_TYPES: ReadonlySet<string> = new Set(["Education", "TestScore"]);
+
+/** The note's type when that type alone makes it sensitive, whatever its fields. */
+export const gradeType = (data: Partial<Fields>): string | undefined => {
+  const named = data["type"];
+  return typeof named === "string" && GRADE_TYPES.has(named) ? named : undefined;
+};
+
 export const holdsGrades = (data: Partial<Fields>): boolean =>
-  data["type"] === "Education" || gradeFields(data).length > 0;
+  gradeType(data) !== undefined || gradeFields(data).length > 0;
+
+/** Whether a new note at `path` is created sensitive, whatever class its writer asked for. */
+export const startsSensitive = (data: Partial<Fields>, path: string): boolean =>
+  sensitiveArea(path) !== undefined || holdsGrades(data);
 
 const isWords = (value: unknown): boolean =>
   typeof value === "string" || (Array.isArray(value) && value.every((word) => typeof word === "string"));

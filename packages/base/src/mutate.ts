@@ -7,6 +7,7 @@ import {
   findClash,
   GRADE_FIELDS,
   holdsGrades,
+  startsSensitive,
   isRelationPath,
   isUlid,
   NO_MANIFEST,
@@ -566,6 +567,63 @@ export function classifyGrades(sql: Sql): void {
 }
 /* oxlint-enable typescript/no-unsafe-argument, typescript/no-unsafe-member-access, typescript/no-unsafe-assignment */
 
+/** Tightens the notes from before sensitive areas and test scores were enforced on create, and the changes held on
+ * them. A note the person loosened with a passkey stays loosened: used approvals are never purged. */
+export function classifyAreas(sql: Sql): void {
+  const loosened = new Set(
+    sql
+      .all<{ items: Json<ReadonlyArray<PlanItem>> }>("SELECT items FROM approvals WHERE usedAt IS NOT NULL")
+      .flatMap(({ items }) => fromJson(items))
+      .filter((item) => item.patch.class?.after === "normal")
+      .map((item) => item.noteId),
+  );
+  const found = sql
+    .all<NoteRow>("SELECT * FROM notes WHERE class = 'normal'")
+    .filter((note) => !loosened.has(note.id) && startsSensitive(fieldsOf(note), note.path));
+  const ids = new Set([...found.flatMap((note) => questionsAbout(sql, note)), ...found].map(({ id }) => id));
+  const classified = new Map<string, { readonly from: number; readonly to: number }>();
+  for (const id of ids) {
+    const note = getNote(sql, id);
+    if (note?.class !== "normal") continue;
+    const result = mutate(
+      sql,
+      { op: "classify", noteId: id, baseRev: note.rev, class: "sensitive" },
+      { actor: "migration", now: Date.now() },
+    );
+    if (result.status !== "applied") throw new Error(`areas migration: ${id}: ${JSON.stringify(result)}`);
+    classified.set(id, { from: note.rev, to: result.rev });
+  }
+  const rebased = <T extends { readonly noteId: string; readonly baseRev: number }>(step: T): T => {
+    const bump = classified.get(step.noteId);
+    return bump && step.baseRev >= bump.from
+      ? { ...step, baseRev: step.baseRev + bump.to - bump.from }
+      : step;
+  };
+  const moved = (mutation: Mutation): Mutation => ("baseRev" in mutation ? rebased(mutation) : mutation);
+  for (const proposal of sql.all<{
+    id: string;
+    patch: Json<ReadonlyArray<PlanItem>>;
+    action: Json<Action> | null;
+  }>("SELECT id, patch, action FROM proposals WHERE status = 'open' AND kind = 'change'")) {
+    const items = fromJson(proposal.patch);
+    const patched = heldWithGrades(sql, items.map(rebased), new Set(classified.keys()));
+    if (deepEqual(patched, items)) continue;
+    const action = proposal.action === null ? null : fromJson(proposal.action);
+    const actionNow =
+      action === null || action.op === "undo"
+        ? action
+        : action.op === "batch"
+          ? { ...action, mutations: action.mutations.map(moved) }
+          : moved(action);
+    sql.all(
+      "UPDATE proposals SET patch = ?, action = ? WHERE id = ?",
+      toJson(patched),
+      actionNow && toJson(actionNow),
+      proposal.id,
+    );
+  }
+}
+
 const makesSensitive = (item: PlanItem): PlanItem => ({
   ...item,
   class: "sensitive",
@@ -587,8 +645,11 @@ function heldWithGrades(
         c.after === undefined ? [] : [[field, c.after]],
       ),
     );
-    if (!holdsGrades({ ...(note && fieldsOf(note)), ...after })) return item;
-    if (item.baseRev === 0 || !note) return { ...item, class: "sensitive" };
+    if (item.baseRev === 0 || !note)
+      return startsSensitive(after, item.path) ? { ...item, class: "sensitive" } : item;
+    const now = fieldsOf(note);
+    // Still normal while it holds grades: the person loosened it, and an edit that adds none keeps that.
+    if (holdsGrades(now) || !holdsGrades({ ...now, ...after })) return item;
     for (const question of questionsAbout(sql, note)) questions.set(question.id, question);
     return makesSensitive(item);
   });
@@ -818,7 +879,7 @@ function applyOne(
         id,
         path,
         raw: mutation.raw,
-        class: holdsGrades(data) ? "sensitive" : mutation.class,
+        class: startsSensitive(data, path) ? "sensitive" : mutation.class,
         deletedAt: null,
       },
       "create",
