@@ -237,6 +237,13 @@ const cases: Record<string, () => Promise<void>> = {
     );
     equal(again.daemon.client.state.blocked.has(A), false);
     same(v.record.waiting(), []);
+    // Landing the edit dropped the check it made stale, so the person checks the note again.
+    equal(again.read("notes/a.md")?.includes("verified"), false);
+    v.record.verify(A);
+    await again.until(
+      () => (again.read("notes/a.md")?.includes("verified") ?? false) && synced(again, A),
+      "the second check",
+    );
     again.write("notes/a.md", setField(again.read("notes/a.md")!, "title", "And again"));
     await again.until(() => again.daemon.client.state.blocked.has(A), "the second edit to wait");
     v.record.approveWaiting();

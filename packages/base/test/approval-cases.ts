@@ -1,7 +1,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { must, str, findClash, isFields, parseNote, resolveRelation, REVIEW_MS, ulid } from "@kipi/core";
-import type { ClientMessage, Hello, PatchOp, YamlValue } from "@kipi/core";
+import type { ClientMessage, Fields, Hello, PatchOp, YamlValue } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -67,6 +67,11 @@ function withApproval(sql: Sql, mutation: Mutation, ctx: Context) {
   const approvalId = approve(sql, held(mutate(sql, mutation, ctx)), ctx.now);
   return applied(mutate(sql, mutation, { ...ctx, approvalId }));
 }
+
+const verifiedOf = (data: Fields) => {
+  const verified = data["verified"];
+  return isFields(verified) ? verified["fields"] : undefined;
+};
 
 const human = (now = T0): Context => ({ actor: "human", now });
 const agent = (now = T0): Context => ({ actor: "connection:agent", now });
@@ -231,16 +236,17 @@ verified: {by: human, rev: 1, fields: [value]}
     const approvalId = approve(sql, held(mutate(sql, first, agent())));
     untouched(sql, () => mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), { ...agent(), approvalId }));
     applied(mutate(sql, first, { ...agent(), approvalId }));
-    untouched(sql, () => mutate(sql, patchOf(sql, ielts, [set("overall", 8)]), { ...agent(), approvalId }));
-    const again = held(mutate(sql, patchOf(sql, ielts, [set("overall", 8)]), agent())).items;
+    // The first edit retired the check on overall; sections is still checked.
+    const writing = () => patchOf(sql, ielts, [{ op: "set", path: ["sections", "writing"], value: 6 }]);
+    untouched(sql, () => mutate(sql, writing(), { ...agent(), approvalId }));
+    const again = held(mutate(sql, writing(), agent())).items;
     const lost = recordApproval(sql, again, signed(), T0);
     same(recordApproval(sql, again, signed(), T0), lost);
     ok("approvalId" in lost);
-    applied(
-      mutate(sql, patchOf(sql, ielts, [set("overall", 8)]), { ...agent(), approvalId: lost.approvalId }),
-    );
+    applied(mutate(sql, writing(), { ...agent(), approvalId: lost.approvalId }));
     same(recordApproval(sql, again, signed(), T0), { error: "This plan was already applied." });
-    const other = held(mutate(sql, patchOf(sql, ielts, [set("overall", 7)]), agent())).items;
+    const recheck = set("verified", { by: "human", fields: ["overall"] });
+    const other = held(mutate(sql, patchOf(sql, ielts, [recheck]), agent())).items;
     same(recordApproval(sql, other, { ...signed(), counter: 1 }, T0), {
       error: "This passkey signature was already used.",
     });
@@ -329,15 +335,69 @@ verified: {by: human, rev: 1, fields: [value]}
     equal(parseNote(getNote(sql, ielts)?.raw ?? "").data["overall"], 8);
   },
 
+  "an edit drops only the checks it made stale, and an undo never leaves a check on a value nobody checked": (
+    sql,
+    fixtures,
+  ) => {
+    const { ielts } = record(sql, fixtures);
+    const checked = () => verifiedOf(parseNote(getNote(sql, ielts)?.raw ?? "").data);
+    const fix = withApproval(sql, patchOf(sql, ielts, [set("overall", 8.5)]), { ...human(), runId: "fix" });
+    same(checked(), ["sections"]);
+    const verdict = held(undoRun(sql, fix.runId, human()));
+    undoRun(sql, fix.runId, { ...human(), approvalId: approve(sql, verdict) });
+    same(checked(), ["overall", "sections"]);
+
+    const later = applied(
+      mutate(sql, patchOf(sql, ielts, [set("date", "2026-11-03")]), { ...human(), runId: "later" }),
+    );
+    withApproval(
+      sql,
+      patchOf(sql, ielts, [{ op: "append", path: ["verified", "fields"], value: "date" }]),
+      human(),
+    );
+    same(checked(), ["overall", "sections", "date"]);
+    const back = held(undoRun(sql, later.runId, human()));
+    undoRun(sql, later.runId, { ...human(), approvalId: approve(sql, back) });
+    same(
+      [parseNote(getNote(sql, ielts)?.raw ?? "").data["date"], checked()],
+      ["2026-11-02", ["overall", "sections"]],
+    );
+  },
+
+  "undoing an edit doesn't put its old check on a value someone wrote since": (sql, fixtures) => {
+    const { ielts } = record(sql, fixtures);
+    const now = () => parseNote(getNote(sql, ielts)?.raw ?? "").data;
+    const undo = (runId: string) => {
+      const verdict = undoRun(sql, runId, human());
+      const done =
+        verdict.status === "needsApproval"
+          ? undoRun(sql, runId, { ...human(), approvalId: approve(sql, held(verdict)) })
+          : verdict;
+      equal(done.status, "applied", JSON.stringify(done));
+    };
+    const fix = withApproval(sql, patchOf(sql, ielts, [set("overall", 8.5)]), { ...human(), runId: "fix" });
+    applied(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), agent()));
+    undo(fix.runId);
+    same([now()["overall"], verifiedOf(now())], [9, ["sections"]]);
+
+    const cleared = withApproval(sql, patchOf(sql, ielts, [unset("verified")]), {
+      ...human(),
+      runId: "clear",
+    });
+    applied(mutate(sql, patchOf(sql, ielts, [set("sections", { writing: 9 })]), agent()));
+    undo(cleared.runId);
+    same([now()["sections"], now()["verified"]], [{ writing: 9 }, undefined]);
+  },
+
   "a review session covers verify, fix and undo on the notes it showed, for ten minutes": (sql, fixtures) => {
     const { ielts, tum } = record(sql, fixtures);
     const nonce = startReview(sql, [ielts], "human", T0);
-    const fix = (overall: number, now: number) =>
-      mutate(sql, patchOf(sql, ielts, [set("overall", overall)]), { ...human(now), review: nonce });
-    untouched(sql, () => fix(8.5, T0));
+    const fix = (field: string, value: YamlValue, now: number) =>
+      mutate(sql, patchOf(sql, ielts, [set(field, value)]), { ...human(now), review: nonce });
+    untouched(sql, () => fix("overall", 8.5, T0));
     ok("review" in openReview(sql, nonce, "human", signed(), T0 + 1));
     ok("error" in openReview(sql, nonce, "human", signed(), T0 + 2));
-    applied(fix(8.5, T0 + 2));
+    applied(fix("overall", 8.5, T0 + 2));
     applied(
       mutate(sql, patchOf(sql, ielts, [{ op: "append", path: ["verified", "fields"], value: "date" }]), {
         ...human(T0 + 3),
@@ -357,7 +417,7 @@ verified: {by: human, rev: 1, fields: [value]}
         { ...human(T0 + 4), review: nonce },
       ),
     );
-    untouched(sql, () => fix(9, T0 + 1 + REVIEW_MS));
+    untouched(sql, () => fix("sections", { writing: 6 }, T0 + 1 + REVIEW_MS));
   },
 
   "a sync edit to a verified value is held, uses up its number, and lands when resent with the approval": (
@@ -469,7 +529,7 @@ verified: {by: human, rev: 1, fields: [value]}
       same(unused(sql), [{ planHash: first.planHash, approvalId: first.approvalId }]);
       applied(mutate(sql, change, { ...agent(), approvalId: first.approvalId }));
       same(unused(sql), []);
-      const old = held(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), agent()));
+      const old = held(mutate(sql, patchOf(sql, ielts, [set("sections", { writing: 6 })]), agent()));
       applied(mutate(sql, patchOf(sql, ielts, [set("title", "IELTS")]), agent()));
       same(
         waitingPlans(sql, old.approvalId).map((p) => p.stale),
@@ -1020,13 +1080,14 @@ verified: {by: human, rev: 1, fields: [value]}
           held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 1)]), agent(LATER))),
         );
         mutate(sql, patchOf(sql, ids.ielts, [set("overall", 1)]), { ...agent(LATER), approvalId: spent });
-        mutate(sql, patchOf(sql, ids.ielts, [set("overall", 8)]), {
-          ...agent(LATER),
-          approvalId: approve(
-            sql,
-            held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 8)]), agent(LATER))),
-          ),
-        });
+        withApproval(
+          sql,
+          patchOf(sql, ids.ielts, [
+            set("overall", 8),
+            set("verified", { by: "human", fields: ["overall", "sections"] }),
+          ]),
+          agent(LATER),
+        );
         const otherPlan = approve(
           sql,
           held(mutate(sql, patchOf(sql, ids.ielts, [set("overall", 2.5)]), agent(LATER))),

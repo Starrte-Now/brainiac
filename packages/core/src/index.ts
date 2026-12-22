@@ -57,6 +57,7 @@ export {
 export {
   fieldsText,
   isFields,
+  isYamlList,
   NoteParseError,
   parseFrontMatter,
   parseNote,

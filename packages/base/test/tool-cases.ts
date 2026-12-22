@@ -40,6 +40,7 @@ import {
 import type {
   Connection,
   Context,
+  Mutation,
   NoteClass,
   Observed,
   Sql,
@@ -603,6 +604,89 @@ export const toolCases: Record<string, Case> = {
     ok(answer.includes(String(proposal["proposal"])) && answer.includes(`${id}#body@1`));
     ok(!answer.includes("Private feed") && !answer.includes(other));
     ok(!get({ ...floor, offline: { syncedAt: T0, holdsSensitive: false } }).includes("Use riders"));
+  },
+
+  "a check survives an edit beside it, but not an edit to the value or body it covered": (sql) => {
+    migrate(sql);
+    const approving = (mutation: Mutation) => {
+      let result = mutate(sql, mutation, PERSON_CTX);
+      if (result.status === "needsApproval") {
+        const approved = recordApproval(sql, result.items, signature(), T0);
+        ok("approvalId" in approved, JSON.stringify(approved));
+        result = mutate(sql, mutation, { ...PERSON_CTX, approvalId: approved.approvalId });
+      }
+      equal(result.status, "applied", JSON.stringify(result));
+    };
+    const source = "01M6ADBH80DEGPEVAAVR2625V2";
+    const plan = "01M6ADBH80DEGPEVAAVR2625V3";
+    approving({
+      op: "create",
+      path: "facts/busko-arrivals.md",
+      raw: `---\nid: ${source}\ntype: Decision\ntitle: BusKoi arrival times\narrivals: GTFS feed\nfallback: none\nverified: {by: human, at: 2026-11-14, rev: 1, fields: [arrivals]}\n---\n`,
+      class: "normal",
+    });
+    const progress = (fallback: string) =>
+      `---\nid: ${plan}\ntype: Project\ntitle: BusKoi\nverified: {by: human, at: 2026-11-14, rev: 1, fields: [], body: true}\n---\n## Progress\n\nArrivals come from the GTFS feed. If it fails, ${fallback}.\n`;
+    approving({
+      op: "create",
+      path: "facts/projects/buskoi.md",
+      raw: progress("show the timetable"),
+      class: "normal",
+    });
+    indexed(sql);
+
+    // Each read is a client the record has never seen.
+    const fresh = () => as(connection(sql));
+    const context = (id: string) => {
+      const answer = call(sql, fresh(), "ask", { mode: "context", question: "BusKoi arrival times" });
+      const note = must(answer.notes, "context notes").find((n) => n.id === id);
+      ok(note, JSON.stringify(answer));
+      return note;
+    };
+    const claim = (field: string, value: string) => {
+      const answer = call(sql, fresh(), "ask", {
+        mode: "verify",
+        text: value,
+        claims: [{ note: source, field, value }],
+      });
+      const [checked] = must(answer.claims, "claims");
+      return [
+        checked?.status,
+        checked && "cite" in checked && checked.cite,
+        checked && "verified" in checked && checked.verified,
+      ];
+    };
+
+    const proposal = call(sql, fresh(), "update", {
+      id: source,
+      rev: 1,
+      set: { fallback: "timetable" },
+    })["proposal"];
+    ok(proposal);
+    same(claim("arrivals", "GTFS feed"), ["match", `${source}#arrivals@1`, true]);
+    same(
+      [context(source).values["fallback"], context(source).unverified.includes("fallback")],
+      ["none", true],
+    );
+    equal(decide(sql, String(proposal), "accept", PERSON_CTX).status, "applied");
+    same(claim("arrivals", "GTFS feed"), ["match", `${source}#arrivals@2`, true]);
+    same(claim("fallback", "timetable"), ["match", `${source}#fallback@2`, false]);
+
+    approving({
+      op: "patch",
+      noteId: source,
+      baseRev: 2,
+      ops: [{ op: "set", path: ["arrivals"], value: "driver phones" }],
+    });
+    same(claim("arrivals", "driver phones"), ["match", `${source}#arrivals@3`, false]);
+    equal(fieldsOf(sql, source)["verified"], undefined);
+    ok(context(source).unverified.includes("arrivals"));
+
+    equal(context(plan).bodyVerified, true);
+    approving({ op: "put", noteId: plan, baseRev: 1, raw: progress("ask riders") });
+    const got = call(sql, fresh(), "get", { ids: [plan] })["notes"][0];
+    same([context(plan).bodyVerified, got?.["bodyVerified"]], [false, false]);
+    ok(String(got && "progress" in got && got.progress).includes(`${plan}#body@2 (unverified)`));
   },
 
   "checks list what the detectors flag, only from notes the connection may see": (sql, fixtures) => {
