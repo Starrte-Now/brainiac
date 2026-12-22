@@ -8,6 +8,7 @@ import {
   rmSync,
   symlinkSync,
   truncateSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -114,8 +115,10 @@ async function said(copy: ReturnType<typeof localCopy>, name: string, args: obje
 }
 
 /** The documents a search finds. */
-const documents = async (copy: ReturnType<typeof localCopy>, text: string) =>
-  ((await said(copy, "search", { text })).hits ?? []).flatMap(({ file }) => file ?? []);
+const documents = async (copy: ReturnType<typeof localCopy>, text: string) => {
+  const { hits = [] } = await said(copy, "search", { text });
+  return [...new Set(hits.flatMap(({ file }) => file ?? []))];
+};
 
 const pathOf = (record: TestRecord, id: string) => getFile(record.sql, id)?.path ?? "";
 const inRecord = (record: TestRecord) =>
@@ -534,11 +537,68 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.write("new.pdf", "still being written");
       const copy = offlineCopy(v);
       same(await documents(copy, "birdwatching"), [], "not found, whatever the daemon has got to");
-      v.write(pathOf(v.record, letter.id), "Edited here since.\n");
-      same(await documents(copy, "birdwatching"), [], "nor quoted for a file that says something else now");
       copy.close();
       await v.quiet();
       same(textsOf(v), []);
+      v.daemon.stop();
+    },
+
+    async "files: a document replaced, emptied or out of the way while nothing runs is never quoted, and breaks no other answer"() {
+      const ways: Record<string, (full: string) => void> = {
+        "as long as it was": (full) => {
+          writeFileSync(full, "x".repeat(LETTER.length));
+          utimesSync(full, 1, 1);
+        },
+        empty: (full) => writeFileSync(full, ""),
+        "its folder a file": (full) => {
+          rmSync(dirname(full), { recursive: true });
+          writeFileSync(dirname(full), "a file now");
+        },
+      };
+      for (const [way, change] of Object.entries(ways)) {
+        const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
+        const letter = v.record.upload(LETTER, "letter");
+        v.record.reads(letter.id, PAGES);
+        await v.until(() => textsOf(v).length === 1, "its text");
+        await v.daemon.embedded();
+        v.daemon.stop();
+        const copy = offlineCopy(v);
+        same(await documents(copy, "birdwatching"), [letter.id], way);
+        change(join(v.root, pathOf(v.record, letter.id)));
+        same(await documents(copy, "birdwatching"), [], way);
+        const notes = await said(copy, "get", { ids: [NOTE] });
+        ok(notes, "notes answer all the same");
+        copy.close();
+        const again = await v.again();
+        await again.quiet();
+        same(textsOf(again), [], `and its text goes, ${way}`);
+        await again.daemon.embedded();
+        ok(!vectorsOf(again).includes(`file:${letter.id}`), `with its vectors, ${way}`);
+        again.daemon.stop();
+      }
+    },
+
+    async "files: the person's own upload, called a passport on a full disk, stays theirs and is no longer searched"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      v.write("letter.txt", LETTER);
+      await v.until(() => v.record.saves.length === 1, "the upload");
+      const [held] = v.sync.store.held();
+      ok(held);
+      v.record.confirm(held.id, "letter");
+      v.record.reads(held.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      const copy = offlineCopy(v);
+      same(await documents(copy, "birdwatching"), [held.id]);
+      const { sql } = v.daemon.state;
+      sql.all(full("file_texts"));
+      v.record.confirm(held.id, "passport");
+      await v.quiet();
+      equal(v.read("letter.txt"), LETTER, "their own file stays");
+      same(await documents(copy, "birdwatching"), [], "though its text couldn't be deleted");
+      sql.all("DROP TRIGGER full");
+      await v.quiet();
+      same(textsOf(v), []);
+      copy.close();
       v.daemon.stop();
     },
 

@@ -37,7 +37,7 @@ import type { Journal } from "./journal.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync, leaveSensitive } from "./file-sync.ts";
-import { fileTexts } from "./file-texts.ts";
+import { closeDocuments, fileTexts } from "./file-texts.ts";
 import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
@@ -380,7 +380,8 @@ export class Daemon {
       if (dropped.length > 0) this.#purged = true;
       this.#truncateLog();
     } catch (error) {
-      // Offline search leaves these out by the same settings, and file sync tries again.
+      closeDocuments(this.root);
+      // File sync tries again.
       console.error("kipi: a document's text couldn't be taken away yet:", error);
     }
     if (!this.#options.keepSensitive) {

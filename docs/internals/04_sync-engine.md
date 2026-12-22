@@ -251,8 +251,11 @@ laptop may keep is [the contract](./01_contract.md)'s, §5, and the record decid
   `.kipi/incoming`, then linked to its name, which never replaces a file. A download cut short starts again.
 - **A file's text comes with it, for offline search**, from `/cli/files/<id>/text` under the same check as its bytes.
   It has no switch of its own, since the file already holds it. `state.db` keeps each file's text as one row, with the
-  version of the reading, and a new reading replaces it whole. The row and its vectors go when the file does: no longer
+  digest of the reading, and a new reading replaces it whole. The row and its vectors go when the file does: no longer
   allowed, deleted here, files off, or sensitive notes off.
+- **A text that should have gone is never searched.** Offline search takes a text only while its file is in the folder
+  with the size and time file sync last saw, looked at on each call. When a text can't be deleted, as on a full disk, the
+  daemon removes `.kipi/documents-open`, and no file's text is searched until a list from the record has been applied.
 - **Two hashes.** The record's file id is keyed, so a laptop can't compute it. `state.db` pairs each id with the plain
   SHA-256 of the bytes, and that pair is what stops a second upload or download.
 - **Whose copy it is decides what may happen to it.** A copy from the record is moved with its note and removed when it

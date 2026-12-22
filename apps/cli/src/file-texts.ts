@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { existsSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { LaptopFile, LaptopPage, ReadFile, Sql } from "@kipi/base";
@@ -81,21 +81,46 @@ export const fileTexts = (sql: Sql) => ({
   },
 });
 
+/** There while every text here is one the record allowed when it last listed this laptop's files. */
+const openMark = (root: string) => join(root, ".kipi", "documents-open");
+
+export const openDocuments = (root: string): void => {
+  if (!existsSync(openMark(root))) writeFileSync(openMark(root), "");
+};
+
+/** For when a text that has to go can't be deleted. Taking a file away works on a full disk, where a write doesn't. */
+export const closeDocuments = (root: string): void => rmSync(openMark(root), { force: true });
+
+/** The file at `path`, or nothing when it isn't there as a plain file, whatever is in its way. */
+export function plainFile(root: string, path: string) {
+  try {
+    const there = lstatSync(join(root, path));
+    return there.isFile() ? there : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * The documents whose text may be searched now: those still in the folder as they came. The daemon takes a text away with its
- * document, but it may not be running, or the disk may be too full to let it.
+ * The documents whose text may be searched now: those still in the folder exactly as file sync last saw them. The
+ * daemon takes a text away with its document, but it may not be running, or the disk may be too full to let it.
  */
 export function searchable(root: string, sql: Sql): ReadonlySet<string> {
-  const tables = sql.all("SELECT 1 FROM sqlite_master WHERE name IN ('file_texts', 'cloud_files')");
-  if (tables.length < 2) return new Set();
+  const tables = sql.all(
+    "SELECT 1 FROM sqlite_master WHERE name IN ('file_texts', 'cloud_files', 'seen_files')",
+  );
+  if (tables.length < 3 || !existsSync(openMark(root))) return new Set();
   return new Set(
     sql
-      .all<{ id: string; path: string; bytes: number }>(
-        "SELECT id, cloud_files.path AS path, cloud_files.bytes AS bytes FROM cloud_files JOIN file_texts USING (id) WHERE gone = 0 ORDER BY id",
+      .all<{ id: string; path: string; size: number; mtimeMs: number }>(
+        `SELECT held.id AS id, held.path AS path, seen.size AS size, seen.mtimeMs AS mtimeMs
+         FROM cloud_files AS held JOIN file_texts ON file_texts.id = held.id
+           JOIN seen_files AS seen ON seen.path = held.path AND seen.sha256 = held.sha256
+         WHERE held.gone = 0 ORDER BY held.id`,
       )
-      .filter(({ path, bytes }) => {
-        const there = lstatSync(join(root, path), { throwIfNoEntry: false });
-        return there?.isFile() === true && there.size === bytes;
+      .filter(({ path, size, mtimeMs }) => {
+        const there = plainFile(root, path);
+        return there?.size === size && there.mtimeMs === mtimeMs;
       })
       .map(({ id }) => id),
   );

@@ -21,7 +21,7 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
-import { fileTexts, isRead } from "./file-texts.ts";
+import { closeDocuments, fileTexts, isRead, openDocuments, plainFile } from "./file-texts.ts";
 import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
@@ -452,22 +452,35 @@ export class FileSync {
   /** A document's text stays only while the record allows the document here and the person hasn't deleted it. */
   #keepTexts(files: ReadonlyArray<LaptopFile>): void {
     const here = this.#here();
-    this.#changeTexts((texts) => texts.keepOnly(files.filter((file) => here.has(file.id))));
+    const kept = this.#changeTexts((texts) => texts.keepOnly(files.filter((file) => here.has(file.id))));
+    if (kept) openDocuments(this.#host.disk.root);
   }
 
-  #here = () => new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+  /** The documents still here. One of another size was edited, though it may never be hashed, as when it is empty. */
+  #here(): Set<string> {
+    const { root } = this.#host.disk;
+    return new Set(
+      this.store
+        .held()
+        .filter((file) => !file.gone && (plainFile(root, file.path)?.size ?? file.bytes) === file.bytes)
+        .map((file) => file.id),
+    );
+  }
 
   #dropTexts(gone: (file: ReadFile) => boolean): void {
     this.#changeTexts((texts) => texts.drop(gone));
   }
 
   /** One that fails, as on a full disk, is tried again, and never keeps a document here that has to go. */
-  #changeTexts(change: (texts: ReturnType<typeof fileTexts>) => ReadonlyArray<string>): void {
+  #changeTexts(change: (texts: ReturnType<typeof fileTexts>) => ReadonlyArray<string>): boolean {
     try {
       const changed = change(fileTexts(this.#host.sql()));
       if (changed.length > 0) this.#host.textsChanged(changed);
+      return true;
     } catch (error) {
+      closeDocuments(this.#host.disk.root);
       this.#fail("Offline search", error, "a document's text couldn't be taken away");
+      return false;
     }
   }
 
