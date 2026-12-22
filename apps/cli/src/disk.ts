@@ -26,7 +26,7 @@ import { exchange } from "./swap.ts";
 const NAME_MAX = 255;
 
 /** Where a write is, for tests that stop it there. */
-export type Step = "journaled" | "made" | "temp" | "swapped" | "read" | "kept" | "committed";
+export type Step = "journaled" | "made" | "temp" | "swapped" | "read" | "kept" | "indexed" | "committed";
 
 export interface Placed {
   readonly disk: string | undefined;

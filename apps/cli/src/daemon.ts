@@ -231,6 +231,7 @@ export class Daemon {
         if (remote && sha256Of(remote.raw) === digest) state.setKnown({ path, noteId, text: remote.raw });
       },
     });
+    index.keepOnly(new Set(state.allKnown().map((known) => known.noteId)));
     if (copied) daemon.#dropKept();
     await daemon.#attach();
     if (fresh) {
@@ -1046,6 +1047,7 @@ export class Daemon {
     const cls = this.#client.state.remote.get(id)?.class ?? "normal";
     if (cls === "sensitive" && !this.#options.keepSensitive) return;
     this.#index.put({ id, path, raw, class: cls });
+    this.#options.disk?.step?.("indexed", path);
   }
 
   #reindex(): void {

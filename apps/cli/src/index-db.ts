@@ -23,6 +23,8 @@ export interface Index {
   }): void;
   classOf(id: string): NoteClass | undefined;
   drop(id: string): void;
+  /** Forgets every note but these: a daemon killed between its two databases leaves some only this one has. */
+  keepOnly(ids: ReadonlySet<string>): void;
   dropVectors(id: string): void;
   embeddingFailure(failure?: "unsupported" | "error"): void;
   embedded(noteId: string, model: string): Set<string>;
@@ -88,6 +90,10 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
   const sql = bunSql(db);
   const [built] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", CHUNKS_VERSION_KEY);
   if (built?.value !== CHUNKS) fresh = true;
+  const remove = (id: string) => {
+    putChunks(sql, id, 0, []);
+    sql.all("DELETE FROM notes WHERE id = ?", id);
+  };
   return {
     fresh,
     index: {
@@ -96,6 +102,13 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
         const hash = createHash("sha256").update(raw).digest("hex");
         try {
           sql.transaction(() => {
+            // A note that left this path without the index hearing of it. This is only a copy, so it never stops a save.
+            for (const other of sql.all<{ id: string }>(
+              "SELECT id FROM notes WHERE path = ? AND id <> ?",
+              notePath,
+              id,
+            ))
+              remove(other.id);
             putNote(sql, { id, path: notePath, raw, rev: 0, seq: 0, hash, class: cls });
             putChunks(sql, id, 0, chunkNote(must(getNote(sql, id), id)));
           });
@@ -107,10 +120,13 @@ export function openIndex(path: string): { readonly index: Index; readonly fresh
         return sql.all<{ class: NoteClass }>("SELECT class FROM notes WHERE id = ?", id)[0]?.class;
       },
       drop(id) {
-        sql.transaction(() => {
-          putChunks(sql, id, 0, []);
-          sql.all("DELETE FROM notes WHERE id = ?", id);
-        });
+        sql.transaction(() => remove(id));
+        checkpoint(sql);
+      },
+      keepOnly(ids) {
+        const strays = sql.all<{ id: string }>("SELECT id FROM notes").filter(({ id }) => !ids.has(id));
+        if (strays.length === 0) return;
+        sql.transaction(() => strays.forEach(({ id }) => remove(id)));
         checkpoint(sql);
       },
       dropVectors(id) {

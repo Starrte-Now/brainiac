@@ -1,9 +1,12 @@
 // What a kill leaves, at every step of every kind of write. The folder is copied at that instant, which is exactly
 // what a killed process leaves, and a new daemon starts on the copy.
+import { Database } from "bun:sqlite";
+
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { bunSql } from "@kipi/base/bun";
 import { parseNote } from "@kipi/core";
 import type { ServerMessage } from "@kipi/core";
 
@@ -184,6 +187,15 @@ const live = (record: TestRecord) =>
   record.sql.all<{ id: string; path: string; raw: string }>(
     "SELECT id, path, raw FROM notes WHERE deletedAt IS NULL",
   );
+/** What `kipi search` finds offline: its own database, which a kill can leave ahead of the rest. */
+const indexed = (root: string) => {
+  const db = new Database(at(root, ".kipi/index.db"));
+  try {
+    return bunSql(db).all<{ id: string; path: string }>("SELECT id, path FROM notes ORDER BY id");
+  } finally {
+    db.close();
+  }
+};
 const inFolder = (root: string) =>
   walkVault(root).filter((path) => !["AGENTS.md", "CLAUDE.md", "INDEX.md"].includes(path));
 
@@ -283,6 +295,14 @@ export async function kill(
         [],
         `nothing is left behind ${where}`,
       );
+      if (!asks)
+        same(
+          indexed(left.root),
+          live(record)
+            .map(({ id, path }) => ({ id, path }))
+            .toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+          `offline search holds the same notes ${where}`,
+        );
       const text = live(record)
         .map((note) => note.raw)
         .join("\n");
