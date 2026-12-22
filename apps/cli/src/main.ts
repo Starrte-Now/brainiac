@@ -520,8 +520,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       saveConfig(dir, { ...config, files: false });
       if (vault !== undefined) {
         // Closed first: if the texts can't go now, turning files on again must not bring them back before a sync.
-        (await import("./file-texts.ts")).closeDocuments(vault);
-        if (!running("files")) (await import("./commands.ts")).forgetDocuments(dir, vault);
+        const { closeOffline, forgetDocuments } = await import("./commands.ts");
+        closeOffline(vault);
+        if (!running("files")) forgetDocuments(dir, vault);
       }
       return console.log(
         "File sync is off: nothing is downloaded or uploaded, and offline search no longer reads documents. Files already here stay, except one your record stops letting this laptop keep.",

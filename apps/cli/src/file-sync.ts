@@ -422,8 +422,6 @@ export class FileSync {
     try {
       read = await readStill(this.#host.disk, path);
     } catch (error) {
-      // Tried again with the retry. Till then it holds up nothing else, such as seeing that another file has gone.
-      this.#settling.delete(path);
       this.#fail(path, error, "it couldn't be read");
       return undefined;
     }

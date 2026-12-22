@@ -20,10 +20,10 @@ import { SyncClient } from "@kipi/sync";
 import type { Remote } from "@kipi/sync";
 import { parseNote } from "@kipi/core";
 
-import { inVault, place, readNote, walkVault } from "./disk.ts";
+import { inVault, metaFolder, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
 import { fileChecks } from "./file-sync.ts";
-import { fileTexts } from "./file-texts.ts";
+import { closeDocuments, fileTexts } from "./file-texts.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
@@ -224,9 +224,23 @@ export async function doctor(config: string, vault: string, service?: string): P
   return checks;
 }
 
+/** The vault's own `.kipi`, never one a link leads to. */
+function ownMeta(vault: string): string {
+  const meta = metaFolder(vault);
+  if (meta === undefined && existsSync(join(vault, ".kipi")))
+    throw new Error("The vault's .kipi folder is a symlink; Kipi won't write through it.");
+  return meta ?? join(vault, ".kipi");
+}
+
+/** Closes documents to offline search (file-texts.ts) before anything slower or likelier to fail. */
+export const closeOffline = (vault: string): void => {
+  ownMeta(vault);
+  closeDocuments(vault);
+};
+
 /** Takes the documents' texts and vectors off this laptop when no daemon runs to do it. */
 export function forgetDocuments(config: string, vault: string): void {
-  const meta = join(vault, ".kipi");
+  const meta = ownMeta(vault);
   if (!existsSync(join(meta, "state.db"))) return;
   const unlock = lockVault(config, vault);
   try {

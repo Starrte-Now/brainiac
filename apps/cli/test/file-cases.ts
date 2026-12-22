@@ -1,4 +1,4 @@
-import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
+import { deepStrictEqual as same, equal, ok, rejects, throws } from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
@@ -18,7 +18,7 @@ import { getFile, setBilling } from "@kipi/base";
 import type { Connection } from "@kipi/base";
 import { type } from "arktype";
 
-import { doctor, stillToEmbed } from "../src/commands.ts";
+import { closeOffline, doctor, forgetDocuments, stillToEmbed } from "../src/commands.ts";
 import { configDir, readConfig, saveConfig } from "../src/config.ts";
 import { Daemon } from "../src/daemon.ts";
 import type { DaemonOptions } from "../src/daemon.ts";
@@ -469,6 +469,20 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       await v.quiet();
       same(textsOf(v), []);
       v.daemon.stop();
+    },
+
+    async "files: kipi files off never works through a .kipi folder that is a link"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.daemon.stop();
+      const away = join(folder("kipi-away-"), "meta");
+      renameSync(join(v.root, ".kipi"), away);
+      symlinkSync(away, join(v.root, ".kipi"), "junction");
+      throws(() => closeOffline(v.root), /symlink/);
+      throws(() => forgetDocuments(v.config, v.root), /symlink/);
+      ok(existsSync(join(away, "documents-open")), "nothing there was touched");
     },
 
     async "files: a file that never stops growing never keeps a deleted document's text here"() {
