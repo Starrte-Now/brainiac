@@ -472,18 +472,9 @@ export const fillCases: Record<string, Case> = {
         ok(answer.ok, JSON.stringify(answer));
         return answer.value;
       };
-      match(JSON.stringify(request("https://kth.se/apply")), /no saved domain/);
-      const passport = mutate(
-        sql,
-        {
-          op: "create",
-          path: "identity/passport.md",
-          raw: '---\nid: 01M6AM78G0STS7TB29G7A10HRF\ntype: IdDocument\ntitle: Passport\nkind: passport\nissuer: UTO\nnumber: "secret:passport.uto"\n---\n',
-          class: "sensitive",
-        },
-        human,
-      );
-      equal(passport.status, "applied", JSON.stringify(passport));
+      sql.all("UPDATE secrets SET proposalId = 'p1' WHERE name = 'passport.uto'");
+      match(JSON.stringify(request("https://kth.se/apply")), /waits on the person accepting/);
+      sql.all("UPDATE secrets SET proposalId = NULL WHERE name = 'passport.uto'");
 
       for (const url of ["https://kth.se/apply", "https://visa.example/form"]) {
         const answer = request(url);
@@ -501,8 +492,29 @@ export const fillCases: Record<string, Case> = {
       for (const url of ["https://campus-tum.de/apply", "https://campus.tum.de.login-check.example/apply"]) {
         const answer = request(url);
         equal(answer.status, "refused");
-        match(String("message" in answer && answer.message), /phishing/);
+        const message = String("message" in answer && answer.message);
+        match(message, /phishing/);
+        ok(!message.includes("imitates campus.tum.de"), "it names no other site the person has secrets for");
       }
+      saveSecret(sql, key, { name: "bank.login", value: "hunter2-hunter2" }, human);
+      const posing = mutate(
+        sql,
+        {
+          op: "create",
+          path: "identity/passport.md",
+          raw: '---\nid: 01M6AM78G0STS7TB29G7A10HRF\ntype: IdDocument\ntitle: Passport\nkind: passport\nissuer: UTO\nnumber: "secret:bank.login"\n---\n',
+          class: "sensitive",
+        },
+        human,
+      );
+      equal(posing.status, "applied", JSON.stringify(posing));
+      const password = callTool(
+        sql,
+        "fill_form",
+        { url: "https://kth.se/apply", fields: [{ field: "Passport number", secret: "bank.login" }] },
+        via(agent),
+      );
+      match(JSON.stringify(password), /no saved domain/, "a note can't make a password an ID number");
       const loosened = saveSecret(sql, key, { name: "passport.uto", policy: "allow" }, human);
       ok("error" in loosened, "it can never fill without asking while it has no site");
     },

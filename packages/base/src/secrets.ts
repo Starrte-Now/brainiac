@@ -26,6 +26,8 @@ interface SecretRow {
   readonly ciphertext: string;
   readonly policy: Policy;
   readonly domain: string | null;
+  /** The proposal whose note brought it in, until the person accepts it. */
+  readonly proposalId: string | null;
 }
 
 export interface SecretView {
@@ -35,7 +37,10 @@ export interface SecretView {
 }
 
 const getSecret = (sql: Sql, name: string): SecretRow | undefined =>
-  sql.all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets WHERE name = ?", name)[0];
+  sql.all<SecretRow>(
+    "SELECT name, ciphertext, policy, domain, proposalId FROM secrets WHERE name = ?",
+    name,
+  )[0];
 
 const view = ({ name, domain, policy }: SecretRow): SecretView => ({ name, domain, policy });
 
@@ -43,7 +48,9 @@ const ONLY_YOU: Forbidden = { status: "forbidden", reason: "Only you can see or 
 
 export function listSecrets(sql: Sql, ctx: Context): Array<SecretView> | Forbidden {
   if (ctx.connection !== undefined) return ONLY_YOU;
-  return sql.all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name").map(view);
+  return sql
+    .all<SecretRow>("SELECT name, ciphertext, policy, domain, proposalId FROM secrets ORDER BY name")
+    .map(view);
 }
 
 const hash = (plan: unknown) => createHash("sha256").update(canonical(plan)).digest("base64url");
@@ -153,7 +160,7 @@ const idNumbers = (sql: Sql): ReadonlySet<string> =>
 export const secretNames = (sql: Sql): Array<SecretView> =>
   sql
     .all<SecretRow>(
-      "SELECT name, ciphertext, policy, domain FROM secrets WHERE proposalId IS NULL ORDER BY name",
+      "SELECT name, ciphertext, policy, domain, proposalId FROM secrets WHERE proposalId IS NULL ORDER BY name",
     )
     .map(view);
 
@@ -167,7 +174,7 @@ export function readSecrets(
   const secrets: Array<ReadSecret> = [];
   const missing: Array<string> = [];
   for (const name of new Set(names)) {
-    const row = sql.all<SecretRow & { proposalId: string | null }>(
+    const row = sql.all<SecretRow>(
       "SELECT name, ciphertext, policy, domain, proposalId FROM secrets WHERE name = ?",
       name,
     )[0];
@@ -255,6 +262,8 @@ const fillsAnywhere = ({ name, domain }: SecretRow) => domain === null && ID_NAM
  */
 function refusal(sql: Sql, secret: SecretRow, host: string): string | undefined {
   if (secret.policy === "never") return `${secret.name} is set never to be filled.`;
+  if (secret.proposalId !== null)
+    return `${secret.name} waits on the person accepting the note that brought it in.`;
   if (fillsAnywhere(secret)) {
     const places = new Set(savedDomains(sql).map((domain) => placement(host, domain)));
     // Which site it imitates stays unsaid: the agent asked about this secret, not the person's others.
@@ -321,7 +330,7 @@ export function requestFill(
 
 const savedFor = (sql: Sql, host: string) =>
   sql
-    .all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name")
+    .all<SecretRow>("SELECT name, ciphertext, policy, domain, proposalId FROM secrets ORDER BY name")
     .filter((secret) => secret.domain !== null && refusal(sql, secret, host) === undefined)
     .map((secret) => secret.name);
 
