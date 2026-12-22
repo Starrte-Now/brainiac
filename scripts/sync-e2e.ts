@@ -511,7 +511,10 @@ async function main() {
     }
   } catch (error) {
     console.error(`FAIL  ${error instanceof Error ? error.message : String(error)}`);
-    if (laptop) console.error(`The daemon's log:\n${laptop.log()}`);
+    if (laptop) {
+      console.error(`The daemon's log:\n${laptop.log()}\nkipi doctor:\n${await laptop.run("doctor")}`);
+      console.error(`In the folder: ${laptop.paths().join(", ")}`);
+    }
     process.exitCode = 1;
   } finally {
     await laptop?.stop();

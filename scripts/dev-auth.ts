@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import type { Seeded } from "../apps/worker/src/dev.ts";
@@ -33,6 +33,7 @@ const FIXTURES = join(import.meta.dirname, "../fixtures/nadia");
 export function fixtureNotes() {
   return readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".md"))
+    .map((path) => path.replaceAll(sep, "/"))
     .toSorted()
     .map((path) => ({
       path,
