@@ -130,12 +130,17 @@ made-up notes ([`latency.ts`](../../scripts/latency.ts)). It writes notes, so it
 - **Where each wait starts and ends.** From sending a request until its whole answer has arrived. A new chat's first
   useful answer is `initialize` and then `ask`. A save and its read start before the save is
   sent, and end when another client, with its own token, has the note. A read without the note counts as failed.
-- **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, how long
-  the record took, a question's embedding included. The rest is network, TLS and the Worker's token check. When the
-  server doesn't say, the table says it isn't known.
-- **Failed calls are counted, not dropped**, and a p95 needs 20 measurements. What a model takes to write is in none.
+- **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, from the
+  Worker asking the record until its answer. That includes embedding a question, waking a record that slept, and the hop
+  between the two. The rest is the caller's network, TLS and the Worker's token check. When the server doesn't say, the
+  table says it isn't known. It says so only when a request has `kipi-timing: 1`, because that answer waits for the tool
+  to end. Everyone else's is sent as it comes.
+- **A wait counts only if the answer has the note it should**, and one that failed is counted, not dropped. A p95 needs
+  20 measurements. What a model takes to write is in none.
+- **Searches by meaning and by keyword are separate rows**, since only the first uses the notes' embeddings. A new
+  account's notes take some seconds to embed, so the rounds start once they are, or after 40 seconds.
 - **To compare two versions**, run both from the same machine and network, one after the other. If the record's time
-  moved, look at the record, search or embedding (`vp run bench`, `vp run search-stats`). If only the rest moved, look at
+  moved, look at the record, where it runs, search or embedding (`vp run bench`, `vp run search-stats`). If only the rest moved, look at
   the network or the size of the answers. How long an edit takes to reach a laptop's folder is `vp run e2e:sync`.
 
 ## Where people and agents get stuck

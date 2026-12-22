@@ -18,6 +18,7 @@ const send = (body: BodyInit, tool: Tool = found, headers: Record<string, string
       authorization: "Bearer brd_test",
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
+      "kipi-timing": "1",
       ...headers,
     },
     body,
@@ -85,6 +86,21 @@ it("covers the slowest of several calls sent together", async () => {
   const text = await res.text();
   expect(text).toContain("the quick one");
   expect(text).toContain("the slow one");
+});
+
+it("gives a client that didn't ask each answer as it comes, with no time on it", async () => {
+  const stalled = Promise.withResolvers<void>();
+  let n = 0;
+  const tool: Tool = async () => {
+    if (++n === 2) await stalled.promise;
+    return { ok: true, value: { said: `answer ${n}` } };
+  };
+  const res = await send(JSON.stringify([search("a", 1), search("b", 2)]), tool, { "kipi-timing": "0" });
+  expect(res.headers.has("server-timing")).toBe(false);
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  expect((await reader.read()).value).toContain("answer");
+  stalled.resolve();
+  await reader.cancel();
 });
 
 it("stops reading a body over the size limit instead of taking all of it in", async () => {

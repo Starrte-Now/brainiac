@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { row, timed, titled } from "./latency.ts";
+import { row, rows, timed, titled } from "./latency.ts";
 import type { Wait } from "./latency.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
@@ -119,4 +119,25 @@ it("fails a read that came back without the note, however fast", async () => {
   expect((await timed([reads(note("Wait 1"))])).ok).toBe(true);
   expect((await timed([reads(note("Wait 10"))])).ok).toBe(false);
   expect((await timed([reads({ notes: [], missing: ["notes/wait-1.md"] })])).ok).toBe(false);
+});
+
+it("says how the answer searched, so keyword answers aren't averaged with full ones", async () => {
+  expect((await timed([reads({ mode: "keyword", notes: [] })])).mode).toBe("keyword");
+  expect((await timed([reads({ mode: "hybrid", notes: [] })])).mode).toBe("hybrid");
+  expect((await timed([reads(note("Wait 1"))])).mode).toBeUndefined();
+});
+
+const searched = (mode?: string): Wait => ({
+  totalMs: 1,
+  recordMs: 1,
+  ok: mode !== undefined,
+  ...(mode && { mode }),
+});
+const names = (waits: ReadonlyArray<Wait>) =>
+  rows("ask", waits).map((each) => each.split("|").slice(1, 4).join("").trim().replaceAll(/\s+/g, " "));
+
+it("gives each way of searching its own row, and the calls that got no answer theirs", () => {
+  const four = [searched("hybrid"), searched("keyword"), searched("hybrid"), searched()];
+  expect(names(four)).toEqual(["ask, hybrid 2 0", "ask, keyword 1 0", "ask, no answer 0 1"]);
+  expect(names([searched(), searched()])).toEqual(["ask 0 2"]);
 });

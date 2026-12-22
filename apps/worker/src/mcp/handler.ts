@@ -1,4 +1,4 @@
-import { BACKGROUND_HEADER, tokenBase } from "@kipi/base";
+import { BACKGROUND_HEADER, TIMING_HEADER, tokenBase } from "@kipi/base";
 import type { Answer, Connection } from "@kipi/base";
 import { serveTools } from "@kipi/base/mcp";
 
@@ -102,13 +102,13 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     },
     { ...(options.passages && { passages: true }) },
   );
-  // A tool call has begun by now. Anything else goes straight back: a listen stream stays open, and a body over the
-  // size limit was never read.
-  if (began === undefined) return response;
-  // How long the record took, so a client can tell it from the network (scripts/latency.ts). A number, nothing else. A
-  // header goes out before the answer, so the answer waits for the tool to end, as the client does.
+  // Only for a client that asks (scripts/latency.ts): a header goes out before the answer, so this one waits for the
+  // tool to end. Everyone else gets each answer as it comes, and the library's keep-alive while a tool is slow. A tool
+  // call has begun by now, so anything else, a listen stream included, goes straight back too.
+  if (began === undefined || request.headers.get(TIMING_HEADER) !== "1") return response;
   await Promise.allSettled(calls);
   const timed = new Response(response.body, response);
+  // How long the record took. A number, nothing else.
   timed.headers.set("server-timing", `record;dur=${Date.now() - began}`);
   return timed;
 }
