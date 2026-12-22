@@ -31,27 +31,33 @@ const clear = (path: string) => {
     folders.delete(path);
   } catch {}
 };
-await Promise.all(
-  runs.map(async ({ name, scenario, after, inTwo }) => {
-    for (let step = 1, more = true; more && (all || Date.now() < enough); step++) {
-      const made: Array<string> = [];
-      const folder = () => {
-        const path = realpathSync(mkdtempSync(join(tmpdir(), "kipi-kill-")));
-        made.push(path);
-        folders.add(path);
-        return path;
-      };
-      try {
-        more = await kill(scenario, step, after, inTwo, folder);
-      } catch (error) {
-        const why = error instanceof Error ? error.message : String(error);
-        wrong.push(`${name}, killed at step ${step}, then ${after}${inTwo ? ", in two steps" : ""}: ${why}`);
-      }
-      kills++;
-      made.forEach(clear);
+/** Step by step through every scenario, a few at a time where starting a daemon is slow. */
+const queue = runs.map((run) => ({ run, step: 1 }));
+async function work(): Promise<void> {
+  for (let next = queue.shift(); next && (all || Date.now() < enough); next = queue.shift()) {
+    const { run, step } = next;
+    const made: Array<string> = [];
+    const folder = () => {
+      const path = realpathSync(mkdtempSync(join(tmpdir(), "kipi-kill-")));
+      made.push(path);
+      folders.add(path);
+      return path;
+    };
+    let more = true;
+    try {
+      more = await kill(run.scenario, step, run.after, run.inTwo, folder);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      wrong.push(
+        `${run.name}, killed at step ${step}, then ${run.after}${run.inTwo ? ", in two steps" : ""}: ${why}`,
+      );
     }
-  }),
-);
+    kills++;
+    made.forEach(clear);
+    if (more) queue.push({ run, step: step + 1 });
+  }
+}
+await Promise.all(Array.from({ length: process.platform === "win32" ? 2 : runs.length }, work));
 [...folders].forEach(clear);
 console.log(JSON.stringify({ kills, wrong }));
 process.exit(0);
