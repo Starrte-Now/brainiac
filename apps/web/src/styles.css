@@ -2127,6 +2127,20 @@ h2 {
   color: var(--warn);
   font-weight: 500;
 }
+.search-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--warn) 9%, var(--bg));
+  font-size: var(--small);
+}
+.search-gap > span {
+  flex: 1 1 200px;
+}
 .health-actions {
   display: flex;
   align-items: center;

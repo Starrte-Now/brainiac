@@ -119,6 +119,16 @@ const Waiting = type({
   stale: "boolean",
 });
 
+const Unindexed = type({
+  failed: type({
+    id: "string",
+    path: "string",
+    title: "string | null",
+    found: "'older version' | 'nothing'",
+  }).array(),
+  pending: "number",
+});
+
 const NoteRefs = type({ id: "string", path: "string", title: "string" }).readonly().array().readonly();
 const Privacy = type({
   class: noteClass,
@@ -200,6 +210,7 @@ export const waitingListOf = (body: unknown) => (Approvals.allows(body) ? body.a
 export const fillsOf = (body: unknown) => (Fills.allows(body) ? body.fills : undefined);
 export const uploadedOf = decode(type({ "sidecar?": "string", file: { sha256: "string" } }));
 export const privacyViewOf = decode(Privacy);
+export const unindexedOf = decode(Unindexed);
 export const handoffViewOf = decode(Handoff);
 export const activityOf = decode(Activity);
 export const profileCheckOf = decode(type({ checking: "number", cached: "number" }));
