@@ -1,10 +1,7 @@
 import { Buffer } from "../bytes.ts";
 import { Script } from "node:vm";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   addOptions,
@@ -27,21 +24,14 @@ import type { Asker, Bound } from "./approval-passkeys.ts";
 import { devUserId } from "./identity.ts";
 import { accountPage, authScript } from "./pages.ts";
 import { createAuthenticator } from "./test-authenticator.ts";
+import { testPostgres } from "../../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../../infra/migrations");
 const ORIGIN = "https://kipi.test";
 const NOW = Date.UTC(2026, 11, 4, 12);
 const NADIA: Asker = { userId: "user_nadia", sessionId: "sess_nadia" };
 const OMAR: Asker = { userId: "user_omar", sessionId: "sess_omar" };
 
-let db: PGlite;
-
-beforeEach(async () => {
-  db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted()) {
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
-  }
-});
+const db = testPostgres();
 
 const registration = (body: unknown) => {
   const parsed = registrationOf(structuredClone(body));

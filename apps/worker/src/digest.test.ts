@@ -1,21 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import type { Digest } from "@kipi/base";
-import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
 import { digestEmail, sendDigests } from "./digest.ts";
+import { testPostgres } from "../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const ORIGIN = "https://kipi.example";
 const emailsOf = async (userIds: ReadonlyArray<string>) =>
   new Map(userIds.filter((id) => id !== "ada+unverified").map((id) => [id, `${id}@example.edu`]));
 
+const db = testPostgres();
+
 it("emails each live record's owner who has a verified address and questions waiting, and nobody else", async () => {
-  const db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   const people = [
     ["ada", null],
     ["ada+quiet", null],
