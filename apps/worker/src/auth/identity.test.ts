@@ -217,7 +217,7 @@ describe("an MCP client's token from Clerk", () => {
   });
 });
 
-async function ticketsFor(host: string, portal: () => Promise<Response>) {
+async function ticketsFor(host: string, portal: () => Promise<Response>, statedOff?: string) {
   const requests: Array<string> = [];
   const minted: Array<unknown> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -241,10 +241,18 @@ async function ticketsFor(host: string, portal: () => Promise<Response>) {
     if (portalRequest) return portal();
     return new Response(null, { status: 500 });
   });
-  const tickets = (await identityOf({ ...env, CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}` }))
-    .passkeyTickets;
+  const tickets = (
+    await identityOf({
+      ...env,
+      CLERK_PUBLISHABLE_KEY: `pk_test_${btoa(`${host}$`)}`,
+      ...(statedOff !== undefined && { CLERK_PORTAL_OFF: statedOff }),
+    })
+  ).passkeyTickets;
   return { tickets, requests, minted };
 }
+
+const challenge = async () =>
+  new Response("Just a moment...", { status: 403, headers: { "cf-mitigated": "challenge" } });
 
 describe("a passkey sign-in ticket", () => {
   afterEach(() => {
@@ -291,6 +299,46 @@ describe("a passkey sign-in ticket", () => {
       "GET https://portal-off.accounts.dev/sign-in",
       "POST https://api.clerk.com/v1/sign_in_tokens",
     ]);
+  });
+
+  it("behind a bot challenge, is minted only when the operator says this very portal is off", async () => {
+    for (const [host, statedOff, open] of [
+      ["clerk.stated.example", "accounts.stated.example", true],
+      ["clerk.unstated.example", undefined, false],
+      ["clerk.moved.example", "accounts.stated.example", false],
+      ["clerk.vague.example", "true", false],
+    ] as const) {
+      const { tickets, minted } = await ticketsFor(host, challenge, statedOff);
+      expect(await tickets?.open(), host).toBe(open);
+      expect(await tickets?.mint("user_ravi"), host).toBe(open ? "ticket_1" : undefined);
+      expect(minted, host).toHaveLength(open ? 1 : 0);
+    }
+  });
+
+  it("stays shut when the portal is seen live, whatever the operator says", async () => {
+    for (const [name, portal] of [
+      ["live", async () => new Response("<html>")],
+      ["refusing", async () => new Response(null, { status: 403 })],
+      ["down", async () => new Response(null, { status: 503 })],
+    ] as const) {
+      const { tickets } = await ticketsFor(`clerk.${name}.example`, portal, `accounts.${name}.example`);
+      expect(await tickets?.open(), name).toBe(false);
+    }
+  });
+
+  it("looks again within seconds of a look that got no answer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let up = false;
+    const { tickets, requests } = await ticketsFor("portal-blip.clerk.accounts.dev", async () => {
+      if (!up) throw new TypeError("fetch failed");
+      return new Response(null, { status: 404 });
+    });
+    expect(await tickets?.open()).toBe(false);
+    up = true;
+    expect(await tickets?.open()).toBe(false);
+    expect(requests).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 5_000);
+    expect(await tickets?.open()).toBe(true);
   });
 
   it("shuts again within a minute of the portal coming back", async () => {

@@ -169,6 +169,7 @@ export default Alchemy.Stack(
           ...(yield* secretIf("CLERK_PUBLISHABLE_KEY")),
           ...(yield* secretIf("CLERK_SECRET_KEY")),
           ...(yield* secretIf("CLERK_JWT_KEY")),
+          ...(yield* secretIf("CLERK_PORTAL_OFF")),
           ...(yield* secretIf("GITHUB_APP_SLUG")),
           ...(yield* secretIf("GITHUB_APP_CLIENT_ID")),
           ...(yield* secretIf("GITHUB_APP_CLIENT_SECRET")),

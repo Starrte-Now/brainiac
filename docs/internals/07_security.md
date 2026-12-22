@@ -403,13 +403,18 @@ CSRF), where what they save or connect goes to the attacker.
   production a portal session is the site's too.
 - **So tickets are minted only while the portal is off.** `ticketsOpen` in `identity.ts` asks the portal's
   `/sign-in` (`accounts.<domain>`, on development `<slug>.accounts.dev`) and caches the settled answer per server
-  instance for a minute. Only a 404 opens tickets, which is what Clerk documents for a disabled portal
-  ([docs](https://clerk.com/docs/guides/account-portal/disable-account-portal)). Anything else (a page, a
-  redirect, a bot challenge, no answer, an unmappable host) keeps them shut and, except a live page, is logged.
-  The person is then sent to email before any passkey prompt.
-- After disabling the portal, check that `curl -i https://accounts.<domain>/sign-in` answers 404, or passkey
-  sign-in stays shut. After re-enabling it, a ticket can still be minted for up to a minute and redeemed for one
-  more.
+  instance for a minute (no answer, for five seconds). A 404 opens tickets, which is what Clerk documents for a
+  disabled portal ([docs](https://clerk.com/docs/guides/account-portal/disable-account-portal)). Anything else (a
+  page, a redirect, no answer, an unmappable host) keeps them shut. The person is then sent to email before any
+  passkey prompt.
+- **On a production instance the server can't see that 404.** Clerk puts the portal behind a Cloudflare bot challenge,
+  which answers 403 whether the portal is on or off, and no Clerk API reports the setting. There the operator states it:
+  `CLERK_PORTAL_OFF` holds the portal's host, such as `accounts.<domain>`. It counts only behind a challenge and only for
+  that host, so a page seen live still keeps tickets shut, and so does a move to another Clerk instance.
+- **The statement is a person's check, so make it in a browser.** Open `https://accounts.<domain>/sign-in`. Set
+  `CLERK_PORTAL_OFF` only once that page is a 404. Unset it and redeploy before turning the portal back on, because
+  the server can't notice. Without a challenge, a ticket can still be minted for up to a minute after the portal comes
+  back, and redeemed for one more. `vp run doctor --stage <stage>` says which of these keeps sign-in shut.
 - **A 404 proves only that the portal is off.** Before disabling it, the instance's sign-in URL must be the site's
   `/sign-in`, because Clerk's ticket redirect (`/v1/tickets/accept`) lands there. Check by fetching a fresh
   ticket's `url` without following redirects: it must point at `/sign-in`, with the ticket still `pending` and no

@@ -16,6 +16,7 @@ export interface Env {
   CLERK_PUBLISHABLE_KEY?: string;
   CLERK_SECRET_KEY?: string;
   CLERK_JWT_KEY?: string;
+  CLERK_PORTAL_OFF?: string;
   SIGNING_SECRET: string;
   GITHUB_APP_SLUG?: string;
   GITHUB_APP_CLIENT_ID?: string;
