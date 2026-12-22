@@ -1,25 +1,25 @@
 {
-  "total": 31330,
+  "total": 31956,
   "parts": {
     "MCP instructions": 167,
-    "SKILL.md": 6059,
+    "SKILL.md": 6232,
     "tool add": 612,
-    "tool ask": 1706,
+    "tool ask": 1742,
     "tool create": 1189,
-    "tool describe": 557,
-    "tool draft": 869,
+    "tool describe": 575,
+    "tool draft": 1125,
     "tool fill_form": 935,
     "tool get": 1090,
     "tool import": 1329,
     "tool inbox": 1058,
     "tool organize": 3074,
-    "tool photos": 1110,
+    "tool photos": 1219,
     "tool query": 3483,
     "tool related": 791,
     "tool report": 982,
     "tool request_info": 1390,
     "tool search": 660,
     "tool undo": 498,
-    "tool update": 3771
+    "tool update": 3805
   }
 }

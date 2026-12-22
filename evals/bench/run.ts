@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 
 import { CASES as SEARCH } from "../agent-search/cases.ts";
 import { CASES as ANSWERS } from "../answers/cases.ts";
+import { CASES as FORMS } from "../forms/cases.ts";
 import { CASES as TOOL_USE } from "../mcp-tool-use/cases.ts";
 import { readResults } from "../shared/cli.ts";
 import type { Row } from "../shared/cli.ts";
@@ -21,6 +22,8 @@ const EVALS = {
   },
   "mcp-tool-use": { cases: TOOL_USE, needs: [] },
   answers: { cases: ANSWERS, needs: [] },
+  // Runs its forms side by side itself, so one process a version is enough.
+  forms: { cases: FORMS, needs: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"], alone: true },
 } as const;
 type EvalName = keyof typeof EVALS;
 const isEval = (name: string): name is EvalName => Object.hasOwn(EVALS, name);
@@ -108,9 +111,8 @@ async function main() {
     const each = Math.max(1, Math.floor(AT_ONCE / names.length / Object.keys(versions).length));
     for (const name of names) {
       const ids = wanted(name);
-      const shards = Array.from({ length: Math.min(each, ids.length) }, (_, k) =>
-        ids.filter((_id, i) => i % each === k),
-      );
+      const processes = "alone" in EVALS[name] ? 1 : Math.min(each, ids.length);
+      const shards = Array.from({ length: processes }, (_, k) => ids.filter((_id, i) => i % processes === k));
       const rows = await Promise.all(
         Object.entries(versions).map(async ([version, tree]) => {
           const parts = await Promise.all(

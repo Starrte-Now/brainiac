@@ -34,7 +34,7 @@ jobs:
           - name: Browser tests
             run: playwright install --only-shell chromium && vp run test:browser
           - name: Eval dry runs
-            run: vp run eval:answers --out evals/runs/ci --dry-run && vp run eval:drafts --out evals/runs/ci --dry-run && vp run eval:filing --out evals/runs/ci --dry-run && vp run eval:photos --out evals/runs/ci --dry-run && vp run eval:structure --out evals/runs/ci --dry-run && vp run eval:mcp-tool-use --out evals/runs/ci --dry-run && vp run eval:agent-search --out evals/runs/ci --dry-run && vp run eval:retrieval --out evals/runs/ci/retrieval && vp run eval:everyday --out evals/runs/ci/everyday
+            run: vp run eval:answers --out evals/runs/ci --dry-run && vp run eval:drafts --out evals/runs/ci --dry-run && vp run eval:filing --out evals/runs/ci --dry-run && vp run eval:photos --out evals/runs/ci --dry-run && vp run eval:structure --out evals/runs/ci --dry-run && vp run eval:mcp-tool-use --out evals/runs/ci --dry-run && vp run eval:forms --out evals/runs/ci --dry-run && vp run eval:agent-search --out evals/runs/ci --dry-run && vp run eval:retrieval --out evals/runs/ci/retrieval && vp run eval:everyday --out evals/runs/ci/everyday
     steps:
       - uses: actions/checkout@v7
         with:

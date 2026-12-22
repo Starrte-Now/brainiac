@@ -108,7 +108,7 @@ function leaves(yaml: string): Array<Leaf> {
 
 const startsWith = (path: Path, prefix: Path) => prefix.every((segment, i) => path[i] === segment);
 
-function editedPath(yaml: string, op: Exclude<PatchOp, { op: "section" }>): Path {
+function editedPath(yaml: string, op: Extract<PatchOp, { path: Path }>): Path {
   const doc = parseDocument(yaml);
   for (let i = 1; i <= op.path.length; i++) {
     const node = doc.getIn(op.path.slice(0, i), true);
@@ -263,7 +263,7 @@ describe("patch (property)", () => {
   });
 });
 
-function edit(entries: ReadonlyArray<Entry>, op: Exclude<PatchOp, { op: "section" }>) {
+function edit(entries: ReadonlyArray<Entry>, op: Extract<PatchOp, { path: Path }>) {
   const raw = noteFrom(entries);
   const out = patch(raw, [op]);
   const before = parseNote(raw).data;

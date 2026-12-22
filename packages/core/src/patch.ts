@@ -26,7 +26,9 @@ export type PatchOp =
   | { readonly op: "set"; readonly path: Path; readonly value: YamlValue }
   | { readonly op: "unset"; readonly path: Path }
   | { readonly op: "append"; readonly path: Path; readonly value: YamlValue }
-  | { readonly op: "section"; readonly heading: string; readonly content: string; readonly level?: number };
+  | { readonly op: "section"; readonly heading: string; readonly content: string; readonly level?: number }
+  /** The whole text under the front-matter. */
+  | { readonly op: "body"; readonly content: string };
 
 export class PatchError extends Error {
   override readonly name = "PatchError";
@@ -40,6 +42,11 @@ function applyOp(raw: string, op: PatchOp): string {
   const parts = splitNote(raw);
   if (op.op === "section") {
     return raw.slice(0, parts.bodyStart) + setSection(parts.body, op.heading, op.content, op.level ?? 2);
+  }
+  if (op.op === "body") {
+    const lead = /^\s*\n/.exec(parts.body)?.[0] ?? "";
+    const text = op.content.trim() === "" ? "" : `${lead}${op.content.replace(/^\s*\n/, "").trimEnd()}\n`;
+    return raw.slice(0, parts.bodyStart) + text;
   }
   if (op.path.length === 0) throw new PatchError("A front-matter path needs at least one key.");
   const doc = parseFrontMatter(parts.yaml);

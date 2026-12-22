@@ -56,6 +56,7 @@ export {
   type Level,
   type Signable,
 } from "./connections.ts";
+export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";

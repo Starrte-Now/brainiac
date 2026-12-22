@@ -9,6 +9,7 @@ const call = (
   tool: string,
   data: Record<string, string | number | boolean> = {},
   session = "s1",
+  args: ReadonlyArray<string> = [],
 ): Event => ({
   baseId: "a",
   ownerId: "user-a",
@@ -16,7 +17,7 @@ const call = (
   source: "agent",
   name: "call",
   session,
-  data: { tool, client: "claude.ai", outcome: "ok", sent: 40, chars: 360, ...data },
+  data: { tool, client: "claude.ai", outcome: "ok", sent: 40, chars: 360, args: [...args], ...data },
 });
 
 it("counts a task's calls and tokens, and starts a new task after a pause or on another connection", () => {
@@ -52,6 +53,21 @@ it("names the calls that got an agent nowhere, with what they cost", () => {
     { what: "found nothing", calls: 2, tokens: 200 },
     { what: "searched again after a search", calls: 2, tokens: 200 },
   ]);
+});
+
+it("says what filling a form takes, and when an answer was too long for the agent to see", () => {
+  const work = agentWork([
+    call(0, "draft", { chars: 25_960 }, "s1", ["kind", "page"]),
+    call(1, "ask"),
+    call(2, "query", {}, "s2"),
+    call(3, "draft", { chars: 61_960 }, "s2", ["kind", "for"]),
+  ]);
+  expect(work.forms).toMatchObject({ tasks: 1, calls: { p50: 2 } });
+  expect(work.paths.map(({ path }) => path)).toContain("draft form > ask");
+  expect(work.waste).toEqual([
+    { what: "an answer too long for the client to show its model", calls: 1, tokens: 15_500 },
+  ]);
+  expect(workSections(work)[0]?.rows[1]).toMatch(/^filling a form: 1 tasks, 2 calls/);
 });
 
 it("reads events from before calls carried their size, and prints nothing without calls", () => {

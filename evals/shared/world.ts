@@ -50,7 +50,7 @@ export const signature = () => ({
   assertion: `{"n":${signatures}}`,
 });
 
-const SENSITIVE = ["facts/tests/", "identity/", "finance/"];
+const SENSITIVE = ["facts/tests/", "identity/", "finance/", "history/"];
 
 export function fixtureRecord(...more: ReadonlyArray<string>) {
   const sql = nodeSql(new DatabaseSync(":memory:"));
@@ -59,11 +59,22 @@ export function fixtureRecord(...more: ReadonlyArray<string>) {
     "INSERT INTO schema (version, manifest) VALUES (1, ?)",
     readFileSync(join(FIXTURES, "okf-base.yaml"), "utf8"),
   );
+  const ids = addNotes(sql, [FIXTURES, ...more]);
+  indexNotes(sql);
+  return { sql, ids };
+}
+
+/** Writes each folder's notes as the person would, a sensitive area's as sensitive, and gives their ids by path. */
+export function addNotes(
+  sql: Sql,
+  dirs: ReadonlyArray<string>,
+  written: (raw: string) => string = (raw) => raw,
+): Record<string, string> {
   const ids: Record<string, string> = {};
-  const files = [FIXTURES, ...more].flatMap((dir) =>
+  const files = dirs.flatMap((dir) =>
     readdirSync(dir, { recursive: true, encoding: "utf8" })
       .filter((p) => p.endsWith(".md"))
-      .map((path) => ({ path, raw: readFileSync(join(dir, path), "utf8") })),
+      .map((path) => ({ path, raw: written(readFileSync(join(dir, path), "utf8")) })),
   );
   for (const { path, raw } of files) {
     const mutation = {
@@ -82,8 +93,7 @@ export function fixtureRecord(...more: ReadonlyArray<string>) {
     if (result.status !== "applied") throw new Error(`${path}: ${JSON.stringify(result)}`);
     ids[path] = result.noteId;
   }
-  indexNotes(sql);
-  return { sql, ids };
+  return ids;
 }
 
 /** Indexes every note, as the record's jobs do. A job left waiting makes every answer say that search is incomplete. */
@@ -169,6 +179,9 @@ export async function serve(
     readonly name: string;
     readonly args: unknown;
     readonly observed: ReadonlyArray<Observed>;
+    readonly answer: Answer;
+    /** The record's own time for the call, without the model or the network. */
+    readonly ms: number;
   }) => void,
 ) {
   const passages = process.env["ASK_PASSAGES"] !== "off";
@@ -194,6 +207,7 @@ export async function serve(
         const question = meaning && questionOf(name, args);
         const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
         const observed: Array<Observed> = [];
+        const started = performance.now();
         const answer = callTool(sql, name, args, {
           ...(onCall && {
             observe: (event: Observed) => {
@@ -208,7 +222,7 @@ export async function serve(
           ...(behind && { background: true }),
           origin: `http://${req.headers.host ?? "127.0.0.1"}`,
         });
-        onCall?.({ name, args, observed });
+        onCall?.({ name, args, observed, answer, ms: performance.now() - started });
         if (!answer.ok || answer.attach === undefined) return answer;
         const { attach, ...rest } = answer;
         const photo = photos.get(attach.sha256);

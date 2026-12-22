@@ -48,7 +48,8 @@ export interface Run {
 export interface Ask {
   readonly prompt: string;
   readonly model: string | undefined;
-  readonly mcp: { readonly url: string; readonly token: string };
+  /** Kipi's server, or nothing for a model that only reads its prompt, as a judge does. */
+  readonly mcp?: { readonly url: string; readonly token: string };
   readonly system: string;
   readonly vault?: string;
 }
@@ -94,23 +95,29 @@ export function command(ask: Ask) {
           // The sandbox may write only the vault's copy: never the temp folder where this run's CODEX_HOME lives.
           "sandbox_workspace_write.exclude_tmpdir_env_var=true",
           "sandbox_workspace_write.exclude_slash_tmp=true",
-          `mcp_servers.kipi.url=${JSON.stringify(ask.mcp.url)}`,
-          'mcp_servers.kipi.bearer_token_env_var="KIPI_TOKEN"',
-          'mcp_servers.kipi.default_tools_approval_mode="approve"',
+          ...(ask.mcp
+            ? [
+                `mcp_servers.kipi.url=${JSON.stringify(ask.mcp.url)}`,
+                'mcp_servers.kipi.bearer_token_env_var="KIPI_TOKEN"',
+                'mcp_servers.kipi.default_tools_approval_mode="approve"',
+              ]
+            : []),
           // A TOML basic string: JSON's escapes are valid in one.
           ...(ask.system === "" ? [] : [`developer_instructions=${JSON.stringify(ask.system)}`]),
         ].flatMap((setting) => ["-c", setting]),
         ask.prompt,
       ],
-      env: { KIPI_TOKEN: ask.mcp.token },
+      env: { ...(ask.mcp && { KIPI_TOKEN: ask.mcp.token }) },
     };
   const config = {
     mcpServers: {
-      kipi: {
-        type: "http",
-        url: ask.mcp.url,
-        headers: { authorization: "Bearer ${KIPI_TOKEN}" },
-      },
+      ...(ask.mcp && {
+        kipi: {
+          type: "http",
+          url: ask.mcp.url,
+          headers: { authorization: "Bearer ${KIPI_TOKEN}" },
+        },
+      }),
     },
   };
   return {
@@ -140,7 +147,7 @@ export function command(ask: Ask) {
       "stream-json",
       "--verbose",
     ],
-    env: { KIPI_TOKEN: ask.mcp.token },
+    env: { ...(ask.mcp && { KIPI_TOKEN: ask.mcp.token }) },
   };
 }
 
@@ -311,6 +318,21 @@ export function parseEvents(lines: ReadonlyArray<string>): Array<Event> {
   return lines.filter((line) => line.trimStart().startsWith("{")).map((line) => parseEvent(line));
 }
 
+/** What a client that gave up said last about why: a usage limit, a lost sign-in, a model it doesn't have. */
+function troubleIn(lines: ReadonlyArray<string>): string {
+  const said = lines.flatMap((line) => {
+    if (!/"(?:error|turn\.failed|result)"/.test(line)) return [];
+    try {
+      const event = record(JSON.parse(line));
+      const text = str(event["message"]) ?? str(record(event["error"])["message"]) ?? str(event["result"]);
+      return text === undefined ? [] : [text];
+    } catch {
+      return [];
+    }
+  });
+  return (said.at(-1) ?? lines.at(-1) ?? "it said nothing").slice(0, 500);
+}
+
 export async function run(ask: Ask): Promise<Run> {
   const { bin, args, env } = command(ask);
   const cwd = mkdtempSync(join(tmpdir(), "kipi-eval-"));
@@ -330,8 +352,7 @@ export async function run(ask: Ask): Promise<Run> {
       ended,
       Array.fromAsync(createInterface({ input: child.stdout })),
     ]);
-    if (code !== 0)
-      throw new Error(`${bin} exited with ${code}: ${lines.at(-1)?.slice(0, 500) ?? "it said nothing"}`);
+    if (code !== 0) throw new Error(`${bin} exited with ${code}: ${troubleIn(lines)}`);
     const events = parseEvents(lines);
     const done = codex ? fromCodex(events, codexModel(codex.home)) : fromClaude(events);
     checkModel(ask.model, done.model);
@@ -347,4 +368,36 @@ export function checkModel(asked: string | undefined, actual: string) {
     throw new Error("The run reported no model, so it can't be trusted to be the one asked for.");
   if (asked !== undefined && (actual.includes(" and ") || !actual.includes(asked)))
     throw new Error(`Asked for ${asked}, but ${actual} answered.`);
+}
+
+/**
+ * How many model turns called Kipi: calls sent together in one turn are one round. Claude Code's events carry
+ * each turn's message; Codex's don't, so there every call counts as its own round.
+ */
+export function roundsOf(events: ReadonlyArray<Event>): number {
+  const turns = new Set<unknown>();
+  let codex = 0;
+  for (const event of events) {
+    const message = event["message"];
+    if (
+      event["type"] === "assistant" &&
+      typeof message === "object" &&
+      message !== null &&
+      "content" in message
+    ) {
+      const content = Array.isArray(message.content) ? message.content : [];
+      if (
+        content.some(
+          (part: unknown) =>
+            typeof part === "object" &&
+            part !== null &&
+            "name" in part &&
+            String(part.name).startsWith("mcp__kipi__"),
+        )
+      )
+        turns.add("id" in message ? message.id : turns.size);
+    }
+    if (event["type"] === "item.completed" && JSON.stringify(event).includes('"server":"kipi"')) codex++;
+  }
+  return turns.size + codex;
 }

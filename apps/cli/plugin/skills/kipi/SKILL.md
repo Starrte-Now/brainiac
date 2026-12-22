@@ -10,8 +10,8 @@ A wrong fact on an application is worse than no answer.
 
 ## Start with describe
 
-For a question start with `ask` (below). Else call `describe` first: its `map` gives each note's key facts, path
-and id, beside access, schema, settings and guidance. Follow `agents` house rules.
+For a question start with `ask`, for a form with `draft` (below). Else call `describe` first: its `map` gives each
+note's key facts, path and id, beside access, schema, settings and guidance. Follow `agents` house rules.
 `get` a note by its map id. `query` by type/fields before `search` by words/meaning. Read links with `related`.
 For unchecked or waiting work, query Work. If incomplete, say what's unavailable. Never guess hidden facts.
 
@@ -81,10 +81,11 @@ Offline or read-only, explain that queuing was refused and ask in chat; don't cl
 When no type fits, use a type's `kind` or describe's `catalog`, never a made-up type; else `organize` (see its
 rules). Put synonyms ("CGPA = GPA") in the glossary's `terms`.
 
-## Filling a portal form
+## Filling a form
 
-Use `fill_form` with record values or secret names (`secret:portal.tum`; fills never show the value). If it is
-refused as a lookalike, tell them it may be phishing; don't send them there.
+Start with `draft {kind: "form", page}`, page being its text as you see it, before `describe` or any search. Fill from
+that answer and leave empty what it lacks. `fill_form` types values and secret names (`secret:portal.tum`; you never
+see the value) into the page. Refused as a lookalike: tell them it may be phishing; don't send them there.
 
 ## Filing photos
 

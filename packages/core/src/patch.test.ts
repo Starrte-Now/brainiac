@@ -187,6 +187,15 @@ describe("patch sections", () => {
     expect(patch(body, [{ op: "section", heading: "C#", content: "new" }])).toBe("## C#\n\nnew\n");
   });
 
+  it("replaces the whole text and leaves the front-matter's bytes alone", () => {
+    const note = "---\nid: x # kept\n---\n\n- Phone: 1\n- Site: a\n";
+    expect(patch(note, [{ op: "body", content: "- Phone: 2\n- Site: a" }])).toBe(
+      "---\nid: x # kept\n---\n\n- Phone: 2\n- Site: a\n",
+    );
+    expect(patch(note, [{ op: "body", content: "" }])).toBe("---\nid: x # kept\n---\n");
+    expect(patch("---\nid: x\n---\n", [{ op: "body", content: "New." }])).toBe("---\nid: x\n---\nNew.\n");
+  });
+
   it("ignores headings inside code fences", () => {
     const body = "---\nid: x\n---\n## Code\n\n```sh\n# Prep\n```\n\n## Prep\n\nold\n";
     const out = patch(body, [{ op: "section", heading: "Prep", content: "new" }]);

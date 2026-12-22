@@ -9,6 +9,7 @@ export const FLOORS = {
   answerability: 0.95,
   recall: 0.95,
   toolUse: 0.9,
+  formFields: 0.97,
   detectorRecall: 0.9,
   detectorPrecision: 0.9,
 } as const;
