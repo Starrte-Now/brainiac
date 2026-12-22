@@ -87,7 +87,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: node_modules/.bin/vp test run apps/cli
+      - run: node_modules/.bin/vp test run apps/cli --exclude '**/kills.test.ts'
+        shell: bash
+      # Apart from the rest: each kill writes and syncs its own databases, and Windows is slow at that.
+      - run: node_modules/.bin/vp test run apps/cli/test/kills.test.ts
         shell: bash
       - name: Install the daemon as a scheduled task
         shell: pwsh

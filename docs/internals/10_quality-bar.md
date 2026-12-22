@@ -164,6 +164,11 @@ Every layer below runs on every PR for free, except the last.
   A change on the approval list returns `needsApproval`. The cross-tenant suite holds `/mcp` to the token's base.
   Not tested: the OAuth handshake ([Security](./07_security.md) lists what is unproven against Clerk).
 - **Scenarios** on each PR's preview stage (above).
+- **Kills** ([`kills.ts`](../../apps/cli/test/kills.ts)). A daemon is killed at every step of every kind of write,
+  with a one-step swap and with Windows' two-step one. The person then does nothing, saves again or deletes the file,
+  and a new daemon starts twice. Both sides must end up the same, with nothing lost, doubled, refused or left behind.
+  Each run makes about 420 kills, or as many as fit in a minute on a slow machine. All 1,400 run with `bun test/kills-bun.ts 0 1 --all` in `apps/cli`, after a
+  change to how the daemon writes.
 - **Real filesystem.** The daemon's file adapter against real editors' save patterns (atomic rename, in-place
   write), with concurrent saves interleaved at every step of the swap. Linux and Windows run in CI. macOS isn't
   in CI yet.

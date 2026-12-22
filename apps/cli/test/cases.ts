@@ -2901,6 +2901,53 @@ cases["a remote case-only rename lands on disk and later remote edits still appl
   v.daemon.stop();
 };
 
+cases["a stop leaves no journal, so the next start puts nothing back"] = async () => {
+  const v = await vault();
+  await v.until(() => v.read("INDEX.md") !== undefined, "the folder's guide");
+  v.daemon.stop();
+  equal(v.read(".kipi/writing"), undefined);
+};
+
+cases["a journal something else wrote moves nothing but notes, and a broken one stops no start"] =
+  async () => {
+    const v = await vault();
+    v.daemon.stop();
+    mkdirSync(join(v.root, ".obsidian"));
+    const script = "notes/.~kipi-deadbeef-x.js";
+    for (const path of [script, ".obsidian/.~kipi-deadbeef-main.js", "outside.md"])
+      v.write(path, "planted\n");
+    const a = "notes/a.md";
+    const lines = [
+      { id: "0123456789abcdef" },
+      { op: "remove", path: "notes/x.js", moved: script, aside: null },
+      { op: "remove", path: ".obsidian/main.js", moved: ".obsidian/.~kipi-deadbeef-main.js", aside: null },
+      { op: "rename", path: "../planted.md", to: "notes/a.md", spare: "../.~kipi-deadbeef-planted.md" },
+      { op: "remove", path: "notes/planted.md", moved: "outside.md", aside: null },
+      { op: "place", path: a, was: null, now: "0".repeat(64), made: a, staged: a, spare: a, aside: null },
+    ];
+    const linked = "notes/.~kipi-deadbeef-linked.md";
+    symlinkSync(join(v.root, "outside.md"), join(v.root, linked));
+    lines.push({ op: "remove", path: "notes/linked.md", moved: linked, aside: null });
+    v.write(".kipi/writing", `${lines.map((line) => JSON.stringify(line)).join("\n")}\n{"op":"pla`);
+    const again = await open(v.record, v.root);
+    for (const path of [
+      "notes/x.js",
+      ".obsidian/main.js",
+      "../planted.md",
+      "notes/planted.md",
+      "notes/linked.md",
+    ])
+      equal(again.read(path), undefined, path);
+    equal(again.read("notes/a.md"), v.record.note(A)?.raw);
+    again.daemon.stop();
+    rmSync(join(v.root, ".kipi/writing"), { force: true });
+    mkdirSync(join(v.root, ".kipi/writing/full"), { recursive: true });
+    const third = await open(v.record, v.root);
+    third.write("notes/after.md", "---\ntype: Note\ntitle: After\n---\n");
+    await third.until(() => v.record.byPath("notes/after.md") !== undefined, "a new note all the same");
+    third.daemon.stop();
+  };
+
 cases["hearing of a file's old name after a case-only rename doesn't rename it back"] = async () => {
   let heard: ((event: string, name: string) => void) | undefined;
   const v = await vault({
