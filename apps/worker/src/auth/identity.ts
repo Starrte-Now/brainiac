@@ -2,6 +2,7 @@ interface Settings {
   readonly CLERK_PUBLISHABLE_KEY?: string;
   readonly CLERK_SECRET_KEY?: string;
   readonly CLERK_JWT_KEY?: string;
+  readonly CLERK_PORTAL_OFF?: string;
   readonly DEV_SIGN_IN_TOKEN?: string;
   readonly STAGE: string;
 }
@@ -74,35 +75,51 @@ export function accountPortal(api: string): string | undefined {
 }
 
 const PORTAL_LOOK_MS = 60_000;
-const portalLooks = new Map<string, { readonly until: number; readonly off: boolean }>();
+/** A look that got no answer is tried again sooner, so one network error doesn't shut sign-in for a minute. */
+const PORTAL_RETRY_MS = 5_000;
+const portalLooks = new Map<string, { readonly until: number; readonly seen: PortalState }>();
+
+/** What a portal's `/sign-in` answers. Clerk puts it behind a Cloudflare bot challenge on a production instance, and a
+ * Worker can't pass one, so the page behind it may be live or gone. */
+export type PortalState = "off" | "on" | "challenged" | "unreachable";
+
+export async function lookAtPortal(portal: string): Promise<PortalState> {
+  try {
+    const res = await fetch(`${portal}/sign-in`, { redirect: "manual", signal: AbortSignal.timeout(3_000) });
+    await res.body?.cancel();
+    if (res.status === 404) return "off";
+    if (res.headers.get("cf-mitigated") === "challenge") return "challenged";
+    return res.status >= 500 ? "unreachable" : "on";
+  } catch {
+    return "unreachable";
+  }
+}
 
 /**
  * Whether passkey sign-in tickets may be handed out: only once the instance's Account Portal is off. A ticket is a
  * bearer token, and whoever asks for one holds it, so anyone with a Kipi passkey can get one for their own
  * account. The portal's sign-in page redeems a `__clerk_ticket` in its address on load (seen on the development
  * instance, December 5, 2026), so a link carrying one would sign a visitor in to that account. Clerk's docs say a
- * disabled portal answers 404 for every page; anything else, no answer, or a host whose portal we can't name counts
- * as on. Only the settled answer is kept, never a request's pending one, which dies with a request that hangs up.
+ * disabled portal answers 404 for every page. Behind a challenge the 404 can't be seen, so there the operator's
+ * `CLERK_PORTAL_OFF` decides, and only when it names this portal's host. Anything else counts as on. Only the settled
+ * answer is kept, never a request's pending one, which dies with a request that hangs up.
  */
-async function ticketsOpen(api: string): Promise<boolean> {
+async function ticketsOpen(api: string, statedOff: string | undefined): Promise<boolean> {
   const portal = accountPortal(api);
   if (!portal) {
     console.warn("Clerk Account Portal look: no portal known for this Frontend API", { api });
     return false;
   }
   const now = Date.now();
-  const look = portalLooks.get(portal);
-  if (look && now < look.until) return look.off;
-  const seen = await fetch(`${portal}/sign-in`, { redirect: "manual", signal: AbortSignal.timeout(3_000) })
-    .then(async (res) => {
-      await res.body?.cancel();
-      return res.status;
-    })
-    .catch(String);
-  if (seen !== 200 && seen !== 404) console.warn("Clerk Account Portal look", { portal, seen });
-  const off = seen === 404;
-  portalLooks.set(portal, { until: now + PORTAL_LOOK_MS, off });
-  return off;
+  let look = portalLooks.get(portal);
+  if (!look || now >= look.until) {
+    const seen = await lookAtPortal(portal);
+    look = { until: now + (seen === "unreachable" ? PORTAL_RETRY_MS : PORTAL_LOOK_MS), seen };
+    portalLooks.set(portal, look);
+    if (seen === "unreachable" || (seen === "challenged" && statedOff !== new URL(portal).host))
+      console.warn("Clerk Account Portal look", { portal, seen });
+  }
+  return look.seen === "off" || (look.seen === "challenged" && statedOff === new URL(portal).host);
 }
 
 /** Clerk's Backend API allows 500 users a page. */
@@ -133,9 +150,9 @@ async function clerkIdentity(env: Settings): Promise<Identity | undefined> {
       return { userId: auth.userId, sessionId: auth.sessionId };
     },
     passkeyTickets: {
-      open: () => ticketsOpen(api),
+      open: () => ticketsOpen(api, env.CLERK_PORTAL_OFF),
       async mint(userId) {
-        if (!(await ticketsOpen(api))) return undefined;
+        if (!(await ticketsOpen(api, env.CLERK_PORTAL_OFF))) return undefined;
         // A ticket is Clerk's first factor only; any second factor the instance requires still applies.
         const { token } = await clerk.signInTokens.createSignInToken({ userId, expiresInSeconds: 60 });
         return token;

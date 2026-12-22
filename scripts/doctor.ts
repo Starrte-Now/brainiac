@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import pkg from "../package.json" with { type: "json" };
+import { accountPortal, frontendApi, lookAtPortal } from "../apps/worker/src/auth/identity.ts";
+import type { PortalState } from "../apps/worker/src/auth/identity.ts";
 import { cloudflare, dopplerConfig, secret, workerName } from "./logs.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -80,6 +82,23 @@ export const checks: Array<Check> = [
     },
   },
 ];
+
+/** What keeps passkey sign-in shut, from what the portal answers and whether the stage has `CLERK_PORTAL_OFF`. It never
+ * calls the sign-in route: a refusal there is a 503 the prod watch would file. */
+export function portalResult(host: string, seen: PortalState, stated: boolean | undefined): CheckResult {
+  if (seen === "off") return true;
+  if (seen === "on")
+    return {
+      fix: `Clerk's Account Portal is on at ${host}, so passkey sign-in stays shut: disable it in Clerk's dashboard (infra/README.md).`,
+    };
+  if (seen === "unreachable") return { fix: `${host} didn't answer, so passkey sign-in is shut for now.` };
+  if (stated) return true;
+  return {
+    fix:
+      `Can't tell: a bot challenge hides ${host}, so passkey sign-in stays shut. Open https://${host}/sign-in in a browser. ` +
+      `If it shows a sign-in form, disable the Account Portal in Clerk's dashboard. Once it answers 404, set CLERK_PORTAL_OFF=${host} in Doppler${stated === undefined ? ", unless it is set already" : ""}.`,
+  };
+}
 
 const get = (url: string, init?: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
 
@@ -164,6 +183,24 @@ export const stageChecks = (
             fix: `This stage has a ${prod ? "development" : "production"} Clerk key; ${prod ? "prod needs prd's" : "only prod may use prd's"} (infra/README.md).`,
           }
         );
+      },
+    },
+    {
+      name: "Passkey sign-in is open",
+      optional: true,
+      run: async () => {
+        const key = /"(pk_(?:live|test)_[^"]+)"/.exec((await authScript).js)?.[1];
+        const portal = key && accountPortal(frontendApi(key));
+        if (!portal) return { fix: "No Account Portal is known for this stage's Clerk key." };
+        const seen = await lookAtPortal(portal);
+        const stated =
+          seen === "challenged"
+            ? await bindingNames().then(
+                (names) => names.includes("CLERK_PORTAL_OFF"),
+                () => undefined,
+              )
+            : undefined;
+        return portalResult(new URL(portal).host, seen, stated);
       },
     },
     {
