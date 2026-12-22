@@ -21,23 +21,32 @@ export type Send = (method: string, params: object) => Promise<Response>;
 
 const Answer = S.decodeUnknownOption(S.Struct({ result: S.Struct({ isError: S.optionalKey(S.Boolean) }) }));
 
-/** One request, timed until its whole answer has arrived. One that fails is counted, since leaving it out flatters. */
-export async function timed(send: () => Promise<Response>, now = () => performance.now()): Promise<Wait> {
+export interface Step {
+  readonly send: () => Promise<Response>;
+  /** Whether the record works on it, so its time is expected. `initialize` never reaches a record. */
+  readonly record?: false;
+}
+
+/** Requests one after the other, timed until the last whole answer. If any fails the wait did, and it is counted. */
+export async function timed(steps: ReadonlyArray<Step>, now = () => performance.now()): Promise<Wait> {
   const from = now();
+  let recordMs: number | undefined = 0;
+  let ok = true;
   try {
-    const res = await send();
-    const text = await res.text();
-    const line = text.split("\n").find((each) => each.startsWith("data:"));
-    const answer = Answer(JSON.parse(line?.slice(5) ?? text));
-    const said = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
-    return {
-      totalMs: now() - from,
-      recordMs: said === undefined ? undefined : Number(said),
-      ok: res.ok && answer._tag === "Some" && answer.value.result.isError !== true,
-    };
+    for (const { send, record } of steps) {
+      const res = await send();
+      const text = await res.text();
+      const line = text.split("\n").find((each) => each.startsWith("data:"));
+      const answer = Answer(JSON.parse(line?.slice(5) ?? text));
+      ok &&= res.ok && answer._tag === "Some" && answer.value.result.isError !== true;
+      if (record === false) continue;
+      const said = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
+      recordMs = said === undefined || recordMs === undefined ? undefined : recordMs + Number(said);
+    }
   } catch {
-    return { totalMs: now() - from, recordMs: undefined, ok: false };
+    ok = false;
   }
+  return { totalMs: now() - from, recordMs: ok ? recordMs : undefined, ok };
 }
 
 const rank = (sorted: ReadonlyArray<number>, share: number) =>
@@ -86,7 +95,9 @@ async function main() {
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     });
-  const tool = (name: string, args: object) => () => send("tools/call", { name, arguments: args });
+  const tool = (name: string, args: object): Step => ({
+    send: () => send("tools/call", { name, arguments: args }),
+  });
   const QUESTIONS = ["Where did I intern?", "What did the thesis measure?", "Which papers have I written?"];
   const ask = (i: number) => ({ mode: "context", question: `${QUESTIONS[i % QUESTIONS.length]} (${i})` });
   const session = {
@@ -97,31 +108,30 @@ async function main() {
 
   const waits: Record<string, Array<Wait>> = {};
   const note = (name: string, wait: Wait) => void (waits[name] ??= []).push(wait);
-  note("the first call of this account", await timed(tool("describe", {})));
+  note("the first call measured", await timed([tool("describe", {})]));
   for (let i = 0; i < rounds; i++) {
     note(
       "a new chat's first useful answer (initialize, then ask)",
-      await timed(async () => {
-        await (await send("initialize", session)).text();
-        return tool("ask", ask(i))();
-      }),
+      await timed([{ send: () => send("initialize", session), record: false }, tool("ask", ask(i))]),
     );
-    note("ask, a question not asked before", await timed(tool("ask", ask(i + rounds))));
-    note("search", await timed(tool("search", { text: `internship ${i}` })));
-    note("get a note by its path", await timed(tool("get", { paths: ["facts/roles/acme-intern-2025.md"] })));
+    note("ask, a question not asked before", await timed([tool("ask", ask(i + rounds))]));
+    note("search", await timed([tool("search", { text: `internship ${i}` })]));
     note(
-      "save a note, then another client reads it",
-      await timed(async () => {
-        const path = `notes/wait-${i}.md`;
-        await (await tool("create", { type: "Note", path, fields: { title: `Wait ${i}` } })()).text();
-        return tool("get", { paths: [path] })();
-      }),
+      "get a note by its path",
+      await timed([tool("get", { paths: ["facts/roles/acme-intern-2025.md"] })]),
+    );
+    note(
+      "save a note, then read it in a separate request",
+      await timed([
+        tool("create", { type: "Note", path: `notes/wait-${i}.md`, fields: { title: `Wait ${i}` } }),
+        tool("get", { paths: [`notes/wait-${i}.md`] }),
+      ]),
     );
   }
-  console.log(`${origin}, ${rounds} rounds, from this machine, one request at a time\n\n${HEAD}`);
+  console.log(`${stage}, ${rounds} rounds, from this machine, one request at a time\n\n${HEAD}`);
   for (const [name, all] of Object.entries(waits)) console.log(row(name, all));
   console.log(
-    "\nThe record's time is of the last request in a row. It includes embedding a question. What a model takes to write its answer is in none of these.",
+    "\nThe record's time is of every request in a row, added up. It includes embedding a question. What a model takes to write its answer is in none of these.",
   );
   if (
     Object.values(waits)

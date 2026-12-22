@@ -22,7 +22,7 @@ function clocked({
       headers: says ? { "server-timing": `record;dur=${record}` } : {},
     });
   };
-  return timed(send, () => at);
+  return timed([{ send }], () => at);
 }
 const cells = (waits: ReadonlyArray<Wait>) =>
   row("x", waits)
@@ -64,9 +64,13 @@ it("puts a slow record in the record's time, and a slow network in the rest", as
 });
 
 it("counts what failed, and says when the server didn't give its time", async () => {
-  const failed = await timed(async () => {
-    throw new Error("offline");
-  });
+  const failed = await timed([
+    {
+      send: async () => {
+        throw new Error("offline");
+      },
+    },
+  ]);
   const refused = await clocked({ record: 1, network: 1, ok: false });
   const silent = await clocked({ record: 40, network: 10, says: false });
   expect(cells([failed, refused, silent])).toEqual([
@@ -85,4 +89,19 @@ it("gives a p95 only when there are enough to have one", () => {
   const waits = Array.from({ length: 20 }, (_, i) => ({ totalMs: i + 1, recordMs: 1, ok: true }));
   expect(cells(waits)[3]).toBe("19");
   expect(cells(waits.slice(1))[3]).toBe("too few");
+});
+
+it("adds up the record's time over a save and its read, and fails when a first step did", async () => {
+  let at = 0;
+  const step = (record: number, status = 200) => ({
+    send: async () => {
+      at += record + 10;
+      return new Response(JSON.stringify({ result: {} }), {
+        status,
+        headers: { "server-timing": `record;dur=${record}` },
+      });
+    },
+  });
+  expect(await timed([step(900), step(10)], () => at)).toEqual({ totalMs: 930, recordMs: 910, ok: true });
+  expect((await timed([step(1, 500), step(10)], () => at)).ok).toBe(false);
 });

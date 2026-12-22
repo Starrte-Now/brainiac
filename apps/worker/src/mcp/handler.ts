@@ -90,6 +90,8 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     ...(request.headers.get(BACKGROUND_HEADER) === "1" && { background: true }),
     origin,
   };
+  const isToolCall =
+    request.method === "POST" && /"method"\s*:\s*"tools\/call"/.test(await request.clone().text());
   let recordMs: number | undefined;
   const response = await serveTools(
     request,
@@ -104,8 +106,8 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     { ...(options.passages && { passages: true }) },
   );
   // How long the record took, so a client can tell it from the network (scripts/latency.ts). A number, nothing else. The
-  // answer starts before the tool has run, so this waits for its end, as the client does. A GET is an open stream.
-  if (request.method !== "POST") return response;
+  // answer starts before the tool has run, so this waits for its end, as the client does. Only for a tool call: other answers can be streams that stay open.
+  if (!isToolCall) return response;
   const body = await response.arrayBuffer();
   const timed = new Response(body.byteLength > 0 ? body : null, response);
   if (recordMs !== undefined) timed.headers.set("server-timing", `record;dur=${recordMs}`);
