@@ -119,8 +119,18 @@ run(async () => {
   else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
-document.getElementById("passkey").onclick = run(async () => {
-  if (await kipiAuth.passkeySignIn()) kipiAuth.go(landsOn);
+// A password manager can hold the request for seconds before any prompt shows, so the button says it's working.
+const passkey = document.getElementById("passkey");
+passkey.onclick = run(async () => {
+  const label = passkey.textContent;
+  passkey.disabled = true;
+  passkey.textContent = "Waiting for your passkey…";
+  try {
+    if (await kipiAuth.passkeySignIn()) kipiAuth.go(landsOn);
+  } finally {
+    passkey.disabled = false;
+    passkey.textContent = label;
+  }
 });
 document.getElementById("older-passkey").onclick = run(async () => {
   if (await kipiAuth.olderPasskeySignIn()) kipiAuth.go(landsOn);
@@ -715,7 +725,12 @@ export function authScript(mode: {
     const ready = Promise.all([
       load(${JSON.stringify(`ui@${CLERK_UI}/dist/ui.browser.js`)}),
       load(${JSON.stringify(`clerk-js@${CLERK_JS}/dist/clerk.browser.js`)}, ${JSON.stringify(mode.clerk.key)}),
-    ]).then(() => window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }));
+    ]).then(() => {
+      // Clerk's form asks this before it opens a passkey autofill request, which it would hold open for good: unmounting
+      // the form doesn't abort it, and a browser refuses a second passkey request, so the button above would fail.
+      window.Clerk.__internal_isWebAuthnAutofillSupported = async () => false;
+      return window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+    });
     const fresh = async (force) => { await ready; await window.Clerk.session?.getToken({ skipCache: force === true }); };
     // One step of a ceremony with the Worker (index.ts, /account/passkeys/*).
     const ask = async (step, body) => {
@@ -762,9 +777,8 @@ export function authScript(mode: {
       await window.Clerk.setActive({ session: signIn.createdSessionId });
       return true;
     };
-    // Clerk's form keeps a passkey autofill request open, and a browser runs one WebAuthn request at a time, so a
-    // passkey sign-in takes the form down first (its cleanup aborts that request) and puts it back if it didn't sign in.
-    // Unmounted even before it rendered, so its request never starts; a second press while one runs does nothing.
+    // Clerk's form comes down while a passkey signs in, so it can't act on that sign-in, and goes back up if it didn't.
+    // A second press while one runs does nothing.
     let form;
     let busy = false;
     const showForm = () => form && window.Clerk.mountSignIn(form.element, form.props);
@@ -773,20 +787,7 @@ export function authScript(mode: {
       busy = true;
       try {
         await ready;
-        const element = form?.element;
-        if (element) {
-          const gone = new Promise((resolve) => {
-            if (!element.childElementCount) return resolve();
-            const watch = new MutationObserver(() => { if (!element.childElementCount) { watch.disconnect(); resolve(); } });
-            watch.observe(element, { childList: true });
-            // Should Clerk ever leave something behind, go on rather than leave the button dead.
-            setTimeout(() => { watch.disconnect(); resolve(); }, 1000);
-          });
-          window.Clerk.unmountSignIn(element);
-          await gone;
-          // The cleanup that aborts runs after the removal is committed.
-          await new Promise((resolve) => setTimeout(resolve));
-        }
+        if (form) window.Clerk.unmountSignIn(form.element);
         let signedIn = false;
         try {
           signedIn = await ceremony();

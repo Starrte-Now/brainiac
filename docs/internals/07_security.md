@@ -421,11 +421,13 @@ CSRF), where what they save or connect goes to the attacker.
 
 Traps in the sign-in page:
 
-- Clerk's form holds a passkey autofill request open, and a browser runs one WebAuthn request at a time.
-  `/auth.js` unmounts the form (aborting that request) before its own prompt, and remounts it if the person didn't
-  sign in.
-- That autofill also offers Kipi passkeys, which Clerk can only refuse. Each instance should turn off
-  **Passkeys → Allow autofill** (`passkey_settings.allow_autofill`), which is on in the development instance.
+- Clerk's form would hold a passkey autofill request open, and a browser refuses a second WebAuthn request
+  ("A request is already pending."). Unmounting the form doesn't abort it; only Clerk's next passkey call does. So
+  `/auth.js` tells Clerk autofill isn't supported (`__internal_isWebAuthnAutofillSupported`, which the pinned
+  versions check), whatever the instance's **Passkeys → Allow autofill** says. Check it again when raising them.
+- That autofill would also offer Kipi passkeys, which Clerk can only refuse.
+- A password manager can sit on the request before it shows anything (a locked 1Password holds it for 10 seconds), so
+  the button says it's waiting.
 - Clerk's "Use passkey instead" link is hidden. Each button points to the other when given the wrong kind of
   passkey.
 - Clerk's Manage sign-in hides its add-passkey button, so nobody makes a passkey that approves nothing.
