@@ -8,7 +8,14 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { configDir, loadConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
-import { isMassChange, isNote, isTemporary, otherSyncTools, unplaceable } from "../src/guards.ts";
+import {
+  isMassChange,
+  isNote,
+  KEEPS_SENSITIVE,
+  isTemporary,
+  otherSyncTools,
+  unplaceable,
+} from "../src/guards.ts";
 import type { ToolCall } from "../src/hook.ts";
 import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
@@ -321,6 +328,35 @@ describe("kipi hook", () => {
     expect(refused.status).toBe(2);
     expect(refused.stderr).toMatch(/inbox holds sensitive notes/);
     expect(run(false).status).toBe(0);
+  });
+});
+
+describe("kipi sensitive", () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "kipi-sensitive-")));
+  const vault = join(home, "kipi");
+  afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+  it("only a person in a terminal turns it on, anyone turns it off, and doctor says when it is on", async () => {
+    const bun = createRequire(import.meta.url).resolve("bun/bin/bun.exe");
+    const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), APPDATA: home };
+    const dir = configDir(env, process.platform, home);
+    const run = (...args: Array<string>) =>
+      spawnSync(bun, [join(import.meta.dirname, "../src/main.ts"), "sensitive", ...args], {
+        env,
+        input: "yes\n",
+        encoding: "utf8",
+      });
+    saveConfig(dir, { deviceId: "test", vault });
+    const piped = run("on");
+    expect([piped.status, loadConfig(dir).keepSensitive]).toEqual([1, undefined]);
+    expect(piped.stderr).toMatch(/yourself in a terminal/);
+    expect(run().stdout).toMatch(/stay in the cloud/);
+
+    saveConfig(dir, { deviceId: "test", vault, keepSensitive: true });
+    expect(run().stdout).toMatch(/keeps sensitive notes/);
+    expect(run("off").status).toBe(0);
+    expect(loadConfig(dir)).toEqual({ deviceId: "test", vault });
+    expect(KEEPS_SENSITIVE(vault)).toMatch(/Passports, IDs, visas, bank statements/);
   });
 });
 

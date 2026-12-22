@@ -30,7 +30,7 @@ import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } fro
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
 
-const REQUESTS = ["resume", "undo", "repair", "files", "fetch"] as const;
+const REQUESTS = ["resume", "undo", "repair", "files", "fetch", "restart"] as const;
 export type Request = (typeof REQUESTS)[number];
 
 function control(config: string, vault: string, kind: "lock" | "pid" | "request"): string {
@@ -168,6 +168,11 @@ export async function doctor(config: string, vault: string, service?: string): P
       text: `${name} is your own file, so Kipi doesn't write its guide for agents there.`,
     });
   checks.push(offlineModel(config, vault));
+  if (loadConfig(config).keepSensitive)
+    checks.push({
+      ok: true,
+      text: "This laptop keeps sensitive notes and files as plain files. `kipi sensitive off` removes them.",
+    });
 
   const state = openState(join(vault, ".kipi", "state.db"));
   try {
