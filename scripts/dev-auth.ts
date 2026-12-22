@@ -116,6 +116,8 @@ export async function cliToken(origin: string, token: string, as: string | undef
       port: "49152",
       state: randomBytes(24).toString("base64url"),
       device: "dev token",
+      // The whole record: a laptop's first selection is chosen on this page, and null chooses all of it.
+      selection: "null",
     }),
   });
   const found = /brn_[\w.-]+/.exec(await res.text())?.[0];

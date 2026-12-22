@@ -16,7 +16,12 @@ import { servePostgres } from "./postgres.ts";
 const ROOT = join(import.meta.dirname, "../../..");
 const { port } = standalone;
 
-execFileSync("vp", ["build"], { cwd: join(ROOT, "apps/web"), stdio: "inherit" });
+// Windows runs `vp` through its .cmd, which only a shell does.
+execFileSync("vp", ["build"], {
+  cwd: join(ROOT, "apps/web"),
+  stdio: "inherit",
+  shell: process.platform === "win32",
+});
 
 const db = new PGlite();
 const migrations = join(ROOT, "infra/migrations");
