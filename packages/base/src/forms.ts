@@ -1,4 +1,4 @@
-import { patch } from "@kipi/core";
+import { splitNote } from "@kipi/core";
 
 import type { NoteRow } from "./notes.ts";
 import type { Principal } from "./project.ts";
@@ -16,8 +16,8 @@ const NOTE_CHARS = 6_000;
 const NOT_FACTS: ReadonlySet<string | null> = new Set(["Settings", "Draft", "Question", "InboxItem"]);
 export const isFormFact = (note: Pick<NoteRow, "type">) => !NOT_FACTS.has(note.type);
 
-const PAGE_PARTS = 8;
-const PART_HITS = 20;
+const PAGE_PARTS = 4;
+const PART_HITS = 40;
 /** Reciprocal rank fusion's constant. */
 const FUSION = 10;
 /**
@@ -28,16 +28,13 @@ const SMALL_FOLDER = 40;
 const smallness = (inFolder: number) => (0.8 / FUSION) * Math.min(1, SMALL_FOLDER / inFolder) ** 2;
 export const folderOf = (path: string) => path.split("/").slice(0, -1).join("/") || "(top)";
 
-/** The note as it was written, without the id and the marks that repeat what the answer says beside it. */
-function formText(note: NoteRow): { readonly text: string; readonly cut?: true } {
-  const text = patch(note.raw, [
-    { op: "unset", path: ["id"] },
-    { op: "unset", path: ["type"] },
-    { op: "unset", path: ["verified"] },
-  ])
-    .replace(/^---\n/, "")
-    .replace(/\n---\n\s*/, "\n\n")
-    .trim();
+/** Keys the answer gives beside the text, or that say nothing a form asks: each with the lines nested under it. */
+const REPEATED = /^(?:id|type|verified):.*(?:\r?\n|$)(?:[ \t]+.*(?:\r?\n|$))*/gm;
+
+/** The note as it was written, less `REPEATED`. Cut as text: parsing a thousand notes takes longer than ranking them. */
+function formText({ raw }: NoteRow): { readonly text: string; readonly cut?: true } {
+  const { yaml, body } = splitNote(raw);
+  const text = `${yaml.replaceAll(REPEATED, "").trim()}\n\n${body.trim()}`.trim();
   return text.length > NOTE_CHARS ? { text: text.slice(0, NOTE_CHARS), cut: true } : { text };
 }
 
@@ -64,11 +61,11 @@ export function formNotes(
   notes: ReadonlyArray<NoteRow>,
   { page, first, now }: { readonly page: string; readonly first: ReadonlySet<string>; readonly now: number },
 ) {
-  const sized = notes.map((note) => {
+  const all = notes.map((note) => {
     const { text, cut } = formText(note);
     return { note, text, cut, size: JSON.stringify({ path: note.path, type: note.type, text }).length };
   });
-  if (sized.reduce((sum, { size }) => sum + size, 0) <= ANSWER_CHARS) return { taken: sized, left: [] };
+  if (all.reduce((sum, { size }) => sum + size, 0) <= ANSWER_CHARS) return { taken: all, left: [] };
   const scores = fits(sql, reader, page, now);
   const crowd = new Map(
     [...Map.groupBy(notes, ({ path }) => folderOf(path))].map(([of, own]) => [of, own.length]),
@@ -77,7 +74,7 @@ export function formNotes(
     first.has(id)
       ? Number.POSITIVE_INFINITY
       : (scores.get(id) ?? 0) + smallness(crowd.get(folderOf(path)) ?? 1);
-  const ranked = sized
+  const ranked = all
     .map((entry) => ({ ...entry, score: scoreOf(entry.note) }))
     .toSorted((a, b) => b.score - a.score || (a.note.id > b.note.id ? -1 : 1));
   const kept = new Set<string>();
@@ -89,7 +86,7 @@ export function formNotes(
     kept.add(note.id);
   }
   return {
-    taken: sized.filter(({ note }) => kept.has(note.id)),
+    taken: all.filter(({ note }) => kept.has(note.id)),
     left: notes.filter(({ id }) => !kept.has(id)),
   };
 }

@@ -71,4 +71,10 @@ Track each recommendation letter as a note with its referee, the application it'
 
 ## Fill a portal's form
 
-The browser extension fills a portal's form your agent asked for, from your record, when you press **Fill**. Agents can't request fills yet. See [Browser extension](./extension.md).
+Paste the form into a chat with your Claude, or have it open the page, and ask:
+
+```text
+Fill in this form from my Kipi record.
+```
+
+It answers every field your record holds, in the format the form asks for, and lists what only you can say. With the [browser extension](./extension.md) it can type the answers into the page: you press **Fill**, and submit it yourself.

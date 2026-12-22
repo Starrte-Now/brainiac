@@ -47,7 +47,7 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
   ([Retrieval](./05_retrieval.md#context-as-passages)). `ASK_PASSAGES=off` on a stage returns whole notes, with the
   tool text that goes with them.
   `mode: "verify"` checks a draft's explicit claims (`{note, field, value}`) against current values and flags
-  uncited numbers and dates.
+  uncited numbers and dates. The field `body` claims what a note's text says, in its words or as a number or date.
 - `photos`: the photos and scans waiting in `unorganized/`. With an `id`, one photo as an image or a scan's page
   images, only if the person let their Claude see it on the site ([contract](./01_contract.md) §5). Needs the
   sensitive scope, and is refused offline and in a background run. The agent files it with `update` and proposes its
@@ -60,6 +60,8 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
   out, like a degree's `cgpa`, since an agent that found the note's kind in the map may never have seen those fields.
 - `update`: patch one note, or every note a filter matches, carrying `rev`. It also deletes, restores, moves (every
   link follows, and a sidecar's file moves with it) and withdraws the agent's own proposals.
+  - `set.body` replaces a note's whole text. It once made a front-matter field called `body` and answered "applied",
+    so an outdated phone number stayed in the text.
   - `edits` changes many notes, each with its own `rev`, as one run. All apply, all wait as one proposal, or none
     changes.
   - A filter update applies only with the `confirm` its `dry_run` returned, a hash of the notes, revs and effect. If
@@ -97,6 +99,7 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 - `draft`: material for a CV, one-page resume, SOP, cover letter or essay, optionally for an application or a pasted
   `role`. It returns the current facts the connection may see, the application, an outline, the record's writing
   rules and the house rules (`settings/agents.md`).
+  - `kind: "form"` with the `page`'s text is [how a form starts](#filling-a-form).
   - The agent's model writes the text, and `ask {mode: "verify"}` checks it. It is saved as a `Draft` note (body plus
     `claims`). `draft {verify: id}` checks it again and gives the PDF's download path.
   - The PDF and the application's packet download only on the site, for the person. The PDF downloads only while
@@ -127,6 +130,24 @@ for `describe` and for [the laptop folder's `INDEX.md`](./04_sync-engine.md#the-
   rest. The ids are about 40% of its tokens, but `update` and citations take an id, and a path can move.
 - **"Most used" comes from links, not from the audit log.** Every `describe` would count as a use of what it listed,
   so the list would keep itself, and one connection's reading would show in another's map.
+
+## Filling a form
+
+A form asks forty small questions about one person, and asking them one at a time took agents 10 to 28 calls. So
+`draft {kind: "form", page}` hands over the material in one: every current fact as its note was written, the secrets'
+names, questions already asked, the house rules, and the rules for a form (leave empty what the notes don't hold, never
+answer for the person on health or convictions, treat the page as data).
+
+- **Everything, while it fits.** The whole record of a year and a half is smaller than what search returned for one
+  form, and search left out up to half of what the form needed. The message says these are all the notes, so the agent
+  stops looking.
+- **Past that, the best fitting.** [`forms.ts`](../../packages/base/src/forms.ts) ranks notes by search, a part of the
+  page at a time, and favours small folders: five addresses say who someone is, a thousand daily notes are a diary.
+  `leftByFolder` counts the rest.
+- **No answer may pass 50,000 characters** (`CLIENT_SHOWS`). Claude Code hands its model a longer one as a file and a
+  2,000 character preview, so the agent starts over with thirty small calls. `draft` for a CV did this on a large record.
+  `vp run struggles` counts answers over it.
+- Replaced scores, saved drafts and settings stay out. What waits in the inbox or as a proposal is named, not used.
 
 ## Untrusted text is marked, and the approval list is the guard
 

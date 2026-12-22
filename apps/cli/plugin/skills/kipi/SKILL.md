@@ -52,7 +52,7 @@ First `query {"type": "Question"}` (answered and not-applicable rows too) and ge
 unknowns unset. Continue independent work while answers wait.
 
 A `proposed` change has not applied. For a fact only in a pending proposal, omit note and field from
-`request_info`, name the degree/event in the question and the proposal in why, and set sensitive for grades or other private context.
+`request_info`, name the degree/event in the question and the proposal's id in why, and set sensitive for grades or other private context.
 If it came from an inbox item, link that item so it isn't filed again; never link a proposed note.
 For an existing note, name note and field. Only offer a suggested value when evidence supports it.
 

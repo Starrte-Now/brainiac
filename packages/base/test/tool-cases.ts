@@ -2953,6 +2953,15 @@ export const toolCases: Record<string, Case> = {
       match(ielts, /overall: 8\.0/);
       ok(!ielts.includes(n.ielts), "the id says nothing a form needs");
 
+      const inbox = String(call(sql, PERSON_CTX, "add", { text: "Old CV: phone 2" })["id"]);
+      const later = call(sql, scoped, "draft", { kind: "form", page, for: PATHS.tum });
+      equal(must(later.notInRecordYet, "notInRecordYet").inboxItems, 1);
+      ok(!JSON.stringify(later.facts).includes("phone 2"), "unfiled text isn't a fact");
+      const [logged] = auditOf(sql, must(scoped.connection, "connection").id, 1);
+      const shown = new Set(must(logged, "audit row").notes.map(({ id }) => id));
+      for (const id of [inbox, n.tum, "01M6AM78G0STS7TB29G7A10HRC", "01M6AM78G0STS7TB29G7A10HRB"])
+        ok(shown.has(id), `the audit log says it showed ${id}`);
+
       const floor = call(sql, as(connection(sql)), "draft", { kind: "form", page });
       ok(!paths(floor).includes(PATHS.ielts));
       same(floor.scope, { sensitive: false });

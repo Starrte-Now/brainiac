@@ -13,6 +13,7 @@ import {
   mutate,
   pending,
   PERSON as OWNER,
+  putNote,
   recordApproval,
   recordUpload,
   saveSecret,
@@ -122,12 +123,15 @@ export function crowded(): Sql {
     const text = DAYS[(n * 7) % DAYS.length]?.(FRIENDS[(n * 3) % FRIENDS.length] ?? "", n) ?? "";
     const id = ulid(Date.UTC(2026, 0, 1) + n);
     const raw = `---\nid: ${id}\ntype: Fact\ntitle: Day log, ${day}\ntags: [journal]\ndate: ${day}\n---\n\n${text}\n`;
-    const made = mutate(
-      sql,
-      { op: "create", path: `facts/journal/${day}.md`, raw, class: "normal" },
-      person(),
-    );
-    if (made.status !== "applied") throw new Error(JSON.stringify(made));
+    putNote(sql, {
+      id,
+      path: `facts/journal/${day}.md`,
+      raw,
+      rev: 1,
+      hash: id,
+      seq: 10_000 + n,
+      class: "normal",
+    });
   }
   return sql;
 }

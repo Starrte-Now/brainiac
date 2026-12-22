@@ -11,6 +11,7 @@ import { filledIn, formPasses, gradeForm } from "./grade.ts";
 import { crowded, index, SECRET_NAMES, SECRET_VALUES, yearOfUse } from "./world.ts";
 
 const sql = yearOfUse();
+const busy = crowded();
 const NOTES = listNotes(sql);
 const byPath = new Map([
   ...NOTES.map(({ id, path, raw }) => [path, { id, raw }] as const),
@@ -265,7 +266,7 @@ describe("the forms", () => {
   });
 
   it("hides the same facts among other people's in the crowded record, and no form's answer changes", () => {
-    const crowd = listNotes(crowded()).filter(({ path }) => path.startsWith("facts/journal/"));
+    const crowd = listNotes(busy).filter(({ path }) => path.startsWith("facts/journal/"));
     expect(crowd.length).toBeGreaterThan(1000);
     const text = crowd.map(({ raw }) => raw).join("\n");
     for (const about of [/visa was refused/, /blood group/, /\+880 1555/, /passport/, /IELTS/])
@@ -276,7 +277,7 @@ describe("the forms", () => {
 
   it.each([
     ["the year-old record", sql],
-    ["the crowded one", crowded()],
+    ["the crowded one", busy],
   ])("shows everything each form needs in one call that a client won't cut, from %s", async (_name, on) => {
     await index(on, false);
     const { connection: agent } = connection(on, "write", true);

@@ -7,7 +7,7 @@ Write or run an eval when a change affects what a model sees: MCP tool descripti
 results, the agent skill, or prompts. The planned evals and their release gates are in
 [docs/internals/10_quality-bar.md](../docs/internals/10_quality-bar.md).
 
-The evals so far are [`filing`](filing/README.md), [`answers`](answers/README.md),
+The evals so far are [`forms`](forms/README.md), [`filing`](filing/README.md), [`answers`](answers/README.md),
 [`photos`](photos/README.md), [`mcp-tool-use`](mcp-tool-use/README.md), [`drafts`](drafts/README.md),
 [`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md), [`retrieval`](retrieval/README.md), [`everyday`](everyday/README.md) and [`agent-search`](agent-search/README.md);
 every eval follows this shape (retrieval and review-detectors run no model that answers, so they take only `--out` and `--case`, and retrieval `--hybrid` or `--local` for the embedding model):

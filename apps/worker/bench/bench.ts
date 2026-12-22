@@ -26,6 +26,23 @@ const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
 const APPLICATIONS = 20;
 const PROPOSALS = 300;
 
+/** A form of eight parts, the most `draft` asks search about at once. */
+const FORM = [
+  "Person",
+  "Address",
+  "School",
+  "Work",
+  "Languages",
+  "Awards and grants",
+  "Referees",
+  "Motivation",
+]
+  .map(
+    (part) =>
+      `## ${part}\n- ${part} name *\n- ${part} start and end date *\n- ${part} grade or corpus metric`,
+  )
+  .join("\n\n");
+
 const CASES = [
   {
     record: FIXTURE,
@@ -120,6 +137,15 @@ const CASES = [
       question:
         "Which grant paid for the corpus, the thesis draft, the python kernel, the seminar award and the baseline metric tokens?",
     },
+  },
+  { record: BUSY, path: "draft form", warm: 150, tool: "draft", args: { kind: "form", page: FORM } },
+  {
+    record: BIG,
+    path: "draft form",
+    warm: 400,
+    tool: "draft",
+    against: "ask, long",
+    args: { kind: "form", page: FORM },
   },
 ] as const;
 const COLD = 600;
