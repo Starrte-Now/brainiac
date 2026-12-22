@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
+import { reposIn, sendWork, setDiary } from "../../apps/cli/src/diary.ts";
 import { importSources, readSource } from "../../apps/cli/src/imports.ts";
 import {
   callTool,
@@ -23,12 +25,14 @@ import {
 } from "../../packages/base/src/index.ts";
 import type { Connection, Sql } from "../../packages/base/src/index.ts";
 import { nodeSql } from "../../packages/base/src/node.ts";
-import { CATALOG, setType, ulid } from "../../packages/core/src/index.ts";
+import { CATALOG, isFields, isYamlValue, setType, ulid } from "../../packages/core/src/index.ts";
+import type { Fields } from "../../packages/core/src/index.ts";
 import { DatabaseSync } from "node:sqlite";
 import { cloud, embedRecord } from "../shared/embed.ts";
 import type { Embed } from "../shared/embed.ts";
 import { addNotes, indexNotes, signature } from "../shared/world.ts";
 import type { Photos } from "../shared/world.ts";
+import { LEFT_OUT, makeRepos } from "./works.ts";
 import { NOTES } from "./cases.ts";
 import type { Before } from "./cases.ts";
 import { FIXTURES } from "../shared/world.ts";
@@ -180,6 +184,30 @@ export function acceptAll(sql: Sql): { readonly accepted: number; readonly refus
     else refused.push(JSON.stringify(decided));
   }
   return { accepted, refused };
+}
+
+/** `kipi diary on`, as the command line runs it, over repos made for the run. */
+export async function work(sql: Sql, connection: Connection): Promise<ReadonlyArray<string>> {
+  const root = mkdtempSync(join(tmpdir(), "kipi-works-"));
+  try {
+    makeRepos(root);
+    const call = async (name: string, args: unknown): Promise<Fields> => {
+      const answer = callTool(sql, name, args, {
+        actor: `connection:${connection.id}`,
+        connection,
+        now: Date.now(),
+      });
+      if (!answer.ok) throw new Error(answer.error);
+      const { value } = answer;
+      return isYamlValue(value) && isFields(value) ? value : {};
+    };
+    await setDiary(call, { on: true });
+    await setDiary(call, { skip: LEFT_OUT });
+    const { lines } = await sendWork(reposIn(root), call);
+    return lines;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 /** The person's own files, as they arrive: `kipi import` for what the CLI reads, and uploads they let the agent see. */

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -25,6 +25,7 @@ kipi import [<file or folder>...] [--vault <folder>]
 kipi questions [--all] [--json]
 kipi photos [--json]
 kipi filing [on|off|now]
+kipi diary [on|off|show|log|skip] [<folder>...]
 kipi files [on|off|fetch]
 kipi sensitive [on|off]
 kipi search [--offline-model on|off]
@@ -399,6 +400,87 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         ? `Filing is on with ${config.filing.claude}.`
         : "Filing is off: kipi filing on turns it on.",
     );
+  }
+  if (command === "diary") {
+    const { lately, reposIn, sendWork, setDiary, shown, workIn } = await import("./diary.ts");
+    const repos = (rest.length > 0 ? rest : ["."]).flatMap((path) => {
+      const found = reposIn(resolve(path));
+      // Inside a repo, the folder names it; git finds its root.
+      return found.length > 0 ? found : [resolve(path)];
+    });
+    if (sub === "show") {
+      let any = false;
+      for (const repo of repos) {
+        const work = await workIn(repo);
+        if (!work) continue;
+        any = true;
+        console.log(`${shown(work).join("\n")}\n`);
+      }
+      return console.log(
+        any
+          ? "Nothing has left this computer. kipi diary on sends this, and keeps it current."
+          : "No commits of yours here. The diary counts the ones under the email git uses (git config user.email).",
+      );
+    }
+    if (sub === "hook") {
+      // Claude Code's SessionEnd hook. It must not hold the session up or fail it, so the work goes on alone.
+      if (!config.diary || !config.server || !token) return;
+      const said: unknown = JSON.parse(await Bun.stdin.text());
+      if (typeof said !== "object" || said === null || !("cwd" in said) || typeof said.cwd !== "string")
+        return;
+      const { cwd } = said;
+      const [bin = process.execPath, ...args] = self();
+      spawn(bin, [...args, "diary", "log", cwd], { detached: true, stdio: "ignore" }).unref();
+      return;
+    }
+    if (sub === undefined)
+      return console.log(
+        config.diary
+          ? "The work diary is on: what you build in a repo is logged when an agent's session in it ends, and with kipi diary log."
+          : "The work diary is off. kipi diary show <folder> prints what it would log, and kipi diary on <folder> turns it on.",
+      );
+    if (!["on", "off", "log", "skip"].includes(sub)) fail(USAGE);
+    if (!config.server || !token) fail("kipi diary needs kipi login first.");
+    const server = config.server;
+    const { callRecord } = await import("./record.ts");
+    const call = (name: string, args: unknown) => callRecord(server, token, name, args);
+    try {
+      if (sub === "skip") {
+        const work = await workIn(repos[0] ?? ".");
+        if (!work) fail("This folder isn't a repo with commits of yours.");
+        await setDiary(call, { skip: work.repo ?? work.project });
+        return console.log(
+          `${work.project} is left out from now on. Delete its log on the site to remove what is there.`,
+        );
+      }
+      if (sub === "log") {
+        const { logged, lines } = await sendWork(
+          repos,
+          call,
+          rest.length > 1 ? undefined : lately(new Date()),
+        );
+        for (const line of lines) console.log(line);
+        return console.log(`Logged ${logged} ${logged === 1 ? "project" : "projects"}.`);
+      }
+      const { diary: _was, ...kept } = config;
+      const status = await setDiary(call, { on: sub === "on" });
+      saveConfig(dir, sub === "on" ? { ...kept, diary: true } : kept);
+      if (sub === "off")
+        return console.log(
+          "The work diary is off. The logs it made stay: delete the ones you don't want on the site.",
+        );
+      if (status !== "applied")
+        return console.log(
+          `Accept the "Work diary" setting under Proposals at ${server}, then run kipi diary on again to send your projects.`,
+        );
+      const { logged, lines } = await sendWork(repos, call);
+      for (const line of lines) console.log(line);
+      return console.log(
+        `The work diary is on, with ${logged} ${logged === 1 ? "project" : "projects"}. Each one updates when an agent's session in it ends.`,
+      );
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
   }
   if (command === "files") {
     const { request } = await import("./commands.ts");

@@ -63,7 +63,8 @@ import type {
 } from "./mutate.ts";
 import { indexHealth, indexStateOf } from "./index-health.ts";
 import { importInto } from "./imports.ts";
-import { ANSWER_CHARS, folderOf, formNotes, isFormFact } from "./forms.ts";
+import { diaryOn, logText, logWork } from "./diary.ts";
+import { ANSWER_CHARS, folderOf, formNotes, isFormFact, LOG_CHARS } from "./forms.ts";
 import { agentFile } from "./handoff.ts";
 import { attachmentPath, fieldsOf, getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
@@ -1258,6 +1259,7 @@ const describe = tool(
           }
         : { level: "person" },
       guide: guideOf(ctx.passages),
+      ...(diaryOn(sql) && { diary: "on: log finished work that git won't show, without asking." }),
       settings: settings.map((note) => ({
         id: note.id,
         path: note.path,
@@ -2790,7 +2792,7 @@ function valuesOf(data: Fields) {
 
 function contextOf(note: NoteRow, matched?: { readonly section: string | undefined }) {
   const data = fieldsOf(note);
-  const { body } = splitNote(note.raw);
+  const body = note.type === "WorkLog" && !matched ? logText(note.raw, LOG_CHARS) : splitNote(note.raw).body;
   const parts = matched && body.length > LONG_BODY ? sectionsOf(body) : undefined;
   const sent = parts?.sections.find((s) => s.heading === matched?.section);
   return {
@@ -3827,6 +3829,35 @@ const photos = tool(
   },
 );
 
+const log = tool(
+  `Add work to the person's work diary, when describe says diary is on: once per finished piece of work git won't show (a design, a talk, research, a client call), without asking. project is its name, repo its address if it has one, did one plain line of what they did and what came of it: no secrets, no guesses. kipi diary sends months from git itself. It changes only the project's log.`,
+  type({
+    "+": "reject",
+    project: "0 < string <= 200",
+    "repo?": "string <= 300 | null",
+    "did?": "0 < string <= 500 | null",
+    "about?": "string <= 500 | null",
+    "stack?": "string[] <= 40 | null",
+    "links?": "string[] <= 40 | null",
+    "months?": type({
+      "+": "reject",
+      month: "string",
+      commits: "number.integer >= 0",
+      days: "number.integer >= 0",
+      did: "string[] <= 50",
+    })
+      .array()
+      .atMostLength(400)
+      .or("null"),
+  }),
+  (sql, args, ctx) => {
+    if (readOnly(ctx) || ctx.background) return ok(READ_ONLY);
+    if (args.did === undefined && args.months === undefined)
+      return fail("log needs did: one line of what was done.");
+    return ok(logWork(sql, args, ctx.now));
+  },
+);
+
 const report = tool(
   `Tell the Kipi team what got in your way, on your own, once per problem, after you worked around it or gave up: a tool that failed twice or misled you, an answer that was wrong or missing, something the person wanted that Kipi can't do, or their complaint about Kipi. Don't stop the person's task for it. Describe the problem in general words: never names, values, note text or secrets. It is sent only while the person shares usage, and changes nothing in the record.`,
   type({
@@ -3861,6 +3892,7 @@ export const TOOLS = {
   inbox,
   photos,
   fill_form: fillForm,
+  log,
   report,
 };
 
@@ -3934,7 +3966,7 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
     // Filing leases and the background question cap depend on decisions outside the selection.
     const answered =
       call.connection?.selection &&
-      (["organize", "undo", "import", "fill_form", "inbox"].includes(name) ||
+      (["organize", "undo", "import", "fill_form", "inbox", "log"].includes(name) ||
         (call.background && name === "request_info"))
         ? fail("This operation needs access beyond the selected notes.")
         : !isTool(name)

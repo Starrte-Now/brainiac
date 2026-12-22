@@ -14,6 +14,8 @@ export interface Config {
   readonly filing?: { readonly claude: string };
   readonly offlineModel?: false;
   readonly files?: false;
+  /** This laptop logs its repos to the work diary. */
+  readonly diary?: true;
 }
 
 function isConfig(value: unknown): value is Config {
@@ -28,6 +30,7 @@ function isConfig(value: unknown): value is Config {
     (!("keepSensitive" in value) || typeof value.keepSensitive === "boolean") &&
     (!("offlineModel" in value) || value.offlineModel === false) &&
     (!("files" in value) || value.files === false) &&
+    (!("diary" in value) || value.diary === true) &&
     (!("filing" in value) ||
       (typeof value.filing === "object" &&
         value.filing !== null &&

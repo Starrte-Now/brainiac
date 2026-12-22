@@ -1133,7 +1133,9 @@ function markOf(
 export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number): Overview {
   const typed = notes.flatMap((note) => {
     const type = str(note.data["type"]);
-    return type !== undefined && type !== "InboxItem" && type !== "Question" ? [{ note, type }] : [];
+    return type !== undefined && type !== "InboxItem" && type !== "Question" && type !== "WorkLog"
+      ? [{ note, type }]
+      : [];
   });
   const resolve = resolver(notes);
   const checks = detect(notes, manifest, now);

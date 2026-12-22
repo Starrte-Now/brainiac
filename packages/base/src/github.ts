@@ -2,6 +2,7 @@ import { deepEqual, isFields, patch, str, ulid } from "@kipi/core";
 import type { YamlValue } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
+import { diaryOn } from "./diary.ts";
 import { mutate } from "./mutate.ts";
 import type { Context } from "./mutate.ts";
 import { fieldsOf, freePath, getNote } from "./notes.ts";
@@ -33,6 +34,11 @@ export interface Repo {
   readonly stars: number;
   readonly language: string | null;
   readonly pushed: string | null;
+  readonly created?: string;
+  readonly description?: string;
+  readonly homepage?: string;
+  readonly topics?: ReadonlyArray<string>;
+  readonly fork?: boolean;
 }
 
 const block = (repo: Repo): Record<string, YamlValue> => ({
@@ -44,6 +50,10 @@ const block = (repo: Repo): Record<string, YamlValue> => ({
   archived: repo.archived,
   private: repo.private,
   pushed: repo.pushed,
+  ...(repo.created && { created: repo.created }),
+  ...(repo.description && { description: repo.description }),
+  ...(repo.homepage && { homepage: repo.homepage }),
+  ...(repo.topics?.length && { topics: repo.topics }),
 });
 
 export interface Synced {
@@ -81,8 +91,10 @@ function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
   const result = mutate(
     sql,
     { op: "create", path, raw, class: repo.private ? "sensitive" : "normal" },
-    { actor: GITHUB_ACTOR, now, connection: GITHUB },
+    // With the work diary on the person asked for their projects to keep themselves. A fork is mostly others' work.
+    { actor: GITHUB_ACTOR, now, ...(!(diaryOn(sql) && repo.fork !== true) && { connection: GITHUB }) },
   );
+  if (result.status === "applied") return id;
   return result.status === "proposed" ? result.proposalId : undefined;
 }
 

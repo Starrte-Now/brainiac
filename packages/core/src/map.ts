@@ -14,7 +14,7 @@ const TYPES_COUNTED = 40;
 const LEGEND = "Each line: what it says | path | id. Unchecked: nobody verified it.";
 
 // Nobody checks these: they are settings, the person's own words, or work still waiting.
-const NOT_CLAIMS: ReadonlySet<string> = new Set(["Me", "Settings", "InboxItem", "Question"]);
+const NOT_CLAIMS: ReadonlySet<string> = new Set(["Me", "Settings", "InboxItem", "Question", "WorkLog"]);
 
 /** A note's text on one line of bounded length, so no title can start a line of its own or crowd out the rest. */
 function oneLine(text: string, max: number): string {

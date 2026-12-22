@@ -24,6 +24,7 @@ import { stem } from "../src/stem.ts";
 import { textClass } from "../src/vault.ts";
 import { approvalCases } from "./approval-cases.ts";
 import { connectionCases } from "./connection-cases.ts";
+import { diaryCases } from "./diary-cases.ts";
 import { fillCases } from "./fill-cases.ts";
 import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
@@ -160,6 +161,7 @@ export const cases: Record<string, Case> = {
   ...laptopCases,
   ...vaultCases,
   ...handoffCases,
+  ...diaryCases,
   ...fillCases,
   ...ingestCases,
   ...linksCases,
