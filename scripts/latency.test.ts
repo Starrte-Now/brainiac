@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
 import type { Send } from "./dev-auth.ts";
-import { findStage, row, rows, setUp, timed, untilIndexed } from "./latency.ts";
+import { findStage, row, rows, setUp, stageLabel, timed, untilIndexed } from "./latency.ts";
 import type { Step, Wait } from "./latency.ts";
 import { CloudflareError } from "./logs.ts";
 
@@ -272,4 +272,11 @@ it("says no more when something else fails, and still says why prod is refused",
     new Error("Couldn't find that stage. `vp run doctor --stage <stage>` says why."),
   );
   await expect(findStage("PROD")).rejects.toThrow("Prod has no dev sign-in");
+});
+
+it("names a shared stage in the report, and never a person's own", () => {
+  expect(["standalone", "local", "pr-12"].map(stageLabel)).toEqual(["standalone", "local", "pr-12"]);
+  expect(["live_nadia", "dev_nadia", "pr-12-nadia"].map(stageLabel)).toEqual(
+    Array.from({ length: 3 }, () => "a personal stage"),
+  );
 });

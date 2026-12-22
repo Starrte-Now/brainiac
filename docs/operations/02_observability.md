@@ -132,7 +132,8 @@ made-up notes ([`latency.ts`](../../scripts/latency.ts)). It writes notes, so it
   sent, and end when another client, with its own token, has the note. A read without the note counts as failed.
 - **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, from the
   Worker asking the record until its answer. That includes embedding a question, waking a record that slept, and the hop
-  between the two. The rest is the caller's network, TLS and the Worker's token check. When the server doesn't say, the
+  between the two. The rest is all the time outside that: the caller's network and TLS, the Worker's token check, writing
+  the answer down, and this script between two requests. When the server doesn't say, the
   table says it isn't known. It says so only when a request has `kipi-timing: 1`, because that answer waits for the tool
   to end. Everyone else's is sent as it comes.
 - **A wait counts only if the answer has the note it should**, and one that failed is counted, not dropped. A p95 needs

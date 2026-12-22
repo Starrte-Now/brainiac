@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `vp run latency --stage <stage>`: how long an agent waits, measured from outside as a client sees it, against a
 // disposable account with made-up notes. Each wait is split into the record's own time, which the server reports,
-// and everything else (network, TLS, the Worker's token check).
+// and everything else (network, TLS, the Worker's token check, writing the answer down).
 //   --stage   standalone, local, pr-<n>. Never prod, which signInLink refuses: it writes
 //   --rounds  how many times each is measured (default 30)
 import { setTimeout as sleep } from "node:timers/promises";
@@ -141,6 +141,10 @@ export function rows(name: string, waits: ReadonlyArray<Wait>): ReadonlyArray<st
 
 const HEAD =
   "| ms | measured | failed | p50 | p95 | record's time, p50 | p95 | the rest, p50 | p95 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
+
+/** The stage, for a report that gets pasted elsewhere: a stage of a person's own is named after their account. */
+export const stageLabel = (stage: string) =>
+  /^(?:standalone|local|pr-\d+)$/.test(stage) ? stage : "a personal stage";
 
 /** Where the stage is. Doppler and Cloudflare can quote addresses and ids when they fail, so none of it is repeated. */
 export async function findStage(stage: string, find: typeof signInLink = signInLink) {
@@ -291,7 +295,7 @@ async function main() {
     );
   }
   console.log(
-    `${stage}, ${rounds} rounds over remote MCP, from this machine, one request at a time, on ${seeded} made-up notes (${indexed})\n\n${HEAD}`,
+    `${stageLabel(stage)}, ${rounds} rounds over remote MCP, from this machine, one request at a time, on ${seeded} made-up notes (${indexed})\n\n${HEAD}`,
   );
   for (const [name, all] of Object.entries(waits)) for (const each of rows(name, all)) console.log(each);
   console.log(
