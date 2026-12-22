@@ -12,6 +12,7 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { fixtureNotes } from "../../../scripts/dev-auth.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import { parseRows } from "../../../scripts/search-stats.ts";
+import { WORKER_FLAGS } from "../flags.ts";
 import { recordStub } from "../test/record.ts";
 import { baselineOf, overBudget, parseTable } from "./verdict.ts";
 import type { Row } from "./verdict.ts";
@@ -154,7 +155,7 @@ const mf = new Miniflare({
   modules: true,
   script: await bundleWorker(join(import.meta.dirname, "worker.ts")),
   compatibilityDate: "2026-07-30",
-  compatibilityFlags: ["nodejs_compat"],
+  compatibilityFlags: WORKER_FLAGS,
   durableObjects: { BASE: { className: "BenchBase", useSQLite: true } },
   queueProducers: { JOBS: { queueName: "jobs" } },
   queueConsumers: { jobs: { maxBatchTimeout: 0 } },
