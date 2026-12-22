@@ -1213,34 +1213,32 @@ export function phraseMatcher(): Holds {
 export function holdersOf(
   sql: Sql,
   principal: Principal,
-  spellings: ReadonlyArray<string>,
-  limit: number,
-): Array<Found> {
+): (spellings: ReadonlyArray<string>, limit: number) => Array<Found> {
   const owners = selectedOwners(sql, principal);
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
-  const match = spellings.map(quote).join(" OR ");
-  return families
-    .flatMap((family) =>
-      sql.all<Omit<Candidate, "chunkId" | "stale">>(
-        // DISTINCT hands over each row as it is found, so the limit stops the read; GROUP BY would read every match.
-        `SELECT DISTINCT chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
+  return (spellings, limit) =>
+    families
+      .flatMap((family) =>
+        sql.all<Omit<Candidate, "chunkId" | "stale">>(
+          // DISTINCT hands over each row as it is found, so the limit stops the read; GROUP BY would read every match.
+          `SELECT DISTINCT chunks.noteId AS owner, chunks.fileSha AS fileSha, chunks.page AS page,
            coalesce(notes.class, ${FILE_CLASS}) AS class, notes.type AS type
          FROM ${FTS[family]} ${visible(`${FTS[family]}.rowid`)}
            AND ${FTS[family]} MATCH ? AND (notes.rev IS NULL OR notes.rev = chunks.rev)
            ${owners ? "AND chunks.noteId IN (SELECT value FROM json_each(?))" : ""}
          LIMIT ?`,
-        family,
-        types,
-        types,
-        match,
-        ...(owners ? [JSON.stringify([...owners])] : []),
-        limit,
-      ),
-    )
-    .filter((candidate) => (owners ? owners.has(candidate.owner) : project(candidate, principal)))
-    .slice(0, limit)
-    .map(found);
+          family,
+          types,
+          types,
+          spellings.map(quote).join(" OR "),
+          ...(owners ? [JSON.stringify([...owners])] : []),
+          limit,
+        ),
+      )
+      .filter((candidate) => (owners ? owners.has(candidate.owner) : project(candidate, principal)))
+      .slice(0, limit)
+      .map(found);
 }
 
 const phraseAt = (have: ReadonlyArray<string>, phrase: ReadonlyArray<string>) =>
