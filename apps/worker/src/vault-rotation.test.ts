@@ -1,17 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vite-plus/test";
 
 import { rewrapRecords, waitingToRewrap } from "./vault-rotation.ts";
+import { testPostgres } from "../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
+const db = testPostgres();
 
 it("wakes each record not yet on the current key, counts it until it rewraps, and never again after", async () => {
-  const db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   for (const [tag, deleted] of [
     ["ada", null],
     ["ada+gone", "2026-11-01"],

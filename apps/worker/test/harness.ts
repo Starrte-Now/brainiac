@@ -2,6 +2,7 @@ import { Buffer } from "../src/bytes.ts";
 import {
   dataKey,
   getNote,
+  grantHash,
   mutate,
   oauthConnection,
   recordApproval,
@@ -28,6 +29,11 @@ import type { Session } from "../src/site.ts";
 import type { Usage } from "../src/usage.ts";
 import { registries } from "./registries.ts";
 import { linkedinOutput, treg } from "./treg.ts";
+
+export interface AppStep {
+  readonly app: string;
+  readonly does: "calls" | "is disconnected" | "is let back" | "is raised";
+}
 
 export class TestBase extends Base {
   readonly #waiting: Array<(result: "installed" | "dropped") => void> = [];
@@ -247,6 +253,33 @@ export class TestBase extends Base {
 
   connectionFor(oauthClientId: string): Connection | null {
     return oauthConnection(this.sql, oauthClientId) ?? null;
+  }
+
+  /** What an app and the person do in turn, played inside the record: a property's steps are a round trip each from outside. */
+  async playApps(steps: ReadonlyArray<AppStep>) {
+    const seen = [];
+    for (const { app, does } of steps) {
+      let allowed: boolean | undefined;
+      const answer = does === "calls" ? await this.tool({ oauthClientId: app }, "describe", {}) : undefined;
+      if (does === "is disconnected") this.disconnectApp(app);
+      if (does === "is let back") allowed = this.allowApp(app);
+      const connection = this.connectionFor(app);
+      if (does === "is raised" && connection) {
+        const plan = { ...connection, connectionId: connection.id, level: "write", sensitive: true } as const;
+        const signature = { credentialId: "session-1", counter: 0, assertion: "{}" };
+        const raised = this.grant(plan, { challenge: grantHash(plan), signature });
+        if ("error" in raised) throw new Error(raised.error);
+      }
+      const now = this.connectionFor(app);
+      seen.push({
+        ok: answer?.ok,
+        error: answer && !answer.ok ? answer.error : undefined,
+        allowed,
+        connection: now && { level: now.level, sensitive: now.sensitive },
+        blocked: this.blockedApps().map((blocked) => blocked.oauthClientId),
+      });
+    }
+    return seen;
   }
 
   setGrants(connectionId: string, grants: Pick<Connection, "level" | "sensitive" | "holdDays">): void {

@@ -1,13 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import type { Sample } from "@kipi/base";
-import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, expect, it } from "vite-plus/test";
 
 import { samplesIn, sweepSamples } from "./samples.ts";
+import { testPostgres } from "../test/postgres.ts";
 
-const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
 const BASE = "0".repeat(64);
 const OTHER = "1".repeat(64);
 
@@ -19,12 +15,9 @@ const sample: Sample = {
   notes: [{ note: "normal", type: "Role", title: "Research assistant" }],
 };
 
-let db: PGlite;
+const db = testPostgres();
 
 beforeEach(async () => {
-  db = new PGlite();
-  for (const file of readdirSync(MIGRATIONS).toSorted())
-    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
   await db.query(
     `insert into "user" ("id", "name", "email", "emailVerified") values ('a', 'Nadia Karim', 'nadia@example.edu', true), ('b', 'Other', 'other@example.edu', true)`,
   );

@@ -277,9 +277,8 @@ describe("scan, on every text of the shapes that once made it crawl", () => {
         scanned(`${label}: 0123456789${times(padding, 200_000)}Balance: 100.00`);
   });
 
-  it("answers when labels sit inside what a label would capture, over and over", () => {
-    for (const label of LABELS)
-      for (const mark of ["-", " ", " 1-", ": 1-", ": 1 ", "#"]) scanned(times(`${label}${mark}`, 400_000));
+  it.each(LABELS)("answers when %s sits inside what a label would capture, over and over", (label) => {
+    for (const mark of ["-", " ", " 1-", ": 1-", ": 1 ", "#"]) scanned(times(`${label}${mark}`, 400_000));
   });
 });
 
