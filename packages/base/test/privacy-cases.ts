@@ -1300,6 +1300,43 @@ export const privacyCases: Record<string, Case> = {
       );
     },
 
+  "a note purged after it turned sensitive is withheld from a device that was away, not just deleted": (
+    sql,
+    fixtures,
+  ) => {
+    const { ids } = record(sql, fixtures);
+    const [role, tum] = [ids[ROLE], ids["applications/tum-msc-informatics-2027/application.md"]];
+    ok(role && tum);
+    const cursor = currentSeq(sql);
+    const person = { actor: "human", now: T0 };
+    equal(
+      mutate(sql, { op: "classify", noteId: role, baseRev: 1, class: "sensitive" }, person).status,
+      "applied",
+    );
+    for (const noteId of [role, tum]) {
+      const baseRev = getNote(sql, noteId)?.rev ?? 0;
+      equal(mutate(sql, { op: "delete", noteId, baseRev }, person).status, "applied");
+    }
+    purge(sql, T0 + TOMBSTONE_MS);
+    same([getNote(sql, role), getNote(sql, tum)], [undefined, undefined]);
+
+    const gone = (reader: Principal, from: number | null) => {
+      const feed = changesSince(sql, from, reader);
+      ok(feed.type === "changes" || feed.type === "snapshot", feed.type);
+      const items = feed.type === "changes" ? feed.items : feed.notes;
+      return Object.fromEntries(
+        items
+          .filter((item) => item.noteId === role || item.noteId === tum)
+          .map((item) => [item.noteId, item.deleted && item.withheld === true]),
+      );
+    };
+    same(gone(AGENT, cursor), { [role]: true, [tum]: false });
+    same(gone(PERSON, cursor), { [role]: false, [tum]: false });
+    // A device holding back sensitive notes keeps no position, so it always starts from a snapshot.
+    same(gone(AGENT, null), { [role]: true });
+    same(gone(PERSON, null), {});
+  },
+
   "a client whose principal changed since its cursor gets a snapshot": (sql, fixtures) => {
     const { ids } = record(sql, fixtures);
     const seq = currentSeq(sql);

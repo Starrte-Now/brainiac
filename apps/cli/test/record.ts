@@ -34,6 +34,7 @@ export function restoreBeforeGrades(sql: Sql) {
   sql.all("ALTER TABLE files DROP COLUMN pageImages");
   sql.all("ALTER TABLE audit DROP COLUMN searched");
   sql.all("DROP TABLE last_searches");
+  sql.all("ALTER TABLE changes DROP COLUMN sensitive");
   sql.all("ALTER TABLE approvals DROP COLUMN requesters");
   sql.all("ALTER TABLE connections DROP COLUMN directReads");
   sql.all("DROP INDEX audit_created");

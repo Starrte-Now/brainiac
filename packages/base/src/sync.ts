@@ -60,6 +60,14 @@ const withheld = (note: Pick<NoteRow, "id" | "seq">): NoteState => ({
   withheld: true,
 });
 
+/** The purged notes the feed still names, and whether each was sensitive when it went. */
+const purgedSince = (sql: Sql, cursor: number) =>
+  sql.all<{ id: string; seq: number; sensitive: number }>(
+    `SELECT noteId AS id, max(seq) AS seq, max(sensitive) AS sensitive FROM changes
+     WHERE seq > ? AND noteId NOT IN (SELECT id FROM notes) GROUP BY noteId`,
+    cursor,
+  );
+
 export function changesSince(
   sql: Sql,
   cursor: number | null,
@@ -99,21 +107,23 @@ export function changesSince(
     return {
       type: "snapshot",
       seq,
-      notes: notes.flatMap((note) =>
-        !project(note, reader) ? [withheld(note)] : note.deletedAt === null ? [stateOf(note)] : [],
-      ),
+      notes: [
+        ...notes.flatMap((note) =>
+          !project(note, reader) ? [withheld(note)] : note.deletedAt === null ? [stateOf(note)] : [],
+        ),
+        ...purgedSince(sql, 0).flatMap((row) => (row.sensitive && !reader.sensitive ? [withheld(row)] : [])),
+      ],
       attempt,
     };
   }
   const notes = sql.all<NoteRow>("SELECT * FROM notes WHERE seq > ? ORDER BY seq", cursor);
-  const purged = sql.all<{ noteId: string; seq: number }>(
-    `SELECT noteId, max(seq) AS seq FROM changes
-     WHERE seq > ? AND noteId NOT IN (SELECT id FROM notes) GROUP BY noteId`,
-    cursor,
-  );
   const items = [
     ...notes.map((note) => (project(note, reader) ? stateOf(note) : withheld(note))),
-    ...purged.map((row) => ({ noteId: row.noteId, seq: row.seq, deleted: true as const })),
+    ...purgedSince(sql, cursor).map((row) =>
+      row.sensitive && !reader.sensitive
+        ? withheld(row)
+        : { noteId: row.id, seq: row.seq, deleted: true as const },
+    ),
   ];
   return { type: "changes", from: cursor, to: seq, items };
 }

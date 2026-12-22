@@ -220,6 +220,8 @@ export function purge(sql: Sql, now: number): void {
       sql.all(`DELETE FROM ${table} WHERE noteId IN (${expired})`, before);
     }
     sql.all(`DELETE FROM edges WHERE fromId IN (${expired}) OR toId IN (${expired})`, before, before);
+    // The feed outlives the note, and still has to withhold it from a reader who couldn't see it.
+    sql.all(`UPDATE changes SET sensitive = 1 WHERE noteId IN (${expired} AND class != 'normal')`, before);
     sql.all("DELETE FROM notes WHERE deletedAt <= ?", before);
     purgeFiles(sql, now);
     sql.all("DELETE FROM revisions WHERE at <= ?", now - TOMBSTONE_MS);
