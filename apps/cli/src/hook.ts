@@ -121,6 +121,14 @@ export function refusal(
     const nested = words.flatMap((word, i) =>
       ["-c", "eval"].includes(words[i - 1] ?? "") ? shellWords(word) : [],
     );
+    const all = [...words, ...nested];
+    if (
+      all.some(
+        (word, i) =>
+          /(^|[\\/])kipi(\.exe)?$/i.test(word) && all[i + 1] === "sensitive" && all[i + 2] === "on",
+      )
+    )
+      return "Only the person turns on keeping sensitive notes on this laptop. Ask them to run `kipi sensitive on` in their own terminal.";
     if (named || [".", ...words, ...nested].some((word) => within(at(word), vault)))
       return `This command touches ${vault}, the person's Kipi record. Don't read or change it from the shell. ${tools}.`;
   }

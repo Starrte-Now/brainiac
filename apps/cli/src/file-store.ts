@@ -39,6 +39,8 @@ const NOTES = {
   pause: "filesPause",
   refused: "filesRefused",
   error: "filesError",
+  /** This laptop kept sensitive files, so some may be here. */
+  sensitive: "filesSensitive",
 } as const;
 
 export function fileStore(sql: Sql) {

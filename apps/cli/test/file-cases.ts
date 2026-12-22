@@ -265,6 +265,31 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       again.daemon.stop();
     },
 
+    async "files: a laptop that stops keeping sensitive notes drops their files at its next start, online or not"() {
+      const v = await laptop();
+      const [transcript, letter] = [
+        v.record.upload(TRANSCRIPT, "transcript"),
+        v.record.upload(LETTER, "letter"),
+      ];
+      v.write("mine.txt", "a new scan\n");
+      await v.until(() => v.files().length === 3 && v.record.saves.length === 1, "the files");
+      v.daemon.stop();
+      loosen(v.record, letter);
+      const offline: FileCloud = {
+        list: () => Promise.reject(new Error("offline.")),
+        open: () => Promise.reject(new Error("offline.")),
+        save: () => Promise.reject(new Error("offline.")),
+      };
+      const away = await v.again({ keepSensitive: false, cloud: () => offline });
+      same(away.files(), ["mine.txt"], "only the person's own file stays");
+      away.daemon.stop();
+      const back = await away.again({ cloud: (own) => own });
+      await back.until(() => back.files().length === 2, "the normal file to come back");
+      same(back.files(), [pathOf(v.record, letter.id), "mine.txt"].toSorted());
+      equal(getFile(v.record.sql, transcript.id)?.deletedBy, null, "the record keeps them");
+      back.daemon.stop();
+    },
+
     async "files: one saved in the folder is uploaded once, unclassified, and stays the person's own"() {
       const v = await laptop();
       v.write("documents/statement.txt", STATEMENT);

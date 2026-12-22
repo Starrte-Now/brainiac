@@ -419,9 +419,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     );
   }
   if (command === "sensitive") {
-    const [{ request }, { KEEPS_SENSITIVE }] = await Promise.all([
+    const [{ request }, { KEEPS_SENSITIVE }, { removeMap }] = await Promise.all([
       import("./commands.ts"),
       import("./guards.ts"),
+      import("./folder-guide.ts"),
     ]);
     const { keepSensitive: _was, ...kept } = config;
     const place = vault ?? "your Kipi folder";
@@ -440,6 +441,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       );
     }
     if (sub === "off") {
+      if (vault !== undefined) removeMap(vault);
       saveConfig(dir, kept);
       const running = vault !== undefined && request(dir, vault, "restart");
       return console.log(
