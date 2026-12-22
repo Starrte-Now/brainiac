@@ -2,7 +2,7 @@
 
 The Kipi extension for Chrome fills portal forms your agent asked for, from your record and your secrets vault, only on the site each secret is saved for. Nothing is ever submitted for you.
 
-> Note: Form fill needs a connection at **write** level with record-wide access, and the site has no control yet to raise a connection to **write**. Until it does, agents can't request fills.
+> Note: Form fill needs a connection set to **Edit** with access to your whole record. Set it in **Account** ([Levels](./connect-an-agent.md#levels)).
 
 ## Set up the extension
 

@@ -13,17 +13,22 @@ export const doesNow = ({ level, holdDays }: Shown): string =>
   ];
 
 function choices({ kind, selection }: Shown): ReadonlyArray<readonly [Level, string, string]> {
+  const folder = kind === "cli" ? " Files saved in this laptop's folder still sync at once." : "";
   return [
     [
       "read",
       "Read",
-      `Answers from your notes. Changes nothing.${kind === "cli" ? " Your own edits to this laptop's folder stop syncing too." : ""}`,
+      `Answers from your notes. Changes nothing.${folder && " Your own edits in this laptop's folder stop syncing too."}`,
     ],
-    ["propose", "Suggest", "Every change waits for you to accept it."],
+    [
+      "propose",
+      "Suggest",
+      `Every change to a note waits for you to accept it. Its questions and inbox items show at once.${folder}`,
+    ],
     [
       "write",
       "Edit",
-      `New notes save at once. A change to a role, grade or other fact waits, and you can stop it. Anything you've checked still needs your passkey.${selection ? "" : " It can also ask to fill forms from your saved secrets."}`,
+      `New notes save at once. A change to a role, grade or other fact waits, as does a note that replaces one, and you can stop it. Anything you've checked still needs your passkey.${selection ? "" : " It can also ask to fill forms from your saved secrets."}${folder}`,
     ],
   ];
 }
@@ -49,7 +54,7 @@ export const LEVEL_STYLES = `.levels{margin:0}.levels fieldset{border:0;margin:0
 .levels fieldset label{display:grid;grid-template-columns:17px minmax(0,1fr);gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--fg);cursor:pointer}.levels fieldset label:first-of-type{border-top:1px solid var(--line)}
 .levels input{width:17px;height:17px;margin:2px 0 0;padding:0;accent-color:var(--accent)}.levels label strong{font-weight:600}.levels label .note{grid-column:2;font-weight:400}
 .levels .wait{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:14px;font-weight:400;color:var(--fg)}.levels select{min-height:40px;padding:0 10px;font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:6px}
-.levels .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.changing>:not(.levels){display:none!important}button:disabled{opacity:.5;cursor:default}`;
+.levels .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.changing>:not(.levels,strong){display:none!important}button:disabled{opacity:.5;cursor:default}`;
 
 export const editLevels = `
 for (const form of document.querySelectorAll("[data-levels]")) {
@@ -82,17 +87,26 @@ for (const form of document.querySelectorAll("[data-levels]")) {
     row.classList.remove("changing");
     open.focus();
   };
+  const lock = (on) => { for (const control of form.elements) control.disabled = on; };
   form.onsubmit = run(async () => {
     const url = "/api/connections/" + encodeURIComponent(form.dataset.levels) + "/level";
-    const send = (challenge) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...picked(), rev: Number(form.dataset.rev), challenge }) });
-    let res = await send();
-    if (res.status === 409) {
-      const { challenge } = await res.json();
-      await kipiAuth.ready;
-      if (!challenge || !(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
-      res = await send(challenge);
+    const change = { ...picked(), rev: Number(form.dataset.rev) };
+    const send = (challenge) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...change, challenge }) });
+    lock(true);
+    try {
+      let res = await send();
+      if (res.status === 409) {
+        const { challenge } = await res.json();
+        await kipiAuth.ready;
+        if (!challenge || !(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
+        res = await send(challenge);
+      }
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
+      location.reload();
+    } catch (error) {
+      lock(false);
+      show();
+      throw error;
     }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
-    location.reload();
   });
 }`;

@@ -49,18 +49,18 @@ An agent you connected before keeps the access you gave it when it reconnects.
 
 ### Levels
 
-| Level       | What the agent can do                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **read**    | Look up, search, and get notes it may see, answer with citations, and gather material for drafts.                              |
-| **propose** | Read, plus add to your inbox, ask you questions, and suggest changes, which wait for you. It can withdraw its own suggestions. |
-| **write**   | Propose, plus change notes directly. A change to an existing fact waits **3 days** before it applies, unless you approve it.   |
+| Level       | What the agent can do                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **read**    | Look up, search, and get notes it may see, answer with citations, and gather material for drafts.                                                     |
+| **propose** | Read, plus add to your inbox, ask you questions, and suggest changes, which wait for you. It can withdraw its own suggestions.                        |
+| **write**   | Propose, plus change notes directly. A change to an existing fact waits (**3 days** unless you change it) before it applies, or until you approve it. |
 
 Every agent connects at **propose**. To change it:
 
 1. Open **Account** and find the connection under **What your connections can see and do**.
 2. Choose **Change what it can do**, then **Read**, **Suggest** (propose) or **Edit** (write).
 3. For **Edit**, pick how long a changed fact waits: 1 to 30 days.
-4. Choose **Save with your passkey**.
+4. Choose **Save**. When it gives more access, the button says **Save with your passkey**.
 
 - **More access** (a higher level or a shorter wait) needs your passkey. **Less access** takes effect at once without one.
 - After you lower an agent from **Edit**, changes it left waiting no longer apply on their own. They stay in **Proposals** for you.
