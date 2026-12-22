@@ -10,8 +10,8 @@ export interface FailedIndex {
   readonly id: string;
   readonly path: string;
   readonly title: string | null;
-  /** What search finds of the note: its current words but not all of its meaning, or nothing. An edit to an indexed note
-   * replaces its words at once, and only new meaning waits for the job. */
+  /** What search finds of the note: its current words, though maybe not all of its meaning, or nothing. An edit to an
+   * indexed note replaces its words at once, and only new meaning waits for the job. */
   readonly found: "words only" | "nothing";
 }
 

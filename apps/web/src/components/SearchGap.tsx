@@ -27,7 +27,7 @@ export function MissingFromSearch({ online }: { readonly online: boolean }) {
 
 /** The strip above a note whose indexing failed. Keyed by revision: an edit gives the note a new job of its own. */
 export function SearchGap({ noteId, online }: { readonly noteId: string; readonly online: boolean }) {
-  const { gaps, again } = useSearchGaps(online, noteId);
+  const { gaps, again, started } = useSearchGaps(online, noteId);
   const [retried, setRetried] = useState(false);
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -46,7 +46,7 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
     setAsking(false);
     if (answer.kind !== "ok") return setError(errorOf(answer, "That didn't start. Try again."));
     setRetried(true);
-    again();
+    started(noteId);
   };
   if (running)
     return (
@@ -64,7 +64,7 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
           </>
         ) : (
           <>
-            <b>Search finds this note by its words, not yet by meaning.</b> Indexing your last edit failed.
+            <b>Search finds this note by its words, but may miss some of its meaning.</b> Indexing failed.
           </>
         )}
         {error && <span role="alert"> {error}</span>}

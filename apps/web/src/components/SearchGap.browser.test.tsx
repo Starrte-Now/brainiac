@@ -53,11 +53,27 @@ it("retries once from the note, says it is running, and goes once search has the
   await expect.element(screen.getByRole("status"), { timeout: 5_000 }).not.toBeInTheDocument();
 });
 
+it("keeps following a retry when the record doesn't answer right after it", async () => {
+  const state = record({ failed: [GRANT], pending: [] });
+  await using screen = await render(<SearchGap noteId={GRANT.id} online />);
+  const answering = globalThis.fetch;
+  let down = 1;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+    (input instanceof Request ? input.url : String(input)).includes("/api/unindexed") && down-- > 0
+      ? new Response(null, { status: 503 })
+      : answering(input),
+  );
+  await screen.getByRole("button", { name: "Retry" }).click();
+  await expect.element(screen.getByText("Indexing this note again.", { exact: false })).toBeVisible();
+  state.answer = { failed: [], pending: [] };
+  await expect.element(screen.getByRole("status"), { timeout: 5_000 }).not.toBeInTheDocument();
+});
+
 it("says when search finds a note by its words alone, and asks nothing while offline", async () => {
   record({ failed: [{ ...GRANT, found: "words only" }], pending: [] });
   await using screen = await render(<SearchGap noteId={GRANT.id} online />);
   await expect
-    .element(screen.getByText("Search finds this note by its words, not yet by meaning."))
+    .element(screen.getByText("Search finds this note by its words, but may miss some of its meaning."))
     .toBeVisible();
   const asked = vi.fn();
   vi.stubGlobal("fetch", asked);
