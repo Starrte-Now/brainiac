@@ -22,6 +22,7 @@
     "e2e:sync": "node scripts/sync-e2e.ts",
     "scenarios:prove": "node scripts/prove-scenario.ts",
     "test:browser": "cd apps/web && vp test run --project browser",
+    "eval:bench": "node evals/bench/run.ts",
     "eval:answers": "node evals/answers/run.ts",
     "eval:agent-search": "node evals/agent-search/run.ts",
     "eval:drafts": "node evals/drafts/run.ts",
