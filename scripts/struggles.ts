@@ -247,6 +247,27 @@ async function clerkUsers(stage: string, query: URLSearchParams): Promise<Map<st
   );
 }
 
+const MOST = 50_000;
+
+/** A stage's events from the last `since`, newest first: everyone's, or one person's by record or user id. */
+export async function readEvents(stage: string, since: string, person = ""): Promise<Array<Event>> {
+  const rows = await queryStage(
+    stage,
+    `select e."baseId", b."ownerId", (extract(epoch from e."createdAt") * 1000)::float8 as "at",
+            e."source", e."name", e."session", e."data"
+     from "usage_events" e join "bases" b on b."id" = e."baseId"
+     where e."createdAt" > now() - make_interval(secs => $1)
+       and ($2 = '' or starts_with(e."baseId", $2) or b."ownerId" = $2)
+     order by e."createdAt" desc limit ${MOST}`,
+    [Math.round(sinceMs(since) / 1000), person],
+  );
+  const events = parseEvents(rows);
+  if (rows.length === MOST) console.warn(`Only the newest ${MOST} events: narrow it with --since.`);
+  if (events.length < rows.length)
+    console.warn(`Skipped ${rows.length - events.length} rows it couldn't read.`);
+  return events;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -265,21 +286,7 @@ async function main() {
     [person] = (await clerkUsers(stage, new URLSearchParams({ email_address: user }))).keys();
     if (!person) throw new Error("Nobody signed up with that address.");
   }
-  const most = 50_000;
-  const rows = await queryStage(
-    stage,
-    `select e."baseId", b."ownerId", (extract(epoch from e."createdAt") * 1000)::float8 as "at",
-            e."source", e."name", e."session", e."data"
-     from "usage_events" e join "bases" b on b."id" = e."baseId"
-     where e."createdAt" > now() - make_interval(secs => $1)
-       and ($2 = '' or starts_with(e."baseId", $2) or b."ownerId" = $2)
-     order by e."createdAt" desc limit ${most}`,
-    [Math.round(sinceMs(values.since) / 1000), person ?? ""],
-  );
-  const events = parseEvents(rows);
-  if (rows.length === most) console.warn(`Only the newest ${most} events: narrow it with --since.`);
-  if (events.length < rows.length)
-    console.warn(`Skipped ${rows.length - events.length} rows it couldn't read.`);
+  const events = await readEvents(stage, values.since, person);
   if (person !== undefined) {
     const own = events.toReversed();
     console.log(values.json ? JSON.stringify(own, null, 2) : own.map(line).join("\n"));

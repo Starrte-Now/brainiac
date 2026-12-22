@@ -446,6 +446,24 @@ export function table(summary: Summary): string {
   ].join("\n");
 }
 
+/** A stage's search points from the last `since`, summed up. */
+export async function readSearch(stage: string, since: string): Promise<Summary> {
+  const config = dopplerConfig(stage);
+  const token = secret("CLOUDFLARE_LOGS_TOKEN", config) ?? secret("CLOUDFLARE_API_TOKEN", config);
+  const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);
+  if (!token || !accountId)
+    throw new Error(`Couldn't read Cloudflare secrets from Doppler config ${config}. Run \`vp run doctor\`.`);
+  const seconds = Math.round(sinceMs(since) / 1000);
+  const rows = await query(
+    accountId,
+    token,
+    `SELECT * FROM "${datasetName(stage)}" WHERE timestamp > NOW() - INTERVAL '${seconds}' SECOND ` +
+      `ORDER BY timestamp DESC LIMIT ${ROWS} FORMAT JSON`,
+  );
+  if (rows.length === ROWS) console.warn(`Read the newest ${ROWS} points only; older ones weren't read.`);
+  return summarize(parseRows(rows));
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -455,20 +473,7 @@ async function main() {
     },
   });
   if (!values.stage) throw new Error("Pass --stage, e.g. --stage prod or --stage pr-74.");
-  const config = dopplerConfig(values.stage);
-  const token = secret("CLOUDFLARE_LOGS_TOKEN", config) ?? secret("CLOUDFLARE_API_TOKEN", config);
-  const accountId = secret("CLOUDFLARE_ACCOUNT_ID", config);
-  if (!token || !accountId)
-    throw new Error(`Couldn't read Cloudflare secrets from Doppler config ${config}. Run \`vp run doctor\`.`);
-  const seconds = Math.round(sinceMs(values.since) / 1000);
-  const rows = await query(
-    accountId,
-    token,
-    `SELECT * FROM "${datasetName(values.stage)}" WHERE timestamp > NOW() - INTERVAL '${seconds}' SECOND ` +
-      `ORDER BY timestamp DESC LIMIT ${ROWS} FORMAT JSON`,
-  );
-  if (rows.length === ROWS) console.warn(`Read the newest ${ROWS} points only; older ones weren't read.`);
-  const summary = summarize(parseRows(rows));
+  const summary = await readSearch(values.stage, values.since);
   const found = findings(summary);
   if (values.json) {
     console.log(

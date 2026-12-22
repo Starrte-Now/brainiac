@@ -5,6 +5,18 @@ lines and exceptions), the daily prod watch (both, filed as issues), and search 
 logs and telemetry hold real people's data, so reading them needs Doppler's `prd` config, which CI and maintainers
 with prod access have. Other stages read with `dev`.
 
+## Start here: what to fix first
+
+```sh
+vp run diagnose --stage prod               # last 7 days
+vp run diagnose --stage prod --since 30d --json
+```
+
+[`diagnose.ts`](../../scripts/diagnose.ts) reads every source below and prints one list of problems: what is down, then
+what broke, then what people and agents got stuck on, then what was only wasteful. Within each, the problem that hit
+most people comes first. Each line says where to look next. A source it couldn't read is listed under "Not seen", so a
+short list never means nobody looked. It prints counts and labels, never a note, a search or a message.
+
 ## Probe a stage with the doctor
 
 ```sh
