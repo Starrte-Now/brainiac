@@ -8,11 +8,16 @@ import type { Seeded } from "../apps/worker/src/dev.ts";
 import { stageOrigin, standalone } from "./doctor.ts";
 import { secret } from "./logs.ts";
 
+/** Whatever its case: a hostname has none, so PROD would reach the same Worker. */
+export function refuseProd(stage: string): void {
+  if (stage.toLowerCase() === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
+}
+
 export async function signInLink(
   stage: string,
   opts: { as?: string | undefined; next?: string | undefined } = {},
 ) {
-  if (stage === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
+  refuseProd(stage);
   const token = stage === "standalone" ? standalone.token : secret("DEV_SIGN_IN_TOKEN", "dev");
   if (!token) throw new Error("DEV_SIGN_IN_TOKEN isn't in Doppler dev; see infra/README.md.");
   const origin = await stageOrigin(stage);
@@ -27,6 +32,9 @@ export async function signInLink(
     url: `${origin}/dev/sign-in?${String(query)}#${String(new URLSearchParams({ token }))}`,
   };
 }
+
+/** `fetch`, or one that a caller limits or watches. */
+export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/nadia");
 
@@ -45,8 +53,13 @@ export function fixtureNotes() {
     }));
 }
 
-export async function seed(origin: string, token: string, as: string | undefined): Promise<Seeded> {
-  const res = await fetch(`${origin}/dev/seed${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
+export async function seed(
+  origin: string,
+  token: string,
+  as: string | undefined,
+  send: Send = fetch,
+): Promise<Seeded> {
+  const res = await send(`${origin}/dev/seed${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ notes: fixtureNotes() }),
@@ -106,14 +119,14 @@ async function main() {
   console.log(JSON.stringify(await mcpToken(origin, token, values.as, values), null, 2));
 }
 
-export async function cliToken(origin: string, token: string, as: string | undefined) {
-  const signIn = await fetch(`${origin}/dev/sign-in${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
+export async function cliToken(origin: string, token: string, as: string | undefined, send: Send = fetch) {
+  const signIn = await send(`${origin}/dev/sign-in${as ? `?as=${encodeURIComponent(as)}` : ""}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
   });
   const cookie = signIn.headers.get("set-cookie")?.split(";")[0];
   if (!signIn.ok || !cookie) throw new Error(`/dev/sign-in answered ${signIn.status}.`);
-  const res = await fetch(`${origin}/cli/login`, {
+  const res = await send(`${origin}/cli/login`, {
     method: "POST",
     headers: { cookie, origin },
     body: new URLSearchParams({
@@ -134,6 +147,7 @@ export async function mcpToken(
   token: string,
   as: string | undefined,
   grants: { level?: string | undefined; sensitive?: boolean | undefined; hold?: string | undefined } = {},
+  send: Send = fetch,
 ) {
   const query = new URLSearchParams({
     ...(as && { as }),
@@ -141,7 +155,7 @@ export async function mcpToken(
     ...(grants.sensitive && { sensitive: "1" }),
     ...(grants.hold && { hold: grants.hold }),
   });
-  const res = await fetch(`${origin}/dev/token?${String(query)}`, {
+  const res = await send(`${origin}/dev/token?${String(query)}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
   });

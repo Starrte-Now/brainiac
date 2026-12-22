@@ -1,4 +1,4 @@
-import { BACKGROUND_HEADER, tokenBase } from "@kipi/base";
+import { BACKGROUND_HEADER, TIMING_HEADER, tokenBase } from "@kipi/base";
 import type { Answer, Connection } from "@kipi/base";
 import { serveTools } from "@kipi/base/mcp";
 
@@ -90,7 +90,34 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     ...(request.headers.get(BACKGROUND_HEADER) === "1" && { background: true }),
     origin,
   };
-  return serveTools(request, (name, args) => record.tool(via, name, args), {
-    ...(options.passages && { passages: true }),
-  });
+  let began: number | undefined;
+  let ended = 0;
+  const calls: Array<Promise<Answer>> = [];
+  const response = await serveTools(
+    request,
+    (name, args) => {
+      began ??= Date.now();
+      const ask = async () => {
+        try {
+          return await record.tool(via, name, args);
+        } finally {
+          ended = Date.now();
+        }
+      };
+      const answer = ask();
+      calls.push(answer);
+      return answer;
+    },
+    { ...(options.passages && { passages: true }) },
+  );
+  // Only for a client that asks (scripts/latency.ts): a header goes out before the answer, so this one waits for the
+  // tool to end. Everyone else gets each answer as it comes, and the library's keep-alive while a tool is slow. A tool
+  // call has begun by now, so anything else, a listen stream included, goes straight back too. If a library update
+  // changes that order, the time goes missing and handler.test.ts fails.
+  if (began === undefined || request.headers.get(TIMING_HEADER) !== "1") return response;
+  await Promise.allSettled(calls);
+  const timed = new Response(response.body, response);
+  // How long the record took. A number, nothing else.
+  timed.headers.set("server-timing", `record;dur=${ended - began}`);
+  return timed;
 }
