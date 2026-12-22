@@ -244,7 +244,7 @@ export interface Caller {
   readonly review?: string;
 }
 
-const REMEMBERED_CALLS = 20;
+const REMEMBERED_CALLS = 100;
 const REPEAT_MS = 10 * 60_000;
 
 export class Base extends DurableObject<Env> {
@@ -352,20 +352,20 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  /** The last calls of each connection, to tell a repeat. In memory only: the arguments never leave with an event. */
-  readonly #lastCalls = new Map<string, Map<string, number>>();
+  /** Digests of the last calls and when each was made, to tell a repeat. In memory only. */
+  readonly #lastCalls = new Map<string, number>();
 
   #isRepeat(from: string, name: string, args: unknown): boolean {
     const now = Date.now();
-    const calls = this.#lastCalls.get(from) ?? new Map<string, number>();
-    this.#lastCalls.set(from, calls);
-    const call = `${name} ${JSON.stringify(args)}`;
-    const before = calls.get(call);
-    calls.delete(call);
-    calls.set(call, now);
-    for (const oldest of calls.keys()) {
-      if (calls.size <= REMEMBERED_CALLS) break;
-      calls.delete(oldest);
+    const call = createHash("sha256")
+      .update(JSON.stringify([from, name, args]))
+      .digest("base64url");
+    const before = this.#lastCalls.get(call);
+    this.#lastCalls.delete(call);
+    this.#lastCalls.set(call, now);
+    for (const oldest of this.#lastCalls.keys()) {
+      if (this.#lastCalls.size <= REMEMBERED_CALLS) break;
+      this.#lastCalls.delete(oldest);
     }
     return before !== undefined && now - before < REPEAT_MS;
   }
