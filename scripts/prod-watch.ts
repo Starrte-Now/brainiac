@@ -12,12 +12,17 @@ export interface Problem {
   body: string;
 }
 
+/** The words in the Worker's routes. Anything else in a path is shown as `:x`, since issues are public.
+ * `prod-watch.test.ts` fails when a route has a word that isn't here. */
 const ROUTE_WORDS = new Set(
   (
-    "api apps disconnect approvals decline approve emails files fills profiles check proposals review open schema " +
-    "secrets session billing webhook cli login logout connectors github orcid installations repositories dev seed " +
-    "sign-in sign-out passkey token auth.js health db vault mcp sync f n account questions fill .well-known " +
-    "oauth-protected-resource doctor deep-link"
+    "api account add allow applications approvals apps approve auth.js billing callback check checkout classify cli " +
+    "connections connectors db decline deep-link deleted dev directReads disconnect dismiss doctor drafts emails f " +
+    "feedback files fill fills github handoff health install installations kind link login logout mcp move n notes " +
+    "oauth-consent oauth-protected-resource onboarding open options orcid packet passkey passkeys pdf portal privacy " +
+    "profiles proposals questions remove repositories retry review revisions schema search-sharing secrets seed " +
+    "selection sensitive session setup share sign-in sign-out sync token unlink usage usage-sharing vault " +
+    "wait-for-index webhook .well-known"
   ).split(" "),
 );
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
