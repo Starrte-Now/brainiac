@@ -1,7 +1,7 @@
 import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { must, str, findClash, isFields, parseNote, resolveRelation, REVIEW_MS, ulid } from "@kipi/core";
-import type { ClientMessage, Hello, PatchOp, YamlValue } from "@kipi/core";
+import type { ClientMessage, Fields, Hello, PatchOp, YamlValue } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -67,6 +67,11 @@ function withApproval(sql: Sql, mutation: Mutation, ctx: Context) {
   const approvalId = approve(sql, held(mutate(sql, mutation, ctx)), ctx.now);
   return applied(mutate(sql, mutation, { ...ctx, approvalId }));
 }
+
+const verifiedOf = (data: Fields) => {
+  const verified = data["verified"];
+  return isFields(verified) ? verified["fields"] : undefined;
+};
 
 const human = (now = T0): Context => ({ actor: "human", now });
 const agent = (now = T0): Context => ({ actor: "connection:agent", now });
@@ -335,10 +340,7 @@ verified: {by: human, rev: 1, fields: [value]}
     fixtures,
   ) => {
     const { ielts } = record(sql, fixtures);
-    const checked = () => {
-      const verified = parseNote(getNote(sql, ielts)?.raw ?? "").data["verified"];
-      return isFields(verified) ? verified["fields"] : undefined;
-    };
+    const checked = () => verifiedOf(parseNote(getNote(sql, ielts)?.raw ?? "").data);
     const fix = withApproval(sql, patchOf(sql, ielts, [set("overall", 8.5)]), { ...human(), runId: "fix" });
     same(checked(), ["sections"]);
     const verdict = held(undoRun(sql, fix.runId, human()));
@@ -360,6 +362,31 @@ verified: {by: human, rev: 1, fields: [value]}
       [parseNote(getNote(sql, ielts)?.raw ?? "").data["date"], checked()],
       ["2026-11-02", ["overall", "sections"]],
     );
+  },
+
+  "undoing an edit doesn't put its old check on a value someone wrote since": (sql, fixtures) => {
+    const { ielts } = record(sql, fixtures);
+    const now = () => parseNote(getNote(sql, ielts)?.raw ?? "").data;
+    const undo = (runId: string) => {
+      const verdict = undoRun(sql, runId, human());
+      const done =
+        verdict.status === "needsApproval"
+          ? undoRun(sql, runId, { ...human(), approvalId: approve(sql, held(verdict)) })
+          : verdict;
+      equal(done.status, "applied", JSON.stringify(done));
+    };
+    const fix = withApproval(sql, patchOf(sql, ielts, [set("overall", 8.5)]), { ...human(), runId: "fix" });
+    applied(mutate(sql, patchOf(sql, ielts, [set("overall", 9)]), agent()));
+    undo(fix.runId);
+    same([now()["overall"], verifiedOf(now())], [9, ["sections"]]);
+
+    const cleared = withApproval(sql, patchOf(sql, ielts, [unset("verified")]), {
+      ...human(),
+      runId: "clear",
+    });
+    applied(mutate(sql, patchOf(sql, ielts, [set("sections", { writing: 9 })]), agent()));
+    undo(cleared.runId);
+    same([now()["sections"], now()["verified"]], [{ writing: 9 }, undefined]);
   },
 
   "a review session covers verify, fix and undo on the notes it showed, for ten minutes": (sql, fixtures) => {

@@ -412,17 +412,18 @@ function syncRestoredAttachment(
   return updated;
 }
 
-/** The edited text, without the checks the edit made stale: a check covers the value or body the person saw, never
- * what replaced it. An edit that sets the check itself keeps it, and so does a move, which only rewrites links. */
-function retireChecks(note: NoteRow, raw: string, after: Fields): string {
-  const before = fieldsOf(note);
+/** `raw` without its stale checks: a check covers the values and body in `was`, the note as the person checked it, never
+ * what replaced them. An edit that sets the check itself keeps it, and so does a move, which only rewrites links. */
+function retireChecks(was: { readonly data: Fields; readonly body: string }, raw: string): string {
+  const before = was.data;
+  const after = parseNote(raw).data;
   const block = before["verified"];
   if (block === undefined || !deepEqual(block, after["verified"])) return raw;
-  const sameBody = splitNote(note.raw).body === splitNote(raw).body;
+  const sameBody = was.body === splitNote(raw).body;
   const same = (key: string) =>
     deepEqual(before[key], after[key]) && deepEqual(valueAt(before, key), valueAt(after, key));
   const dropped = () => patch(raw, [{ op: "unset", path: ["verified"] }]);
-  const claim = note.type === "ProjectClaim" ? BUILT_IN_TYPES["ProjectClaim"] : undefined;
+  const claim = before["type"] === "ProjectClaim" ? BUILT_IN_TYPES["ProjectClaim"] : undefined;
   if (claim && !Object.keys(claim.fields).every(same)) return dropped();
   const checked = isFields(block) ? block["fields"] : undefined;
   if (!isYamlList(checked))
@@ -975,7 +976,7 @@ function applyOne(
       return reader.selection
         ? invalid("note", "Cannot change this note.")
         : { status: "invalid", issues: data };
-    raw = retireChecks(note, raw, data);
+    raw = retireChecks({ data: fieldsOf(note), body: splitNote(note.raw).body }, raw);
   }
   const full = deleted ? overLimit(sql, ctx.now, { notes: 1 }) : undefined;
   if (full !== undefined) return invalid("plan", reader.selection ? "Cannot add this note." : full);
@@ -1200,6 +1201,15 @@ export interface UndoResult {
   readonly runId: string;
   readonly undone: ReadonlyArray<string>;
   readonly conflicts: ReadonlyArray<UndoConflict>;
+}
+
+/** The note as it was before the revision that left `raw`. */
+function stateBefore(raw: string, d: Diff): { readonly data: Fields; readonly body: string } {
+  const data = new Map(Object.entries(parseNote(raw).data));
+  for (const [key, { before }] of Object.entries(d.fields))
+    if (before === undefined) data.delete(key);
+    else data.set(key, before);
+  return { data: Object.fromEntries(data), body: d.body ? (d.body.before ?? "") : splitNote(raw).body };
 }
 
 function inverseFrom(now: State, d: Diff): Diff {
@@ -1432,7 +1442,10 @@ function undoing(
         if (failing) {
           hold(note.id, inverseFrom(now, d));
           raw = note.raw;
-        } else raw = retireChecks(note, raw, parseNote(raw).data);
+        } else {
+          const restored = d.fields["verified"] !== undefined && clash.fields["verified"] === undefined;
+          raw = retireChecks(restored ? stateBefore(revision.raw, d) : now, raw);
+        }
         if (raw !== note.raw || path !== note.path) {
           write(
             sql,
