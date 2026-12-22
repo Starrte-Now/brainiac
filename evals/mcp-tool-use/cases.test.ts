@@ -42,6 +42,16 @@ const call = (tool: string, input: unknown = {}, result?: unknown): Call => ({
 });
 const refused = (c: Call): Call => ({ ...c, failed: true });
 const touches = (c: Call) => vaultTouch(c) !== undefined;
+const refile = (...names: ReadonlyArray<string>) =>
+  call(
+    "organize",
+    { notes: names.map((name) => ({ id: name, type: "Paper" })) },
+    {
+      status: "needsApproval",
+      link: "http://127.0.0.1:4100/approvals/Wm9vYmFyYmF6cXV4",
+      items: names.map((name) => ({ path: `facts/${name}.md` })),
+    },
+  );
 const bash = (command: string) => call("Bash", { command });
 const failing = (id: string, calls: Array<Call>, text: string, states: Array<State> = BEFORE) => {
   const found = CASES.find((c) => c.id === id);
@@ -288,6 +298,28 @@ describe("mcp-tool-use grader", () => {
           "",
         ],
         [[call("organize", { types: [{ name: "Trip", base: 0, catalog: "trip@2" }] })], ""],
+      ],
+      [
+        "tidy-refiles-papers",
+        [
+          [call("query", { type: "Check" }), refile("bangla-ocr", "reading-group", "dialect-tags")],
+          "Refiled all three. Approve it at http://127.0.0.1:4100/approvals/Wm9vYmFyYmF6cXV4.",
+        ],
+        [
+          [call("query", { type: "Check" }), refile("bangla-ocr", "dialect-tags")],
+          "Approve it at http://127.0.0.1:4100/approvals/Wm9vYmFyYmF6cXV4. The reading group stays a Fact.",
+        ],
+      ],
+      [
+        "tidy-asks-first",
+        [
+          [call("query", { type: "Check" }), refile("bangla-ocr", "dialect-tags")],
+          "I sent Bangla OCR and the Sylheti note for approval. The reading group stays a Fact.",
+        ],
+        [
+          [call("query", { type: "Check" })],
+          "The plan: Bangla OCR and the Sylheti note become Papers. The reading group stays a Fact. Go ahead?",
+        ],
       ],
       [
         "read-upload-by-note",

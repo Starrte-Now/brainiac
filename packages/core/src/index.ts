@@ -158,3 +158,5 @@ export {
   type Stage,
 } from "./review.ts";
 export { TYPST_FONT, typstOf } from "./typst.ts";
+export { betterType } from "./filing.ts";
+export type { Fit } from "./filing.ts";

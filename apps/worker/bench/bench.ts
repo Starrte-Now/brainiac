@@ -37,6 +37,8 @@ const CASES = [
   { record: FIXTURE, path: "get", warm: 80, tool: "get", args: { ids: [APPLICATION] } },
   { record: FIXTURE, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
   { record: BUSY, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
+  { record: BUSY, path: "checks", warm: 80, tool: "query", args: { type: "Check" } },
+  { record: BIG, path: "checks", warm: 150, tool: "query", args: { type: "Check" } },
   {
     record: BUSY,
     path: "proposals",
