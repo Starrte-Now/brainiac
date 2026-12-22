@@ -12,6 +12,7 @@ import * as S from "effect/Schema";
 
 import { TIMING_HEADER } from "../packages/base/src/headers.ts";
 import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
+import type { Send } from "./dev-auth.ts";
 
 export interface Wait {
   readonly totalMs: number;
@@ -82,9 +83,9 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
       const said = answer?.said["mode"];
       mode = said === "hybrid" || said === "keyword" ? said : undefined;
       if (record === false) continue;
-      const took = /(?:^|,)\s*record;dur=(\d+(?:\.\d+)?)\s*(?:,|$)/.exec(
-        res.headers.get("server-timing") ?? "",
-      )?.[1];
+      // A metric's description is quoted, and can hold anything.
+      const metrics = (res.headers.get("server-timing") ?? "").replaceAll(/"(?:\\.|[^"\\])*"/g, "");
+      const took = /(?:^|,)\s*record;dur=(\d+(?:\.\d+)?)\s*(?:,|$)/.exec(metrics)?.[1];
       recordMs = took === undefined || recordMs === undefined ? undefined : recordMs + Number(took);
     }
   } catch (error) {
@@ -139,24 +140,26 @@ const HEAD =
 
 /**
  * One step of making the test account. What the server answered can name notes, so a failure says only which step it
- * was, and the status when there was one.
+ * was, and the status of its last answer. After `ms` its requests are cancelled, and it makes no more.
  */
-export async function setUp<T>(step: string, run: () => Promise<T>, ms = REQUEST_MS): Promise<T> {
-  const late = new AbortController();
+export async function setUp<T>(
+  step: string,
+  run: (send: Send) => Promise<T>,
+  { ms = REQUEST_MS, send = fetch }: { readonly ms?: number; readonly send?: Send } = {},
+): Promise<T> {
+  const signal = AbortSignal.timeout(ms);
+  let status: number | undefined;
   try {
-    return await Promise.race([
-      run(),
-      sleep(ms, undefined, { signal: late.signal }).then(() => {
-        throw new Error("too slow");
-      }),
-    ]);
-  } catch (error) {
-    const status = /\banswered (\d{3})\b/.exec(error instanceof Error ? error.message : "")?.[1];
-    throw new Error(`Setting up the test account failed at ${step}${status ? `, HTTP ${status}` : ""}.`, {
-      cause: error,
+    return await run(async (url, init) => {
+      signal.throwIfAborted();
+      status = undefined;
+      const res = await send(url, { ...init, signal });
+      ({ status } = res);
+      return res;
     });
-  } finally {
-    late.abort();
+  } catch {
+    const how = signal.aborted ? ", no answer in time" : status === undefined ? "" : `, HTTP ${status}`;
+    throw new Error(`Setting up the test account failed at ${step}${how}.`);
   }
 }
 
@@ -169,7 +172,11 @@ export async function untilIndexed(
   ms = 40_000,
 ): Promise<"all indexed" | "not all indexed" | "indexed or not, no search could say"> {
   let answered = false;
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(Math.min(1000, ms / 10))) {
+  for (
+    const end = Date.now() + ms;
+    Date.now() < end;
+    await sleep(Math.min(1000, Math.max(0, end - Date.now())))
+  ) {
     try {
       const said = read(await (await search(Math.max(1, end - Date.now()))).text())?.said;
       if (said?.["mode"] === undefined) continue;
@@ -192,12 +199,12 @@ async function main() {
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error("Pass --rounds a whole number, 1 or more.");
   const as = `wait-${Date.now().toString(36)}`;
   const { origin, token } = await signInLink(stage);
-  const { seeded } = await setUp("adding its notes", () => seed(origin, token, as));
-  const { access_token: bearer } = await setUp("connecting the agent", () =>
-    mcpToken(origin, token, as, { level: "write", hold: "0" }),
+  const { seeded } = await setUp("adding its notes", (send) => seed(origin, token, as, send));
+  const { access_token: bearer } = await setUp("connecting the agent", (send) =>
+    mcpToken(origin, token, as, { level: "write", hold: "0" }, send),
   );
   // Another client of the same person, with a connection of its own.
-  const reader = await setUp("connecting the reader", () => cliToken(origin, token, as));
+  const reader = await setUp("connecting the reader", (send) => cliToken(origin, token, as, send));
   let id = 0;
   const send = (method: string, params: object, by = bearer, ms = REQUEST_MS) =>
     fetch(`${origin}/mcp`, {

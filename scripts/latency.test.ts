@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { signInLink } from "./dev-auth.ts";
+import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
+import type { Send } from "./dev-auth.ts";
 import { row, rows, setUp, timed, untilIndexed } from "./latency.ts";
 import type { Step, Wait } from "./latency.ts";
 
@@ -164,17 +165,40 @@ it.each(["prod", "PROD", "Prod"])("never signs in to a test account on %s", asyn
   await expect(signInLink(stage)).rejects.toThrow("Prod has no dev sign-in");
 });
 
-it.each([
-  ['/dev/seed answered 409: {"note":"Passport P123"}', "adding its notes, HTTP 409."],
-  ['/dev/seed answered {"note":"Passport P123"}, not a seed result.', "adding its notes."],
-  ['/dev/token refused the grants: {"note":"Passport P123"}', "adding its notes."],
-])("says which step of setting up failed, and nothing the server said", async (message, said) => {
-  const failed = setUp("adding its notes", () => Promise.reject(new Error(message)));
-  await expect(failed).rejects.toThrow(new Error(`Setting up the test account failed at ${said}`));
-});
+const answering = (body: string, status: number) => async () => new Response(body, { status });
+const AS = ["https://kipi.test", "token", "test"] as const;
 
-it("gives up on a step of setting up that never answers", async () => {
-  await expect(setUp("adding its notes", () => new Promise(() => {}), 5)).rejects.toThrow("adding its notes");
+it.each([
+  [409, '{"note":"Passport P123, answered 789"}', (send: Send) => seed(...AS, send)],
+  [200, '{"note":"Passport P123, answered 789"}', (send: Send) => seed(...AS, send)],
+  [409, '{"note":"Passport P123, answered 789"}', (send: Send) => mcpToken(...AS, {}, send)],
+  [500, "<html>Passport P123", (send: Send) => cliToken(...AS, send)],
+])(
+  "says which step of setting up failed and its status, %i, and nothing the server said",
+  async (status, body, run) => {
+    const failed = setUp<unknown>("the step", run, { send: answering(body, status) });
+    await expect(failed).rejects.toThrow(
+      new Error(`Setting up the test account failed at the step, HTTP ${status}.`),
+    );
+  },
+);
+
+it("cancels a step of setting up that takes too long, and makes no more of its requests", async () => {
+  const asked: Array<string> = [];
+  const late = Promise.withResolvers<Response>();
+  const step = setUp("the step", (send) => cliToken(...AS, send), {
+    ms: 5,
+    send: async (url, { signal }) => {
+      asked.push(new URL(url).pathname);
+      // It answers all the same, once the time is up.
+      signal?.addEventListener("abort", () =>
+        late.resolve(new Response("", { headers: { "set-cookie": "session=1" } })),
+      );
+      return late.promise;
+    },
+  });
+  await expect(step).rejects.toThrow("failed at the step, no answer in time.");
+  expect(asked).toEqual(["/dev/sign-in"]);
 });
 
 const searches = (said: object) => () => reads(said).send();
@@ -196,4 +220,6 @@ it("takes only the record's own time from the header", async () => {
   expect(await recordMsFrom("cache;dur=2, record;dur=9")).toBe(9);
   expect(await recordMsFrom("other-record;dur=9")).toBeUndefined();
   expect(await recordMsFrom("record;dur=9x")).toBeUndefined();
+  expect(await recordMsFrom('proxy;desc="foo, record;dur=9, bar"')).toBeUndefined();
+  expect(await recordMsFrom('proxy;desc="a, b", record;dur=9')).toBe(9);
 });
