@@ -11,6 +11,7 @@ const health = (over: Partial<Health> = {}): Health => ({
   notes: 40,
   copies: 0,
   pending: 0,
+  late: 0,
   held: {},
   ...over,
 });

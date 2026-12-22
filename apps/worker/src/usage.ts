@@ -100,6 +100,7 @@ export const LaptopHealth = type({
   notes: Count,
   copies: Count,
   pending: Count,
+  "late?": Count,
   held: type({ "[/^[a-z-]{1,24}$/]": Count, "+": "reject" }).narrow(
     (held, ctx) => Object.keys(held).length <= 24 || ctx.mustBe("at most 24 labels"),
   ),

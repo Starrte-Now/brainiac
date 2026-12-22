@@ -88,7 +88,11 @@ it("says what each laptop's latest report has wrong, and nothing it has since go
     laptop("a", { paused: "notes" }),
     laptop("a", { "held.broken-yaml": 2 }),
     laptop("b", { "held.broken-yaml": 1 }),
-    laptop("c", {}),
+    laptop("c", { late: 0 }),
+    laptop("d", { late: 3 }),
   ]);
-  expect(laptops).toEqual([{ what: "not synced: broken-yaml (darwin)", people: 2, times: 2 }]);
+  expect(laptops).toEqual([
+    { what: "not synced: broken-yaml (darwin)", people: 2, times: 2 },
+    { what: "saves the system never reported (darwin)", people: 1, times: 1 },
+  ]);
 });

@@ -127,6 +127,7 @@ function laptopTrouble(
     const { baseId, data } = last;
     return [
       ...(data["paused"] === "no" ? [] : [`sync paused: ${word(data["paused"])}`]),
+      ...(Number(data["late"] ?? 0) > 0 ? ["saves the system never reported"] : []),
       ...Object.keys(data).flatMap((key) => (key.startsWith("held.") ? [`not synced: ${key.slice(5)}`] : [])),
     ].map((what) => ({ what: `${what} (${word(data["platform"])})`, baseId }));
   });

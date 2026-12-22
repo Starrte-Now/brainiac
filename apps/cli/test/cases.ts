@@ -95,6 +95,7 @@ async function open(record: TestRecord, root: string, options: Partial<DaemonOpt
     deviceId: "laptop",
     connect: record.connect,
     debounceMs: 20,
+    sweepMs: 250, // a save the system drops would otherwise leave a case waiting for good
     ...options,
   });
   const read = (path: string) =>
@@ -3043,6 +3044,25 @@ cases["the guide names a sensitive note only on a device that keeps them, even w
   });
   stopped.stop();
   ok(!told().includes("CANARY-7Q3X") && !told().includes(C), "and forgets them once it stops keeping them");
+};
+
+cases["a save, a delete and a new file the system never reports sync all the same"] = async () => {
+  const deaf = { close() {}, on() {} };
+  const v = await vault({ watch: () => deaf });
+  v.write("notes/a.md", `${v.read("notes/a.md")}saved unheard\n`);
+  rmSync(join(v.root, "notes/b.md"));
+  v.write("notes/new.md", "---\ntype: Note\ntitle: New\n---\n");
+  await v.until(
+    () =>
+      (v.record.note(A)?.raw.includes("saved unheard") ?? false) &&
+      v.record.note(B)?.deletedAt !== null &&
+      v.record.sql.all("SELECT 1 FROM notes WHERE path = 'notes/new.md'").length > 0,
+    "all three in the record",
+  );
+  equal(v.daemon.late, 3, "each counted once");
+  await Bun.sleep(600);
+  equal(v.daemon.late, 3, "and none again while nothing changes");
+  v.daemon.stop();
 };
 
 cases["notes the daemon wrote just before it was killed don't count toward a mass change"] = async () => {
