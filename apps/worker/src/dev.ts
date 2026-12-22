@@ -120,7 +120,7 @@ async function constantTimeMatches(given: string, expected: string) {
 
 export const TAG_MAX = 40;
 
-const fixtureEmail = (tag: string | null) => {
+export const fixtureEmail = (tag: string | null) => {
   if (!tag) return FIXTURE_STUDENT.email;
   if (tag.length > TAG_MAX || !/^[a-z0-9-]+$/i.test(tag)) return undefined;
   const [local, domain] = FIXTURE_STUDENT.email.split("@");
