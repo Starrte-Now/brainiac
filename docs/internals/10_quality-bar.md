@@ -13,6 +13,7 @@ right answer easy and a wrong number catchable, and evals measure that on the mo
 | An edit on the site reaching another tab or phone         | < 300 ms                    | Not measured yet (plan: sync e2e with two browsers)                                 |
 | An edit on the site reaching a file on a laptop           | < 1 s                       | Not measured yet (plan: sync e2e with a simulated daemon)                           |
 | MCP `query`, `get`, `related` and `describe`, warm record | < 80 ms server time         | `vp run bench` (the record's tool call), on the fixture and a busy record, every PR |
+| Merging two edited 10,000-line bodies                     | < 80 ms                     | `vp run bench` (the merge alone, inside the record)                                 |
 | MCP `search` and `ask` context, warm                      | < 150 ms                    | `vp run bench` (question embedding left out), on the fixture and a 20k-chunk record |
 | Same, cold record (after hibernation, vectors reloaded)   | < 600 ms                    | `vp run bench`, the instance aborted before each call (process start left out)      |
 | Offline `search`, warm, 20k chunks                        | < 250 ms, question included | `vp run bench:offline`: 218 ms measured on a Mac mini (Apple M4, 16 GB)             |

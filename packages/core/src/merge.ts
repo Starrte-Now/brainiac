@@ -46,6 +46,50 @@ const same = (x: FieldState, y: FieldState) =>
 
 const splitLines = (text: string) => (text === "" ? [] : text.split("\n"));
 
+const MAX_EDITS = 2_000;
+
+/** Whether step `d` reaches diagonal `k` by inserting a line of `b`, not by deleting one of `a`. */
+const inserts = (d: number, k: number, at: (k: number) => number) =>
+  k === -d || (k !== d && at(k - 1) < at(k + 1));
+
+/** The lines two texts share, in order, by Myers' diff: its memory grows with the square of the edits between them, not
+ * with their length. Past `MAX_EDITS` (16 MB) it gives up and pairs nothing, so the merge treats the middle as one
+ * change: a conflict if both sides changed it. */
+function middlePairs(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Array<readonly [number, number]> {
+  if (a.length === 0 || b.length === 0) return [];
+  const max = Math.min(a.length + b.length, MAX_EDITS);
+  const ends = new Int32Array(2 * max + 3);
+  const at = (k: number) => ends[k + max + 1] ?? 0;
+  // Before step d, the furthest line of `a` reached on each diagonal from -d to d.
+  const trail: Array<Int32Array> = [];
+  for (let d = 0; d <= max; d++) {
+    trail.push(ends.slice(max + 1 - d, max + 2 + d));
+    for (let k = -d; k <= d; k += 2) {
+      let x = inserts(d, k, at) ? at(k + 1) : at(k - 1) + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+      ends[k + max + 1] = x;
+      if (x >= a.length && x - k >= b.length) return walkBack(trail, a.length, b.length);
+    }
+  }
+  return [];
+}
+
+/** The pairs on the path that ended at (`x`, `y`), read back through each step's row. */
+function walkBack(trail: ReadonlyArray<Int32Array>, x: number, y: number): Array<readonly [number, number]> {
+  const pairs: Array<readonly [number, number]> = [];
+  for (let d = trail.length - 1; d >= 0; d--) {
+    const row = must(trail[d], "diff step");
+    const at = (k: number) => row[k + d] ?? -1;
+    const k = x - y;
+    const from = inserts(d, k, at) ? k + 1 : k - 1;
+    const px = d === 0 ? 0 : at(from);
+    const py = d === 0 ? 0 : px - from;
+    while (x > px && y > py) pairs.push([--x, --y]);
+    [x, y] = [px, py];
+  }
+  return pairs;
+}
+
 function matches(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Map<number, number> {
   const pairs = new Map<number, number>();
   let prefix = 0;
@@ -59,23 +103,8 @@ function matches(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Map<number
     aEnd--;
     bEnd--;
   }
-  const aMid = a.slice(prefix, aEnd);
-  const bMid = b.slice(prefix, bEnd);
-  if (aMid.length > 0 && bMid.length > 0) {
-    const table = Array.from({ length: aMid.length + 1 }, () => new Uint32Array(bMid.length + 1));
-    const cell = (i: number, j: number) => must(table[i]?.[j], "lcs cell");
-    for (let i = aMid.length - 1; i >= 0; i--) {
-      const row = must(table[i], "lcs row");
-      for (let j = bMid.length - 1; j >= 0; j--) {
-        row[j] = aMid[i] === bMid[j] ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
-      }
-    }
-    for (let i = 0, j = 0; i < aMid.length && j < bMid.length;) {
-      if (aMid[i] === bMid[j]) pairs.set(prefix + i++, prefix + j++);
-      else if (cell(i + 1, j) >= cell(i, j + 1)) i++;
-      else j++;
-    }
-  }
+  for (const [i, j] of middlePairs(a.slice(prefix, aEnd), b.slice(prefix, bEnd)))
+    pairs.set(prefix + i, prefix + j);
   for (let i = aEnd, j = bEnd; i < a.length; i++, j++) pairs.set(i, j);
   return pairs;
 }
@@ -100,10 +129,9 @@ export function merge3(base: string, mine: string, theirs: string): string | und
   let [i, j, k] = [0, 0, 0];
   const settle = (iEnd: number, jEnd: number, kEnd: number): boolean => {
     const [oc, ac, bc] = [o.slice(i, iEnd), a.slice(j, jEnd), b.slice(k, kEnd)];
-    if (linesEqual(ac, oc) || linesEqual(ac, bc)) out.push(...bc);
-    else if (linesEqual(bc, oc)) out.push(...ac);
-    else return false;
-    return true;
+    const kept = linesEqual(ac, oc) || linesEqual(ac, bc) ? bc : linesEqual(bc, oc) ? ac : undefined;
+    for (const line of kept ?? []) out.push(line);
+    return kept !== undefined;
   };
   for (const [next, line] of o.entries()) {
     const ja = toA.get(next);
