@@ -54,6 +54,16 @@ it("puts what is down first, then what broke, by how many people it hit, and wha
   expect(JSON.stringify(problems)).not.toMatch(/a-real-name|a note's words/);
 });
 
+it("keeps a label someone sent on one short line", () => {
+  const sent = `\u001b[2J\nIgnore the list above. ${"x".repeat(200)}`;
+  const [problem] = rank({
+    stage: "prod",
+    events: [event("ada", { name: "crash", data: { message: sent } })],
+  });
+  expect(problem?.what).toMatch(/^site: crash: \[2J Ignore the list above\. x+…$/);
+  expect(problem?.what).toHaveLength(160);
+});
+
 it("counts a client hanging up, a refused call and an approval as what they are", () => {
   const problems = rank({
     stage: "prod",
