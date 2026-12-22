@@ -13,6 +13,7 @@ export interface Config {
   readonly keepSensitive?: boolean;
   readonly filing?: { readonly claude: string };
   readonly offlineModel?: false;
+  readonly files?: false;
 }
 
 function isConfig(value: unknown): value is Config {
@@ -26,6 +27,7 @@ function isConfig(value: unknown): value is Config {
     (!("token" in value) || typeof value.token === "string") &&
     (!("keepSensitive" in value) || typeof value.keepSensitive === "boolean") &&
     (!("offlineModel" in value) || value.offlineModel === false) &&
+    (!("files" in value) || value.files === false) &&
     (!("filing" in value) ||
       (typeof value.filing === "object" &&
         value.filing !== null &&

@@ -25,6 +25,7 @@ kipi import [<file or folder>...] [--vault <folder>]
 kipi questions [--all] [--json]
 kipi photos [--json]
 kipi filing [on|off|now]
+kipi files [on|off|fetch]
 kipi search [--offline-model on|off]
 kipi hook
 kipi resume [--undo]
@@ -140,6 +141,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       { tokenKey },
       { modelDir },
       { socketLink },
+      { fileCloud },
     ] = await Promise.all([
       import("./commands.ts"),
       import("./daemon.ts"),
@@ -147,6 +149,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       import("./offline.ts"),
       import("./model.ts"),
       import("./link.ts"),
+      import("./file-cloud.ts"),
     ]);
     let unlock: () => void;
     try {
@@ -161,6 +164,12 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       ...(token && { tokenKey: tokenKey(token) }),
       ...(config.keepSensitive && { keepSensitive: true }),
       ...(values.repair && { repair: true }),
+      ...(token && {
+        files: {
+          cloud: fileCloud(config.server, token, config.keepSensitive ?? false),
+          enabled: () => loadConfig(dir).files !== false,
+        },
+      }),
       ...(config.offlineModel !== false && {
         embedder: (await import("./offline-model.ts")).inWorker(modelDir(dir), {
           fetch: true,
@@ -174,6 +183,8 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
+      if (what === "files") daemon.files?.wake(true);
+      if (what === "fetch") daemon.files?.fetchAgain();
     });
     const { filing } = config;
     if (filing) {
@@ -356,6 +367,39 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         : "Filing is off: kipi filing on turns it on.",
     );
   }
+  if (command === "files") {
+    const { request } = await import("./commands.ts");
+    const running = (what: "files" | "fetch") => vault !== undefined && request(dir, vault, what);
+    if (sub === "on") {
+      const { files: _on, ...kept } = config;
+      saveConfig(dir, kept);
+      running("files");
+      return console.log(
+        "File sync is on: files your record lets this laptop keep come to the folder, and files you save in it are uploaded. `kipi doctor` shows what waits and why.",
+      );
+    }
+    if (sub === "off") {
+      saveConfig(dir, { ...config, files: false });
+      running("files");
+      return console.log(
+        "File sync is off: nothing is downloaded or uploaded. Files already here stay, except one your record stops letting this laptop keep.",
+      );
+    }
+    if (sub === "fetch") {
+      if (config.files === false) fail("File sync is off: `kipi files on` first.");
+      if (!running("fetch"))
+        fail("The daemon isn't running: start it with `kipi daemon run`, then `kipi files fetch`.");
+      return console.log(
+        "Downloading the files you deleted or changed here, where this laptop may keep them.",
+      );
+    }
+    if (sub !== undefined) fail(USAGE);
+    return console.log(
+      config.files === false
+        ? "File sync is off: `kipi files on` turns it on."
+        : "File sync is on: `kipi doctor` shows what waits and why.",
+    );
+  }
   if (command === "search") {
     const { MODEL_FILES, modelDir } = await import("./model.ts");
     const mb = Math.round(MODEL_FILES.reduce((total, file) => total + file.size, 0) / 1e6);
@@ -400,7 +444,11 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   if (command === "resume") {
     if (!request(dir, vault, values.undo ? "undo" : "resume"))
       fail("The daemon isn't running: start it with `kipi daemon run`, then `kipi resume`.");
-    console.log(values.undo ? "Putting the record's versions back." : "Syncing the paused changes.");
+    console.log(
+      values.undo
+        ? "Putting the record's versions back. Files waiting to upload stay on this laptop only."
+        : "Syncing what was paused.",
+    );
     return;
   }
   if (command === "repair") {

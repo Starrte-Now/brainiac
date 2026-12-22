@@ -1,20 +1,33 @@
 import { Database } from "bun:sqlite";
 
+import { createHash } from "node:crypto";
+
 import { bunSql } from "@kipi/base/bun";
 import {
   changesSince,
+  classifyFile,
   connect,
+  connectionOf,
   currentSeq,
+  dataKey,
   getConnection,
   getNote,
   getNoteByPath,
+  laptopFiles,
+  laptopFilesDigest,
   migrate,
   mutate,
+  overLimit,
   waitingPlans,
   PERSON,
   principalOf,
+  readText,
   recordApproval,
+  recordUpload,
+  refuseUpload,
   restrict,
+  savingInFolder,
+  sealFile,
   serve,
 } from "@kipi/base";
 import type { Connection, NoteClass, NoteRow, Principal, Sql } from "@kipi/base";
@@ -22,6 +35,8 @@ import type { PlanItem } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 
 import type { Connect } from "../src/daemon.ts";
+import { Refused } from "../src/file-cloud.ts";
+import type { FileCloud } from "../src/file-cloud.ts";
 
 interface Peer {
   readonly on: Parameters<Connect>[0];
@@ -154,6 +169,103 @@ export class TestRecord {
     const approved = recordApproval(this.sql, items, signature, this.#now);
     if (!("approvalId" in approved)) throw new Error(approved.error);
     return approved.approvalId;
+  }
+
+  readonly blobs = new Map<string, Uint8Array>();
+  /** How many times each file's bytes were sent here, by file name. */
+  readonly saves: Array<string> = [];
+  readonly opens: Array<string> = [];
+
+  get #key() {
+    return dataKey(this.sql, { current: "a test vault key", previous: undefined });
+  }
+
+  #store(
+    bytes: Uint8Array,
+    name: string,
+    mime: string,
+    ctx: Parameters<typeof recordUpload>[3],
+    kind?: string,
+  ) {
+    const { sha256 } = sealFile(this.#key, bytes);
+    const full = this.blobs.has(sha256)
+      ? undefined
+      : overLimit(this.sql, ctx.now, { notes: 1, bytes: bytes.length });
+    if (full !== undefined) throw new Refused(full);
+    this.blobs.set(sha256, bytes);
+    const upload = { sha256, r2Key: sha256, mime, bytes: bytes.length, text: readText(bytes, mime), name };
+    const result = this.#telling(() =>
+      recordUpload(this.sql, this.#key, { ...upload, ...(kind && { kind }) }, ctx),
+    );
+    if ("status" in result) throw new Refused(result.reason);
+    if ("error" in result) throw new Refused(result.error);
+    return { id: sha256, sidecar: result.sidecar };
+  }
+
+  /** The person's upload on the site. A `kind` confirms it, so it clears if the checks find nothing. */
+  upload(text: string, kind?: string): { readonly id: string; readonly sidecar: string } {
+    const ctx = { actor: "human", now: ++this.#now };
+    const { id, sidecar } = this.#store(new TextEncoder().encode(text), "Nadia.txt", "text/plain", ctx, kind);
+    if (sidecar === undefined) throw new Error("The upload made no note.");
+    return { id, sidecar };
+  }
+
+  confirm(id: string, kind: string): void {
+    const result = this.#telling(() =>
+      classifyFile(this.sql, id, kind, { actor: "human", now: ++this.#now }),
+    );
+    if (!("file" in result)) throw new Error(JSON.stringify(result));
+  }
+
+  /** Runs a change and tells the open sockets, as the record does. */
+  #telling<T>(change: () => T): T {
+    const connection = connectionOf(this.sql, this.#actor);
+    const digest = () => connection && laptopFilesDigest(this.sql, connection);
+    const [before, files] = [currentSeq(this.sql), digest()];
+    const result = change();
+    const pushed = changesSince(this.sql, before, this.reader);
+    for (const peer of this.#peers) {
+      if (currentSeq(this.sql) > before) this.#later(peer, () => peer.on.message(pushed));
+      if (digest() !== files) this.#later(peer, () => peer.on.message({ type: "files" }));
+    }
+    return result;
+  }
+
+  delete(id: string): void {
+    const baseRev = getNote(this.sql, id)?.rev ?? 0;
+    const ctx = { actor: "human", now: ++this.#now };
+    const result = this.#telling(() => mutate(this.sql, { op: "delete", noteId: id, baseRev }, ctx));
+    if (result.status !== "applied") throw new Error(JSON.stringify(result));
+  }
+
+  cloud(keepsSensitive = false): FileCloud {
+    const connection = () => {
+      const found = connectionOf(this.sql, this.#actor);
+      if (!found) throw new Error("Kipi refused this device's token.");
+      return found;
+    };
+    return {
+      list: async () => {
+        const refused = refuseUpload({ actor: "", now: 0, connection: connection() }, undefined);
+        return {
+          files: laptopFiles(this.sql, connection(), keepsSensitive),
+          ...(refused && "reason" in refused && { refused: refused.reason }),
+        };
+      },
+      open: async (id) => {
+        this.opens.push(id);
+        const bytes = this.blobs.get(id);
+        if (!bytes || !laptopFiles(this.sql, connection(), keepsSensitive).some((file) => file.id === id))
+          return undefined;
+        return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+      },
+      save: async ({ bytes, name }) => {
+        this.saves.push(name);
+        const ctx = { actor: this.#actor, connection: savingInFolder(connection()), now: ++this.#now };
+        const mime = name.endsWith(".txt") ? "text/plain" : "application/octet-stream";
+        return { id: this.#store(bytes, name, mime, ctx).id };
+      },
+    };
   }
 
   note(id: string): NoteRow | undefined {

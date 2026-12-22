@@ -21,6 +21,7 @@ import { parseNote } from "@kipi/core";
 
 import { inVault, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
+import { fileChecks } from "./file-sync.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
@@ -29,7 +30,8 @@ import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } fro
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
 
-export type Request = "resume" | "undo" | "repair";
+const REQUESTS = ["resume", "undo", "repair", "files", "fetch"] as const;
+export type Request = (typeof REQUESTS)[number];
 
 function control(config: string, vault: string, kind: "lock" | "pid" | "request"): string {
   const real = existsSync(vault) ? realpathSync(vault) : resolve(vault);
@@ -97,7 +99,7 @@ function takeRequest(config: string, vault: string): Request | undefined {
   try {
     const what = readFileSync(file, "utf8").trim();
     rmSync(file, { force: true });
-    return what === "resume" || what === "undo" || what === "repair" ? what : undefined;
+    return REQUESTS.find((known) => known === what);
   } catch {
     return undefined;
   }
@@ -208,6 +210,7 @@ export async function doctor(config: string, vault: string, service?: string): P
       }
       if (why) checks.push({ ok: false, text: `${path}: not synced: ${why}` });
     }
+    checks.push(...fileChecks(vault, state.sql, loadConfig(config).files !== false));
   } finally {
     state.close();
   }

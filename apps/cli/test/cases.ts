@@ -42,6 +42,7 @@ import type { Embedder, ModelFile } from "../src/model.ts";
 import { localCopy, tokenKey } from "../src/offline.ts";
 import { DISPLACED_MS, openState } from "../src/state.ts";
 import { exchange } from "../src/swap.ts";
+import { fileCases } from "./file-cases.ts";
 import { restoreBeforeGrades, TestRecord } from "./record.ts";
 
 export type CaseResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
@@ -2821,6 +2822,8 @@ cases["the guide names a sensitive note only on a device that keeps them, even w
   stopped.stop();
   ok(!told().includes("CANARY-7Q3X") && !told().includes(C), "and forgets them once it stops keeping them");
 };
+
+Object.assign(cases, fileCases(folder));
 
 export { cases };
 
