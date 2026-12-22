@@ -5,9 +5,11 @@ import type { ClientMessage, PlanItem, ServerMessage } from "@kipi/core";
 import fc from "fast-check";
 
 import {
+  callTool,
   changesSince,
   chunkNote,
   currentSeq,
+  getConnection,
   getNote,
   connect,
   decide,
@@ -46,6 +48,10 @@ const OKAFOR = "people/dr-okafor.md";
 const ROLE = "facts/roles/acme-intern-2025.md";
 const BSC = "facts/education/bsc-northvale.md";
 const TRANSCRIPT = "documents/transcript-bsc.md";
+
+const score = (id: string, date = "2026-10-03") =>
+  `---\nid: ${id}\ntype: TestScore\ntitle: GRE\ntest: gre\noverall: 325\ndate: ${date}\n---\n`;
+const plain = (id: string) => `---\nid: ${id}\ntype: Note\ntitle: Retake plan\n---\nBook a seat.\n`;
 
 let signatures = 100;
 const signature = (counter: number): Signature => ({
@@ -339,6 +345,111 @@ export const privacyCases: Record<string, Case> = {
     const back = mutate(sql, { op: "put", noteId: bsc, baseRev: gone.rev, raw: gone.raw }, person);
     equal(back.status, "applied", JSON.stringify(back));
     same([getNote(sql, bsc)?.class, getNote(sql, bsc)?.deletedAt], ["sensitive", null]);
+  },
+
+  "a note in a sensitive area, and a test score anywhere, starts sensitive whoever writes it": (
+    sql,
+    fixtures,
+  ) => {
+    record(sql, fixtures);
+    const person = { actor: "human", now: T0 };
+    const classAt = (path: string) => getNoteByPath(sql, path)?.class;
+
+    const tool = (args: object) => {
+      const answer = callTool(sql, "create", args, person);
+      ok(answer.ok, JSON.stringify(answer));
+    };
+    tool({ type: "Note", path: "facts/tests/tool.md", fields: { title: "Retake plan" } });
+    tool({
+      type: "TestScore",
+      path: "notes/tool-gre.md",
+      fields: { title: "GRE", test: "gre", overall: 325, date: "2026-10-02" },
+    });
+    tool({ type: "Note", path: "notes/plain.md", fields: { title: "Packing list" } });
+
+    serve(sql, hello("laptop", null), person, PERSON);
+    for (const [i, [path, raw]] of (
+      [
+        ["Facts/Tests/synced.md", plain],
+        ["notes/synced-gre.md", score],
+      ] as const
+    ).entries()) {
+      const noteId = ulid(T0 + 10 + i);
+      serve(
+        sql,
+        {
+          type: "mutate",
+          clientId: "laptop",
+          clientSeq: i + 1,
+          changeId: ulid(T0 + 20 + i),
+          ackedUpTo: 0,
+          noteId,
+          baseRev: 0,
+          change: { kind: "create", path, raw: raw(noteId), class: "normal" },
+        },
+        person,
+        PERSON,
+      );
+    }
+
+    const { id } = connect(sql, { kind: "cli" }, T0);
+    const importing = (sensitive: boolean) => {
+      sql.all("UPDATE connections SET sensitive = ? WHERE id = ?", Number(sensitive), id);
+      const connection = getConnection(sql, id);
+      ok(connection);
+      const answer = callTool(
+        sql,
+        "import",
+        {
+          notes: [
+            { path: "facts/tests/imported.md", raw: "---\ntype: Note\ntitle: Test centre\n---\n" },
+            {
+              path: "notes/imported-gre.md",
+              raw: score(ulid(T0 + 30), "2026-10-04").replace(/^id: .*\n/m, ""),
+            },
+          ],
+        },
+        { actor: `connection:${id}`, connection, now: T0 },
+      );
+      ok(answer.ok && "results" in answer.value, JSON.stringify(answer));
+      return answer.value.results.map((result: { status: string }) => result.status);
+    };
+    same(importing(false), ["forbidden", "forbidden"]);
+    same(importing(true), ["proposed", "proposed"]);
+    for (const { id: proposalId } of sql.all<{ id: string }>(
+      "SELECT id FROM proposals WHERE status = 'open'",
+    ))
+      equal(decide(sql, proposalId, "accept", person).status, "applied");
+
+    same(
+      [
+        "facts/tests/tool.md",
+        "notes/tool-gre.md",
+        "Facts/Tests/synced.md",
+        "notes/synced-gre.md",
+        "facts/tests/imported.md",
+        "notes/imported-gre.md",
+        "notes/plain.md",
+      ].map((path) => [path, classAt(path)]),
+      [
+        ["facts/tests/tool.md", "sensitive"],
+        ["notes/tool-gre.md", "sensitive"],
+        ["Facts/Tests/synced.md", "sensitive"],
+        ["notes/synced-gre.md", "sensitive"],
+        ["facts/tests/imported.md", "sensitive"],
+        ["notes/imported-gre.md", "sensitive"],
+        ["notes/plain.md", "normal"],
+      ],
+    );
+    const retyped = getNoteByPath(sql, "notes/plain.md");
+    ok(retyped);
+    const typed = mutate(
+      sql,
+      { op: "put", noteId: retyped.id, baseRev: retyped.rev, raw: score(retyped.id) },
+      person,
+    );
+    equal(typed.status, "applied", JSON.stringify(typed));
+    equal(classAt("notes/plain.md"), "sensitive");
   },
 
   "a grade edit with questions about its note lands in a batch, conflicts in view of the person only, and undoes without a passkey":
@@ -646,6 +757,97 @@ export const privacyCases: Record<string, Case> = {
       );
     },
 
+  "a record from before areas were sensitive ends with those notes sensitive, but not one the person loosened":
+    (sql, fixtures) => {
+      const { ids } = record(sql, fixtures, 38);
+      const [okafor, ielts] = [ids[OKAFOR], ids[IELTS]];
+      ok(okafor && ielts);
+      const person = { actor: "human", now: T0 };
+      const loosen = {
+        op: "classify",
+        noteId: okafor,
+        baseRev: getNote(sql, okafor)?.rev ?? 0,
+        class: "normal",
+      } as const;
+      const asked = mutate(sql, loosen, person);
+      ok(asked.status === "needsApproval", JSON.stringify(asked));
+      const approved = recordApproval(sql, asked.items, signature(++signatures), T0);
+      ok("approvalId" in approved, JSON.stringify(approved));
+      equal(mutate(sql, loosen, { ...person, approvalId: approved.approvalId }).status, "applied");
+
+      const make = (path: string, fields: string, at: number) => {
+        const id = ulid(T0 + at);
+        const raw = `---\nid: ${id}\n${fields}---\n`;
+        equal(mutate(sql, { op: "create", path, raw, class: "normal" }, person).status, "applied");
+        return id;
+      };
+      const plan = make("facts/tests/plan.md", "type: Note\ntitle: Retake plan\n", 1);
+      const gre = make(
+        "notes/gre.md",
+        "type: TestScore\ntitle: GRE\ntest: gre\noverall: 325\ndate: 2026-10-02\n",
+        2,
+      );
+      const question = make(
+        "questions/when.md",
+        "type: Question\ntitle: Which centre?\nabout: ../facts/tests/plan.md\nstatus: open\n",
+        3,
+      );
+      const plain = make("notes/plain.md", "type: Note\ntitle: Packing list\n", 4);
+      sql.all("UPDATE notes SET class = 'normal' WHERE id IN (?, ?, ?, ?)", plan, gre, question, ielts);
+
+      const agent = connect(sql, { kind: "cli" }, T0);
+      const from = { actor: `connection:${agent.id}`, connection: agent, now: T0 };
+      const drafted = ulid(T0 + 5);
+      const creating = mutate(
+        sql,
+        {
+          op: "create",
+          path: "health/visit.md",
+          raw: `---\nid: ${drafted}\ntype: Note\ntitle: Visit\n---\n`,
+          class: "normal",
+        },
+        from,
+      );
+      const editing = mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: plan,
+          baseRev: getNote(sql, plan)?.rev ?? 0,
+          ops: [{ op: "set", path: ["title"], value: "Second retake" }],
+        },
+        from,
+      );
+      ok(creating.status === "proposed" && editing.status === "proposed");
+      for (const { proposalId } of [creating, editing]) {
+        const [row] = sql.all<{ patch: Json<Array<PlanItem>> }>(
+          "SELECT patch FROM proposals WHERE id = ?",
+          proposalId,
+        );
+        ok(row);
+        sql.all(
+          "UPDATE proposals SET patch = ? WHERE id = ?",
+          JSON.stringify(fromJson(row.patch).map((item) => ({ ...item, class: "normal" }))),
+          proposalId,
+        );
+      }
+
+      same(migrate(sql), { from: 38, to: SCHEMA_VERSION });
+      same(
+        [plan, gre, question, ielts, okafor, plain].map((id) => getNote(sql, id)?.class),
+        ["sensitive", "sensitive", "sensitive", "sensitive", "normal", "normal"],
+      );
+      same(pending(sql, AGENT), []);
+      for (const { proposalId } of [creating, editing]) {
+        const accepted = decide(sql, proposalId, "accept", person);
+        equal(accepted.status, "applied", JSON.stringify(accepted));
+      }
+      same(
+        [getNote(sql, drafted)?.class, getNote(sql, plan)?.class, getNote(sql, plan)?.title],
+        ["sensitive", "sensitive", "Second retake"],
+      );
+    },
+
   "a note made sensitive leaves normal search and the feed at once, before any job runs": (sql, fixtures) => {
     const { ids } = record(sql, fixtures);
     const role = ids[ROLE];
@@ -809,6 +1011,7 @@ export const privacyCases: Record<string, Case> = {
     const shown = text(hidden).replace("01M6A9XNM0AR4BM0ESE4KX8KVB", "01M6A9XNM0AR4BM0ESE4KX8KVC");
     const seen = "facts/tests/ielts-2024-01.md";
     equal(mutate(sql, { op: "create", path: seen, raw: shown, class: "normal" }, person).status, "applied");
+    sql.all("UPDATE notes SET class = 'normal' WHERE path = ?", seen);
 
     const floor = connect(sql, { kind: "cli" }, T0);
     const granted = grant(
@@ -1209,7 +1412,7 @@ export const privacyCases: Record<string, Case> = {
     same(notePrivacy(sql, ielts, {}), {
       class: "sensitive",
       folder: "facts/tests",
-      type: null,
+      type: "TestScore",
       gradeFields: [],
       quotes: [],
       quotedBy: [],

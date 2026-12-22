@@ -577,7 +577,8 @@ describe("approving a blocked edit on the site", () => {
   it("lands a laptop's blocked edit from the laptop once the person approves its plan on the site", async () => {
     const base = await record("approve-laptop");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
-    const { token } = await cliToken(base);
+    const { id: connectionId, token } = await cliToken(base);
+    await base.setGrants(connectionId, { level: "propose", sensitive: true, holdDays: 3 });
     const laptop = await online("approve-laptop-daemon", bearer(token));
     const refused = laptop.next((m) => m.type === "result");
     laptop.client.edit(id, ielts.replace("overall: 8.0", "overall: 8.5"));
@@ -616,7 +617,7 @@ describe("approving a blocked edit on the site", () => {
     const base = await record("approve-agent");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
     const { id: connectionId, token } = await cliToken(base);
-    await base.setGrants(connectionId, { level: "write", sensitive: false, holdDays: 0 });
+    await base.setGrants(connectionId, { level: "write", sensitive: true, holdDays: 0 });
     const call = { id, rev: 1, set: { overall: 8.5 } };
     const tool = async (args: object) => {
       const answer = (await base.tool({ connectionId, origin: ORIGIN }, "update", args)) as Answer;
@@ -665,7 +666,7 @@ describe("approving a blocked edit on the site", () => {
     const base = await record("approve-decline");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
     const { id: connectionId } = await cliToken(base);
-    await base.setGrants(connectionId, { level: "write", sensitive: false, holdDays: 0 });
+    await base.setGrants(connectionId, { level: "write", sensitive: true, holdDays: 0 });
     const answer = (await base.tool({ connectionId }, "update", {
       id,
       rev: 1,
@@ -791,6 +792,7 @@ describe("deciding proposals on the site", () => {
     const base = await record(user);
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
     const { id: connectionId } = await base.addConnection({ kind: "cli" });
+    await base.setGrants(connectionId, { level: "propose", sensitive: true, holdDays: 3 });
     const ops = [{ op: "set", path: ["overall"], value: 8.5 }] as const;
     const made = await base.mutate(
       { op: "patch", noteId: id, baseRev: 1, ops },

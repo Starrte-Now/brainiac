@@ -2,6 +2,7 @@ import {
   deepEqual,
   gradeFields,
   gradeOccurrences,
+  gradeType,
   holdsGrades,
   isFields,
   isUlid,
@@ -137,7 +138,8 @@ function gradeTriggers(
   targets: ReturnType<typeof targetResolvers> | undefined,
 ): Map<string, number> {
   const triggers = new Map<string, number>();
-  if (data["type"] === "Education") bump(triggers, "type:Education");
+  const graded = gradeType(data);
+  if (graded !== undefined) bump(triggers, `type:${graded}`);
   const occurrences = gradeOccurrences(data);
   for (const occurrence of occurrences) bump(triggers, `field:${occurrence}`);
   for (const claim of claimsOf(data)) {
@@ -227,7 +229,7 @@ export function notePrivacy(
   return {
     class: note.class,
     folder: sensitiveArea(note.path) ?? null,
-    type: data["type"] === "Education" ? "Education" : null,
+    type: gradeType(data) ?? null,
     gradeFields: gradeFields(data),
     quotes: [...quoted.values()].toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     quotedBy: quoting,

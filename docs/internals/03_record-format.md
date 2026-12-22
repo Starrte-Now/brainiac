@@ -193,10 +193,11 @@ resolves the way approvals resolve `supersedes`.
 
 ## Grades
 
-Grades are sensitive wherever they sit ([the contract](./01_contract.md), §5). What a note holds decides, not its
-folder (`holdsGrades` in [`growth.ts`](../../packages/core/src/growth.ts)). A note holds grades when it:
+Grades are sensitive wherever they sit ([the contract](./01_contract.md), §5). What a note holds decides, whatever
+its folder (`holdsGrades` in [`growth.ts`](../../packages/core/src/growth.ts)). A note holds grades when it:
 
 - is an Education note, where a CGPA, its scale and course marks live, in fields or the body;
+- is a TestScore;
 - sets a field in `GRADE_FIELDS` anywhere in its fields, like a Course with a grade;
 - carries a grade's value under the field it names: a Draft claim citing `cgpa`, a Question's `was`, `suggested` or
   `answer` for one, or a transcript's `extracted: {cgpa: 3.82}`.
@@ -208,7 +209,8 @@ connection sees no degree either.
 
 The record applies this on every write:
 
-- **A note holding grades is created sensitive**, whatever the writer asked.
+- **A note holding grades is created sensitive**, whatever the writer asked, and so is any note created in a
+  sensitive area such as `facts/tests/` (`startsSensitive`).
 - **A note that gains grades turns sensitive in the same transaction.** That covers a normal note that gains grades,
   is restored holding them (`put` on a tombstone, or undo), or is deleted in the batch that gave it them. It gets
   class-change revisions of its own, which make it and the questions about it sensitive. Undoing the edit takes the

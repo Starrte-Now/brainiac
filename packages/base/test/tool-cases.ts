@@ -94,6 +94,11 @@ export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>): Ids {
     ok(result.status === "applied", JSON.stringify(result));
     return result.noteId;
   };
+  // The person loosened this one, so a connection without the sensitive scope has a person to work with.
+  const loosened = (id: string) => {
+    sql.all("UPDATE notes SET class = 'normal' WHERE id = ?", id);
+    return id;
+  };
   return {
     tum: create(PATHS.tum),
     trf: create(PATHS.trf),
@@ -102,7 +107,7 @@ export function record(sql: Sql, fixtures: ReadonlyArray<Fixture>): Ids {
     role: create(PATHS.role),
     oldIelts: create(PATHS.oldIelts),
     ielts: create(PATHS.ielts),
-    okafor: create(PATHS.okafor),
+    okafor: loosened(create(PATHS.okafor)),
   };
 }
 
@@ -338,9 +343,11 @@ export const toolCases: Record<string, Case> = {
     same(firstIds, [n.okafor, n.trf]);
     ok(typeof first["next"] === "string");
     equal(
-      call(sql, writer, "create", { type: "Person", fields: { title: "Aaron Abbot", role: "advisor" } })[
-        "status"
-      ],
+      call(sql, writer, "create", {
+        type: "Person",
+        path: "contacts/aaron-abbot.md",
+        fields: { title: "Aaron Abbot", role: "advisor" },
+      })["status"],
       "applied",
     );
     const second = call(sql, writer, "query", { sort: ["title"], limit: 2, cursor: first["next"] });
@@ -921,6 +928,7 @@ export const toolCases: Record<string, Case> = {
     const people = Array.from({ length: 12 }, (_, i) => {
       const made = call(sql, PERSON_CTX, "create", {
         type: "Person",
+        path: `contacts/referee-${i}.md`,
         fields: { title: `Referee ${i}`, role: "referee" },
       });
       return { id: String(made["id"]), rev: 1 };
@@ -1635,9 +1643,11 @@ export const toolCases: Record<string, Case> = {
     const writer = as(me);
     for (let i = 0; i < 21; i++)
       equal(
-        call(sql, writer, "create", { type: "Person", fields: { title: `Referee ${i}`, role: "referee" } })[
-          "status"
-        ],
+        call(sql, writer, "create", {
+          type: "Person",
+          path: `contacts/referee-${i}.md`,
+          fields: { title: `Referee ${i}`, role: "referee" },
+        })["status"],
         "applied",
       );
     const where = { type: "Person", where: { title: { text: "referee" } } };

@@ -580,7 +580,10 @@ verified: {by: human, rev: 1, fields: [value]}
 
   "an approval covers the privacy class it was signed for": (sql, fixtures) => {
     migrate(sql);
-    const sensitive: Mutation = { op: "create", path: IELTS, raw: raw(fixtures, IELTS), class: "sensitive" };
+    const checked = raw(fixtures, IELTS)
+      .replace("type: TestScore", "type: Fact")
+      .replace("fields: [overall, sections]", "fields: [test]");
+    const sensitive: Mutation = { op: "create", path: "facts/ielts.md", raw: checked, class: "sensitive" };
     const approvalId = approve(sql, held(mutate(sql, sensitive, human())));
     untouched(sql, () => mutate(sql, { ...sensitive, class: "normal" }, { ...human(), approvalId }));
     applied(mutate(sql, sensitive, { ...human(), approvalId }));

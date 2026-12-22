@@ -139,8 +139,9 @@ a removed one neither signs in nor approves. A person who loses them all signs i
 | **sensitive** | Grades, test scores, passport details, health, finance, family           | Synced and indexed in a separate sensitive index. Visible to the person, and to a connection only if the person grants it the `sensitive` scope with a passkey on the site (off by default). Never in emails, notification previews or shared caches |
 | **secret**    | Passport and national ID numbers, portal passwords, bank account numbers | Secrets vault only, never indexed. Direct reads require sensitive access and a separate grant. Identity numbers stay masked                                                                                                                          |
 
-- Not built yet: a TestScore note an agent's `create` or the laptop folder makes starts normal unless it holds a
-  grade field. Sensitive areas such as `facts/tests/` apply to imports and organize runs, not to those writes (#343).
+- **A new note in a sensitive area, or a TestScore anywhere, starts sensitive** whoever writes it: the site, an
+  agent, an import or the laptop folder. Moving a normal note into such a folder keeps its class, except in an
+  `organize` run.
 
 ### Saved secrets
 

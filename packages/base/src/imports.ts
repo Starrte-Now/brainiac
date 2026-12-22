@@ -11,6 +11,7 @@ import {
   splitNote,
   str,
   ulid,
+  startsSensitive,
 } from "@kipi/core";
 import type { Fields, PlanItem } from "@kipi/core";
 
@@ -182,6 +183,11 @@ export function importInto(
     } catch (error) {
       if (!(error instanceof PathError)) throw error;
       results.push(invalid(note.path, "path", error.message));
+      continue;
+    }
+    if (!reader.sensitive && startsSensitive(data, path)) {
+      // Not `path`: a renamed one would say a note it can't see is already there.
+      results.push({ ...(note.path !== undefined && { path: note.path }), result: BLIND });
       continue;
     }
     const raw = id === given ? note.raw : patch(note.raw, [{ op: "set", path: ["id"], value: id }]);
