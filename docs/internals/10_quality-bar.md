@@ -72,18 +72,18 @@ download the model first.
   `kipi mcp serve` gives it up to three ([`runtime.ts`](../../apps/cli/src/runtime.ts)). The daemon's indexing stays
   on one.
 
-  | p95 over 20k chunks                  | one thread           | three threads |
-  | ------------------------------------ | -------------------- | ------------- |
-  | Intel i7-13700H laptop, Linux, on AC | 435 ms               | 218 ms        |
-  | Apple M4 Mac mini, 16 GB             | 224 ms, repeats only | 183 ms        |
+  | p95 over 20k chunks                  | one thread           | three threads  |
+  | ------------------------------------ | -------------------- | -------------- |
+  | Intel i7-13700H laptop, Linux, on AC | 435 ms               | 218 and 202 ms |
+  | Apple M4 Mac mini, 16 GB             | 224 ms, repeats only | 183 ms         |
 
   With all 20 of the laptop's hardware threads already busy, an embedding took 312 ms (p50) on three threads and 614 on one. A
   fourth thread was slower on the M4, and six were slower on the Intel. The numbers a question becomes are the same.
 
 - **A laptop that can't start threads answers on one.** That costs its first question a little over 5 s more, and again
-  whenever the model is opened afresh, as after turning it off and on.
-- **The first search pays the load.** Loading the copy and opening the model takes about 2 s on the M4 and 3.3 s on the
-  Intel laptop, half of it the model. The model closes after five idle minutes, and the next search pays that again.
+  after the offline model is turned off and on. Closing it when idle doesn't forget.
+- **The first search pays the load.** Loading the copy and opening the model takes about 2 s on the M4 and 3.2 s on the
+  Intel laptop, 1.4 s of it opening the model. The model closes after five idle minutes, and the next search pays that again.
   The bench's process uses about 1.1 GB at its most, with one thread or three.
 - **Laptop only.** A CI runner has no model and its speed varies.
 

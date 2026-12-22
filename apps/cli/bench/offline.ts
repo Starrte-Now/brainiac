@@ -170,6 +170,11 @@ try {
   const words = await series(plain, asked);
   keyword.close();
 
+  const opened = performance.now();
+  await worker.embed([]);
+  const opening = performance.now() - opened;
+  const { threads } = worker;
+
   const copy = copyWith(model);
   const search = timed(copy, "hybrid");
   const first = await search(asked(0));
@@ -178,13 +183,16 @@ try {
   const fresh = await series(search, unseen);
   copy.close();
 
+  if (worker.threads !== threads)
+    throw new Error("Threads failed partway, so these mix two speeds. Run it again.");
+
   const p95 = percentile(fresh.total, 0.95);
   const row = (name: string, samples: ReadonlyArray<number>, bar = "") =>
     console.log(
       `| ${name} | ${percentile(samples, 0.5).toFixed(0)} ms | ${percentile(samples, 0.95).toFixed(0)} ms | ${bar} |`,
     );
   console.log(
-    `${cpus()[0]?.model ?? "unknown CPU"}, ${availableParallelism()} hardware threads, ${Math.round(totalmem() / 2 ** 30)} GB, ${platform()} ${arch()}, Bun ${Bun.version}, ${LOCAL_MODEL}, threads: ${worker.threads}, load ${loadavg()[0]?.toFixed(1)}\n`,
+    `${cpus()[0]?.model ?? "unknown CPU"}, ${availableParallelism()} hardware threads, ${Math.round(totalmem() / 2 ** 30)} GB, ${platform()} ${arch()}, Bun ${Bun.version}, ${LOCAL_MODEL}, threads: ${threads}, load ${loadavg()[0]?.toFixed(1)}\n`,
   );
   console.log(`| ${SAMPLES} searches each, 20k chunks | p50 | p95 | target |\n| --- | --- | --- | --- |`);
   row("a question it hasn't seen", fresh.total, `${TARGET} ms`);
@@ -195,7 +203,7 @@ try {
   row("  ranking and the rest", repeated.rest);
   row("keyword only, no model", words.total);
   console.log(
-    `\nFirst search: ${loading.total.toFixed(0)} ms to load the copy and answer by keyword; ${first.total.toFixed(0)} ms to load it, open the model and answer by meaning, ${first.embedding.toFixed(0)} ms of it opening the model and embedding. Most memory used: ${(process.resourceUsage().maxRSS / 2 ** 10).toFixed(0)} MB.`,
+    `\nFirst search: ${loading.total.toFixed(0)} ms to load the copy and answer by keyword; ${opening.toFixed(0)} ms to open the model; ${first.total.toFixed(0)} ms more to load the copy and answer by meaning, ${first.embedding.toFixed(0)} ms of it embedding. Most memory used: ${(process.resourceUsage().maxRSS / 2 ** 10).toFixed(0)} MB.`,
   );
   if (p95 > TARGET) process.exitCode = 1;
 } finally {
