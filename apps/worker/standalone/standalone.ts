@@ -11,6 +11,7 @@ import { standalone } from "../../../scripts/doctor.ts";
 import { Miniflare, Response } from "../../../scripts/miniflare.ts";
 import { ocrWorker } from "../../../scripts/ocr-worker.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
+import { WORKER_FLAGS } from "../flags.ts";
 import { servePostgres } from "./postgres.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -67,7 +68,7 @@ const mf = new Miniflare({
         },
       ],
       compatibilityDate: "2026-07-30",
-      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+      compatibilityFlags: WORKER_FLAGS,
       durableObjects: { BASE: { className: "Base", useSQLite: true } },
       r2Buckets: ["BLOBS"],
       queueProducers: { JOBS: { queueName: "jobs" } },

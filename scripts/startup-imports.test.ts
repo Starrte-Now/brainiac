@@ -9,6 +9,9 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { WORKER_FLAGS } from "../apps/worker/flags.ts";
+import { Miniflare } from "./miniflare.ts";
+
 const ROOT = join(import.meta.dirname, "..");
 
 // `import type` and `export type` are erased; everything else stays an import, even `import { type A } from`, which
@@ -79,6 +82,22 @@ describe("what loads at startup", () => {
     ]);
     expect([...packages].filter((name) => !paidFor.has(name))).toEqual([]);
     expect(files.has("apps/worker/src/base.ts") && files.has("packages/base/src/tools.ts")).toBe(true);
+  });
+
+  // ArkType compiles its validators wherever it can, which #399 found was a quarter of the Worker's startup.
+  it("can't generate code at the Worker's startup, so its validators aren't compiled there", async () => {
+    const mf = new Miniflare({
+      modules: true,
+      compatibilityDate: "2026-07-30",
+      compatibilityFlags: WORKER_FLAGS,
+      script: `let said = "allowed"; try { new Function("return false")(); } catch { said = "refused"; }
+        export default { fetch: () => new Response(said) };`,
+    });
+    try {
+      expect(await (await mf.dispatchFetch("http://worker/")).text()).toBe("refused");
+    } finally {
+      await mf.dispose();
+    }
   });
 
   it("loads none of the CLI's commands before it knows which one was asked for", () => {

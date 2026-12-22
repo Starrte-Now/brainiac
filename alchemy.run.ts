@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
+import { WORKER_FLAGS } from "./apps/worker/flags.ts";
 import { DIGEST_CRON, SWEEP_CRON, VAULT_SWEEP_CRON } from "./apps/worker/src/crons.ts";
 import { name } from "./infra/names.ts";
 
@@ -149,10 +150,7 @@ export default Alchemy.Stack(
         dev: { port: devPort, strictPort: true },
         // The build's output hash is set whenever it memoizes, which it does by default.
         assets: { directory: web.outdir, hash: web.hash.output.as<string>() },
-        // global_fetch_strictly_public: the Account Portal check (auth/identity.ts) fetches accounts.<domain>, a host in
-        // our own zone. Without the flag that fetch skips Cloudflare's front door, and the check has to see what a
-        // visitor sees, since a wrong answer there opens passkey sign-in.
-        compatibility: { flags: ["nodejs_compat", "global_fetch_strictly_public"] },
+        compatibility: { flags: WORKER_FLAGS },
         crons: [DIGEST_CRON, SWEEP_CRON, ...(previousKey ? [VAULT_SWEEP_CRON] : [])],
         env: {
           BASE: Cloudflare.DurableObject("Base"),

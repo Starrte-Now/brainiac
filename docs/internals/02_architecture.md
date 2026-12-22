@@ -194,6 +194,8 @@ of CPU, or Cloudflare refuses the deploy with `ScriptStartupError`. Cloudflare's
 - Libraries only some requests use (the sign-in SDK, the MCP SDK) load with `import()` on first use.
   [`startup-imports.test.ts`](../../scripts/startup-imports.test.ts) checks it.
 - Most of what's left is ArkType building its scope on import, which the record's class needs at load.
+- Cloudflare allows generating code at startup, and ArkType then compiles each validator. `disallow_eval_during_startup`
+  ([`flags.ts`](../../apps/worker/flags.ts)) turns that off (#399).
 - A chunk that is uploaded but not imported at startup costs nothing.
 - Measure a bundle with `wrangler check startup`, or read a deployed version's `startup_time_ms` from the Workers
   versions API.
