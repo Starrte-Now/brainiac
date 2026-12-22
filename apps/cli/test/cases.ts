@@ -1713,6 +1713,9 @@ const cases: Record<string, () => Promise<void>> = {
     seed(A, "notes/a.md", "type: Note\ntitle: Ferry rule\nleaves: 7:40\n");
     seed(B, "notes/b.md", "type: Note\ntitle: Warranty\n");
     seed(C, "notes/c.md", "type: Note\ntitle: Clinic visit\n", "sensitive");
+    const [old, latest] = ["01M6AAAAAAAAAAAAAAAAAAAAE1", "01M6AAAAAAAAAAAAAAAAAAAAE2"];
+    seed(old, "notes/old.md", "type: Note\ntitle: First fare\nfare: 7\n");
+    seed(latest, "notes/latest.md", "type: Note\ntitle: Fare\nfare: 9\nsupersedes: old.md\n");
     record.asConnection(true);
     const token = "brn_e0a1_offline";
     const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token) });
@@ -1747,6 +1750,8 @@ const cases: Record<string, () => Promise<void>> = {
     const matches = await ask(claim("7:40"));
     ok(/"status":"matchesCopy"/.test(matches) && /isn't a check of the record/.test(matches), matches);
     ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
+    const fare = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 7 }] });
+    ok(/"status":"matchesCopy"/.test(fare) && /newer note in this copy replaces/.test(fare), fare);
     // Each is right in the record, so none may be called wrong or missing, or be told to change.
     const hidden = {
       mode: "verify",

@@ -3359,7 +3359,7 @@ function verifyDraft(
 ) {
   const pinned = new Set(claims.filter((c) => c.rev !== undefined).map((c) => c.note));
   const old =
-    resume || pinned.size > 0
+    resume || pinned.size > 0 || ctx.offline
       ? supersededAmong(
           sql,
           listNotes(sql).flatMap((n) => project(n, principal(ctx)) ?? []),
@@ -3394,13 +3394,14 @@ function verifyDraft(
         status: "unconfirmed",
         message: `You cite rev ${claim.rev}, and this laptop's copy has rev ${note.rev}. The record online says which is current.`,
       };
-    if (ctx.offline && old?.has(note.id))
+    const replaced = ctx.offline !== undefined && old?.has(note.id) === true;
+    if (replaced && (resume || pinned.size > 0))
       return {
         ...claim,
         status: "unconfirmed",
         message: "Another note in this laptop's copy replaces this one. Check online which is current.",
       };
-    if (old?.has(note.id) || (claim.rev !== undefined && claim.rev !== note.rev))
+    if ((!replaced && old?.has(note.id)) || (claim.rev !== undefined && claim.rev !== note.rev))
       return {
         ...claim,
         status: "mismatch",
@@ -3418,7 +3419,17 @@ function verifyDraft(
     const cite = citeOf(note, claim.field);
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
     return holds(current, claim.value)
-      ? { ...claim, status: "match", cite, verified, stored: current }
+      ? {
+          ...claim,
+          status: "match",
+          cite,
+          verified,
+          stored: current,
+          // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
+          ...(replaced && {
+            replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
+          }),
+        }
       : ctx.offline
         ? { ...claim, status: "unconfirmed", copy: current, cite, verified }
         : { ...claim, status: "mismatch", record: current, cite, verified };
