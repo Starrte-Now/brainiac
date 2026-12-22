@@ -534,6 +534,8 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.write("new.pdf", "still being written");
       const copy = offlineCopy(v);
       same(await documents(copy, "birdwatching"), [], "not found, whatever the daemon has got to");
+      v.write(pathOf(v.record, letter.id), "Edited here since.\n");
+      same(await documents(copy, "birdwatching"), [], "nor quoted for a file that says something else now");
       copy.close();
       await v.quiet();
       same(textsOf(v), []);

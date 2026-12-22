@@ -269,11 +269,12 @@ export class FileSync {
     this.#failed = false;
     this.#issues = new Map();
     const on = this.#options.enabled?.() ?? true;
+    let scanned: Array<Found> | undefined;
     if (!on) this.#dropTexts(() => true);
     else if (fileTexts(this.#host.sql()).files().length > 0) {
       // Before asking the record, which may be out of reach: a document deleted here takes its text with it now.
       try {
-        await this.#scan();
+        scanned = await this.#scan();
         const here = this.#here();
         this.#dropTexts((file) => !here.has(file.id));
       } catch (error) {
@@ -290,7 +291,7 @@ export class FileSync {
     const lost = this.#withdraw(listed);
     if (on) this.#keepTexts(listed.files);
     if (on || lost) {
-      const found = await this.#scan();
+      const found = lost || !scanned ? await this.#scan() : scanned;
       if (lost) this.#withdraw(listed, this.#settling.size === 0);
       if (on && !this.#host.isPaused()) {
         this.#follow(listed);

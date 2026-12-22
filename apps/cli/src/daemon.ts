@@ -183,9 +183,9 @@ export class Daemon {
           isPaused: () => this.#state.pause() !== undefined,
           notes: () => this.#client.state.remote.size,
           textsChanged: (ids) => {
+            this.#embedding?.touch(ids.map(fileOwner));
             this.#purged = true;
             this.#truncateLog();
-            this.#embedding?.touch(ids.map(fileOwner));
           },
         },
         options.files,

@@ -82,7 +82,7 @@ export const fileTexts = (sql: Sql) => ({
 });
 
 /**
- * The documents whose text may be searched now: those still in the folder. The daemon takes a text away with its
+ * The documents whose text may be searched now: those still in the folder as they came. The daemon takes a text away with its
  * document, but it may not be running, or the disk may be too full to let it.
  */
 export function searchable(root: string, sql: Sql): ReadonlySet<string> {
@@ -90,10 +90,13 @@ export function searchable(root: string, sql: Sql): ReadonlySet<string> {
   if (tables.length < 2) return new Set();
   return new Set(
     sql
-      .all<{ id: string; path: string }>(
-        "SELECT id, cloud_files.path AS path FROM cloud_files JOIN file_texts USING (id) WHERE gone = 0 ORDER BY id",
+      .all<{ id: string; path: string; bytes: number }>(
+        "SELECT id, cloud_files.path AS path, cloud_files.bytes AS bytes FROM cloud_files JOIN file_texts USING (id) WHERE gone = 0 ORDER BY id",
       )
-      .filter(({ path }) => lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile())
+      .filter(({ path, bytes }) => {
+        const there = lstatSync(join(root, path), { throwIfNoEntry: false });
+        return there?.isFile() === true && there.size === bytes;
+      })
       .map(({ id }) => id),
   );
 }
