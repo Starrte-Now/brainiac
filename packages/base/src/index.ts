@@ -111,6 +111,7 @@ export {
   type NoteInput,
   type NoteRow,
 } from "./notes.ts";
+export { laptopFiles, laptopFilesDigest, savingInFolder, type LaptopFile } from "./laptop-files.ts";
 export {
   EXCERPT,
   HEALTH_MS,
@@ -239,11 +240,13 @@ export {
   dataKey,
   FILE_TEXT_CHARS,
   FILE_TOKEN_MS,
+  fileId,
   fileTokenBase,
   getFile,
   installFile,
   kindHash,
   listFiles,
+  MAX_UPLOAD_BYTES,
   mintFileToken,
   mayClear,
   photoFor,

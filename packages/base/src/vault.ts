@@ -8,7 +8,7 @@ import type { Signature } from "./approvals.ts";
 import { canSee, connectionOf, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
-import { attachmentPath, freeAt, getNote, selectedFiles } from "./notes.ts";
+import { attachmentPath, freeAt, getNote, namedFiles } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden, MutationResult } from "./mutate.ts";
@@ -93,8 +93,12 @@ export function rewrapDataKey(sql: Sql, keys: VaultKeys): string {
   return vaultKeyId(keys.current);
 }
 
+/** A file's id in the record: keyed, so nobody without the key can test a guess at a file's bytes against it. */
+export const fileId = (key: Uint8Array, bytes: Uint8Array): string =>
+  createHmac("sha256", key).update(bytes).digest("hex");
+
 export function sealFile(key: Uint8Array, bytes: Uint8Array): { sha256: string; sealed: Uint8Array } {
-  const sha256 = createHmac("sha256", key).update(bytes).digest("hex");
+  const sha256 = fileId(key, bytes);
   return { sha256, sealed: seal(key, bytes, `file:${sha256}`) };
 }
 
@@ -118,6 +122,8 @@ export function readText(bytes: Uint8Array, mime: string): string | undefined {
     if (dump.split(/\s+/).filter(hexWord).length >= 20) return undefined;
   return text;
 }
+
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 export function refuseUpload(
   ctx: Context,
@@ -168,6 +174,9 @@ const COLUMNS =
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
   sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
+
+export const placedFiles = (sql: Sql): Array<FileRow & { readonly path: string }> =>
+  sql.all(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL AND path IS NOT NULL ORDER BY rowid DESC`);
 
 export const listFiles = (sql: Sql, connection: Connection | undefined): Array<FileView> =>
   sql
@@ -1122,7 +1131,7 @@ export function agentReach(sql: Sql, file: FileRow): AgentReach {
 export const fileReaches = (connection: Connection | undefined, file: FileRow, sql?: Sql): boolean =>
   file.deletedBy === null &&
   (!connection || connection.sensitive || textClass(file) === "normal") &&
-  (!connection?.selection || (!!sql && selectedFiles(sql, principalOf(connection)).has(file.sha256)));
+  (!connection?.selection || (!!sql && namedFiles(sql, principalOf(connection)).has(file.sha256)));
 
 export const FILE_TEXT_CHARS = 40_000;
 
