@@ -60,6 +60,16 @@ interface Vault {
   until(done: () => boolean | Promise<boolean>, what: string): Promise<void>;
 }
 
+/** How `ask` ranked a question only meaning can answer, and whether it found the note. */
+const asked = async (copy: ReturnType<typeof localCopy>) => {
+  const answer = await copy.call("ask", { mode: "context", question: "night sky" });
+  ok(answer.ok, JSON.stringify(answer));
+  const { mode, notes } = type({ mode: "string", notes: type({ path: "string" }).array() }).assert(
+    answer.value,
+  );
+  return [mode, notes.some(({ path }) => path === "notes/a.md")];
+};
+
 export const folders: Array<string> = [];
 
 /** A new empty folder under the OS temp folder, with symlinks resolved (macOS's /var is one). */
@@ -1717,11 +1727,33 @@ const cases: Record<string, () => Promise<void>> = {
       text: `It leaves at ${value}.`,
       claims: [{ note: A, field: "leaves", value }],
     });
+    const at = () =>
+      record.sql.all("SELECT (SELECT max(seq) FROM changes) AS seq, (SELECT count(*) FROM audit) AS calls");
+    const before = at();
     const matches = await ask(claim("7:40"));
-    ok(/isn't a check of the record/.test(matches) && !/matches the record now/.test(matches), matches);
-    ok(/"status":"fix"/.test(await ask(claim("8:15"))), "a newer value online isn't confirmed here");
+    ok(/"status":"matchesCopy"/.test(matches) && /isn't a check of the record/.test(matches), matches);
+    ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
+    // Each is right in the record, so none may be called wrong or missing, or be told to change.
+    const hidden = {
+      mode: "verify",
+      text: "A visit.",
+      claims: [{ note: C, field: "title", value: "Clinic visit" }],
+    };
+    for (const doubt of [claim("8:15"), hidden]) {
+      const told = await ask(doubt);
+      ok(/"status":"recheckOnline"/.test(told) && /Don't change the draft/.test(told), told);
+      ok(!/Fix the draft|"mismatch"|"missing"|"record":/.test(told), told);
+    }
+    same(at(), before, "and the record heard nothing");
     copy.close();
-    equal(record.note(A)?.raw.includes("8:15"), true, "and nothing was written");
+
+    const online = await open(record, v.root, { tokenKey: tokenKey(token) });
+    await online.until(() => online.read("notes/a.md")?.includes("8:15") ?? false, "the newer value");
+    online.daemon.stop();
+    const fresh = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const again = await fresh.call("ask", claim("8:15"));
+    ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
+    fresh.close();
   },
 
   async "offline, a scope removed online leaves the copy and its answers at the next sync"() {
@@ -1999,10 +2031,16 @@ const cases: Record<string, () => Promise<void>> = {
     );
     const requests = model.seen.length;
     equal((await searched(person, "night sky")).mode, "keyword", "the sensitive note isn't embedded yet");
+    same(
+      await asked(person),
+      ["keyword", false],
+      "ask waits for every vector too, and says it is keyword-only",
+    );
     equal(model.seen.length, requests, "the keyword fallback doesn't start question inference");
     model.release();
     await v.daemon.embedded();
     equal((await searched(person, "night sky")).mode, "hybrid");
+    same(await asked(person), ["hybrid", true], "and answers by meaning once they are all here");
     filer.close();
     person.close();
     v.daemon.stop();

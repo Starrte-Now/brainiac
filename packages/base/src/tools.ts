@@ -2587,7 +2587,7 @@ export function offlineQuestion(
 /** What an answer from the laptop's copy has to say of itself: how old it is, and what only the record online holds. */
 const asCopy = ({ offline }: Pick<ToolContext, "offline">) =>
   offline
-    ? ` This came from this laptop's copy, last synced ${iso(offline.syncedAt)}, not the live record: say so, with the date. Files' text, open proposals and anything newer are only online.`
+    ? ` This came from this laptop's copy, last synced ${iso(offline.syncedAt)}, not the live record: say so, with the date, and to check again online before relying on it or sending it. Files' text, open proposals and anything newer are only online.`
     : "";
 
 function fileSidecar(sql: Sql, ctx: Call, sha256: string): NoteRow | undefined {
@@ -3359,7 +3359,14 @@ function verifyDraft(
   const getLive = () => (live ??= livePaths(sql));
   const checked = claims.map((claim) => {
     const note = claimNote(sql, ctx, claim.note, getLive, fromPath);
-    if (!note) return { ...claim, status: "missing", message: `No note ${claim.note}.` };
+    if (!note)
+      return ctx.offline
+        ? {
+            ...claim,
+            status: "unconfirmed",
+            message: `This laptop's copy has no note ${claim.note}. The record may.`,
+          }
+        : { ...claim, status: "missing", message: `No note ${claim.note}.` };
     ctx.shown.add(note.id);
     if (note.type === "ProjectClaim" && (resume || claim.rev !== undefined)) {
       const { source } = fieldsOf(note);
@@ -3379,12 +3386,20 @@ function verifyDraft(
       };
     const current = valueAt(fieldsOf(note), claim.field);
     if (current === undefined)
-      return { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
+      return ctx.offline
+        ? {
+            ...claim,
+            status: "unconfirmed",
+            message: `${note.path} has no field ${claim.field} in this copy.`,
+          }
+        : { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
     const cite = citeOf(note, claim.field);
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
     return holds(current, claim.value)
       ? { ...claim, status: "match", cite, verified, stored: current }
-      : { ...claim, status: "mismatch", record: current, cite, verified };
+      : ctx.offline
+        ? { ...claim, status: "unconfirmed", copy: current, cite, verified }
+        : { ...claim, status: "mismatch", record: current, cite, verified };
   });
   const loose = uncited(
     text,
@@ -3392,7 +3407,7 @@ function verifyDraft(
   );
   const fine = checked.every((c) => c.status === "match") && loose.length === 0;
   return ok({
-    status: fine ? "ok" : "fix",
+    status: ctx.offline ? (fine ? "matchesCopy" : "recheckOnline") : fine ? "ok" : "fix",
     claims: checked.map((c) => {
       if (!("stored" in c)) return c;
       const { stored: _stored, ...claim } = c;
@@ -3400,8 +3415,10 @@ function verifyDraft(
     }),
     uncited: loose,
     message: `${
-      fine && ctx.offline
-        ? "Every claim matches this laptop's copy. That isn't a check of the record: verify again online before the person sends this."
+      ctx.offline
+        ? fine
+          ? "Every claim matches this laptop's copy. That isn't a check of the record. Say which values are unverified."
+          : "Don't change the draft over this. Each unconfirmed claim differs from this laptop's copy or isn't in it, and the record may be newer or hold what the copy lacks. Tell the person which claims and uncited values couldn't be confirmed offline, and any value the copy has instead."
         : fine
           ? "Every claim matches the record now, and every number and date in the text matches a value you claimed. Say which values are unverified."
           : "Fix the draft before you send it: use the record's value for each mismatch, drop or correct each missing claim, and for each uncited number or date add a claim, or remove it if the record doesn't hold it. A value from a file's page stays uncited: name its file and page instead. Then verify again."
