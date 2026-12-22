@@ -2111,6 +2111,9 @@ const cases: Record<string, () => Promise<void>> = {
     await v.daemon.embedded();
     equal((await searched(person, "night sky")).mode, "hybrid");
     same(await asked(person), ["hybrid", true], "and answers by meaning once they are all here");
+    const embedded = model.seen.length;
+    const refused = await person.call("ask", { mode: "context", question: "night sky", text: "" });
+    same([refused.ok, model.seen.length], [false, embedded], "a call that is refused never runs the model");
     filer.close();
     person.close();
     v.daemon.stop();

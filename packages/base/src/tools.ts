@@ -3394,6 +3394,12 @@ function verifyDraft(
         status: "unconfirmed",
         message: `You cite rev ${claim.rev}, and this laptop's copy has rev ${note.rev}. The record online says which is current.`,
       };
+    if (ctx.offline && old?.has(note.id))
+      return {
+        ...claim,
+        status: "unconfirmed",
+        message: "Another note in this laptop's copy replaces this one. Check online which is current.",
+      };
     if (old?.has(note.id) || (claim.rev !== undefined && claim.rev !== note.rev))
       return {
         ...claim,

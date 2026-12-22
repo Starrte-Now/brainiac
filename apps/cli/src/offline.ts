@@ -190,10 +190,12 @@ export function localCopy(options: LocalCopyOptions) {
       stateIno = ino;
     }
     const stateVersion = version(state);
-    if (copy === undefined || stateVersion !== seen || kept !== options.keepSensitive) {
+    // Read once a call: it is the config file, and loading the copy asks about every note.
+    const keepSensitive = options.keepSensitive;
+    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive) {
       if (typeof copy === "object") copy.db.close();
-      kept = options.keepSensitive;
-      copy = state.transaction(load)(state, options);
+      kept = keepSensitive;
+      copy = state.transaction(load)(state, { ...options, keepSensitive });
       seen = stateVersion;
       indexSeen = undefined;
     }
@@ -241,7 +243,7 @@ export function localCopy(options: LocalCopyOptions) {
       createdAt: 0,
     },
     now: (options.now ?? Date.now)(),
-    offline: { syncedAt: loaded.syncedAt, holdsSensitive: options.keepSensitive },
+    offline: { syncedAt: loaded.syncedAt, holdsSensitive: kept ?? false },
     passages: true,
     ...(options.background && { background: true }),
   });
