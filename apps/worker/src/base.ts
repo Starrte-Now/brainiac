@@ -244,6 +244,11 @@ export interface Caller {
   readonly review?: string;
 }
 
+const REMEMBERED_CALLS = 100;
+/** A longer call is a write or an import, which nobody repeats by habit. */
+const REMEMBERED_CHARS = 2_000;
+const REPEAT_MS = 10 * 60_000;
+
 export class Base extends DurableObject<Env> {
   protected readonly sql: Sql;
   readonly #indexWaiters = new Set<() => void>();
@@ -340,12 +345,30 @@ export class Base extends DurableObject<Env> {
     args: unknown,
   ): Promise<Answer> {
     let answer: Answer | undefined;
+    const started = Date.now();
     try {
       answer = await this.#answer(via, name, args);
       return answer;
     } finally {
-      this.#reportUsage(via, name, args, answer);
+      this.#reportUsage(via, name, args, answer, Date.now() - started);
     }
+  }
+
+  /** The last short calls and when each was made, to tell a repeat. In memory only. */
+  readonly #lastCalls = new Map<string, number>();
+
+  #isRepeat(from: string, name: string, args: unknown): boolean {
+    const now = Date.now();
+    const call = JSON.stringify([from, name, args]);
+    if (call.length > REMEMBERED_CHARS) return false;
+    const before = this.#lastCalls.get(call);
+    this.#lastCalls.delete(call);
+    this.#lastCalls.set(call, now);
+    for (const oldest of this.#lastCalls.keys()) {
+      if (this.#lastCalls.size <= REMEMBERED_CALLS) break;
+      this.#lastCalls.delete(oldest);
+    }
+    return before !== undefined && now - before < REPEAT_MS;
   }
 
   /** Sends what a tool call came to (packages/base usage.ts) after the answer: Neon is never awaited on a call. */
@@ -354,6 +377,7 @@ export class Base extends DurableObject<Env> {
     name: string,
     args: unknown,
     answer: Answer | undefined,
+    waitMs: number,
   ): void {
     try {
       const connection =
@@ -372,6 +396,8 @@ export class Base extends DurableObject<Env> {
         ),
         conn: connection && connectionTag(this.ctx.id.toString(), connection.id),
         background: via.background ?? false,
+        waitMs,
+        repeat: this.#isRepeat(connection?.id ?? "", name, args),
       });
       this.ctx.waitUntil(
         this.usage()

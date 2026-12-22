@@ -437,6 +437,8 @@ describe("connections", () => {
       ["call", "report", "ok"],
       ["report", "search", undefined],
     ]);
+    expect(events.map(({ data }) => data["repeat"])).toEqual([undefined, true, undefined, undefined]);
+    expect(events[0]?.data).toMatchObject({ sent: 10, waitMs: expect.any(Number) });
     // One agent's events read in order, and never name its connection.
     expect(new Set(events.map((event) => event.session)).size).toBe(1);
     expect(JSON.stringify(events)).not.toContain(cli.id);

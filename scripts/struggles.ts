@@ -12,6 +12,7 @@
 import * as S from "effect/Schema";
 import { parseArgs } from "node:util";
 
+import { agentWork, workSections } from "./agent-work.ts";
 import { dopplerConfig, secret, sinceMs } from "./logs.ts";
 import { queryStage } from "./neon.ts";
 
@@ -152,6 +153,7 @@ export function summarize(events: ReadonlyArray<Event>) {
       })),
       ...loops(calls),
     ]),
+    work: agentWork(events),
     reports: said("report"),
     feedback: said("feedback"),
     struggling: [...people]
@@ -199,6 +201,7 @@ export function lines(
       "Agents: by tool",
       summary.tools.map((t) => `${t.tool}: ${t.calls} calls, ${t.failed} failed, ${t.empty} found nothing`),
     ),
+    ...workSections(summary.work).flatMap(({ title, rows }) => section(title, rows)),
     ...section(
       "Agents: reports",
       summary.reports.map(

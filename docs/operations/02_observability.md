@@ -121,9 +121,15 @@ vp run struggles --stage prod --json
 
 [`struggles.ts`](../../scripts/struggles.ts) reads "Help improve Kipi" events ([contract](../internals/01_contract.md),
 §5) from the stage's shared database. It prints how many people finished each setup step, what went wrong on the site,
-which agent calls failed and why, what agents said with `report`, messages from "Something off?", and who hit the most
+which agent calls failed and why, what agents' work costs (below), what agents said with `report`, messages from "Something off?", and who hit the most
 problems. A line like `3 people, 11x  form left: form.move at input.path on /n/:id` names the control by its markup,
 so search the web app for the class or the `data-usage` name.
+
+For agents it prints the calls and tokens a task takes, by app, which tools the tokens go to, the paths that cost most
+(`describe > search > get x2`), and the calls that got them nowhere: the same call again, nothing found, or another
+search right after one ([`agent-work.ts`](../../scripts/agent-work.ts)). A task is one connection's calls with no pause
+over five minutes. Tokens are characters over four, for Kipi's calls and answers only. The tool list every session
+loads (`evals/context-budget.json`) and the agent's own thinking aren't in it.
 
 `--user` also takes the start of a record's id, which is how people are named without `--emails`. A failed request in a
 timeline holds its `ref`, for `vp run logs --ray <ref>`. The output holds people's messages and may hold their email,
