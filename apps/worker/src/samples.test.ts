@@ -18,9 +18,6 @@ const sample: Sample = {
 const db = testPostgres();
 
 beforeEach(async () => {
-  await db.query(
-    `insert into "user" ("id", "name", "email", "emailVerified") values ('a', 'Nadia Karim', 'nadia@example.edu', true), ('b', 'Other', 'other@example.edu', true)`,
-  );
   await db.query(`insert into "bases" ("id", "ownerId") values ($1, 'a'), ($2, 'b')`, [BASE, OTHER]);
 });
 

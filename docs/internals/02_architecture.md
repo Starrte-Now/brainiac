@@ -86,9 +86,6 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 - **The shared database holds only what spans records.** The registry from owner to record id, Kipi's own passkeys
   and their ceremonies, GitHub App installations and the records they feed, search samples and usage events. Billing keeps nothing
   there: the billing provider knows the customer by user id, and the record keeps the plan.
-- **Old auth tables wait for the last claim.** The tables from the previous self-hosted auth are still in the shared
-  database. Only `user` is read, once per person, to hand them their old account's record (`claim` in
-  [`registry.ts`](../../apps/worker/src/registry.ts)). Drop them all once everyone has signed in.
 - **File storage holds bytes only.** Every original is sealed with the record's data key and keyed by the record and
   the file's keyed id. That id is an HMAC under the data key, so dedupe is per record, never global, and no one can
   probe whether another person uploaded a file ([security](./07_security.md)).
