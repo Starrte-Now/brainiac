@@ -7,7 +7,7 @@ const call = (tool: () => Promise<{ ok: true; value: object } | { ok: false; err
     new Request("https://kipi.test/mcp", {
       method: "POST",
       headers: {
-        authorization: "Bearer t",
+        authorization: "Bearer brd_test",
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
       },
