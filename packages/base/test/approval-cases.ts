@@ -526,6 +526,26 @@ verified: {by: human, rev: 1, fields: [value]}
     same(sql.all<{ id: string }>("SELECT id FROM approvals WHERE assertion != ''"), kept);
   },
 
+  "a used approval outlives the purge, so its signature can't bring a purged note back": (sql, fixtures) => {
+    migrate(sql);
+    // Many passkeys never count: a counter of 0 can't tell a replay from a new signature.
+    const passkey = { credentialId: "passkey-uncounted", counter: 0, assertion: "{}" };
+    const create: Mutation = { op: "create", path: IELTS, raw: raw(fixtures, IELTS), class: "sensitive" };
+    const plan = held(mutate(sql, create, human()));
+    const approved = recordApproval(sql, plan.items, passkey, T0);
+    ok("approvalId" in approved);
+    const { noteId } = applied(mutate(sql, create, { ...human(), approvalId: approved.approvalId }));
+    withApproval(sql, { op: "delete", noteId, baseRev: 1 }, human());
+
+    const later = T0 + TOMBSTONE_MS;
+    purge(sql, later);
+    equal(getNote(sql, noteId), undefined);
+    const again = held(mutate(sql, create, { ...human(later), approvalId: approved.approvalId }));
+    equal(again.planHash, plan.planHash);
+    same(recordApproval(sql, again.items, passkey, later), { error: "This plan was already applied." });
+    held(mutate(sql, create, { ...human(later), approvalId: approved.approvalId }));
+  },
+
   "a verified field named with a dot is covered, whether it is a path or a literal name": (sql) => {
     migrate(sql);
     const { noteId } = withApproval(
