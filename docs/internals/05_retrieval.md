@@ -15,6 +15,10 @@ cache use it. The index is built so it can't leak:
 - **Chunks never mix privacy classes.** A note's chunks (its fields and body together) go in its class's family,
   normal or sensitive, each with its own full-text table and vector set. Search runs only over the families the
   caller may see, before ranking.
+- **A note is seen whole or not at all.** One sensitive value hides the whole note from a caller without the scope.
+  Classes per field would make every read, the sync feed, proposals and caches handle a partial note, and need chunks
+  per field so search can't reveal a cut value. That waits until a real record holds a note that should be half
+  visible.
 - **Scopes filter before search.** A token's scopes ("Education and Roles only") filter the note list before search.
 - **Secrets and vault documents are never indexed.**
 - **Restrictions apply at once.** Deleting a note or making it sensitive replaces its chunks and vectors in the same

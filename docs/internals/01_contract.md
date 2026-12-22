@@ -58,8 +58,9 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
 - **Narrowing is immediate, widening is approved.** Narrowing and disconnecting take effect at once. Widening needs a
   passkey over the exact grant and revision. The one exception: a laptop's first selection, chosen on the sign-in page
   during `kipi login`, is issued after the session is confirmed, without a passkey
-  ([`devices.ts`](../../apps/worker/src/devices.ts)). It stays at propose with no sensitive scope. Whether it should
-  take a passkey is #345.
+  ([`devices.ts`](../../apps/worker/src/devices.ts)). It stays at propose with no sensitive scope,
+  which is what any new connection gets, so choosing notes there raises nothing a passkey guards. A person signing in
+  a first laptop may not have a passkey yet.
 - **Revocation can't recall copies.** A disconnected laptop answers from its last sync and shows that time. Older
   laptop clients must upgrade to sync a selection, and until then files and history disclosed before can stay on
   disk. At the next sync Kipi drops notes no longer included, and revoking a token can prevent that sync. Kipi can't
