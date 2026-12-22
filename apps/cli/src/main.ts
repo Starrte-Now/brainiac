@@ -424,7 +424,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     }
     if (sub === "hook") {
       // Claude Code's SessionEnd hook. It must not hold the session up or fail it, so the work goes on alone.
-      if (!config.diary || !config.server || !token) return;
+      if (!config.diary?.on || !config.server || !token) return;
       const said: unknown = JSON.parse(await Bun.stdin.text());
       if (typeof said !== "object" || said === null || !("cwd" in said) || typeof said.cwd !== "string")
         return;
@@ -436,7 +436,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     const { diary } = config;
     if (sub === undefined)
       return console.log(
-        !diary
+        !diary?.on
           ? "The work diary is off. kipi diary show <folder> prints what it would log, and kipi diary on <folder> turns it on."
           : diary.sent
             ? "The work diary is on: what you build in a repo is logged when an agent's session in it ends, and with kipi diary log."
@@ -447,25 +447,27 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     const server = config.server;
     const { callRecord } = await import("./record.ts");
     const call = (name: string, args: unknown) => callRecord(server, token, name, args);
-    const keep = (next: Diary) => saveConfig(dir, { ...config, diary: next });
-    const now = { folders: [], skip: [], sent: false, ...diary };
+    // Read again for each change: a session's hook and the person's own command can run at once.
+    const kept = (): Diary => ({ on: false, folders: [], skip: [], sent: false, ...loadConfig(dir).diary });
+    const change = (part: Partial<Diary>) => {
+      const next = { ...kept(), ...part };
+      saveConfig(dir, { ...loadConfig(dir), diary: next });
+      return next;
+    };
     /** The whole history the first time the record takes it, and only what is recent after that. */
-    const send = async (these: ReadonlyArray<string>, state: Diary) => {
-      const whole = !state.sent;
-      const { logged, lines, off } = await sendWork(
-        whole ? state.folders.flatMap((folder) => reposIn(folder)) : these,
+    const send = async (these: ReadonlyArray<string>) => {
+      const { sent, folders } = kept();
+      const { logged, lines, asked, off } = await sendWork(
+        sent ? these : folders.flatMap((folder) => reposIn(folder)),
         call,
-        {
-          skip: state.skip,
-          ...(!whole && { since: lately(new Date()) }),
-        },
+        { stopped: () => !kept().on, skip: () => kept().skip, ...(sent && { since: lately(new Date()) }) },
       );
       for (const line of lines) console.log(line);
       if (off)
         return console.log(
           `Nothing went yet: accept the "Work diary" setting under Proposals at ${server}. Your projects go by themselves after that.`,
         );
-      if (whole) keep({ ...state, sent: true });
+      if (!sent && asked > 0 && kept().on) change({ sent: true });
       console.log(`Logged ${logged} ${logged === 1 ? "project" : "projects"}.`);
     };
     try {
@@ -473,31 +475,29 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         const work = await workIn(repos[0] ?? ".");
         if (!work) fail("This folder isn't a repo with commits of yours.");
         const name = work.repo ?? work.project;
-        keep({ ...now, skip: [...new Set([...now.skip, name])] });
+        change({ skip: [...new Set([...kept().skip, name])] });
         await setDiary(call, { skip: name });
         return console.log(
           `${work.project} is left out from now on. Delete its log on the site to remove what is there.`,
         );
       }
       if (sub === "log") {
-        if (!diary) fail("The work diary is off: kipi diary on <folder> first.");
-        return await send(repos, now);
+        if (!diary?.on) fail("The work diary is off: kipi diary on <folder> first.");
+        return await send(repos);
       }
       if (sub === "off") {
+        change({ on: false, folders: [], sent: false });
         const status = await setDiary(call, { on: false });
-        const { diary: _was, ...kept } = config;
-        saveConfig(dir, kept);
         return console.log(
           `This laptop sends nothing more. ${status === "applied" ? "" : `Accept the change under Proposals at ${server}, so agents stop adding lines too. `}The logs stay: delete the ones you don't want on the site.`,
         );
       }
       const folders = [
-        ...new Set([...now.folders, ...(rest.length > 0 ? rest : ["."]).map((path) => resolve(path))]),
+        ...new Set([...kept().folders, ...(rest.length > 0 ? rest : ["."]).map((path) => resolve(path))]),
       ];
-      const next = { ...now, folders, sent: false };
-      keep(next);
+      change({ on: true, folders, sent: false });
       await setDiary(call, { on: true });
-      return await send([], next);
+      return await send([]);
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }

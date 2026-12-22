@@ -115,6 +115,22 @@ describe("kipi diary, reading a repo", () => {
     expect(monthsOf([inMemory("chore: b")])[0]?.did).toEqual(["chore: b"]);
   });
 
+  it("stops at once when a repo is left out or the diary turned off while it runs", async () => {
+    const root = folder();
+    const repos = ["a", "b", "c", "d"].map((name) => join(root, name));
+    for (const dir of repos) repo(dir).commit("2026-12-01", "feat: x", { "a.ts": "1" });
+    const sent: Array<unknown> = [];
+    const done = await sendWork(
+      repos,
+      async (_name, args) => {
+        sent.push(args);
+        return { status: "logged" };
+      },
+      { skip: () => (sent.length > 0 ? ["b"] : []), stopped: () => sent.length === 2 },
+    );
+    expect([done.logged, done.lines]).toEqual([2, ["a: 1 month", "b: left out", "c: 1 month"]]);
+  });
+
   it("runs nothing a repo's own config names, and sends the rest when one repo fails", async () => {
     const root = folder();
     const trap = join(root, "ran");

@@ -99,10 +99,16 @@ const tighten = (sql: Sql, log: NoteRow, now: number) =>
     : undefined;
 
 /** Closes the log of a repo that turned private, without waiting for its project's own change to be accepted. */
-export function closeLog(sql: Sql, repo: string, now: number): void {
+export function closeLog(
+  sql: Sql,
+  { id, repo }: { readonly id: string; readonly repo: string },
+  now: number,
+): void {
   const key = repoKey(repo);
   for (const log of listNotes(sql, { type: "WorkLog" }))
-    if (log.deletedAt === null && fieldsOf(log)["repo"] === key) tighten(sql, log, now);
+    // By its project too: a repo renamed as it closes has a new address.
+    if (log.deletedAt === null && (fieldsOf(log)["repo"] === key || fieldsOf(log)["project"] === id))
+      tighten(sql, log, now);
 }
 
 const said = (line: string) => redact(line).slice(0, 200);

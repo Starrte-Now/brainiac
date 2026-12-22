@@ -315,29 +315,41 @@ export async function setDiary(call: Call, change: { readonly on: boolean } | { 
 export async function sendWork(
   repos: ReadonlyArray<string>,
   call: Call,
-  { since, skip = [] }: { readonly since?: string; readonly skip?: ReadonlyArray<string> } = {},
+  {
+    since,
+    skip = () => [],
+    stopped = () => false,
+  }: {
+    readonly since?: string;
+    /** Asked before each repo, so leaving one out or turning the diary off holds for a run already going. */
+    readonly skip?: () => ReadonlyArray<string>;
+    readonly stopped?: () => boolean;
+  } = {},
 ) {
   const lines: Array<string> = [];
-  const left = new Set(skip);
   let logged = 0;
+  let asked = 0;
   for (const repo of repos) {
     try {
       const work = await workIn(repo, since);
       if (!work) continue;
-      if (left.has(work.repo ?? work.project)) {
+      if (stopped()) break;
+      if (skip().includes(work.repo ?? work.project)) {
         lines.push(`${work.project}: left out`);
         continue;
       }
       const { project, repo: address, ...rest } = work;
+      asked++;
       const answer = await call("log", { project, ...(address && { repo: address }), git: rest });
-      if (answer["status"] === "off") return { logged, lines, off: true };
+      if (answer["status"] === "off") return { logged, lines, asked, off: true };
       if (answer["status"] === "logged") {
         logged++;
-        lines.push(`${work.project}: ${work.months?.length ?? 0} months`);
+        const months = work.months?.length ?? 0;
+        lines.push(`${work.project}: ${months} ${months === 1 ? "month" : "months"}`);
       } else lines.push(`${work.project}: ${str(answer["message"]) ?? "not logged"}`);
     } catch (error) {
       lines.push(`${basename(repo)}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { logged, lines, off: false };
+  return { logged, lines, asked, off: false };
 }

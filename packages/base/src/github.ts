@@ -99,7 +99,7 @@ function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
 }
 
 function settle(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlValue>>, now: number): boolean {
-  if (values["private"] === true) closeLog(sql, str(values["url"]) ?? "", now);
+  if (values["private"] === true) closeLog(sql, { id: note.id, repo: str(values["url"]) ?? "" }, now);
   if (values["private"] !== true || note.class !== "normal") return refresh(sql, note, values, now);
   const [waiting] = sql.all(
     "SELECT id FROM proposals WHERE status = 'open' AND actor = ? AND noteId = ?",

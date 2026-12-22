@@ -19,6 +19,8 @@ export interface Config {
 }
 
 export interface Diary {
+  /** Off keeps `skip`, so a repo left out stays out when the diary comes back on. */
+  readonly on: boolean;
   /** Where the person's repos are. */
   readonly folders: ReadonlyArray<string>;
   /** Repos this laptop never sends, whatever the record knows of them yet. */
@@ -31,6 +33,8 @@ const isTexts = (value: unknown) => Array.isArray(value) && value.every((item) =
 const isDiary = (value: unknown) =>
   typeof value === "object" &&
   value !== null &&
+  "on" in value &&
+  typeof value.on === "boolean" &&
   "folders" in value &&
   isTexts(value.folders) &&
   "skip" in value &&

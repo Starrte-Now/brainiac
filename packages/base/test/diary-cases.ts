@@ -199,7 +199,7 @@ export const diaryCases: Record<string, Case> = {
       git: { months: [month("2026-12", "feat: map")] },
     });
     equal(logs(sql)[0]?.class, "normal", "a public repo's log is as open as its project");
-    syncRepos(sql, [githubRepo("R2", "buskoi", { private: true })], T0);
+    syncRepos(sql, [githubRepo("R2", "buskoi-app", { private: true })], T0);
     equal(logs(sql)[0]?.class, "sensitive", "a repo that turns private closes its log at once");
   },
 };
