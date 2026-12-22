@@ -637,6 +637,24 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       v.daemon.stop();
     },
 
+    async "files: a document moved here while the record is out of reach is found again once it settles, well before the retry"() {
+      let away = false;
+      const v = await laptop({
+        tokenKey: tokenKey(TOKEN),
+        cloud: (own) => ({ ...own, list: (signal) => (away ? UNREACHABLE : own).list(signal) }),
+      });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      away = true;
+      const copy = offlineCopy(v);
+      renameSync(join(v.root, pathOf(v.record, letter.id)), join(v.root, "moved.txt"));
+      await v.until(() => v.sync.store.held()[0]?.path === "moved.txt", "the move to be seen");
+      same(await documents(copy, "birdwatching"), [letter.id]);
+      copy.close();
+      v.daemon.stop();
+    },
+
     async "files: kipi doctor counts a document's pages among what is still to embed"() {
       const gate = Promise.withResolvers<boolean>();
       const v = await laptop({

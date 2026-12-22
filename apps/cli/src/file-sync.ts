@@ -133,6 +133,8 @@ export class FileSync {
   readonly #abort = new AbortController();
   #running = false;
   #again = false;
+  #local = false;
+  #retryAt = 0;
   #listed: Listed | undefined;
   #stale = true;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -164,8 +166,14 @@ export class FileSync {
 
   /** `recordChanged` asks the record again what this laptop may keep. A save in the folder doesn't need to. */
   wake(recordChanged = false): void {
+    this.#wake(recordChanged, false);
+  }
+
+  /** A `local` pass looks at the folder alone, for one that has settled while the record is out of reach. */
+  #wake(recordChanged: boolean, local: boolean): void {
     if (this.#abort.signal.aborted) return;
     if (recordChanged) this.#stale = true;
+    this.#local = local && (!this.#again || this.#local);
     this.#again = true;
     if (!this.#running) void this.#run();
   }
@@ -218,9 +226,10 @@ export class FileSync {
       this.#again = false;
       clearTimeout(this.#timer);
       this.#timer = undefined;
+      const local = this.#local;
       let threw = false;
       try {
-        await this.#pass();
+        await this.#pass(local);
       } catch (error) {
         if (this.#isOver()) break;
         threw = this.#failed = this.#stale = true;
@@ -231,22 +240,23 @@ export class FileSync {
         }
       }
       for (const done of this.#passes) done();
-      if (this.#failed) {
-        this.#later(this.#retryMs);
+      if (this.#failed && !local) {
+        this.#retryAt = performance.now() + this.#retryMs;
         this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MS[1]);
-      } else this.#retryMs = RETRY_MS[0];
-      // Out of reach, a file that has settled is taken up by the retry, not by asking the record again this soon.
-      if (this.#settling.size > 0 && !threw) this.#later(this.#options.settleMs ?? SETTLE_MS);
+      } else if (!local) this.#retryMs = RETRY_MS[0];
+      if (this.#failed || local) this.#later(Math.max(0, this.#retryAt - performance.now()));
+      // Out of reach, only the folder is looked at this soon: the record isn't asked again before the retry.
+      if (this.#settling.size > 0) this.#later(this.#options.settleMs ?? SETTLE_MS, threw || local);
     }
     this.#running = false;
   }
 
   #isOver = () => this.#abort.signal.aborted || this.#host.isGone();
 
-  #later(ms: number): void {
+  #later(ms: number, local = false): void {
     if (this.#abort.signal.aborted) return;
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.wake(), ms);
+    this.#timer = setTimeout(() => this.#wake(false, local), ms);
   }
 
   /** After every wait: the daemon may have stopped, or the folder gone, meanwhile. */
@@ -264,7 +274,7 @@ export class FileSync {
     this.#issue(path, `${what}: ${messageOf(error)} Kipi tries again.`, true);
   }
 
-  async #pass(): Promise<void> {
+  async #pass(local: boolean): Promise<void> {
     if (this.#host.isGone()) return;
     this.#failed = false;
     this.#issues = new Map();
@@ -276,11 +286,14 @@ export class FileSync {
       try {
         scanned = await this.#scan();
         const here = this.#here();
-        this.#dropTexts((file) => !here.has(file.id));
+        this.#dropTexts(
+          (file) => !here.has(file.id) || (file.class === "sensitive" && !this.#host.keepsSensitive),
+        );
       } catch (error) {
         this.#fail("Offline search", error, "deleted documents couldn't be looked for");
       }
     }
+    if (local) return;
     if (!on && !this.store.held().some((file) => !file.own)) {
       this.store.setIssues([]);
       this.store.setNote("error", undefined);
