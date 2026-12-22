@@ -6,7 +6,7 @@ import { TOOLS } from "./tools.ts";
 import type { Answer } from "./tools.ts";
 
 export const INSTRUCTIONS =
-  "For preferences, decisions or outcomes call describe first. Query Proposal and Question before offering. No implicit saves. If Kipi fails or misleads you, call report.";
+  "Call describe first and look in its map. For preferences, decisions or outcomes query Proposal and Question before offering. No implicit saves. If Kipi fails or misleads you, call report.";
 
 const UNAVAILABLE = "Kipi couldn't finish that call. Get the note again before you retry a change.";
 

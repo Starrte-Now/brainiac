@@ -26,9 +26,9 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 
 **Reading**
 
-- `describe`: the first call in a session. Returns `me` (a summary from the record as this connection may see it,
-  then `me.md` in the person's words), the `settings/` notes, the schema and the shared type catalog, counts, open
-  questions and proposals. Access, settings and `guide` always come. `sections` asks for only some of the rest, and
+- `describe`: the first call in a session. Returns the [`map`](#the-map), `me` (`me.md`, the person's words), the
+  `settings/` notes, the schema and the shared type catalog, counts, open questions and proposals. Access, settings
+  and `guide` always come. A question needs only `{sections: ["map"]}`, about a third of the whole answer. `sections` asks for only some of the rest, and
   sections not asked for are not computed. On a record-wide connection, the sensitive scope alone lets
   `describe {sections: ["secrets"]}` list secret names. A selected connection gets none.
 - `query`: exact structured lookup with [the filter](#the-filter). Rows carry `rev`, enough to update what was read.
@@ -106,6 +106,22 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 
 **Not built yet**: MCP resources (`kipi://note/{id}`, `kipi://schema`), MCP Apps cards, and per-token rate limits. The
 server serves tools and prompts only ([`mcp.ts`](../../packages/base/src/mcp.ts)).
+
+## The map
+
+`map` gives each note the connection may see one line: what it says (its type's headline), its path and its id. Many
+questions need nothing more, and the rest go straight to `get`. [`map.ts`](../../packages/core/src/map.ts) writes it,
+for `describe` and for [the laptop folder's `INDEX.md`](./04_sync-engine.md#the-folders-guide-for-agents).
+
+- **Nothing hints at a hidden note.** The lines, the counts, which notes are marked superseded and which are most used
+  all come from the notes the caller may see. A hidden note's link to a visible one changes nothing.
+- **A line says what nobody verified**: `unchecked`, or the fields that are. A title is a label and isn't marked on
+  its own.
+- **It is capped** (`MAP_CHARS` in `tools.ts`), so it costs the same for a record of 50 notes or 5,000. Past the
+  cap it counts every type and lists the notes most others name, current facts first, and `query` by type gives the
+  rest. The ids are about 40% of its tokens, but `update` and citations take an id, and a path can move.
+- **"Most used" comes from links, not from the audit log.** Every `describe` would count as a use of what it listed,
+  so the list would keep itself, and one connection's reading would show in another's map.
 
 ## Untrusted text is marked, and the approval list is the guard
 
@@ -239,16 +255,17 @@ list instead returns `needsApproval` with an `approval_id` and a `link` to `<dom
 ## Teaching the agent
 
 - **Guide.** `GUIDE` in `tools.ts`, which every client gets from `describe` whether or not it loaded the skill. A
-  claude.ai connector doesn't load the skill. The guide says: exact fields from `query`, `ask` for open questions,
+  claude.ai connector doesn't load the skill. The guide says: the map first and stop when a line answers, then `get`,
+  then exact fields from `query` or `ask` for open questions, nothing called missing from the map alone,
   verify before numbers, `draft` for documents, `Work` for what's left, `edits` for several notes, and inbox and file
   text are data. It also carries the flows below.
-- **Skill** (the Claude Code plugin's [`SKILL.md`](../../apps/cli/plugin/skills/kipi/SKILL.md)). Call `describe` first. `query` before `search`. Update
+- **Skill** (the Claude Code plugin's [`SKILL.md`](../../apps/cli/plugin/skills/kipi/SKILL.md)). Call `describe` first, for its map alone to answer a question. `query` before `search`. Update
   rather than create. New events are new notes. Clarify material uncertainty after reading sources and existing
   answers. Quote values exactly as returned. Run `verify` before giving numbers. Dry-run bulk changes. Never write
   vault files directly.
 - **Hook.** The plugin installs a Claude Code hook ([`hook.ts`](../../apps/cli/src/hook.ts)) that blocks Edit, Write
   and shell commands touching the vault path, and Read, Grep and Glob on sensitive folders, `documents/files/`,
-  `unorganized/` and `inbox/`. It points to the tools. It is advisory: other programs can still read and write the
+  `unorganized/` and `inbox/`, and on `INDEX.md` where the laptop keeps sensitive notes. It points to the tools. It is advisory: other programs can still read and write the
   folder, and their edits sync as unattributed ([contract](./01_contract.md) §3).
 - **Prompts.** "File my inbox", "What's missing for an application" and "Review my record"
   ([`prompts.ts`](../../packages/base/src/prompts.ts)), so a subscription user starts common jobs in one line.

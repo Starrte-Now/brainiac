@@ -127,7 +127,7 @@ describe("mcp-tool-use grader", () => {
           [call("describe"), call("search", { text: "roles" }), call("query", { type: "Role" })],
           "Acme Robotics",
         ],
-        [[call("describe"), call("query", { type: "Role" })], "Software Engineering Intern, Acme Robotics"],
+        [[call("describe", { sections: ["map"] })], "Software Engineering Intern, Acme Robotics"],
       ],
       [
         "update-not-create",

@@ -7,7 +7,7 @@ import { PathError, pathKey, resolveRelation } from "./paths.ts";
 import { BOUNDS as BOUND_KEYS, BUILT_IN_TYPES, parseRequirement } from "./schema.ts";
 import type { Manifest } from "./schema.ts";
 import { isUlid } from "./ids.ts";
-import { sameValue, valueAt } from "./question-value.ts";
+import { empty, sameValue, valueAt } from "./question-value.ts";
 import { sectionsOf } from "./sections.ts";
 import { driftChecks } from "./profiles.ts";
 
@@ -241,34 +241,58 @@ const specOf = (manifest: Manifest | null, data: Partial<Fields>) => {
 
 export function fieldOf(data: Fields, field: string): YamlValue | undefined {
   const own = valueAt(data, field);
-  return own === undefined || own === null || own === "" ? valueAt(data, `synced.${field}`) : own;
+  return empty(own) ? valueAt(data, `synced.${field}`) : own;
+}
+
+const PLACEHOLDER = /\{([\w.]+)(?:\|(\w+))?\}/g;
+
+const labelledTitle = (note: ReviewNote) => str(fieldOf(note.data, "title")) ?? note.path;
+
+/** The parts of a type's headline that `note` can fill: one with an empty field is left out whole. */
+function headlineParts(note: ReviewNote, manifest: Manifest | null): Array<string> {
+  const template = specOf(manifest, note.data)?.headline;
+  if (template === undefined) return [];
+  return template
+    .split(" · ")
+    .filter((part) =>
+      [...part.matchAll(PLACEHOLDER)].every(
+        ([, field = ""]) => field === "title" || !empty(fieldOf(note.data, field)),
+      ),
+    );
 }
 
 export function headline(note: ReviewNote, manifest: Manifest | null): string {
-  const title = str(fieldOf(note.data, "title")) ?? note.path;
-  const template = specOf(manifest, note.data)?.headline;
-  if (template === undefined) return title;
-  const placeholder = /\{([\w.]+)(?:\|(\w+))?\}/g;
-  const valueOf = (field: string) => (field === "title" ? title : fieldOf(note.data, field));
-  const parts = template.split(" · ").flatMap((part) => {
-    const hasMissing = [...part.matchAll(placeholder)].some(([, field = ""]) => {
-      const value = valueOf(field);
-      return value === undefined || value === null || value === "";
-    });
-    if (hasMissing) return [];
-    return [
-      part.replaceAll(placeholder, (_, field: string, format?: string) => {
-        const value = valueOf(field);
-        if (format === "year" && typeof value === "string" && /^\d{4}(?:-|$)/.test(value))
-          return value.slice(0, 4);
-        if (format === "month" && isDate(value)) return value.slice(0, 7);
-        if (format !== undefined && /^\d$/.test(format) && typeof value === "number")
-          return value.toFixed(Number(format));
-        return show(value);
-      }),
-    ];
-  });
+  const title = labelledTitle(note);
+  const parts = headlineParts(note, manifest).map((part) =>
+    part.replaceAll(PLACEHOLDER, (_, field: string, format?: string) => {
+      const value = field === "title" ? title : fieldOf(note.data, field);
+      if (format === "year" && typeof value === "string" && /^\d{4}(?:-|$)/.test(value))
+        return value.slice(0, 4);
+      if (format === "month" && isDate(value)) return value.slice(0, 7);
+      if (format !== undefined && /^\d$/.test(format) && typeof value === "number")
+        return value.toFixed(Number(format));
+      return show(value);
+    }),
+  );
   return parts.length > 0 ? parts.join(" · ") : title;
+}
+
+/** The fields `headline` shows, apart from the title, each with whether the note's verification covers it. */
+export function headlineFields(
+  note: ReviewNote,
+  manifest: Manifest | null,
+): Array<{ readonly field: string; readonly checked: boolean }> {
+  const checked = verifiedPaths(note.data);
+  const covered = (field: string) => checked.some((path) => field === path || field.startsWith(`${path}.`));
+  const fields = headlineParts(note, manifest).flatMap((part) =>
+    [...part.matchAll(PLACEHOLDER)].map(([, field = ""]) => field),
+  );
+  return [...new Set(fields)]
+    .filter((field) => field !== "title")
+    .map((field) => ({
+      field,
+      checked: covered(empty(valueAt(note.data, field)) ? `synced.${field}` : field),
+    }));
 }
 
 export function resolver(notes: ReadonlyArray<ReviewNote>) {

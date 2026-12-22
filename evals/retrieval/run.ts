@@ -11,6 +11,7 @@ import { cloud, embedRecord } from "../shared/embed.ts";
 import type { Embed } from "../shared/embed.ts";
 import { gateTable } from "../shared/gates.ts";
 import { connection, fixtureRecord } from "../shared/world.ts";
+import { fewest } from "./calls.ts";
 import {
   addFiles,
   byKind,
@@ -103,6 +104,15 @@ const asSent = cases.flatMap((c) =>
 );
 const sent = DEFAULT_ROUTES.map((route) => whole(cases, asSent, route));
 
+const calls = ([{ sections: ["map"] }, {}] as const).map((start) => ({
+  start,
+  reached: fewest(sql, reader, start),
+}));
+const total = (
+  rows: ReadonlyArray<{ readonly calls: number; readonly chars: number }>,
+  key: "calls" | "chars",
+) => rows.reduce((sum, row) => sum + row[key], 0);
+
 const paired = replay(cases, retrieved);
 const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
 const gates = values.case ? [] : gatesOf(cases, retrieved, run, asSent);
@@ -171,6 +181,18 @@ writeFileSync(
     ...sent.map(
       (s) =>
         `| ${s.route} | ${s.cases} | ${s.cases === 0 ? "-" : (s.shown / s.cases).toFixed(1)} | ${s.cases === 0 ? "-" : Math.round(s.chars / s.cases)} | ${rate(s.found, s.of)} | ${rate(s.found, s.shown)} |`,
+    ),
+    "",
+    "## Fewest calls",
+    "",
+    "The fewest tool calls, then characters, that show a plain question's value beside its note, starting from",
+    "`describe` (`calls.ts`). A script picks the route, knowing the schema; an agent may take a longer one.",
+    "",
+    "| describe asked for | questions | calls | answered by describe alone | characters |",
+    "| --- | --- | --- | --- | --- |",
+    ...calls.map(
+      ({ start, reached }) =>
+        `| ${"sections" in start ? start.sections.join(", ") : "every default section"} | ${reached.length} | ${total(reached, "calls")} | ${reached.filter((r) => r.calls === 1).length} | ${total(reached, "chars")} |`,
     ),
     "",
     "## Release gates",
