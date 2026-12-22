@@ -1320,15 +1320,21 @@ export const privacyCases: Record<string, Case> = {
     purge(sql, T0 + TOMBSTONE_MS);
     same([getNote(sql, role), getNote(sql, tum)], [undefined, undefined]);
 
-    const gone = (reader: Principal) => {
-      const feed = changesSince(sql, cursor, reader);
-      ok(feed.type === "changes", feed.type);
+    const gone = (reader: Principal, from: number | null) => {
+      const feed = changesSince(sql, from, reader);
+      ok(feed.type === "changes" || feed.type === "snapshot", feed.type);
+      const items = feed.type === "changes" ? feed.items : feed.notes;
       return Object.fromEntries(
-        feed.items.map((item) => [item.noteId, item.deleted && item.withheld === true]),
+        items
+          .filter((item) => item.noteId === role || item.noteId === tum)
+          .map((item) => [item.noteId, item.deleted && item.withheld === true]),
       );
     };
-    same(gone(AGENT), { [role]: true, [tum]: false });
-    same(gone(PERSON), { [role]: false, [tum]: false });
+    same(gone(AGENT, cursor), { [role]: true, [tum]: false });
+    same(gone(PERSON, cursor), { [role]: false, [tum]: false });
+    // A device holding back sensitive notes keeps no position, so it always starts from a snapshot.
+    same(gone(AGENT, null), { [role]: true });
+    same(gone(PERSON, null), {});
   },
 
   "a client whose principal changed since its cursor gets a snapshot": (sql, fixtures) => {

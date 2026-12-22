@@ -374,7 +374,11 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     "CREATE INDEX audit_created ON audit (createdNote) WHERE createdNote IS NOT NULL",
   ],
   [classifyAreas],
-  ["ALTER TABLE changes ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0"],
+  [
+    "ALTER TABLE changes ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0",
+    // Nothing says what class a note purged before this had, so each counts as sensitive.
+    "UPDATE changes SET sensitive = 1 WHERE noteId NOT IN (SELECT id FROM notes)",
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
