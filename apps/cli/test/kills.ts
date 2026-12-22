@@ -171,7 +171,7 @@ const start = (room: Room, options: Partial<DaemonOptions> = {}) =>
     ...options,
   });
 
-/** The longest any wait for the two sides took, in ms. Windows in CI has taken over ten seconds. */
+/** The longest any wait for the two sides took, in ms. Windows in CI takes over seven seconds on a good run. */
 export let slowest = 0;
 async function until(done: () => boolean, ms = 30_000): Promise<boolean> {
   const began = Date.now();
