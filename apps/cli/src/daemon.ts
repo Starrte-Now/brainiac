@@ -297,10 +297,11 @@ export class Daemon {
   }
 
   async #attach(): Promise<void> {
+    // Before opening takes the notes away, so being killed between the two never leaves a mark for notes that are gone.
+    if (!this.#options.keepSensitive) this.#state.keepsNone();
     this.#client = await SyncClient.open(this.#clientOptions());
     for (const [id, remote] of this.#client.state.remote) this.#recordPaths.set(id, remote.path);
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
-    if (!this.#options.keepSensitive) this.#state.keepsNone();
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));

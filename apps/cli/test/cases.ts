@@ -29,6 +29,7 @@ import { callTool, chunkNote, mutate, PERSON, putChunks, search, serve } from "@
 import { decodeClientMessage, patch } from "@kipi/core";
 import type { NoteState } from "@kipi/core";
 
+import { SyncClient } from "@kipi/sync";
 import { doctor, lockVault, request, restore, watchRequests } from "../src/commands.ts";
 import { Daemon } from "../src/daemon.ts";
 import type { DaemonOptions } from "../src/daemon.ts";
@@ -1862,6 +1863,27 @@ const cases: Record<string, () => Promise<void>> = {
     equal((await copy.call("query", {})).ok, false, "a copy that can't be read answers nothing");
     unreadable = false;
     same(await all(), [false, false, false, false], "from the next call, in a server already running");
+
+    // Killed as it starts with them off, once their notes are gone.
+    options.keepSensitive = true;
+    const unsure = async () => {
+      const answer = await copy.call("query", {});
+      return answer.ok ? /may be missing/.test(JSON.stringify(answer)) : undefined;
+    };
+    const v4 = await open(record, v.root, { keepSensitive: true, tokenKey: tokenKey(token) });
+    await v4.until(async () => (await unsure()) === false, "a sync that keeps them");
+    v4.daemon.stop();
+    const opening = SyncClient.open.bind(SyncClient);
+    SyncClient.open = async (client) => {
+      await opening(client);
+      throw new Error("killed");
+    };
+    await open(record, v.root, { tokenKey: tokenKey(token) }).then(
+      () => ok(false, "it started"),
+      () => {},
+    );
+    SyncClient.open = opening;
+    same([await all(), await unsure()], [[false, false, false, false], true]);
     copy.close();
   },
 
