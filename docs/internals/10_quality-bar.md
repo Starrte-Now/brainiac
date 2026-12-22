@@ -106,6 +106,13 @@ timers. Lint enforces it in test files:
 - **A skipped test names its issue** (`kipi/no-unreasoned-skip`). `skip`, `todo`, `fails`, `skipIf` and `runIf`
   need `// quarantine: #<issue> <why>` on the line above. `.only` fails in CI.
 
+### Sync, end to end
+
+`vp run e2e:sync` starts the standalone server and runs the real daemon on a real folder. It changes notes and files on
+both sides, takes the laptop offline, kills the daemon at different moments, then compares every note. It prints how
+long each change took to reach the other side. CI runs it on Linux and Windows for each PR, and on macOS too on `main`. The times are for reading, not a
+gate: a runner's speed varies.
+
 ### Browser tests
 
 Behaviour that needs a real browser (focus, keys, pointer, a component wired to its hooks) gets a
