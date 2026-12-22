@@ -9,6 +9,17 @@ for (const name of Object.keys(cases)) {
   if (process.platform === "win32" && NOT_ON_WINDOWS.has(name)) continue;
   if (only.length === 0 || only.some((part) => name.includes(part))) results[name] = await runCase(name);
 }
-for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+// A failed case may leave its daemon running, and Windows won't remove a folder with an open file. That is a result
+// of its own, so it never hides the case that failed.
+const stuck = folders.flatMap((folder) => {
+  try {
+    rmSync(folder, { recursive: true, force: true });
+    return [];
+  } catch (error) {
+    return [String(error)];
+  }
+});
+results["every case lets go of its folder"] =
+  stuck.length === 0 ? { ok: true } : { ok: false, error: stuck.join("\n") };
 console.log(JSON.stringify(results));
 process.exit(0);
