@@ -184,7 +184,7 @@ try {
       `| ${name} | ${percentile(samples, 0.5).toFixed(0)} ms | ${percentile(samples, 0.95).toFixed(0)} ms | ${bar} |`,
     );
   console.log(
-    `${cpus()[0]?.model ?? "unknown CPU"}, ${availableParallelism()} cores, ${Math.round(totalmem() / 2 ** 30)} GB, ${platform()} ${arch()}, Bun ${Bun.version}, ${LOCAL_MODEL}, threads: ${worker.threads}, load ${loadavg()[0]?.toFixed(1)}\n`,
+    `${cpus()[0]?.model ?? "unknown CPU"}, ${availableParallelism()} hardware threads, ${Math.round(totalmem() / 2 ** 30)} GB, ${platform()} ${arch()}, Bun ${Bun.version}, ${LOCAL_MODEL}, threads: ${worker.threads}, load ${loadavg()[0]?.toFixed(1)}\n`,
   );
   console.log(`| ${SAMPLES} searches each, 20k chunks | p50 | p95 | target |\n| --- | --- | --- | --- |`);
   row("a question it hasn't seen", fresh.total, `${TARGET} ms`);

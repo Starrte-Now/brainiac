@@ -2398,7 +2398,7 @@ const cases: Record<string, () => Promise<void>> = {
       () => ok(false, "it answered"),
       (error: unknown) => ok(/worker stopped/.test(String(error)), String(error)),
     );
-    same([1, 2, 4, 8, 20].map(threadsFor), [1, 1, 2, 3, 3], "never more than half the cores");
+    same([1, 2, 4, 8, 20].map(threadsFor), [1, 1, 2, 3, 3], "never more than half the hardware threads");
   },
 
   async "doctor reports when the runtime cannot embed notes"() {

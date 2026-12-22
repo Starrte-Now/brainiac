@@ -6,7 +6,7 @@ import factory from "onnxruntime-web/ort-wasm-simd-threaded.mjs";
 
 const START_MS = 5_000;
 
-/** Half the machine's cores, up to 3. A fourth was slower on an Apple M4 and saved 25 ms on a 14-core Intel laptop. */
+/** Half the machine's hardware threads, up to 3. A fourth was slower on an Apple M4 and saved 25 ms on a 14-core Intel laptop. */
 export const threadsFor = (cores = availableParallelism()) => Math.max(1, Math.min(3, Math.floor(cores / 2)));
 
 /**
