@@ -138,8 +138,9 @@ history may keep the link. Treat it like a password, and never paste one into an
 
 - **Each agent its own account.** `--as <tag>` on `dev:sign-in` and `dev:token`. Dev accounts never reach Clerk,
   so there is no limit.
-- **Scenarios.** `vp run e2e --stage <stage>` runs every scenario at once against this machine's server, or one
-  after another on a deployed stage, each in its own browser context on a fresh account. `--scenario <name>` runs
+- **Scenarios.** `vp run e2e --stage <stage>` runs every scenario at once, each in its own browser context on a fresh
+  account. On a stage you just deployed, run `vp run doctor --stage <stage>` first. It waits out the first 15 seconds or
+  so, when Cloudflare still answers some requests with a 404 of its own and a page can come up blank. `--scenario <name>` runs
   one, `--headed` shows the browser, and `--evidence <dir>` saves a screenshot after each step. The
   [quality bar](../internals/10_quality-bar.md) has the rules for writing tests and scenarios.
 

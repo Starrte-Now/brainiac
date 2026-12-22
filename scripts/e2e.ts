@@ -103,11 +103,7 @@ export async function runScenarios(
   const browser = await chromium.launch({ headless: !opts.headed });
   try {
     const all = names.length > 0 ? names : Object.keys(SCENARIOS).filter(isScenario);
-    if (stage === "standalone" || stage === "local")
-      return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
-    const outcomes: Array<Outcome> = [];
-    for (const name of all) outcomes.push(await runScenario(browser, stage, name, opts.evidence));
-    return outcomes;
+    return await Promise.all(all.map((name) => runScenario(browser, stage, name, opts.evidence)));
   } finally {
     await browser.close();
   }

@@ -2,6 +2,7 @@
 import * as S from "effect/Schema";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { request } from "node:https";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -244,11 +245,33 @@ export async function stageOrigin(stage: string) {
   return `https://${workerName(stage)}.${subdomain}.workers.dev`;
 }
 
-export async function waitForWorker(origin: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const res = await get(`${origin}/health`).catch(() => undefined);
-    if (res?.ok) return true;
-    await new Promise((resolve) => void setTimeout(resolve, 2_000));
+/** One answer over a connection of its own: a kept-alive one stays on the same Cloudflare server. */
+const healthy = (origin: string) =>
+  new Promise<boolean>((resolve) => {
+    const asked = request(`${origin}/health`, { agent: false, timeout: 5_000 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    asked.on("timeout", () => asked.destroy());
+    asked.on("error", () => resolve(false));
+    asked.end();
+  });
+
+const sleep = (ms: number) => new Promise<void>((resolve) => void setTimeout(resolve, ms));
+
+/** Waits until a stage answers every time, not just once. For about 15 seconds after a Worker's first deploy, some of
+ * Cloudflare's servers don't know it yet and answer a 404 of their own, one request in twenty. A page that loads then
+ * can lose a script or its session and come up blank (#335). */
+export async function waitForWorker(
+  origin: string,
+  { ask = healthy, burst = 16, clean = 20, tries = 240, everyMs = 250 } = {},
+): Promise<boolean> {
+  let streak = 0;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const answers = await Promise.all(Array.from({ length: burst }, () => ask(origin)));
+    streak = answers.every(Boolean) ? streak + 1 : 0;
+    if (streak === clean) return true;
+    await sleep(everyMs);
   }
   return false;
 }
