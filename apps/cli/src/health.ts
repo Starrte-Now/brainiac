@@ -13,6 +13,8 @@ export interface Health {
   readonly notes: number;
   readonly copies: number;
   readonly pending: number;
+  /** Saves the system never reported, found by looking the folder over. */
+  readonly late: number;
   readonly held: Readonly<Record<string, number>>;
 }
 
@@ -55,6 +57,7 @@ export function healthOf(daemon: Daemon, settings: Pick<Health, "keepsSensitive"
     notes: daemon.client.state.remote.size,
     copies: files?.store.held().filter((file) => !file.gone).length ?? 0,
     pending: daemon.client.state.pending.length,
+    late: daemon.late,
     held,
   };
 }

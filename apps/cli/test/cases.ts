@@ -17,6 +17,7 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  utimesSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -95,6 +96,7 @@ async function open(record: TestRecord, root: string, options: Partial<DaemonOpt
     deviceId: "laptop",
     connect: record.connect,
     debounceMs: 20,
+    sweepMs: 250, // a save the system drops would otherwise leave a case waiting for good
     ...options,
   });
   const read = (path: string) =>
@@ -2434,6 +2436,7 @@ const cases: Record<string, () => Promise<void>> = {
       deviceId: "laptop",
       connect: socketLink(`http://localhost:${port}`, "the token"),
       debounceMs: 20,
+      sweepMs: 250,
     });
     const until = async (done: () => boolean, what: string) => {
       for (let events = 0; !done(); events++) {
@@ -2898,6 +2901,25 @@ cases["a remote case-only rename lands on disk and later remote edits still appl
   v.daemon.stop();
 };
 
+cases["hearing of a file's old name after a case-only rename doesn't rename it back"] = async () => {
+  let heard: ((event: string, name: string) => void) | undefined;
+  const v = await vault({
+    watch: (_root, _options, changed) => {
+      heard = changed;
+      return { close() {}, on() {} };
+    },
+  });
+  v.record.move(A, "notes/A.md");
+  await v.until(() => v.daemon.state.pathOf(A) === "notes/A.md", "the rename");
+  heard?.("rename", "notes/a.md");
+  heard?.("rename", "notes/A.md");
+  await v.daemon.nextBatch();
+  same(v.daemon.client.state.pending, [], "nothing is sent");
+  await Bun.sleep(300); // a look over the folder finds the old name gone too
+  equal(v.record.note(A)?.path, "notes/A.md");
+  v.daemon.stop();
+};
+
 cases["remote classify with keepSensitive updates index.db privacy family"] = async () => {
   const v = await vault({ keepSensitive: true });
   const raw = v.read("notes/a.md")!;
@@ -3043,6 +3065,38 @@ cases["the guide names a sensitive note only on a device that keeps them, even w
   });
   stopped.stop();
   ok(!told().includes("CANARY-7Q3X") && !told().includes(C), "and forgets them once it stops keeping them");
+};
+
+cases["a save, a delete and a new file the system never reports sync all the same"] = async () => {
+  const deaf = { close() {}, on() {} };
+  const v = await vault({ watch: () => deaf });
+  v.write("notes/a.md", `${v.read("notes/a.md")}saved unheard\n`);
+  rmSync(join(v.root, "notes/b.md"));
+  v.write("notes/new.md", "---\ntype: Note\ntitle: New\n---\n");
+  const ahead = new Date(Date.now() + 60 * 60_000); // from a machine whose clock runs ahead
+  utimesSync(join(v.root, "notes/new.md"), ahead, ahead);
+  await v.until(
+    () =>
+      (v.record.note(A)?.raw.includes("saved unheard") ?? false) &&
+      v.record.note(B)?.deletedAt !== null &&
+      v.record.sql.all("SELECT 1 FROM notes WHERE path = 'notes/new.md'").length > 0,
+    "all three in the record",
+  );
+  equal(v.daemon.late, 3, "each counted once");
+  const slow = "---\ntype: Note\ntitle: Slow\n---\n";
+  for (let written = 0; written < 6; written++) {
+    v.write("notes/slow.md", `${slow}${"more\n".repeat(written)}`);
+    await Bun.sleep(100);
+    equal(v.read("notes/slow.md")?.includes("id: "), false, "a file still being written is left alone");
+  }
+  await v.until(
+    () => v.record.byPath("notes/slow.md")?.raw.endsWith("more\n".repeat(5)) ?? false,
+    "it whole",
+  );
+  equal(v.daemon.late, 4);
+  await Bun.sleep(600);
+  equal(v.daemon.late, 4, "and none again while nothing changes");
+  v.daemon.stop();
 };
 
 cases["notes the daemon wrote just before it was killed don't count toward a mass change"] = async () => {

@@ -318,6 +318,10 @@ Each is rare, and none overwrites a save the daemon has seen.
   minutes and read again after each batch, which catches an editor still writing into its open copy. An editor
   holding a file open longer than that is missed. Kept files and temp files carry their note's id or name, so the
   next start recovers a crash mid-write.
+- **A save the system doesn't report still syncs.** The daemon hears of changes from the system, which drops one now
+  and then, mostly in a burst or just after a start. So once a minute it also looks over every file's time and size,
+  and reads the ones that moved. That took 12 ms for 5,000 files on an M4. How many saves only this found is in the
+  laptop's report (`late`), for people who share usage.
 - **Other sync tools.** `kipi doctor` detects and warns about iCloud, Dropbox, Google Drive and Obsidian Sync
   folders. Their conflict copies are ignored, except Google Drive's, which sync as notes of their own, since
   "name (1).md" is also a name people choose.
