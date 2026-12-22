@@ -37,7 +37,10 @@ export function fixtureNotes() {
     .toSorted()
     .map((path) => ({
       path,
-      raw: readFileSync(join(FIXTURES, path), "utf8").replace(/^verified:.*\n/m, ""),
+      // Git gives Windows its own line endings.
+      raw: readFileSync(join(FIXTURES, path), "utf8")
+        .replaceAll("\r\n", "\n")
+        .replace(/^verified:.*\n/m, ""),
       class: path.startsWith("facts/tests/") ? ("sensitive" as const) : ("normal" as const),
     }));
 }
