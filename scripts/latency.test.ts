@@ -105,3 +105,13 @@ it("adds up the record's time over a save and its read, and fails when a first s
   expect(await timed([step(900), step(10)], () => at)).toEqual({ totalMs: 930, recordMs: 910, ok: true });
   expect((await timed([step(1, 500), step(10)], () => at)).ok).toBe(false);
 });
+
+const reads = (raw: string) => ({
+  send: async () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: raw }] } })),
+  has: "title: Wait 3",
+});
+
+it("fails a read that came back without the note, however fast", async () => {
+  expect((await timed([reads("title: Wait 3")])).ok).toBe(true);
+  expect((await timed([reads("No note at notes/wait-3.md")])).ok).toBe(false);
+});

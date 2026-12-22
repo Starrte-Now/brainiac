@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 
 import * as S from "effect/Schema";
 
-import { mcpToken, seed, signInLink } from "./dev-auth.ts";
+import { cliToken, mcpToken, seed, signInLink } from "./dev-auth.ts";
 
 export interface Wait {
   readonly totalMs: number;
@@ -17,14 +17,14 @@ export interface Wait {
   readonly ok: boolean;
 }
 
-export type Send = (method: string, params: object) => Promise<Response>;
-
 const Answer = S.decodeUnknownOption(S.Struct({ result: S.Struct({ isError: S.optionalKey(S.Boolean) }) }));
 
 export interface Step {
   readonly send: () => Promise<Response>;
   /** Whether the record works on it, so its time is expected. `initialize` never reaches a record. */
   readonly record?: false;
+  /** What a right answer has in it. Without it the wait failed: a fast answer without the note isn't a read. */
+  readonly has?: string;
 }
 
 /** Requests one after the other, timed until the last whole answer. If any fails the wait did, and it is counted. */
@@ -33,12 +33,13 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
   let recordMs: number | undefined = 0;
   let ok = true;
   try {
-    for (const { send, record } of steps) {
+    for (const { send, record, has } of steps) {
       const res = await send();
       const text = await res.text();
       const line = text.split("\n").find((each) => each.startsWith("data:"));
       const answer = Answer(JSON.parse(line?.slice(5) ?? text));
       ok &&= res.ok && answer._tag === "Some" && answer.value.result.isError !== true;
+      ok &&= has === undefined || text.includes(has);
       if (record === false) continue;
       const said = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
       recordMs = said === undefined || recordMs === undefined ? undefined : recordMs + Number(said);
@@ -83,20 +84,22 @@ async function main() {
   const { origin, token } = await signInLink(stage);
   await seed(origin, token, as);
   const { access_token: bearer } = await mcpToken(origin, token, as, { level: "write", hold: "0" });
+  // Another client of the same person, with a connection of its own.
+  const reader = await cliToken(origin, token, as);
   let id = 0;
-  const send: Send = (method, params) =>
+  const send = (method: string, params: object, by = bearer) =>
     fetch(`${origin}/mcp`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${bearer}`,
+        authorization: `Bearer ${by}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": "2025-06-18",
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     });
-  const tool = (name: string, args: object): Step => ({
-    send: () => send("tools/call", { name, arguments: args }),
+  const tool = (name: string, args: object, by?: string): Step => ({
+    send: () => send("tools/call", { name, arguments: args }, by),
   });
   const QUESTIONS = ["Where did I intern?", "What did the thesis measure?", "Which papers have I written?"];
   const ask = (i: number) => ({ mode: "context", question: `${QUESTIONS[i % QUESTIONS.length]} (${i})` });
@@ -121,10 +124,10 @@ async function main() {
       await timed([tool("get", { paths: ["facts/roles/acme-intern-2025.md"] })]),
     );
     note(
-      "save a note, then read it in a separate request",
+      "save a note, then another client reads it",
       await timed([
         tool("create", { type: "Note", path: `notes/wait-${i}.md`, fields: { title: `Wait ${i}` } }),
-        tool("get", { paths: [`notes/wait-${i}.md`] }),
+        { ...tool("get", { paths: [`notes/wait-${i}.md`] }, reader), has: `title: Wait ${i}` },
       ]),
     );
   }

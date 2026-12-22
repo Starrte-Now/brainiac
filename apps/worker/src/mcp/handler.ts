@@ -90,26 +90,25 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     ...(request.headers.get(BACKGROUND_HEADER) === "1" && { background: true }),
     origin,
   };
-  const isToolCall =
-    request.method === "POST" && /"method"\s*:\s*"tools\/call"/.test(await request.clone().text());
-  let recordMs: number | undefined;
+  let began: number | undefined;
+  const calls: Array<Promise<Answer>> = [];
   const response = await serveTools(
     request,
-    async (name, args) => {
-      const asked = Date.now();
-      try {
-        return await record.tool(via, name, args);
-      } finally {
-        recordMs = Date.now() - asked;
-      }
+    (name, args) => {
+      began ??= Date.now();
+      const answer = record.tool(via, name, args);
+      calls.push(answer);
+      return answer;
     },
     { ...(options.passages && { passages: true }) },
   );
-  // How long the record took, so a client can tell it from the network (scripts/latency.ts). A number, nothing else. The
-  // answer starts before the tool has run, so this waits for its end, as the client does. Only for a tool call: other answers can be streams that stay open.
-  if (!isToolCall) return response;
-  const body = await response.arrayBuffer();
-  const timed = new Response(body.byteLength > 0 ? body : null, response);
-  if (recordMs !== undefined) timed.headers.set("server-timing", `record;dur=${recordMs}`);
+  // A tool call has begun by now. Anything else goes straight back: a listen stream stays open, and a body over the
+  // size limit was never read.
+  if (began === undefined) return response;
+  // How long the record took, so a client can tell it from the network (scripts/latency.ts). A number, nothing else. A
+  // header goes out before the answer, so the answer waits for the tool to end, as the client does.
+  await Promise.allSettled(calls);
+  const timed = new Response(response.body, response);
+  timed.headers.set("server-timing", `record;dur=${Date.now() - began}`);
   return timed;
 }

@@ -128,7 +128,8 @@ branch, so `--stage dev_$USER` reads them back.
 made-up notes ([`latency.ts`](../../scripts/latency.ts)). It writes notes, so it refuses prod.
 
 - **Where each wait starts and ends.** From sending a request until its whole answer has arrived. A new chat's first
-  useful answer is `initialize` and then `ask`. A save and its read, in a separate request, start before the save is sent.
+  useful answer is `initialize` and then `ask`. A save and its read start before the save is
+  sent, and end when another client, with its own token, has the note. A read without the note counts as failed.
 - **The record's time is what the server says**, in the `server-timing` header of a `/mcp` answer: one number, how long
   the record took, a question's embedding included. The rest is network, TLS and the Worker's token check. When the
   server doesn't say, the table says it isn't known.
