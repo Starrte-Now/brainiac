@@ -347,7 +347,19 @@ async function sweepInstallation(deps: Deps, installationId: number, only?: stri
   return repos.length;
 }
 
-export async function sweep(deps: Deps): Promise<{ readonly swept: number; readonly failed: number }> {
+/** Sweeps every installation in one cron run. `requests` counts its calls to GitHub: when that nears the Worker's
+ * subrequest limit, give each installation a message on the jobs queue instead. */
+export async function sweep(
+  given: Deps,
+): Promise<{ readonly swept: number; readonly failed: number; readonly requests: number }> {
+  let requests = 0;
+  const deps: Deps = {
+    ...given,
+    fetch: (input, init) => {
+      requests++;
+      return given.fetch(input, init);
+    },
+  };
   const { rows: whole } = await deps.db.query<{ id: string }>(
     `select distinct i."id" from "github_installations" i join "github_links" l on l."installationId" = i."id"
      where not i."suspended" and l."repos" is null order by i."id"`,
@@ -379,7 +391,7 @@ export async function sweep(deps: Deps): Promise<{ readonly swept: number; reado
       console.error("github sweep failed", id, error);
     }
   }
-  return { swept, failed };
+  return { swept, failed, requests };
 }
 
 const hex = (bytes: ArrayBuffer) =>

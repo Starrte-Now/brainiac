@@ -218,7 +218,7 @@ describe("linking an installation", () => {
 describe("the daily sweep", () => {
   it("reads only pages that changed since the last sweep, by ETag", async () => {
     await link();
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0, requests: 2 });
     expect(records.told.get(BASE)).toHaveLength(1);
 
     await sweep(deps);
@@ -247,7 +247,7 @@ describe("the daily sweep", () => {
     await link(INSTALLATION);
     await link(7777, OTHER_BASE);
     gh.limited.add(INSTALLATION);
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 1 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 1, requests: 4 });
     expect(records.told.get(OTHER_BASE)).toHaveLength(1);
     expect(records.told.get(BASE)).toBeUndefined();
   });
@@ -256,7 +256,7 @@ describe("the daily sweep", () => {
     await link();
     await db.query(`insert into "github_installations" ("id", "account") values (8888, 'nobody')`);
     await db.query(`update "github_installations" set "suspended" = true where "id" = $1`, [INSTALLATION]);
-    expect(await sweep(deps)).toEqual({ swept: 0, failed: 0 });
+    expect(await sweep(deps)).toEqual({ swept: 0, failed: 0, requests: 0 });
     expect(gh.requests).toEqual([]);
   });
 });
@@ -404,7 +404,7 @@ describe("an organization's installation", () => {
     });
     await deliver("repository", { action: "deleted", installation, repository: secret });
     await deliver("installation_repositories", { action: "added", installation, repositories_added: [] });
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0, requests: 2 });
     expect(names()).toEqual(["seat-lab/seat-sensor-firmware"]);
     expect(gh.listings()).toEqual([]);
 
@@ -444,11 +444,11 @@ describe("an organization's installation", () => {
     expect(gh.refreshes).toEqual(["refresh-1", "refresh-2"]);
 
     gh.refresh = 99;
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0, requests: 1 });
     expect((await linked(db, BASE))[0]?.member).toEqual({ repos: [], lapsed: true });
     await deliver("star", { action: "created", installation, repository: { ...team, stargazers_count: 50 } });
     const before = gh.requests.length;
-    expect(await sweep(deps)).toEqual({ swept: 0, failed: 0 });
+    expect(await sweep(deps)).toEqual({ swept: 0, failed: 0, requests: 0 });
     expect(gh.requests).toHaveLength(before);
     expect(records.told.get(BASE)?.some((r) => "stars" in r && r.stars === 50)).toBe(false);
 
