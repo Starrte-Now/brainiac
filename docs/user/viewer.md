@@ -18,7 +18,6 @@ The note pane shows a form for the fields its type defines and the body as markd
 - **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it.
 - **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
-- **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it. See [Privacy and approvals](./privacy.md).
 - **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. The overview lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
 - **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.

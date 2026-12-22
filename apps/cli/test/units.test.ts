@@ -345,9 +345,9 @@ const checkOf = (unindexed?: object) =>
 
 describe("kipi doctor, on the record's search", () => {
   it("says what this device may see that search doesn't hold, and where to retry", () => {
-    expect(checkOf({ failed: 1, pending: 2 })).toEqual({
+    expect(checkOf({ failed: 2, pending: 2, paths: ["facts/grant.md"] })).toEqual({
       ok: false,
-      text: "1 note in your record can't be fully searched: indexing failed. Retry at https://kipi.example. 2 notes still being indexed.",
+      text: "2 notes in your record can't be fully searched: indexing failed. Open each at https://kipi.example and press Retry: facts/grant.md, and 1 more. 2 notes still being indexed.",
     });
     expect(checkOf({ failed: 0, pending: 2 })).toMatchObject({
       ok: true,

@@ -4,7 +4,7 @@ import type { Check } from "./commands.ts";
 import { callRecord, RefusedToken } from "./record.ts";
 
 const Described = type({
-  counts: { "unindexed?": { failed: "number", pending: "number" } },
+  counts: { "unindexed?": { failed: "number", pending: "number", "paths?": "string[]" } },
 });
 
 const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
@@ -13,11 +13,11 @@ const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 export function searchCheck(described: unknown, server: string): Check {
   const answer = Described(described);
   if (answer instanceof type.errors) return { ok: false, text: "Kipi's answer about search made no sense." };
-  const { failed = 0, pending = 0 } = answer.counts.unindexed ?? {};
+  const { failed = 0, pending = 0, paths = [] } = answer.counts.unindexed ?? {};
   if (failed > 0)
     return {
       ok: false,
-      text: `${notes(failed)} in your record can't be fully searched: indexing failed. Retry at ${server}.${pending > 0 ? ` ${notes(pending)} still being indexed.` : ""}`,
+      text: `${notes(failed)} in your record can't be fully searched: indexing failed. Open ${failed === 1 ? "it" : "each"} at ${server} and press Retry: ${paths.join(", ")}${failed > paths.length ? `, and ${failed - paths.length} more` : ""}.${pending > 0 ? ` ${notes(pending)} still being indexed.` : ""}`,
     };
   if (pending > 0)
     return { ok: true, text: `${notes(pending)} in your record still being indexed for search.` };

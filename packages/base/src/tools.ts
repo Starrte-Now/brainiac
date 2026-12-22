@@ -1191,7 +1191,11 @@ function countsOf(sql: Sql, reader: Principal, offline = false) {
     byType,
     byFolder,
     ...((failed.length > 0 || pending.length > 0) && {
-      unindexed: { failed: failed.length, pending: pending.length },
+      unindexed: {
+        failed: failed.length,
+        pending: pending.length,
+        ...(failed.length > 0 && { paths: failed.slice(0, NAMED_FAILURES).map(({ path }) => path) }),
+      },
     }),
   };
 }
