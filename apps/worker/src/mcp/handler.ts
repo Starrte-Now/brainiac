@@ -90,7 +90,22 @@ export async function serveMcp(request: Request, records: Records, options: McpO
     ...(request.headers.get(BACKGROUND_HEADER) === "1" && { background: true }),
     origin,
   };
-  return serveTools(request, (name, args) => record.tool(via, name, args), {
-    ...(options.passages && { passages: true }),
-  });
+  let recordMs: number | undefined;
+  const response = await serveTools(
+    request,
+    async (name, args) => {
+      const asked = Date.now();
+      try {
+        return await record.tool(via, name, args);
+      } finally {
+        recordMs = Date.now() - asked;
+      }
+    },
+    { ...(options.passages && { passages: true }) },
+  );
+  if (recordMs === undefined) return response;
+  // How long the record took, so a client can tell it from the network (scripts/latency.ts). A number, nothing else.
+  const timed = new Response(response.body, response);
+  timed.headers.set("server-timing", `record;dur=${recordMs}`);
+  return timed;
 }

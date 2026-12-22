@@ -1,0 +1,73 @@
+import { expect, it } from "vite-plus/test";
+
+import { row, timed } from "./latency.ts";
+import type { Wait } from "./latency.ts";
+
+/** A server whose record and network each take what they are told to, on a clock only they move. */
+function clocked({
+  record,
+  network,
+  ok = true,
+  says = true,
+}: {
+  record: number;
+  network: number;
+  ok?: boolean;
+  says?: boolean;
+}) {
+  let at = 0;
+  const send = async () => {
+    at += record + network;
+    return new Response(`data: ${JSON.stringify({ result: { isError: !ok } })}\n`, {
+      headers: says ? { "server-timing": `record;dur=${record}` } : {},
+    });
+  };
+  return timed(send, () => at);
+}
+const cells = (waits: ReadonlyArray<Wait>) =>
+  row("x", waits)
+    .split("|")
+    .slice(2, -1)
+    .map((cell) => cell.trim());
+
+it("puts a slow record in the record's time, and a slow network in the rest", async () => {
+  expect(cells([await clocked({ record: 40, network: 10 })])).toEqual([
+    "1",
+    "0",
+    "50",
+    "too few",
+    "40",
+    "10",
+  ]);
+  expect(cells([await clocked({ record: 900, network: 10 })])).toEqual([
+    "1",
+    "0",
+    "910",
+    "too few",
+    "900",
+    "10",
+  ]);
+  expect(cells([await clocked({ record: 40, network: 700 })])).toEqual([
+    "1",
+    "0",
+    "740",
+    "too few",
+    "40",
+    "700",
+  ]);
+});
+
+it("counts what failed, and says when the server didn't give its time", async () => {
+  const failed = await timed(async () => {
+    throw new Error("offline");
+  });
+  const refused = await clocked({ record: 1, network: 1, ok: false });
+  const silent = await clocked({ record: 40, network: 10, says: false });
+  expect(cells([failed, refused, silent])).toEqual(["1", "2", "50", "too few", "- (known for 0)", "-"]);
+});
+
+it("gives a p95 only when there are enough to have one", () => {
+  const waits = Array.from({ length: 20 }, (_, i) => ({ totalMs: i + 1, recordMs: 1, ok: true }));
+  expect(cells(waits)[3]).toBe("19");
+  expect(cells(waits.slice(1))[3]).toBe("too few");
+});

@@ -35,6 +35,7 @@
     "eval:review-detectors": "node evals/review-detectors/run.ts",
     "eval:retrieval": "node evals/retrieval/run.ts",
     "eval:structure": "node evals/structure/run.ts",
+    "latency": "node scripts/latency.ts",
     "logs": "node scripts/logs.ts",
     "prod-watch": "node scripts/prod-watch.ts",
     "search-explain": "node scripts/search-explain.ts",
