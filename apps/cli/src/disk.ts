@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
+  constants,
   existsSync,
   fsyncSync,
   linkSync,
@@ -41,6 +42,8 @@ export interface Disk {
   readonly discardUnkept?: boolean;
   readonly step?: (step: Step, path: string) => void;
   readonly exchange?: typeof exchange;
+  /** Told what is about to be put in the folder (`writeJournal`). */
+  readonly writing?: (text: string) => void;
 }
 
 const read = (path: string): string | undefined => {
@@ -173,6 +176,50 @@ function keep(disk: Disk, file: string, noteId: string | undefined): string | un
   return undefined;
 }
 
+/**
+ * What the daemon is about to put in the folder, kept until it is recorded. One killed between the two finds its own
+ * write at its next start, and this is how it knows it from the person's. Digests only: a note's text stays in its file.
+ */
+export interface Journal {
+  /** What the last daemon was writing when it was killed. */
+  readonly left: ReadonlySet<string>;
+  add(text: string): void;
+  clear(): void;
+}
+
+export function writeJournal(root: string): Journal {
+  const meta = join(root, ".kipi");
+  const file = join(meta, "writing");
+  const left = new Set((readPlain(file) ?? "").split("\n").filter(Boolean));
+  let empty = left.size === 0;
+  return {
+    left,
+    add(text) {
+      try {
+        if (!realFolder(meta)) return;
+        const fd = openSync(
+          file,
+          constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+          0o600,
+        );
+        try {
+          writeSync(fd, `${sha256Of(text)}\n`);
+          empty = false;
+        } finally {
+          closeSync(fd);
+        }
+      } catch {
+        // Without it a kill at the wrong moment may count one change too many. The write itself matters more.
+      }
+    },
+    clear() {
+      if (empty) return;
+      empty = true;
+      rmSync(file, { force: true });
+    },
+  };
+}
+
 const TAKEN: Placed = { disk: undefined, taken: true };
 
 export function place(
@@ -188,6 +235,7 @@ export function place(
   if (!inVault(disk, path)) return TAKEN;
   const staged = temp(full, text);
   disk.step?.("temp", path);
+  disk.writing?.(text);
   let kept: string | undefined;
   let retained = false;
   try {
@@ -274,7 +322,7 @@ export interface Copy {
 
 export type Outcome = "done" | "missing" | "changed" | "taken";
 
-export const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+export const sha256Of = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 
 const incoming = (disk: Disk) => asideFolder({ ...disk, aside: join(disk.root, ".kipi", "incoming") });
 

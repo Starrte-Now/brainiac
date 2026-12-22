@@ -298,6 +298,9 @@ Each is rare, and none overwrites a save the daemon has seen.
     isn't put back until that edit is resolved.
   - Deleting the vault folder outright also pauses. Nothing is deleted in the record, and `kipi repair` writes the
     folder back, pending changes included.
+- **A write that never got recorded is still the daemon's.** It journals a digest of what it is about to put in the
+  folder (`.kipi/writing`) and clears it once that is recorded. One killed between the two finds its own write at its
+  next start, and doesn't count it toward a pause.
 - **Many files at once pause uploads alone.** The limits are the same, counted over files the person hasn't been asked
   about. `kipi resume` uploads them. `kipi resume --undo` leaves them on this laptop only, for good, and changes no note
   unless notes are paused too.

@@ -25,10 +25,12 @@ import {
   readNote,
   readPlain,
   remove,
+  sha256Of,
   tempTarget,
   walkVault,
+  writeJournal,
 } from "./disk.ts";
-import type { Disk, Placed } from "./disk.ts";
+import type { Disk, Journal, Placed } from "./disk.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync } from "./file-sync.ts";
@@ -112,6 +114,7 @@ export class Daemon {
   readonly held = new Map<string, string>();
   readonly #batches = new Set<() => void>();
   readonly #disk: Disk;
+  readonly #journal: Journal;
   readonly #inICloud: boolean;
   readonly #guide: FolderGuide;
   readonly files: FileSync | undefined;
@@ -122,7 +125,13 @@ export class Daemon {
     this.#state = state;
     this.#index = index;
     this.#repairing = repairing;
-    this.#disk = { root: options.root, aside: join(options.root, ".kipi", "displaced"), ...options.disk };
+    this.#journal = writeJournal(options.root);
+    this.#disk = {
+      root: options.root,
+      aside: join(options.root, ".kipi", "displaced"),
+      ...options.disk,
+      writing: (text) => this.#journal.add(text),
+    };
     this.#inICloud = inICloud(options.root);
     this.#guide = new FolderGuide({
       disk: this.#disk,
@@ -382,7 +391,9 @@ export class Daemon {
     } finally {
       this.#depth--;
     }
-    if (this.#depth === 0) this.#truncateLog(); // a checkpoint can't run inside a transaction
+    if (this.#depth > 0) return;
+    this.#journal.clear();
+    this.#truncateLog(); // a checkpoint can't run inside a transaction
   }
 
   #depth = 0;
@@ -496,8 +507,11 @@ export class Daemon {
         return typeof id === "string" && gone.get(id) === c.text ? [id] : [];
       }),
     );
+    const ours = ({ text }: (typeof changes)[number]) =>
+      text !== undefined && this.#journal.left.size > 0 && this.#journal.left.has(sha256Of(text));
     const notes = new Set(
       changes
+        .filter((change) => !ours(change))
         .map((c) => c.known?.noteId ?? (c.text && idOf(c.text)) ?? c.path)
         .filter((note) => typeof note !== "string" || !moves.has(note)),
     );

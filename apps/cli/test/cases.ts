@@ -2823,6 +2823,35 @@ cases["the guide names a sensitive note only on a device that keeps them, even w
   ok(!told().includes("CANARY-7Q3X") && !told().includes(C), "and forgets them once it stops keeping them");
 };
 
+cases["notes the daemon wrote just before it was killed don't count toward a mass change"] = async () => {
+  const v = await vault({}, undefined, 9);
+  const written = "01M6AAAAAAAAAAAAAAAAAAAAD1";
+  // The file is in place, and the write that says so never lands, as when the daemon is killed between the two.
+  v.daemon.state.setKnown = () => {
+    throw new Error("killed");
+  };
+  const site = v.record.client();
+  await v.until(() => site.working(A) !== undefined, "the site to load");
+  site.edit(A, setField(site.working(A)!, "status", "from the site"));
+  site.create(written, "notes/written.md", `---\nid: ${written}\ntype: Note\ntitle: New\n---\n`, "normal");
+  await v.until(
+    () =>
+      v.read("notes/written.md") !== undefined && (v.read("notes/a.md")?.includes("from the site") ?? false),
+    "both files",
+  );
+  v.daemon.stop();
+  const mine = ["one", "two", "three", "four"].map((name) => `notes/${name}.md`);
+  for (const path of mine) v.write(path, `---\ntype: Note\ntitle: ${path}\n---\nmine\n`);
+  const again = await open(v.record, v.root);
+  await again.until(
+    () => again.daemon.paused() !== undefined || mine.every((path) => again.read(path)?.includes("id: ")),
+    "the four notes to sync",
+  );
+  equal(again.daemon.paused(), undefined, "four changes are under the limit");
+  same([revisions(again, written).length, revisions(again, A).length], [1, 2], "its own writes are no edits");
+  again.daemon.stop();
+};
+
 Object.assign(cases, fileCases(folder));
 
 export { cases };
