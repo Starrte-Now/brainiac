@@ -110,12 +110,23 @@ export {
   getNoteByPath,
   listDeleted,
   listNotes,
+  namedFiles,
   putNote,
   type NoteClass,
   type NoteInput,
   type NoteRow,
 } from "./notes.ts";
-export { laptopFiles, laptopFilesDigest, savingInFolder, type LaptopFile } from "./laptop-files.ts";
+export {
+  laptopChunks,
+  laptopFiles,
+  laptopFilesDigest,
+  laptopFileText,
+  placeLaptopFile,
+  savingInFolder,
+  type LaptopFile,
+  type LaptopPage,
+  type ReadFile,
+} from "./laptop-files.ts";
 export {
   EXCERPT,
   HEALTH_MS,

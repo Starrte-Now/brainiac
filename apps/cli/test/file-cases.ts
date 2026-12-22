@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 
 import { getFile, setBilling } from "@kipi/base";
 import type { Connection } from "@kipi/base";
+import { type } from "arktype";
 
 import { doctor } from "../src/commands.ts";
 import { Daemon } from "../src/daemon.ts";
@@ -22,6 +23,9 @@ import { walkVault } from "../src/disk.ts";
 import { fileCloud, Refused } from "../src/file-cloud.ts";
 import type { FileCloud } from "../src/file-cloud.ts";
 import type { FileSync } from "../src/file-sync.ts";
+import { fileTexts } from "../src/file-texts.ts";
+import { openIndex } from "../src/index-db.ts";
+import { localCopy, tokenKey } from "../src/offline.ts";
 import { TestRecord } from "./record.ts";
 
 const NOTE = "01M6AAAAAAAAAAAAAAAAAAAAF1";
@@ -54,6 +58,41 @@ interface Options extends Partial<DaemonOptions> {
   readonly off?: () => boolean;
   readonly maxCopyBytes?: number;
 }
+
+const TOKEN = "brn_e0a1_files";
+const PAGES = ["Nadia joined our lab in 2025.", "Hobbies: weekend birdwatching and chess."];
+const textsOf = (v: Laptop) =>
+  fileTexts(v.daemon.state.sql)
+    .files()
+    .map(({ id }) => id);
+const vectorsOf = (v: Laptop) => {
+  const { index } = openIndex(join(v.root, ".kipi", "index.db"));
+  try {
+    return index.vectorNotes();
+  } finally {
+    index.close();
+  }
+};
+/** A model that knows one word. */
+const byWord = {
+  embed: async (texts: ReadonlyArray<string>) =>
+    texts.map((text) => (text.includes("birdwatching") ? [1, 0.1] : [0.1, 1])),
+};
+const offlineCopy = (v: Laptop, keepSensitive = true) =>
+  localCopy({ vault: v.root, deviceId: "laptop", token: TOKEN, keepSensitive, model: async () => byWord });
+const Said = type({
+  "mode?": "string",
+  "hits?": type({ "file?": "string", "page?": "number", "note?": { id: "string" } }).array(),
+});
+async function said(copy: ReturnType<typeof localCopy>, name: string, args: object) {
+  const answer = await copy.call(name, args);
+  ok(answer.ok, JSON.stringify(answer));
+  return Said.assert(answer.value);
+}
+
+/** The documents a search finds. */
+const documents = async (copy: ReturnType<typeof localCopy>, text: string) =>
+  ((await said(copy, "search", { text })).hits ?? []).flatMap(({ file }) => file ?? []);
 
 const pathOf = (record: TestRecord, id: string) => getFile(record.sql, id)?.path ?? "";
 const inRecord = (record: TestRecord) =>
@@ -282,6 +321,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       const offline: FileCloud = {
         list: () => Promise.reject(new Error("offline.")),
         open: () => Promise.reject(new Error("offline.")),
+        text: () => Promise.reject(new Error("offline.")),
         save: () => Promise.reject(new Error("offline.")),
       };
       const away = await v.again({ keepSensitive: false, cloud: () => offline });
@@ -292,6 +332,164 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       same(back.files(), [pathOf(v.record, letter.id), "mine.txt"].toSorted());
       equal(getFile(v.record.sql, transcript.id)?.deletedBy, null, "the record keeps them");
       back.daemon.stop();
+    },
+
+    async "files: offline, a document on this laptop is found by its text, with its page, and read by its note"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      await v.daemon.embedded();
+      v.daemon.stop();
+      const copy = offlineCopy(v);
+      const search = await said(copy, "search", { text: "birdwatching" });
+      const [hit] = search.hits ?? [];
+      same([hit?.file, hit?.page, hit?.note?.id], [letter.id, 2, letter.sidecar]);
+      equal(search.mode, "hybrid", "its pages are embedded here too");
+      const ask = JSON.stringify(await said(copy, "ask", { mode: "context", question: "birdwatching" }));
+      ok(ask.includes("weekend birdwatching") && ask.includes("this laptop's copy"), ask);
+      const got = JSON.stringify(await said(copy, "get", { ids: [letter.sidecar] }));
+      ok(got.includes("weekend birdwatching") && got.includes('"page":2'), got);
+      copy.close();
+    },
+
+    async "files: a document's text comes only with the document, whoever asks"() {
+      for (const sensitive of [false, true])
+        for (const keepSensitive of [false, true]) {
+          const v = await laptop({ sensitive, keepSensitive, tokenKey: tokenKey(TOKEN) });
+          const [vaulted, unconfirmed, transcript, letter] = [
+            v.record.upload(STATEMENT, "transcript"),
+            v.record.upload("Not said what it is yet.\n"),
+            v.record.upload(TRANSCRIPT, "transcript"),
+            v.record.upload(LETTER, "letter"),
+          ];
+          loosen(v.record, letter);
+          for (const { id } of [vaulted, unconfirmed, transcript, letter]) v.record.reads(id, PAGES);
+          const allowed = [letter, ...(sensitive && keepSensitive ? [transcript] : [])].map(({ id }) => id);
+          const what = `sensitive ${sensitive}, kept ${keepSensitive}`;
+          await v.until(() => textsOf(v).length === allowed.length, `the texts, ${what}`);
+          await v.quiet();
+          same(textsOf(v), allowed.toSorted(), what);
+          same(v.record.texts.toSorted(), allowed.toSorted(), "nothing else was even asked for");
+          const { signal } = new AbortController();
+          for (const { id } of [vaulted, unconfirmed, ...(sensitive && keepSensitive ? [] : [transcript])])
+            equal(await v.record.cloud(keepSensitive).text(id, signal), undefined, "nor given");
+          v.daemon.stop();
+        }
+    },
+
+    async "files: a document's text leaves with it, from offline answers, the database and the vectors"() {
+      const ways: Record<string, (v: Laptop, file: { id: string; sidecar: string }) => void> = {
+        "called a passport": (v, { id }) => v.record.confirm(id, "passport"),
+        "its note deleted": (v, { sidecar }) => v.record.delete(sidecar),
+        "deleted here": (v, { id }) => rmSync(join(v.root, pathOf(v.record, id))),
+      };
+      for (const [way, leave] of Object.entries(ways)) {
+        const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
+        const letter = v.record.upload(LETTER, "letter");
+        v.record.reads(letter.id, PAGES);
+        await v.until(() => textsOf(v).length === 1, "its text");
+        await v.daemon.embedded();
+        ok(vectorsOf(v).includes(`file:${letter.id}`), way);
+        leave(v, letter);
+        await v.until(() => textsOf(v).length === 0, `its text to go: ${way}`);
+        await v.daemon.embedded();
+        ok(!vectorsOf(v).includes(`file:${letter.id}`), `its vectors, ${way}`);
+        v.daemon.stop();
+        const copy = offlineCopy(v);
+        same(await documents(copy, "birdwatching"), [], way);
+        copy.close();
+      }
+    },
+
+    async "files: turning files or sensitive notes off takes the texts away, before the record can be reached"() {
+      for (const keepSensitive of [true, false]) {
+        const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+        const letter = v.record.upload(LETTER, "letter");
+        v.record.reads(letter.id, PAGES);
+        await v.until(() => textsOf(v).length === 1, "its text");
+        v.daemon.stop();
+        const away = offlineCopy(v, keepSensitive);
+        same(await documents(away, "birdwatching"), keepSensitive ? [letter.id] : []);
+        away.close();
+        const unreachable: FileCloud = {
+          list: () => Promise.reject(new Error("offline.")),
+          open: () => Promise.reject(new Error("offline.")),
+          text: () => Promise.reject(new Error("offline.")),
+          save: () => Promise.reject(new Error("offline.")),
+        };
+        const again = await v.again({
+          keepSensitive,
+          cloud: () => unreachable,
+          off: () => keepSensitive,
+        });
+        same(textsOf(again), [], keepSensitive ? "files off" : "sensitive off");
+        again.daemon.stop();
+      }
+    },
+
+    async "files: a new reading of a document replaces the old one, and a restart asks for nothing again"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.daemon.stop();
+      const again = await v.again();
+      equal(v.record.texts.length, 1, "the text was here already");
+      v.record.reads(letter.id, ["Now it says orienteering."], 9);
+      await again.until(() => fileTexts(again.daemon.state.sql).file(letter.id)?.text.version === 9, "it");
+      again.daemon.stop();
+      const copy = offlineCopy(again);
+      same(await documents(copy, "birdwatching"), [], "the old text is gone");
+      same(await documents(copy, "orienteering"), [letter.id], "once");
+      copy.close();
+    },
+
+    async "files: a text that fails, or changes on its way, is left out whole and tried again"() {
+      let answer: "fails" | "older" | "right" = "fails";
+      const v = await laptop({
+        tokenKey: tokenKey(TOKEN),
+        cloud: (own) => ({
+          ...own,
+          async text(id, signal) {
+            if (answer === "fails") throw new Error("the connection closed.");
+            const got = await own.text(id, signal);
+            return got && answer === "older" ? { ...got, version: 1 } : got;
+          },
+        }),
+      });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => v.files().length === 1, "the document itself");
+      await v.quiet();
+      ok(await v.says("couldn't be downloaded for offline search"));
+      answer = "older";
+      await v.quiet();
+      same(textsOf(v), [], "nor one the list didn't promise");
+      answer = "right";
+      await v.quiet();
+      same(textsOf(v), [letter.id]);
+      ok(!(await v.says("couldn't be downloaded")));
+      v.daemon.stop();
+    },
+
+    async "files: offline, a document isn't found once its note has left the copy, or where sensitive ones aren't kept"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      // The person may make a document's note normal. The document is as sensitive as it was.
+      v.daemon.state.sql.all("UPDATE sync_remote SET class = 'normal' WHERE noteId = ?", letter.sidecar);
+      for (const keeps of [true, false]) {
+        const loosened = offlineCopy(v, keeps);
+        same(await documents(loosened, "birdwatching"), keeps ? [letter.id] : [], `kept ${keeps}`);
+        loosened.close();
+      }
+      v.daemon.state.sql.all("DELETE FROM sync_remote WHERE noteId = ?", letter.sidecar);
+      const copy = offlineCopy(v);
+      same(await documents(copy, "birdwatching"), []);
+      copy.close();
+      v.daemon.stop();
     },
 
     async "files: one saved in the folder is uploaded once, unclassified, and stays the person's own"() {

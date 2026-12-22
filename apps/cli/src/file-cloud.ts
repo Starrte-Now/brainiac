@@ -1,4 +1,4 @@
-import type { LaptopFile } from "@kipi/base";
+import type { LaptopFile, LaptopPage } from "@kipi/base";
 import { type } from "arktype";
 
 import { mustBeEncrypted } from "./link.ts";
@@ -13,6 +13,11 @@ export interface FileCloud {
   list(signal: AbortSignal): Promise<Listed>;
   /** `undefined` once the record no longer gives this laptop the file. */
   open(id: string, signal: AbortSignal): Promise<{ bytes: Uint8Array; sha256: string } | undefined>;
+  /** The text of a file, page by page. `undefined` when the record gives this laptop none. */
+  text(
+    id: string,
+    signal: AbortSignal,
+  ): Promise<{ readonly version: number; readonly pages: ReadonlyArray<LaptopPage> } | undefined>;
   save(file: { bytes: Uint8Array; name: string }, signal: AbortSignal): Promise<{ id: string }>;
 }
 
@@ -26,8 +31,13 @@ const Files = type({
     path: "string",
     bytes: "number.integer >= 0",
     class: "'normal' | 'sensitive'",
+    "text?": { version: "number.integer >= 0", mime: "string", kind: "string | null" },
   }).array(),
   "refused?": "string",
+});
+const Text = type({
+  version: "number.integer >= 0",
+  pages: type({ page: "1 <= number.integer <= 100000", text: "string" }).array(),
 });
 const Saved = type({ id: Id });
 const Refusal = type({ error: "string" });
@@ -71,6 +81,12 @@ export function fileCloud(server: string, token: string, keepsSensitive: boolean
         bytes: new Uint8Array(await response.arrayBuffer()),
         sha256: response.headers.get("x-file-sha256") ?? "",
       };
+    },
+    async text(id, signal) {
+      const response = await ask(`/cli/files/${id}/text`, TRANSFER_MS, signal);
+      if (response.status === 404) return undefined;
+      if (!response.ok) throw await failed(response);
+      return Text.assert(await response.json());
     },
     async save({ bytes, name }, signal) {
       const response = await ask("/cli/files", TRANSFER_MS, signal, {

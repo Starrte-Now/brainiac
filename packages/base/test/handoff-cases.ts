@@ -497,7 +497,7 @@ export const handoffCases: Record<string, Case> = {
       const offline = { ...ctx, offline: { syncedAt: T0, sensitive: "all" as const } };
       equal(
         fileMessage(getFileOf(sql, offline, pdf.sidecar)),
-        "A file's text isn't kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
+        "This file's text isn't on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
       );
     },
 

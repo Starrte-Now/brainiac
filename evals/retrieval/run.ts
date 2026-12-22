@@ -27,6 +27,7 @@ import {
   ROUTES,
 } from "./cases.ts";
 import type { Run } from "./cases.ts";
+import { uploadsOffline } from "./laptop.ts";
 
 const { values } = parseArgs({
   options: {
@@ -113,7 +114,8 @@ const total = (
 
 const paired = replay(cases, retrieved);
 const measured = ROUTES.map((route) => ({ route, ...byKind(cases, retrieved, route) }));
-const gates = values.case ? [] : gatesOf(cases, retrieved, run, asSent);
+const uploads = run === "local" && !values.case ? await uploadsOffline(embed, model) : undefined;
+const gates = values.case ? [] : [...gatesOf(cases, retrieved, run, asSent), ...(uploads?.gates ?? [])];
 const ok = gates.every((g) => g.ok);
 const rate = (found: number, of: number) => (of === 0 ? "-" : `${(found / of).toFixed(2)} (${found}/${of})`);
 const missed = retrieved.flatMap((r) => {
@@ -134,7 +136,7 @@ writeFileSync(
     run === "hybrid"
       ? `- Hybrid: the record and ${questions.length} questions embedded with ${EMBED_MODEL} on Workers AI; no other model.`
       : run === "local"
-        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, answering as the laptop's copy does, with a vector required for every chunk and upload pages absent.`
+        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, answering as the laptop's copy does, with a vector required for every chunk. Upload pages are scored apart, below.`
         : "- Keyword-only, as a laptop's copy answers offline before its notes are embedded: no model is called.",
     "",
     "## Paired replay",
@@ -169,6 +171,21 @@ writeFileSync(
         ]
       : []),
     "",
+    ...(uploads
+      ? [
+          "## Uploads offline",
+          "",
+          `Scored apart, on a copy with the text of the files a laptop that keeps sensitive notes may keep: ${uploads.kept} of ${uploads.of}. The rest are found only online.`,
+          "",
+          "| case | route | file | may be on the laptop | found |",
+          "| --- | --- | --- | --- | --- |",
+          ...uploads.rows.map(
+            (row) =>
+              `| ${row.case} | ${row.route} | ${row.file} | ${row.here ? "yes" : "no"} | ${row.found ? "yes" : "no"} |`,
+          ),
+          "",
+        ]
+      : []),
     "## As an agent sends it",
     "",
     "The same questions at the tool's default limit, scored on everything the answer shows: the answering notes",

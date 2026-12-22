@@ -63,12 +63,13 @@ export function agentFile(
   range?: { readonly from?: number; readonly to?: number },
 ): AgentFile | undefined {
   if (attachmentPath(note) === undefined) return undefined;
-  if (ctx.offline)
+  const file = fileOf(sql, note);
+  const reach = ctx.offline && file ? agentReach(sql, file) : undefined;
+  if (ctx.offline && !(reach?.via === "text" && reach.pages > 0))
     return {
       message:
-        "A file's text isn't kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
+        "This file's text isn't on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.",
     };
-  const file = fileOf(sql, note);
   const view =
     file && fileReaches(ctx.connection, file, sql) ? viewFile(ctx.connection, file, sql) : undefined;
   if (!file || !view) return { message: NO_FILE };

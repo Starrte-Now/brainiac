@@ -73,7 +73,8 @@ When your record can't be reached, `kipi mcp serve` answers from the local copy.
 
 - Questions, lookups, notes, and search work. Each answer says it is offline and when the copy last synced ("local copy, synced 3 h ago").
 - An answer from the copy says so with the date, since your record may have changed. Check it again online before you send it anywhere.
-- Every write is refused and nothing is queued. Related notes, drafts, and photos are refused too. Proposals, files' text, and revision history stay in the cloud.
+- Every write is refused and nothing is queued. Related notes, drafts, and photos are refused too. Proposals and revision history stay in the cloud.
+- **Documents**: Search and answers read the text of the [files](#files) your record has put on this laptop, and name the page. Any other document needs your record online, and so do scans nobody could read.
 - An edit you saved on the laptop while offline shows in answers once it syncs.
 - **Meaning search offline**: The daemon downloads a small search model (about 220 MB) once and indexes your notes on the laptop. Until it finishes, offline search is keyword-only and says so. `kipi doctor` shows its progress.
 - **Keyword only**: `kipi search --offline-model off` deletes the model. `kipi search --offline-model on` brings it back. Restart the daemon after either.

@@ -2,15 +2,19 @@ import { deepStrictEqual as same, equal, notEqual, ok } from "node:assert/strict
 
 import {
   classifyFile,
+  chunkFile,
   connect,
   dataKey,
+  fileOwner,
   getConnection,
   getFile,
   getNote,
   laptopFiles,
   laptopFilesDigest,
+  laptopFileText,
   migrate,
   mutate,
+  putChunks,
   readText,
   recordUpload,
   restrict,
@@ -94,6 +98,38 @@ export const laptopCases: Record<string, Case> = {
       bytes: LETTER.length,
       class: "normal",
     });
+  },
+
+  "a laptop gets a file's text only while it may keep the file, and hears when it is first read": (sql) => {
+    const upload = record(sql);
+    const { sha256: id } = upload(TRANSCRIPT, human, "transcript");
+    const [granted, plain] = [laptop(sql, true), laptop(sql, false)];
+    const text = (connection: Connection, keeps = true) => laptopFileText(sql, connection, keeps, id);
+    equal(laptopFiles(sql, granted, true)[0]?.text, undefined, "not read yet");
+    equal(text(granted), undefined);
+    const unread = laptopFilesDigest(sql, granted);
+    const pages = chunkFile({ sha256: id, kind: "transcript" }, ["Northvale", " ", "CGPA 3.82"]);
+    putChunks(
+      sql,
+      fileOwner(id),
+      0,
+      pages.map((page) => ({ ...page, family: "sensitive" as const })),
+    );
+    sql.all("UPDATE files SET pipelineVersion = ? WHERE sha256 = ?", PIPELINE, id);
+    notEqual(laptopFilesDigest(sql, granted), unread);
+    const read = { version: PIPELINE, mime: "text/plain", kind: "transcript" };
+    same(laptopFiles(sql, granted, true)[0]?.text, read);
+    same(text(granted), {
+      version: PIPELINE,
+      pages: [
+        { page: 1, text: "Northvale" },
+        { page: 3, text: "CGPA 3.82" },
+      ],
+    });
+    equal(text(granted, false), undefined, "the device keeps no sensitive files");
+    equal(text(plain), undefined, "the connection may not see them");
+    classifyFile(sql, id, "passport", human);
+    equal(text(granted), undefined, "called a passport since");
   },
 
   "a cleared class alone gives a laptop nothing until the checks have run and the person has confirmed": (

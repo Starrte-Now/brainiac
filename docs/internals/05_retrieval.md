@@ -60,8 +60,10 @@ The result installs only if the note's revision still matches, so an old result 
 
 ### Local copies
 
-- **A copy holds notes, not file pages.** It holds the last-synced notes and the laptop's own vectors, so a file's
-  pages are found only online. Sensitive chunks and their vectors go only to devices that keep sensitive notes.
+- **A copy holds notes, and the pages of the files on that laptop.** It holds the last-synced notes, the text of each
+  file the folder has from the record ([sync engine](./04_sync-engine.md#files)), and the laptop's own vectors for both.
+  Any other file's pages are found only online. Sensitive chunks and their vectors go only to devices that keep
+  sensitive notes, and a file's pages answer only while a note in the copy names the file.
 - **Online, the laptop forwards.** `kipi mcp serve` sends calls to the record. Offline, the reads in `OFFLINE_READS`
   ([`tools.ts`](../../packages/base/src/tools.ts)) answer from the copy. If the connection can read sensitive notes
   the device doesn't keep, the offline answer marks them `cloudOnly`.

@@ -12,7 +12,7 @@ import {
 import type { FSWatcher } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 
-import { SCHEMA_VERSION } from "@kipi/base";
+import { fileOwner, SCHEMA_VERSION } from "@kipi/base";
 import { isUlid, normalizePath, parseManifest, parseNote, patch, pathKey, ulid } from "@kipi/core";
 import type { ClientMessage, ServerMessage } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
@@ -37,6 +37,7 @@ import type { Journal } from "./journal.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync, leaveSensitive } from "./file-sync.ts";
+import { fileTexts } from "./file-texts.ts";
 import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
@@ -181,6 +182,7 @@ export class Daemon {
           isGone: () => this.#isGone(),
           isPaused: () => this.#state.pause() !== undefined,
           notes: () => this.#client.state.remote.size,
+          textsChanged: (ids) => this.#embedding?.touch(ids.map(fileOwner)),
         },
         options.files,
       );
@@ -268,12 +270,19 @@ export class Daemon {
     const embedding = embedInBackground({
       index: () => this.#index,
       note: (id) => (this.#withheld(id) ? undefined : this.#client.state.remote.get(id)),
+      file: (id) => fileTexts(this.#state.sql).file(id),
+      pages: (id) => fileTexts(this.#state.sql).pages(id),
       embedder,
       model: LOCAL_MODEL,
     });
     this.#embedding = embedding;
     this.subscribe((ids) => embedding.touch(ids));
-    embedding.touch(this.#client.state.remote.keys());
+    embedding.touch(this.#embeddable());
+  }
+
+  #embeddable(): Array<string> {
+    const files = fileTexts(this.#state.sql).files();
+    return [...this.#client.state.remote.keys(), ...files.map((file) => fileOwner(file.id))];
   }
 
   embedded(): Promise<void> {
@@ -1097,7 +1106,7 @@ export class Daemon {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
     this.#index = openIndex(path).index;
     this.#index.built();
-    this.#embedding?.touch(this.#client.state.remote.keys());
+    this.#embedding?.touch(this.#embeddable());
     this.#repairing = true;
     this.files?.recheck();
     if (!recreated) this.#client.connect();
@@ -1116,7 +1125,7 @@ export class Daemon {
     this.#index = openIndex(join(this.root, ".kipi", "index.db")).index;
     this.#index.built();
     this.#client = new SyncClient(this.#client.state, this.#clientOptions());
-    this.#embedding?.touch(this.#client.state.remote.keys());
+    this.#embedding?.touch(this.#embeddable());
     this.#client.subscribe((ids) => this.#reflect(ids));
     for (const listener of this.#listeners) this.#client.subscribe(listener);
     this.#client.saveAll();

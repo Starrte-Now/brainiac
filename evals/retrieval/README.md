@@ -71,6 +71,9 @@ or with its model off. The keyword `ask` rows are the cloud's `ask` before a rec
 
 `--local` runs `search` and `ask` over the notes a laptop can hold. It uses the laptop's model and requires a vector for every searchable chunk, as offline search does. The local keyword gates cover notes, and the standalone keyword run still checks uploaded pages. The paraphrase gate keeps all 28 shared answers, including one available only in an uploaded page, and requires 20 hits (#205). The local run found 23 of 28.
 
+It also scores uploads offline, apart from those: a confirmed letter the laptop may keep has to be found by its text, and
+the CV and scan, which nobody has cleared, must not be. `laptopFiles()` decides, as it does for a real laptop.
+
 ## Running it
 
 ```sh

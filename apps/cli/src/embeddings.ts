@@ -2,8 +2,8 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
 import { bunSql } from "@kipi/base/bun";
-import { chunkNote, getNote, migrate, putNote, quantize } from "@kipi/base";
-import type { ChunkInput, Sql } from "@kipi/base";
+import { chunkNote, fileOwner, getNote, laptopChunks, migrate, putNote, quantize } from "@kipi/base";
+import type { ChunkInput, LaptopPage, ReadFile, Sql } from "@kipi/base";
 import { must, NoteParseError } from "@kipi/core";
 import type { Remote } from "@kipi/sync";
 
@@ -13,6 +13,7 @@ import type { Embedder } from "./model.ts";
 
 const RETRY_MS = { first: 60_000, most: 60 * 60_000 } as const;
 const MODEL_CHECK_MS = 60_000;
+const FILE = fileOwner("");
 
 function afterDelay(run: () => void, delay: number): () => void {
   const timer = setTimeout(run, delay);
@@ -45,6 +46,9 @@ export interface Embedding {
 export function embedInBackground(options: {
   readonly index: () => Index;
   readonly note: (id: string) => Remote | undefined;
+  /** A file in the copy, by its id, and its pages. */
+  readonly file?: (id: string) => ReadFile | undefined;
+  readonly pages?: (id: string) => ReadonlyArray<LaptopPage>;
   readonly embedder: BackgroundEmbedder;
   readonly model: string;
   readonly schedule?: typeof afterDelay;
@@ -64,19 +68,34 @@ export function embedInBackground(options: {
   let failures = 0;
   let idle: Array<() => void> = [];
 
+  const fileAt = (owner: string) =>
+    owner.startsWith(FILE) ? options.file?.(owner.slice(FILE.length)) : undefined;
+  /** What an owner's text is from now: it changes when the text may have, and there is none once the owner is gone. */
+  const sourceOf = (owner: string): Remote | string | undefined => {
+    const file = fileAt(owner);
+    return file ? `${file.text.version} ${file.text.kind ?? ""}` : options.note(owner);
+  };
+  function chunksAt(owner: string): ReadonlyArray<ChunkInput> {
+    const file = fileAt(owner);
+    if (file) return laptopChunks(file, options.pages?.(file.id) ?? []);
+    const note = options.note(owner);
+    const chunks = note && chunksOf(sql, owner, note);
+    sql.all("DELETE FROM notes WHERE id = ?", owner);
+    return chunks ?? [];
+  }
+
   async function one(id: string): Promise<void> {
-    const note = options.note(id);
-    if (!note) return options.index().dropVectors(id);
-    const chunks = chunksOf(sql, id, note);
-    sql.all("DELETE FROM notes WHERE id = ?", id);
-    const documents = (chunks ?? []).map(documentOf);
+    const source = sourceOf(id);
+    if (source === undefined) return options.index().dropVectors(id);
+    const chunks = chunksAt(id);
+    const documents = chunks.map(documentOf);
     const keys = documents.map(keyOf);
     const have = options.index().embedded(id, model);
     const missing = [...new Set(documents)].filter((document) => !have.has(keyOf(document)));
     const vectors = missing.length > 0 ? await embedder.embed(missing) : [];
     if (vectors.length !== missing.length)
       throw new Error(`the model made ${vectors.length} of ${missing.length} vectors`);
-    if (stopped || options.note(id) !== note) return;
+    if (stopped || sourceOf(id) !== source) return;
     options
       .index()
       .embed(
@@ -121,7 +140,7 @@ export function embedInBackground(options: {
 
   function purgeWithdrawn(): void {
     for (const id of waiting) {
-      if (options.note(id)) continue;
+      if (sourceOf(id) !== undefined) continue;
       options.index().dropVectors(id);
       waiting.delete(id);
     }
@@ -135,7 +154,7 @@ export function embedInBackground(options: {
       if (!initialized) {
         const index = options.index();
         index.forgetVectors(model);
-        for (const id of index.vectorNotes()) if (!options.note(id)) waiting.add(id);
+        for (const id of index.vectorNotes()) if (sourceOf(id) === undefined) waiting.add(id);
         initialized = true;
       }
       purgeWithdrawn();
@@ -177,7 +196,7 @@ export function embedInBackground(options: {
   return {
     touch(noteIds) {
       for (const id of noteIds) {
-        if (options.note(id)) waiting.add(id);
+        if (sourceOf(id) !== undefined) waiting.add(id);
         else {
           try {
             options.index().dropVectors(id);

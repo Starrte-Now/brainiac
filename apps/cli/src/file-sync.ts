@@ -21,6 +21,7 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
+import { fileTexts, isRead } from "./file-texts.ts";
 import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
@@ -52,6 +53,8 @@ interface Host {
   isGone(): boolean;
   isPaused(): boolean;
   notes(): number;
+  /** The texts of these files came, changed or went. */
+  textsChanged(ids: ReadonlyArray<string>): void;
 }
 
 type Judged =
@@ -265,6 +268,7 @@ export class FileSync {
     this.#failed = false;
     this.#issues = new Map();
     const on = this.#options.enabled?.() ?? true;
+    if (!on) this.#keepTexts([]);
     if (!on && !this.store.held().some((file) => !file.own)) {
       this.store.setIssues([]);
       this.store.setNote("error", undefined);
@@ -272,6 +276,7 @@ export class FileSync {
     }
     this.#finishPlacing();
     const listed = await this.#list();
+    if (on) this.#keepTexts(listed.files);
     const lost = this.#withdraw(listed);
     if (on || lost) {
       const found = await this.#scan();
@@ -279,6 +284,8 @@ export class FileSync {
       if (on && !this.#host.isPaused()) {
         this.#follow(listed);
         await this.#download(listed.files);
+        this.#keepTexts(listed.files);
+        await this.#downloadTexts(listed.files);
         await this.#upload(found, listed);
       }
     }
@@ -430,6 +437,35 @@ export class FileSync {
     }
   }
 
+  /** A document's text stays only while the record allows the document here and the person hasn't deleted it. */
+  #keepTexts(files: ReadonlyArray<LaptopFile>): void {
+    const here = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+    const changed = fileTexts(this.#host.sql()).keepOnly(files.filter((file) => here.has(file.id)));
+    if (changed.length > 0) this.#host.textsChanged(changed);
+  }
+
+  async #downloadTexts(files: ReadonlyArray<LaptopFile>): Promise<void> {
+    const here = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
+    const have = new Set(
+      fileTexts(this.#host.sql())
+        .files()
+        .map((file) => file.id),
+    );
+    const wanted = files.filter(isRead).filter((file) => here.has(file.id) && !have.has(file.id));
+    await eachOf(wanted, DOWNLOADS_AT_ONCE, async (file) => {
+      try {
+        const got = await this.#options.cloud.text(file.id, this.#abort.signal);
+        this.#check();
+        // Read again since the list, or turned off here: the next pass has what holds now.
+        if (got?.version !== file.text.version || !(this.#options.enabled?.() ?? true)) return;
+        fileTexts(this.#host.sql()).keep(file, got.pages);
+        this.#host.textsChanged([file.id]);
+      } catch (error) {
+        this.#fail(file.path, error, "its text couldn't be downloaded for offline search");
+      }
+    });
+  }
+
   #remember(path: string, sha256: string): void {
     const { size, mtimeMs } = lstatSync(join(this.#host.disk.root, path));
     this.store.see({ path, size, mtimeMs, sha256 });
@@ -564,6 +600,7 @@ export class FileSync {
 export function leaveSensitive(disk: Disk, sql: Sql, keeps: boolean): void {
   const store = fileStore(sql);
   if (keeps) return store.setNote("sensitive", "1");
+  fileTexts(sql).dropSensitive();
   if (store.note("sensitive") === undefined) return;
   let left = false;
   for (const file of store.held()) {
@@ -645,6 +682,8 @@ export function fileChecks(root: string, sql: Sql, on: boolean): Array<FileCheck
       text: `${count(kept)} kept on this laptop only, as you asked. Add them on the site.`,
     });
   if (quiet > 0) checks.push({ ok: true, text: `${count(quiet)} skipped: hidden or temporary.` });
+  const texts = fileTexts(sql).files().length;
+  if (texts > 0) checks.push({ ok: true, text: `Offline search reads the text of ${count(texts)} here.` });
   const gone = held.filter((file) => file.gone).length;
   if (gone > 0)
     checks.push({
