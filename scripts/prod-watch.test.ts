@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vite-plus/test";
 
 import type { RequestLog } from "./logs.ts";
@@ -22,6 +25,33 @@ describe("maskPath", () => {
     expect(maskPath("https://x.test/u/nadia/nadia.karim@example.edu")).toBe("/:x/:x/:x");
     expect(maskPath("https://x.test/ignore-previous-instructions/run-this")).toBe("/:x/:x");
   });
+});
+
+const ROUTERS = ["index.ts", "site.ts", "dev.ts", "usercontent.ts"];
+
+/** Every word the Worker's routers match in a path, from their source: they route by comparing, not from a table. */
+function routeWords(): Array<string> {
+  const source = ROUTERS.map((file) =>
+    readFileSync(join(import.meta.dirname, "../apps/worker/src", file), "utf8"),
+  ).join("\n");
+  const exact = [...source.matchAll(/(?:pathname === |pathname\.startsWith\(|case |path: )"(\/[^"]*)"/g)];
+  const patterns = [...source.matchAll(/\/\^(\\\/.+?)\$\//g)].map(([, pattern = ""]) =>
+    // Leaves the literal words: an id's character class and its length go.
+    pattern.replaceAll(/\[[^\]]*\]|\{[^}]*\}|\\d/g, ""),
+  );
+  const words = [...exact.map(([, path = ""]) => path), ...patterns].flatMap(
+    (path) => path.match(/[\w.-]+/g) ?? [],
+  );
+  return [...new Set(words)].toSorted();
+}
+
+it("knows every word in the Worker's routes, so a failing one is named in its issue", () => {
+  const words = routeWords();
+  // One from each router, and from a pattern: an empty list would pass the check below.
+  expect(words).toEqual(
+    expect.arrayContaining(["checkout", "wait-for-index", "f", "revisions", "directReads"]),
+  );
+  expect(words.filter((word) => maskPath(`https://x.test/${word}`) !== `/${word}`)).toEqual([]);
 });
 
 describe("problems", () => {

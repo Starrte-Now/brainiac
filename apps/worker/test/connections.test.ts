@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
+import { labelsOf } from "@kipi/core";
 import { accountPage, consentPage, LABELS } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
@@ -481,13 +482,13 @@ describe("connections", () => {
     };
     new Script(LABELS).runInNewContext({ document });
 
-    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-    const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-    expect(rows.map((el) => el.textContent)).toEqual([
-      `claude.ai, connected ${minute.format(at)}`,
-      `claude.ai, connected ${minute.format(at + 60 * 60_000)}`,
-      `claude.ai, connected ${day.format(at - 2 * 24 * 60 * 60_000)}`,
+    const onSite = labelsOf([
+      { id: "a", name: "claude.ai", connectedAt: at },
+      { id: "b", name: "claude.ai", connectedAt: at + 60 * 60_000 },
+      { id: "c", name: "claude.ai", connectedAt: at - 2 * 24 * 60 * 60_000 },
     ]);
+    expect(rows.map((el) => el.textContent)).toEqual([...onSite.values()]);
+    expect(new Set(onSite.values()).size).toBe(3);
     expect(all.slice(3).map((el) => el.textContent)).toEqual(rows.map((el) => el.textContent));
   });
 

@@ -6,6 +6,7 @@ import fc from "fast-check";
 
 import {
   callTool,
+  CHANGES_MS,
   changesSince,
   chunkNote,
   currentSeq,
@@ -52,6 +53,7 @@ const TRANSCRIPT = "documents/transcript-bsc.md";
 const score = (id: string, date = "2026-10-03") =>
   `---\nid: ${id}\ntype: TestScore\ntitle: GRE\ntest: gre\noverall: 325\ndate: ${date}\n---\n`;
 const plain = (id: string) => `---\nid: ${id}\ntype: Note\ntitle: Retake plan\n---\nBook a seat.\n`;
+const personAt = (now: number) => ({ actor: "human", now });
 
 let signatures = 100;
 const signature = (counter: number): Signature => ({
@@ -1135,6 +1137,44 @@ export const privacyCases: Record<string, Case> = {
     ok("approvalId" in approved, JSON.stringify(approved));
     equal(undoRun(sql, run.runId, { ...person, approvalId: approved.approvalId }).status, "applied");
     same([getNote(sql, noteId)?.class, getNote(sql, noteId)?.deletedAt], ["normal", null]);
+  },
+
+  "a change resent within 90 days gets its old answer; resent later, it lands again": (sql, fixtures) => {
+    const { ids } = record(sql, fixtures);
+    const role = ids[ROLE] ?? "";
+    const original = getNote(sql, role)?.raw ?? "";
+    const edited = original.replace("org: Acme Robotics", "org: Acme");
+    ok(edited !== original);
+    // A repaired copy resends under a new client id, with the same changeId.
+    const resend = (clientId: string, now: number) => {
+      serve(sql, hello(clientId, null), personAt(now), PERSON);
+      const [answer] = serve(
+        sql,
+        {
+          type: "mutate",
+          clientId,
+          clientSeq: 1,
+          changeId: "one-change",
+          ackedUpTo: 0,
+          noteId: role,
+          baseRev: 1,
+          change: { kind: "put", base: original, raw: edited },
+        },
+        personAt(now),
+        PERSON,
+      ).replies;
+      ok(answer?.type === "result" && answer.ok, JSON.stringify(answer));
+      return getNote(sql, role)?.raw;
+    };
+    equal(resend("laptop", T0), edited);
+    equal(
+      mutate(sql, { op: "put", noteId: role, baseRev: 2, raw: original }, personAt(T0)).status,
+      "applied",
+    );
+    purge(sql, T0 + CHANGES_MS - 1);
+    equal(resend("repaired", T0 + CHANGES_MS - 1), original);
+    purge(sql, T0 + CHANGES_MS);
+    equal(resend("repaired-later", T0 + CHANGES_MS), edited);
   },
 
   "a stored answer about a note that turned sensitive is replayed without its text": (sql, fixtures) => {

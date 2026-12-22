@@ -32,6 +32,7 @@ export {
   type InboxText,
   type Plan,
 } from "./imports.ts";
+export { labelsOf } from "./labels.ts";
 export { merge, merge3, type Merged } from "./merge.ts";
 export { must } from "./must.ts";
 export {

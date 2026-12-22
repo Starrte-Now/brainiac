@@ -118,6 +118,9 @@ verified: {by: human, at: 2026-11-03, rev: 2, fields: [overall, sections]}   # v
 ---
 ```
 
+A source is what it says: its `resource`, `page` and `fields`. The `id` above is a label for people. Nothing requires
+it or reads it, and two identical sources are the same source twice.
+
 `verified.fields` names the values the person checked. A note with no value fields shows its body on the review card
 instead, and Correct records `fields: [], body: true`. Approvals then guard the body byte for byte, as they guard a
 checked value ([the contract](./01_contract.md), §4). So moving a note the body links to (which rewrites the link)

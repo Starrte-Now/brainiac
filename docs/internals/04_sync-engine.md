@@ -27,10 +27,12 @@ Rules that hold across the layers:
   a write that the send outran, the record's counters are ahead of the stored ones, and the next `welcome` makes the
   client repair.
 - **Sensitive notes are stored only on a device marked as the person's** with "keep sensitive notes" on. Elsewhere
-  they stay in memory, and a restart fetches a snapshot. Such a device stores only a blocked change and the plan
+  they stay in memory, and a restart fetches a snapshot. Fetching each one when it is opened would save that download,
+  but then the client has to tell "not loaded" from "gone", and an open needs the network. Such a device stores only a blocked change and the plan
   hash needed to resume its approval. The plan's paths and values stay in memory or on the record.
 - **One slot per tab.** In a browser each open tab is its own client, with its own IndexedDB slot held by a Web Lock.
-  A closed tab's slot, pending edits included, goes to the next tab that opens.
+  A closed tab's slot, pending edits included, goes to the next tab that opens. A tab that stays open doesn't take it
+  over, so an edit left by a closed tab waits on the device until then. It is never lost.
 - **The site sends sensitive edits over HTTP.** They post to `/api/notes/<id>` with their base revision, and the
   change comes back through the push. Pending text edits are stored whatever the note's class.
 - **Deletes and restores name a revision.** A delete names the revision the person saw, also when an offline delete
@@ -215,7 +217,8 @@ The p95 targets for each path are in the [quality bar](./10_quality-bar.md).
   a login service (launchd, systemd, Windows).
 - **A local MCP read.** `kipi mcp serve` sends every call online, and answers from the local copy only when the server
   can't be reached ([`mcp.ts`](../../apps/cli/src/mcp.ts)). Offline answers say how old the copy is ("local copy,
-  synced 3 h ago").
+  synced 3 h ago"). The commands a person types (`kipi questions`, `kipi photos`, `kipi import`) need the server. Two
+  of the three write or need files the copy doesn't hold, and an agent can list the questions offline.
 - **Drafts and packets that used an old value.** Checked against the record when rendered or verified, not marked
   stale at once. Submitted versions stay frozen.
 - **A file the person changed and saved locally.** A save the daemon has seen is never overwritten. It is sent as a
@@ -231,6 +234,20 @@ The p95 targets for each path are in the [quality bar](./10_quality-bar.md).
 - **Unsaved text in an editor.** Kipi can't see it. Obsidian reloads changed files, and other editors may warn. Kipi
   promises only that saved files are never overwritten. An editor that saves a buffer loaded before a web edit
   landed saves over that edit, and the record's history keeps both.
+
+## Gaps the daemon accepts
+
+Each is rare, and none overwrites a save the daemon has seen.
+
+- **A very late save into a replaced file.** After a swap the daemon watches the displaced file for 10 minutes. An
+  editor that kept that file open and writes into it later isn't seen, and that write is lost.
+- **A save in the middle of a move.** When the record moves a note, a save landing between the daemon's two tries to
+  remove the old file leaves a second file at the old path. The person sees a duplicate they can delete.
+- **Several failed keeps in a row.** A file left by a crash merges from the newest displaced version. If it is older
+  than that, the merge can look like it reverts what came between. The record's history has every version.
+- **A folder swapped for a symlink** in the microseconds between the check and the write can send that write outside
+  the vault. Node has no `openat` to close this, and whoever can do it already controls the vault's folder.
+- **A console window on Windows.** The scheduled task shows one while the daemon runs. It can be minimised.
 
 ## Guards on the local copy
 
