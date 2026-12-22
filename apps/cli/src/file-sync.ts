@@ -21,7 +21,15 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
-import { closeDocuments, fileTexts, isRead, isTaken, openDocuments, plainFile } from "./file-texts.ts";
+import {
+  closeDocuments,
+  fileTexts,
+  isRead,
+  isTaken,
+  openDocuments,
+  plainFile,
+  searchable,
+} from "./file-texts.ts";
 import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
@@ -414,6 +422,8 @@ export class FileSync {
     try {
       read = await readStill(this.#host.disk, path);
     } catch (error) {
+      // Tried again with the retry. Till then it holds up nothing else, such as seeing that another file has gone.
+      this.#settling.delete(path);
       this.#fail(path, error, "it couldn't be read");
       return undefined;
     }
@@ -761,7 +771,7 @@ export function fileChecks(root: string, sql: Sql, on: boolean): Array<FileCheck
       text: `${count(kept)} kept on this laptop only, as you asked. Add them on the site.`,
     });
   if (quiet > 0) checks.push({ ok: true, text: `${count(quiet)} skipped: hidden or temporary.` });
-  const texts = fileTexts(sql).files().length;
+  const texts = searchable(root, sql).size;
   if (texts > 0) checks.push({ ok: true, text: `Offline search reads the text of ${count(texts)} here.` });
   const gone = held.filter((file) => file.gone).length;
   if (gone > 0)

@@ -457,6 +457,20 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       }
     },
 
+    async "files: a file nobody can read never keeps another document's text here"() {
+      if (process.platform === "win32") return; // no mode there keeps a file from its owner
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.write("locked.txt", "nobody may read this");
+      chmodSync(join(v.root, "locked.txt"), 0);
+      rmSync(join(v.root, pathOf(v.record, letter.id)));
+      await v.quiet();
+      same(textsOf(v), []);
+      v.daemon.stop();
+    },
+
     async "files: a document deleted while nothing ran takes its text with it at the next start, out of reach or not"() {
       const v = await laptop({ tokenKey: tokenKey(TOKEN) });
       const letter = v.record.upload(LETTER, "letter");
@@ -557,6 +571,11 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
           utimesSync(full, 1, 1);
         },
         empty: (full) => writeFileSync(full, ""),
+        "its folder a link out of here": (full) => {
+          const away = join(folder("kipi-away-"), "files");
+          renameSync(dirname(full), away);
+          symlinkSync(away, dirname(full), "junction");
+        },
         "a link to nothing": (full) => {
           rmSync(full);
           symlinkSync("nowhere", full);
@@ -667,29 +686,36 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
     },
 
     async "files: a file that never settles never puts off asking the record again, with a text here or without"() {
-      if (process.platform === "win32") return; // no mode there keeps a file from its owner
       for (const read of [true, false]) {
         let away = false;
         const v = await laptop({
           settleMs: 1,
-          retryMs: 1,
+          retryMs: 20,
+          // Nothing tells the daemon of a change, so only file sync's own timers are left to ask the record.
           sweepMs: 60_000,
+          watch: () => ({ close: () => {}, on: () => {} }),
           cloud: (own) => ({ ...own, list: (signal) => (away ? UNREACHABLE : own).list(signal) }),
         });
         const letter = v.record.upload(LETTER, "letter");
         if (read) v.record.reads(letter.id, PAGES);
         await v.until(() => v.files().length === 1 && textsOf(v).length === (read ? 1 : 0), "the document");
-        // It can't be read, so it never settles, and nothing about it changes to wake file sync.
-        v.write("locked.txt", "nobody may read this");
-        chmodSync(join(v.root, "locked.txt"), 0);
-        await v.daemon.nextBatch();
-        await v.quiet();
+        let size = 0;
+        const grow = () => v.write("growing.txt", "x".repeat(++size));
+        grow();
+        v.sync.wake();
+        await v.sync.nextPass();
         away = true;
         v.record.confirm(letter.id, "passport");
         // The record's notices come and go while it can't be asked, so only the retry is left to ask it.
-        for (let pass = 0; pass < (read ? 30 : 4); pass++) await v.sync.nextPass();
+        for (let pass = 0; pass < 4; pass++) {
+          grow();
+          await v.sync.nextPass();
+        }
         away = false;
-        while (v.read(pathOf(v.record, letter.id)) !== undefined) await v.sync.nextPass();
+        while (v.read(pathOf(v.record, letter.id)) !== undefined) {
+          grow();
+          await v.sync.nextPass();
+        }
         same(textsOf(v), []);
         v.daemon.stop();
       }
@@ -716,10 +742,11 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
     },
 
     async "files: kipi files off with no daemon closes documents until one has synced, though files are on again"() {
-      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
       const letter = v.record.upload(LETTER, "letter");
       v.record.reads(letter.id, PAGES);
       await v.until(() => textsOf(v).length === 1, "its text");
+      await v.daemon.embedded();
       v.daemon.stop();
       const home = folder("kipi-home-");
       const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_CONFIG_HOME: home };
@@ -732,6 +759,8 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
         });
         equal(run.exitCode, 0, run.stderr.toString());
         equal(readConfig(config)?.files, turn === "off" ? false : undefined, "in this home, no other");
+        ok(!onDisk(v).includes("birdwatching"), "the text is off this laptop at once");
+        ok(!vectorsOf(v).includes(`file:${letter.id}`), "and its vectors");
       }
       const copy = offlineCopy(v);
       same(await documents(copy, "birdwatching"), []);

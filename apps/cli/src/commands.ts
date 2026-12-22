@@ -27,7 +27,7 @@ import { fileTexts } from "./file-texts.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
-import { EMBEDDING_FAILURE } from "./index-db.ts";
+import { EMBEDDING_FAILURE, checkpoint, openIndex } from "./index-db.ts";
 import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } from "./model.ts";
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
@@ -222,6 +222,24 @@ export async function doctor(config: string, vault: string, service?: string): P
     state.close();
   }
   return checks;
+}
+
+/** Takes the documents' texts and vectors off this laptop when no daemon runs to do it. */
+export function forgetDocuments(config: string, vault: string): void {
+  const meta = join(vault, ".kipi");
+  if (!existsSync(join(meta, "state.db"))) return;
+  const unlock = lockVault(config, vault);
+  try {
+    const state = openState(join(meta, "state.db"));
+    const ids = fileTexts(state.sql).drop(() => true);
+    checkpoint(state.sql);
+    state.close();
+    const { index } = openIndex(join(meta, "index.db"));
+    for (const id of ids) index.dropVectors(fileOwner(id));
+    index.close();
+  } finally {
+    unlock();
+  }
 }
 
 /** What offline search does without until the daemon has embedded the rest: a page costs only its own meaning. */

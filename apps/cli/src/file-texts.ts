@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { inVault } from "./disk.ts";
+
 import type { LaptopFile, LaptopPage, ReadFile, Sql } from "@kipi/base";
 import { fromJson, toJson } from "@kipi/base";
 import type { Json } from "@kipi/base";
@@ -91,11 +93,11 @@ export const openDocuments = (root: string): void => {
 /** For when a text that has to go can't be deleted. Taking a file away works on a full disk, where a write doesn't. */
 export const closeDocuments = (root: string): void => rmSync(openMark(root), { force: true });
 
-/** The file at `path`, or nothing when it isn't there as a plain file, whatever is in its way. */
+/** The file at `path`, or nothing when it isn't there as a plain file inside the folder, whatever is in its way. */
 export function plainFile(root: string, path: string) {
   try {
     const there = lstatSync(join(root, path));
-    return there.isFile() ? there : undefined;
+    return there.isFile() && inVault({ root }, path) ? there : undefined;
   } catch {
     return undefined;
   }
