@@ -3368,8 +3368,8 @@ function verifyDraft(
 
 /** What `ask` says of itself when its context is passages (`ToolContext.passages`). */
 export const ASK_PASSAGES = `Answer from the record. For a plain question call this first, without describe. For project progress use get and check open proposals separately.
-mode "context" with question (the person's words): the passages that answer it, best first, with each note's values (the unchecked ones in unverified), alsoMentionedIn (every other note holding the question's rarest words, with the line) and every (a whole kind the question names). One call usually answers: follow its message. If the record lacks it, say so; never use memory.
-mode "verify" checks a document you write (CV, SOP, letter), not an answer: text (the draft) and claims, one {note, field, value} for each value the draft states (note is an id or path). A mismatch gives the record's value to use instead, and uncited lists numbers and dates no claim covers. A value read from a file's page can't be claimed: name its file and page instead. A claim covers one mention, so a value stated twice takes a claim each, and saying it of the right field is yours to get right.`;
+mode "context" with question (the person's words): the passages that answer it, best first, with each note's values (the unchecked ones in unverified), alsoMentionedIn (every other note holding the question's rarest words, with the line) and every (a whole kind the question names). One call usually answers: follow its message. If it lacks the answer, say so; never use memory.
+mode "verify" checks a document you write (CV, SOP, letter), not an answer: text (the draft) and claims, one {note, field, value} for each value the draft states (note is an id or path). A mismatch gives the record's value to use instead, and uncited lists numbers and dates without one. A value read from a file's page can't be claimed: name its file and page instead. A claim covers one mention, so a value stated twice takes a claim each, and saying it of the right field is yours to get right.`;
 
 const ask = tool(
   `Answer from the record. For project progress use get and check open proposals separately.
