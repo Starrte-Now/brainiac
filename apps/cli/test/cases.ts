@@ -1710,7 +1710,7 @@ const cases: Record<string, () => Promise<void>> = {
       const made = mutate(record.sql, { op: "create", path, raw, class: cls }, { actor: "site", now: 1 });
       equal(made.status, "applied", JSON.stringify(made));
     };
-    seed(A, "notes/a.md", "type: Note\ntitle: Ferry rule\nleaves: 7:40\n");
+    seed(A, "notes/a.md", "type: Note\ntitle: Ferry rule\nleaves: 7:40pm\n");
     seed(B, "notes/b.md", "type: Note\ntitle: Warranty\n");
     seed(C, "notes/c.md", "type: Note\ntitle: Clinic visit\n", "sensitive");
     const [old, latest] = ["01M6AAAAAAAAAAAAAAAAAAAAE1", "01M6AAAAAAAAAAAAAAAAAAAAE2"];
@@ -1724,7 +1724,7 @@ const cases: Record<string, () => Promise<void>> = {
     const a = record.note(A)!;
     mutate(
       record.sql,
-      { op: "put", noteId: A, baseRev: a.rev, raw: setField(a.raw, "leaves", "8:15") },
+      { op: "put", noteId: A, baseRev: a.rev, raw: setField(a.raw, "leaves", "8:15pm") },
       { actor: "site", now: 2 },
     );
     const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
@@ -1734,7 +1734,7 @@ const cases: Record<string, () => Promise<void>> = {
       return JSON.stringify(answer.value);
     };
     const said = await ask({ mode: "context", question: "When does the ferry leave?" });
-    ok(said.includes("7:40") && !said.includes("8:15"), "the copy's value");
+    ok(said.includes("7:40pm") && !said.includes("8:15pm"), "the copy's value");
     ok(/this laptop's copy, last synced \d{4}-/.test(said) && /"offline":true/.test(said), said);
     ok(!said.includes("isn't in the person's record"), "a copy never says the record lacks something");
     ok(!said.includes("Clinic visit") && said.includes("cloud-only"), "nor hides that it left something out");
@@ -1747,7 +1747,7 @@ const cases: Record<string, () => Promise<void>> = {
     const at = () =>
       record.sql.all("SELECT (SELECT max(seq) FROM changes) AS seq, (SELECT count(*) FROM audit) AS calls");
     const before = at();
-    const matches = await ask(claim("7:40"));
+    const matches = await ask(claim("7:40pm"));
     ok(/"status":"matchesCopy"/.test(matches) && /isn't a check of the record/.test(matches), matches);
     ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
     const fare = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 7 }] });
@@ -1758,7 +1758,7 @@ const cases: Record<string, () => Promise<void>> = {
       text: "A visit.",
       claims: [{ note: C, field: "title", value: "Clinic visit" }],
     };
-    for (const doubt of [claim("8:15"), hidden]) {
+    for (const doubt of [claim("8:15pm"), hidden]) {
       const told = await ask(doubt);
       ok(/"status":"recheckOnline"/.test(told) && /Don't change the draft/.test(told), told);
       ok(!/Fix the draft|"mismatch"|"missing"|"record":/.test(told), told);
@@ -1784,10 +1784,10 @@ const cases: Record<string, () => Promise<void>> = {
     copy.close();
 
     const online = await open(record, v.root, { tokenKey: tokenKey(token) });
-    await online.until(() => online.read("notes/a.md")?.includes("8:15") ?? false, "the newer value");
+    await online.until(() => online.read("notes/a.md")?.includes("8:15pm") ?? false, "the newer value");
     online.daemon.stop();
     const fresh = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
-    const again = await fresh.call("ask", claim("8:15"));
+    const again = await fresh.call("ask", claim("8:15pm"));
     ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
     fresh.close();
     // Online again, the revision the offline answer cited shows what moved, and checking it writes nothing.
