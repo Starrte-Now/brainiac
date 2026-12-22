@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ask } from "./ask.ts";
 import { unindexedOf } from "./decode.ts";
@@ -16,11 +16,14 @@ export function useSearchGaps(online: boolean, scope = "record") {
     document.addEventListener("visibilitychange", shown);
     return () => document.removeEventListener("visibilitychange", shown);
   }, [online]);
+  // A request that fails says nothing new, so the last answer stands.
+  const last = useRef<ReturnType<typeof unindexedOf>>(undefined);
   const gaps = useLoad(
     online ? `${scope}:${asked}` : undefined,
     async (signal) => {
       const answer = await ask("/api/unindexed", { signal }, unindexedOf);
-      return answer.kind === "ok" ? answer.value : undefined;
+      if (answer.kind === "ok") last.current = answer.value;
+      return last.current;
     },
     online ? scope : undefined,
   );

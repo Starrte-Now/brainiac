@@ -781,11 +781,13 @@ describe("deciding proposals on the site", () => {
     const base = await record(user);
     const [id = ""] = await base.seed([{ path: TUM, raw, class: "normal" }]);
     await base.failIndex(id);
-    const listed = await siteCall(user, "/api/unindexed");
-    expect(await listed.json()).toMatchObject({ failed: [{ id, path: TUM, found: "nothing" }] });
+    const unindexed = await siteCall(user, "/api/unindexed");
+    expect(await unindexed.json()).toMatchObject({ failed: [{ id, path: TUM, found: "nothing" }] });
     expect((await mf.dispatchFetch(`${ORIGIN}/api/unindexed`)).status).toBe(401);
-    const retry = async () => (await siteCall(user, `/api/notes/${id}/reindex`, {})).json();
-    expect([await retry(), await retry()]).toEqual([{ retried: true }, { retried: false }]);
+    const Retried = type({ retried: "boolean" });
+    const retry = async () =>
+      Retried.assert(await (await siteCall(user, `/api/notes/${id}/reindex`, {})).json()).retried;
+    expect((await Promise.all([retry(), retry()])).filter(Boolean)).toHaveLength(1);
     expect((await siteCall(user, "/api/notes/01M6ZZZZZZZZZZZZZZZZZZZZZZ/reindex", {})).status).toBe(404);
   });
 

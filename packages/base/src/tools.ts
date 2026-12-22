@@ -1165,7 +1165,7 @@ const GUIDE = [
 const SECTIONS = ["me", "types", "catalog", "counts", "work", "secrets"] as const;
 const DEFAULT_SECTIONS = SECTIONS.filter((section) => section !== "secrets");
 
-function countsOf(sql: Sql, reader: Principal) {
+function countsOf(sql: Sql, reader: Principal, offline = false) {
   if (reader.types?.length === 0) return { notes: 0, byType: {}, byFolder: {} };
   const where = `deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${
     reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""
@@ -1185,12 +1185,14 @@ function countsOf(sql: Sql, reader: Principal) {
     const f = row.path.includes("/") ? (row.path.split("/")[0] ?? "") : "(root)";
     byFolder[f] = (byFolder[f] ?? 0) + 1;
   }
-  const { failed, pending } = indexHealth(sql, reader);
+  const { failed, pending } = offline ? { failed: [], pending: [] } : indexHealth(sql, reader);
   return {
     notes: rows.length,
     byType,
     byFolder,
-    ...((failed.length > 0 || pending > 0) && { unindexed: { failed: failed.length, pending } }),
+    ...((failed.length > 0 || pending.length > 0) && {
+      unindexed: { failed: failed.length, pending: pending.length },
+    }),
   };
 }
 
@@ -1245,7 +1247,7 @@ const describe = tool(
           fields: Object.keys(entry.fields),
         })),
       }),
-      ...(wanted.has("counts") && { counts: countsOf(sql, reader) }),
+      ...(wanted.has("counts") && { counts: countsOf(sql, reader, ctx.offline !== undefined) }),
       ...(wanted.has("work") && !overScan && openWork(sql, ctx, notes)),
       ...(wanted.has("secrets") && { secrets: secretNames(sql) }),
     });
@@ -1383,7 +1385,7 @@ const get = tool(
           : undefined;
       const info = evidence(note.id);
       for (const id of info.related) ctx.shown.add(id);
-      const indexing = indexStateOf(sql, note);
+      const indexing = ctx.offline ? undefined : indexStateOf(sql, note);
       found.push({
         id: note.id,
         path: note.path,
@@ -2473,7 +2475,10 @@ const notesOf = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 
 /** What an answer from the index says when some of what the reader may see isn't in it. */
 function gapsOf(sql: Sql, ctx: Call, reader: Principal) {
-  const { failed, pending } = indexHealth(sql, reader);
+  if (ctx.offline) return undefined;
+  const health = indexHealth(sql, reader);
+  const failed = health.failed;
+  const pending = health.pending.length;
   if (failed.length === 0 && pending === 0) return undefined;
   const named = failed.slice(0, NAMED_FAILURES);
   for (const { id } of named) ctx.shown.add(id);
@@ -2916,7 +2921,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number) {
     ...(gaps && { unindexed: gaps.unindexed }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note["type"] === "Project") && { progress: RESUME }),
-    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${reader.sensitive ? "it isn't in the person's record" : "you couldn't find it in the notes this connection can see"}; never fill it from memory.${scopeNote} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
+    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${gaps ? "search couldn't check every note, and look it up with query or get" : reader.sensitive ? "it isn't in the person's record" : "you couldn't find it in the notes this connection can see"}; never fill it from memory.${scopeNote} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;

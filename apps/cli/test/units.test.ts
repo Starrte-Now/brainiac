@@ -341,13 +341,13 @@ const questionRow = (i: number, deadline?: string) => ({
 });
 
 const checkOf = (unindexed?: object) =>
-  searchCheck({ counts: { notes: 3, unindexed } }, "https://kipi.example/x");
+  searchCheck({ counts: { notes: 3, unindexed } }, "https://kipi.example");
 
 describe("kipi doctor, on the record's search", () => {
   it("says what this device may see that search doesn't hold, and where to retry", () => {
     expect(checkOf({ failed: 1, pending: 2 })).toEqual({
       ok: false,
-      text: "1 note in your record can't be fully searched: indexing failed. Retry at https://kipi.example.",
+      text: "1 note in your record can't be fully searched: indexing failed. Retry at https://kipi.example. 2 notes still being indexed.",
     });
     expect(checkOf({ failed: 0, pending: 2 })).toMatchObject({
       ok: true,
@@ -359,8 +359,12 @@ describe("kipi doctor, on the record's search", () => {
   it("isn't a failure when the record can't be reached: offline answers come from the last sync", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
     const check = await recordSearch("https://kipi.example", "brn_x");
-    vi.unstubAllGlobals();
     expect(check).toMatchObject({ ok: true, text: expect.stringContaining("wasn't checked") });
+    vi.stubGlobal("fetch", async () => new Response("<html>Sign in to this Wi-Fi", { status: 200 }));
+    expect((await recordSearch("https://kipi.example", "brn_x")).text).not.toMatch(/JSON|token|<html>/);
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+    expect(await recordSearch("https://kipi.example", "brn_x")).toMatchObject({ ok: false });
+    vi.unstubAllGlobals();
   });
 });
 

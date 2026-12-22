@@ -10,13 +10,14 @@ export interface FailedIndex {
   readonly id: string;
   readonly path: string;
   readonly title: string | null;
-  /** What search still finds of the note: an earlier version's text, or nothing. */
-  readonly found: "older version" | "nothing";
+  /** What search finds of the note: its current words but not all of its meaning, or nothing. An edit to an indexed note
+   * replaces its words at once, and only new meaning waits for the job. */
+  readonly found: "words only" | "nothing";
 }
 
 export interface IndexHealth {
   readonly failed: ReadonlyArray<FailedIndex>;
-  readonly pending: number;
+  readonly pending: ReadonlyArray<string>;
 }
 
 type IndexState = "failed" | "pending";
@@ -36,7 +37,7 @@ export function indexHealth(sql: Sql, reader: Principal): IndexHealth {
   const waiting = sql
     .all<Pick<NoteRow, "id" | "path" | "title" | "type" | "class"> & { status: string; indexed: number }>(
       `SELECT n.id, n.path, n.title, n.type, n.class, jobs.status,
-         EXISTS (SELECT 1 FROM chunks WHERE chunks.noteId = n.id) AS indexed
+         EXISTS (SELECT 1 FROM chunks WHERE chunks.noteId = n.id AND chunks.rev = n.rev) AS indexed
        FROM jobs JOIN notes n ON n.id = jobs.noteId AND n.rev = jobs.rev
        WHERE jobs.kind = 'index' AND n.deletedAt IS NULL ORDER BY n.path`,
     )
@@ -47,9 +48,9 @@ export function indexHealth(sql: Sql, reader: Principal): IndexHealth {
       id,
       path,
       title,
-      found: indexed ? "older version" : "nothing",
+      found: indexed ? "words only" : "nothing",
     })),
-    pending: waiting.length - failed.length,
+    pending: waiting.filter((note) => note.status !== "failed").map((note) => note.id),
   };
 }
 

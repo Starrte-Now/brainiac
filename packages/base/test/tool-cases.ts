@@ -750,6 +750,9 @@ export const toolCases: Record<string, Case> = {
     same([missed["hits"], missed["unindexed"]?.failed.map((note) => note.id)], [[], [open]]);
     match(String(missed["message"]), /1 note failed to index.*Don't say the record lacks/);
     const context = call(sql, floor, "ask", { mode: "context", question: "Which grant did I choose?" });
+    const wide = as(connection(sql, { sensitive: true }));
+    const sure = call(sql, wide, "ask", { mode: "context", question: "Which grant did I choose?" });
+    ok(!String(sure["message"]).includes("it isn't in the person's record"));
     ok(!JSON.stringify([missed, context, call(sql, floor, "describe")]).includes(hidden));
     same(call(sql, floor, "describe", { sections: ["counts"] }).counts?.unindexed, { failed: 1, pending: 0 });
     const only = as({ ...floor.connection!, selection: { notes: [], types: ["Role"], folders: [] } });
@@ -800,13 +803,19 @@ export const toolCases: Record<string, Case> = {
     failNow();
     same(
       indexHealth(sql, principalOf(floor.connection)).failed.map((note) => [note.id, note.found]),
-      [[n.role, "older version"]],
+      [[n.role, "words only"]],
     );
+    const finds = (text: string) =>
+      call(sql, floor, "search", { text })["hits"].some((hit) => "id" in hit && hit.id === n.role);
+    same([finds("Lanternfish"), finds("Quillfeather")], [true, false]);
+    const away = { ...floor, offline: { syncedAt: T0, holdsSensitive: false } };
+    const said = [call(sql, away, "describe"), call(sql, away, "get", { ids: [n.role] })];
+    ok(!/unindexed|"indexing"/.test(JSON.stringify(said)));
     same(retryIndex(sql, n.role, PERSON_CTX), { retried: true });
     const retried = jobOf();
     edit(2, "Quillfeather Works");
     equal(late(retried, "Lanternfish Labs"), "dropped");
-    same(indexHealth(sql, PERSON), { failed: [], pending: 1 });
+    same(indexHealth(sql, PERSON), { failed: [], pending: [n.role] });
 
     failNow();
     retryIndex(sql, n.role, PERSON_CTX);
@@ -821,7 +830,7 @@ export const toolCases: Record<string, Case> = {
     failNow();
     equal(mutate(sql, { op: "delete", noteId: n.role, baseRev: 4 }, PERSON_CTX).status, "applied");
     same(retryIndex(sql, n.role, PERSON_CTX), { error: "No such note." });
-    same(indexHealth(sql, PERSON), { failed: [], pending: 0 });
+    same(indexHealth(sql, PERSON), { failed: [], pending: [] });
   },
 
   "checks list what the detectors flag, only from notes the connection may see": (sql, fixtures) => {
@@ -2331,6 +2340,7 @@ export const toolCases: Record<string, Case> = {
     (sql, fixtures) => {
       const n = record(sql, fixtures);
       indexed(sql);
+      sql.all("DELETE FROM jobs");
       const scoped = as(connection(sql, { sensitive: true }));
       const answer = call(sql, scoped, "ask", {
         mode: "context",

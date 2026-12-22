@@ -10,14 +10,14 @@ const CHECK_MS = 3_000;
 /** The overview's line of notes search can't find. */
 export function MissingFromSearch({ online }: { readonly online: boolean }) {
   const { gaps } = useSearchGaps(online);
-  const failed = gaps?.failed ?? [];
+  const failed = gaps?.failed.filter((note) => note.found === "nothing") ?? [];
   if (failed.length === 0) return null;
   return (
     <p className="waiting">
       Missing from search:
       {failed.slice(0, NAMED).map((note) => (
         <Link key={note.id} to="/n/$noteId" params={{ noteId: note.id }}>
-          {note.title ?? note.path}
+          {note.title || note.path}
         </Link>
       ))}
       {failed.length > NAMED && <span>{failed.length - NAMED} more</span>}
@@ -30,8 +30,9 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
   const { gaps, again } = useSearchGaps(online, noteId);
   const [retried, setRetried] = useState(false);
   const [error, setError] = useState<string>();
+  const [asking, setAsking] = useState(false);
   const failed = gaps?.failed.find((note) => note.id === noteId);
-  const running = retried && !failed && gaps !== undefined && gaps.pending > 0;
+  const running = retried && !failed && gaps?.pending.includes(noteId) === true;
   const check = useEffectEvent(again);
   useEffect(() => {
     if (!running) return;
@@ -40,7 +41,9 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
   }, [running]);
   const retry = async () => {
     setError(undefined);
+    setAsking(true);
     const answer = await ask(`/api/notes/${noteId}/reindex`, jsonPost({}));
+    setAsking(false);
     if (answer.kind !== "ok") return setError(errorOf(answer, "That didn't start. Try again."));
     setRetried(true);
     again();
@@ -61,12 +64,12 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
           </>
         ) : (
           <>
-            <b>Search finds an older version of this note.</b> Indexing your last edit failed.
+            <b>Search finds this note by its words, not yet by meaning.</b> Indexing your last edit failed.
           </>
         )}
         {error && <span role="alert"> {error}</span>}
       </span>
-      <button type="button" onClick={() => void retry()}>
+      <button type="button" disabled={asking} onClick={() => void retry()}>
         Retry
       </button>
     </div>

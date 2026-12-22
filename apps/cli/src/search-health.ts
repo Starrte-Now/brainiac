@@ -1,7 +1,7 @@
 import { type } from "arktype";
 
 import type { Check } from "./commands.ts";
-import { callRecord } from "./record.ts";
+import { callRecord, RefusedToken } from "./record.ts";
 
 const Described = type({
   counts: { "unindexed?": { failed: "number", pending: "number" } },
@@ -17,7 +17,7 @@ export function searchCheck(described: unknown, server: string): Check {
   if (failed > 0)
     return {
       ok: false,
-      text: `${notes(failed)} in your record can't be fully searched: indexing failed. Retry at ${new URL(server).origin}.`,
+      text: `${notes(failed)} in your record can't be fully searched: indexing failed. Retry at ${server}.${pending > 0 ? ` ${notes(pending)} still being indexed.` : ""}`,
     };
   if (pending > 0)
     return { ok: true, text: `${notes(pending)} in your record still being indexed for search.` };
@@ -28,7 +28,10 @@ export async function recordSearch(server: string, token: string): Promise<Check
   try {
     return searchCheck(await callRecord(server, token, "describe", { sections: ["counts"] }), server);
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    return { ok: true, text: `Your record's search wasn't checked. ${why}` };
+    if (error instanceof RefusedToken) return { ok: false, text: error.message };
+    return {
+      ok: true,
+      text: "Your record's search wasn't checked: the record didn't answer. Try again online.",
+    };
   }
 }

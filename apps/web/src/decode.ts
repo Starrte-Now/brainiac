@@ -124,9 +124,9 @@ const Unindexed = type({
     id: "string",
     path: "string",
     title: "string | null",
-    found: "'older version' | 'nothing'",
+    found: "'words only' | 'nothing'",
   }).array(),
-  pending: "number",
+  pending: "string[]",
 });
 
 const NoteRefs = type({ id: "string", path: "string", title: "string" }).readonly().array().readonly();
