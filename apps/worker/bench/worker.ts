@@ -1,5 +1,6 @@
 import { quantize } from "@kipi/base";
 import type { ChunkInput } from "@kipi/base";
+import { merge3 } from "@kipi/core";
 
 import type { Dataset } from "../src/telemetry.ts";
 import { TestBase } from "../test/harness.ts";
@@ -20,7 +21,30 @@ function embedding(text: string): Array<number> {
   });
 }
 
+const LARGE = Array.from({ length: 10_000 }, (_, i) => `Line ${i} of a long note.`);
+
+const bodyOf = (edits: ReadonlyMap<number, string>) =>
+  `${LARGE.map((line, i) => edits.get(i) ?? line).join("\n")}\n`;
+
 export class BenchBase extends TestBase {
+  mergeLarge(): number {
+    const mine = bodyOf(
+      new Map([
+        [10, "Mine, near the start."],
+        [9_000, "Mine, near the end."],
+      ]),
+    );
+    const theirs = bodyOf(
+      new Map([
+        [500, "Theirs, near the start."],
+        [9_500, "Theirs, near the end."],
+      ]),
+    );
+    const merged = merge3(bodyOf(new Map()), mine, theirs);
+    if (merged === undefined) throw new Error("the large bodies didn't merge");
+    return merged.length;
+  }
+
   #points: Array<Parameters<Dataset["writeDataPoint"]>[0]> = [];
 
   protected override telemetry(): Dataset {

@@ -55,6 +55,9 @@ const text = fc
   .array(fc.constantFrom("a\n", "b\n", "c\n", "d\n", "e\n"), { maxLength: 12 })
   .map((l) => l.join(""));
 
+const long = Array.from({ length: 10_000 }, (_, i) => `line ${i}`);
+const bodyOf = (lines: ReadonlyArray<string>) => `${lines.join("\n")}\n`;
+
 describe("merge3 (body)", () => {
   it("one side unchanged gives the other side", () => {
     fc.assert(
@@ -81,6 +84,37 @@ describe("merge3 (body)", () => {
   it("a region both rewrote differently is a conflict", () => {
     expect(merge3("a\nb\nc\n", "a\nX\nc\n", "a\nY\nc\n")).toBeUndefined();
     expect(merge3("a\nb\nc\n", "A\nb\nc\n", "a\nB\nc\n")).toBeUndefined();
+  });
+
+  it("merges small edits far apart in two 10,000-line bodies", () => {
+    const mine = [...long.slice(0, 10), "mine", ...long.slice(11, 9_000), ...long.slice(9_002)];
+    const theirs = [
+      ...long.slice(0, 200),
+      "theirs",
+      ...long.slice(200, 9_500),
+      "also theirs",
+      ...long.slice(9_501),
+    ];
+    const merged = [
+      ...long.slice(0, 10),
+      "mine",
+      ...long.slice(11, 200),
+      "theirs",
+      ...long.slice(200, 9_000),
+      ...long.slice(9_002, 9_500),
+      "also theirs",
+      ...long.slice(9_501),
+    ];
+    expect(merge3(bodyOf(long), bodyOf(mine), bodyOf(theirs))).toBe(bodyOf(merged));
+  });
+
+  it("keeps a conflict when both rewrote a long body, and takes a rewrite beside an edit it doesn't touch", () => {
+    const rewritten = (mark: string) => long.map((line, i) => (i < 6_000 ? `${line}${mark}` : line));
+    expect(merge3(bodyOf(long), bodyOf(rewritten("!")), bodyOf(rewritten("?")))).toBeUndefined();
+    const tail = [...long.slice(0, 9_000), "tail"];
+    expect(merge3(bodyOf(long), bodyOf(rewritten("!")), bodyOf(tail))).toBe(
+      bodyOf([...rewritten("!").slice(0, 9_000), "tail"]),
+    );
   });
 
   it("merges cleanly when one side adds a trailing newline and another edits an earlier line", () => {

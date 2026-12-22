@@ -33,6 +33,7 @@ const CASES = [
     tool: "query",
     args: { type: "Role", where: { start: { gte: "2024-01-01" } } },
   },
+  { record: FIXTURE, path: "body merge", warm: 80, tool: "merge", args: {} },
   { record: FIXTURE, path: "get", warm: 80, tool: "get", args: { ids: [APPLICATION] } },
   { record: FIXTURE, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
   { record: BUSY, path: "work", warm: 80, tool: "query", args: { type: "Work" } },
@@ -163,6 +164,8 @@ async function indexAll(base: DurableObjectStub<BenchBase>) {
 }
 
 async function call(base: DurableObjectStub<BenchBase>, { tool, args }: { tool: string; args: unknown }) {
+  // Not a tool: a sync edit that landed on a newer revision, on a body of 10,000 lines.
+  if (tool === "merge") return base.mergeLarge();
   // RPC's types can't carry an `unknown` value, so the answer is read as the DO returns it (as the tests do).
   const answer = (await base.tool(VIA, tool, args)) as Answer;
   if (!answer.ok) throw new Error(`${tool} failed: ${answer.error}`);
