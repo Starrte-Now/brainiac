@@ -59,6 +59,9 @@ interface Options extends Partial<DaemonOptions> {
   readonly maxCopyBytes?: number;
 }
 
+/** Makes deleting from a table fail as a full disk does. */
+const full = (table: string, when = "1") =>
+  `CREATE TRIGGER full BEFORE DELETE ON ${table} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`;
 const TOKEN = "brn_e0a1_files";
 const PAGES = ["Nadia joined our lab in 2025.", "Hobbies: weekend birdwatching and chess."];
 const textsOf = (v: Laptop) =>
@@ -476,11 +479,64 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       );
       v.record.confirm(letter.id, "passport");
       await v.until(() => v.files().length === 0, "the document to go");
+      const copy = offlineCopy(v);
+      same(await documents(copy, "birdwatching"), [], "nor is its text found meanwhile");
+      copy.close();
       await v.quiet();
       ok(await v.says("text couldn't be taken away: database or disk is full"));
       sql.all("DROP TRIGGER full");
       await v.quiet();
       same(textsOf(v), [], "and the text once there is room");
+      v.daemon.stop();
+    },
+
+    async "files: a full disk never holds up withdrawals, a start, or the vectors of a text that did go"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
+      const [letter, ...others] = [LETTER, TRANSCRIPT, "Another letter.\n"].map((text) =>
+        v.record.upload(text, "letter"),
+      );
+      ok(letter);
+      for (const { id } of [letter, ...others]) v.record.reads(id, PAGES);
+      v.write("mine.txt", "a new scan\n");
+      await v.until(() => textsOf(v).length === 3 && v.record.saves.length === 1, "the texts");
+      await v.daemon.embedded();
+      v.daemon.state.sql.all(full("seen_files"));
+      rmSync(join(v.root, "mine.txt"));
+      v.record.confirm(letter.id, "passport");
+      await v.until(() => v.read(pathOf(v.record, letter.id)) === undefined, "the passport to go");
+      v.daemon.state.sql.all("DROP TRIGGER full");
+      await v.until(() => textsOf(v).length === 2, "its text to go too");
+
+      const last = textsOf(v).at(-1);
+      v.daemon.state.sql.all(full("file_texts", `OLD.id = '${last}'`));
+      v.daemon.stop();
+      const off = await v.again({ off: () => true });
+      ok(off.read("notes/a.md") !== undefined, "notes sync all the same");
+      equal(textsOf(off).length, 2, "all of them go, or none");
+      off.daemon.state.sql.all("DROP TRIGGER full");
+      await off.quiet();
+      await off.daemon.embedded();
+      same([textsOf(off), vectorsOf(off).filter((owner) => owner.startsWith("file:"))], [[], []]);
+      off.daemon.stop();
+    },
+
+    async "files: a document deleted out of reach takes its text though another file is still being written"() {
+      let away = false;
+      const v = await laptop({
+        tokenKey: tokenKey(TOKEN),
+        cloud: (own) => ({ ...own, list: (signal) => (away ? UNREACHABLE : own).list(signal) }),
+      });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      away = true;
+      rmSync(join(v.root, pathOf(v.record, letter.id)));
+      v.write("new.pdf", "still being written");
+      const copy = offlineCopy(v);
+      same(await documents(copy, "birdwatching"), [], "not found, whatever the daemon has got to");
+      copy.close();
+      await v.quiet();
+      same(textsOf(v), []);
       v.daemon.stop();
     },
 

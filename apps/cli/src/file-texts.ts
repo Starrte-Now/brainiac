@@ -1,3 +1,6 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 import type { LaptopFile, LaptopPage, ReadFile, Sql } from "@kipi/base";
 import { fromJson, toJson } from "@kipi/base";
 import type { Json } from "@kipi/base";
@@ -68,12 +71,31 @@ export const fileTexts = (sql: Sql) => ({
   },
   /** Drops those `gone` says, and answers which. */
   drop(gone: (file: ReadFile) => boolean): Array<string> {
-    const ids = this.files()
-      .filter(gone)
-      .map((file) => file.id);
-    for (const id of ids) sql.all("DELETE FROM file_texts WHERE id = ?", id);
-    return ids;
+    return sql.transaction(() => {
+      const ids = this.files()
+        .filter(gone)
+        .map((file) => file.id);
+      for (const id of ids) sql.all("DELETE FROM file_texts WHERE id = ?", id);
+      return ids;
+    });
   },
 });
+
+/**
+ * The documents whose text may be searched now: those still in the folder. The daemon takes a text away with its
+ * document, but it may not be running, or the disk may be too full to let it.
+ */
+export function searchable(root: string, sql: Sql): ReadonlySet<string> {
+  const tables = sql.all("SELECT 1 FROM sqlite_master WHERE name IN ('file_texts', 'cloud_files')");
+  if (tables.length < 2) return new Set();
+  return new Set(
+    sql
+      .all<{ id: string; path: string }>(
+        "SELECT id, cloud_files.path AS path FROM cloud_files JOIN file_texts USING (id) WHERE gone = 0 ORDER BY id",
+      )
+      .filter(({ path }) => lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile())
+      .map(({ id }) => id),
+  );
+}
 
 export const isRead = (file: LaptopFile): file is ReadFile => file.text !== undefined;

@@ -218,12 +218,12 @@ export class FileSync {
       this.#again = false;
       clearTimeout(this.#timer);
       this.#timer = undefined;
+      let threw = false;
       try {
         await this.#pass();
       } catch (error) {
         if (this.#isOver()) break;
-        this.#failed = this.#stale = true;
-        this.#settling.clear();
+        threw = this.#failed = this.#stale = true;
         try {
           this.store.setNote("error", messageOf(error));
         } catch {
@@ -235,7 +235,8 @@ export class FileSync {
         this.#later(this.#retryMs);
         this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MS[1]);
       } else this.#retryMs = RETRY_MS[0];
-      if (this.#settling.size > 0) this.#later(this.#options.settleMs ?? SETTLE_MS);
+      // Out of reach, a file that has settled is taken up by the retry, not by asking the record again this soon.
+      if (this.#settling.size > 0 && !threw) this.#later(this.#options.settleMs ?? SETTLE_MS);
     }
     this.#running = false;
   }
@@ -271,9 +272,13 @@ export class FileSync {
     if (!on) this.#dropTexts(() => true);
     else if (fileTexts(this.#host.sql()).files().length > 0) {
       // Before asking the record, which may be out of reach: a document deleted here takes its text with it now.
-      await this.#scan();
-      const here = this.#here();
-      this.#dropTexts((file) => !here.has(file.id));
+      try {
+        await this.#scan();
+        const here = this.#here();
+        this.#dropTexts((file) => !here.has(file.id));
+      } catch (error) {
+        this.#fail("Offline search", error, "deleted documents couldn't be looked for");
+      }
     }
     if (!on && !this.store.held().some((file) => !file.own)) {
       this.store.setIssues([]);

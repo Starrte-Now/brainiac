@@ -22,7 +22,7 @@ import type { Fields } from "@kipi/core";
 import { NoteParseError, parseNote } from "@kipi/core";
 
 import { chunksOf } from "./embeddings.ts";
-import { fileTexts } from "./file-texts.ts";
+import { fileTexts, searchable } from "./file-texts.ts";
 import { gradedAhead } from "./guards.ts";
 import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported } from "./model.ts";
 import type { Embedder } from "./model.ts";
@@ -111,7 +111,7 @@ function load(
   state: Database,
   options: LocalCopyOptions,
   keepSensitive: boolean,
-  withFiles: boolean,
+  documents: ReadonlySet<string>,
 ): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
@@ -157,10 +157,11 @@ function load(
       hold(id, note.rev, chunks);
       notes.add(id);
     }
-    // An older daemon's copy has no table for them.
-    if (!withFiles || !state.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) return;
+    if (documents.size === 0) return;
     const texts = fileTexts(bunSql(state));
-    const files = texts.files().filter((each) => each.class === "normal" || keepSensitive);
+    const files = texts
+      .files()
+      .filter((each) => documents.has(each.id) && (each.class === "normal" || keepSensitive));
     for (const each of files) placeLaptopFile(sql, each);
     // A document whose note has left the copy goes with it, though the daemon may not have taken its text away yet.
     const named = namedFiles(sql, PERSON);
@@ -209,7 +210,7 @@ export function localCopy(options: LocalCopyOptions) {
   let stateIno: number | undefined;
   let seen = -1;
   let kept: boolean | undefined;
-  let hadFiles: boolean | undefined;
+  let had: string | undefined;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
@@ -230,12 +231,15 @@ export function localCopy(options: LocalCopyOptions) {
     const stateVersion = version(state);
     // Read once a call: it is the config file, and loading the copy asks about every note.
     const { keepSensitive, files } = options;
-    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive || hadFiles !== files) {
+    // Looked at on each call: a document may leave the folder while no daemon runs to say so.
+    const documents = files ? searchable(dirname(dirname(path)), bunSql(state)) : new Set<string>();
+    const listed = [...documents].join();
+    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive || had !== listed) {
       if (typeof copy === "object") copy.db.close();
       copy = undefined;
       kept = keepSensitive;
-      hadFiles = files;
-      copy = state.transaction(load)(state, options, keepSensitive, files);
+      had = listed;
+      copy = state.transaction(load)(state, options, keepSensitive, documents);
       seen = stateVersion;
       indexSeen = undefined;
     }

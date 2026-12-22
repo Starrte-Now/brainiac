@@ -373,11 +373,16 @@ export class Daemon {
       this.#recordPaths.set(id, movedHere.has(id) ? path : (this.#state.pathOf(id) ?? path));
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
     const filesOff = this.#options.files?.enabled?.() === false;
-    const dropped = fileTexts(this.#state.sql).drop(
-      (file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive),
-    );
-    if (dropped.length > 0) this.#purged = true;
-    this.#truncateLog();
+    try {
+      const dropped = fileTexts(this.#state.sql).drop(
+        (file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive),
+      );
+      if (dropped.length > 0) this.#purged = true;
+      this.#truncateLog();
+    } catch (error) {
+      // Offline search leaves these out by the same settings, and file sync tries again.
+      console.error("kipi: a document's text couldn't be taken away yet:", error);
+    }
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));
