@@ -3405,7 +3405,10 @@ function verifyDraft(
       return {
         ...claim,
         status: "mismatch",
-        message: `Source changed${claim.rev !== undefined && claim.rev !== note.rev ? `: you read rev ${claim.rev}, and it is at rev ${note.rev}` : ""}. Read it again and review the bullet.`,
+        message:
+          claim.rev !== undefined && claim.rev !== note.rev
+            ? `Source changed: you read rev ${claim.rev}, and it is at rev ${note.rev}. Read it again and review the bullet.`
+            : "A newer note replaces this one. Read that one and review the bullet.",
       };
     const current = valueAt(fieldsOf(note), claim.field);
     if (current === undefined)
@@ -3418,6 +3421,11 @@ function verifyDraft(
         : { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
     const cite = citeOf(note, claim.field);
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
+    // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
+    const newer = replaced && {
+      replaced:
+        "A newer note in this copy replaces this one. Say so if the text means the latest. If it means this one, check it online in a call without rev.",
+    };
     return holds(current, claim.value)
       ? {
           ...claim,
@@ -3425,13 +3433,10 @@ function verifyDraft(
           cite,
           verified,
           stored: current,
-          // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
-          ...(replaced && {
-            replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
-          }),
+          ...newer,
         }
       : ctx.offline
-        ? { ...claim, status: "unconfirmed", copy: current, cite, verified }
+        ? { ...claim, status: "unconfirmed", copy: current, cite, verified, ...newer }
         : { ...claim, status: "mismatch", record: current, cite, verified };
   });
   const loose = uncited(

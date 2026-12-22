@@ -1752,6 +1752,8 @@ const cases: Record<string, () => Promise<void>> = {
     ok(/Say which values are unverified/.test(matches) && /check again online/.test(matches), matches);
     const fare = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 7 }] });
     ok(/"status":"matchesCopy"/.test(fare) && /newer note in this copy replaces/.test(fare), fare);
+    const mixed = await ask({ mode: "verify", text: "", claims: [{ note: old, field: "fare", value: 9 }] });
+    ok(/"copy":7/.test(mixed) && /newer note in this copy replaces/.test(mixed), mixed);
     // Each is right in the record, so none may be called wrong or missing, or be told to change.
     const hidden = {
       mode: "verify",
@@ -1813,7 +1815,16 @@ const cases: Record<string, () => Promise<void>> = {
     const v = await open(record, folder("kipi-vault-"), { keepSensitive: true, tokenKey: tokenKey(token) });
     await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
     v.daemon.stop();
-    const options = { vault: v.root, deviceId: "laptop", token, keepSensitive: true };
+    let unreadable = false;
+    const options = {
+      vault: v.root,
+      deviceId: "laptop",
+      keepSensitive: true,
+      get token() {
+        if (unreadable) throw new Error("the disk failed");
+        return token;
+      },
+    };
     const copy = localCopy(options);
     const all = async () => {
       const calls = [
@@ -1835,7 +1846,16 @@ const cases: Record<string, () => Promise<void>> = {
     await v3.until(() => v3.read("notes/c.md") !== undefined, "the sensitive note again");
     v3.daemon.stop();
     same(await all(), [true, true, true, true], "and no longer once a sync brings them");
+    // Last synced by a version that left no mark of it.
+    const state = openState(join(v.root, ".kipi", "state.db"));
+    state.keepsNone();
+    state.close();
+    const upgraded = JSON.stringify(await copy.call("query", {}));
+    ok(upgraded.includes("notes/c.md") && !upgraded.includes("cloud-only"), upgraded);
     options.keepSensitive = false;
+    unreadable = true;
+    equal((await copy.call("query", {})).ok, false, "a copy that can't be read answers nothing");
+    unreadable = false;
     same(await all(), [false, false, false, false], "from the next call, in a server already running");
     copy.close();
   },
