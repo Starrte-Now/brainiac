@@ -2580,7 +2580,11 @@ export function offlineQuestion(
   // A call that will be refused isn't worth running the model for.
   if (name === "ask") {
     const asking = ask.input(args);
-    if (asking instanceof type.errors || asking.mode !== "context" || asking.text || asking.claims)
+    if (
+      asking instanceof type.errors ||
+      asking.mode !== "context" ||
+      (asking.text ?? asking.claims ?? undefined) !== undefined
+    )
       return undefined;
   }
   const input = name === "search" ? SearchInput(args) : undefined;
@@ -3379,11 +3383,17 @@ function verifyDraft(
       if (claim.rev === undefined || typeof source !== "string" || source === note.id || !pinned.has(source))
         return {
           ...claim,
-          status: "missing",
+          status: ctx.offline ? "unconfirmed" : "missing",
           message:
             "Cite the ProjectClaim and its supporting note by ID with rev. Read both before rechecking.",
         };
     }
+    if (ctx.offline && claim.rev !== undefined && claim.rev !== note.rev)
+      return {
+        ...claim,
+        status: "unconfirmed",
+        message: `You cite rev ${claim.rev}, and this laptop's copy has rev ${note.rev}. The record online says which is current.`,
+      };
     if (old?.has(note.id) || (claim.rev !== undefined && claim.rev !== note.rev))
       return {
         ...claim,
@@ -3413,7 +3423,7 @@ function verifyDraft(
   );
   const fine = checked.every((c) => c.status === "match") && loose.length === 0;
   return ok({
-    status: ctx.offline ? (fine ? "matchesCopy" : "recheckOnline") : fine ? "ok" : "fix",
+    status: ctx.offline ? (fine && claims.length > 0 ? "matchesCopy" : "recheckOnline") : fine ? "ok" : "fix",
     claims: checked.map((c) => {
       if (!("stored" in c)) return c;
       const { stored: _stored, ...claim } = c;
