@@ -61,7 +61,8 @@ runs:
         STAGE: ${{ inputs.stage }}
       run: |
         set -o pipefail
-        node_modules/.bin/playwright install --with-deps chromium >/dev/null
+        # Not --with-deps: the runner has Chrome, so it has the libraries, and apt took up to five minutes to say so.
+        node_modules/.bin/playwright install chromium >/dev/null
         doppler run -- sh -c 'echo "::add-mask::$DEV_SIGN_IN_TOKEN"'
         status=0
         doppler run -- node scripts/e2e.ts --stage "$STAGE" 2>&1 | tee e2e.log || status=$?
