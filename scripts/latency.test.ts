@@ -37,7 +37,9 @@ it("puts a slow record in the record's time, and a slow network in the rest", as
     "50",
     "too few",
     "40",
+    "too few",
     "10",
+    "too few",
   ]);
   expect(cells([await clocked({ record: 900, network: 10 })])).toEqual([
     "1",
@@ -45,7 +47,9 @@ it("puts a slow record in the record's time, and a slow network in the rest", as
     "910",
     "too few",
     "900",
+    "too few",
     "10",
+    "too few",
   ]);
   expect(cells([await clocked({ record: 40, network: 700 })])).toEqual([
     "1",
@@ -53,7 +57,9 @@ it("puts a slow record in the record's time, and a slow network in the rest", as
     "740",
     "too few",
     "40",
+    "too few",
     "700",
+    "too few",
   ]);
 });
 
@@ -63,7 +69,16 @@ it("counts what failed, and says when the server didn't give its time", async ()
   });
   const refused = await clocked({ record: 1, network: 1, ok: false });
   const silent = await clocked({ record: 40, network: 10, says: false });
-  expect(cells([failed, refused, silent])).toEqual(["1", "2", "50", "too few", "- (known for 0)", "-"]);
+  expect(cells([failed, refused, silent])).toEqual([
+    "1",
+    "2",
+    "50",
+    "too few",
+    "- (known for 0)",
+    "too few",
+    "-",
+    "too few",
+  ]);
 });
 
 it("gives a p95 only when there are enough to have one", () => {

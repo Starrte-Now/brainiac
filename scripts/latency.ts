@@ -55,11 +55,11 @@ export function row(name: string, waits: ReadonlyArray<Wait>): string {
   const [total, record] = [of((w) => w.totalMs), of((w) => w.recordMs)];
   const rest = of((w) => (w.recordMs === undefined ? undefined : w.totalMs - w.recordMs));
   const known = record.length === good.length ? "" : ` (known for ${record.length})`;
-  return `| ${name} | ${good.length} | ${waits.length - good.length} | ${rank(total, 0.5)} | ${p95(total)} | ${rank(record, 0.5)}${known} | ${rank(rest, 0.5)} |`;
+  return `| ${name} | ${good.length} | ${waits.length - good.length} | ${rank(total, 0.5)} | ${p95(total)} | ${rank(record, 0.5)}${known} | ${p95(record)} | ${rank(rest, 0.5)} | ${p95(rest)} |`;
 }
 
 const HEAD =
-  "| ms | measured | failed | p50 | p95 | record's time, p50 | the rest, p50 |\n| --- | --- | --- | --- | --- | --- | --- |";
+  "| ms | measured | failed | p50 | p95 | record's time, p50 | p95 | the rest, p50 | p95 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
 
 async function main() {
   const { values } = parseArgs({
