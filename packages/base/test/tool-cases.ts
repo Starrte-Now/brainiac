@@ -3037,6 +3037,12 @@ export const toolCases: Record<string, Case> = {
     });
     match(JSON.stringify(cited["claims"]), /#body@1","verified":false/);
     ok(!JSON.stringify(cited).includes('"said"'));
+    const copy = call(sql, { ...scoped, offline: { syncedAt: T0, sensitive: "all" } }, "ask", {
+      mode: "verify",
+      text: "",
+      claims: [{ note: n.bsc, field: "body", value: "a line only the record online has" }],
+    });
+    match(JSON.stringify(copy["claims"]), /"status":"unconfirmed"/);
   },
 
   "ask verify checks each claim against the note's current value and flags uncited numbers and dates": (

@@ -3361,7 +3361,7 @@ function claimNote(
 const oneSpace = (text: string) => text.normalize("NFC").replaceAll(/\s+/g, " ").trim();
 
 /** A claim on a note's text: the text has to say it, a number or a date in any spelling. */
-function proseClaim(note: NoteRow, claim: typeof Claim.infer) {
+function proseClaim(note: NoteRow, claim: typeof Claim.infer, offline: boolean) {
   const { body } = splitNote(note.raw);
   const value = String(claim.value);
   const [number, dated] = [asNumber(claim.value), datesIn(value).dates];
@@ -3374,8 +3374,8 @@ function proseClaim(note: NoteRow, claim: typeof Claim.infer) {
   if (value.trim() === "" || !found)
     return {
       ...claim,
-      status: "missing",
-      message: `${note.path}'s text doesn't say that. Claim its words or a number as it gives them.`,
+      status: offline ? "unconfirmed" : "missing",
+      message: `${note.path}'s text doesn't say that${offline ? " in this copy" : ""}. Claim its words or a number as it gives them.`,
     };
   return {
     ...claim,
@@ -3451,7 +3451,11 @@ function verifyDraft(
             ? `Source changed: you read rev ${claim.rev}, and it is at rev ${note.rev}. Read it again and review the bullet.`
             : "A newer note replaces this one. Read that one and review the bullet.",
       };
-    if (claim.field === "body") return proseClaim(note, claim);
+    // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
+    const newer = replaced && {
+      replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
+    };
+    if (claim.field === "body") return { ...proseClaim(note, claim, ctx.offline !== undefined), ...newer };
     const current = valueAt(fieldsOf(note), claim.field);
     if (current === undefined)
       return ctx.offline
@@ -3463,10 +3467,6 @@ function verifyDraft(
         : { ...claim, status: "missing", message: `${note.path} has no field ${claim.field}.` };
     const cite = citeOf(note, claim.field);
     const verified = isVerified(verifiedOf(fieldsOf(note)), claim.field);
-    // Still true of what it describes, like a first attempt's score, so it is said rather than refused.
-    const newer = replaced && {
-      replaced: "A newer note in this copy replaces this one. Say so if the text means the latest.",
-    };
     return holds(current, claim.value)
       ? {
           ...claim,
