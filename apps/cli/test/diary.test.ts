@@ -63,6 +63,7 @@ describe("kipi diary, reading a repo", () => {
     commit("2026-10-05", "refactor: rename everything", { "src/names.ts": code(200, "y") });
     commit("2026-10-09", "chore: bump deps", { "pnpm-lock.yaml": code(3000) });
     commit("2026-11-02", "fix: a late bus no longer jumps", { "src/late.ts": code(20) });
+    commit("2026-11-04", "fix: rotate, api key: sk_live_9aF3kQ2mZx81LpWqT7", { "src/key.ts": code(1) });
     commit("2026-11-03", "feat: payments", { "src/pay.ts": code(400, "z") }, "rumana@example.com");
 
     const work = await workIn(dir);
@@ -79,7 +80,12 @@ describe("kipi diary, reading a repo", () => {
           days: 3,
           did: ["feat: show buses on the map", "refactor: rename everything"],
         },
-        { month: "2026-11", commits: 1, days: 1, did: ["fix: a late bus no longer jumps"] },
+        {
+          month: "2026-11",
+          commits: 2,
+          days: 2,
+          did: ["fix: a late bus no longer jumps", "fix: rotate, api key [secret]"],
+        },
       ],
     });
     expect(JSON.stringify(work)).not.toContain("payments");

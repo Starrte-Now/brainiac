@@ -36,6 +36,18 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
 | **Unattributed file edits** (anything writing the local copy's folder directly)                       | Synced like a write-level edit                             | write, minus the approval list                      |
 | **Connectors**                                                                                        | Proposals. They may refresh only their own `synced:` block | propose                                             |
 
+### The work diary
+
+- **Off until the person turns it on**, with a `Settings` note of kind `diary`. A connection at propose can only propose
+  that note, so turning it on is theirs to accept.
+- **On is standing consent for one kind of note.** Any connection at propose or above may add to `WorkLog` notes through
+  `log`, without a proposal, and to nothing else. Only a `cli` connection may send git's months, which replace the newest
+  one. A log the person deleted or a repo they left out is never written again.
+- **On also accepts their own new GitHub repos as projects.** A fork still waits as a proposal.
+- **The laptop decides what leaves it.** It sends the person's own commit subjects with secrets taken out, runs no program
+  a repo's git config names, and keeps its own list of repos to leave out.
+- **A log starts sensitive** unless its project is normal, and turns sensitive as soon as its repo turns private.
+
 ### Selected access
 
 - **A selection names notes, not paths.** The person chooses a project by name and adds its supporting notes one by

@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import { repoKey } from "@kipi/base";
 import type { DiaryWork, WorkMonth } from "@kipi/base";
-import { isFields, isYamlList, str } from "@kipi/core";
+import { isFields, isYamlList, redact, str } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 
 const run = promisify(execFile);
@@ -15,7 +15,12 @@ const INERT = [
   "core.fsmonitor=false",
   "core.hooksPath=/dev/null",
   "core.pager=cat",
+  "core.sshCommand=false",
   "diff.external=",
+  "log.showSignature=false",
+  "gpg.program=false",
+  "gpg.ssh.program=false",
+  "gpg.x509.program=false",
 ].flatMap((setting) => ["-c", setting]);
 
 /** Reads a repo with git alone: no model, no network, and nothing in the repo is run. */
@@ -23,7 +28,14 @@ async function git(dir: string, ...args: ReadonlyArray<string>): Promise<string>
   const { stdout } = await run("git", ["-C", dir, ...INERT, ...args], {
     maxBuffer: 256 * 1024 * 1024,
     timeout: 60_000,
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+    env: {
+      ...process.env,
+      GIT_OPTIONAL_LOCKS: "0",
+      GIT_TERMINAL_PROMPT: "0",
+      // A partial clone fetches what it lacks. This reads what is here and asks no one.
+      GIT_NO_LAZY_FETCH: "1",
+      GIT_ALLOW_PROTOCOL: "none",
+    },
   });
   return stdout;
 }
@@ -226,6 +238,7 @@ export async function workIn(dir: string, since?: string): Promise<DiaryWork | u
     "--fixed-strings",
     "--no-ext-diff",
     "--no-textconv",
+    "--no-show-signature",
     ...emails.map((email) => `--author=<${email}>`),
     ...(since === undefined ? [] : [`--since=${since}`]),
     "--numstat",
@@ -236,15 +249,17 @@ export async function workIn(dir: string, since?: string): Promise<DiaryWork | u
   const files = (await tried(root, "ls-files")).split("\n");
   const { about, links } = readmeOf(files, root);
   const key = remote === "" ? undefined : repoKey(remote);
+  // Here and not only in the record: a key someone committed in a message must never leave the laptop.
+  const clean = months.map((month) => ({ ...month, did: month.did.map(redact) }));
   const stack = stackOf(files, root);
   return {
     project: key?.split("/").at(-1) ?? basename(basename(common) === ".git" ? dirname(common) : root),
     // A remote on this machine's disk names a folder, not a place anyone else can look.
     ...(key !== undefined && /^[^/]+\.[^/]+\//.test(key) && { repo: key }),
-    ...(about !== undefined && { about }),
+    ...(about !== undefined && { about: redact(about) }),
     ...(stack.length > 0 && { stack }),
     ...(links.length > 0 && { links }),
-    months,
+    months: clean,
   };
 }
 
@@ -297,23 +312,32 @@ export async function setDiary(call: Call, change: { readonly on: boolean } | { 
 }
 
 /** Sends each repo's work, one call a repo. A repo that can't be read or sent doesn't stop the others. */
-export async function sendWork(repos: ReadonlyArray<string>, call: Call, since?: string) {
+export async function sendWork(
+  repos: ReadonlyArray<string>,
+  call: Call,
+  { since, skip = [] }: { readonly since?: string; readonly skip?: ReadonlyArray<string> } = {},
+) {
   const lines: Array<string> = [];
+  const left = new Set(skip);
   let logged = 0;
   for (const repo of repos) {
     try {
       const work = await workIn(repo, since);
       if (!work) continue;
-      const answer = await call("log", work);
-      if (answer["status"] === "off")
-        return { logged, lines: [String(str(answer["message"]) ?? "The diary is off.")] };
-      if (answer["status"] === "logged") logged++;
-      if (answer["status"] === "logged" || answer["status"] === "unchanged")
+      if (left.has(work.repo ?? work.project)) {
+        lines.push(`${work.project}: left out`);
+        continue;
+      }
+      const { project, repo: address, ...rest } = work;
+      const answer = await call("log", { project, ...(address && { repo: address }), git: rest });
+      if (answer["status"] === "off") return { logged, lines, off: true };
+      if (answer["status"] === "logged") {
+        logged++;
         lines.push(`${work.project}: ${work.months?.length ?? 0} months`);
-      else lines.push(`${work.project}: ${str(answer["message"]) ?? "not logged"}`);
+      } else lines.push(`${work.project}: ${str(answer["message"]) ?? "not logged"}`);
     } catch (error) {
       lines.push(`${basename(repo)}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { logged, lines };
+  return { logged, lines, off: false };
 }

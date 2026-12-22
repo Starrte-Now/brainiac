@@ -2,7 +2,7 @@ import { deepEqual, isFields, patch, str, ulid } from "@kipi/core";
 import type { YamlValue } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
-import { diaryOn } from "./diary.ts";
+import { closeLog, diaryOn } from "./diary.ts";
 import { mutate } from "./mutate.ts";
 import type { Context } from "./mutate.ts";
 import { fieldsOf, freePath, getNote } from "./notes.ts";
@@ -99,6 +99,7 @@ function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
 }
 
 function settle(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlValue>>, now: number): boolean {
+  if (values["private"] === true) closeLog(sql, str(values["url"]) ?? "", now);
   if (values["private"] !== true || note.class !== "normal") return refresh(sql, note, values, now);
   const [waiting] = sql.all(
     "SELECT id FROM proposals WHERE status = 'open' AND actor = ? AND noteId = ?",

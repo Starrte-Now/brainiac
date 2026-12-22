@@ -15,8 +15,28 @@ export interface Config {
   readonly offlineModel?: false;
   readonly files?: false;
   /** This laptop logs its repos to the work diary. */
-  readonly diary?: true;
+  readonly diary?: Diary;
 }
+
+export interface Diary {
+  /** Where the person's repos are. */
+  readonly folders: ReadonlyArray<string>;
+  /** Repos this laptop never sends, whatever the record knows of them yet. */
+  readonly skip: ReadonlyArray<string>;
+  /** The whole history went once. Until the person accepts the diary on the site, nothing does. */
+  readonly sent: boolean;
+}
+
+const isTexts = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === "string");
+const isDiary = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  "folders" in value &&
+  isTexts(value.folders) &&
+  "skip" in value &&
+  isTexts(value.skip) &&
+  "sent" in value &&
+  typeof value.sent === "boolean";
 
 function isConfig(value: unknown): value is Config {
   return (
@@ -30,7 +50,7 @@ function isConfig(value: unknown): value is Config {
     (!("keepSensitive" in value) || typeof value.keepSensitive === "boolean") &&
     (!("offlineModel" in value) || value.offlineModel === false) &&
     (!("files" in value) || value.files === false) &&
-    (!("diary" in value) || value.diary === true) &&
+    (!("diary" in value) || isDiary(value.diary)) &&
     (!("filing" in value) ||
       (typeof value.filing === "object" &&
         value.filing !== null &&

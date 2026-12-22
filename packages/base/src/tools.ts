@@ -3829,32 +3829,44 @@ const photos = tool(
   },
 );
 
+const FromGit = type({
+  "+": "reject",
+  "about?": "string <= 500",
+  "stack?": "string[] <= 40",
+  "links?": "string[] <= 40",
+  months: type({
+    "+": "reject",
+    month: "string",
+    commits: "number.integer >= 0",
+    days: "number.integer >= 0",
+    did: "string[] <= 50",
+  })
+    .array()
+    .atMostLength(400),
+});
+
 const log = tool(
-  `Add work to the person's work diary, when describe says diary is on: once per finished piece of work git won't show (a design, a talk, research, a client call), without asking. project is its name, repo its address if it has one, did one plain line of what they did and what came of it: no secrets, no guesses. kipi diary sends months from git itself. It changes only the project's log.`,
+  `Work diary: when describe says diary is on, add each finished piece of work git won't show (a design, a talk, research) without asking. did is one plain line of what they did and what came of it, no secrets or guesses. repo is the project's address. git is for kipi diary only.`,
+  // Kept to one opaque key: every session loads this schema, and only the laptop's command sends what is in it.
   type({
     "+": "reject",
     project: "0 < string <= 200",
     "repo?": "string <= 300 | null",
     "did?": "0 < string <= 500 | null",
-    "about?": "string <= 500 | null",
-    "stack?": "string[] <= 40 | null",
-    "links?": "string[] <= 40 | null",
-    "months?": type({
-      "+": "reject",
-      month: "string",
-      commits: "number.integer >= 0",
-      days: "number.integer >= 0",
-      did: "string[] <= 50",
-    })
-      .array()
-      .atMostLength(400)
-      .or("null"),
+    "git?": "object | null",
   }),
-  (sql, args, ctx) => {
+  (sql, { git, ...args }, ctx) => {
     if (readOnly(ctx) || ctx.background) return ok(READ_ONLY);
-    if (args.did === undefined && args.months === undefined)
-      return fail("log needs did: one line of what was done.");
-    return ok(logWork(sql, args, ctx.now));
+    if (git === undefined)
+      return args.did === undefined
+        ? fail("log needs did: one line of what was done.")
+        : ok(logWork(sql, args, ctx.now));
+    if (ctx.connection && ctx.connection.kind !== "cli")
+      return fail("git comes from kipi diary on the person's laptop. Send did: one line of what was done.");
+    const read = FromGit(git);
+    return read instanceof type.errors
+      ? fail(`git.${read.summary}`)
+      : ok(logWork(sql, { ...args, ...read }, ctx.now));
   },
 );
 

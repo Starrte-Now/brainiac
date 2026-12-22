@@ -24,11 +24,11 @@ On the site, pick the project and the source in the claim's form. Links survive 
 
 1. Open **Account → GitHub** and click **Connect GitHub repos**.
 2. Pick the repos on GitHub's own page.
-3. Each repo arrives in **Proposals** as a project for you to accept.
+3. Each repo arrives in **Proposals** as a project for you to accept. With the [work diary](./diary.md) on, your own new repos skip that step.
 
 Kipi links the installation to your record only after your GitHub sign-in shows you can reach it.
 
-- **What it brings**: The repo's name and link, stars, language, whether it's archived or private, and the date of the last push. Everything else on the project stays yours.
+- **What it brings**: The repo's name and link, description, topics, homepage, stars, language, whether it's archived or private, and the date of the last push. Everything else on the project stays yours.
 - **Staying current**: Changes to your repos arrive as they happen, and a daily check catches anything missed. Only what changed is written.
 - **Private repos**: A private repo's project is sensitive, so only agents you granted sensitive access see it. If a repo turns private later, its project stops updating, and a proposal asks to make the project sensitive.
 - **Renamed, moved or deleted repos**: A rename or transfer updates the project. A deleted repo keeps its last snapshot and is marked archived.

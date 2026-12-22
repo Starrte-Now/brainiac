@@ -3,7 +3,7 @@ import type { Fields, PatchOp, YamlValue } from "@kipi/core";
 
 import { mutate } from "./mutate.ts";
 import type { Context } from "./mutate.ts";
-import { fieldsOf, freePath, listNotes } from "./notes.ts";
+import { fieldsOf, freePath, getNote, listNotes } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
@@ -35,19 +35,27 @@ export interface DiaryWork {
 
 export type Logged =
   | { readonly status: "off" | "skipped"; readonly message: string }
-  | { readonly status: "logged"; readonly path: string; readonly months: number }
-  | { readonly status: "unchanged"; readonly path: string }
+  /** Not where, or how much is there: the agent that adds a line may not be one that can read the log. */
+  | { readonly status: "logged" }
   | { readonly status: "waiting" | "invalid"; readonly message: string };
 
-/** One spelling for a repo however it was cloned: `git@github.com:nadia/BusKoi.git` is `github.com/nadia/buskoi`. */
-export const repoKey = (repo: string): string =>
-  repo
+/**
+ * One spelling for a repo however it was cloned: `git@github.com:nadia/BusKoi.git` is `github.com/nadia/buskoi`. Only the
+ * host and the path: a clone address can hold a token, before the host or after a `?`.
+ */
+export function repoKey(repo: string): string {
+  const [address = ""] = repo
     .trim()
     .toLowerCase()
     .replace(/^[a-z+]+:\/\//, "")
-    .replace(/^[^@/]*@/, "")
-    .replace(":", "/")
-    .replace(/(?:\.git)?\/*$/, "");
+    // Up to the last @ before the path, since a password can hold one.
+    .replace(/^[^/]*@/, "")
+    .split(/[?#]/);
+  return address
+    .replace(/:(?!\d+\/)/, "/")
+    .replace(/\/*$/, "")
+    .replace(/\.git$/, "");
+}
 
 const settingOf = (sql: Sql): Fields | undefined =>
   listNotes(sql, { type: "Settings" })
@@ -80,6 +88,22 @@ const repoOf = (note: NoteRow): string | undefined => {
   const url = str(data["repo"]) ?? (isFields(synced) ? str(synced["url"]) : undefined) ?? str(data["url"]);
   return url === undefined ? undefined : repoKey(url);
 };
+
+const tighten = (sql: Sql, log: NoteRow, now: number) =>
+  log.class === "normal"
+    ? void mutate(
+        sql,
+        { op: "classify", noteId: log.id, baseRev: log.rev, class: "sensitive" },
+        { actor: DIARY_ACTOR, now },
+      )
+    : undefined;
+
+/** Closes the log of a repo that turned private, without waiting for its project's own change to be accepted. */
+export function closeLog(sql: Sql, repo: string, now: number): void {
+  const key = repoKey(repo);
+  for (const log of listNotes(sql, { type: "WorkLog" }))
+    if (log.deletedAt === null && fieldsOf(log)["repo"] === key) tighten(sql, log, now);
+}
 
 const said = (line: string) => redact(line).slice(0, 200);
 const bullets = (lines: ReadonlyArray<string>) => lines.map((line) => `- ${line}`).join("\n");
@@ -159,14 +183,19 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
   // What a private repo is about is the person's to share: the project's own class decides, or sensitive.
   const ctx: Context = { actor: DIARY_ACTOR, now };
   if (log) {
+    if (project?.class !== "normal") tighten(sql, log, now);
     const raw = patch(log.raw, ops);
-    if (raw === log.raw) return { status: "unchanged", path: log.path };
-    const put = mutate(sql, { op: "put", noteId: log.id, baseRev: log.rev, raw }, ctx);
+    if (raw === log.raw) return { status: "logged" };
+    const put = mutate(
+      sql,
+      { op: "put", noteId: log.id, baseRev: getNote(sql, log.id)?.rev ?? log.rev, raw },
+      ctx,
+    );
     return put.status === "applied"
-      ? { status: "logged", path: log.path, months: months.length }
+      ? { status: "logged" }
       : {
           status: "waiting",
-          message: `${log.path} was checked by the person, so it changes only with them.`,
+          message: "The person checked this log, so it changes only with them.",
         };
   }
   const id = ulid(now);
@@ -174,7 +203,7 @@ export function logWork(sql: Sql, work: DiaryWork, now: number): Logged {
   const raw = patch("", [{ op: "set", path: ["id"], value: id }, ...ops]);
   const made = mutate(sql, { op: "create", path, raw, class: project?.class ?? "sensitive" }, ctx);
   return made.status === "applied"
-    ? { status: "logged", path, months: months.length }
+    ? { status: "logged" }
     : { status: "invalid", message: `The log couldn't be saved: ${JSON.stringify(made)}` };
 }
 

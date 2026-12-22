@@ -2,7 +2,7 @@ import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import { parseNote } from "@kipi/core";
 
-import { getNoteByPath, listNotes, mutate, syncRepos } from "../src/index.ts";
+import { callTool, connect, getNoteByPath, listNotes, mutate, repoKey, syncRepos } from "../src/index.ts";
 import type { Repo, Sql } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 import { as, call, connection, record } from "./tool-cases.ts";
@@ -29,7 +29,7 @@ const turnOn = (sql: Sql, more = "") =>
 const logs = (sql: Sql) => listNotes(sql, { type: "WorkLog" }).filter((note) => note.deletedAt === null);
 const bodyOf = (sql: Sql) => parseNote(logs(sql)[0]?.raw ?? "").body;
 
-const repo = (id: string, name: string, more: Partial<Repo> = {}): Repo => ({
+const githubRepo = (id: string, name: string, more: Partial<Repo> = {}): Repo => ({
   id,
   name: `nadia/${name}`,
   url: `https://github.com/nadia/${name}`,
@@ -51,7 +51,11 @@ export const diaryCases: Record<string, Case> = {
     turnOn(sql, "skip: [github.com/client/secret-app, Side Thing]\n");
     match(String(call(sql, agent, "describe", { sections: [] })["diary"]), /^on/);
     for (const args of [
-      { project: "app", repo: "https://github.com/Client/secret-app.git", months: [month("2026-12", "x")] },
+      {
+        project: "app",
+        repo: "https://github.com/Client/secret-app.git",
+        git: { months: [month("2026-12", "x")] },
+      },
       { project: "Side Thing", did: "x" },
     ])
       equal(call(sql, agent, "log", args).status, "skipped");
@@ -64,7 +68,7 @@ export const diaryCases: Record<string, Case> = {
       turnOn(sql);
       const agent = as(connection(sql, { level: "propose" }), T0);
       const send = (repo: string, ...months: Array<ReturnType<typeof month>>) =>
-        call(sql, agent, "log", { project: "buskoi", repo, about: "Live bus times.", months });
+        call(sql, agent, "log", { project: "buskoi", repo, git: { about: "Live bus times.", months } });
       equal(send(REPO, month("2026-10", "feat: map"), month("2026-11", "feat: alerts")).status, "logged");
       const [log] = logs(sql);
       ok(log);
@@ -94,9 +98,28 @@ export const diaryCases: Record<string, Case> = {
         bodyOf(sql),
         /^Live bus times\.\n\n## 2026-12\n[\s\S]*## 2026-11\n[\s\S]*fix: GPS[\s\S]*## 2026-10\n[\s\S]*with Rumana/,
       );
-      equal(send(REPO, month("2026-12", "feat: offline")).status, "unchanged");
+      equal(send(REPO, month("2026-12", "feat: offline")).status, "logged");
       equal(send(REPO, { ...month("2026-12"), month: "December" }).status, "invalid");
     },
+
+  "a clone address gives its host and path, never the token in it, and only the laptop sends git's months": (
+    sql,
+    fixtures,
+  ) => {
+    for (const [address, key] of [
+      ["git@github.com:Nadia/BusKoi.git", "github.com/nadia/buskoi"],
+      ["https://x-access-token:ghp_a@b@github.com/nadia/buskoi/?token=ghp_c#x", "github.com/nadia/buskoi"],
+      ["ssh://git@git.example:2222/nadia/buskoi.git", "git.example:2222/nadia/buskoi"],
+    ] as const)
+      equal(repoKey(address), key);
+    record(sql, fixtures);
+    turnOn(sql);
+    const made = connect(sql, { kind: "oauth", oauthClientId: "https://claude.ai/app" }, T0);
+    const app = as(made, T0);
+    const refused = callTool(sql, "log", { project: "x", git: { months: [month("2026-12", "x")] } }, app);
+    ok(!refused.ok && /laptop/.test(refused.error));
+    equal(call(sql, app, "log", { project: "x", did: "Gave a talk." }).status, "logged");
+  },
 
   "an agent's line stays beside git's months, once, with secrets taken out": (sql, fixtures) => {
     record(sql, fixtures);
@@ -105,7 +128,11 @@ export const diaryCases: Record<string, Case> = {
     const did = "Ran the usability test. api key: sk_live_9aF3kQ2mZx81LpWq, write to rumana@example.com";
     call(sql, agent, "log", { project: "BusKoi", repo: REPO, did });
     call(sql, agent, "log", { project: "BusKoi", repo: REPO, did });
-    call(sql, agent, "log", { project: "BusKoi", repo: REPO, months: [month("2026-12", "feat: map")] });
+    call(sql, agent, "log", {
+      project: "BusKoi",
+      repo: REPO,
+      git: { months: [month("2026-12", "feat: map")] },
+    });
     const body = bodyOf(sql);
     equal(body.split("usability").length, 2);
     match(body, /## 2026-12, told by agents\n\n- Ran the usability test/);
@@ -131,7 +158,7 @@ export const diaryCases: Record<string, Case> = {
         "d",
       ),
     );
-    call(sql, agent, "log", { project: "Long", repo: "github.com/n/long", months: years });
+    call(sql, agent, "log", { project: "Long", repo: "github.com/n/long", git: { months: years } });
     const cv = JSON.stringify(call(sql, agent, "draft", { kind: "cv" }));
     match(cv, /2026-06: feat: part 29 of the route planner for the city buses; b/);
     match(cv, /older months: get this note/);
@@ -140,21 +167,21 @@ export const diaryCases: Record<string, Case> = {
     ok(log);
     equal(mutate(sql, { op: "delete", noteId: log.id, baseRev: log.rev }, human).status, "applied");
     equal(
-      call(sql, agent, "log", { project: "Long", repo: "github.com/n/long", months: years }).status,
+      call(sql, agent, "log", { project: "Long", repo: "github.com/n/long", git: { months: years } }).status,
       "skipped",
     );
   },
 
   "with the diary on a new GitHub repo is a project at once, and a fork still asks": (sql, fixtures) => {
     record(sql, fixtures);
-    same(syncRepos(sql, [repo("R1", "before")], T0), { proposed: 1, refreshed: 0 });
+    same(syncRepos(sql, [githubRepo("R1", "before")], T0), { proposed: 1, refreshed: 0 });
     turnOn(sql);
     syncRepos(
       sql,
       [
-        repo("R2", "buskoi", { description: "Live bus times.", topics: ["maps"] }),
-        repo("R3", "linux", { fork: true }),
-        repo("R4", "diary", { private: true }),
+        githubRepo("R2", "buskoi", { description: "Live bus times.", topics: ["maps"] }),
+        githubRepo("R3", "linux", { fork: true }),
+        githubRepo("R4", "diary", { private: true }),
       ],
       T0,
     );
@@ -166,7 +193,13 @@ export const diaryCases: Record<string, Case> = {
     match(projects.find(({ title }) => title === "buskoi")?.raw ?? "", /description: Live bus times\./);
     equal(sql.all("SELECT 1 FROM proposals WHERE status = 'open'").length, 2);
     const agent = as(connection(sql, { level: "propose" }), T0);
-    call(sql, agent, "log", { project: "buskoi", repo: REPO, months: [month("2026-12", "feat: map")] });
+    call(sql, agent, "log", {
+      project: "buskoi",
+      repo: REPO,
+      git: { months: [month("2026-12", "feat: map")] },
+    });
     equal(logs(sql)[0]?.class, "normal", "a public repo's log is as open as its project");
+    syncRepos(sql, [githubRepo("R2", "buskoi", { private: true })], T0);
+    equal(logs(sql)[0]?.class, "sensitive", "a repo that turns private closes its log at once");
   },
 };

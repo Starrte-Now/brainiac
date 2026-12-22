@@ -1379,7 +1379,7 @@ export const FROM_WORK: Form = {
         ask(
           "speed",
           "A time you made something faster: project, before and after",
-          value(/buskoi.*\b9\b.*\b2\b/i),
+          value(/buskoi.*(\b9\b.*\b2\b|\b2\b.*\b9\b)/i),
           [["", "down from 9 s"]],
         ),
         ask(
