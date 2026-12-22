@@ -569,8 +569,11 @@ export function leaveSensitive(disk: Disk, sql: Sql, keeps: boolean): void {
   for (const file of store.held()) {
     if (file.own) continue;
     try {
+      // A crash while one was being placed leaves its row marked gone, though the file may be there.
+      const placing = file.place === null;
+      const missing = (!file.gone || placing) && removeFile(disk, file.path, file) === "missing";
       // One the person moved is found by the next scan, which still has its row.
-      if (!file.gone && removeFile(disk, file.path, file) === "missing") left = true;
+      if (missing && !placing) left = true;
       else store.drop(file.id);
     } catch (error) {
       left = true;

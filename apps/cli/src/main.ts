@@ -143,6 +143,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       { modelDir },
       { socketLink },
       { fileCloud },
+      { removeMap },
     ] = await Promise.all([
       import("./commands.ts"),
       import("./daemon.ts"),
@@ -151,6 +152,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       import("./model.ts"),
       import("./link.ts"),
       import("./file-cloud.ts"),
+      import("./folder-guide.ts"),
     ]);
     let unlock: () => void;
     try {
@@ -198,6 +200,8 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (what === "restart")
         restarting = restarting.then(async () => {
           daemon.stop();
+          // Stopping writes what the map still had to say, and that was for the setting before this one.
+          if (!loadConfig(dir).keepSensitive) removeMap(vault);
           try {
             daemon = await start(false);
           } catch (error) {

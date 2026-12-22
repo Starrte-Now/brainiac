@@ -122,12 +122,12 @@ export function refusal(
       ["-c", "eval"].includes(words[i - 1] ?? "") ? shellWords(word) : [],
     );
     const all = [...words, ...nested];
-    if (
-      all.some(
-        (word, i) =>
-          /(^|[\\/])kipi(\.exe)?$/i.test(word) && all[i + 1] === "sensitive" && all[i + 2] === "on",
-      )
-    )
+    // As the CLI reads them: options may sit anywhere among a command's words.
+    const turnsOn = (at: number) => {
+      const [command, choice] = all.slice(at + 1).filter((word) => !word.startsWith("-"));
+      return command === "sensitive" && choice === "on";
+    };
+    if (all.some((word, i) => /(^|[\\/])kipi(\.exe)?$/i.test(word) && turnsOn(i)))
       return "Only the person turns on keeping sensitive notes on this laptop. Ask them to run `kipi sensitive on` in their own terminal.";
     if (named || [".", ...words, ...nested].some((word) => within(at(word), vault)))
       return `This command touches ${vault}, the person's Kipi record. Don't read or change it from the shell. ${tools}.`;

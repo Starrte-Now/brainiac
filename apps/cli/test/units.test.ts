@@ -324,6 +324,7 @@ describe("kipi hook", () => {
   it("leaves turning on sensitive notes to the person", () => {
     for (const command of [
       "kipi sensitive on",
+      "kipi --json sensitive -- on",
       "bash -c 'yes yes | script -q /dev/null ~/.local/bin/kipi sensitive on'",
     ])
       expect(check("Bash", { command }), command).toMatch(/Only the person/);

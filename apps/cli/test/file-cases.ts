@@ -273,6 +273,9 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       ];
       v.write("mine.txt", "a new scan\n");
       await v.until(() => v.files().length === 3 && v.record.saves.length === 1, "the files");
+      const placed = v.sync.store.held().find(({ id }) => id === transcript.id);
+      ok(placed);
+      v.sync.store.hold({ ...placed, place: null, gone: true }); // as a crash right after placing it leaves it
       v.daemon.stop();
       loosen(v.record, letter);
       const offline: FileCloud = {
