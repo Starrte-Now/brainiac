@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   aboutYou,
+  betterType,
   bodyVerified,
   BUILT_IN_TYPES,
   CATALOG,
@@ -1042,7 +1043,7 @@ limit defaults to 20 and caps at 100. Pass next as cursor.
 type "Work": all waiting work you may see, soonest deadline first: unverified or flagged notes (review), questions, proposals and answers they wait on, inbox items, unmet application requirements, each with reasons, by (person or agent) and next. complete: false: some is out of sight or unavailable; never call the record done then.
 type "Proposal": proposals (yours: true for this connection's) with changes: each note's path, baseRev and fields/body before and after (10 notes, bodies cut; fields ["changes"] gives all). Proposed is not applied.
 type "Question": the person's questions, found (an empty field its type asks for) and asked by agents, soonest deadline first. A found question's id is not a note: write a reply to target {note, rev, field}, which closes it; "still there" (ongoing) is set {current: true}, "not applicable" append {not_applicable: "<field>"}. An asked question's close {note, rev} takes set {status: "answered", answer} for a reply that names no field or keeps the value, or set {status: "not-applicable"}.
-type "Check": what Kipi's checks flag (a value its document or another note contradicts, an impossible value, missing proof, a duplicate, two spellings, an item expiring soon or before an application needs it, a profile that says otherwise with text to paste there, a gone link), each with evidence and any fix. Show it to the person; only they decide it.
+type "Check": what Kipi's checks flag (a value its document or another note contradicts, an impossible value, no proof, a duplicate, a misfiled Fact, two spellings, an item expiring soon or before an application needs it, a profile that differs, with text to paste, a gone link), each with evidence and any fix. Show it to the person; only they decide it.
 type "Deleted" lists notes with rev for update {restore: true}.
 type "Application" rows also carry checks (ask for fields ["checks"]), computed, never stored: each requirement passing (with the notes that meet it), failing (with why, from stored values) or unsure (a note you can't see may meet it). Report them as they are; never judge a requirement from its words. {"checks.failing": {"exists": true}} finds applications that lack something.`,
   type({
@@ -1677,7 +1678,16 @@ const create = tool(
         ...wouldBe(rolledBack(sql, run)),
         note: { id, path, fields: parseNote(raw).data, body: args.body ?? "" },
       });
-    return ok({ ...outcome(run(), ctx), id, path });
+    const fit = betterType(path, parseNote(raw).data, visibleManifest(sql, reader) ?? null);
+    return ok({
+      ...outcome(run(), ctx),
+      id,
+      path,
+      ...(fit && {
+        betterType: fit.type,
+        hint: `Saved as a Fact, but ${fit.why}. If it is one, change it so lists find it.`,
+      }),
+    });
   },
 );
 
@@ -2101,6 +2111,7 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
     }
     if (types.length === 0 && notes.length === 0)
       return fail("Send the types to add or change, or notes to place.");
+    const placed = notes.map(({ noteId }) => noteId);
     const run = () =>
       organizeRun(
         sql,
@@ -2108,6 +2119,8 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
         { ...ctx, ...(args.approval_id !== undefined && { approvalId: args.approval_id }) },
       );
     if (args.dry_run) return ok(wouldBe(rolledBack(sql, run)));
+    const before =
+      args.approval_id === undefined ? 0 : selfTest(sql, principal(ctx), placed, ctx.now).missed.length;
     const result = run();
     if (result.status !== "applied") return ok(outcome(result, ctx));
     const asked = [
@@ -2118,6 +2131,7 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
     return ok({
       ...outcome(result, ctx),
       selfTest: test,
+      ...(before > 0 && { missedBefore: before }),
       ...(test.missed.length > 0 && {
         message: `${test.missed.length} of ${test.asked} self-test questions no longer find their note. Tell the person, and offer undo {run: "${result.runId}"}.`,
       }),

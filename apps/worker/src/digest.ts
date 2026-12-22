@@ -10,9 +10,12 @@ export function digestEmail(to: string, digest: Digest, origin: string) {
   const url = `${origin}/questions`;
   return {
     to,
-    subject: `${plural(asked, "question", "questions")} about your Kipi record`,
+    subject:
+      asked > 0
+        ? `${plural(asked, "question", "questions")} about your Kipi record`
+        : "Your Kipi record could use a tidy",
     text: [
-      "Kipi found gaps in your record before an application does. Answer them on the site:",
+      asked > 0 ? "Kipi found gaps in your record before an application does. Answer them on the site:" : "",
       digest.lines.map((line) => `- ${line}`).join("\n"),
       digest.private > 0
         ? `${plural(digest.private, "private question", "private questions")}, shown only when you sign in.`
@@ -21,8 +24,11 @@ export function digestEmail(to: string, digest: Digest, origin: string) {
         ? `${plural(digest.filer, "question", "questions")} from background filing, shown only when you sign in.`
         : "",
       digest.more > 0 ? `${digest.more} more wait until these are answered.` : "",
-      url,
-      `You get this once a week while questions are waiting. Turn it off at ${origin}/emails.`,
+      asked > 0 ? url : "",
+      digest.untidy > 0
+        ? `${plural(digest.untidy, "note looks", "notes look")} misfiled or saved twice, so a list can miss them. Ask your Claude to "Tidy my record". It shows you one plan, and nothing changes until you approve it.`
+        : "",
+      `You get this once a week while something here is waiting. Turn it off at ${origin}/emails.`,
     ]
       .filter(Boolean)
       .join("\n\n"),

@@ -1544,6 +1544,7 @@ export const toolCases: Record<string, Case> = {
       private: 2,
       filer: 0,
       more: 0,
+      untidy: 0,
     });
     ok(!JSON.stringify(email).includes("8.0") && !JSON.stringify(email).includes("father"));
     setEmail(sql, "questions", false);
@@ -1551,6 +1552,50 @@ export const toolCases: Record<string, Case> = {
     setEmail(sql, "questions", true);
     ok(digest(sql, T0));
   },
+
+  "a paper saved as a Fact is flagged, counted in the weekly email once there are five, and clears when refiled":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      const scoped = as(connection(sql, { level: "write", holdDays: 0 }));
+      const made = Array.from({ length: 5 }, (_, i) =>
+        call(sql, scoped, "create", {
+          type: "Fact",
+          path: `facts/papers/quokka-${i}.md`,
+          fields: { title: `Quokka study ${i}` },
+        }),
+      );
+      for (const { betterType, hint } of made) {
+        equal(betterType, "Paper");
+        match(hint ?? "", /facts\/papers\//);
+      }
+      const flagged = () =>
+        rows(sql, scoped, { type: "Check", where: { detector: { eq: "misfiled" } } }).map(
+          ({ fields }) => fields["note"],
+        );
+      const papers: ReadonlySet<unknown> = new Set(made.map(({ id }) => id));
+      same([flagged().length, flagged().every((id) => papers.has(id))], [5, true]);
+      equal(digest(sql, T0)?.untidy, 5);
+
+      const award = call(sql, scoped, "create", {
+        type: "Fact",
+        fields: { title: "Quokka prize", tags: ["award"], date: "2026-04-01" },
+      });
+      ok(!("betterType" in award));
+      const [first] = made;
+      const refiled = mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: must(first?.id, "a paper"),
+          baseRev: 1,
+          ops: [{ op: "set", path: ["type"], value: "Paper" }],
+        },
+        PERSON_CTX,
+      );
+      equal(refiled.status, "applied", JSON.stringify(refiled));
+      equal(flagged().length, 4);
+      equal(digest(sql, T0)?.untidy ?? 0, 0, "four are not worth a mention");
+    },
 
   "create writes a typed note where its type lives, and warns instead of duplicating": (sql, fixtures) => {
     record(sql, fixtures);

@@ -250,7 +250,7 @@ list instead returns `needsApproval` with an `approval_id` and a `link` to `<dom
   and shell commands touching the vault path, and Read, Grep and Glob on sensitive folders, `documents/files/`,
   `unorganized/` and `inbox/`. It points to the tools. It is advisory: other programs can still read and write the
   folder, and their edits sync as unattributed ([contract](./01_contract.md) §3).
-- **Prompts.** "File my inbox", "What's missing for an application" and "Review my record"
+- **Prompts.** "File my inbox", "What's missing for an application", "Tidy my record" and "Review my record"
   ([`prompts.ts`](../../packages/base/src/prompts.ts)), so a subscription user starts common jobs in one line.
 - **Tested.** [`tool-cases.ts`](../../packages/base/test/tool-cases.ts) holds tools to the connection's level
   in-process. The `mcp-tool-use` eval runs real tasks on the models people use, including the flows below

@@ -44,7 +44,7 @@ The browser extension doesn't show questions.
 ## How many at once
 
 - The **Questions** page asks at most **5** at a time, soonest deadline first, plus anything due within **7 days**. Click **Show all** for the rest.
-- The weekly email goes out on Mondays, only while questions wait, and holds the same questions as the page. Sensitive and background-filing questions are only counted in it, and its subject says only how many. Turn it off in **Emails**, separately from expiry reminders.
+- The weekly email goes out on Mondays, only while questions wait or five or more notes need a [tidy](./review.md#tidy-your-record), and holds the same questions as the page. Sensitive and background-filing questions are only counted in it, and its subject says only how many. Turn it off in **Emails**, separately from expiry reminders.
 
 ## Privacy
 

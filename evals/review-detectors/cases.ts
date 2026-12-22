@@ -593,6 +593,62 @@ const bus = { type: "Project", title: "BusKoi", summary: "Decision: Use operator
 const riders = { ...bus, summary: "Decision: Use rider reports." };
 export const EVERYDAY: ReadonlyArray<Case> = [
   {
+    id: "paper-saved-as-fact",
+    source: 'An agent saved a paper as a Fact in the papers folder, so "my papers" missed it',
+    kind: "bad",
+    record: add("facts/papers/dialect-survey.md", { type: "Fact", title: "A Survey of Dialects" }),
+    flags: ["facts/papers/dialect-survey.md misfiled type"],
+  },
+  {
+    id: "degree-saved-as-fact",
+    source: "A degree saved as a Fact outside the education folder, its school and degree as fields",
+    kind: "bad",
+    record: add("facts/msc.md", {
+      type: "Fact",
+      title: "MSc at Lindholm",
+      institution: "Lindholm Institute of Technology",
+      degree: "MSc Data Science",
+    }),
+    flags: ["facts/msc.md misfiled type"],
+  },
+  {
+    id: "award-as-a-fact",
+    source: "An award is a Fact with a tag until the record earns a type for it",
+    kind: "control",
+    record: add("facts/awards/deans-list.md", {
+      type: "Fact",
+      title: "Dean's List",
+      tags: ["award"],
+      date: "2023-06-01",
+    }),
+    flags: [],
+  },
+  {
+    id: "fact-with-a-date-range",
+    source: "A course with a school and dates holds some of a degree's fields, not the ones that make it one",
+    kind: "control",
+    record: add("facts/summer-school.md", {
+      type: "Fact",
+      title: "Summer school in Tartu",
+      institution: "University of Tartu",
+      start: "2025-07-01",
+      end: "2025-07-21",
+    }),
+    flags: [],
+  },
+  {
+    id: "checked-fact-among-papers",
+    source: "Reading notes kept beside the papers, which the person marked correct as they are",
+    kind: "control",
+    record: add("facts/papers/reading-list.md", {
+      type: "Fact",
+      title: "Reading list",
+      tags: ["reading"],
+      verified: { by: "human", at: "2026-10-01", rev: 1, fields: ["tags"], body: true },
+    }),
+    flags: [],
+  },
+  {
     id: "project-decisions",
     source: "Two imports disagree about the location feed",
     kind: "bad",
