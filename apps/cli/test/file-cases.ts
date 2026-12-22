@@ -1,5 +1,6 @@
 import { deepStrictEqual as same, equal, ok, rejects } from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -58,6 +59,8 @@ interface Options extends Partial<DaemonOptions> {
   readonly cloud?: (cloud: FileCloud) => FileCloud;
   readonly off?: () => boolean;
   readonly maxCopyBytes?: number;
+  readonly settleMs?: number;
+  readonly retryMs?: number;
 }
 
 /** Makes deleting from a table fail as a full disk does. */
@@ -137,7 +140,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
     options: Options = {},
     root = folder("kipi-files-"),
   ): Promise<Laptop> {
-    const { cloud = (own: FileCloud) => own, off, maxCopyBytes, ...rest } = options;
+    const { cloud = (own: FileCloud) => own, off, maxCopyBytes, settleMs = 0, retryMs, ...rest } = options;
     const daemon = await Daemon.start({
       root,
       deviceId: "laptop",
@@ -146,7 +149,8 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       sweepMs: 250,
       files: {
         cloud: cloud(record.cloud(options.keepSensitive)),
-        settleMs: 0,
+        settleMs,
+        ...(retryMs !== undefined && { retryMs }),
         ...(off && { enabled: () => !off() }),
         ...(maxCopyBytes !== undefined && { maxCopyBytes }),
       },
@@ -535,6 +539,8 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       away = true;
       rmSync(join(v.root, pathOf(v.record, letter.id)));
       v.write("new.pdf", "still being written");
+      v.write("emptied.pdf", "started");
+      truncateSync(join(v.root, "emptied.pdf"), 0);
       const copy = offlineCopy(v);
       same(await documents(copy, "birdwatching"), [], "not found, whatever the daemon has got to");
       copy.close();
@@ -550,6 +556,10 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
           utimesSync(full, 1, 1);
         },
         empty: (full) => writeFileSync(full, ""),
+        "a link to nothing": (full) => {
+          rmSync(full);
+          symlinkSync("nowhere", full);
+        },
         "its folder a file": (full) => {
           rmSync(dirname(full), { recursive: true });
           writeFileSync(dirname(full), "a file now");
@@ -653,6 +663,35 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       same(await documents(copy, "birdwatching"), [letter.id]);
       copy.close();
       v.daemon.stop();
+    },
+
+    async "files: a file that never settles never puts off asking the record again, with a text here or without"() {
+      if (process.platform === "win32") return; // no mode there keeps a file from its owner
+      for (const read of [true, false]) {
+        let away = false;
+        const v = await laptop({
+          settleMs: 1,
+          retryMs: 1,
+          sweepMs: 60_000,
+          cloud: (own) => ({ ...own, list: (signal) => (away ? UNREACHABLE : own).list(signal) }),
+        });
+        const letter = v.record.upload(LETTER, "letter");
+        if (read) v.record.reads(letter.id, PAGES);
+        await v.until(() => v.files().length === 1 && textsOf(v).length === (read ? 1 : 0), "the document");
+        // It can't be read, so it never settles, and nothing about it changes to wake file sync.
+        v.write("locked.txt", "nobody may read this");
+        chmodSync(join(v.root, "locked.txt"), 0);
+        await v.daemon.nextBatch();
+        await v.quiet();
+        away = true;
+        v.record.confirm(letter.id, "passport");
+        // The record's notices come and go while it can't be asked, so only the retry is left to ask it.
+        for (let pass = 0; pass < (read ? 30 : 4); pass++) await v.sync.nextPass();
+        away = false;
+        while (v.read(pathOf(v.record, letter.id)) !== undefined) await v.sync.nextPass();
+        same(textsOf(v), []);
+        v.daemon.stop();
+      }
     },
 
     async "files: kipi doctor counts a document's pages among what is still to embed"() {

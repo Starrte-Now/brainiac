@@ -241,6 +241,7 @@ function offlineModel(config: string, vault: string): Check {
   const scratch = new Database(":memory:", { strict: true });
   let embedded = 0;
   let chunks = 0;
+  let notesLeft = false;
   let failure: string | undefined;
   try {
     const sql = bunSql(scratch);
@@ -268,6 +269,7 @@ function offlineModel(config: string, vault: string): Check {
       .all() ?? []) {
       count(noteId, chunksOf(sql, noteId, note) ?? []);
     }
+    notesLeft = embedded < chunks;
     if (state?.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) {
       const texts = fileTexts(bunSql(state));
       for (const file of texts.files()) count(fileOwner(file.id), laptopChunks(file, texts.pages(file.id)));
@@ -295,7 +297,7 @@ function offlineModel(config: string, vault: string): Check {
     };
   return {
     ok: true,
-    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${embedded < chunks ? "; it is keyword-only until the daemon has the rest" : ""}.`,
+    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${notesLeft ? "; it is keyword-only until the daemon has the notes" : embedded < chunks ? "; documents are found by their words until the daemon has the rest" : ""}.`,
   };
 }
 

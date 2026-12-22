@@ -101,6 +101,16 @@ export function plainFile(root: string, path: string) {
   }
 }
 
+/** Whether anything at all has the name, a dangling link too. */
+export const isTaken = (root: string, path: string): boolean => {
+  try {
+    lstatSync(join(root, path));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * The documents whose text may be searched now: those still in the folder exactly as file sync last saw them. The
  * daemon takes a text away with its document, but it may not be running, or the disk may be too full to let it.

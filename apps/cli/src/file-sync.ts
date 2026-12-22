@@ -21,7 +21,7 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
-import { closeDocuments, fileTexts, isRead, openDocuments, plainFile } from "./file-texts.ts";
+import { closeDocuments, fileTexts, isRead, isTaken, openDocuments, plainFile } from "./file-texts.ts";
 import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
@@ -42,6 +42,8 @@ export interface FileSyncOptions {
   /** The person's switch, read again on each pass. */
   readonly enabled?: () => boolean;
   readonly settleMs?: number;
+  /** How long after the first failure to ask again. */
+  readonly retryMs?: number;
   readonly maxCopyBytes?: number;
 }
 
@@ -135,6 +137,7 @@ export class FileSync {
   #again = false;
   #local = false;
   #retryAt = 0;
+  #reached = true;
   #listed: Listed | undefined;
   #stale = true;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -152,6 +155,7 @@ export class FileSync {
   constructor(host: Host, options: FileSyncOptions) {
     this.#host = host;
     this.#options = options;
+    this.#retryMs = options.retryMs ?? RETRY_MS[0];
     clearIncoming(host.disk);
   }
 
@@ -240,13 +244,22 @@ export class FileSync {
         }
       }
       for (const done of this.#passes) done();
+      // A record that just went out of reach is asked again soon, however long a file here has been failing.
+      if (threw && this.#reached) this.#retryMs = this.#options.retryMs ?? RETRY_MS[0];
+      if (!local) this.#reached = !threw;
       if (this.#failed && !local) {
         this.#retryAt = performance.now() + this.#retryMs;
         this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MS[1]);
-      } else if (!local) this.#retryMs = RETRY_MS[0];
-      if (this.#failed || local) this.#later(Math.max(0, this.#retryAt - performance.now()));
-      // Out of reach, only the folder is looked at this soon: the record isn't asked again before the retry.
-      if (this.#settling.size > 0) this.#later(this.#options.settleMs ?? SETTLE_MS, threw || local);
+      } else if (!local) this.#retryMs = this.#options.retryMs ?? RETRY_MS[0];
+      const settle = this.#settling.size > 0 ? (this.#options.settleMs ?? SETTLE_MS) : undefined;
+      const retry = Math.max(0, this.#retryAt - performance.now());
+      // Out of reach, only the folder is looked at before the retry, which nothing in the folder ever puts off.
+      if (threw || local) {
+        const looks =
+          settle !== undefined && settle < retry && fileTexts(this.#host.sql()).files().length > 0;
+        this.#later(looks ? settle : retry, looks);
+      } else if (settle !== undefined) this.#later(settle);
+      else if (this.#failed) this.#later(retry);
     }
     this.#running = false;
   }
@@ -372,7 +385,10 @@ export class FileSync {
     for (const path of walked) {
       const judged = judge(disk, path);
       if (judged.kind === "skip" && !known.has(path)) this.#issue(path, judged.why, false);
-      if (judged.kind !== "file") continue;
+      if (judged.kind !== "file") {
+        this.#settling.delete(path); // as when it was emptied while it was still being written
+        continue;
+      }
       const sha256 = await this.#hash(path, judged, seen.get(path));
       if (sha256 !== undefined) found.push({ path, sha256 });
     }
@@ -466,7 +482,12 @@ export class FileSync {
   #keepTexts(files: ReadonlyArray<LaptopFile>): void {
     const here = this.#here();
     const kept = this.#changeTexts((texts) => texts.keepOnly(files.filter((file) => here.has(file.id))));
-    if (kept) openDocuments(this.#host.disk.root);
+    if (!kept) return;
+    try {
+      openDocuments(this.#host.disk.root);
+    } catch (error) {
+      this.#fail("Offline search", error, "documents couldn't be opened to it again");
+    }
   }
 
   /** The documents still here. One of another size was edited, though it may never be hashed, as when it is empty. */
@@ -475,7 +496,12 @@ export class FileSync {
     return new Set(
       this.store
         .held()
-        .filter((file) => !file.gone && (plainFile(root, file.path)?.size ?? file.bytes) === file.bytes)
+        .filter((file) => {
+          if (file.gone) return false;
+          // Nothing there may be a move, which the scan follows. Something else there, a link included, is not it.
+          const there = plainFile(root, file.path);
+          return there ? there.size === file.bytes : !isTaken(root, file.path);
+        })
         .map((file) => file.id),
     );
   }
