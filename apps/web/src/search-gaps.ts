@@ -7,6 +7,7 @@ import { useLoad } from "./load.ts";
 /** The notes search doesn't hold. `again` asks once more: nothing pushes when an indexing job ends. */
 export function useSearchGaps(online: boolean, scope = "record") {
   const [asked, setAsked] = useState(0);
+  const [answered, setAnswered] = useState(-1);
   // A request that fails says nothing new, so the last answer stands.
   const last = useRef<ReturnType<typeof unindexedOf>>(undefined);
   const again = () => setAsked((n) => n + 1);
@@ -32,9 +33,10 @@ export function useSearchGaps(online: boolean, scope = "record") {
     async (signal) => {
       const answer = await ask("/api/unindexed", { signal }, unindexedOf);
       if (answer.kind === "ok") last.current = answer.value;
+      if (!signal.aborted) setAnswered(asked);
       return last.current;
     },
     online ? scope : undefined,
   );
-  return { gaps, again, started };
+  return { gaps, settled: answered === asked, again, started };
 }

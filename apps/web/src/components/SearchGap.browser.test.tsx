@@ -33,7 +33,7 @@ it("names the notes search can't find on the overview, and nothing when it holds
   await expect.element(screen.getByText("Missing from search:", { exact: false })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Grant decision" })).toBeVisible();
 
-  record({ failed: [{ ...GRANT, found: "words only" }], pending: ["another"] });
+  record({ failed: [{ ...GRANT, found: "words" }], pending: ["another"] });
   const asked = vi.spyOn(globalThis, "fetch");
   await using fine = await render(<MissingFromSearch online />);
   await vi.waitFor(() => expect(asked).toHaveResolved());
@@ -69,8 +69,34 @@ it("keeps following a retry when the record doesn't answer right after it", asyn
   await expect.element(screen.getByRole("status"), { timeout: 5_000 }).not.toBeInTheDocument();
 });
 
+it("waits for a slow answer instead of asking over it", async () => {
+  const state = record({ failed: [GRANT], pending: [] });
+  await using screen = await render(<SearchGap noteId={GRANT.id} online />);
+  await expect.element(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  screen.container.querySelector("button")?.click();
+  await vi.waitFor(() => expect(screen.container.textContent).toContain("Indexing this note again."));
+  state.answer = { failed: [], pending: [] };
+  const answering = globalThis.fetch;
+  const slow = Promise.withResolvers<void>();
+  const asked: Array<AbortSignal | null | undefined> = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    asked.push(init?.signal);
+    await slow.promise;
+    return answering(input);
+  });
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0));
+  await vi.advanceTimersByTimeAsync(3_000);
+  await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+  await vi.advanceTimersByTimeAsync(20_000);
+  vi.useRealTimers();
+  expect(asked.map((signal) => signal?.aborted)).toEqual([false]);
+  slow.resolve();
+  await expect.element(screen.getByRole("status")).not.toBeInTheDocument();
+});
+
 it("says when search finds a note by its words alone, and asks nothing while offline", async () => {
-  record({ failed: [{ ...GRANT, found: "words only" }], pending: [] });
+  record({ failed: [{ ...GRANT, found: "words" }], pending: [] });
   await using screen = await render(<SearchGap noteId={GRANT.id} online />);
   await expect
     .element(screen.getByText("Search finds this note by its words, but may miss some of its meaning."))

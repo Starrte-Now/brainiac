@@ -752,13 +752,14 @@ export const toolCases: Record<string, Case> = {
     const context = call(sql, floor, "ask", { mode: "context", question: "Which grant did I choose?" });
     const wide = as(connection(sql, { sensitive: true }));
     const sure = call(sql, wide, "ask", { mode: "context", question: "Which grant did I choose?" });
-    ok(!String(sure["message"]).includes("it isn't in the person's record"));
+    ok(!sure["message"]?.includes("it isn't in the person's record"));
     ok(!JSON.stringify([missed, context, call(sql, floor, "describe")]).includes(hidden));
     same(call(sql, floor, "describe", { sections: ["counts"] }).counts?.unindexed, {
       failed: 1,
       pending: 0,
       paths: ["notes/111.md"],
     });
+    ok(auditOf(sql, floor.connection?.id ?? "")[0]?.notes.some((note) => note.id === open));
     const only = as({ ...floor.connection!, selection: { notes: [], types: ["Role"], folders: [] } });
     ok(!Object.hasOwn(call(sql, only, "search", { text: "quillfeather" }), "unindexed"));
     // Exact lookup still works, and says so on the note.
@@ -807,7 +808,7 @@ export const toolCases: Record<string, Case> = {
     failNow();
     same(
       indexHealth(sql, principalOf(floor.connection)).failed.map((note) => [note.id, note.found]),
-      [[n.role, "words only"]],
+      [[n.role, "words"]],
     );
     const finds = (text: string) =>
       call(sql, floor, "search", { text })["hits"].some((hit) => "id" in hit && hit.id === n.role);

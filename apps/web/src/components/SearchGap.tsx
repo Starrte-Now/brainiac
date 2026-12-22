@@ -27,7 +27,7 @@ export function MissingFromSearch({ online }: { readonly online: boolean }) {
 
 /** The strip above a note whose indexing failed. Keyed by revision: an edit gives the note a new job of its own. */
 export function SearchGap({ noteId, online }: { readonly noteId: string; readonly online: boolean }) {
-  const { gaps, again, started } = useSearchGaps(online, noteId);
+  const { gaps, settled, again, started } = useSearchGaps(online, noteId);
   const [retried, setRetried] = useState(false);
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -35,10 +35,11 @@ export function SearchGap({ noteId, online }: { readonly noteId: string; readonl
   const running = retried && !failed && gaps?.pending.includes(noteId) === true;
   const check = useEffectEvent(again);
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => check(), CHECK_MS);
-    return () => clearInterval(timer);
-  }, [running]);
+    // Asking again before the last answer would cancel a request still on its way.
+    if (!running || !settled) return;
+    const timer = setTimeout(() => check(), CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [running, settled]);
   const retry = async () => {
     setError(undefined);
     setAsking(true);

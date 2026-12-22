@@ -12,7 +12,7 @@ export interface FailedIndex {
   readonly title: string | null;
   /** What search finds of the note: its current words, though maybe not all of its meaning, or nothing. An edit to an
    * indexed note replaces its words at once, and only new meaning waits for the job. */
-  readonly found: "words only" | "nothing";
+  readonly found: "words" | "nothing";
 }
 
 export interface IndexHealth {
@@ -48,7 +48,7 @@ export function indexHealth(sql: Sql, reader: Principal): IndexHealth {
       id,
       path,
       title,
-      found: indexed ? "words only" : "nothing",
+      found: indexed ? "words" : "nothing",
     })),
     pending: waiting.filter((note) => note.status !== "failed").map((note) => note.id),
   };

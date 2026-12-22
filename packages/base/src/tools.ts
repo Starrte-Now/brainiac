@@ -1165,7 +1165,7 @@ const GUIDE = [
 const SECTIONS = ["me", "types", "catalog", "counts", "work", "secrets"] as const;
 const DEFAULT_SECTIONS = SECTIONS.filter((section) => section !== "secrets");
 
-function countsOf(sql: Sql, reader: Principal, offline = false) {
+function countsOf(sql: Sql, reader: Principal, ctx: Call) {
   if (reader.types?.length === 0) return { notes: 0, byType: {}, byFolder: {} };
   const where = `deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${
     reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""
@@ -1185,7 +1185,9 @@ function countsOf(sql: Sql, reader: Principal, offline = false) {
     const f = row.path.includes("/") ? (row.path.split("/")[0] ?? "") : "(root)";
     byFolder[f] = (byFolder[f] ?? 0) + 1;
   }
-  const { failed, pending } = offline ? { failed: [], pending: [] } : indexHealth(sql, reader);
+  const { failed, pending } = ctx.offline ? { failed: [], pending: [] } : indexHealth(sql, reader);
+  const named = failed.slice(0, NAMED_FAILURES);
+  for (const { id } of named) ctx.shown.add(id);
   return {
     notes: rows.length,
     byType,
@@ -1194,7 +1196,7 @@ function countsOf(sql: Sql, reader: Principal, offline = false) {
       unindexed: {
         failed: failed.length,
         pending: pending.length,
-        ...(failed.length > 0 && { paths: failed.slice(0, NAMED_FAILURES).map(({ path }) => path) }),
+        ...(failed.length > 0 && { paths: named.map(({ path }) => path) }),
       },
     }),
   };
@@ -1251,7 +1253,7 @@ const describe = tool(
           fields: Object.keys(entry.fields),
         })),
       }),
-      ...(wanted.has("counts") && { counts: countsOf(sql, reader, ctx.offline !== undefined) }),
+      ...(wanted.has("counts") && { counts: countsOf(sql, reader, ctx) }),
       ...(wanted.has("work") && !overScan && openWork(sql, ctx, notes)),
       ...(wanted.has("secrets") && { secrets: secretNames(sql) }),
     });

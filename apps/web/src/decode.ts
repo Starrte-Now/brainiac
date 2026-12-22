@@ -124,7 +124,7 @@ const Unindexed = type({
     id: "string",
     path: "string",
     title: "string | null",
-    found: "'words only' | 'nothing'",
+    found: "'words' | 'nothing'",
   }).array(),
   pending: "string[]",
 });
