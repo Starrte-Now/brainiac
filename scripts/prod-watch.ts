@@ -20,8 +20,8 @@ const ROUTE_WORDS = new Set(
     "connections connectors db decline deep-link deleted dev directReads disconnect dismiss doctor drafts emails f " +
     "feedback files fill fills github handoff health install installations kind link login logout mcp move n notes " +
     "oauth-consent oauth-protected-resource onboarding open options orcid packet passkey passkeys pdf portal privacy " +
-    "profiles proposals questions remove repositories retry review revisions schema search-sharing secrets seed " +
-    "selection sensitive session setup share sign-in sign-out sync token unlink usage usage-sharing vault " +
+    "profiles proposals questions reindex remove repositories retry review revisions schema search-sharing secrets seed " +
+    "selection sensitive session setup share sign-in sign-out sync token unindexed unlink usage usage-sharing vault " +
     "wait-for-index webhook .well-known"
   ).split(" "),
 );

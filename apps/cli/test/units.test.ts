@@ -14,6 +14,7 @@ import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
 import type { Waiting } from "../src/login.ts";
 import { callRecord } from "../src/record.ts";
+import { recordSearch, searchCheck } from "../src/search-health.ts";
 import { questionsReport } from "../src/questions.ts";
 import { service } from "../src/service.ts";
 
@@ -337,6 +338,34 @@ const answering = (result: unknown) => async () => Response.json({ jsonrpc: "2.0
 const questionRow = (i: number, deadline?: string) => ({
   id: `q${i}`,
   fields: { question: `Question ${i}?`, why: `Why ${i}`, ...(deadline && { deadline }) },
+});
+
+const checkOf = (unindexed?: object) =>
+  searchCheck({ counts: { notes: 3, unindexed } }, "https://kipi.example");
+
+describe("kipi doctor, on the record's search", () => {
+  it("says what this device may see that search doesn't hold, and where to retry", () => {
+    expect(checkOf({ failed: 2, pending: 2, paths: ["facts/gr\u001b[2Jant.md"] })).toEqual({
+      ok: false,
+      text: "2 notes in your record can't be fully searched: indexing failed. Open each at https://kipi.example and press Retry: facts/gr?[2Jant.md, and 1 more. 2 notes still being indexed.",
+    });
+    expect(checkOf({ failed: 0, pending: 2 })).toMatchObject({
+      ok: true,
+      text: expect.stringContaining("2 notes"),
+    });
+    expect(searchCheck({ counts: { notes: 3 } }, "https://kipi.example").ok).toBe(true);
+  });
+
+  it("isn't a failure when the record can't be reached: offline answers come from the last sync", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+    const check = await recordSearch("https://kipi.example", "brn_x");
+    expect(check).toMatchObject({ ok: true, text: expect.stringContaining("wasn't checked") });
+    vi.stubGlobal("fetch", async () => new Response("<html>Sign in to this Wi-Fi", { status: 200 }));
+    expect((await recordSearch("https://kipi.example", "brn_x")).text).not.toMatch(/JSON|token|<html>/);
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+    expect(await recordSearch("https://kipi.example", "brn_x")).toMatchObject({ ok: false });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("kipi questions", () => {

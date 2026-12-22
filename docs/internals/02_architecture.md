@@ -53,8 +53,11 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 - **Results install only if the revision matches.** A job carries the note revision it was made for. Its result
   installs only if the note is still at that revision. Otherwise the result is dropped and a job for the new revision
   runs. Until then, search uses old chunks only to find notes ([retrieval](./05_retrieval.md)).
-- **A failed note job is silent today.** Nothing shows or retries it, so its note stays out of search at that revision
-  until the next edit. A failed file job shows on the file's page, which offers to read it again.
+- **A failed note job says so.** `indexHealth` in [`index-health.ts`](../../packages/base/src/index-health.ts) lists
+  the notes whose current revision search doesn't hold. `search`, `ask` and `describe` report the ones the caller may
+  see, `get` marks the note, and `kipi doctor` counts them. Exact lookups still work. A note that was indexed before is still
+  found by its current words, since an edit replaces those at once, but not by the meaning of what changed. Only the person can retry, one note at a time. The retry is a new job, so a late
+  answer to the old one is dropped. Offline copies index themselves and know nothing of the record's jobs. A failed file job shows on the file's page, which offers to read it again.
 - **A job's outside I/O happens before its install.** A link snapshot, for example, is sealed into file storage
   first, and the install records it in one transaction.
 - **File deletes run after commit.** A purge queues the file's blob, and the wake-up timer deletes it from file

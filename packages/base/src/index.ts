@@ -59,6 +59,7 @@ export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts
 export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";
 export { BACKGROUND_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";
+export { indexHealth, retryIndex, type FailedIndex, type IndexHealth } from "./index-health.ts";
 export { importInto, type Imported, type ImportNote, type ImportText } from "./imports.ts";
 export {
   blobGone,

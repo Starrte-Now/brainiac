@@ -170,6 +170,10 @@ export class TestBase extends Base {
     this.#embedding = "fails";
   }
 
+  failIndex(noteId: string): void {
+    this.sql.all("UPDATE jobs SET status = 'failed' WHERE kind = 'index' AND noteId = ?", noteId);
+  }
+
   jobs(): Array<Job> {
     return this.sql.all<Job>("SELECT * FROM jobs ORDER BY id");
   }

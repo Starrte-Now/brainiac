@@ -208,6 +208,14 @@ async function serveApi(
     const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
     return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
   }
+  if (pathname === "/api/unindexed" && !post) return json(await record.unindexed());
+  const reindexOf = /^\/api\/notes\/([^/]+)\/reindex$/.exec(pathname)?.[1];
+  if (reindexOf !== undefined && post) {
+    if (!ULID.test(reindexOf)) return failed(404, "Not found");
+    const retried = await record.retryIndex(reindexOf, PERSON);
+    if ("status" in retried) return refusal(retried);
+    return "error" in retried ? failed(404, retried.error) : json(retried);
+  }
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
   if (privacyOf !== undefined && !post) {
     if (!ULID.test(privacyOf)) return failed(404, "Not found");

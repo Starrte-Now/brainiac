@@ -30,6 +30,7 @@ import { overviewOf } from "../review.ts";
 import { CheckProfiles } from "./Drift.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { Pip } from "./Pip.tsx";
+import { MissingFromSearch } from "./SearchGap.tsx";
 
 const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
   checked: { icon: SealCheck, label: "Checked" },
@@ -308,6 +309,7 @@ export function Overview() {
             )}
           </p>
         )}
+        <MissingFromSearch online={status === "live"} />
         {(status !== "live" || !schemaLoaded) && (
           <p className="warn small">
             This device's copy: the checks and your sensitive notes come in when you're online, and Review

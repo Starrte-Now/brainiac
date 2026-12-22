@@ -1518,6 +1518,8 @@ const cases: Record<string, () => Promise<void>> = {
       if (keepSensitive && scope)
         await v.until(() => v.read("notes/c.md") === record.note(C)?.raw, "the sensitive note");
       v.daemon.stop();
+      // A record at rest: this one runs no jobs, and only the record says a note is still being indexed.
+      record.sql.all("DELETE FROM jobs");
 
       const now = Date.UTC(2026, 10, 15);
       const calls = [

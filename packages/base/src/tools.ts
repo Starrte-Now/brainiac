@@ -61,6 +61,7 @@ import type {
   MutationResult,
   UndoResult,
 } from "./mutate.ts";
+import { indexHealth, indexStateOf } from "./index-health.ts";
 import { importInto } from "./imports.ts";
 import { agentFile } from "./handoff.ts";
 import { attachmentPath, fieldsOf, getNote, getNoteByPath, listDeleted, listNotes } from "./notes.ts";
@@ -1180,7 +1181,7 @@ const guideOf = (passages: boolean | undefined) => [
 const SECTIONS = ["me", "types", "catalog", "counts", "work", "secrets"] as const;
 const DEFAULT_SECTIONS = SECTIONS.filter((section) => section !== "secrets");
 
-function countsOf(sql: Sql, reader: Principal) {
+function countsOf(sql: Sql, reader: Principal, ctx: Call) {
   if (reader.types?.length === 0) return { notes: 0, byType: {}, byFolder: {} };
   const where = `deletedAt IS NULL${reader.sensitive ? "" : " AND class = 'normal'"}${
     reader.types ? ` AND coalesce(type, '') IN (${reader.types.map(() => "?").join(", ")})` : ""
@@ -1200,7 +1201,21 @@ function countsOf(sql: Sql, reader: Principal) {
     const f = row.path.includes("/") ? (row.path.split("/")[0] ?? "") : "(root)";
     byFolder[f] = (byFolder[f] ?? 0) + 1;
   }
-  return { notes: rows.length, byType, byFolder };
+  const { failed, pending } = ctx.offline ? { failed: [], pending: [] } : indexHealth(sql, reader);
+  const named = failed.slice(0, NAMED_FAILURES);
+  for (const { id } of named) ctx.shown.add(id);
+  return {
+    notes: rows.length,
+    byType,
+    byFolder,
+    ...((failed.length > 0 || pending.length > 0) && {
+      unindexed: {
+        failed: failed.length,
+        pending: pending.length,
+        ...(failed.length > 0 && { paths: named.map(({ path }) => path) }),
+      },
+    }),
+  };
 }
 
 const describe = tool(
@@ -1254,7 +1269,7 @@ const describe = tool(
           fields: Object.keys(entry.fields),
         })),
       }),
-      ...(wanted.has("counts") && { counts: countsOf(sql, reader) }),
+      ...(wanted.has("counts") && { counts: countsOf(sql, reader, ctx) }),
       ...(wanted.has("work") && !overScan && openWork(sql, ctx, notes)),
       ...(wanted.has("secrets") && { secrets: secretNames(sql) }),
     });
@@ -1392,6 +1407,7 @@ const get = tool(
           : undefined;
       const info = evidence(note.id);
       for (const id of info.related) ctx.shown.add(id);
+      const indexing = ctx.offline ? undefined : indexStateOf(sql, note);
       found.push({
         id: note.id,
         path: note.path,
@@ -1400,6 +1416,7 @@ const get = tool(
         fields,
         verified,
         bodyVerified: proseChecked,
+        ...(indexing && { indexing }),
         ...(note.type === "ProjectClaim" && {
           evidence:
             typeof fields["source"] === "string" &&
@@ -2487,6 +2504,34 @@ const summary = (note: NoteRow) => ({ id: note.id, path: note.path, type: note.t
 const KEYWORD_ONLY =
   "Keyword-only: meaning took no part (offline, or nothing is embedded yet), so a miss may only mean the record uses other words.";
 
+const NAMED_FAILURES = 5;
+
+const notesOf = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
+
+/** What an answer from the index says when some of what the reader may see isn't in it. */
+function gapsOf(sql: Sql, ctx: Call, reader: Principal) {
+  if (ctx.offline) return undefined;
+  const health = indexHealth(sql, reader);
+  const failed = health.failed;
+  const pending = health.pending.length;
+  if (failed.length === 0 && pending === 0) return undefined;
+  const named = failed.slice(0, NAMED_FAILURES);
+  for (const { id } of named) ctx.shown.add(id);
+  return {
+    unindexed: { failed: named, ...(failed.length > named.length && { more: true }), pending },
+    message: [
+      "Search doesn't hold everything:",
+      ...(failed.length > 0
+        ? [
+            `${notesOf(failed.length)} failed to index. get and query still read ${failed.length === 1 ? "it" : "them"}, and the person can retry on Kipi's site.`,
+          ]
+        : []),
+      ...(pending > 0 ? [`${notesOf(pending)} still being indexed.`] : []),
+      "Don't say the record lacks something because this missed it.",
+    ].join(" "),
+  };
+}
+
 const SearchInput = type({
   "+": "reject",
   text: "string",
@@ -2565,6 +2610,8 @@ const searchTool = tool(
     });
     const every = everyOf(namedKinds(sql, scoped(ctx, args.type), args.text));
     const more = results.totalHits > hits.length;
+    const gaps = gapsOf(sql, ctx, scoped(ctx, args.type));
+    const messages = [...(results.mode === "keyword" ? [KEYWORD_ONLY] : []), ...(gaps ? [gaps.message] : [])];
     const value = {
       mode: results.mode,
       hits,
@@ -2572,7 +2619,8 @@ const searchTool = tool(
       ...(more && { more: true, total: results.totalHits }),
       ...(every.length > 0 && { every }),
       ...(hits.some((hit) => "type" in hit && hit.type === "Project") && { progress: RESUME }),
-      ...(results.mode === "keyword" && { message: KEYWORD_ONLY }),
+      ...(gaps && { unindexed: gaps.unindexed }),
+      ...(messages.length > 0 && { message: messages.join(" ") }),
     };
     if (ctx.observe) {
       const total = JSON.stringify(value).length;
@@ -2783,6 +2831,14 @@ function namedKinds(sql: Sql, reader: Principal, question: string): Array<Kind> 
   ].filter((kind) => kind.notes.length > 0);
 }
 
+/** What to say when an answer's notes don't hold it, which is never "it isn't there" while search is missing some. */
+const absentOf = (reader: Principal, incomplete: boolean) => {
+  if (incomplete) return "search couldn't check every note, and look it up with query or get";
+  return reader.sensitive
+    ? "it isn't in the person's record"
+    : "you couldn't find it in the notes this connection can see";
+};
+
 const scopeNoteOf = (reader: Principal) =>
   reader.sensitive
     ? ""
@@ -2910,6 +2966,7 @@ function context(sql: Sql, ctx: Call, question: string, limit: number) {
       ? [{ ...summary(note), via: { id: via.noteId, field: via.field, direction: via.direction } }]
       : [];
   });
+  const gaps = gapsOf(sql, ctx, reader);
   const value = {
     mode: results.mode,
     notes,
@@ -2917,9 +2974,10 @@ function context(sql: Sql, ctx: Call, question: string, limit: number) {
     linked,
     ...(every.length > 0 && { every }),
     ...(left > 0 && { left, omitted }),
+    ...(gaps && { unindexed: gaps.unindexed }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note["type"] === "Project") && { progress: RESUME }),
-    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${reader.sensitive ? "it isn't in the person's record" : "you couldn't find it in the notes this connection can see"}; never fill it from memory.${scopeNoteOf(reader)} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
+    message: `Answer only from these notes, best match first. Quote each value exactly as given. ${CITE}. Say "unverified" next to any value its note lists in unverified. A long note comes as the section that matched; otherSections names the rest (use get with sections), and linked names notes linked to these: get one when the answer needs it. If they don't answer the question, say ${absentOf(reader, gaps !== undefined)}; never fill it from memory.${scopeNoteOf(reader)} Before you reply with numbers or dates, check your draft with ask {mode: "verify"}.${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;
@@ -3139,6 +3197,7 @@ function passageContext(sql: Sql, ctx: Call, question: string) {
   );
   const left = found.length - taken.size;
   const unsentPages = mentions.files.filter((cite) => !pages.pages.some((page) => page.cite === cite));
+  const gaps = gapsOf(sql, ctx, reader);
   const value = {
     mode: results.mode,
     notes,
@@ -3157,9 +3216,10 @@ function passageContext(sql: Sql, ctx: Call, question: string) {
       ...(unsentPages.length > 0 && { filePagesNotSent: unsentPages }),
       ...(left > 0 && { rankedNotSent: left }),
     },
+    ...(gaps && { unindexed: gaps.unindexed }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     ...(notes.some((note) => note.type === "Project") && { progress: RESUME }),
-    message: `These passages are the person's record in its own words, best first. When they hold the answer, answer from them now with no other call, and don't check it with verify: that is for documents you write. Copy numbers, dates and names exactly. Cite a passage as <id>#body@<rev> and a value as <id>#<field>@<rev>, field being its key in values. Say "unverified" next to any value its note lists in unverified. For a list, give every note that fits: check alsoMentionedIn, the other notes holding the question's rarest words, each with its line, and run the query in every for a whole kind. If two notes disagree, give both and where each is from. coverage says what this reply did not trace: untraced words are in too many notes to list, and unmatched words are in no text indexed for you, which doesn't prove the fact is absent. If something asked for is missing, search or get once (moreIn names a note's other sections). If it still isn't there, say ${reader.sensitive ? "it isn't in the person's record" : "you couldn't find it in the notes this connection can see"}; never fill it from memory.${scopeNoteOf(reader)}${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}`,
+    message: `These passages are the person's record in its own words, best first. When they hold the answer, answer from them now with no other call, and don't check it with verify: that is for documents you write. Copy numbers, dates and names exactly. Cite a passage as <id>#body@<rev> and a value as <id>#<field>@<rev>, field being its key in values. Say "unverified" next to any value its note lists in unverified. For a list, give every note that fits: check alsoMentionedIn, the other notes holding the question's rarest words, each with its line, and run the query in every for a whole kind. If two notes disagree, give both and where each is from. coverage says what this reply did not trace: untraced words are in too many notes to list, and unmatched words are in no text indexed for you, which doesn't prove the fact is absent. If something asked for is missing, search or get once (moreIn names a note's other sections). If it still isn't there, say ${absentOf(reader, gaps !== undefined)}; never fill it from memory.${scopeNoteOf(reader)}${results.mode === "keyword" ? ` ${KEYWORD_ONLY}` : ""}${gaps ? ` ${gaps.message}` : ""}`,
   };
   if (ctx.observe) {
     const total = JSON.stringify(value).length;

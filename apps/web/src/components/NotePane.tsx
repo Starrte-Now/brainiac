@@ -16,6 +16,7 @@ import { NotePrivacy } from "./NotePrivacy.tsx";
 import { titleTransition } from "./Overview.tsx";
 import { Pip } from "./Pip.tsx";
 import { Requirements } from "./Requirements.tsx";
+import { SearchGap } from "./SearchGap.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 function stickyHead(head: HTMLElement | null) {
@@ -70,6 +71,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
   return (
     <article className="note">
+      <SearchGap key={`${noteId}:${remote.rev}`} noteId={noteId} online={status === "live"} />
       <header className="pane-head" ref={stickyHead}>
         <div className="path">{remote.path}</div>
         <h1 style={titleTransition(noteId)}>{title}</h1>
