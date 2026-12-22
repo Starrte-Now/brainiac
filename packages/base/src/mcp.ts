@@ -2,7 +2,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
 import { PROMPTS } from "./prompts.ts";
-import { TOOLS } from "./tools.ts";
+import { ASK_PASSAGES, TOOLS } from "./tools.ts";
 import type { Answer } from "./tools.ts";
 
 export const INSTRUCTIONS =
@@ -14,7 +14,14 @@ const say = (text: string) => ({
   messages: [{ role: "user" as const, content: { type: "text" as const, text } }],
 });
 
-function toolServer(call: (name: string, args: unknown) => Promise<Answer>): McpServer {
+export interface Serving {
+  readonly passages?: boolean;
+}
+
+function toolServer(
+  call: (name: string, args: unknown) => Promise<Answer>,
+  { passages }: Serving,
+): McpServer {
   const server = new McpServer({ name: "kipi", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
     // The SDK advertises this schema in tools/list. Its own check passes everything on: the record checks each call,
@@ -23,7 +30,8 @@ function toolServer(call: (name: string, args: unknown) => Promise<Answer>): Mcp
     const inputSchema: StandardSchemaWithJSON = {
       "~standard": { jsonSchema, vendor, version, validate: (value) => ({ value }) },
     };
-    server.registerTool(name, { description: tool.description, inputSchema }, async (args) => {
+    const description = passages && name === "ask" ? ASK_PASSAGES : tool.description;
+    server.registerTool(name, { description, inputSchema }, async (args) => {
       let answer: Answer;
       try {
         answer = await call(name, args);
@@ -50,5 +58,8 @@ function toolServer(call: (name: string, args: unknown) => Promise<Answer>): Mcp
   return server;
 }
 
-export const serveTools = (request: Request, call: (name: string, args: unknown) => Promise<Answer>) =>
-  createMcpHandler(() => toolServer(call)).fetch(request);
+export const serveTools = (
+  request: Request,
+  call: (name: string, args: unknown) => Promise<Answer>,
+  serving: Serving = {},
+) => createMcpHandler(() => toolServer(call, serving)).fetch(request);

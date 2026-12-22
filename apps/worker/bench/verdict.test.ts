@@ -28,6 +28,14 @@ it("fails a row over its target, unless main was as slow on the same runner", ()
   );
 });
 
+it("judges a path main doesn't measure yet by the one it names, and by its own once main does", () => {
+  const passages = { ...row(200, 220), path: "ask passages", against: "search" };
+  expect(overBudget(passages, main(180, 190))).toBe(false);
+  expect(overBudget(passages, main(110, 120))).toBe(true);
+  const own = { name: "20k chunks ask passages", mode: "warm", p50: 120, p95: 130 } as const;
+  expect(overBudget(passages, [...main(180, 190), own])).toBe(true);
+});
+
 it("reads main's table back as bench.ts prints it, whatever the names' lengths", () => {
   const table = [
     "record      path         mode        p50       p95    target",

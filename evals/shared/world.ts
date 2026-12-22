@@ -165,6 +165,7 @@ export async function serve(
     readonly observed: ReadonlyArray<Observed>;
   }) => void,
 ) {
+  const passages = process.env["ASK_PASSAGES"] !== "off";
   let background = true;
   const handed: Array<string> = [];
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -181,33 +182,38 @@ export async function serve(
       headers,
       ...(req.method === "POST" && { body }),
     });
-    const response = await serveTools(request, async (name, args): Promise<Answer> => {
-      const question = meaning && questionOf(name, args);
-      const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
-      const observed: Array<Observed> = [];
-      const answer = callTool(sql, name, args, {
-        ...(onCall && {
-          observe: (event: Observed) => {
-            observed.push(event);
-          },
-        }),
-        ...(meaning && vector && { vector, model: meaning.model }),
-        actor: `connection:${caller.id}`,
-        connection: caller,
-        now: Date.now(),
-        ...(behind && { background: true }),
-        origin: `http://${req.headers.host ?? "127.0.0.1"}`,
-      });
-      onCall?.({ name, args, observed });
-      if (!answer.ok || answer.attach === undefined) return answer;
-      const { attach, ...rest } = answer;
-      const photo = photos.get(attach.sha256);
-      if (!photo) return { ok: false, error: "That photo is gone." };
-      const shown = photoImages(photo.mime, photo.bytes);
-      if ("error" in shown) return { ok: false, error: shown.error };
-      handed.push(attach.sha256);
-      return { ...rest, images: shown.images };
-    });
+    const response = await serveTools(
+      request,
+      async (name, args): Promise<Answer> => {
+        const question = meaning && questionOf(name, args);
+        const vector = meaning && question !== undefined ? await meaning.embed(question) : undefined;
+        const observed: Array<Observed> = [];
+        const answer = callTool(sql, name, args, {
+          ...(onCall && {
+            observe: (event: Observed) => {
+              observed.push(event);
+            },
+          }),
+          passages,
+          ...(meaning && vector && { vector, model: meaning.model }),
+          actor: `connection:${caller.id}`,
+          connection: caller,
+          now: Date.now(),
+          ...(behind && { background: true }),
+          origin: `http://${req.headers.host ?? "127.0.0.1"}`,
+        });
+        onCall?.({ name, args, observed });
+        if (!answer.ok || answer.attach === undefined) return answer;
+        const { attach, ...rest } = answer;
+        const photo = photos.get(attach.sha256);
+        if (!photo) return { ok: false, error: "That photo is gone." };
+        const shown = photoImages(photo.mime, photo.bytes);
+        if ("error" in shown) return { ok: false, error: shown.error };
+        handed.push(attach.sha256);
+        return { ...rest, images: shown.images };
+      },
+      { passages },
+    );
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
   }

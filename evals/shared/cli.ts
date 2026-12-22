@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 
 import * as Schema from "effect/Schema";
 
-import { TOOLS } from "../../packages/base/src/index.ts";
+import { ASK_PASSAGES, TOOLS } from "../../packages/base/src/index.ts";
 import { INSTRUCTIONS } from "../../packages/base/src/mcp.ts";
 import { gateTable } from "./gates.ts";
 import type { Gate } from "./gates.ts";
@@ -90,7 +90,7 @@ export const toolTexts = () => ({
   ...Object.fromEntries(
     Object.entries(TOOLS).map(([name, tool]) => [
       `tool ${name}`,
-      tool.description + JSON.stringify(tool.input.toJsonSchema()),
+      (name === "ask" ? ASK_PASSAGES : tool.description) + JSON.stringify(tool.input.toJsonSchema()),
     ]),
   ),
 });

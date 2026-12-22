@@ -1,5 +1,6 @@
 import { type as arktype } from "arktype";
 
+import { betterType } from "./filing.ts";
 import { isFields, isYamlList, str } from "./note.ts";
 import type { Fields } from "./note.ts";
 import type { PatchOp, YamlValue } from "./patch.ts";
@@ -34,6 +35,7 @@ export type Detector =
   | "stale"
   | "drift"
   | "dead"
+  | "misfiled"
   | "unchecked";
 
 export interface Check {
@@ -317,6 +319,7 @@ export function detect(
   }
   for (const note of current) {
     proof(note, notes, resolve, manifest, add);
+    misfiled(note, manifest, add);
   }
   checks.push(...reviewEvidence(notes, manifest, now).checks);
   spellings(current, manifest, verified, add);
@@ -329,6 +332,20 @@ export function detect(
 
 type Add = (check: Check) => void;
 type Resolve = ReturnType<typeof resolver>;
+
+/** Marking the note correct says a Fact is what it is, so that ends the flag. */
+function misfiled(note: ReviewNote, manifest: Manifest | null, add: Add) {
+  if (verifiedFields(note.data).length > 0 || bodyVerified(note.data)) return;
+  const fit = betterType(note.path, note.data, manifest);
+  if (fit)
+    add({
+      noteId: note.id,
+      detector: "misfiled",
+      field: "type",
+      evidence: `Filed as a Fact, but ${fit.why}. Lists of every ${fit.type} leave it out`,
+      related: [],
+    });
+}
 
 function documents(note: ReviewNote, notes: ReadonlyArray<ReviewNote>, resolve: Resolve, add: Add) {
   const seen = new Set<string>();
@@ -1057,6 +1074,7 @@ const WRONG = new Set<Detector>([
   "expired",
   "drift",
   "dead",
+  "misfiled",
 ]);
 
 const DATED = new Set<Detector>(["stale", "expiring"]);

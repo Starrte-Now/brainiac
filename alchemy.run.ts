@@ -107,6 +107,7 @@ export default Alchemy.Stack(
         : {};
 
       const domain = yield* optional("DOMAIN");
+      const askPassages = yield* optional("ASK_PASSAGES");
       const usercontent = domain ? `usercontent.${domain}` : undefined;
       const usercontentOrigin = usercontent
         ? `https://${usercontent}`
@@ -166,6 +167,7 @@ export default Alchemy.Stack(
           HYPERDRIVE: hyperdrive,
           SIGNING_SECRET: authSecret,
           STAGE: stage,
+          ...(askPassages && { ASK_PASSAGES: askPassages }),
           ...(usercontentOrigin && { USERCONTENT_ORIGIN: usercontentOrigin }),
           ...(domain && { SITE_ORIGIN: `https://${domain}` }),
           ...(!prod && (yield* secretIf("DEV_SIGN_IN_TOKEN"))),

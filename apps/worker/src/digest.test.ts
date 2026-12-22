@@ -31,6 +31,7 @@ it("emails each live record's owner who has a verified address and questions wai
     private: 1,
     filer: 0,
     more: 3,
+    untidy: 0,
   };
   const mail: Array<{ to: string; subject: string; text: string }> = [];
   const result = await sendDigests(
@@ -57,6 +58,7 @@ it("names only normal questions, and its subject says only how many", () => {
       private: 2,
       filer: 1,
       more: 0,
+      untidy: 0,
     },
     ORIGIN,
   );
@@ -67,4 +69,17 @@ it("names only normal questions, and its subject says only how many", () => {
   expect(email.text).toContain(`${ORIGIN}/questions`);
   expect(email.text).toContain(`Turn it off at ${ORIGIN}/emails.`);
   expect(email.text).not.toContain("more wait");
+});
+
+it("asks for a tidy without naming a note, on its own or under the questions", () => {
+  const quiet = { lines: [], private: 0, filer: 0, more: 0, untidy: 7 };
+  const alone = digestEmail("ada@example.edu", quiet, ORIGIN);
+  expect(alone.subject).toBe("Your Kipi record could use a tidy");
+  expect(alone.text).toContain(
+    '7 notes look misfiled or saved twice, so a list can miss them. Ask your Claude to "Tidy my record".',
+  );
+  expect(alone.text).not.toContain("/questions");
+  const both = digestEmail("ada@example.edu", { ...quiet, lines: ["When did it end?"] }, ORIGIN);
+  expect(both.subject).toBe("1 question about your Kipi record");
+  expect(both.text).toContain("7 notes look misfiled");
 });

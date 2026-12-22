@@ -284,12 +284,18 @@ come through `organize`.
   changed again since blocks the whole undo.
 - **Each run tests itself.** After an organize, a question built from a placed note's type and title, asked the way
   `ask` asks it, must find that note among the first hits, as the caller and over what it may see (`selfTest`). It
-  asks about up to 20 notes the run placed or whose type changed. A miss is in the answer with the run's undo.
+  asks about up to 20 notes the run placed or whose type changed. A miss is in the answer with the
+  run's undo, and `missedBefore` says how many it already missed before the run.
 - **New types reach every surface without a reload.** Site forms, search fields and `describe` output follow the
   manifest. Every open socket except a selected connection's hears that the manifest changed, never its text. An open tab reads `/api/schema` again,
   and a daemon says hello again for the welcome that carries it. A tab that was offline reads it again when it comes
   back.
-- **Tidying is on request.** Folder splits, merges and misfile fixes are suggestions inside `organize`, not a
-  background job.
+- **Tidying is on request, and Kipi says when.** Folder splits, merges and misfile fixes are suggestions inside
+  `organize`, not a background job.
+  - The `misfiled` check flags a Fact that sits in another type's folder or holds the fields that make one
+    (`betterType` in [`filing.ts`](../../packages/core/src/filing.ts)), since a query for that type leaves it out.
+    `create` says the same as a `hint` when it saves one. No model runs.
+  - The weekly email counts misfiled and duplicate notes once there are five (`TIDY_FROM`), naming none.
+  - The "Tidy my record" prompt plans the fixes from those checks as one `organize` the person approves.
 
 See the [glossary](./00_glossary.md) for shared terms.
