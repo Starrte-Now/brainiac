@@ -1,4 +1,5 @@
 import type { Agent } from "./agent.ts";
+import { press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 const APP = "kipi-dev";
@@ -40,23 +41,20 @@ export default {
           data: { name: secret, value: password, domain: "portal.northvale.example" },
         });
         if (!saved.ok()) throw new Error("could not save the fixture password");
-        page.once("dialog", (dialog) => void dialog.accept());
-        await page.getByRole("button", { name: "Let it see sensitive notes" }).click();
-        page.once("dialog", (dialog) => void dialog.dismiss());
-        await page.getByRole("button", { name: "Allow direct reads" }).click();
+        await press(page.getByRole("button", { name: "Let it see sensitive notes" }), "accept");
+        await press(page.getByRole("button", { name: "Allow direct reads" }), "dismiss");
         await expectSensitiveOnly(agent);
       },
     },
     {
       name: "the same agent can read after approval and loses only direct reads when she stops it",
       run: async (page, { agent }) => {
-        page.once("dialog", (dialog) => void dialog.accept());
-        await page.getByRole("button", { name: "Allow direct reads" }).click();
+        await press(page.getByRole("button", { name: "Allow direct reads" }), "accept");
         const stop = page.getByRole("button", { name: "Stop direct reads" });
         await stop.waitFor();
         const read = await agent.call("get", { secrets: [secret] });
         if (!read.ok || !JSON.stringify(read.value).includes(password)) throw new Error("direct read failed");
-        await stop.click();
+        await press(stop);
         await page.getByRole("button", { name: "Allow direct reads" }).waitFor();
         await expectSensitiveOnly(agent);
         await page.getByText(`get: secret:${secret}`, { exact: true }).waitFor({ state: "attached" });
@@ -66,8 +64,7 @@ export default {
     {
       name: "she disconnects it, and its calls are refused",
       run: async (page, { agent }) => {
-        page.once("dialog", (dialog) => void dialog.accept());
-        await page.locator(`[data-disconnect="${APP}"]`).click();
+        await press(page.locator(`[data-disconnect="${APP}"]`), "accept");
         await page.locator(`[data-allow="${APP}"]`).waitFor();
         const refused = await agent.call("describe", {});
         if (refused.ok || !refused.error.includes("disconnected this app"))
@@ -81,7 +78,7 @@ export default {
     {
       name: "she allows it again, and it starts from the floor",
       run: async (page, { agent }) => {
-        await page.locator(`[data-allow="${APP}"]`).click();
+        await press(page.locator(`[data-allow="${APP}"]`));
         await page.locator(`[data-allow="${APP}"]`).waitFor({ state: "detached" });
         const back = await agent.call("describe", {});
         const you: unknown =

@@ -1,3 +1,4 @@
+import { press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 export default {
@@ -173,8 +174,7 @@ export default {
         await page.getByLabel("Selected notes only").uncheck();
         await save();
         if (!(await read()).includes("applications/")) throw new Error("Widening did not restore access");
-        page.once("dialog", (dialog) => dialog.accept());
-        await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+        await press(page.getByRole("button", { name: "Disconnect", exact: true }), "accept");
         await page.getByRole("button", { name: "Allow again" }).waitFor();
         if ((await agent.call("query", {})).ok) throw new Error("Disconnected agent still reads");
       },
