@@ -133,10 +133,6 @@ let records: FakeRecords;
 let deps: Deps;
 
 beforeEach(async () => {
-  await db.query(
-    `insert into "user" ("id", "name", "email", "emailVerified") values ($1, 'Nadia Karim', 'nadia.karim@example.edu', true), ('user-other', 'Other', 'other@example.edu', true)`,
-    [NADIA],
-  );
   await db.query(`insert into "bases" ("id", "ownerId") values ($1, $2), ($3, 'user-other')`, [
     BASE,
     NADIA,
