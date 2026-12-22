@@ -1,0 +1,31 @@
+name: sync on macOS
+
+# Apart from ci.yml: a hosted Mac can take many minutes to come, or never does, and a run on main holds up the deploys
+# behind it until every job in it has ended.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest commit is worth a Mac.
+concurrency:
+  group: sync-macos
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Sync on macos-15
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - shell: bash
+        run: |
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          node scripts/sync-e2e.ts
