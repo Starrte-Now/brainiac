@@ -12,7 +12,8 @@ export async function signInLink(
   stage: string,
   opts: { as?: string | undefined; next?: string | undefined } = {},
 ) {
-  if (stage === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
+  // Whatever its case: a hostname has none, so PROD would reach the same Worker.
+  if (stage.toLowerCase() === "prod") throw new Error("Prod has no dev sign-in. Sign in the normal way.");
   const token = stage === "standalone" ? standalone.token : secret("DEV_SIGN_IN_TOKEN", "dev");
   if (!token) throw new Error("DEV_SIGN_IN_TOKEN isn't in Doppler dev; see infra/README.md.");
   const origin = await stageOrigin(stage);

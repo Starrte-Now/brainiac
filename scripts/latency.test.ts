@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { row, rows, timed, titled } from "./latency.ts";
+import { signInLink } from "./dev-auth.ts";
+import { row, rows, timed } from "./latency.ts";
 import type { Step, Wait } from "./latency.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
@@ -110,7 +111,7 @@ it("adds up the record's time over a save and its read, and fails when a first s
 const reads = (answer: object) => ({
   send: async () =>
     new Response(JSON.stringify({ result: { content: [{ type: "text", text: JSON.stringify(answer) }] } })),
-  has: titled("Wait 1"),
+  has: "Wait 1",
 });
 
 const note = (title: string) => ({ notes: [{ path: "notes/wait-1.md", fields: { title } }], missing: [] });
@@ -119,6 +120,10 @@ it("fails a read that came back without the note, however fast", async () => {
   expect((await timed([reads(note("Wait 1"))])).ok).toBe(true);
   expect((await timed([reads(note("Wait 10"))])).ok).toBe(false);
   expect((await timed([reads({ notes: [], missing: ["notes/wait-1.md"] })])).ok).toBe(false);
+  const left = [{ path: "notes/wait-1.md", title: "Wait 1" }];
+  expect((await timed([reads({ hits: [], unindexed: { failed: left, pending: 0 } })])).ok).toBe(false);
+  expect((await timed([reads({ notes: [], omitted: left })])).ok).toBe(false);
+  expect((await timed([reads({ hits: left })])).ok).toBe(true);
 });
 
 it("says how the answer searched, so keyword answers aren't averaged with full ones", async () => {
@@ -153,4 +158,8 @@ it("says why a call failed in its own words, with nothing the server said", asyn
   expect(await why(said("<html>Passport P123"))).toBe("not JSON");
   expect(await why(reads(note("Wait 2")))).toBe("without its note");
   expect(await why(reads(note("Wait 1")))).toBeUndefined();
+});
+
+it.each(["prod", "PROD", "Prod"])("never signs in to a test account on %s", async (stage) => {
+  await expect(signInLink(stage)).rejects.toThrow("Prod has no dev sign-in");
 });

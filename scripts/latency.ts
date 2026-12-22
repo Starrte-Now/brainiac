@@ -2,7 +2,7 @@
 // `vp run latency --stage <stage>`: how long an agent waits, measured from outside as a client sees it, against a
 // disposable account with made-up notes. Each wait is split into the record's own time, which the server reports,
 // and everything else (network, TLS, the Worker's token check).
-//   --stage   standalone, local, pr-<n>. Never prod: it writes
+//   --stage   standalone, local, pr-<n>. Never prod, which signInLink refuses: it writes
 //   --rounds  how many times each is measured (default 30)
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -23,13 +23,35 @@ export interface Wait {
   readonly why?: string;
 }
 
-const Answer = S.decodeUnknownOption(S.Struct({ result: S.Struct({ isError: S.optionalKey(S.Boolean) }) }));
+const Answer = S.decodeUnknownOption(
+  S.Struct({
+    result: S.Struct({
+      isError: S.optionalKey(S.Boolean),
+      content: S.optionalKey(S.Array(S.Struct({ text: S.optionalKey(S.String) }))),
+    }),
+  }),
+);
+const Said = S.decodeUnknownOption(S.fromJsonString(S.JsonObject));
+
+/** A `/mcp` answer: whether it is one, and what the tool said in it. */
+function read(body: string) {
+  const line = body.split("\n").find((each) => each.startsWith("data:"));
+  const answer = Answer(JSON.parse(line?.slice(5) ?? body));
+  if (answer._tag === "None") return undefined;
+  const { isError, content } = answer.value.result;
+  const said = Said(content?.[0]?.text ?? "");
+  return { refused: isError === true, said: said._tag === "Some" ? said.value : {} };
+}
+
+/** Whether a note with this title is among the notes answered with. A list of what was left out names notes too. */
+const found = (said: S.JsonObject, title: string) =>
+  JSON.stringify([said["notes"], said["hits"], said["every"]]).includes(`"title":${JSON.stringify(title)}`);
 
 export interface Step {
   readonly send: () => Promise<Response>;
   /** Whether the record works on it, so its time is expected. `initialize` never reaches a record. */
   readonly record?: false;
-  /** What a right answer has in it. Without it the wait failed: a fast answer without the note is no answer. */
+  /** The title of the note a right answer has. Without it the wait failed: a fast answer without it is no answer. */
   readonly has?: string;
 }
 
@@ -48,18 +70,19 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
         why ??= `HTTP ${res.status}`;
         continue;
       }
-      const line = text.split("\n").find((each) => each.startsWith("data:"));
-      const answer = Answer(JSON.parse(line?.slice(5) ?? text));
-      if (answer._tag === "None") why ??= "not a result";
-      else if (answer.value.result.isError === true) why ??= "refused";
-      else if (has !== undefined && !text.includes(has)) why ??= "without its note";
-      mode = /\\"mode\\":\\"(hybrid|keyword)\\"/.exec(text)?.[1];
+      const answer = read(text);
+      if (answer === undefined) why ??= "not a result";
+      else if (answer.refused) why ??= "refused";
+      else if (has !== undefined && !found(answer.said, has)) why ??= "without its note";
+      const said = answer?.said["mode"];
+      mode = said === "hybrid" || said === "keyword" ? said : undefined;
       if (record === false) continue;
-      const said = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
-      recordMs = said === undefined || recordMs === undefined ? undefined : recordMs + Number(said);
+      const took = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
+      recordMs = took === undefined || recordMs === undefined ? undefined : recordMs + Number(took);
     }
   } catch (error) {
-    why ??= error instanceof SyntaxError ? "not JSON" : "no connection";
+    const late = error instanceof Error && error.name === "TimeoutError";
+    why ??= error instanceof SyntaxError ? "not JSON" : late ? "no answer in a minute" : "no connection";
   }
   const ok = why === undefined;
   return {
@@ -70,9 +93,6 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
     ...(why && { why }),
   };
 }
-
-/** How a note with this title looks in an answer: JSON, inside the text of a JSON answer. */
-export const titled = (title: string) => JSON.stringify(JSON.stringify({ title }).slice(1, -1)).slice(1, -1);
 
 const rank = (sorted: ReadonlyArray<number>, share: number) =>
   sorted.length === 0 ? "-" : `${Math.round(sorted[Math.ceil(share * sorted.length) - 1] ?? 0)}`;
@@ -110,12 +130,18 @@ export function rows(name: string, waits: ReadonlyArray<Wait>): ReadonlyArray<st
 const HEAD =
   "| ms | measured | failed | p50 | p95 | record's time, p50 | p95 | the rest, p50 | p95 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
 
-/** A new account's notes are still being embedded, and until then a search is by keyword alone. */
+/**
+ * A new account's notes are still being indexed, and a search says so. A stage with no embeddings ends up with none
+ * waiting too, and searches by keyword.
+ */
 async function untilIndexed(search: () => Promise<Response>): Promise<boolean> {
   for (const end = Date.now() + 40_000; Date.now() < end; await sleep(1000)) {
-    const text = await (await search()).text();
-    if (text.includes(String.raw`\"mode\":\"hybrid\"`) && !text.includes(String.raw`\"unindexed\"`))
-      return true;
+    try {
+      const said = read(await (await search()).text())?.said;
+      if (said?.["mode"] !== undefined && said["unindexed"] === undefined) return true;
+    } catch {
+      // Not an answer, so not indexed as far as anyone knows. The waits measured after this say what is wrong.
+    }
   }
   return false;
 }
@@ -126,8 +152,6 @@ async function main() {
   });
   const { stage } = values;
   if (!stage) throw new Error("Pass --stage, e.g. --stage standalone or --stage pr-12.");
-  if (stage === "prod")
-    throw new Error("This writes notes to a test account, so it never runs against prod.");
   const rounds = Number(values.rounds);
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error("Pass --rounds a whole number, 1 or more.");
   const as = `wait-${Date.now().toString(36)}`;
@@ -148,6 +172,7 @@ async function main() {
         [TIMING_HEADER]: "1",
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+      signal: AbortSignal.timeout(60_000),
     });
   const tool = (name: string, args: object, has?: string, by?: string): Step => ({
     send: () => send("tools/call", { name, arguments: args }, by),
@@ -162,7 +187,7 @@ async function main() {
   ] as const;
   const ask = (i: number) => {
     const [question, title] = QUESTIONS[i % QUESTIONS.length] ?? QUESTIONS[0];
-    return tool("ask", { mode: "context", question: `${question} (${i})` }, titled(title));
+    return tool("ask", { mode: "context", question: `${question} (${i})` }, title);
   };
   const session = {
     protocolVersion: "2025-06-18",
@@ -182,16 +207,16 @@ async function main() {
       await timed([{ send: () => send("initialize", session), record: false }, ask(i)]),
     );
     note("ask, a question not asked before", await timed([ask(i + rounds)]));
-    note("search", await timed([tool("search", { text: `Acme robotics internship ${i}` }, titled(ROLE))]));
+    note("search", await timed([tool("search", { text: `Acme robotics internship ${i}` }, ROLE)]));
     note(
       "get a note by its path",
-      await timed([tool("get", { paths: ["facts/roles/acme-intern-2025.md"] }, titled(ROLE))]),
+      await timed([tool("get", { paths: ["facts/roles/acme-intern-2025.md"] }, ROLE)]),
     );
     note(
       "save a note, then another client reads it",
       await timed([
         tool("create", { type: "Note", path: `notes/wait-${i}.md`, fields: { title: `Wait ${i}` } }),
-        tool("get", { paths: [`notes/wait-${i}.md`] }, titled(`Wait ${i}`), reader),
+        tool("get", { paths: [`notes/wait-${i}.md`] }, `Wait ${i}`, reader),
       ]),
     );
   }
@@ -213,6 +238,8 @@ async function main() {
 
 if (import.meta.main)
   await main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : error);
+    // Setting up can quote the server, whose answer may name notes. What it was asked and its status are enough.
+    const said = error instanceof Error ? error.message : String(error);
+    console.error(said.replace(/( answered \d+)\b.*/s, "$1."));
     process.exitCode = 1;
   });
