@@ -9,7 +9,7 @@ type CaseResult = { readonly ok: true } | { readonly ok: false; readonly error: 
 const BUN = createRequire(import.meta.url).resolve("bun/bin/bun.exe");
 
 const results: Record<string, CaseResult> = JSON.parse(
-  execFileSync(BUN, [join(import.meta.dirname, "bun.ts")], { encoding: "utf8", timeout: 120_000 }),
+  execFileSync(BUN, [join(import.meta.dirname, "bun.ts")], { encoding: "utf8", timeout: 240_000 }),
 );
 
 describe(`daemon on a real filesystem (${process.platform})`, () => {

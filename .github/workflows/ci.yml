@@ -90,7 +90,7 @@ jobs:
       - run: node_modules/.bin/vp test run apps/cli --exclude '**/kills.test.ts'
         shell: bash
       # Apart from the rest: each kill writes and syncs its own databases, and Windows is slow at that.
-      - run: node_modules/.bin/vp test run apps/cli/test/kills.test.ts
+      - run: node_modules/.bin/vp test run apps/cli/test/kills.test.ts --silent=false
         shell: bash
       - name: Install the daemon as a scheduled task
         shell: pwsh
