@@ -17,6 +17,7 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  utimesSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -3072,6 +3073,8 @@ cases["a save, a delete and a new file the system never reports sync all the sam
   v.write("notes/a.md", `${v.read("notes/a.md")}saved unheard\n`);
   rmSync(join(v.root, "notes/b.md"));
   v.write("notes/new.md", "---\ntype: Note\ntitle: New\n---\n");
+  const ahead = new Date(Date.now() + 60 * 60_000); // from a machine whose clock runs ahead
+  utimesSync(join(v.root, "notes/new.md"), ahead, ahead);
   await v.until(
     () =>
       (v.record.note(A)?.raw.includes("saved unheard") ?? false) &&
@@ -3080,8 +3083,19 @@ cases["a save, a delete and a new file the system never reports sync all the sam
     "all three in the record",
   );
   equal(v.daemon.late, 3, "each counted once");
+  const slow = "---\ntype: Note\ntitle: Slow\n---\n";
+  for (let written = 0; written < 6; written++) {
+    v.write("notes/slow.md", `${slow}${"more\n".repeat(written)}`);
+    await Bun.sleep(100);
+    equal(v.read("notes/slow.md")?.includes("id: "), false, "a file still being written is left alone");
+  }
+  await v.until(
+    () => v.record.byPath("notes/slow.md")?.raw.endsWith("more\n".repeat(5)) ?? false,
+    "it whole",
+  );
+  equal(v.daemon.late, 4);
   await Bun.sleep(600);
-  equal(v.daemon.late, 3, "and none again while nothing changes");
+  equal(v.daemon.late, 4, "and none again while nothing changes");
   v.daemon.stop();
 };
 

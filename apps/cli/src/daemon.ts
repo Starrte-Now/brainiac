@@ -85,6 +85,8 @@ const MAX_WAIT_MS = 2_000;
 const GRACE_MS = 2_000;
 const ASIDE_MS = 10 * 60_000;
 const SWEEP_MS = 60_000;
+/** A file that changed more recently than this may still be being written. */
+const SETTLED_MS = 2_000;
 const NAMES_FILE = /^["']?file["']?\s*:/m;
 
 function idOf(text: string): string | undefined | Error {
@@ -113,7 +115,8 @@ export class Daemon {
   #grace: ReturnType<typeof setTimeout> | undefined;
   #firstDirty = 0;
   #sweeping: ReturnType<typeof setInterval> | undefined;
-  /** When each file last changed, as the last sweep saw it. */
+  /** When each file last changed, as the last sweep saw it, and as it was when a sweep last acted on it. */
+  #seen = new Map<string, string>();
   #stamps = new Map<string, string>();
   /** How many saves only a sweep noticed. */
   late = 0;
@@ -450,12 +453,28 @@ export class Daemon {
    */
   #sweep(): void {
     if (this.#isGone() || this.#timer !== undefined || this.#repairing || this.#state.pause()) return;
+    // An editor may still be writing to a file a sync write replaced, and nothing reports that either.
+    if (this.#state.asides().length > 0) this.#checkAsides();
     const before = this.#stamps;
-    this.#stamps = this.#look();
+    const seen = this.#seen;
+    this.#seen = this.#look();
+    const settled = Date.now() - Math.min(SETTLED_MS, this.#options.sweepMs ?? SWEEP_MS);
+    // The same twice is settled too, whatever its time says: a file can come from a clock that runs ahead.
+    const isSettled = (path: string, stamp: string) =>
+      Number.parseFloat(stamp) <= settled || seen.get(path) === stamp;
+    this.#stamps = new Map(
+      [...this.#seen].map(([path, stamp]) => [
+        path,
+        isSettled(path, stamp) ? stamp : (before.get(path) ?? ""),
+      ]),
+    );
     const known = this.#state.allKnown().map(({ path }) => path);
     const moved = [
-      ...[...this.#stamps].flatMap(([path, stamp]) => (before.get(path) === stamp ? [] : [path])),
-      ...new Set([...before.keys(), ...known].filter((path) => !this.#stamps.has(path))),
+      ...[...this.#stamps].flatMap(([path, stamp]) => ((before.get(path) ?? "") === stamp ? [] : [path])),
+      // Not only absent from the listing: where case doesn't matter, a file can go by another spelling there.
+      ...new Set([...before.keys(), ...known].filter((path) => !this.#stamps.has(path)))
+        .values()
+        .filter((path) => !existsSync(join(this.root, path))),
     ];
     if (moved.length === 0) return;
     this.late += moved.filter((path) => this.#isUnread(path)).length;
