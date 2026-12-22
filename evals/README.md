@@ -9,7 +9,7 @@ results, the agent skill, or prompts. The planned evals and their release gates 
 
 The evals so far are [`filing`](filing/README.md), [`answers`](answers/README.md),
 [`photos`](photos/README.md), [`mcp-tool-use`](mcp-tool-use/README.md), [`drafts`](drafts/README.md),
-[`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md), [`retrieval`](retrieval/README.md) and [`agent-search`](agent-search/README.md);
+[`structure`](structure/README.md), [`review-detectors`](review-detectors/README.md), [`retrieval`](retrieval/README.md), [`everyday`](everyday/README.md) and [`agent-search`](agent-search/README.md);
 every eval follows this shape (retrieval and review-detectors run no model that answers, so they take only `--out` and `--case`, and retrieval `--hybrid` or `--local` for the embedding model):
 
 - `evals/<eval>/run.ts` is the entry point, with a script of the same name in `package.json`.
