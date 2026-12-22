@@ -240,7 +240,7 @@ was sent from, whether or not they share usage. Turning sharing off deletes earl
 ## 6. Retention and deletion
 
 - **Deleted notes are tombstones for 30 days, then purged.** Undo works from revision history (inverse changes) for
-  30 days.
+  30 days. A run's changes expire together, 30 days after its newest, so undoing a run undoes all of it or none.
 - **Search samples are kept 30 days**, then purged by the daily sweep. Turning "Help improve search" off deletes them
   at once.
 - **Usage events and messages to the team are kept 90 days**, then purged by the daily sweep. Turning "Help improve
