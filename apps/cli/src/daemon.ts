@@ -21,6 +21,7 @@ import {
   ASIDE_NAME,
   asideFolder,
   inVault,
+  isNamed,
   place,
   readNote,
   readPlain,
@@ -630,6 +631,8 @@ export class Daemon {
     let id = idOf(text);
     if (id instanceof Error) return void this.held.set(path, id.message);
     const elsewhere = id ? this.#state.pathOf(id) : undefined;
+    // The system reports the name a file had before a rename too, and that isn't the person renaming it back.
+    if (elsewhere && pathKey(elsewhere) === pathKey(path) && !isNamed(this.root, path)) return;
     const moved = elsewhere === undefined ? undefined : this.#state.known(elsewhere);
     if (elsewhere && readNote(this.#disk, elsewhere) !== undefined && !this.#sameFile(elsewhere, path))
       id = undefined;

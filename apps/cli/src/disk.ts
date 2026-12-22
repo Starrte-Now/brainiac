@@ -81,6 +81,16 @@ export function readNote(disk: Disk, path: string): string | undefined | null {
   return read(full);
 }
 
+/** Whether a file goes by exactly this name. Where case doesn't matter, its old name still opens it. */
+export function isNamed(root: string, path: string): boolean {
+  const parts = path.split("/");
+  try {
+    return parts.every((part, i) => readdirSync(join(root, ...parts.slice(0, i))).includes(part));
+  } catch {
+    return false;
+  }
+}
+
 export function walkVault(root: string, dir = ""): Array<string> {
   let entries;
   try {

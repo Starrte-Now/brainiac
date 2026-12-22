@@ -2899,6 +2899,25 @@ cases["a remote case-only rename lands on disk and later remote edits still appl
   v.daemon.stop();
 };
 
+cases["hearing of a file's old name after a case-only rename doesn't rename it back"] = async () => {
+  let heard: ((event: string, name: string) => void) | undefined;
+  const v = await vault({
+    watch: (_root, _options, changed) => {
+      heard = changed;
+      return { close() {}, on() {} };
+    },
+  });
+  v.record.move(A, "notes/A.md");
+  await v.until(() => v.daemon.state.pathOf(A) === "notes/A.md", "the rename");
+  heard?.("rename", "notes/a.md");
+  heard?.("rename", "notes/A.md");
+  await v.daemon.nextBatch();
+  same(v.daemon.client.state.pending, [], "nothing is sent");
+  await Bun.sleep(300); // a look over the folder finds the old name gone too
+  equal(v.record.note(A)?.path, "notes/A.md");
+  v.daemon.stop();
+};
+
 cases["remote classify with keepSensitive updates index.db privacy family"] = async () => {
   const v = await vault({ keepSensitive: true });
   const raw = v.read("notes/a.md")!;
