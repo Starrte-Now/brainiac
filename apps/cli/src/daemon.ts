@@ -253,6 +253,8 @@ export class Daemon {
       daemon.#local(daemon.#scan(), true);
     }
     daemon.#connect();
+    // The record may be out of reach. A document deleted while nothing ran still takes its text with it now.
+    if (fileTexts(state.sql).files().length > 0) daemon.files?.wake();
     daemon.#guide.touch();
     return daemon;
   }

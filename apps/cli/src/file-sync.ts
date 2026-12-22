@@ -282,8 +282,8 @@ export class FileSync {
     }
     this.#finishPlacing();
     const listed = await this.#list();
-    if (on) this.#keepTexts(listed.files);
     const lost = this.#withdraw(listed);
+    if (on) this.#keepTexts(listed.files);
     if (on || lost) {
       const found = await this.#scan();
       if (lost) this.#withdraw(listed, this.#settling.size === 0);
@@ -446,15 +446,23 @@ export class FileSync {
   /** A document's text stays only while the record allows the document here and the person hasn't deleted it. */
   #keepTexts(files: ReadonlyArray<LaptopFile>): void {
     const here = this.#here();
-    const changed = fileTexts(this.#host.sql()).keepOnly(files.filter((file) => here.has(file.id)));
-    if (changed.length > 0) this.#host.textsChanged(changed);
+    this.#changeTexts((texts) => texts.keepOnly(files.filter((file) => here.has(file.id))));
   }
 
   #here = () => new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.id])));
 
   #dropTexts(gone: (file: ReadFile) => boolean): void {
-    const dropped = fileTexts(this.#host.sql()).drop(gone);
-    if (dropped.length > 0) this.#host.textsChanged(dropped);
+    this.#changeTexts((texts) => texts.drop(gone));
+  }
+
+  /** One that fails, as on a full disk, is tried again, and never keeps a document here that has to go. */
+  #changeTexts(change: (texts: ReturnType<typeof fileTexts>) => ReadonlyArray<string>): void {
+    try {
+      const changed = change(fileTexts(this.#host.sql()));
+      if (changed.length > 0) this.#host.textsChanged(changed);
+    } catch (error) {
+      this.#fail("Offline search", error, "a document's text couldn't be taken away");
+    }
   }
 
   async #downloadTexts(files: ReadonlyArray<LaptopFile>): Promise<void> {
@@ -469,8 +477,9 @@ export class FileSync {
       try {
         const got = await this.#options.cloud.text(file.id, this.#abort.signal);
         this.#check();
-        // Read again since the list, or turned off here: the next pass has what holds now.
-        if (got?.reading !== file.text.reading || !(this.#options.enabled?.() ?? true)) return;
+        if (!(this.#options.enabled?.() ?? true)) return;
+        // Read again, or withdrawn, since the list: a later pass asks for both again.
+        if (got?.reading !== file.text.reading) return void (this.#failed = this.#stale = true);
         fileTexts(this.#host.sql()).keep(file, got.pages);
         this.#host.textsChanged([file.id]);
       } catch (error) {

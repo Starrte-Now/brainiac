@@ -14,7 +14,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
-import { migrate } from "@kipi/base";
+import { fileOwner, laptopChunks, migrate } from "@kipi/base";
+import type { ChunkInput } from "@kipi/base";
 import { SyncClient } from "@kipi/sync";
 import type { Remote } from "@kipi/sync";
 import { parseNote } from "@kipi/core";
@@ -22,6 +23,7 @@ import { parseNote } from "@kipi/core";
 import { inVault, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
 import { fileChecks } from "./file-sync.ts";
+import { fileTexts } from "./file-texts.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
@@ -257,13 +259,18 @@ function offlineModel(config: string, vault: string): Check {
           .map((row) => row.at),
       );
     } catch {}
+    const count = (owner: string, all: ReadonlyArray<ChunkInput>) => {
+      chunks += all.length;
+      embedded += all.filter((chunk) => held.has(`${owner} ${keyOf(documentOf(chunk))}`)).length;
+    };
     for (const { noteId, ...note } of state
       ?.query<Remote & { noteId: string }, []>("SELECT noteId, rev, path, raw, class FROM sync_remote")
       .all() ?? []) {
-      for (const chunk of chunksOf(sql, noteId, note) ?? []) {
-        chunks++;
-        if (held.has(`${noteId} ${keyOf(documentOf(chunk))}`)) embedded++;
-      }
+      count(noteId, chunksOf(sql, noteId, note) ?? []);
+    }
+    if (state?.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) {
+      const texts = fileTexts(bunSql(state));
+      for (const file of texts.files()) count(fileOwner(file.id), laptopChunks(file, texts.pages(file.id)));
     }
   } finally {
     scratch.close();

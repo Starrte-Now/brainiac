@@ -446,6 +446,61 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       }
     },
 
+    async "files: a document deleted while nothing ran takes its text with it at the next start, out of reach or not"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.daemon.stop();
+      rmSync(join(v.root, pathOf(v.record, letter.id)));
+      const daemon = await Daemon.start({
+        root: v.root,
+        deviceId: "laptop",
+        connect: () => ({ send: () => {}, close: () => {} }),
+        keepSensitive: true,
+        files: { cloud: UNREACHABLE, settleMs: 0 },
+      });
+      await daemon.files?.nextPass();
+      same(fileTexts(daemon.state.sql).files(), []);
+      daemon.stop();
+    },
+
+    async "files: a full disk that holds on to a document's text never holds on to the document"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN) });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      const { sql } = v.daemon.state;
+      sql.all(
+        "CREATE TRIGGER full BEFORE DELETE ON file_texts BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
+      );
+      v.record.confirm(letter.id, "passport");
+      await v.until(() => v.files().length === 0, "the document to go");
+      await v.quiet();
+      ok(await v.says("text couldn't be taken away: database or disk is full"));
+      sql.all("DROP TRIGGER full");
+      await v.quiet();
+      same(textsOf(v), [], "and the text once there is room");
+      v.daemon.stop();
+    },
+
+    async "files: kipi doctor counts a document's pages among what is still to embed"() {
+      const gate = Promise.withResolvers<boolean>();
+      const v = await laptop({
+        tokenKey: tokenKey(TOKEN),
+        embedder: { ...byWord, prepare: () => gate.promise },
+      });
+      const letter = v.record.upload(LETTER, "letter");
+      const before = v.record.sql.all("SELECT 1 FROM notes WHERE deletedAt IS NULL").length;
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      ok(await v.says(`0 of ${before + PAGES.length} chunks embedded`));
+      gate.resolve(true);
+      await v.daemon.embedded();
+      ok(await v.says(`${before + PAGES.length} of ${before + PAGES.length} chunks embedded`));
+      v.daemon.stop();
+    },
+
     async "files: turning files or sensitive notes off takes the texts away, before the record can be reached"() {
       for (const keepSensitive of [true, false]) {
         const v = await laptop({ tokenKey: tokenKey(TOKEN) });
