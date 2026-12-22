@@ -32,7 +32,7 @@ import {
   ulid,
   ulidTime,
 } from "@kipi/core";
-import type { Check, Diff, Fields, PatchOp, PlanItem, YamlValue } from "@kipi/core";
+import type { Check, Diff, Fields, PatchOp, PlanItem, TypeSpec, YamlValue } from "@kipi/core";
 import { type } from "arktype";
 import type { Type } from "arktype";
 
@@ -1619,6 +1619,26 @@ function proposedCreate(sql: Sql, ctx: Call, noteType: string, title: string): s
   return found?.id;
 }
 
+const PLAIN_KINDS = new Set(["text", "number", "date"]);
+
+/** A type's plain facts a new note leaves empty: an agent that never read a note of the type can't know they exist. */
+function emptyIn(spec: TypeSpec | undefined, data: Fields) {
+  const names = Object.entries(spec?.fields ?? {}).flatMap(([name, { kind, values }]) =>
+    (values || PLAIN_KINDS.has(kind ?? "text")) &&
+    data[name] === undefined &&
+    !(name === "end" && data["current"] === true)
+      ? [name]
+      : [],
+  );
+  return names.length === 0
+    ? {}
+    : {
+        empty: names,
+        emptyHint:
+          "For one the person should have: query Question, and unless it was asked, request_info. Say which are empty.",
+      };
+}
+
 const create = tool(
   `Call describe first. Statements aren't save requests: offer in chat, await consent. Create new events (test attempt, role); update existing notes. fields: top-level front-matter per describe. link: relations by id, e.g. {"supersedes": "<id>"}. Same type/title returns duplicate; update it or pass duplicate_ok for a distinct note. Preview with dry_run first. After needsApproval repeat with approval_id. sensitive: grades, scores, IDs, health or money.`,
   type({
@@ -1704,6 +1724,7 @@ const create = tool(
         ...fieldOps,
         ...linked,
       ]) + (args.body ?? "");
+    const { data } = parseNote(raw);
     const mutation: Mutation = { op: "create", path, raw, class: args.sensitive ? "sensitive" : "normal" };
     const run = () =>
       mutate(sql, mutation, {
@@ -1713,13 +1734,15 @@ const create = tool(
     if (args.dry_run)
       return ok({
         ...wouldBe(rolledBack(sql, run)),
-        note: { id, path, fields: parseNote(raw).data, body: args.body ?? "" },
+        note: { id, path, fields: data, body: args.body ?? "" },
       });
-    const fit = betterType(path, parseNote(raw).data, visibleManifest(sql, reader) ?? null);
+    const fit = betterType(path, data, visibleManifest(sql, reader) ?? null);
+    const result = outcome(run(), ctx);
     return ok({
-      ...outcome(run(), ctx),
+      ...result,
       id,
       path,
+      ...((result.status === "applied" || result.status === "proposed") && emptyIn(spec, data)),
       ...(fit && {
         betterType: fit.type,
         hint: `Saved as a Fact, but ${fit.why}. If it is one, change it so lists find it.`,
