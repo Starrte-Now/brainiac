@@ -16,7 +16,8 @@ A value goes to one of two places. The site never shows a saved value again, not
 ([`secrets.ts`](../../packages/base/src/secrets.ts)).
 
 - **`fill_form`.** Into a form field on the secret's saved domain, when the person presses Fill in the
-  extension. The agent never receives the value, and lookalike domains are refused.
+  extension. The agent never receives the value, and lookalike domains are refused. An ID number with no saved
+  domain goes to any https page, under a passkey that names the host ([contract §5](./01_contract.md)).
 - **`get {secrets}`.** The agent's model, as tool output. It needs sensitive access plus a separately approved
   direct-read grant, and never works in a background run. Identity numbers (one an IdDocument's `number` names)
   are masked to the last 3 characters, a `never` secret is withheld, and each read is logged (`secret:<name>`).
@@ -39,7 +40,7 @@ Code: [`secrets.ts`](../../packages/base/src/secrets.ts), domain rules in
 
 - **A stored fill holds no value.** `fill_form` (write level) stores field names, the agent's own values and
   secret names for 15 minutes. It is refused up front when a secret couldn't go to that page (`never`, no saved
-  domain, another host). The refusal may name a secret's saved domain, or for an unknown name the secrets that
+  domain unless it is an ID number, another host). The refusal may name a secret's saved domain, or for an unknown name the secrets that
   could fill that page, never a value.
 - **Hosts match strictly.** A host is the URL parser's, https only, and a URL with credentials before the host is
   refused. A host matches only when it is the saved domain or a subdomain. A refused host that imitates the

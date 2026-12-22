@@ -236,14 +236,34 @@ export type Requested =
   | Forbidden
   | { readonly error: string };
 
-function refusal(secret: SecretRow, host: string): string | undefined {
+/** Every site a saved secret belongs to: a page that imitates one of them is after what is saved there. */
+const savedDomains = (sql: Sql): ReadonlyArray<string> =>
+  sql
+    .all<{ domain: string }>("SELECT DISTINCT domain FROM secrets WHERE domain IS NOT NULL")
+    .map(({ domain }) => domain);
+
+/**
+ * Why a secret can't go to a page. An ID number with no saved site may go to any, since every portal asks for the same
+ * one. It can't be set to fill without asking, so the person's passkey names the site each time.
+ */
+function refusal(sql: Sql, secret: SecretRow, host: string): string | undefined {
   if (secret.policy === "never") return `${secret.name} is set never to be filled.`;
+  if (secret.domain === null && idNumbers(sql).has(secret.name)) {
+    const domains = savedDomains(sql);
+    const imitated = domains.some((domain) => placement(host, domain) === "on")
+      ? undefined
+      : domains.find((domain) => placement(host, domain) === "lookalike");
+    return imitated === undefined
+      ? undefined
+      : `${host} imitates ${imitated}, a site the person has secrets saved for: it may be a phishing page. Don't enter anything there, and tell the person.`;
+  }
   if (secret.domain === null)
     return `${secret.name} has no saved domain, so it fills nowhere yet. Ask the person to save the portal's domain with it on the site.`;
   const where: Placement = placement(host, secret.domain);
   if (where === "lookalike")
     return `${host} imitates ${secret.domain}, where ${secret.name} is saved: it may be a phishing page. Don't enter anything there, and tell the person.`;
-  if (where === "elsewhere") return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.`;
+  if (where === "elsewhere")
+    return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.${idNumbers(sql).has(secret.name) ? " It is an ID number: with its site cleared on the Secrets page, it fills on any site the person approves." : ""}`;
   return undefined;
 }
 
@@ -274,7 +294,7 @@ export function requestFill(
         error: `No secret named ${field.secret}.${here.length > 0 ? ` Secrets saved for ${host}: ${here.join(", ")}.` : ""}`,
       };
     }
-    const refused = refusal(secret, host);
+    const refused = refusal(sql, secret, host);
     if (refused !== undefined) return { status: "refused", message: refused };
   }
   const id = ulid(ctx.now);
@@ -297,7 +317,7 @@ export function requestFill(
 const savedFor = (sql: Sql, host: string) =>
   sql
     .all<SecretRow>("SELECT name, ciphertext, policy, domain FROM secrets ORDER BY name")
-    .filter((secret) => refusal(secret, host) === undefined)
+    .filter((secret) => secret.domain !== null && refusal(sql, secret, host) === undefined)
     .map((secret) => secret.name);
 
 const fillView = (row: FillRow): FillView => ({
@@ -322,7 +342,7 @@ export function pendingFills(sql: Sql, url: string, ctx: Context): Array<FillVie
       for (const field of fill.fields) {
         if (!("secret" in field)) continue;
         const secret = getSecret(sql, field.secret);
-        if (!secret || refusal(secret, host) !== undefined) return fill;
+        if (!secret || refusal(sql, secret, host) !== undefined) return fill;
         secrets.push(secret);
       }
       if (!secrets.some((secret) => secret.policy === "ask")) return fill;
@@ -377,7 +397,7 @@ export function releaseFill(
       if (!("secret" in field)) continue;
       const secret = getSecret(sql, field.secret);
       if (!secret) return { error: `${field.secret} was removed from your vault.` };
-      const refused = refusal(secret, host);
+      const refused = refusal(sql, secret, host);
       if (refused !== undefined) return { error: refused };
       secrets.push(secret);
     }

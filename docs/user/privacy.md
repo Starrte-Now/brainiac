@@ -20,7 +20,7 @@ Open the note and choose **Make sensitive** or **Make normal** under **Privacy**
 
 ### Secrets
 
-Save portal logins and numbers on the **Secrets** page, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
+Save portal logins and numbers on the **Secrets** page, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or, for an ID number saved without a domain, into a site your passkey approves, or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
 
 ### Files and scans
 
