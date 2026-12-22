@@ -172,7 +172,8 @@ export function nextWake(sql: Sql, now: number): number | null {
            WHEN ? AND dispatchedAt + ? <= ? THEN NULL ELSE dispatchedAt + ? END AS at
          FROM jobs WHERE status IN ('pending', 'dispatched')
        UNION ALL SELECT min(deletedAt) + ? FROM notes WHERE deletedAt IS NOT NULL
-       UNION ALL SELECT min(at) + ? FROM revisions
+       UNION ALL SELECT ifnull((SELECT max(run.at) FROM revisions run WHERE run.runId = oldest.runId), oldest.at) + ?
+         FROM (SELECT runId, at FROM revisions ORDER BY at LIMIT 1) oldest
        UNION ALL SELECT min(at) + ? FROM changes
        UNION ALL SELECT min(at) + ? FROM landed)`,
     full ? null : now,
@@ -222,7 +223,13 @@ export function purge(sql: Sql, now: number): void {
     sql.all(`DELETE FROM edges WHERE fromId IN (${expired}) OR toId IN (${expired})`, before, before);
     sql.all("DELETE FROM notes WHERE deletedAt <= ?", before);
     purgeFiles(sql, now);
-    sql.all("DELETE FROM revisions WHERE at <= ?", now - TOMBSTONE_MS);
+    // A run's revisions go together, once its newest is past the window, so an undo is never half of it.
+    sql.all(
+      `DELETE FROM revisions WHERE at <= ? AND (runId IS NULL OR runId NOT IN
+         (SELECT runId FROM revisions WHERE at > ? AND runId IS NOT NULL))`,
+      before,
+      before,
+    );
     sql.all("DELETE FROM changes WHERE at <= ?", now - CHANGES_MS);
     sql.all("DELETE FROM landed WHERE at <= ?", now - CHANGES_MS);
     sql.all("DELETE FROM approvals WHERE assertion = '' AND at <= ?", before);

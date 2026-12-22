@@ -395,6 +395,45 @@ export const mutateCases: Record<string, Case> = {
     );
   },
 
+  "a run that crosses the 30-day line is undone whole until its newest change expires, then not at all": (
+    sql,
+    fixtures,
+  ) => {
+    const { noteId } = withIelts(sql, fixtures);
+    const run = "01M6RUN0000000000000000009";
+    const DAY = 24 * 60 * 60_000;
+    const edit = (field: string, now: number) =>
+      applied(
+        mutate(
+          sql,
+          {
+            op: "patch",
+            noteId,
+            baseRev: getNote(sql, noteId)?.rev ?? 0,
+            ops: [{ op: "set", path: [field], value: "changed" }],
+          },
+          by(now, run),
+        ),
+      );
+    const kept = () => sql.all("SELECT rev FROM revisions WHERE runId = ?", run).length;
+    const changed = () => (getNote(sql, noteId)?.raw.match(/changed/g) ?? []).length;
+    edit("first", T0 + DAY);
+    edit("second", T0 + 11 * DAY);
+    edit("third", T0 + 21 * DAY);
+
+    const straddling = T0 + 40 * DAY;
+    purge(sql, straddling);
+    equal(kept(), 3);
+    sql.all("DELETE FROM jobs");
+    const wake = nextWake(sql, straddling);
+    ok(wake !== null && wake > straddling, `nothing is due yet, but it wakes at ${wake}`);
+    undo(sql, run, by(straddling));
+    equal(changed(), 0);
+
+    purge(sql, T0 + 51 * DAY);
+    equal(kept(), 0);
+  },
+
   "undo reverses a whole run newest first, across notes": (sql, fixtures) => {
     migrate(sql);
     const { raw } = fixture(fixtures, TUM);
