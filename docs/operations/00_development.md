@@ -118,7 +118,6 @@ Every stage but prod has dev sign-in, turned on by `DEV_SIGN_IN_TOKEN` in Dopple
   sign in at `/sign-in` as a fictional user of the development instance, in Chromium with a virtual
   authenticator. A `+clerk_test` address takes the code `424242`.
   - Clerk turns its own passkeys off when `navigator.webdriver` is set or the user agent says `HeadlessChrome`.
-  - A virtual authenticator answers Clerk's autofill request by itself.
   - Kipi passkey sign-in answers "isn't open here yet" while the instance's Account Portal is on, as it is in the
     development instance ([Security, "Passkey sign-in"](../internals/07_security.md#passkey-sign-in)).
 
