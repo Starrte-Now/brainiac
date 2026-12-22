@@ -7,6 +7,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 
 import { TIMING_HEADER } from "../packages/base/src/headers.ts";
@@ -37,10 +38,12 @@ const Said = S.decodeUnknownOption(S.fromJsonString(S.JsonObject));
 function read(body: string) {
   const line = body.split("\n").find((each) => each.startsWith("data:"));
   const answer = Answer(JSON.parse(line?.slice(5) ?? body));
-  if (answer._tag === "None") return undefined;
+  if (Option.isNone(answer)) return undefined;
   const { isError, content } = answer.value.result;
-  const said = Said(content?.[0]?.text ?? "");
-  return { refused: isError === true, said: said._tag === "Some" ? said.value : {} };
+  return {
+    refused: isError === true,
+    said: Option.getOrElse(Said(content?.[0]?.text ?? ""), (): S.JsonObject => ({})),
+  };
 }
 
 /** Whether a note with this title is among the notes answered with. A list of what was left out names notes too. */
