@@ -24,6 +24,8 @@ export interface Wait {
   readonly why?: string;
 }
 
+const REQUEST_MS = 60_000;
+
 const Answer = S.decodeUnknownOption(
   S.Struct({
     result: S.Struct({
@@ -80,7 +82,9 @@ export async function timed(steps: ReadonlyArray<Step>, now = () => performance.
       const said = answer?.said["mode"];
       mode = said === "hybrid" || said === "keyword" ? said : undefined;
       if (record === false) continue;
-      const took = /\brecord;dur=(\d+(?:\.\d+)?)/.exec(res.headers.get("server-timing") ?? "")?.[1];
+      const took = /(?:^|,)\s*record;dur=(\d+(?:\.\d+)?)\s*(?:,|$)/.exec(
+        res.headers.get("server-timing") ?? "",
+      )?.[1];
       recordMs = took === undefined || recordMs === undefined ? undefined : recordMs + Number(took);
     }
   } catch (error) {
@@ -134,19 +138,48 @@ const HEAD =
   "| ms | measured | failed | p50 | p95 | record's time, p50 | p95 | the rest, p50 | p95 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
 
 /**
+ * One step of making the test account. What the server answered can name notes, so a failure says only which step it
+ * was, and the status when there was one.
+ */
+export async function setUp<T>(step: string, run: () => Promise<T>, ms = REQUEST_MS): Promise<T> {
+  const late = new AbortController();
+  try {
+    return await Promise.race([
+      run(),
+      sleep(ms, undefined, { signal: late.signal }).then(() => {
+        throw new Error("too slow");
+      }),
+    ]);
+  } catch (error) {
+    const status = /\banswered (\d{3})\b/.exec(error instanceof Error ? error.message : "")?.[1];
+    throw new Error(`Setting up the test account failed at ${step}${status ? `, HTTP ${status}` : ""}.`, {
+      cause: error,
+    });
+  } finally {
+    late.abort();
+  }
+}
+
+/**
  * A new account's notes are still being indexed, and a search says so. A stage with no embeddings ends up with none
  * waiting too, and searches by keyword.
  */
-async function untilIndexed(search: () => Promise<Response>): Promise<boolean> {
-  for (const end = Date.now() + 40_000; Date.now() < end; await sleep(1000)) {
+export async function untilIndexed(
+  search: (ms: number) => Promise<Response>,
+  ms = 40_000,
+): Promise<"all indexed" | "not all indexed" | "indexed or not, no search could say"> {
+  let answered = false;
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(Math.min(1000, ms / 10))) {
     try {
-      const said = read(await (await search()).text())?.said;
-      if (said?.["mode"] !== undefined && said["unindexed"] === undefined) return true;
+      const said = read(await (await search(Math.max(1, end - Date.now()))).text())?.said;
+      if (said?.["mode"] === undefined) continue;
+      if (said["unindexed"] === undefined) return "all indexed";
+      answered = true;
     } catch {
-      // Not an answer, so not indexed as far as anyone knows. The waits measured after this say what is wrong.
+      // The waits measured after this say what is wrong.
     }
   }
-  return false;
+  return answered ? "not all indexed" : "indexed or not, no search could say";
 }
 
 async function main() {
@@ -159,12 +192,14 @@ async function main() {
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error("Pass --rounds a whole number, 1 or more.");
   const as = `wait-${Date.now().toString(36)}`;
   const { origin, token } = await signInLink(stage);
-  const { seeded } = await seed(origin, token, as);
-  const { access_token: bearer } = await mcpToken(origin, token, as, { level: "write", hold: "0" });
+  const { seeded } = await setUp("adding its notes", () => seed(origin, token, as));
+  const { access_token: bearer } = await setUp("connecting the agent", () =>
+    mcpToken(origin, token, as, { level: "write", hold: "0" }),
+  );
   // Another client of the same person, with a connection of its own.
-  const reader = await cliToken(origin, token, as);
+  const reader = await setUp("connecting the reader", () => cliToken(origin, token, as));
   let id = 0;
-  const send = (method: string, params: object, by = bearer) =>
+  const send = (method: string, params: object, by = bearer, ms = REQUEST_MS) =>
     fetch(`${origin}/mcp`, {
       method: "POST",
       headers: {
@@ -175,7 +210,7 @@ async function main() {
         [TIMING_HEADER]: "1",
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(ms),
     });
   const tool = (name: string, args: object, has?: string, by?: string): Step => ({
     send: () => send("tools/call", { name, arguments: args }, by),
@@ -201,8 +236,8 @@ async function main() {
   const waits: Record<string, Array<Wait>> = {};
   const note = (name: string, wait: Wait) => void (waits[name] ??= []).push(wait);
   note("the first call measured", await timed([tool("describe", {})]));
-  const indexed = await untilIndexed(() =>
-    send("tools/call", { name: "search", arguments: { text: "intern" } }),
+  const indexed = await untilIndexed((ms) =>
+    send("tools/call", { name: "search", arguments: { text: "intern" } }, bearer, ms),
   );
   for (let i = 0; i < rounds; i++) {
     note(
@@ -224,7 +259,7 @@ async function main() {
     );
   }
   console.log(
-    `${stage}, ${rounds} rounds over remote MCP, from this machine, one request at a time, on ${seeded} made-up notes ${indexed ? "all indexed" : "not all indexed after 40 s"}\n\n${HEAD}`,
+    `${stage}, ${rounds} rounds over remote MCP, from this machine, one request at a time, on ${seeded} made-up notes (${indexed})\n\n${HEAD}`,
   );
   for (const [name, all] of Object.entries(waits)) for (const each of rows(name, all)) console.log(each);
   console.log(
@@ -241,8 +276,6 @@ async function main() {
 
 if (import.meta.main)
   await main().catch((error: unknown) => {
-    // Setting up can quote the server, whose answer may name notes. What it was asked and its status are enough.
-    const said = error instanceof Error ? error.message : String(error);
-    console.error(said.replace(/( answered \d+)\b.*/s, "$1."));
+    console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   });

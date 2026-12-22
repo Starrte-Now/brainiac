@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { signInLink } from "./dev-auth.ts";
-import { row, rows, timed } from "./latency.ts";
+import { row, rows, setUp, timed, untilIndexed } from "./latency.ts";
 import type { Step, Wait } from "./latency.ts";
 
 /** A server whose record and network each take what they are told to, on a clock only they move. */
@@ -162,4 +162,38 @@ it("says why a call failed in its own words, with nothing the server said", asyn
 
 it.each(["prod", "PROD", "Prod"])("never signs in to a test account on %s", async (stage) => {
   await expect(signInLink(stage)).rejects.toThrow("Prod has no dev sign-in");
+});
+
+it.each([
+  ['/dev/seed answered 409: {"note":"Passport P123"}', "adding its notes, HTTP 409."],
+  ['/dev/seed answered {"note":"Passport P123"}, not a seed result.', "adding its notes."],
+  ['/dev/token refused the grants: {"note":"Passport P123"}', "adding its notes."],
+])("says which step of setting up failed, and nothing the server said", async (message, said) => {
+  const failed = setUp("adding its notes", () => Promise.reject(new Error(message)));
+  await expect(failed).rejects.toThrow(new Error(`Setting up the test account failed at ${said}`));
+});
+
+it("gives up on a step of setting up that never answers", async () => {
+  await expect(setUp("adding its notes", () => new Promise(() => {}), 5)).rejects.toThrow("adding its notes");
+});
+
+const searches = (said: object) => () => reads(said).send();
+const offline = () => Promise.reject(new Error("offline"));
+
+it("says whether the notes were indexed only when a search said so", async () => {
+  expect(await untilIndexed(searches({ mode: "keyword" }), 20)).toBe("all indexed");
+  const waiting = searches({ mode: "keyword", unindexed: { pending: 5 } });
+  expect(await untilIndexed(waiting, 20)).toBe("not all indexed");
+  expect(await untilIndexed(offline, 20)).toBe("indexed or not, no search could say");
+});
+
+const recordMsFrom = async (header: string) => {
+  const send = async () => new Response('{"result":{}}', { headers: { "server-timing": header } });
+  return (await timed([{ send }])).recordMs;
+};
+
+it("takes only the record's own time from the header", async () => {
+  expect(await recordMsFrom("cache;dur=2, record;dur=9")).toBe(9);
+  expect(await recordMsFrom("other-record;dur=9")).toBeUndefined();
+  expect(await recordMsFrom("record;dur=9x")).toBeUndefined();
 });
