@@ -2840,6 +2840,7 @@ export const NOT_ON_WINDOWS = new Set([
   "a vault folder deleted while a batch waits pauses instead of crashing",
   "a vault folder deleted and made again pauses instead of syncing deletes",
   "deleting the vault folder pauses instead of syncing deletes, and repair brings it back",
+  "files: deleting the folder deletes nothing in the record, and repair downloads them again",
 ]);
 
 export async function runCase(name: string): Promise<CaseResult> {
