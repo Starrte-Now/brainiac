@@ -104,7 +104,8 @@ export async function serveMcp(request: Request, records: Records, options: McpO
   );
   // Only for a client that asks (scripts/latency.ts): a header goes out before the answer, so this one waits for the
   // tool to end. Everyone else gets each answer as it comes, and the library's keep-alive while a tool is slow. A tool
-  // call has begun by now, so anything else, a listen stream included, goes straight back too.
+  // call has begun by now, so anything else, a listen stream included, goes straight back too. If a library update
+  // changes that order, the time goes missing and handler.test.ts fails.
   if (began === undefined || request.headers.get(TIMING_HEADER) !== "1") return response;
   await Promise.allSettled(calls);
   const timed = new Response(response.body, response);
