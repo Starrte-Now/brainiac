@@ -241,7 +241,7 @@ Two kinds of connection get less than their level gives. Each refusal is in
 
 ### Approvals
 
-At propose level, which every connection has today, a change that touches the approval list becomes a proposal like
+At propose level, where every connection starts, a change that touches the approval list becomes a proposal like
 any other, and the person's passkey approves it when they accept it
 ([`proposals.ts`](../../packages/base/src/proposals.ts)). A write-level call, or a laptop's sync edit, that hits the
 list instead returns `needsApproval` with an `approval_id` and a `link` to `<domain>/approvals/<approval_id>`.

@@ -36,7 +36,7 @@ Search reads each pair both ways, so a search for "CGPA" also finds notes that s
 
 ## Organize your record
 
-> Note: Organize needs an agent at **write** level with access to your whole record, and the site has no control yet to raise a connection to **write**. Until it does, Kipi refuses organize runs.
+> Note: Organize needs an agent set to **Edit** with access to your whole record. Set it in **Account** ([Levels](./connect-an-agent.md#levels)). Every organize run still needs your passkey.
 
 Kipi runs no generative model, so your Claude makes the plan. Ask it to organize your record, and it proposes the types to add or change and the notes to convert or move:
 

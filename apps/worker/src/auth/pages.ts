@@ -2,6 +2,7 @@ import { connectionName } from "@kipi/base";
 import type { AuditCall, Connection, PlanView } from "@kipi/base";
 
 import { NEW_AGENT_SELECTION } from "../mcp/resource.ts";
+import { doesNow, editLevels, LEVEL_STYLES, levelForm } from "./levels.ts";
 import { picker, choose, editSelection } from "./selection.ts";
 import type { ApprovalPasskey } from "./approval-passkeys.ts";
 
@@ -57,6 +58,7 @@ ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:spa
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
+${LEVEL_STYLES}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
 </style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
@@ -245,11 +247,11 @@ export function accountPage(
     .map(({ connection }) => {
       const { sensitive, directReads, level } = connection;
       const id = escape(connection.id);
-      const fills =
-        level === "write" && !connection.selection ? "Can request fills by name" : "Cannot request fills";
+      const fills = level === "write" && !connection.selection ? " · Can request fills by name" : "";
       const reach = reachOf(connection.selection);
       return `<li><strong>${named(connection)}</strong>
-<span class="note">Can ${level} · ${reach} · ${fills}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}</span>
+<span class="note">${doesNow(connection)} · ${reach}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}${fills}</span>
+<button type="button" class="quiet" data-change>Change what it can do</button>${levelForm(id, escape(connectionName(connection)), connection)}
 <button type="button" class="quiet" data-select="${escape(connection.id)}">Choose notes</button>${picker}
 <button type="button" data-save hidden>Save access</button>
 ${connection.kind === "cli" ? `<button type="button" class="quiet" data-laptop="${escape(connection.id)}">Disconnect laptop</button>` : ""}
@@ -381,8 +383,8 @@ ${sharingSection}
 ${usageSection}
 ${
   activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
-<p class="note">Selections turn off direct reads and named fills. Widening needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
+    ? `<section id="connection-permissions"><h2>What your connections can see and do</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
+<p class="note">Selections turn off direct reads and named fills. Letting a connection see or do more needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
 <ul class="scope">${scopeRows}</ul>
 <p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
 <p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
@@ -466,6 +468,7 @@ for (const button of document.querySelectorAll("[data-disconnect]")) {
   });
 }
 ${LABELS}
+${editLevels}
 ${editSelection}
 for (const button of document.querySelectorAll("[data-sensitive], [data-direct]")) {
   button.onclick = run(async () => {
@@ -624,7 +627,16 @@ export interface GithubSection {
 export interface Activity {
   readonly connection: Pick<
     Connection,
-    "id" | "kind" | "oauthClientId" | "level" | "sensitive" | "directReads" | "createdAt" | "selection"
+    | "id"
+    | "kind"
+    | "oauthClientId"
+    | "level"
+    | "sensitive"
+    | "directReads"
+    | "holdDays"
+    | "rev"
+    | "createdAt"
+    | "selection"
   >;
   readonly calls: ReadonlyArray<AuditCall>;
 }
