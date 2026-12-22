@@ -67,10 +67,9 @@ them unseen:
 | `--hybrid`   | `search` as sent, the share shown that answers | every case | 0.09  | 0.11 (71 of 650; `main` 0.05) |
 
 Keyword-only guards are measured and not gated: they are what a laptop finds offline before its notes are embedded,
-or with its model off. Offline only `search` answers (`ask` refuses there), so the keyword `ask` rows are the cloud's
-`ask` before a record is embedded.
+or with its model off. The keyword `ask` rows are the cloud's `ask` before a record is embedded.
 
-`--local` runs `search` over the notes a laptop can hold. It uses the laptop's model and requires a vector for every searchable chunk, as offline search does. The local keyword gates cover notes, and the standalone keyword run still checks uploaded pages. The paraphrase gate keeps all 28 shared answers, including one available only in an uploaded page, and requires 20 hits (#205). The local run found 23 of 28. It also measures keyword `ask` for comparison, since the offline tool refuses `ask`.
+`--local` runs `search` and `ask` over the notes a laptop can hold. It uses the laptop's model and requires a vector for every searchable chunk, as offline search does. The local keyword gates cover notes, and the standalone keyword run still checks uploaded pages. The paraphrase gate keeps all 28 shared answers, including one available only in an uploaded page, and requires 20 hits (#205). The local run found 23 of 28.
 
 ## Running it
 

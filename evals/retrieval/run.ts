@@ -61,6 +61,13 @@ const embed: Embed = async (as, texts) => {
   return (await local).embed(texts.map((text) => embedText(as, text)));
 };
 
+/** What `kipi mcp serve` adds when it answers from the laptop's copy (apps/cli offline.ts). */
+const AS_LAPTOP = run === "local" && {
+  whole: true,
+  passages: true,
+  offline: { syncedAt: Date.now(), holdsSensitive: true },
+};
+
 const { sql } = fixtureRecord(RECORD);
 if (run !== "local") addFiles(sql, Date.now());
 const reader = connection(sql, "read", true).connection;
@@ -70,19 +77,17 @@ const vectorOf = new Map<string, Array<number>>();
 if (run !== "keyword") {
   await embedRecord(sql, embed, model);
   const embedded = [
-    ...new Set(
-      asked.flatMap(({ route, words }) => (modeOf(run, route) === "hybrid" && words ? [words] : [])),
-    ),
+    ...new Set(asked.flatMap(({ route, words }) => (modeOf(run) === "hybrid" && words ? [words] : []))),
   ];
   (await embed("query", embedded)).forEach((vector, i) => vectorOf.set(embedded[i] ?? "", vector));
 }
 
 const retrieved = asked.flatMap(({ c, route, words }) => {
-  const vector = modeOf(run, route) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
-  const got = retrieve(sql, reader, c, route, vector && { vector, model, whole: run === "local" });
+  const vector = modeOf(run) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
+  const got = retrieve(sql, reader, c, route, vector && { vector, model, ...AS_LAPTOP });
   if (!got) return [];
-  if (route !== "query" && got.mode !== modeOf(run, route))
-    throw new Error(`${c.id} ${route}: answered in ${got.mode} mode, not ${modeOf(run, route)}`);
+  if (route !== "query" && got.mode !== modeOf(run))
+    throw new Error(`${c.id} ${route}: answered in ${got.mode} mode, not ${modeOf(run)}`);
   return [got];
 });
 
@@ -90,15 +95,8 @@ const DEFAULT_ROUTES = ["search", "ask"] as const;
 const asSent = cases.flatMap((c) =>
   DEFAULT_ROUTES.flatMap((route) => {
     const words = callFor(c, route)?.words;
-    const vector = modeOf(run, route) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
-    const got = retrieve(
-      sql,
-      reader,
-      c,
-      route,
-      vector && { vector, model, whole: run === "local" },
-      "default",
-    );
+    const vector = modeOf(run) === "hybrid" && words !== undefined ? vectorOf.get(words) : undefined;
+    const got = retrieve(sql, reader, c, route, vector && { vector, model, ...AS_LAPTOP }, "default");
     return got ? [got] : [];
   }),
 );
@@ -136,7 +134,7 @@ writeFileSync(
     run === "hybrid"
       ? `- Hybrid: the record and ${questions.length} questions embedded with ${EMBED_MODEL} on Workers AI; no other model.`
       : run === "local"
-        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, with offline coverage enforced and upload pages absent. Ask runs only as a keyword comparator.`
+        ? `- Local: the record and the questions search asks embedded with ${LOCAL_MODEL} on this computer, answering as the laptop's copy does, with a vector required for every chunk and upload pages absent.`
         : "- Keyword-only, as a laptop's copy answers offline before its notes are embedded: no model is called.",
     "",
     "## Paired replay",

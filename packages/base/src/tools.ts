@@ -2577,6 +2577,12 @@ export function offlineQuestion(
 ): string | undefined {
   const words = questionOf(name, args);
   if (words === undefined || words.trim() === "") return undefined;
+  // A call that will be refused isn't worth running the model for.
+  if (name === "ask") {
+    const asking = ask.input(args);
+    if (asking instanceof type.errors || asking.mode !== "context" || asking.text || asking.claims)
+      return undefined;
+  }
   const input = name === "search" ? SearchInput(args) : undefined;
   if (input instanceof type.errors) return undefined;
   const caller =

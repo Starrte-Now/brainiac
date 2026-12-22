@@ -1551,6 +1551,7 @@ const cases: Record<string, () => Promise<void>> = {
         ["organize", { notes: [{ id: A, rev: 1, move: "notes/moved.md" }] }],
         ["request_info", { question: "Which school?" }],
         ["related", { id: A }],
+        ["draft", { kind: "cv" }],
         ["get", { secrets: ["portal.tum"] }],
         ["photos", {}],
       ] as const;
@@ -1573,6 +1574,12 @@ const cases: Record<string, () => Promise<void>> = {
           method: "tools/call",
           params: { name, arguments: args },
         })),
+        {
+          jsonrpc: "2.0",
+          id: 900,
+          method: "tools/call",
+          params: { name: "ask", arguments: { mode: "context", question: "transit app" } },
+        },
       ];
       const lines: Array<string> = [];
       const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive, now: () => now });
@@ -1588,7 +1595,7 @@ const cases: Record<string, () => Promise<void>> = {
         id: "number",
         result: {
           "serverInfo?": { name: "string" },
-          "tools?": type({ name: "string" }).array(),
+          "tools?": type({ name: "string", description: "string" }).array(),
           "content?": type({ text: "string" }).array(),
           "isError?": "boolean",
         },
@@ -1605,8 +1612,15 @@ const cases: Record<string, () => Promise<void>> = {
         return text;
       };
       equal(answers.get(0)?.result?.serverInfo?.name, "kipi", `initialize answers offline, ${what}`);
+      const tools = answers.get(1)?.result?.tools ?? [];
+      ok(
+        tools.find(({ name }) => name === "ask")?.description.includes("alsoMentionedIn"),
+        "as online says it",
+      );
+      const said = answerText(900);
+      ok(said.includes("notes/a.md") && /this laptop's copy, last synced/.test(said), said);
       same(
-        answers.get(1)?.result?.tools?.map((t: { name: string }) => t.name),
+        tools.map((t) => t.name),
         [
           "describe",
           "query",
@@ -1675,7 +1689,7 @@ const cases: Record<string, () => Promise<void>> = {
         const text = answerText(id);
         equal(answers.get(id)?.result.isError, true, `${name} refuses offline, ${what}`);
         ok(/can't be reached/.test(text), text);
-        equal(/changed nothing/.test(text), name !== "related" && name !== "photos" && name !== "get", text);
+        equal(/changed nothing/.test(text), !["related", "draft", "photos", "get"].includes(name), text);
       }
       equal(record.note(A)?.raw.includes("offline edit"), false);
       equal(record.liveCount(), 3, "no note made");

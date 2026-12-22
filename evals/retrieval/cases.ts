@@ -706,7 +706,7 @@ export function retrieve(
   reader: Connection,
   c: Case,
   route: Route,
-  embedding?: Pick<ToolContext, "vector" | "model" | "whole">,
+  embedding?: Pick<ToolContext, "vector" | "model" | "whole" | "passages" | "offline">,
   limit: number | "default" = K,
 ): Retrieved | undefined {
   const made = callFor(c, route, limit);
@@ -821,7 +821,11 @@ export function gates(
     ...(run === "keyword"
       ? keywordGates
       : run === "local"
-        ? [...keywordGates, held("search", ", paraphrases", guard, HELD.searchGuards)]
+        ? [
+            ...keywordGates,
+            held("search", ", paraphrases", guard, HELD.searchGuards),
+            held("ask", ", paraphrases", guard, HELD.searchGuards),
+          ]
         : [
             held("search", ", all but paraphrases", (c) => !guard(c)),
             held("search", ", paraphrases", guard, HELD.searchGuards),
@@ -841,8 +845,7 @@ function sentGates(cases: ReadonlyArray<Case>, asSent: ReadonlyArray<Retrieved>)
 
 export type Run = "keyword" | "hybrid" | "local";
 
-export const modeOf = (run: Run, route: Route): Retrieved["mode"] =>
-  run === "keyword" || (run === "local" && route === "ask") ? "keyword" : "hybrid";
+export const modeOf = (run: Run): Retrieved["mode"] => (run === "keyword" ? "keyword" : "hybrid");
 
 export function replay(cases: ReadonlyArray<Case>, results: ReadonlyArray<Retrieved>) {
   const notes = cases.filter((c) => c.source !== UPLOADS);
