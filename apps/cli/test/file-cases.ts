@@ -470,11 +470,13 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
         keepSensitive: true,
         embedder: byWord,
       });
-      equal(fileTexts(signedOut.state.sql).files().length, 1);
-      signedOut.dropTexts(() => true);
+      equal(fileTexts(signedOut.state.sql).files().length, 1, "it stays while its document does");
+      renameSync(join(v.root, pathOf(v.record, letter.id)), join(v.root, "aside.txt"));
+      while (fileTexts(signedOut.state.sql).files().length > 0) await signedOut.nextBatch();
       await signedOut.embedded();
       same([fileTexts(signedOut.state.sql).files(), onDisk(v).includes("birdwatching")], [[], false]);
       signedOut.stop();
+      renameSync(join(v.root, "aside.txt"), join(v.root, pathOf(v.record, letter.id)));
       const again = await v.again();
       await again.until(() => textsOf(again).length === 1, "its text again");
       if (process.platform !== "win32") {

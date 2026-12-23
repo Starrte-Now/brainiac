@@ -29,6 +29,9 @@ export async function uploadsOffline(embed: Embed, model: string) {
   const reader = connection(sql, "read", true).connection;
   const kept = new Set(laptopFiles(sql, reader, true).map((file) => file.id));
   const all = sql.all<{ sha256: string }>("SELECT sha256 FROM files").map((file) => file.sha256);
+  const names = sql
+    .all<{ sha256: string; name: string }>("SELECT sha256, name FROM files")
+    .flatMap((file) => (kept.has(file.sha256) ? [file.name] : []));
   for (const id of all) {
     if (kept.has(id)) continue;
     putChunks(sql, fileOwner(id), 0, []);
@@ -50,6 +53,12 @@ export async function uploadsOffline(embed: Embed, model: string) {
     of: all.length,
     rows,
     gates: [
+      atLeast(
+        "Uploads offline: only the confirmed letter may be kept",
+        1,
+        names.join() === CLEARED.name ? 1 : 0,
+        1,
+      ),
       atLeast("Uploads offline: a file the laptop may keep is found", 1, count(here), here.length),
       atLeast("Uploads offline: a file it may not keep is absent", 1, away.length - count(away), away.length),
     ],

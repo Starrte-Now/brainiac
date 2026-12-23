@@ -38,7 +38,7 @@ import type { Journal } from "./journal.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync, leaveSensitive } from "./file-sync.ts";
-import { closeDocuments, fileTexts } from "./file-texts.ts";
+import { closeDocuments, fileTexts, searchable } from "./file-texts.ts";
 import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
@@ -256,6 +256,7 @@ export class Daemon {
     daemon.#connect();
     // The record may be out of reach. A document deleted while nothing ran still takes its text with it now.
     if (fileTexts(state.sql).files().length > 0) daemon.files?.wake();
+    daemon.#dropMissing();
     daemon.#guide.touch();
     return daemon;
   }
@@ -371,6 +372,13 @@ export class Daemon {
       // File sync tries again, and so does the next start.
       console.error("kipi: a document's text couldn't be taken away yet:", error);
     }
+  }
+
+  /** Signed out, no file sync looks for documents that have gone. One moved or touched gets its text back from it. */
+  #dropMissing(): void {
+    if (this.files || this.#isGone()) return;
+    const here = searchable(this.root, this.#state.sql);
+    this.dropTexts((file) => !here.has(file.id));
   }
 
   async #attach(): Promise<void> {
@@ -528,6 +536,7 @@ export class Daemon {
    * would then wait for the next start. Only times and sizes are read unless one moved, so a quiet folder costs little.
    */
   #sweep(): void {
+    this.#dropMissing();
     if (this.#isGone() || this.#timer !== undefined || this.#repairing || this.#state.pause()) return;
     // An editor may still be writing to a file a sync write replaced, and nothing reports that either.
     if (this.#state.asides().length > 0) this.#checkAsides();
@@ -581,7 +590,10 @@ export class Daemon {
       this.#rescan = false;
       if (!this.#isGone()) this.#local(rescan ? this.#scan() : this.#expand(names), true);
       if (!this.#isGone()) this.#checkAsides();
-      if (rescan || names.some((name) => !isNote(name, this.#inICloud))) this.files?.wake();
+      if (rescan || names.some((name) => !isNote(name, this.#inICloud))) {
+        this.files?.wake();
+        this.#dropMissing();
+      }
       this.#guide.touch();
       for (const done of this.#batches) done();
     }, wait);
