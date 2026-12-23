@@ -66,7 +66,11 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 - **File deletes run after commit.** A purge queues the file's blob, and the wake-up timer deletes it from file
   storage once the purge commits. Blobs are named by their bytes, so the record serializes work per blob: a delete
   must never land between a re-upload's write and its row.
-- **A few jobs in flight per record.** Each install makes room for the next, so a fresh upload waits for one job, not
+- **Slow jobs have a queue of their own.** Reading a file and asking another site (papers, profiles, links) go through
+  `file-jobs`, two at a time, and the rest through `jobs`, a batch at once. Cloudflare adds no consumer to a queue
+  while a batch runs, so whatever makes a batch slow keeps everyone's new notes out of search. If one queue is down,
+  the other still gets its jobs.
+- **A few jobs in flight per record,** counted apart for each queue. Each install makes room for the next, so a fresh upload waits for one job, not
   for every job queued before it.
 - **Inbox filing uses leases, not jobs.** An agent takes items with `inbox`, and each item is held by one lease at a
   time, so two agents never file the same item.
@@ -137,7 +141,7 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 | The server                                | One Cloudflare Worker serving every hostname                                                                    |
 | The shared database                       | Neon Postgres through Hyperdrive, one branch per stage                                                          |
 | File storage                              | Cloudflare R2                                                                                                   |
-| Background jobs                           | A Cloudflare Queue, consumed by the same Worker                                                                 |
+| Background jobs                           | Two Cloudflare Queues, quick and slow, consumed by the same Worker                                              |
 | The record's wake-up timer                | The Durable Object's alarm                                                                                      |
 | The cloud extraction and embedding models | Workers AI: `toMarkdown`, and the model `EMBED_MODEL` names in [`search.ts`](../../packages/base/src/search.ts) |
 | The edge cache                            | Cloudflare's cache                                                                                              |

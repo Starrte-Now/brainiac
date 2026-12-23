@@ -110,6 +110,7 @@ export {
   markDispatched,
   MAX_ATTEMPTS,
   nextWake,
+  SLOW,
   purge,
   reindex,
   retryBlob,

@@ -21,6 +21,23 @@ export const CHANGES_MS = 90 * 24 * 60 * 60_000;
 
 export type JobKind = "index" | "file" | "doi" | "drift" | "link" | "remind" | "project";
 
+/**
+ * Which jobs read a file or another site. They go to a queue of their own, with their own share of what one record has
+ * in flight, so they never hold up search.
+ */
+export const SLOW: Readonly<Record<JobKind, boolean>> = {
+  index: false,
+  remind: false,
+  project: false,
+  file: true,
+  doi: true,
+  drift: true,
+  link: true,
+};
+const isSlow = `(kind IN (${Object.entries(SLOW)
+  .flatMap(([kind, slow]) => (slow ? [`'${kind}'`] : []))
+  .join(", ")}))`;
+
 export interface Job {
   readonly id: string;
   readonly kind: JobKind;
@@ -59,22 +76,25 @@ export function dueJobs(sql: Sql, now: number): Array<Job> {
       now - LEASE_MS,
     );
     if (failed.some((job) => job.kind === "file")) filesChanged(sql);
-    const room = IN_FLIGHT - inFlight(sql, now);
-    if (room <= 0) return [];
-    return sql.all<Job>(
-      `SELECT * FROM jobs WHERE status = 'pending' OR (status = 'dispatched' AND dispatchedAt <= ?)
-       ORDER BY rowid DESC LIMIT ?`,
-      now - LEASE_MS,
-      room,
+    return [0, 1].flatMap((slow) =>
+      sql.all<Job>(
+        `SELECT * FROM jobs WHERE ${isSlow} = ? AND (status = 'pending' OR (status = 'dispatched' AND dispatchedAt <= ?))
+         ORDER BY rowid DESC LIMIT ?`,
+        slow,
+        now - LEASE_MS,
+        Math.max(0, IN_FLIGHT - inFlight(sql, slow, now)),
+      ),
     );
   });
 }
 
+/** How many of a record's quick jobs, and how many of its slow ones, are out at once. */
 export const IN_FLIGHT = 20;
 
-const inFlight = (sql: Sql, now: number) =>
+const inFlight = (sql: Sql, slow: number, now: number) =>
   sql.all<{ n: number }>(
-    "SELECT count(*) AS n FROM jobs WHERE status = 'dispatched' AND dispatchedAt > ?",
+    `SELECT count(*) AS n FROM jobs WHERE ${isSlow} = ? AND status = 'dispatched' AND dispatchedAt > ?`,
+    slow,
     now - LEASE_MS,
   )[0]?.n ?? 0;
 
@@ -174,23 +194,30 @@ export function reindex(sql: Sql): boolean {
 
 const HISTORY_GRACE_MS = 24 * 60 * 60_000;
 
-export function nextWake(sql: Sql, now: number): number | null {
-  const full = inFlight(sql, now) >= IN_FLIGHT;
-  const [row] = sql.all<{ at: number | null }>(
-    `SELECT min(at) AS at FROM (
-       SELECT CASE WHEN status = 'pending' THEN ?
-           WHEN ? AND dispatchedAt + ? <= ? THEN NULL ELSE dispatchedAt + ? END AS at
-         FROM jobs WHERE status IN ('pending', 'dispatched')
-       UNION ALL SELECT min(deletedAt) + ? FROM notes WHERE deletedAt IS NOT NULL
-       UNION ALL SELECT ifnull((SELECT max(run.at) FROM revisions run WHERE run.runId = oldest.runId), oldest.at) + ?
-         FROM (SELECT runId, at FROM revisions ORDER BY at LIMIT 1) oldest
-       UNION ALL SELECT min(at) + ? FROM changes
-       UNION ALL SELECT min(at) + ? FROM landed)`,
+function nextJob(sql: Sql, slow: number, now: number): number | null | undefined {
+  const full = inFlight(sql, slow, now) >= IN_FLIGHT;
+  return sql.all<{ at: number | null }>(
+    `SELECT min(CASE WHEN status = 'pending' THEN ?
+         WHEN ? AND dispatchedAt + ? <= ? THEN NULL ELSE dispatchedAt + ? END) AS at
+       FROM jobs WHERE ${isSlow} = ? AND status IN ('pending', 'dispatched')`,
     full ? null : now,
     full ? 1 : 0,
     LEASE_MS,
     now,
     LEASE_MS,
+    slow,
+  )[0]?.at;
+}
+
+/** When this record next has something to do, leaving out the jobs of a queue that is `down`: the slow one's, or not. */
+export function nextWake(sql: Sql, now: number, down?: ReadonlySet<boolean>): number | null {
+  const [row] = sql.all<{ at: number | null }>(
+    `SELECT min(at) AS at FROM (
+       SELECT min(deletedAt) + ? AS at FROM notes WHERE deletedAt IS NOT NULL
+       UNION ALL SELECT ifnull((SELECT max(run.at) FROM revisions run WHERE run.runId = oldest.runId), oldest.at) + ?
+         FROM (SELECT runId, at FROM revisions ORDER BY at LIMIT 1) oldest
+       UNION ALL SELECT min(at) + ? FROM changes
+       UNION ALL SELECT min(at) + ? FROM landed)`,
     TOMBSTONE_MS,
     TOMBSTONE_MS + HISTORY_GRACE_MS,
     CHANGES_MS + HISTORY_GRACE_MS,
@@ -202,6 +229,8 @@ export function nextWake(sql: Sql, now: number): number | null {
   );
   const [gone] = sql.all<{ at: number | null }>("SELECT min(at) AS at FROM blobs_gone");
   const times = [
+    down?.has(false) ? null : nextJob(sql, 0, now),
+    down?.has(true) ? null : nextJob(sql, 1, now),
     row?.at,
     held?.at,
     gone?.at,

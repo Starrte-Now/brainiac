@@ -17,6 +17,7 @@ export interface SeedNote {
 
 export interface DevRecord {
   waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout">;
+  indexState(id: string): Promise<object>;
   seedIfEmpty(
     mutations: ReadonlyArray<{ readonly op: "create" } & SeedNote>,
     caller: { readonly actor: string },
@@ -275,7 +276,7 @@ export async function serveDev(
     if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
     const status = await record.waitForIndex(body.id, body.rev);
     return Response.json(
-      { status },
+      { status, ...(status === "timeout" && (await record.indexState(body.id))) },
       { status: status === "indexed" ? 200 : status === "timeout" ? 504 : 409 },
     );
   }

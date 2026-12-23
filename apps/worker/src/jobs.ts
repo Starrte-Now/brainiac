@@ -12,6 +12,7 @@ import {
   quantize,
   mediaType,
   readText,
+  SLOW,
   splitPages,
 } from "@kipi/base";
 import type { ChunkInput, Extracted, OcrReading } from "@kipi/base";
@@ -64,15 +65,15 @@ export async function consume<Id>(
   tell?: Tell,
 ): Promise<void> {
   if (!env.AI && env.STAGE !== "standalone") throw new Error("Workers AI isn't bound on this stage.");
-  // A batch's jobs run two at a time, so a re-index backlog doesn't hold a fresh upload behind it one at a time, and
-  // no more than two files' bytes (up to 25 MB each) and their PDF checks are held at once: ten would pass the
-  // Worker's 128 MB. Its OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it
-  // waits its turn.
+  // Slow jobs run two at a time, so no more than two files' bytes (up to 25 MB each) and their PDF checks are held at
+  // once: ten would pass the Worker's 128 MB. Their OCR calls go one at a time: each holds an image's bytes in the OCR
+  // Worker's memory while it waits its turn. Quick ones run all at once. Each is mostly waiting, and the next batch
+  // comes only when this one is done: two at a time, a hundred new notes kept the last out of search for half a minute.
   const ocr = oneAtATime(env.OCR);
-  // Files last: a note's search job takes a moment, and would otherwise wait while every scan before it is read.
-  const isFile = ({ body }: JobDelivery) => Number(body.kind === "file");
-  const waiting = batch.messages.toSorted((a, b) => isFile(a) - isFile(b));
-  const run = async (message: (typeof waiting)[number]) => {
+  const { quick = [], slow = [] } = Object.groupBy(batch.messages, ({ body: { kind } }) =>
+    kind && !SLOW[kind] ? "quick" : "slow",
+  );
+  const run = async (message: JobDelivery) => {
     try {
       const base = env.BASE.get(env.BASE.idFromString(message.body.base));
       const work = await base.jobInput(message.body.jobId);
@@ -120,14 +121,15 @@ export async function consume<Id>(
       message.retry();
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(JOBS_AT_ONCE, waiting.length) }, async () => {
-      for (let message = waiting.shift(); message; message = waiting.shift()) await run(message);
+  await Promise.all([
+    ...quick.map(run),
+    ...Array.from({ length: SLOW_AT_ONCE }, async () => {
+      for (let message = slow.shift(); message; message = slow.shift()) await run(message);
     }),
-  );
+  ]);
 }
 
-const JOBS_AT_ONCE = 2;
+const SLOW_AT_ONCE = 2;
 
 type ImageOnly = Pick<Extracted, "ocr"> & { text: undefined; pages: undefined; pageImages?: never };
 type UnreadablePdf = Pick<Extracted, "ocr"> & { text: undefined; pages: undefined; pageImages: boolean };

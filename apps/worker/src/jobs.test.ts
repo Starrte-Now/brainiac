@@ -159,7 +159,12 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });
 
-it("runs a batch's jobs two at a time, so no more than two files' bytes are held at once", async () => {
+it.each([
+  ["quick jobs all at once", ["index", "remind", "project"], 10],
+  ["files two at a time, so no more than two files' bytes are held at once", ["file"], 2],
+  ["calls to other sites two at a time", ["doi", "drift", "link"], 2],
+  ["jobs sent without a kind two at a time", [undefined], 2],
+] as const)("runs a batch's %s", async (_, kinds, atOnce) => {
   let running = 0;
   let most = 0;
   const record = {
@@ -173,7 +178,7 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
   };
   const batch = {
     messages: Array.from({ length: 10 }, (_, i) => ({
-      body: { base: "ada", jobId: `j${i}` },
+      body: { base: "ada", jobId: `j${i}`, ...((kind) => kind && { kind })(kinds[i % kinds.length]) },
       ack: () => {},
       retry: () => {},
     })),
@@ -184,15 +189,17 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
     STAGE: "standalone",
   };
   await consume(batch, env);
-  expect(most).toBe(2);
+  expect(most).toBe(atOnce);
 });
 
-it("runs a batch's quick jobs before its files, and still runs one sent without a kind", async () => {
-  const ran: Array<string> = [];
+it("runs a quick job while the slow ones in its batch are still going", async () => {
+  const scans = Promise.withResolvers<void>();
+  const noted = Promise.withResolvers<void>();
   const record = {
     ...jobRecord,
     jobInput: async (jobId: string) => {
-      ran.push(jobId);
+      if (jobId === "note") noted.resolve();
+      else await scans.promise;
       return null;
     },
   };
@@ -200,16 +207,15 @@ it("runs a batch's quick jobs before its files, and still runs one sent without 
     [
       ["scan 1", "file"],
       ["scan 2", "file"],
-      ["scan 3", "file"],
-      ["note", "index"],
       ["older", undefined],
+      ["note", "index"],
     ] as const
   ).map(([jobId, kind]) => ({
     body: { base: "ada", jobId, ...(kind && { kind }) },
     ack: () => {},
     retry: () => {},
   }));
-  await consume(
+  const done = consume(
     { messages },
     {
       BASE: { idFromString: (id: string) => id, get: () => record },
@@ -217,5 +223,7 @@ it("runs a batch's quick jobs before its files, and still runs one sent without 
       STAGE: "standalone",
     },
   );
-  expect(ran).toEqual(["note", "older", "scan 1", "scan 2", "scan 3"]);
+  await noted.promise;
+  scans.resolve();
+  await expect(done).resolves.toBeUndefined();
 });

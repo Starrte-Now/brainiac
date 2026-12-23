@@ -10,6 +10,7 @@ import {
   dataKey,
   dequantize,
   dueJobs,
+  enqueue,
   EMBED_MODEL,
   fileOwner,
   finishJob,
@@ -25,6 +26,7 @@ import {
   migrate,
   mutate,
   nextWake,
+  SLOW,
   pdfHidesText,
   PERSON,
   putChunks,
@@ -97,6 +99,16 @@ const flatePdf = (stream: Uint8Array) =>
 
 const applied = (result: { readonly status: string }) =>
   equal(result.status, "applied", JSON.stringify(result));
+
+const items = (sql: Sql, n: number, now: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const id = ulid(now);
+    const raw = `---\nid: ${id}\ntype: InboxItem\n---\nItem ${i}\n`;
+    const path = `inbox/${id.toLowerCase()}.md`;
+    const made = mutate(sql, { op: "create", path, raw, class: "normal" }, { ...human, now });
+    ok(made.status === "applied");
+    return made.noteId;
+  });
 
 export const ingestCases: Record<string, Case> = {
   "a PDF is extracted before its checks run, and only a cleared one's pages are searched": (
@@ -483,17 +495,8 @@ export const ingestCases: Record<string, Case> = {
 
   "no more than IN_FLIGHT jobs are out at once, and the newest goes first": (sql, fixtures) => {
     record(sql, fixtures);
-    const created = (n: number, now: number) =>
-      Array.from({ length: n }, (_, i) => {
-        const id = ulid(now);
-        const raw = `---\nid: ${id}\ntype: InboxItem\n---\nItem ${i}\n`;
-        const path = `inbox/${id.toLowerCase()}.md`;
-        const made = mutate(sql, { op: "create", path, raw, class: "normal" }, { ...human, now });
-        ok(made.status === "applied");
-        return made.noteId;
-      });
-    const backlog = created(IN_FLIGHT + 5, T0);
-    const [fresh] = created(1, T0);
+    const backlog = items(sql, IN_FLIGHT + 5, T0);
+    const [fresh] = items(sql, 1, T0);
     const first = dueJobs(sql, T0 + 1_000);
     equal(first.length, IN_FLIGHT);
     equal(first[0]?.noteId, fresh);
@@ -523,6 +526,40 @@ export const ingestCases: Record<string, Case> = {
     );
     same(dueJobs(sql, later), []);
     equal(nextWake(sql, later), later + LEASE_MS);
+  },
+
+  "a note is indexed however many slow jobs are out, and they never take its place": (sql, fixtures) => {
+    record(sql, fixtures);
+    dueJobs(sql, T0);
+    sql.all("DELETE FROM jobs");
+    for (const id of items(sql, IN_FLIGHT + 5, T0)) enqueue(sql, "link", id, 1);
+    const first = dueJobs(sql, T0);
+    equal(first.filter(({ kind }) => SLOW[kind]).length, IN_FLIGHT);
+    equal(first.filter(({ kind }) => !SLOW[kind]).length, IN_FLIGHT);
+    markDispatched(
+      sql,
+      first.map((job) => job.id),
+      T0,
+    );
+    const [done] = first.filter(({ kind }) => kind === "index");
+    ok(done);
+    finishJob(sql, done.id, () => {});
+    const [fresh = ""] = items(sql, 1, T0);
+    enqueue(sql, "link", fresh, 1);
+    equal(nextWake(sql, T0), T0);
+    same(
+      dueJobs(sql, T0).map(({ kind, noteId }) => [kind, noteId]),
+      [["index", fresh]],
+    );
+
+    // With the slow queue down, its waiting jobs wake nobody, and asking again for the notes that are out still does.
+    const quick = dueJobs(sql, T0).map((job) => job.id);
+    markDispatched(sql, quick, T0);
+    const [read] = first.filter(({ kind }) => SLOW[kind]);
+    ok(read);
+    finishJob(sql, read.id, () => {});
+    equal(nextWake(sql, T0 + 1), T0 + 1);
+    equal(nextWake(sql, T0 + 1, new Set([true])), T0 + LEASE_MS);
   },
 
   "a job dispatched before a re-index never installs over it": (sql, fixtures) => {

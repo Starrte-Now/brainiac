@@ -142,6 +142,7 @@ import {
   serve,
   setBilling,
   setPlan,
+  SLOW,
   undoRun,
   installReminders,
   reminderWork,
@@ -285,7 +286,7 @@ export type JobWork =
 export interface JobMessage {
   readonly base: string;
   readonly jobId: string;
-  /** What the job is, so the quick ones in a batch go first. A message sent before this was added has none. */
+  /** What the job is, so the quick ones in a batch run all at once. A message sent before this was added has none. */
   readonly kind?: Job["kind"];
 }
 
@@ -1624,6 +1625,24 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
+  /** Where a note's indexing has got to, and what else this record has out, for a wait on it that ran out. */
+  indexState(id: string) {
+    const [job] = this.sql.all<Pick<Job, "status" | "attempts" | "dispatchedAt">>(
+      "SELECT status, attempts, dispatchedAt FROM jobs WHERE kind = 'index' AND noteId = ?",
+      id,
+    );
+    return {
+      job: job && {
+        status: job.status,
+        attempts: job.attempts,
+        ...(job.dispatchedAt !== null && { sentAgo: Date.now() - job.dispatchedAt }),
+      },
+      out: this.sql.all<{ kind: string; status: string; n: number }>(
+        "SELECT kind, status, count(*) AS n FROM jobs GROUP BY kind, status",
+      ),
+    };
+  }
+
   async waitForIndex(id: string, rev: number): Promise<"indexed" | "changed" | "failed" | "timeout"> {
     const state = () => {
       const note = getNote(this.sql, id);
@@ -1710,21 +1729,18 @@ export class Base extends DurableObject<Env> {
       this.push((reader, disclosed) => changesSince(this.sql, seq, reader, null, disclosed));
     this.#scheduleAndNotify();
     const due = dueJobs(this.sql, now);
-    for (const [queue, jobs] of [
-      [this.env.JOBS, due.filter((job) => job.kind !== "file")],
-      [this.env.FILE_JOBS ?? this.env.JOBS, due.filter((job) => job.kind === "file")],
-    ] as const) {
+    const down = new Set<boolean>();
+    for (const slow of [false, true]) {
+      const jobs = due.filter(({ kind }) => SLOW[kind] === slow);
       if (jobs.length === 0) continue;
       try {
-        await queue.sendBatch(
+        await ((slow && this.env.FILE_JOBS) || this.env.JOBS).sendBatch(
           jobs.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id, kind: job.kind } })),
         );
       } catch (error) {
-        // The queue is down: the jobs stay due. Try again in a minute rather than spinning, and rather than
-        // throwing, since the runtime stops retrying a failing alarm after a few attempts.
-        console.error("job dispatch failed", error);
-        void this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
-        return;
+        console.error("job dispatch failed", { slow }, error);
+        down.add(slow);
+        continue;
       }
       markDispatched(
         this.sql,
@@ -1733,7 +1749,11 @@ export class Base extends DurableObject<Env> {
       );
     }
     await this.#dropPurgedBlobs(now);
-    this.#scheduleAndNotify();
+    if (down.size === 0) return this.#scheduleAndNotify();
+    // Jobs for a queue that is down stay due. They are tried again in a minute rather than spinning, and rather than
+    // throwing, since the runtime stops retrying a failing alarm after a few attempts. Nothing else waits for them.
+    const at = Date.now();
+    void this.ctx.storage.setAlarm(Math.min(at + RETRY_MS, nextWake(this.sql, at, down) ?? Infinity));
   }
 
   /**
