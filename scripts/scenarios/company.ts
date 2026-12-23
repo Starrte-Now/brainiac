@@ -154,7 +154,7 @@ export default {
         await page.getByRole("button", { name: "Add to my record" }).click();
         await page.getByRole("link", { name: "It waits for you to accept it." }).click();
         const proposal = page.locator(".proposal").filter({ hasText: COMPANY });
-        for (const part of ["Gripper v2", "Pick tomatoes", "Sensor design", "2026-03"])
+        for (const part of ["Gripper v2", "Pick tomatoes", "Sensor design", "March 2026"])
           await proposal.getByText(part, { exact: true }).waitFor();
         await proposal.getByRole("button", { name: "Accept" }).click();
         await page.getByText("Nothing waits for you.").waitFor();
