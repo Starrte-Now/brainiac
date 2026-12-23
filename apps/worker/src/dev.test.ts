@@ -24,6 +24,7 @@ function stubRecord(answer: SeedAnswer) {
   const grants: Array<Parameters<DevRecord["grant"]>[0]> = [];
   const record: DevRecord = {
     waitForIndex: async () => "indexed",
+    indexState: async () => ({}),
     seedIfEmpty: async (...args) => {
       asked.push(args);
       return answer;

@@ -12,7 +12,7 @@ export interface Env {
   VAULT_KEY: SecretsStoreSecret;
   VAULT_KEY_PREVIOUS?: SecretsStoreSecret;
   JOBS: Queue<JobMessage>;
-  /** Reading files, in a line of its own: a scan takes seconds, and every record shares these. Without it, `JOBS`. */
+  /** Slow jobs, in a line of their own: a file or another site takes seconds, and every record shares these. Without it, `JOBS`. */
   FILE_JOBS?: Queue<JobMessage>;
   HYPERDRIVE: Hyperdrive;
   CLERK_PUBLISHABLE_KEY?: string;

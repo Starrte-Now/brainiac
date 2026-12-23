@@ -41,7 +41,7 @@ export default Alchemy.Stack(
     const stack = Effect.gen(function* () {
       const blobs = yield* Cloudflare.R2.Bucket("blobs", { name: name(stage, "blobs"), forceDestroy: !prod });
       const jobs = yield* Cloudflare.Queues.Queue("jobs", { name: name(stage, "jobs") });
-      // Files are read in a line of their own, so a pile of scans never holds up anyone's search.
+      // Reading files and asking other sites have a line of their own, so a pile of scans never holds up anyone's search.
       const fileJobs = yield* Cloudflare.Queues.Queue("file-jobs", { name: name(stage, "file-jobs") });
 
       const db = yield* Neon.Branch("db", {

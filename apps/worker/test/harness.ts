@@ -200,6 +200,27 @@ export class TestBase extends Base {
     this.#embedding = "fails";
   }
 
+  #slowSend: { held: PromiseWithResolvers<void>; fail: PromiseWithResolvers<never> } | undefined;
+
+  /** Has the queue for slow jobs be down: each send waits for `failSlowSend`, then fails, as every later one does. */
+  holdSlowSend(): void {
+    const gate = { held: Promise.withResolvers<void>(), fail: Promise.withResolvers<never>() };
+    this.#slowSend = gate;
+    const sendBatch = () => {
+      gate.held.resolve();
+      return gate.fail.promise;
+    };
+    this.env = { ...this.env, FILE_JOBS: { ...this.env.JOBS, sendBatch } };
+  }
+
+  async slowSendHeld(): Promise<void> {
+    await this.#slowSend?.held.promise;
+  }
+
+  failSlowSend(): void {
+    this.#slowSend?.fail.reject(new Error("The queue is down"));
+  }
+
   failIndex(noteId: string): void {
     this.sql.all("UPDATE jobs SET status = 'failed' WHERE kind = 'index' AND noteId = ?", noteId);
   }

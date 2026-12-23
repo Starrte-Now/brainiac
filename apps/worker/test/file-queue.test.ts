@@ -44,3 +44,28 @@ it("makes a new note searchable while files are still waiting to be read", async
   const waiting = (await base.jobs()).filter((job) => job.kind === "file");
   expect(waiting.map((job) => job.status)).toEqual(["dispatched", "dispatched", "dispatched"]);
 });
+
+it("indexes a note saved while the files' line is down, and then leaves that line alone for a while", async () => {
+  const base = (await recordStub(mf))("down");
+  const human = { actor: "human" };
+  await base.upload(new TextEncoder().encode("%PDF-1.7\nscan"), { mime: "application/pdf" }, human);
+  await base.holdSlowSend();
+  const sending = base.dispatch();
+  await base.slowSendHeld();
+
+  const saved = base.nextAlarm();
+  const made = await base.addNote("Fact", "Robotics internship", {}, human);
+  if (made.status !== "applied") throw new Error(JSON.stringify(made));
+  await saved;
+  const again = base.nextAlarm();
+  await base.failSlowSend();
+  await sending;
+  await again;
+
+  await base.dispatch();
+  expect(await base.waitForIndex(made.noteId, made.rev)).toBe("indexed");
+  expect((await base.jobs()).map((job) => [job.kind, job.status])).toEqual([["file", "pending"]]);
+  // Nothing new came, so this time it waits.
+  await base.dispatch();
+  expect(await base.alarmAt()).toBeGreaterThan(Date.now() + 30_000);
+});
