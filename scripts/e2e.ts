@@ -108,7 +108,14 @@ async function runScenario(
     // Playwright names what it was waiting for in its call log, under the line that says it timed out.
     const said = error instanceof Error ? error.message.split("\n") : [String(error)];
     const why = redact(
-      [said[0], said.find((line) => line.includes("waiting for"))?.trim()].filter(Boolean).join(" "),
+      [
+        said[0],
+        said.find((line) => line.includes("waiting for"))?.trim(),
+        // What kept a click from landing, such as something lying over the button.
+        said.findLast((line) => /intercepts pointer events|element is not|was detached/.test(line))?.trim(),
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     const failure = `${current}: ${why}${alert ? `\n      page says: ${alert}` : ""}\n      screenshot: ${shot}`;
     console.log(`FAIL  ${name} › ${failure}`);

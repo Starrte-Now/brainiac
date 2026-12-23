@@ -147,7 +147,7 @@ import {
   reminderWork,
   usageOf,
 } from "@kipi/base";
-import type { IndexHealth, Sample } from "@kipi/base";
+import type { IndexHealth, Job, Sample } from "@kipi/base";
 import type {
   Agent,
   CompanyProject,
@@ -285,6 +285,8 @@ export type JobWork =
 export interface JobMessage {
   readonly base: string;
   readonly jobId: string;
+  /** What the job is, so the quick ones in a batch go first. A message sent before this was added has none. */
+  readonly kind?: Job["kind"];
 }
 
 export interface Caller {
@@ -1711,7 +1713,7 @@ export class Base extends DurableObject<Env> {
     if (due.length > 0) {
       try {
         await this.env.JOBS.sendBatch(
-          due.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id } })),
+          due.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id, kind: job.kind } })),
         );
       } catch (error) {
         // The queue is down: the jobs stay due. Try again in a minute rather than spinning, and rather than
