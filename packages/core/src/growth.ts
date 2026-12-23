@@ -263,7 +263,17 @@ export const CATALOG: Readonly<Record<string, TypeDraft & { readonly name: strin
   },
 };
 
-const SENSITIVE_AREAS = ["facts/tests", "history", "identity", "health", "finance", "people", "letters"];
+/** `apps/cli/src/hook.ts` keeps agents off these on disk, and its test fails when one is missing there. */
+export const SENSITIVE_AREAS = [
+  "facts/tests",
+  "history",
+  "identity",
+  "health",
+  "finance",
+  "people",
+  "letters",
+  "diary",
+];
 const RESERVED_FOLDERS: ReadonlyArray<string> = [
   "inbox",
   "questions",
@@ -350,7 +360,7 @@ export const holdsGrades = (data: Partial<Fields>): boolean =>
 
 /** Whether a new note at `path` is created sensitive, whatever class its writer asked for. */
 export const startsSensitive = (data: Partial<Fields>, path: string): boolean =>
-  sensitiveArea(path) !== undefined || holdsGrades(data);
+  sensitiveArea(path) !== undefined || data["type"] === "Diary" || holdsGrades(data);
 
 const isWords = (value: unknown): boolean =>
   typeof value === "string" || (Array.isArray(value) && value.every((word) => typeof word === "string"));

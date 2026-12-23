@@ -1,4 +1,12 @@
-import { decodeServerMessage, parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
+import {
+  decodeServerMessage,
+  parseNote,
+  pathKey,
+  PathError,
+  resolveFile,
+  isUlid,
+  resolveRelation,
+} from "@kipi/core";
 import type { DeletedNote, Manifest } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
@@ -526,4 +534,18 @@ export function notesOf(sync: SyncClient | undefined, onlyType?: string): Array<
   }
   for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
   return notes.toSorted((a, b) => a.path.localeCompare(b.path));
+}
+
+/** The note a relation written in another note points at, by path or by id. */
+export function resolveNote(sync: SyncClient, noteId: string, target: string) {
+  const notes = sync.state.remote;
+  if (isUlid(target)) return target;
+  const from = notes.get(noteId);
+  if (!from) return;
+  try {
+    const key = pathKey(resolveRelation(from.path, target));
+    for (const [id, note] of notes) if (pathKey(note.path) === key) return id;
+  } catch {
+    return;
+  }
 }

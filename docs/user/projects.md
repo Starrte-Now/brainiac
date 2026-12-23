@@ -24,7 +24,7 @@ On the site, pick the project and the source in the claim's form. Links survive 
 
 1. Open **Account → GitHub** and click **Connect GitHub repos**.
 2. Pick the repos on GitHub's own page.
-3. Each repo arrives in **Proposals** as a project for you to accept. With the [work diary](./diary.md) on, your own new repos skip that step.
+3. Each repo arrives in **Proposals** as a project for you to accept. With the [work diary](./diary.md#work-diary) on, your own new repos skip that step.
 
 Kipi links the installation to your record only after your GitHub sign-in shows you can reach it.
 

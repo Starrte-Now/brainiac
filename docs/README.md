@@ -13,7 +13,7 @@ every feature guide.
 
 ### Your record
 
-- [Companies](user/companies.md) · [Applications](user/applications.md) · [Projects](user/projects.md) · [Work diary](user/diary.md) · [Papers](user/papers.md)
+- [Companies](user/companies.md) · [Applications](user/applications.md) · [Projects](user/projects.md) · [Diary](user/diary.md) · [Papers](user/papers.md)
 - [Profiles and drift checks](user/profiles.md) · [Saved links](user/links.md) · [Customization](user/customization.md)
 
 ### Privacy and account

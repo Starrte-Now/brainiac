@@ -37,6 +37,7 @@ interface RequestFields {
   readonly challenge?: unknown;
   readonly class?: unknown;
   readonly clientId?: unknown;
+  readonly date?: unknown;
   readonly decision?: unknown;
   readonly domain?: unknown;
   readonly email?: unknown;
@@ -56,6 +57,7 @@ interface RequestFields {
   readonly review?: unknown;
   readonly selection?: unknown;
   readonly url?: unknown;
+  readonly text?: unknown;
   readonly value?: unknown;
 }
 
@@ -146,6 +148,12 @@ export async function serveApi(
     return json({
       notes: notes.map(({ id, path, rev, raw, class: cls }) => ({ id, path, rev, raw, class: cls })),
     });
+  }
+  if (pathname === "/api/diary" && post) {
+    if (typeof body.date !== "string" || typeof body.text !== "string")
+      return failed(400, "Say which day, and what happened.");
+    const written = await record.writeDiary({ date: body.date, text: body.text }, caller);
+    return "noteId" in written ? json(written) : refusal(written);
   }
   if (pathname === "/api/emails") {
     if (!post) return json(await record.emails());

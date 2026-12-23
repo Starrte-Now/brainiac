@@ -17,7 +17,7 @@ export interface Problem {
 const ROUTE_WORDS = new Set(
   (
     "api account add allow applications approvals apps approve auth.js billing c callback check checkout classify cli delete " +
-    "companies connections connectors db decline deep-link deleted dev directReads disconnect dismiss doctor drafts emails f " +
+    "companies connections connectors db decline deep-link deleted dev diary directReads disconnect dismiss doctor drafts emails f " +
     "feedback files fill fills github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
     "oauth-consent oauth-protected-resource onboarding open opensFiles options orcid packet passkey passkeys pdf portal privacy " +
     "profiles proposals questions record reindex remove repositories retry review revisions role schema search-sharing secrets seed " +

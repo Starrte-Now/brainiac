@@ -28,15 +28,18 @@ import { Tree } from "./Tree.tsx";
 const PLACES = [
   { to: "/", label: "Files" },
   { to: "/record", label: "Data" },
+  { to: "/diary", label: "Diary" },
 ] as const;
 
 /** Files come in and are asked about at home. Notes and what's behind them sit under Data. */
 const placeOf = (pathname: string) =>
   /^\/(?:record|n\/|deleted)/.test(pathname)
     ? "/record"
-    : /^\/(?:$|files|today|review|questions|proposals|approvals)/.test(pathname)
-      ? "/"
-      : undefined;
+    : pathname === "/diary"
+      ? "/diary"
+      : /^\/(?:$|files|today|review|questions|proposals|approvals)/.test(pathname)
+        ? "/"
+        : undefined;
 
 function Places({ here }: { readonly here: string | undefined }) {
   return PLACES.map(({ to, label }) => (

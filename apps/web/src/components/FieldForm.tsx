@@ -8,13 +8,13 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { commitField, editField, inputOf, isPartDate, partsOf, storedOf, wordsOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { calm } from "../motion.ts";
-import { notesOf, saveOnline } from "../record.ts";
+import { notesOf, saveOnline, resolveNote } from "../record.ts";
 import type { NoteView } from "../record.ts";
 import { fieldName, track } from "../usage.ts";
 import { HeldEdit } from "./Approval.tsx";
 import { glance, SCORES } from "../glance.ts";
 import { choiceLabel, fieldLabel, plainly } from "../names.ts";
-import { resolveNote, Sources } from "./Sources.tsx";
+import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
 const TYPING_MS = 400;

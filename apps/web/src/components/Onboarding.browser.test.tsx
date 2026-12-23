@@ -105,7 +105,7 @@ it("a hidden checklist is not a tour stop", async () => {
     </>,
   );
   await expect.element(screen.getByRole("button", { name: "Got it" })).toBeVisible();
-  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Two places");
+  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Three places");
 });
 
 it("Escape skips the tour, but not an Escape something else already handled", async () => {

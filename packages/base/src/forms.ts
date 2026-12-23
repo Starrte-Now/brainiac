@@ -15,8 +15,17 @@ export const LOG_CHARS = 1_500;
 /** A longer note is cut, so one long page can't push out the facts beside it. */
 const NOTE_CHARS = 6_000;
 
-/** Settings steer the agent, a draft is an old answer, and a question or an inbox item isn't a fact yet. */
-const NOT_FACTS: ReadonlySet<string | null> = new Set(["Settings", "Draft", "Question", "InboxItem"]);
+/**
+ * Settings steer the agent, a draft is an old answer, a question or an inbox item isn't a fact yet, and a diary is what
+ * the person told themselves: what matters in it reaches a form once their agent has taken it to a note.
+ */
+const NOT_FACTS: ReadonlySet<string | null> = new Set([
+  "Settings",
+  "Draft",
+  "Question",
+  "InboxItem",
+  "Diary",
+]);
 export const isFormFact = (note: Pick<NoteRow, "type">) => !NOT_FACTS.has(note.type);
 
 const PAGE_PARTS = 4;

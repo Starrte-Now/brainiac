@@ -14,6 +14,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
+import { SENSITIVE_AREAS } from "@kipi/core";
 import { type } from "arktype";
 import { afterAll, afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
@@ -234,6 +235,10 @@ describe("kipi hook", () => {
   afterAll(() => rmSync(home, { recursive: true, force: true }));
   const check = (tool_name: string, tool_input: ToolCall["tool_input"], cwd = code) =>
     refusal({ tool_name, tool_input, cwd }, vault, { home });
+
+  it.each(SENSITIVE_AREAS)("keeps agents from reading %s off the disk", (area) => {
+    expect(check("Read", { file_path: join(vault, area, "a.md") })).toMatch(/isn't read from disk/);
+  });
 
   it("refuses edits and shell commands anywhere in the vault", () => {
     const calls: Array<[string, ToolCall["tool_input"], string?]> = [

@@ -1,5 +1,4 @@
 import { Check } from "@phosphor-icons/react";
-import { toast } from "@yusufceng1z/ding-react";
 import { useState } from "react";
 
 import { ask } from "../ask.ts";
@@ -8,8 +7,7 @@ import type { HandoffView } from "../handoff.ts";
 import { promptFor } from "../handed.ts";
 import { useLoad } from "../load.ts";
 import type { Shelved } from "../shelf.ts";
-
-const CLAUDE = "https://claude.ai/new";
+import { CopyPrompt } from "./CopyPrompt.tsx";
 
 /** Why no agent could read these yet, and where that's put right. */
 function blocked(view: HandoffView) {
@@ -46,8 +44,6 @@ export function HandOver({
   const [without, setWithout] = useState<ReadonlySet<string>>(new Set());
   const files = offered.filter(({ file }) => !without.has(file.sha256));
   const kept = staying + offered.length - files.length;
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
   const noteId = offered.find((shelved) => shelved.noteId !== undefined)?.noteId;
   const view = useLoad(noteId, async (signal) => {
     const answer = await ask(`/api/notes/${noteId}/handoff`, { signal }, handoffViewOf);
@@ -55,21 +51,7 @@ export function HandOver({
   });
   const prompt = promptFor(files.length);
   const stop = view === undefined || view === "error" ? undefined : blocked(view);
-  const ready = !busy && files.length > 0 && view !== undefined && view !== "error";
-  const hand = async (open: boolean) => {
-    setBusy(true);
-    onHand(files);
-    const copied = await navigator.clipboard.writeText(prompt).then(
-      () => true,
-      () => false,
-    );
-    if (open) window.open(`${CLAUDE}?${new URLSearchParams({ q: prompt })}`, "_blank", "noopener");
-    else if (copied) toast.success("Copied. Paste it to your agent.");
-    // The words stay on the page to be copied by hand.
-    else
-      return setProblem("This browser didn't let Kipi copy it. Select the text above and copy it yourself.");
-    onClose();
-  };
+  const ready = files.length > 0 && view !== undefined && view !== "error";
   return (
     <div className="hand-over">
       <p>
@@ -84,7 +66,6 @@ export function HandOver({
               <button
                 type="button"
                 aria-pressed={!without.has(sha256)}
-                disabled={busy}
                 onClick={() => {
                   const next = new Set(without);
                   if (!next.delete(sha256)) next.add(sha256);
@@ -98,9 +79,7 @@ export function HandOver({
           ))}
         </ul>
       )}
-      <p className="hand-prompt">{prompt}</p>
       {view === "error" && <p role="alert">Kipi couldn't check which agents can read them. Try again.</p>}
-      {problem && <p role="alert">{problem}</p>}
       {stop ? (
         <div className="row">
           <span>{stop.why}</span>
@@ -112,17 +91,7 @@ export function HandOver({
           </button>
         </div>
       ) : (
-        <div className="row">
-          <button type="button" className="primary" disabled={!ready} onClick={() => void hand(true)}>
-            Copy and open Claude
-          </button>
-          <button type="button" disabled={!ready} onClick={() => void hand(false)}>
-            Just copy
-          </button>
-          <button type="button" className="ghost" onClick={onClose}>
-            {problem ? "Close" : "Not now"}
-          </button>
-        </div>
+        <CopyPrompt prompt={prompt} ready={ready} onSent={() => onHand(files)} onClose={onClose} />
       )}
     </div>
   );
