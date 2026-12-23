@@ -355,8 +355,8 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
 const STOPS = [
   {
     target: "nav",
-    title: "Two places",
-    body: "Files is what you've added and how it's sorted. Data is what your Claude read from it, for you to check.",
+    title: "Three places",
+    body: "Files is what you've added and how it's sorted. Data is what your Claude read from it, for you to check. Diary is there when you want to write.",
   },
   {
     target: "stats",

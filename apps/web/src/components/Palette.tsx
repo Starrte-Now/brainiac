@@ -21,6 +21,7 @@ import { Proof, proofOf } from "./Proof.tsx";
 const PAGES = [
   { to: "/", label: "Files" },
   { to: "/record", label: "Data" },
+  { to: "/diary", label: "Diary" },
   { to: "/today", label: "Today" },
   { to: "/review", label: "Review" },
   { to: "/questions", label: "Questions" },

@@ -889,7 +889,7 @@ select:focus {
     inset: auto 0 0;
     z-index: 10;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 4px 8px max(10px, env(safe-area-inset-bottom));
     background: var(--bg);
     border-top: 1px solid var(--border);
@@ -3214,6 +3214,174 @@ button.shelved-open:hover:not(.primary) {
 @media (prefers-reduced-motion: reduce) {
   .pile-pages .sheet {
     transition: none;
+  }
+}
+
+/* Diary: a line to write on, then the days */
+.diary {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: clamp(18px, 5vh, 56px) 24px 100px;
+}
+.diary-write {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 14px;
+  margin-bottom: 34px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.diary-write:focus-within {
+  border-color: var(--fg);
+}
+.diary-write .grow {
+  font: 400 23px / 1.4 var(--font);
+}
+.diary-write .grow > textarea,
+.diary-write .grow::after {
+  min-height: 62px;
+  padding: 14px 0;
+}
+.diary-write textarea:focus {
+  outline: 0;
+  box-shadow: none;
+}
+.diary-write textarea::placeholder {
+  color: var(--fg-muted);
+}
+.diary-write button {
+  margin-bottom: 9px;
+}
+.diary-write > p {
+  grid-column: 1 / -1;
+  margin: 0 0 12px;
+}
+.diary-give {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-bottom: 30px;
+}
+.diary-give > p {
+  margin: 0;
+  color: var(--fg-muted);
+}
+.diary-give .hand-over {
+  max-width: none;
+  margin: 0;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--bg-raised);
+}
+.diary-day {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 8px 32px;
+  padding: 24px 0;
+  border-top: 1px solid var(--border);
+}
+.diary-day > h2 {
+  margin: 3px 0 0;
+  color: var(--fg-muted);
+  font: 500 17px / 1.4 var(--font);
+  letter-spacing: 0;
+}
+.diary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diary-stretch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+}
+.diary-stretch + .diary-stretch,
+.diary-entry + .diary-entry {
+  margin-top: 20px;
+}
+.diary-stretch > a {
+  align-self: start;
+  padding: 3px 0;
+  color: var(--fg-muted);
+}
+.diary-entry > p {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--fg-prose);
+  font-size: 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+/* The highlighter, the same one that marks a value on its page. */
+.diary-entry mark {
+  padding: 1px 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--amber) 36%, transparent);
+  color: inherit;
+}
+.diary-entry > ul {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+.diary-entry > ul > li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--fg-muted);
+  font-size: 16px;
+}
+.diary-entry svg {
+  margin-top: 4px;
+  color: var(--ok);
+}
+.diary-entry a {
+  color: var(--fg);
+  font-weight: 600;
+}
+.diary-work {
+  margin-top: 26px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+.diary-work > h2 {
+  margin: 0 0 18px;
+  font: 600 28px / 1.1 var(--display);
+  letter-spacing: -0.035em;
+}
+.diary-work article + article {
+  margin-top: 22px;
+}
+.diary-work h3 {
+  margin: 0 0 6px;
+  font: 600 19px / 1.3 var(--font);
+}
+.diary-work h3 a {
+  color: var(--fg);
+}
+.diary-work li {
+  max-width: 64ch;
+  padding: 3px 0;
+  color: var(--fg-prose);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .diary {
+    padding-inline: 18px;
+  }
+  .diary-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diary-write {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diary-write button {
+    justify-self: start;
   }
 }
 

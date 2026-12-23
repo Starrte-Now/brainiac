@@ -43,12 +43,12 @@ See [Connect an agent](./connect-an-agent.md#local-stdio-server) and [Background
 
 ## Import and inbox
 
-| Command                                                | Description                                                                                                                                |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kipi scan <file or folder>...`                        | Preview what a LinkedIn export, an OKF vault, or a CV becomes. Nothing leaves the laptop.                                                  |
-| `kipi import [<file or folder>...] [--vault <folder>]` | Send the files the last scan named, read again, or the files given. Notes arrive as proposals.                                             |
-| `kipi diary [on\|off\|show\|log\|skip] [<folder>...]`  | The [work diary](./diary.md): `show` prints what a folder's repos would log, `on` sends it and keeps it current, `skip` leaves a repo out. |
-| `kipi questions [--all] [--json]`                      | List your open questions due now, or all of them with `--all`, with a link to answer them. Online only.                                    |
-| `kipi photos [--json]`                                 | List photos and scans waiting to be filed, and which ones your Claude may see. Online only.                                                |
+| Command                                                | Description                                                                                                                                           |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kipi scan <file or folder>...`                        | Preview what a LinkedIn export, an OKF vault, or a CV becomes. Nothing leaves the laptop.                                                             |
+| `kipi import [<file or folder>...] [--vault <folder>]` | Send the files the last scan named, read again, or the files given. Notes arrive as proposals.                                                        |
+| `kipi diary [on\|off\|show\|log\|skip] [<folder>...]`  | The [work diary](./diary.md#work-diary): `show` prints what a folder's repos would log, `on` sends it and keeps it current, `skip` leaves a repo out. |
+| `kipi questions [--all] [--json]`                      | List your open questions due now, or all of them with `--all`, with a link to answer them. Online only.                                               |
+| `kipi photos [--json]`                                 | List photos and scans waiting to be filed, and which ones your Claude may see. Online only.                                                           |
 
 See [Import your record](./import.md) and [Questions](./questions.md).

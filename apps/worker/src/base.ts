@@ -149,8 +149,9 @@ import {
   returnReminders,
   takeReminders,
   usageOf,
+  writeDiary,
 } from "@kipi/base";
-import type { IndexHealth, Job, Sample } from "@kipi/base";
+import type { IndexHealth, Job, Sample, Written } from "@kipi/base";
 import type {
   Agent,
   CompanyProject,
@@ -376,6 +377,15 @@ export class Base extends DurableObject<Env> {
     if (!found) return { status: "forbidden", reason: "This connection was disconnected." };
     const connection = inFolder ? savingInFolder(found) : found;
     return { ...rest, actor: `connection:${connection.id}`, connection, now };
+  }
+
+  writeDiary(entry: Parameters<typeof writeDiary>[1], caller: Caller): Written {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const written = writeDiary(this.sql, entry, ctx);
+    this.changed(before);
+    return written;
   }
 
   mutate(mutation: Mutation, caller: Caller): MutationResult {

@@ -18,6 +18,7 @@ applying to TUM.
 ├── applications/    tum-msc-informatics-2027/application.md  sop-v3.md  cv-v2.md
 ├── people/  letters/  documents/  profiles/  links/
 ├── history/  identity/  health/  finance/                  grown on demand
+├── diary/                                                  a note a day, in your own words
 ├── settings/  questions/
 ├── inbox/                                                  raw input for the filer
 ├── unorganized/                                            uploads not filed yet
@@ -44,6 +45,17 @@ and must be kept. `index.db` is the search index and can be rebuilt.
 - **Deleting the last sidecar removes its file** from the live record. Restoring the sidecar restores both within the
   [retention window](./01_contract.md). If another note took the original path, the site offers a new name in the
   same folder. If the file was uploaded again and moved meanwhile, the restored note links to its current path.
+
+## A diary note holds what someone wrote
+
+A `Diary` note is one day in the person's own words, a paragraph for each time they wrote
+([`day-notes.ts`](../../packages/base/src/day-notes.ts)). Only they write its text, on the site. It is always sensitive,
+and a form or a draft never gets it.
+
+- **`took` says an agent went through it**: a list of `{line, note, said}`, with the person's exact words, the note they
+  went to and what was recorded there. `[]` means there was nothing to take. No `took` means nobody has read it yet.
+- **A day with `took` is closed.** What the person writes after that starts another note for the same day, so an agent
+  never misses it and never reads the rest twice.
 
 ## Relations are relative paths that follow moves
 

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as DeletedRouteImport } from './routes/deleted'
+import { Route as DiaryRouteImport } from './routes/diary'
 import { Route as EmailsRouteImport } from './routes/emails'
 import { Route as FillRouteImport } from './routes/fill'
 import { Route as JoinRouteImport } from './routes/join'
@@ -45,6 +46,11 @@ const SplatRoute = SplatRouteImport.update({
 const DeletedRoute = DeletedRouteImport.update({
   id: '/deleted',
   path: '/deleted',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiaryRoute = DiaryRouteImport.update({
+  id: '/diary',
+  path: '/diary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailsRoute = EmailsRouteImport.update({
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/deleted': typeof DeletedRoute
+  '/diary': typeof DiaryRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
   '/join': typeof JoinRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/deleted': typeof DeletedRoute
+  '/diary': typeof DiaryRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
   '/join': typeof JoinRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/deleted': typeof DeletedRoute
+  '/diary': typeof DiaryRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
   '/join': typeof JoinRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/deleted'
+    | '/diary'
     | '/emails'
     | '/fill'
     | '/join'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/deleted'
+    | '/diary'
     | '/emails'
     | '/fill'
     | '/join'
@@ -271,6 +282,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/deleted'
+    | '/diary'
     | '/emails'
     | '/fill'
     | '/join'
@@ -296,6 +308,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   DeletedRoute: typeof DeletedRoute
+  DiaryRoute: typeof DiaryRoute
   EmailsRoute: typeof EmailsRoute
   FillRoute: typeof FillRoute
   JoinRoute: typeof JoinRoute
@@ -338,6 +351,13 @@ declare module '@tanstack/react-router' {
       path: '/deleted'
       fullPath: '/deleted'
       preLoaderRoute: typeof DeletedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/diary': {
+      id: '/diary'
+      path: '/diary'
+      fullPath: '/diary'
+      preLoaderRoute: typeof DiaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/emails': {
@@ -480,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   DeletedRoute: DeletedRoute,
+  DiaryRoute: DiaryRoute,
   EmailsRoute: EmailsRoute,
   FillRoute: FillRoute,
   JoinRoute: JoinRoute,

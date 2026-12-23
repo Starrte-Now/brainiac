@@ -1130,12 +1130,13 @@ function markOf(
   return "checked";
 }
 
+/** What came in, what was asked and what was written down on a day: none of it is a fact to check. */
+const NOT_ITEMS: ReadonlySet<string> = new Set(["InboxItem", "Question", "WorkLog", "Diary"]);
+
 export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, now: number): Overview {
   const typed = notes.flatMap((note) => {
     const type = str(note.data["type"]);
-    return type !== undefined && type !== "InboxItem" && type !== "Question" && type !== "WorkLog"
-      ? [{ note, type }]
-      : [];
+    return type !== undefined && !NOT_ITEMS.has(type) ? [{ note, type }] : [];
   });
   const resolve = resolver(notes);
   const checks = detect(notes, manifest, now);

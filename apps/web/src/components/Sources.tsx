@@ -1,9 +1,6 @@
 import {
   bodyVerified,
-  isUlid,
   parseNote,
-  pathKey,
-  resolveRelation,
   splitNote,
   valueAt,
   deepEqual,
@@ -20,24 +17,11 @@ import { ask } from "../ask.ts";
 import { stringField } from "../decode.ts";
 import { useLoad } from "../load.ts";
 import { fieldLabel, nameOf } from "../names.ts";
-import { fileOf, useRecord } from "../record.ts";
+import { fileOf, resolveNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
-
-export function resolveNote(client: SyncClient, noteId: string, target: string) {
-  const notes = client.state.remote;
-  if (isUlid(target)) return target;
-  const from = notes.get(noteId);
-  if (!from) return;
-  try {
-    const key = pathKey(resolveRelation(from.path, target));
-    for (const [id, note] of notes) if (pathKey(note.path) === key) return id;
-  } catch {
-    return;
-  }
-}
 
 /** A cited note by its name, and which part of it was cited. Until the note arrives, the citation as it was written. */
 function sourceName(

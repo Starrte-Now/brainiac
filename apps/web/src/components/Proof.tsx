@@ -2,10 +2,9 @@ import { isFields, isYamlList, parseNote, sourceReference } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
-import { fileOf, useRecord } from "../record.ts";
+import { fileOf, useRecord, resolveNote } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
-import { resolveNote } from "./Sources.tsx";
 
 export interface ProofPage {
   readonly file: FileItem;

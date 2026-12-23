@@ -14,6 +14,7 @@ export {
   holdsGrades,
   mergeType,
   newTypeIssues,
+  SENSITIVE_AREAS,
   sensitiveArea,
   startsSensitive,
   type TypeDraft,

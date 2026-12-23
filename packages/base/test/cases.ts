@@ -32,6 +32,7 @@ import { handoffCases } from "./handoff-cases.ts";
 import { importCases } from "./import-cases.ts";
 import { ingestCases } from "./ingest-cases.ts";
 import { keptCases } from "./kept-cases.ts";
+import { dayCases } from "./day-cases.ts";
 import { laptopCases } from "./laptop-cases.ts";
 import { linksCases } from "./links-cases.ts";
 import { mutateCases } from "./mutate-cases.ts";
@@ -163,6 +164,7 @@ export const cases: Record<string, Case> = {
   ...companyCases,
   ...keptCases,
   ...privacyCases,
+  ...dayCases,
   ...laptopCases,
   ...vaultCases,
   ...handoffCases,

@@ -16,6 +16,7 @@ const PRIVATE = [
   "finance",
   "people",
   "letters",
+  "diary",
   "documents/files",
   "unorganized",
   "inbox",

@@ -83,7 +83,7 @@ screen allows in review.
 
 ## Layout
 
-- **Bar**: the logo, Files, Data, Folders, Find, account. On a phone the places move to a bar at the bottom.
+- **Bar**: the logo, Files, Data, Diary, Folders, Find, account. On a phone the places move to a bar at the bottom.
 - **Today** (`Today.tsx`) is one queue, opened from Files: approvals, proposals and questions first, then review, worst first. It shows one
   card, says how many come after it, and lets the person put a card off.
 - **Review**: the page that proves a value on the left, on the pile of what's left, and the value on the right. The
@@ -102,6 +102,8 @@ screen allows in review.
   when a person or their agent moved it. A page counts as put away once its note has left `unorganized/`, never sooner.
 - **A file's own page** (`FilePage.tsx`) puts the document beside its name and dates, with the next one always in the same
   place.
+- **Diary** (`DiaryPage.tsx`) is one line to write on, then the days. Someone's own words are never changed: the
+  highlighter marks what their agent took, with where it went under them.
 - **Account** (`auth/account.ts`) opens on who can read the record. Each agent is a sentence, and its underlined words are
   what the person can change, right under it. The rest is one line each.
 - **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.

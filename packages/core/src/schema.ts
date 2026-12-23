@@ -182,6 +182,18 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
       extracted: { kind: "mapping", example: "{cgpa: 3.82, scale: 4}" },
     },
   },
+  Diary: {
+    version: 1,
+    folder: "diary",
+    headline: "{title}",
+    fields: {
+      date: { kind: "date", required: true },
+      took: {
+        kind: "list",
+        example: '[{line: "GRE for 16 January", note: ../facts/tests/gre-2027-01.md, said: "test date"}]',
+      },
+    },
+  },
   InboxItem: {
     version: 1,
     folder: "inbox",
