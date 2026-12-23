@@ -6,7 +6,9 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 
 import { commitEdit, tickRequirement } from "../fields.ts";
-import { saveOnline } from "../record.ts";
+import { arriving, saveOnline } from "../record.ts";
+import type { Status } from "../record.ts";
+import { gapOf } from "../gaps.ts";
 import { nameAndValue } from "../glance.ts";
 import { timeLeft } from "../names.ts";
 import { parsedNotes } from "../review.ts";
@@ -15,13 +17,13 @@ export function Requirements({
   client,
   manifest,
   application,
-  live,
+  status,
   disabled,
 }: {
   readonly client: SyncClient;
   readonly manifest: Manifest | null;
   readonly application: ReviewNote;
-  readonly live: boolean;
+  readonly status: Status;
   readonly disabled: boolean;
 }) {
   const [now] = useState(Date.now);
@@ -49,7 +51,8 @@ export function Requirements({
       <h2>
         {left && <strong>{left}</strong>}
         <span>
-          {met} of {judged.length} met
+          {/* Before the record has arrived, what it lacks isn't known. */}
+          {arriving(status) ? "Checking…" : `${met} of ${judged.length} met`}
         </span>
       </h2>
       <ul>
@@ -93,8 +96,8 @@ export function Requirements({
                   )}
                   {isMet && manual && "Ticked by you."}
                   {!isMet && manual && "Tick it once it's done."}
-                  {!isMet && !manual && requirement.why}
-                  {!isMet && !manual && !live && (
+                  {!isMet && !manual && !arriving(status) && gapOf(requirement, items[i])}
+                  {!isMet && !manual && status === "offline" && (
                     <span className="warn">
                       {" "}
                       Offline, this tab may not hold every note, so one it lacks may meet it.

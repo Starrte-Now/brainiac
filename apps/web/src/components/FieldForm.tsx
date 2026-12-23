@@ -2,6 +2,7 @@ import { headline, parseNote } from "@kipi/core";
 import type { Manifest } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { SealCheck } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { commitField, editField, inputOf, isPartDate, partsOf, storedOf, wordsOf } from "../fields.ts";
@@ -13,7 +14,7 @@ import { fieldName, track } from "../usage.ts";
 import { HeldEdit } from "./Approval.tsx";
 import { glance, SCORES } from "../glance.ts";
 import { choiceLabel, fieldLabel, plainly } from "../names.ts";
-import { Sources } from "./Sources.tsx";
+import { resolveNote, Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
 const TYPING_MS = 400;
@@ -143,7 +144,19 @@ function FieldInput({
   const { spec } = field;
   const named = field.part ?? field.name;
   let control;
-  if (!field.editable)
+  const related =
+    spec.kind === "relation" && typeof field.value === "string"
+      ? client.state.remote.get(resolveNote(client, noteId, field.value) ?? "")
+      : undefined;
+  if (related)
+    control = (
+      <span className="value" id={id}>
+        <Link to="/n/$noteId" params={{ noteId: resolveNote(client, noteId, stored) ?? "" }}>
+          {titleOf(related)}
+        </Link>
+      </span>
+    );
+  else if (!field.editable)
     control = (
       <div className="value" id={id}>
         {wordsOf(field.name, field.value, spec) || <span className="faint">none</span>}
@@ -317,7 +330,7 @@ function FieldInput({
   );
 }
 
-const titleOf = (note: NoteView) => {
+const titleOf = (note: Pick<NoteView, "raw" | "path">) => {
   try {
     const { title } = parseNote(note.raw).data;
     return typeof title === "string" ? title : note.path;

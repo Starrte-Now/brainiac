@@ -6,7 +6,7 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 - **Record** (site): Everything you've kept, grouped by kind, with each item's value and whether you checked it.
 - **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. Every word you type must appear in the note's title, path, or uploaded file name, so "ielts" lists your IELTS notes. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. It works offline.
-- **Folders** (site): The folder tree, with a search box.
+- **Folders** (site): The folder tree, with a search box. Notes go by their titles.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
 - **Agents**: Ask your Claude. It searches and cites notes by their stored values. See [Connect an agent](./connect-an-agent.md).
 
@@ -14,9 +14,9 @@ Answered questions stay in your record for your agents, but the tree and **Find 
 
 ## Edit a note
 
-A note shows a form for the fields its type defines, with the page it came from beside them, and then its text. Choose **Edit the text** to change the text as markdown. Edits save as you type and reach your other open tabs and devices right away.
+A note shows a form for the fields its type defines, with the page it came from beside them, and then its text. Press anything to change it: the title, a value, one section's score, or the text itself, which is markdown. **Edit the text** does the same from the keyboard. Edits save as you type and reach your other open tabs and devices right away.
 
-- **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it.
+- **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it. A tick shows beside a field once its change is saved.
 - **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
 - **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Record** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
@@ -50,4 +50,4 @@ Files load only while you are online. A vault document, or a file whose kind you
 
 ## Change the background
 
-The site is black, or cream like paper, following your device. To choose one yourself, open **Find anything**, type "background", and pick it. This browser remembers your choice, on the account pages too.
+The site is black, or cream like paper, following your device. To choose one yourself, pick **Black** or **Cream** under **Background** on your account page or at the bottom of **Folders**. **Like my device** follows your device again. This browser remembers your choice, on every page.

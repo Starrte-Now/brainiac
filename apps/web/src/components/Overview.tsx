@@ -14,7 +14,7 @@ import { useMedia, WIDE } from "../media.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
-import { fileOfNote, useRecord } from "../record.ts";
+import { arriving, fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
 import { yearsOf } from "../years.ts";
@@ -249,12 +249,16 @@ export function Overview() {
         <h1>Your record</h1>
         <AddFile />
         <p data-tour="stats">
-          {items.length === 0 ? "Nothing in your record yet." : standing(counts)}
+          {arriving(status)
+            ? "Getting the latest…"
+            : items.length === 0
+              ? "Nothing in your record yet."
+              : standing(counts)}
           {status === "live" && schemaLoaded && reviewQueue(items).length > 0 && (
             <Link to="/review">Check them, worst first</Link>
           )}
         </p>
-        {(status !== "live" || !schemaLoaded) && (
+        {status === "offline" && (
           <p>This device's copy. The checks and your sensitive notes come in when you're online.</p>
         )}
         <MissingFromSearch online={status === "live"} />

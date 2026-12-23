@@ -21,6 +21,9 @@ import { timed, track, watch } from "./usage.ts";
 
 export type Status = "loading" | "connecting" | "live" | "offline" | "signed-out";
 
+/** The record is still on its way: what this tab lacks may only not be here yet. */
+export const arriving = (now: Status) => now === "loading" || now === "connecting";
+
 export interface NoteView {
   readonly id: string;
   readonly path: string;

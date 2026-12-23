@@ -5,7 +5,7 @@ import { Skeleton } from "skullet/react";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
 import { nameOf } from "../names.ts";
-import { fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
+import { arriving, fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { Clear } from "./Clear.tsx";
@@ -72,7 +72,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
       </p>
     );
   if (!client || raw === undefined || !remote)
-    return status === "loading" || status === "connecting" ? (
+    return arriving(status) ? (
       <NoteLoading />
     ) : (
       <Clear title="That note isn't here." art="gone">
@@ -135,12 +135,17 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
               client={client}
               manifest={manifest}
               application={{ id: noteId, path: remote.path, data }}
-              live={status === "live"}
+              status={status}
               disabled={readOnly}
             />
           )}
           <FieldForm
-            fields={fields.filter((f) => f.name !== "title" && !(application && f.name === "requirements"))}
+            fields={fields.filter(
+              (f) =>
+                f.name !== "title" &&
+                f.name !== "supersedes_rev" &&
+                !(application && f.name === "requirements"),
+            )}
             client={client}
             noteId={noteId}
             manifest={manifest}

@@ -803,7 +803,8 @@ select:focus {
 }
 .palette [cmdk-list] {
   max-height: none;
-  padding: 14px 0;
+  margin: 0 -14px;
+  padding: 14px;
 }
 .palette [cmdk-group-heading] {
   padding: 14px 0 4px;
@@ -2000,6 +2001,7 @@ input.figure-input {
 }
 .grow > textarea,
 .grow::after {
+  box-sizing: border-box;
   grid-area: 1 / 1;
   min-width: 0;
   overflow: hidden;
@@ -2635,4 +2637,33 @@ button.title-edit:active:not(:disabled) {
   margin: 0;
   padding: 20px;
   color: #57534b;
+}
+
+/* Something only she can tick is ticked like the rest. */
+.requirements li > input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  margin: 2px -1px 0;
+  padding: 0;
+  border: 2px solid var(--fg-faint);
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+}
+.requirements li > input[type="checkbox"]:checked {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.requirements li > input[type="checkbox"]:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--bg);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 42deg;
 }
