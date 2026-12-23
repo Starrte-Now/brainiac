@@ -200,7 +200,7 @@ export const firstProject = {
         await comeBack(page);
         await page.getByRole("button", { name: "Copy example" }).waitFor();
         await page.goto(new URL("/account#connection-permissions", page.url()).href);
-        await page.getByRole("button", { name: "Choose notes" }).click();
+        await page.getByRole("button", { name: /^Notes it can see/ }).click();
         await page.getByLabel("Selected notes only").check();
         await page.getByText("Folders and note types", { exact: true }).click();
         await page.getByLabel("Project", { exact: true }).check();

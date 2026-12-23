@@ -1,6 +1,17 @@
+import type { Page } from "playwright";
+
 import type { Agent } from "./agent.ts";
 import { press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
+
+/** Opens the part of the agent's sentence named `part`, and picks `answer`. */
+async function pick(page: Page, part: string, answer: string) {
+  await press(page.getByRole("button", { name: new RegExp(`^${part}`) }));
+  await page.getByRole("radio", { name: new RegExp(`^${answer} `) }).check();
+}
+
+const says = (page: Page, part: string, now: string) =>
+  page.getByRole("button", { name: `${part}: ${now}` }).waitFor();
 
 const APP = "kipi-dev";
 const secret = "portal.northvale";
@@ -30,7 +41,7 @@ export default {
         const first = await agent.call("describe", {});
         if (!first.ok) throw new Error(`the agent's first call failed: ${first.error}`);
         await page.reload();
-        await page.locator(`[data-disconnect="${APP}"]`).waitFor();
+        await page.locator(`[data-disconnect="${APP}"]`).waitFor({ state: "attached" });
       },
     },
     {
@@ -41,29 +52,34 @@ export default {
           data: { name: secret, value: password, domain: "portal.northvale.example" },
         });
         if (!saved.ok()) throw new Error("could not save the fixture password");
-        await press(page.getByRole("button", { name: "Let it see sensitive notes" }), "accept");
-        await press(page.getByRole("button", { name: "Allow direct reads" }), "dismiss");
+        await pick(page, "Grades, scores and IDs", "Shown");
+        await press(page.getByRole("button", { name: "Save with your passkey" }));
+        await says(page, "Grades, scores and IDs", "shown");
+        await pick(page, "Saved passwords", "Yes");
+        await press(page.getByRole("button", { name: "Cancel" }).filter({ visible: true }));
         await expectSensitiveOnly(agent);
       },
     },
     {
       name: "the same agent can read after approval and loses only direct reads when she stops it",
       run: async (page, { agent }) => {
-        await press(page.getByRole("button", { name: "Allow direct reads" }), "accept");
-        const stop = page.getByRole("button", { name: "Stop direct reads" });
-        await stop.waitFor();
+        await pick(page, "Saved passwords", "Yes");
+        await press(page.getByRole("button", { name: "Save with your passkey" }));
+        await says(page, "Saved passwords", "can read");
         const read = await agent.call("get", { secrets: [secret] });
         if (!read.ok || !JSON.stringify(read.value).includes(password)) throw new Error("direct read failed");
-        await press(stop);
-        await page.getByRole("button", { name: "Allow direct reads" }).waitFor();
+        await pick(page, "Saved passwords", "No");
+        await press(page.getByRole("button", { name: "Save", exact: true }));
+        await says(page, "Saved passwords", "can’t read");
         await expectSensitiveOnly(agent);
-        await page.getByText(`get: secret:${secret}`, { exact: true }).waitFor({ state: "attached" });
+        await page.getByText(`Read: secret:${secret}`, { exact: true }).waitFor({ state: "attached" });
         if ((await page.content()).includes(password)) throw new Error("the account page leaked a password");
       },
     },
     {
       name: "she disconnects it, and its calls are refused",
       run: async (page, { agent }) => {
+        await press(page.getByRole("button", { name: "What it did, and disconnecting" }));
         await press(page.locator(`[data-disconnect="${APP}"]`), "accept");
         await page.locator(`[data-allow="${APP}"]`).waitFor();
         const refused = await agent.call("describe", {});

@@ -81,8 +81,9 @@ export default {
         nadia = await another();
         const { page } = nadia;
         await page.goto(link);
-        await page.getByRole("link", { name: "Sign in" }).waitFor();
-        if (page.url().includes("#")) throw new Error("The invite's secret stayed in the address.");
+        await page.waitForURL((url) => url.pathname === "/sign-in");
+        if (new URL(page.url()).searchParams.get("next") !== "/join" || page.url().includes("#"))
+          throw new Error("The invite's secret stayed in the address.");
         await nadia.signIn("/join");
         await page.getByRole("heading", { name: `Join ${COMPANY}` }).waitFor();
         await page.getByLabel("your name *").fill("Nadia Karim");

@@ -19,6 +19,6 @@ Kipi has a free plan and a Pro plan. The thinking runs in your own agent on your
 
 ## Upgrade and billing
 
-Choose **Upgrade to Pro, $6 a month** in **Account → Plan**. Polar takes the payment and handles tax. Pro turns on as soon as Polar confirms the payment, usually within a minute.
+Choose **Go Pro, $6 a month** beside **Plan** in **Account**. Polar takes the payment and handles tax. Pro turns on as soon as Polar confirms the payment, usually within a minute.
 
 On Pro, **Manage billing** opens Polar for invoices, your card, and cancelling.

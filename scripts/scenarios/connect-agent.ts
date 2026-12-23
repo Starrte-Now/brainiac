@@ -16,13 +16,15 @@ export default {
           .and(page.getByRole("link", { name: "Connect an agent", exact: true }))
           .click();
         await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();
-        await page.getByText("No remote MCP apps connected yet.", { exact: false }).waitFor();
+        await page.getByRole("heading", { name: "No agent can open your record yet." }).waitFor();
       },
     },
     {
       name: "the URL and client commands use this site's origin",
       run: async (page) => {
         const origin = new URL(page.url()).origin;
+        const show = (name: string) => page.getByRole("button", { name, exact: true }).click();
+        await show("Another agent");
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
         await page.waitForFunction(`document.getElementById("mcp-url").value !== ""`);
         const mcp = await url.inputValue();
@@ -43,20 +45,21 @@ export default {
           !codex.searchParams.get("prompt")?.includes("codex mcp add kipi --url " + mcp)
         )
           throw new Error("wrong Codex setup prompt");
-        await page.getByText("Claude Code", { exact: true }).click();
+        await show("Claude");
         if (
           (await page.locator("#claude-command").textContent()) !==
           `claude mcp add --transport http kipi ${origin}/mcp`
         )
           throw new Error("wrong Claude Code command");
-        await page.getByText("Codex", { exact: true }).click();
+        await show("Codex");
         if (
           (await page.locator("#codex-command").textContent()) !==
           `codex mcp add kipi --url ${origin}/mcp\ncodex mcp login kipi`
         )
           throw new Error("wrong Codex commands");
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-        const antigravity = page.getByRole("button", { name: /Antigravity/ });
+        const antigravity = page.getByRole("button", { name: "Copy command" });
+        await show("Antigravity");
         await antigravity.click();
         await page.locator("#antigravity-command").waitFor();
         await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
@@ -67,15 +70,18 @@ export default {
         const grok = "https://grok.com/connectors";
         await page.context().route(grok, (route) => route.fulfill({ body: "Connectors" }));
         const opened = page.context().waitForEvent("page");
-        await page.getByRole("link", { name: /Grok/ }).click();
+        await show("Grok");
+        await page.getByRole("link", { name: "Copy and open Grok" }).click();
         const tab = await opened;
         await tab.waitForURL(grok);
         await tab.close();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
         if ((await page.evaluate("navigator.clipboard.readText()")) !== mcp)
           throw new Error("copied the wrong Grok URL");
+        await show("Antigravity");
         await antigravity.click();
         await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
+        await show("Another agent");
         await page.getByRole("button", { name: "Copy MCP URL" }).click();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
         const copied = await page.evaluate<string>("navigator.clipboard.readText()");
@@ -83,16 +89,17 @@ export default {
         await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", {
           value: () => Promise.reject(new Error("clipboard blocked")), configurable: true,
         })`);
-        await page.getByRole("button", { name: "Copy MCP URL" }).click();
+        await show("Grok");
+        const again = page.context().waitForEvent("page");
+        await page.getByRole("link", { name: "Copy and open Grok" }).click();
+        await (await again).close();
         await page.getByRole("status").filter({ hasText: "Copy was blocked" }).waitFor();
+        await url.waitFor();
         const selected = await page.evaluate<boolean>(`(() => {
           const input = document.getElementById("mcp-url");
           return input.selectionStart === 0 && input.selectionEnd === input.value.length;
         })()`);
         if (!selected) throw new Error("manual copy did not select the URL");
-        await page.locator("#antigravity-setup summary").click();
-        await antigravity.click();
-        await page.locator("#antigravity-command").waitFor();
       },
     },
     {
@@ -109,10 +116,10 @@ export default {
         await comeBack(page);
         await page.getByRole("button", { name: "Connect an agent (done)" }).waitFor();
         await page.goto(account);
-        await page.getByRole("link", { name: "Reload connections and permissions" }).click();
-        await page.getByRole("button", { name: "Disconnect", exact: true }).waitFor();
-        await page.getByRole("link", { name: "Connection permissions and recent activity" }).click();
-        await page.getByRole("heading", { name: "What your connections did" }).waitFor();
+        await page.getByRole("link", { name: "reload" }).click();
+        await page.getByRole("heading", { name: "One agent can open your record." }).waitFor();
+        await page.getByRole("button", { name: "What it did, and disconnecting" }).click();
+        await page.getByText("Looked at how your record is set up").first().waitFor();
       },
     },
     {
@@ -138,7 +145,7 @@ export default {
             throw new Error(JSON.stringify(result));
           await agent.waitForIndex(result.value.id, 1);
         }
-        const choose = page.getByRole("button", { name: "Choose notes" });
+        const choose = page.getByRole("button", { name: /^Notes it can see/ });
         const save = async () => {
           const saved = page.waitForEvent("load");
           await page.getByRole("button", { name: "Save access" }).click();
@@ -176,6 +183,7 @@ export default {
         await page.getByLabel("Selected notes only").uncheck();
         await save();
         if (!(await read()).includes("applications/")) throw new Error("Widening did not restore access");
+        await press(page.getByRole("button", { name: "What it did, and disconnecting" }));
         await press(page.getByRole("button", { name: "Disconnect", exact: true }), "accept");
         await page.getByRole("button", { name: "Allow again" }).waitFor();
         if ((await agent.call("query", {})).ok) throw new Error("Disconnected agent still reads");

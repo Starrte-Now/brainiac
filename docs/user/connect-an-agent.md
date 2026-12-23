@@ -4,13 +4,13 @@ Connect Claude, Codex, or any MCP client to your record so it can answer from yo
 
 ## Quick setup
 
-Open **Account → Connect an agent** (also in **Folders**), pick your agent, and authorize Kipi in the browser.
+Open **Account** and find **Connect an agent** (also in **Folders**), pick your agent, and authorize Kipi in the browser.
 
-- **Claude (web, desktop, or phone)**: **Claude** opens Claude's connector form, prefilled. Confirm it, choose OAuth sign-in with **Claude's OAuth client (CIMD)**, and authorize Kipi. Turn the connector on in your chat. Your organization may need to allow custom connectors first.
-- **Codex**: **Codex** opens a setup prompt in the desktop app for you to review and send.
-- **Antigravity**: **Antigravity** copies a terminal command. Run it, then open `/mcp` in the Antigravity CLI, choose **kipi**, choose **Authenticate**, and paste the code Kipi shows back into Antigravity. Remote Agents can't sign in to Kipi, so use Antigravity on your own computer.
-- **Grok**: **Grok** copies the URL and opens Grok's connectors. Add a custom connector named Kipi and paste the URL.
-- **Any other client**: Copy the **Remote MCP URL** (`https://<domain>/mcp`) and add it with Streamable HTTP and OAuth. Kipi needs a client that identifies itself with a client metadata URL (CIMD). Copying the URL does not authorize anything.
+- **Claude (web, desktop, or phone)**: **Open Claude** opens Claude's connector form, prefilled. Confirm it, choose OAuth sign-in with **Claude's OAuth client (CIMD)**, and authorize Kipi. Turn the connector on in your chat. Your organization may need to allow custom connectors first.
+- **Codex**: **Open Codex** opens a setup prompt in the desktop app for you to review and send.
+- **Antigravity**: **Copy command** copies a terminal command. Run it, then open `/mcp` in the Antigravity CLI, choose **kipi**, choose **Authenticate**, and paste the code Kipi shows back into Antigravity. Remote Agents can't sign in to Kipi, so use Antigravity on your own computer.
+- **Grok**: **Copy and open Grok** copies the URL and opens Grok's connectors. Add a custom connector named Kipi and paste the URL.
+- **Any other client**: Under **Another agent**, copy the **Remote MCP URL** (`https://<domain>/mcp`) and add it with Streamable HTTP and OAuth. Kipi needs a client that identifies itself with a client metadata URL (CIMD). Copying the URL does not authorize anything.
 
 ### Command line clients
 
@@ -41,7 +41,7 @@ Then set the client's MCP server command to `kipi` with the arguments `mcp serve
 Every new agent starts at the floor:
 
 - **Proposes changes**: Each change to your notes waits for you in **Proposals**. Inbox items it adds and questions it asks appear at once.
-- **Sees no notes**: A new remote agent sees nothing until you choose notes under **Choose notes**. A laptop sees the notes you chose when you ran `kipi login`, and an agent using `kipi mcp serve` on that laptop shares them.
+- **Sees no notes**: A new remote agent sees nothing until you choose notes for it in **Account**. A laptop sees the notes you chose when you ran `kipi login`, and an agent using `kipi mcp serve` on that laptop shares them.
 - **No sensitive notes**: Sensitive notes (grades, IDs, health, money, family) stay hidden until you allow them with your passkey.
 - **Needs your passkey**: For anything on the approval list ([Privacy and approvals](./privacy.md#what-needs-your-passkey)). No agent can approve.
 
@@ -57,8 +57,8 @@ An agent you connected before keeps the access you gave it when it reconnects.
 
 Every agent connects at **propose**. To change it:
 
-1. Open **Account** and find the connection under **What your connections can see and do**.
-2. Choose **Change what it can do**, then **Read**, **Suggest** (propose) or **Edit** (write).
+1. Open **Account** and find the agent. A sentence says what it can do, and the underlined words are what you can change.
+2. Press the first underlined words, such as **suggests changes to**, then pick **Read**, **Suggest** (propose) or **Edit** (write).
 3. For **Edit**, pick how long a changed fact waits: 1 to 30 days.
 4. Choose **Save**. When it gives more access, the button says **Save with your passkey**.
 
@@ -68,8 +68,8 @@ Every agent connects at **propose**. To change it:
 
 ## Choose which notes an agent sees
 
-1. Open **Account** and find the connection under **What your connections can see and do**.
-2. Choose **Choose notes** and keep **Selected notes only** on.
+1. Open **Account** and find the agent.
+2. Press the notes in its sentence, such as **no notes yet** or **all your notes**, and keep **Selected notes only** on.
 3. Pick notes by name, or open **Folders and note types** to share a whole folder or type. Selecting **Project** shares every current and future project.
 4. Choose **Save access** and confirm with your passkey.
 
@@ -81,17 +81,17 @@ Every agent connects at **propose**. To change it:
 
 ### Sensitive notes and direct reads
 
-- **Let it see sensitive notes** grants sensitive access, with your passkey. You can also grant it from a file's page. **Stop it seeing sensitive notes** takes effect at once.
-- **Allow direct reads** lets an agent with sensitive access and record-wide access read saved secret values in its answers, after a separate passkey check. An identity number that an ID document note names shows only its last 3 characters, and secrets set to **Never fill** stay withheld. Stopping sensitive access also stops direct reads.
+- "Grades, scores and IDs are **hidden**" is sensitive access. Press it and pick **Shown** to grant it, with your passkey. You can also grant it from a file's page. **Hidden** takes effect at once.
+- "It **can't read** your saved passwords" is direct reads, shown once an agent has sensitive access. **Yes** lets an agent with sensitive access and record-wide access read saved secret values in its answers, after a separate passkey check. An identity number that an ID document note names shows only its last 3 characters, and secrets set to **Never fill** stay withheld. Stopping sensitive access also stops direct reads.
 
 ### Your companies
 
-**Let it work in your companies** lets an agent work in every [company](./companies.md) you belong to, as you and within your role. It's off until you turn it on with your passkey, and **Stop it working in your companies** takes effect at once.
+Once you belong to a [company](./companies.md), each agent's sentence says whether it works in your companies. **Yes** lets it work in all of them, as you and within your role, and needs your passkey. **No** takes effect at once.
 
 ## Check activity and disconnect
 
-- **What your connections did** shows each connection's last 50 calls, including direct-read decisions and secrets read by name. Background filing is marked.
-- **Connected apps** lists each remote agent. **Disconnect** ends its access at once and keeps it out until you choose **Allow again**. Then it starts over at the floor.
+- **When it was last used**, beside an agent's name, opens its last 50 calls, including direct-read decisions and secrets read by name. Background filing is marked.
+- **Disconnect** is under those calls. It ends a remote agent's access at once and keeps it out until you choose **Allow again**. Then it starts over at the floor.
 - **Disconnect laptop** ends a laptop's connection. On the laptop itself, `kipi logout` does the same.
 - A disconnected laptop still answers from its last sync and shows that time. Kipi can't recall earlier chat messages, copies, or downloads.
 
@@ -110,6 +110,6 @@ After connecting, ask your agent "what is my current role and since when?" To tr
 ## Troubleshooting
 
 - **The agent sees nothing**: A new agent has an empty selection. Choose notes for it in **Account**.
-- **The agent can't find grades or scores**: They are sensitive. Grant **Let it see sensitive notes**.
+- **The agent can't find grades or scores**: They are sensitive. In **Account**, change **hidden** to **Shown** for that agent.
 - **A cloud agent can't reach your site**: Cloud agents can't reach `localhost`. Use your deployed Kipi address.
 - **Your client can't sign in**: It may not support a client metadata URL. Use the [local stdio server](#local-stdio-server).

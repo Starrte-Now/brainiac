@@ -32,7 +32,7 @@ The link works once and runs out in 7 days. They join with any Kipi account, and
 
 ## Fill in a form for a company
 
-First let your agent in: on **Account**, under **What your connections can see and do**, choose **Let it work in your companies** and confirm with your passkey. Then paste the form, or its link, and ask:
+First let your agent in: on **Account**, in your agent's sentence, press **doesn't work** in your companies, pick **Yes** and confirm with your passkey. Then paste the form, or its link, and ask:
 
 ```text
 Fill in this form for Acme Robotics from Kipi.

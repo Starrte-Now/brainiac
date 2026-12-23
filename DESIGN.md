@@ -98,7 +98,8 @@ screen allows in review.
 - **Files** (`FilesPage.tsx`) is every file as a sheet. What's arriving, what failed and what isn't sorted come first. One
   press takes the likely answer, and a sheet stays where it is once answered. A file's own page (`FilePage.tsx`) puts the
   document beside its name and dates, with the next one always in the same place.
-- **Account** is one page of sections with their names down the side.
+- **Account** (`auth/account.ts`) opens on who can read the record. Each agent is a sentence, and its underlined words are
+  what the person can change, right under it. The rest is one line each.
 - **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.
 - The pages for all proposals, questions, approvals and secrets still exist at their own addresses, for links from
   email and agents.

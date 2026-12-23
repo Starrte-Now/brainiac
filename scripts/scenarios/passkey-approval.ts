@@ -116,7 +116,7 @@ export default {
         await page.unroute("**/auth.js");
         await page.unroute(`${CLERK}/**`);
         await page.goto(new URL("/account", page.url()).toString());
-        await page.getByText(new RegExp(`Signed in as \\S+\\+${tag}@`)).waitFor();
+        await page.getByText(`+${tag}@`).waitFor();
         await page.locator("#sign-out").click();
         await page.waitForURL(/\/sign-in$/);
         const session = await page.request.get(new URL("/api/session", page.url()).toString());
