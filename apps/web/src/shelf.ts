@@ -1,7 +1,7 @@
-import { parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
+import { isUlid, parseNote, pathKey, PathError, resolveFile, str, ulidTime } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
-import { guessKinds, kindLabel, UNNAMED } from "./names.ts";
+import { guessKinds, kindLabel, typedKind, UNNAMED } from "./names.ts";
 import type { Kind } from "./names.ts";
 import type { FileItem } from "./record.ts";
 
@@ -10,8 +10,20 @@ export interface Shelved {
   /** What the page calls it: its note's title, or else the name it came with, which tells three photos apart. */
   readonly name: string;
   readonly noteId: string | undefined;
+  readonly notePath: string | undefined;
+  /** What it is: the person's word, or its note's where they only let an agent read it. */
+  readonly kind: string | null;
   readonly likely: Kind | undefined;
+  /** When it came in, which is when its note was made. */
+  readonly added: number | undefined;
+  /** Whether its note has left the folder uploads land in. */
+  readonly filed: boolean;
 }
+
+/** Where uploads land (UNORGANIZED in packages/base/src/vault.ts). */
+const LANDING = "unorganized/";
+/** What a file is called when it's handed over unnamed (handed.ts). */
+const UNSAID = "document";
 
 export interface Shelf {
   /** What someone just added first, then the rest, each by name as people count: page 2 before page 10. */
@@ -29,13 +41,21 @@ export interface Shelf {
 
 /** The title and id of the note about each file, read in one pass however many files there are. */
 function notesByFile(client: SyncClient | undefined) {
-  const found = new Map<string, { readonly id: string; readonly title: string | undefined }>();
+  const found = new Map<
+    string,
+    {
+      readonly id: string;
+      readonly path: string;
+      readonly title: string | undefined;
+      readonly kind: string | undefined;
+    }
+  >();
   for (const [id, note] of client?.state.remote ?? []) {
     try {
-      const { file, title } = parseNote(client?.working(id) ?? note.raw).data;
+      const { file, title, kind } = parseNote(client?.working(id) ?? note.raw).data;
       if (typeof file !== "string") continue;
       const key = pathKey(resolveFile(note.path, file));
-      if (!found.has(key)) found.set(key, { id, title: typeof title === "string" ? title : undefined });
+      if (!found.has(key)) found.set(key, { id, path: note.path, title: str(title), kind: str(kind) });
     } catch (error) {
       if (!(error instanceof PathError) && !(error instanceof Error)) throw error;
     }
@@ -59,6 +79,10 @@ export function shelfOf(
         file,
         name: note?.title === undefined || note.title === UNNAMED ? own : note.title,
         noteId: note?.id,
+        notePath: note?.path,
+        kind: file.kind === UNSAID && note?.kind !== undefined ? typedKind(note.kind) : file.kind,
+        added: note && isUlid(note.id) ? ulidTime(note.id) : undefined,
+        filed: note !== undefined && !pathKey(note.path).startsWith(LANDING),
         likely: file.confirmed ? undefined : guessKinds(file).likely,
       };
     })
@@ -71,7 +95,7 @@ export function shelfOf(
   const groups = [
     ...Map.groupBy(
       shelved.filter(({ file }) => file.confirmed),
-      ({ file }) => file.kind ?? "other",
+      ({ kind }) => kind ?? "other",
     ),
   ]
     .map(([kind, group]) => ({

@@ -52,17 +52,14 @@ export default {
       },
     },
     {
-      name: "Today asks what each one is, and one press answers",
+      name: "a file nobody has sorted waits on her files, and any word she types is what it is",
       run: async (page) => {
         await page.goto(new URL("/", page.url()).href);
-        const asked = page.locator(".sorting");
-        const name = asked.locator("h2 + p");
-        const first = await name.textContent();
-        if (!first) throw new Error("Today asked about a file with no name");
-        await asked.getByRole("button", { name: "Something else" }).click();
-        await asked.getByRole("textbox", { name: "What is it?" }).fill("Birth certificate");
-        await asked.getByRole("button", { name: "Save" }).click();
-        await asked.getByText(first, { exact: true }).waitFor({ state: "detached" });
+        await page.getByRole("link", { name: "Say what index.json is" }).click();
+        await page.getByRole("button", { name: "Something else" }).click();
+        await page.getByRole("textbox", { name: "What is it?" }).fill("Birth certificate");
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await page.getByText("Birth certificate. Saved.").first().waitFor();
         await page.goto(new URL("/record", page.url()).href);
         await page.getByRole("link", { name: "Birth certificate", exact: true }).waitFor();
       },

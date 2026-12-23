@@ -24,6 +24,23 @@ const sentence = (words: string) => {
 };
 export const kindLabel = (kind: string) => (isKind(kind) ? KINDS[kind] : sentence(kind));
 
+/** A pile of one kind, by what it holds. A kind someone typed keeps their word. */
+const PILES: Readonly<Record<string, string>> = {
+  passport: "Passports",
+  "national-id": "ID cards",
+  visa: "Visas",
+  photo: "Photos of me",
+  transcript: "Transcripts",
+  "test-report": "Test reports",
+  certificate: "Certificates",
+  letter: "Letters",
+  cv: "CVs",
+  "bank-statement": "Bank statements",
+  document: "Documents",
+  other: "Everything else",
+};
+export const pileLabel = (kind: string) => PILES[kind] ?? kindLabel(kind);
+
 const ALIASES: Readonly<Record<string, Kind>> = {
   id: "national-id",
   identity: "national-id",
@@ -34,6 +51,9 @@ const ALIASES: Readonly<Record<string, Kind>> = {
   headshot: "photo",
   "passport-photo": "photo",
   marksheet: "transcript",
+  "reference-letter": "letter",
+  "recommendation-letter": "letter",
+  "score-report": "test-report",
 };
 
 /** A kind someone typed, as the record keeps it: their word for one Kipi knows is that one. */

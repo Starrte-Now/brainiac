@@ -16,7 +16,7 @@ export default {
       name: "she adds a pile of files at once, and the one that can't be added says why",
       run: async (page) => {
         await page.locator('input[type="file"]').first().setInputFiles(papers);
-        await page.waitForURL(/\/files$/);
+        await page.waitForURL((url) => url.pathname === "/");
         await page.getByText(`${papers.length} files added`).waitFor();
         await page
           .locator('input[type="file"]')
@@ -29,12 +29,12 @@ export default {
       },
     },
     {
-      name: "one press takes Kipi's guess, and the sheet stays where it was",
+      name: "one press takes Kipi's guess, and the page goes to its pile",
       run: async (page) => {
         const guess = page.getByRole("button", { name: "transcript-ba-linguistics.pdf is: Transcript" });
         await guess.click();
-        const sheet = page.getByRole("listitem").filter({ hasText: "transcript-ba-linguistics.pdf" });
-        await sheet.getByText("Transcript", { exact: true }).waitFor();
+        await guess.waitFor({ state: "detached" });
+        await page.getByRole("button", { name: /^Transcripts\b/ }).waitFor();
       },
     },
     {
@@ -50,7 +50,7 @@ export default {
     {
       name: "she goes through them one by one, fixes the details, and they're kept",
       run: async (page) => {
-        await page.goto(new URL("/files", page.url()).toString());
+        await page.goto(new URL("/", page.url()).toString());
         await page.getByRole("link", { name: "Go through them" }).click();
         const place = page.locator(".place span");
         await place.filter({ hasText: `1 of ${papers.length}` }).waitFor();
@@ -68,7 +68,7 @@ export default {
           await place.filter({ hasText: `${n} of ${papers.length}` }).waitFor();
         }
         await page.getByRole("link", { name: "Done" }).click();
-        await page.waitForURL(/\/files$/);
+        await page.waitForURL((url) => url.pathname === "/");
       },
     },
   ],

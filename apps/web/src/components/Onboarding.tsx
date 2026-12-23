@@ -356,7 +356,7 @@ const STOPS = [
   {
     target: "nav",
     title: "Two places",
-    body: "Today is what needs you, one thing at a time. Record is everything you've kept.",
+    body: "Files is what you've added and how it's sorted. Data is what your Claude read from it, for you to check.",
   },
   {
     target: "stats",
@@ -616,7 +616,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
 export function Tour({ phone }: { readonly phone: boolean }) {
   const { tour } = useOnboarding();
-  // Where the checklist can be: Today while the record is empty, then Record.
+  // Where the checklist can be: Files while the record is empty, then Data.
   const home = useLocation({ select: ({ pathname }) => pathname === "/" || pathname === "/record" });
   useEffect(() => {
     if (tour && !home) setLive({ tour: undefined });

@@ -1,6 +1,6 @@
 # Today, Record and review
 
-**Today** shows what needs you, one thing at a time. **Record** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
+**Files** shows the first thing that needs you, and **Today** takes you through the rest, one at a time. **Data** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
 
 ## Today
 
@@ -41,7 +41,7 @@ Where your record itself says what a value should be, the flag offers that fix.
 
 ## Review items
 
-Choose **Check them, worst first** on **Record**, or carry on from **Today**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
+Choose **Check them, worst first** on **Data**, or carry on from **Today**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
 
 | Key | Action            | Effect                                          |
 | --- | ----------------- | ----------------------------------------------- |

@@ -19,9 +19,9 @@ import { track } from "../usage.ts";
 import { Proof, proofOf } from "./Proof.tsx";
 
 const PAGES = [
-  { to: "/", label: "Today" },
-  { to: "/record", label: "Record" },
-  { to: "/files", label: "Files" },
+  { to: "/", label: "Files" },
+  { to: "/record", label: "Data" },
+  { to: "/today", label: "Today" },
   { to: "/review", label: "Review" },
   { to: "/questions", label: "Questions" },
   { to: "/proposals", label: "Proposals" },

@@ -17,7 +17,7 @@ export interface Progress {
 const ended = ({ state }: Adding) => state.kind === "added" || state.kind === "failed";
 
 /** What's being added now, or nothing. */
-export function useProgress(): Progress | undefined {
+function useProgress(): Progress | undefined {
   const list = useAdding();
   if (!underway(list)) return undefined;
   const [only] = list;
@@ -28,7 +28,7 @@ export function useProgress(): Progress | undefined {
   };
 }
 
-/** One file opens where it lands. Several go to Files at once, where each shows how it's getting on. */
+/** One file opens where it lands. Several go home at once, where each shows how it's getting on. */
 function useUpload() {
   const navigate = useNavigate();
   const router = useRouter();
@@ -42,8 +42,8 @@ function useUpload() {
         .map(({ id }) => id),
     );
     const from = router.state.location.pathname;
-    const alone = files.length === 1 && adding.list().length === 0 && from !== "/files";
-    if (!alone && from !== "/files") void navigate({ to: "/files" });
+    const alone = files.length === 1 && adding.list().length === 0 && from !== "/";
+    if (!alone && from !== "/") void navigate({ to: "/" });
     const [first] = await adding.add(files);
     await refresh();
     if (!alone || !first) return;
@@ -61,7 +61,7 @@ function useUpload() {
   };
 }
 
-export const said = ({ at, of, part }: Progress) =>
+const said = ({ at, of, part }: Progress) =>
   of > 1 ? `Adding ${at} of ${of}` : part > 0 && part < 1 ? `Adding… ${Math.round(part * 100)}%` : "Adding…";
 
 export function AddFile({ label = "Add files" }: { readonly label?: string }) {
@@ -153,7 +153,7 @@ export function AddingDock({ shown }: { readonly shown: boolean }) {
   }, [busy]);
   if (!shown || (!busy && failed === 0) || (busy && list.length === 1)) return null;
   return (
-    <Link to="/files" className="adding-dock" role="status">
+    <Link to="/" className="adding-dock" role="status">
       {busy
         ? paused
           ? "Waiting for your connection"

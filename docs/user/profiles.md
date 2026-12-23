@@ -34,7 +34,7 @@ A Google Scholar profile checks up to **20** of your papers by title. Sensitive 
 
 ## Surfaces
 
-- **Site and phone**: Flags on **Record** and the profile's page, **Check now**, and **Copy**.
+- **Site and phone**: Flags on **Data** and the profile's page, **Check now**, and **Copy**.
 - **Laptop**: Profiles sync to your local copy, and your Claude sees the same flags there from the last check.
 - **Agents**: Your Claude sees each flag with the text to paste. It can add a profile, which Kipi reads once, but it can't ask for another check, since checks cost money.
 - **Browser extension**: No part.

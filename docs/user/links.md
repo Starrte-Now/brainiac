@@ -33,7 +33,7 @@ An application relies on a link when the link's `for` names it, or when one of i
 
 ## Surfaces
 
-- **Site and phone**: Flags on **Record**, and the snapshot in your files.
+- **Site and phone**: Flags on **Data**, and the snapshot in your files.
 - **Laptop**: Links sync to your local copy like any note.
 - **Agents**: Your Claude saves links, reads them and their text, and sees the flags.
 - **Browser extension**: Doesn't save links yet.

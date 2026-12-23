@@ -20,6 +20,7 @@ import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as RecordRouteImport } from './routes/record'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SecretsRouteImport } from './routes/secrets'
+import { Route as TodayRouteImport } from './routes/today'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals.index'
 import { Route as ApprovalsApprovalIdRouteImport } from './routes/approvals.$approvalId'
 import { Route as CompaniesNewRouteImport } from './routes/companies.new'
@@ -86,6 +87,11 @@ const SecretsRoute = SecretsRouteImport.update({
   path: '/secrets',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodayRoute = TodayRouteImport.update({
+  id: '/today',
+  path: '/today',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApprovalsIndexRoute = ApprovalsIndexRouteImport.update({
   id: '/approvals/',
   path: '/approvals/',
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
+  '/today': typeof TodayRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
   '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
+  '/today': typeof TodayRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
   '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
+  '/today': typeof TodayRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
   '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/review'
     | '/secrets'
+    | '/today'
     | '/approvals/$approvalId'
     | '/companies/new'
     | '/files/$fileId'
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/review'
     | '/secrets'
+    | '/today'
     | '/approvals/$approvalId'
     | '/companies/new'
     | '/files/$fileId'
@@ -268,6 +279,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/review'
     | '/secrets'
+    | '/today'
     | '/approvals/$approvalId'
     | '/companies/new'
     | '/files/$fileId'
@@ -292,6 +304,7 @@ export interface RootRouteChildren {
   RecordRoute: typeof RecordRoute
   ReviewRoute: typeof ReviewRoute
   SecretsRoute: typeof SecretsRoute
+  TodayRoute: typeof TodayRoute
   ApprovalsApprovalIdRoute: typeof ApprovalsApprovalIdRoute
   CompaniesNewRoute: typeof CompaniesNewRoute
   FilesFileIdRoute: typeof FilesFileIdRoute
@@ -383,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SecretsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/today': {
+      id: '/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof TodayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/approvals/': {
       id: '/approvals/'
       path: '/approvals'
@@ -468,6 +488,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecordRoute: RecordRoute,
   ReviewRoute: ReviewRoute,
   SecretsRoute: SecretsRoute,
+  TodayRoute: TodayRoute,
   ApprovalsApprovalIdRoute: ApprovalsApprovalIdRoute,
   CompaniesNewRoute: CompaniesNewRoute,
   FilesFileIdRoute: FilesFileIdRoute,

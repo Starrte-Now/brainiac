@@ -412,7 +412,7 @@ export function Review({
             </button>
           ) : (
             <Link to="/" className="button">
-              Back to Today
+              Back to your files
             </Link>
           )}
         </p>
