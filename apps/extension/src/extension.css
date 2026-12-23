@@ -1,18 +1,18 @@
 :root {
   color-scheme: dark;
   --bg: #000000;
-  --bg-raised: #0a0a0b;
-  --bg-input: #111113;
-  --bg-hover: #18181b;
-  --border: #1f1f23;
-  --border-strong: #2a2a30;
-  --fg: #fafafa;
-  --fg-muted: #a1a1aa;
-  --fg-faint: #71717a;
-  --accent: #6ea8ff;
+  --bg-raised: #131313;
+  --bg-input: #1c1c1c;
+  --bg-hover: #262626;
+  --border: #262626;
+  --border-strong: #3a3a3a;
+  --fg: #fff;
+  --fg-muted: #a3a3a3;
+  --fg-faint: #949494;
+  --accent: #fff;
   --accent-ink: #000000;
-  --ok: #4ade80;
-  --danger: #f87171;
+  --ok: #86d9a8;
+  --danger: #ff9a8c;
   --gap: 12px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 }
@@ -24,7 +24,7 @@ body {
   background: var(--bg);
   color: var(--fg);
   font:
-    13px/1.45 -apple-system,
+    15px/1.45 -apple-system,
     BlinkMacSystemFont,
     Inter,
     "Segoe UI",
@@ -51,7 +51,7 @@ body {
   padding: 0 16px;
 }
 h1 {
-  font-size: 17px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -63,7 +63,7 @@ p {
 }
 .faint {
   color: var(--fg-faint);
-  font: 11px var(--mono);
+  font-size: 13px;
 }
 .error {
   color: var(--danger);
@@ -72,8 +72,7 @@ p {
   color: var(--ok);
 }
 .fill {
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--bg-raised);
   padding: var(--gap);
   margin-bottom: var(--gap);
@@ -95,7 +94,7 @@ p {
   text-align: right;
 }
 .vault {
-  font: 11px var(--mono);
+  font-size: 13px;
 }
 .row {
   display: flex;
@@ -109,27 +108,29 @@ label {
 input {
   width: 100%;
   margin-bottom: var(--gap);
-  padding: 7px 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: var(--bg-input);
   color: var(--fg);
   font: inherit;
 }
 button {
-  padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  font-weight: 600;
   background: var(--bg-hover);
   color: var(--fg);
-  font: inherit;
+  font-family: inherit;
+  font-size: inherit;
   cursor: pointer;
 }
 button.primary {
-  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
-  font-weight: 500;
 }
 button:disabled {
   opacity: 0.5;

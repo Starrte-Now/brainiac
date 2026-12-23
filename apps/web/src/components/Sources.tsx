@@ -24,7 +24,7 @@ import { FileView } from "./FilePane.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
-function resolveNote(client: SyncClient, noteId: string, target: string) {
+export function resolveNote(client: SyncClient, noteId: string, target: string) {
   const notes = client.state.remote;
   if (isUlid(target)) return target;
   const from = notes.get(noteId);
@@ -217,7 +217,7 @@ export function Sources({
         onClose={() => setOpened(undefined)}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <button type="button" onClick={() => dialog.current?.close()}>
+        <button type="button" className="close" onClick={() => dialog.current?.close()}>
           Back
         </button>
         {opened && (

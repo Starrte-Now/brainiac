@@ -89,7 +89,7 @@ export function Feedback() {
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
           <Dialog.Backdrop className="palette-backdrop" />
-          <Dialog.Popup className="palette delete-dialog">
+          <Dialog.Popup className="dialog delete-dialog">
             <Message close={() => setOpen(false)} />
           </Dialog.Popup>
         </Dialog.Portal>

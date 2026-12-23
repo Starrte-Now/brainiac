@@ -11,32 +11,26 @@ import {
 import type { Check, Fields, Item, PatchOp } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import NumberFlow from "@number-flow/react";
-import {
-  ArrowUUpLeft,
-  Check as CheckMark,
-  Info,
-  PaperPlaneTilt,
-  PencilSimple,
-  Question,
-  SkipForward,
-  Wrench,
-} from "@phosphor-icons/react";
-import type { Icon } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Info } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
-import { Skeleton, SkeletonBox } from "skullet/react";
+import { Skeleton } from "skullet/react";
 
 import { typeLabel } from "../fields.ts";
-import { NoteTypeIcon } from "../icons.ts";
+import { fieldLabel } from "../names.ts";
+import { focusOf } from "../glance.ts";
+import { sorted } from "../needs.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
-import { Burst } from "./Burst.tsx";
 import { Paste } from "./Drift.tsx";
+import { Figure } from "./Figure.tsx";
+import { Mark } from "./Mark.tsx";
 import { MarkIcon, titleTransition } from "./Overview.tsx";
-import { Pip } from "./Pip.tsx";
+import { Proof, proofOf } from "./Proof.tsx";
+import { Say } from "./Say.tsx";
 import { Sources } from "./Sources.tsx";
 
 type Base = { readonly rev: number; readonly raw: string };
@@ -53,29 +47,19 @@ interface Step {
 }
 
 const KEYS = [
-  ["y", "Correct", CheckMark, "What Correct checks is right, at this version"],
-  ["e", "Edit", PencilSimple, "Open the note to change it"],
-  ["f", "Apply the fix", Wrench, "Set the value the check suggests"],
-  ["?", "Not sure", Question, "Come back to it later"],
-  ["s", "Skip", SkipForward, "Next item, nothing saved"],
-  ["u", "Undo", ArrowUUpLeft, "Put the last step back"],
-] as const satisfies ReadonlyArray<readonly [string, string, Icon, string]>;
+  ["y", "Correct", "What Correct checks is right, at this version"],
+  ["e", "Edit", "Open the note to change it"],
+  ["f", "Apply the fix", "Set the value the check suggests"],
+  ["?", "Not sure", "Come back to it later"],
+  ["s", "Skip", "Next item, nothing saved"],
+  ["u", "Undo", "Put the last step back"],
+] as const satisfies ReadonlyArray<readonly [string, string, string]>;
 type Key = (typeof KEYS)[number][0];
 
 function ReviewLoading() {
   return (
     <section className="review">
-      <div className="progress-row">
-        <span className="muted small progress">
-          <SkeletonBox width="4em" />
-        </span>
-        <span className="progress-bar" />
-      </div>
       <div className="deck">
-        {/* Outside the skeleton: Skullet draws every bar on one layer, which would put these over the top card. */}
-        {[2, 1].map((depth) => (
-          <div key={depth} className="card ghost" data-depth={depth} />
-        ))}
         <Skeleton loading label="Loading your review">
           <article className="card">
             <header>
@@ -100,9 +84,8 @@ function ReviewLoading() {
         </Skeleton>
       </div>
       <div className="keys">
-        {KEYS.map(([key, label, KeyIcon]) => (
+        {KEYS.slice(0, 2).map(([key, label]) => (
           <button key={key} type="button" className={key === "y" ? "primary" : undefined} disabled>
-            <KeyIcon size={14} weight={key === "y" ? "bold" : "regular"} />
             {label} <kbd>{key}</kbd>
           </button>
         ))}
@@ -204,8 +187,15 @@ function resumeReview() {
   return was;
 }
 
-export function Review() {
-  const { client, manifest, status, schemaLoaded, proposals } = useRecord();
+export function Review({
+  said,
+  onDone,
+}: {
+  /** What the last answer before review did. */
+  readonly said?: string | undefined;
+  readonly onDone?: () => void;
+} = {}) {
+  const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const navigate = useNavigate();
   const [now] = useState(Date.now);
   const health = overviewOf(client, manifest, now, proposals);
@@ -220,7 +210,7 @@ export function Review() {
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   const ready = status === "live" && schemaLoaded;
   if (order === undefined && client && ready) {
-    const queue = reviewQueue(health.items);
+    const queue = sorted(client, reviewQueue(health.items));
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
   if (
@@ -369,7 +359,7 @@ export function Review() {
   if (!order || order.length === 0)
     return (
       <div className="empty">
-        <Pip sticker="coffee" say="Nothing to review. Everything your Claude filed is checked." />
+        <Say>Nothing to review. Everything your Claude filed is checked.</Say>
       </div>
     );
   if (!item) {
@@ -378,12 +368,8 @@ export function Review() {
     const settled = changed > 0 && skipped + unsure.length === 0;
     return (
       <section className="review done">
-        {settled && <Burst />}
-        {settled ? (
-          <Pip sticker="rocket" size={84} say={`All ${order.length} reviewed.`} />
-        ) : (
-          <Pip sticker="coffee" size={84} say="That's the end of the review." />
-        )}
+        <Mark />
+        <h1>{settled ? `All ${order.length} reviewed.` : "That's the last one."}</h1>
         <p className="progress">
           <NumberFlow value={changed} /> changed, <NumberFlow value={skipped} /> skipped,{" "}
           <NumberFlow value={unsure.length} /> not sure.
@@ -392,9 +378,15 @@ export function Review() {
           <button type="button" onClick={() => void act("u")} disabled={steps.length === 0 || busy}>
             <ArrowUUpLeft size={14} /> Undo the last one
           </button>
-          <Link to="/" className="stamp">
-            Back to the overview
-          </Link>
+          {onDone ? (
+            <button type="button" className="primary" onClick={onDone}>
+              Done
+            </button>
+          ) : (
+            <Link to="/" className="button">
+              Back to Today
+            </Link>
+          )}
         </p>
         {message && <p role="alert">{message}</p>}
       </section>
@@ -417,164 +409,177 @@ export function Review() {
         ? "the body shown"
         : "every value and the body shown";
   const fix = fixOf(item)?.fix;
-  const behind = order.slice(at + 1, at + 3).flatMap((id) => items.get(id) ?? []);
+  const focus = focusOf(item, data, fields);
+  const listed = fields.filter((field) => field !== focus?.field);
+  const proof = proofOf(client, files, item.noteId, data, focus?.field);
+  const after = order.length - at - 1;
+  const [title, ...rest] = item.headline.split(" · ");
   return (
-    <section className="review">
-      <div className="progress-row">
-        <span className="muted small progress">
-          <NumberFlow value={at + 1} /> of {order.length}
-        </span>
-        <span className="progress-bar" aria-hidden>
-          <motion.i animate={{ scaleX: at / order.length }} />
-        </span>
-      </div>
+    <section className="review" data-proof={proof !== undefined || undefined}>
       <div className="deck">
-        {behind.map((next, depth) => (
-          <div key={next.noteId} className="card ghost" data-depth={depth + 1} aria-hidden>
-            <span className="ghost-title">{next.headline}</span>
-          </div>
-        ))}
         <AnimatePresence mode="popLayout" initial={false} custom={fly}>
           <TopCard key={item.noteId} item={item} fly={fly} onSwipe={(key) => void act(key)}>
-            <header>
-              <MarkIcon mark={item.mark} />
-              <span className="badge">
-                <NoteTypeIcon type={item.type} size={12} weight="duotone" /> {typeLabel(item.type)}
-              </span>
-              {item.usedBy.length > 0 && (
-                <span className="badge used">
-                  <PaperPlaneTilt size={12} weight="duotone" /> used by an open application
-                </span>
+            {proof && <Proof proof={proof} value={focus?.value} waiting={after} />}
+            <div className="ask">
+              <header>
+                <p className="kind">
+                  <MarkIcon mark={item.mark} />
+                  {typeLabel(item.type)}
+                  {item.usedBy.length > 0 && ", used by an open application"}
+                </p>
+                <h1 style={titleTransition(item.noteId)}>
+                  {title}
+                  {rest.length > 0 && (
+                    <small>
+                      <span className="sr-only"> · </span>
+                      {rest.join(" · ")}
+                    </small>
+                  )}
+                </h1>
+              </header>
+              {focus && (
+                <p className="focus">
+                  <Figure value={focus.value} />
+                  <span>
+                    {fieldLabel(focus.field)}
+                    {verified.has(focus.field) && <Checked />}
+                  </span>
+                </p>
               )}
-              <h1 style={titleTransition(item.noteId)}>{item.headline}</h1>
-              <div className="path">{item.path}</div>
-            </header>
-            {item.checks.length > 0 && (
-              <ul className="checks">
-                {item.checks.map((check, i) => (
-                  <li key={i}>
-                    <strong>{check.field ?? "this item"}</strong>: {check.evidence}
-                    {check.proposal && (
-                      <>
-                        {" "}
-                        <Link to="/proposals">Accept or reject the proposal</Link>
-                      </>
-                    )}
-                    {check.question && (
-                      <>
-                        {" "}
-                        <Link to="/questions" hash={check.question}>
-                          Answer existing question
-                        </Link>
-                      </>
-                    )}
-                    {check.detector === "conflict" &&
-                      check.related.map((id) => {
-                        const other = items.get(id);
-                        const owner = check.decision ?? item.noteId;
-                        if (!other) return null;
-                        return (
-                          <div key={id}>
-                            <Link to="/n/$noteId" params={{ noteId: id }}>
-                              Open {other.path}
-                            </Link>{" "}
-                            {(check.decision ? id !== owner : !data["supersedes"]) &&
-                              client.state.remote.get(id)?.class ===
-                                client.state.remote.get(owner)?.class && (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void act("f", id, check.decision)}
-                                >
-                                  {other.superseded
-                                    ? "Confirm superseded revision"
-                                    : "Keep this one and mark the other superseded"}
-                                </button>
-                              )}
-                          </div>
-                        );
-                      })}
-                    {check.fix && (
-                      <span className="muted">
-                        {" "}
-                        Fix: set {check.fix.field} to {show(check.fix.value)}.
-                      </span>
-                    )}
-                    {check.paste !== undefined && (
-                      <>
-                        {" "}
-                        <Paste text={check.paste} />
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {Array.isArray(data["sources"]) && (
-              <Sources client={client} noteId={item.noteId} sources={data["sources"]} />
-            )}
-            {fields.length > 0 && (
-              <dl className="values">
-                {fields.map((field) => (
-                  <div key={field}>
-                    <dt>
-                      {field}
-                      {verified.has(field) && <Checked />}
-                    </dt>
-                    <dd>{show(data[field])}</dd>
+              {item.checks.length > 0 && (
+                <ul className="checks">
+                  {item.checks.map((check, i) => (
+                    <li key={i}>
+                      <strong>{check.field ?? "this item"}</strong>: {check.evidence}
+                      {check.proposal && (
+                        <>
+                          {" "}
+                          <Link to="/proposals">Accept or reject the proposal</Link>
+                        </>
+                      )}
+                      {check.question && (
+                        <>
+                          {" "}
+                          <Link to="/questions" hash={check.question}>
+                            Answer existing question
+                          </Link>
+                        </>
+                      )}
+                      {check.detector === "conflict" &&
+                        check.related.map((id) => {
+                          const other = items.get(id);
+                          const owner = check.decision ?? item.noteId;
+                          if (!other) return null;
+                          return (
+                            <div key={id}>
+                              <Link to="/n/$noteId" params={{ noteId: id }}>
+                                Open {other.path}
+                              </Link>{" "}
+                              {(check.decision ? id !== owner : !data["supersedes"]) &&
+                                client.state.remote.get(id)?.class ===
+                                  client.state.remote.get(owner)?.class && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void act("f", id, check.decision)}
+                                  >
+                                    {other.superseded
+                                      ? "Confirm superseded revision"
+                                      : "Keep this one and mark the other superseded"}
+                                  </button>
+                                )}
+                            </div>
+                          );
+                        })}
+                      {check.fix && (
+                        <span className="muted">
+                          {" "}
+                          Fix: set {check.fix.field} to {show(check.fix.value)}.
+                        </span>
+                      )}
+                      {check.paste !== undefined && (
+                        <>
+                          {" "}
+                          <Paste text={check.paste} />
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {Array.isArray(data["sources"]) && (
+                <Sources client={client} noteId={item.noteId} sources={data["sources"]} />
+              )}
+              {listed.length > 0 && (
+                <dl className="values">
+                  {listed.map((field) => (
+                    <div key={field}>
+                      <dt>
+                        {fieldLabel(field)}
+                        {verified.has(field) && <Checked />}
+                      </dt>
+                      <dd>{show(data[field])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {body !== undefined && (
+                <section className="review-body" aria-label="body">
+                  <div className="review-body-name">
+                    body
+                    {item.bodyVerified && <Checked />}
                   </div>
-                ))}
-              </dl>
-            )}
-            {body !== undefined && (
-              <section className="review-body" aria-label="body">
-                <div className="review-body-name">
-                  body
-                  {item.bodyVerified && <Checked />}
-                </div>
-                {body.trim() !== "" ? (
-                  <p className="text">{body}</p>
-                ) : (
-                  <p className="muted">{empty ? BARE : "No text."}</p>
-                )}
-              </section>
-            )}
+                  {body.trim() !== "" ? (
+                    <p className="text">{body}</p>
+                  ) : (
+                    <p className="muted">{empty ? BARE : "No text."}</p>
+                  )}
+                </section>
+              )}
+              <p className="path">{item.path}</p>
+            </div>
           </TopCard>
         </AnimatePresence>
       </div>
       <Tooltip.Provider delay={450}>
         <div className="keys" role="toolbar" aria-label="Review" data-repeats>
-          {KEYS.map(([key, label, KeyIcon, hint]) => (
-            <Tooltip.Root key={key}>
-              <Tooltip.Trigger
-                render={
-                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
-                  <button
-                    type="button"
-                    data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
-                    className={key === "y" ? "primary" : undefined}
-                    onClick={() => void act(key)}
-                    disabled={
-                      busy ||
-                      (key === "f" && !fix) ||
-                      (key === "y" && empty) ||
-                      (key === "u" && steps.length === 0)
-                    }
-                  />
-                }
-              >
-                <KeyIcon size={14} weight={key === "y" ? "bold" : "regular"} />
-                {label} <kbd>{key}</kbd>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Positioner sideOffset={6}>
-                  <Tooltip.Popup className="tip">{hint}</Tooltip.Popup>
-                </Tooltip.Positioner>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-          ))}
+          {KEYS.filter(([key]) => (key !== "f" || fix) && (key !== "u" || steps.length > 0)).map(
+            ([key, label, hint]) => (
+              <Tooltip.Root key={key}>
+                <Tooltip.Trigger
+                  render={
+                    // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
+                    <button
+                      type="button"
+                      data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
+                      className={
+                        key === (fix ? "f" : "y")
+                          ? "primary"
+                          : key === "y" || key === "e"
+                            ? undefined
+                            : "ghost"
+                      }
+                      onClick={() => void act(key)}
+                      disabled={busy || (key === "y" && empty)}
+                    />
+                  }
+                >
+                  {label} <kbd>{key}</kbd>
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Positioner sideOffset={6}>
+                    <Tooltip.Popup className="tip">{hint}</Tooltip.Popup>
+                  </Tooltip.Positioner>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            ),
+          )}
         </div>
       </Tooltip.Provider>
+      <p className="after">
+        <span>{after === 0 ? "Last one" : `${after} more after this`}</span>
+        {said && steps.length === 0 && <span role="status">{said}</span>}
+      </p>
       <p className="muted small rule">
         {!empty && `Correct checks ${checks}, at this version. `}Swipe right to correct, left to skip.
         <Tooltip.Root>

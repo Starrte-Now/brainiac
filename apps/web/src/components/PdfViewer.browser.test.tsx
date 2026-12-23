@@ -1,4 +1,4 @@
-import { PdfViewer } from "@kipi/render/pdf";
+import { markValue, PdfViewer } from "@kipi/render/pdf";
 import { expect, it } from "vite-plus/test";
 import { render } from "../../test/render.tsx";
 
@@ -18,4 +18,15 @@ trailer << /Root 1 0 R /Size 5 >>
     .element(screen.getByRole("alert"))
     .toHaveTextContent("Page 3 is missing. This PDF has 2 pages.");
   expect(screen.container.querySelector("canvas")).toBeNull();
+});
+
+it("highlights a value only where the page prints it once, as a whole number", () => {
+  const page = document.createElement("div");
+  const lines = ["Listening 8.5", "Reading 8.0", "Overall 8.0", "Cumulative GPA 3.82 / 4.00", "Total 13.825"];
+  page.append(...lines.map((line) => Object.assign(document.createElement("span"), { textContent: line })));
+  const marked = () => [...page.querySelectorAll(".marked")].map((span) => span.textContent);
+  expect(markValue(page, "8.0")).toBe(false);
+  expect(marked()).toEqual([]);
+  expect(markValue(page, "3.82")).toBe(true);
+  expect(marked()).toEqual(["Cumulative GPA 3.82 / 4.00"]);
 });

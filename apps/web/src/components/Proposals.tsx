@@ -11,7 +11,7 @@ import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { noteTitle } from "./Palette.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 
 type Answer =
   | { readonly done: true }
@@ -63,7 +63,13 @@ export function Headline({
 const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function Card({ proposal, online }: { readonly proposal: ProposalItem; readonly online: boolean }) {
+export function ProposalCard({
+  proposal,
+  online,
+}: {
+  readonly proposal: ProposalItem;
+  readonly online: boolean;
+}) {
   const { client } = useRecord();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -206,12 +212,12 @@ export function Proposals() {
       </header>
       {proposals.length === 0 && (
         <div className="empty">
-          <Pip sticker="coffee" say="What your agents and connectors suggest shows up here." />
+          <Say>What your agents and connectors suggest shows up here.</Say>
         </div>
       )}
       <ul ref={list}>
         {proposals.map((proposal) => (
-          <Card key={`${proposal.id} ${proposal.kind}`} proposal={proposal} online={online} />
+          <ProposalCard key={`${proposal.id} ${proposal.kind}`} proposal={proposal} online={online} />
         ))}
       </ul>
     </section>

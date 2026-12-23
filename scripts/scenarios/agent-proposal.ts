@@ -31,10 +31,11 @@ export default {
       run: async (page, { agent }) => {
         await page.getByRole("button", { name: "Accept" }).click();
         await page.getByText("Robotics intern", { exact: true }).waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Folders" }).click();
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).click();
         await page.waitForURL(new RegExp(`/n/${ROLE}$`));
         await page
-          .getByRole("textbox", { name: /^title_short/ })
+          .getByRole("textbox", { name: /^Title short/ })
           .and(page.locator('[value="Robotics intern"]'))
           .waitFor();
         const after = await roleOf(agent);
@@ -187,7 +188,7 @@ export const projectProposal = {
 
 export const firstProject = {
   empty: true,
-  next: "/",
+  next: "/record",
   steps: [
     {
       name: "describe connects and a proposed project can be rejected and corrected",
@@ -206,7 +207,7 @@ export const firstProject = {
         const saved = page.waitForEvent("load");
         await page.getByRole("button", { name: "Save access" }).click();
         await saved;
-        await page.goto(new URL("/", page.url()).href);
+        await page.goto(new URL("/record", page.url()).href);
         await page.getByRole("button", { name: "Copy example" }).waitFor();
         for (const decision of ["Reject", "Accept"]) {
           const result = await createProject();
@@ -215,7 +216,7 @@ export const firstProject = {
           await page.getByRole("link", { name: "Open Proposals" }).click();
           await page.getByRole("button", { name: decision, exact: true }).click();
           await page.getByText("Nothing waits for you.").waitFor();
-          await page.goto(new URL("/", page.url()).href);
+          await page.goto(new URL("/record", page.url()).href);
         }
         await page.getByRole("button", { name: "Save one project (done)" }).waitFor();
       },
@@ -227,7 +228,7 @@ export const firstProject = {
         await page.getByText(summary).waitFor();
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.goto(new URL("/", page.url()).href);
+        await page.goto(new URL("/record", page.url()).href);
         await page.getByRole("button", { name: "Copy question" }).waitFor();
         await page.getByText(/No matching second read/).waitFor();
         await busKoi(freshAgent());

@@ -56,6 +56,8 @@ and every risky change approved by you.
 
 - #51 mock rounds: direction A, Workbench (T3 Code's frame), then motion at the Max level, then the tactile
   character direction: Pin UI's physical objects as reference, stick-it-up's Pip as mascot, Phosphor icons.
+- Replaced in December 2026: the Workbench frame, Pip, the stamp and the file box. Every page asked for attention at
+  once. One queue, one dot and real pages took their place (`DESIGN.md`).
 - Rejected: dev-tool glow (Vapi-like), badge collections with invented achievements, an editorial archive look.
   All read as generated rather than made.
 - Mobbin references in those mocks: Plane intake, Mercury and Aboard approvals, Evernote and Air viewers, Fabric
@@ -63,8 +65,8 @@ and every risky change approved by you.
 
 ## Product Principles
 
-1. Show the record, not the app. Chrome stays quiet so values carry the screen.
+1. One thing at a time. A screen asks for one decision, and says when there is nothing to decide.
 2. Every decision is one key or one swipe, and can be undone.
 3. Motion explains a change the person made; nothing moves on its own.
-4. Character comes from made things (stickers, stamps, a file box), never from invented data.
-5. Dense by default, readable at 390px.
+4. Character comes from the person's own documents, never from invented data.
+5. Large and few. What isn't needed now is one step away, and works at 390px.

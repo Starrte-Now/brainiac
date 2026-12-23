@@ -45,7 +45,7 @@ async function expectOriginal(page: Page, expected: Locator) {
 }
 
 export default {
-  next: "/",
+  next: "/record",
   steps: [
     {
       name: "her agent can't find the file she just uploaded",
@@ -106,8 +106,7 @@ export default {
         await rail.getByText("such as your grades, test scores and IDs").last().waitFor();
         await rail.getByRole("button", { name: "Approve with your passkey" }).click();
         await rail.getByText("Can reach this file").waitFor();
-        await page.getByLabel("What is this file?").fill("test-report");
-        await page.getByRole("button", { name: "Confirm kind" }).click();
+        await page.getByRole("button", { name: "Test report", exact: true }).click();
         await rail
           .getByRole("button", { name: "Copy prompt" })
           .waitFor({ timeout: READING_MS })

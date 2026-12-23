@@ -19,50 +19,52 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
   const target = next ? URL.parse(next, origin) : null;
   if (target?.origin === origin) return target.href;
   if (clerk && target?.origin === clerk && AUTHORIZE.has(target.pathname)) return target.href;
-  return `${origin}/account`;
+  return `${origin}/`;
 };
 
-const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="#1c1a16" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/><circle cx="63" cy="63" r="3.8" fill="#ffb000"/></svg>`;
+const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/></svg>`;
 
 const page = (title: string, body: string, script: string, head = "", heading = title, back = false) =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Kipi</title>${head}
+<title>${title} · Kipi</title><meta name="theme-color" content="#000000"><script src="/theme.js"></script><link rel="stylesheet" href="/fonts.css">${head}
 <style>
-:root{--bg:#f5f1e8;--raised:#fbf9f3;--hover:#ebe4d5;--line:#e0d8c7;--line-2:#d2c8b3;--fg:#1c1a16;--muted:#57514a;--faint:#6a6357;--accent:#ad411b;--danger:#b42318;--ink:#16140f;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;color-scheme:light}
+:root{--bg:#000;--raised:#131313;--input:#1c1c1c;--hover:#262626;--line:#262626;--line-2:#3a3a3a;--fg:#fff;--muted:#a3a3a3;--faint:#949494;--accent:#fff;--on-accent:#000;--danger:#ff9a8c;--ink:#000;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--display:"Funnel Display Variable",system-ui,sans-serif;color-scheme:dark}
+[data-theme=white]{--bg:#fff;--raised:#f5f5f5;--input:#eee;--hover:#e4e4e4;--line:#e2e2e2;--line-2:#c9c9c9;--fg:#111;--muted:#5c5c5c;--faint:#6b6b6b;--accent:#111;--on-accent:#fff;--danger:#b3261e;color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
-body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:14px/1.5 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
-header,footer{display:flex;align-items:center;padding:22px 28px}
-header a{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:inherit;text-decoration:none}header svg{width:22px;height:22px}
-header a.back{margin-left:auto;font-size:13px;font-weight:500;color:var(--muted)}header a.back:hover{color:var(--fg)}
-main{width:100%;max-width:calc(24rem + 32px);margin:4.5rem auto 3rem;padding:0 16px}
-footer{margin-top:auto;justify-content:flex-end;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase}footer a{color:var(--faint);text-decoration:none}
-h1{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em;margin:0 0 26px}h1 span{display:block;color:var(--faint)}
-h2{font-size:15px;font-weight:600;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-form,section{margin:0 0 1.5rem}label{display:block;font-size:12px;font-weight:500;color:var(--muted)}
-input{display:block;width:100%;height:44px;margin:6px 0 10px;padding:0 14px;font:inherit;font-size:15px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:6px}
-.scope li{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}.scope button{justify-self:start;max-width:100%;height:auto;min-height:40px}
-.picker{overflow-wrap:anywhere;margin:10px 0}.picker label{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px;color:var(--fg)}.picker input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--accent)}[data-choices],[data-groups],[data-preview]{max-height:14rem;overflow:auto;padding:6px 10px;background:var(--raised);border:1px solid var(--line);border-radius:6px}[data-count]{font-weight:500;margin:12px 0 4px}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}
+header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
+header a.back{margin-left:auto;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header a.back:hover{color:var(--fg)}
+main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
+footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
+h1{font:600 clamp(42px,6vw,76px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance;margin:0 0 34px}h1 span{display:block}
+h2{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form,section{margin:0 0 2.2rem}label{display:block;font-size:15px;font-weight:500;color:var(--muted)}
+input{display:block;width:100%;height:52px;margin:6px 0 10px;padding:0 16px;font:inherit;font-size:17px;color:inherit;background:var(--input);border:1px solid transparent;border-radius:12px}
+.scope li{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}.scope button{justify-self:start;max-width:100%;height:auto;min-height:44px}
+.picker{overflow-wrap:anywhere;margin:10px 0}.picker label{display:flex;align-items:center;gap:10px;padding:7px 0;min-height:44px;font-size:16px;color:var(--fg)}.picker input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--accent)}[data-choices],[data-groups],[data-preview]{max-height:14rem;overflow:auto;padding:6px 10px;background:var(--raised);border:0;border-radius:12px}[data-count]{font-weight:500;margin:12px 0 4px}
 input[name=otp]{font:500 20px var(--mono);letter-spacing:.4em}
-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 16px;font:inherit;font-weight:500;color:#fff;background:var(--accent);border:1px solid var(--accent);border-radius:6px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
-button:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
-button.quiet{color:var(--fg);background:none;border-color:var(--line-2)}button.quiet:hover{background:var(--hover)}
-button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;font-size:13px;font-weight:400;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
-.wide{width:100%;height:44px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
-.or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-.note{color:var(--faint);font-size:12.5px}#error{color:var(--danger)}code{font:12.5px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 20px;font:inherit;font-weight:600;color:var(--on-accent);background:var(--accent);border:0;border-radius:99px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
+button:hover{background:color-mix(in srgb,var(--accent) 86%,var(--bg))}button:active{transform:scale(.97)}button svg{width:16px;height:16px}
+button.quiet{color:var(--fg);background:var(--input)}button.quiet:hover{background:var(--hover)}
+button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;font-size:15px;font-weight:400;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
+.wide{width:100%;min-height:52px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
+.or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font-size:15px;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.note{color:var(--muted);font-size:15px}#error{color:var(--danger)}code{font:14px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}#connection-permissions li{flex-direction:column;align-items:stretch;gap:.5rem}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
 .agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
-.agents a,.agents button{display:block;height:auto;text-align:left;padding:10px 12px;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:10px;font:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
-.agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
-details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
+.agents a,.agents button{display:block;height:auto;text-align:left;padding:16px 18px;color:inherit;background:var(--raised);border:0;border-radius:18px;font:inherit;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:15px;font-weight:400;color:var(--muted)}
+details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;flex:none;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
+h3{font-size:16px;font-weight:600;margin:28px 0 0}.steps{margin:22px 0;padding:0;list-style:none;counter-reset:s}.steps li{justify-content:flex-start;align-items:baseline;gap:14px;border:0;padding:5px 0;counter-increment:s;display:block;padding-left:34px;position:relative}.steps li::before{content:counter(s);position:absolute;left:0;font:600 20px/1.2 var(--display)}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 ${LEVEL_STYLES}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
-</style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/">← Back to your record</a>' : ""}</header>
+</style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/record">← Back to your record</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
-<footer><a href="https://github.com/arkieforge/brainiac">GitHub</a></footer>
+<footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>
 <script src="/auth.js"></script>
 <script>
 const run = (fn) => async (event) => {
@@ -340,9 +342,7 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
-<p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
-<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing. The team also sees how you and your agents use Kipi and what fails. Turn off <a href="#usage-sharing">Help improve Kipi</a> to delete that too.</p>
-<p>Choose an agent and authorize Kipi. Laptop setup is optional.</p>
+<p>A new agent sees nothing until you choose notes for it, and its changes wait for you. Grades, scores and IDs stay hidden until your passkey allows them. Passwords and ID numbers need a separate yes.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
 <a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
@@ -352,7 +352,9 @@ ${
 <p id="copy-status" class="note" role="status"></p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<p class="note">Ask your agent to run Kipi describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/">return to Overview</a>.</p>
+<ol class="steps"><li>Connect it above, then ask it to run Kipi describe.</li><li><a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a>, and choose the notes it can see.</li><li><a href="/record">Return to your record</a>. What it suggests shows up on Today.</li></ol>
+<p class="note">By default the Kipi team gets redacted search questions, note titles and result types, and how you and your agents use Kipi, never what a note says. Turn off <a href="#search-sharing">Help improve search</a> or <a href="#usage-sharing">Help improve Kipi</a> to stop and delete it.</p>
+<h3>Step by step</h3>
 <details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Kipi. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
 <details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Kipi in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
@@ -811,6 +813,20 @@ export function authScript(mode: {
         busy = false;
       }
     };
+    // Clerk's cards in the page's own colours. It mixes shades from them, so it needs values, not var(--bg).
+    const skin = (elements) => {
+      const page = getComputedStyle(document.documentElement);
+      const of = (name) => page.getPropertyValue(name).trim();
+      return {
+        variables: {
+          colorBackground: of("--raised"), colorForeground: of("--fg"), colorMutedForeground: of("--muted"),
+          colorPrimary: of("--accent"), colorPrimaryForeground: of("--on-accent"), colorNeutral: of("--fg"),
+          colorInput: of("--input"), colorInputForeground: of("--fg"), colorDanger: of("--danger"),
+          borderRadius: "0.75rem", fontFamily: '"Funnel Sans Variable", system-ui, sans-serif',
+        },
+        elements,
+      };
+    };
     return {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
@@ -829,7 +845,7 @@ export function authScript(mode: {
         // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
         // Kipi passkey to the right button.
-        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: { elements: { footerAction__usePasskey: { display: "none" } } } } };
+        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: skin({ rootBox: { width: "100%" }, cardBox: { width: "100%" }, footerAction__usePasskey: { display: "none" } }) } };
         showForm();
         return true;
       },
@@ -856,11 +872,11 @@ export function authScript(mode: {
       }),
       // Clerk's consent card for the MCP client its authorize step sent here: it reads the request from the address and
       // posts the answer to Clerk itself. As wide as the page's column, not Clerk's 25rem.
-      consent: (element) => { window.Clerk.mountOAuthConsent(element, { appearance: { elements: { cardBox: { width: "100%" } } } }); return true; },
+      consent: (element) => { window.Clerk.mountOAuthConsent(element, { appearance: skin({ cardBox: { width: "100%" } }) }); return true; },
       go: (url) => location.replace(window.Clerk.buildUrlWithAuth(url)),
       // Clerk's profile, without its button to add a Clerk passkey, which would be a second one that approves nothing.
       // Its list stays, so an older one can be removed.
-      manage: () => { window.Clerk.openUserProfile({ appearance: { elements: { profileSectionPrimaryButton__passkeys: { display: "none" } } } }); return true; },
+      manage: () => { window.Clerk.openUserProfile({ appearance: skin({ profileSectionPrimaryButton__passkeys: { display: "none" } }) }); return true; },
     };
   })()`;
   return new Response(`window.kipiAuth = ${mode.dev || !clerk ? none : clerk};\n`, {

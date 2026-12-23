@@ -11,6 +11,7 @@ import reviewBody from "./review-body.ts";
 import reviewChecked from "./review-checked.ts";
 import reviewUnchecked from "./review-unchecked.ts";
 import type { Scenario } from "./scenario.ts";
+import sampleFiles from "./sample-files.ts";
 import seededRecord from "./seeded-record.ts";
 import signInAddress from "./sign-in-address.ts";
 import uploadHandoff from "./upload-handoff.ts";
@@ -30,6 +31,7 @@ export const SCENARIOS = {
   "review-conflict": reviewConflict,
   "review-checked": reviewChecked,
   "review-unchecked": reviewUnchecked,
+  "sample-files": sampleFiles,
   "seeded-record": seededRecord,
   "sign-in-address": signInAddress,
   "upload-handoff": uploadHandoff,

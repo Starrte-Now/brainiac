@@ -4,7 +4,7 @@ Connect Claude, Codex, or any MCP client to your record so it can answer from yo
 
 ## Quick setup
 
-Open **Account → Connect an agent** (also in the sidebar), pick your agent, and authorize Kipi in the browser.
+Open **Account → Connect an agent** (also in **Folders**), pick your agent, and authorize Kipi in the browser.
 
 - **Claude (web, desktop, or phone)**: **Claude** opens Claude's connector form, prefilled. Confirm it, choose OAuth sign-in with **Claude's OAuth client (CIMD)**, and authorize Kipi. Turn the connector on in your chat. Your organization may need to allow custom connectors first.
 - **Codex**: **Codex** opens a setup prompt in the desktop app for you to review and send.
@@ -95,7 +95,7 @@ Every agent connects at **propose**. To change it:
 
 After connecting, ask your agent "what is my current role and since when?" To try the save-and-cite flow:
 
-1. On **Overview**, ask your agent to run Kipi `describe`.
+1. On **Record**, ask your agent to run Kipi `describe`.
 2. In **Account**, choose notes for the agent and select **Project** under **Folders and note types**. Save access with your passkey.
 3. Ask your agent to save a real project with one decision. The checklist's **Copy example** gives a prompt to edit.
 4. Accept its proposal in **Proposals**, then check the summary in **Review** and choose **Correct**.

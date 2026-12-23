@@ -52,9 +52,9 @@ ${choices(connection)
 }
 
 export const LEVEL_STYLES = `.levels{margin:0}.levels fieldset{border:0;margin:0;padding:0;min-width:0}.levels legend{padding:0 0 9px;font-weight:600}
-.levels fieldset label{display:grid;grid-template-columns:17px minmax(0,1fr);gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--fg);cursor:pointer}.levels fieldset label:first-of-type{border-top:1px solid var(--line)}
+.levels fieldset label{display:grid;grid-template-columns:17px minmax(0,1fr);gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px;color:var(--fg);cursor:pointer}.levels fieldset label:first-of-type{border-top:1px solid var(--line)}
 .levels input{width:17px;height:17px;margin:2px 0 0;padding:0;accent-color:var(--accent)}.levels label strong{font-weight:600}.levels label .note{grid-column:2;font-weight:400}
-.levels .wait{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:14px;font-weight:400;color:var(--fg)}.levels select{min-height:40px;padding:0 10px;font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line-2);border-radius:6px}
+.levels .wait{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:16px;font-weight:400;color:var(--fg)}.levels select{min-height:44px;padding:0 12px;font:inherit;color:inherit;background:var(--input);border:0;border-radius:10px}
 .levels .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.changing>:not(.levels,strong){display:none!important}.failed{margin:10px 0 0;color:var(--danger)}.failed:empty{display:none}button:disabled{opacity:.5;cursor:default}`;
 
 export const editLevels = `

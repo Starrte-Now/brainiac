@@ -65,7 +65,42 @@ function openPdf(bytes: Uint8Array) {
 
 const MAX_PAGES = 200;
 
-function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; width: number }) {
+/**
+ * Highlights `value` in a page's text. Only where the page prints it exactly once: a score of 8.0 can appear on
+ * several lines, and pointing at the wrong one is worse than pointing at none.
+ */
+export function markValue(layer: HTMLElement, value: string): boolean {
+  const text = value.trim();
+  if (text === "") return false;
+  const edge = String.raw`[\p{L}\p{N}.,]`;
+  const escaped = text.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  const whole = new RegExp(String.raw`(?<!${edge})${escaped}(?!${edge}*[\p{L}\p{N}])`, "gu");
+  const spans = [...layer.querySelectorAll("span")].filter((span) => span.childElementCount === 0);
+  const hits = spans.flatMap((span) => [...span.textContent.matchAll(whole)].map(() => span));
+  if (hits.length !== 1) return false;
+  const [hit] = hits;
+  if (!hit) return false;
+  hit.classList.add("marked");
+  // A page shown in a small window opens on the line that matters. Only that window moves, never the whole screen.
+  const frame = hit.closest("[data-follow-mark]");
+  if (frame) {
+    const [line, view] = [hit.getBoundingClientRect(), frame.getBoundingClientRect()];
+    frame.scrollTop += line.top + line.height / 2 - (view.top + view.height / 2);
+  }
+  return true;
+}
+
+function PdfPage({
+  pdf,
+  index,
+  width,
+  mark,
+}: {
+  pdf: PDFDocumentProxy;
+  index: number;
+  width: number;
+  mark?: string | undefined;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
@@ -103,6 +138,8 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
         textContentSource: page.streamTextContent(),
       });
       await Promise.all([paint.promise, layer.render()]);
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup may run while the page paints.
+      if (!cancelled && mark !== undefined) markValue(text.current, mark);
     })().catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "This page could not render.");
     });
@@ -112,7 +149,7 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
       layer?.cancel();
       void Promise.allSettled([paint?.promise]).then(() => loaded?.cleanup());
     };
-  }, [pdf, index, width]);
+  }, [pdf, index, width, mark]);
   return (
     <div className="pdf-page" aria-label={`Page ${index + 1}`}>
       <canvas ref={canvas} />
@@ -125,9 +162,12 @@ function PdfPage({ pdf, index, width }: { pdf: PDFDocumentProxy; index: number; 
 export function PdfViewer({
   bytes,
   page,
+  mark,
 }: {
   readonly bytes: Uint8Array;
   readonly page?: number | undefined;
+  /** A value to highlight on the cited page. */
+  readonly mark?: string | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
@@ -165,7 +205,7 @@ export function PdfViewer({
         page >= 1 &&
         page <= pdf.numPages &&
         Number.isSafeInteger(page) &&
-        width > 0 && <PdfPage key={page} pdf={pdf} index={page - 1} width={width} />}
+        width > 0 && <PdfPage key={page} pdf={pdf} index={page - 1} width={width} mark={mark} />}
       {pdf &&
         page === undefined &&
         width > 0 &&

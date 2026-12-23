@@ -1,65 +1,38 @@
-import {
-  Fingerprint,
-  House,
-  Key,
-  List,
-  MagnifyingGlass,
-  PlugsConnected,
-  Question,
-  SealCheck,
-  Trash,
-  Tray,
-  UserCircle,
-  X,
-} from "@phosphor-icons/react";
-import type { Icon } from "@phosphor-icons/react";
+import { MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
-import {
-  AnimatePresence,
-  MotionConfig,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-} from "motion/react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { PointerEvent, ReactNode } from "react";
-import { PipDetectiveSticker } from "stick-it-up";
+import { MotionConfig } from "motion/react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { Drawer } from "vaul";
 
-import { BASE, calm, PHONE, SPRING } from "../motion.ts";
+import { BASE, PHONE } from "../motion.ts";
+import { useNeeds } from "../needs.ts";
 import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord } from "../record.ts";
-import type { Status } from "../record.ts";
+import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
+import { DropAnywhere } from "./AddFile.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
+import { Mark } from "./Mark.tsx";
 import { ChecklistChip, Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 import { Tree } from "./Tree.tsx";
 
-const STATUS: Record<Status, string> = {
-  loading: "Loading…",
-  connecting: "Connecting…",
-  live: "Live",
-  offline: "Offline",
-  "signed-out": "Signed out",
-};
+const PLACES = [
+  { to: "/", label: "Today" },
+  { to: "/record", label: "Record" },
+] as const;
 
-const NAV: ReadonlyArray<{
-  readonly to: "/" | "/review" | "/questions" | "/proposals" | "/approvals" | "/secrets";
-  readonly label: string;
-  readonly icon: Icon;
-}> = [
-  { to: "/", label: "Overview", icon: House },
-  { to: "/review", label: "Review", icon: SealCheck },
-  { to: "/questions", label: "Questions", icon: Question },
-  { to: "/proposals", label: "Proposals", icon: Tray },
-  { to: "/approvals", label: "Approvals", icon: Fingerprint },
-  { to: "/secrets", label: "Secrets", icon: Key },
-];
+/** Notes, files and what's behind the record sit under Record. The old queue pages belong to Today. */
+const placeOf = (pathname: string) =>
+  /^\/(?:record|n\/|files\/|deleted)/.test(pathname)
+    ? "/record"
+    : /^\/(?:$|review|questions|proposals|approvals)/.test(pathname)
+      ? "/"
+      : undefined;
 
 const onPhoneChange = (listener: () => void) => {
   const query = matchMedia(PHONE);
@@ -73,34 +46,23 @@ const usePhone = () =>
     () => false,
   );
 
-function FindButton({ onOpen }: { readonly onOpen: () => void }) {
-  const x = useSpring(useMotionValue(0), SPRING);
-  const y = useSpring(useMotionValue(0), SPRING);
-  const still = useReducedMotion();
-  const lean = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType !== "mouse" || still) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    x.set(((event.clientX - box.left) / box.width - 0.5) * 8);
-    y.set(((event.clientY - box.top) / box.height - 0.5) * 5);
-  };
+function Places({ here }: { readonly here: string | undefined }) {
+  return PLACES.map(({ to, label }) => (
+    <Link key={to} to={to} aria-current={here === to ? "page" : undefined}>
+      {label}
+    </Link>
+  ));
+}
+
+/** Its own component, so working out what waits never redraws the page under the header. */
+function Home({ onToday }: { readonly onToday: boolean }) {
+  const { proposals, questions, unsorted, review } = useNeeds();
+  const needed = proposals.length + questions.length + unsorted.length + review.length > 0;
   return (
-    <motion.button
-      type="button"
-      className="find"
-      data-tour="find"
-      aria-label="Go to a note"
-      style={{ x, y }}
-      onPointerMove={lean}
-      onPointerLeave={() => {
-        x.set(0);
-        y.set(0);
-      }}
-      onClick={onOpen}
-    >
-      <MagnifyingGlass size={14} />
-      <span className="find-label">Go to a note</span>
-      <kbd>⌘K</kbd>
-    </motion.button>
+    <Link to="/" className="home" aria-label={needed ? "Today: something needs you" : "Today"}>
+      {/* On Today the dot is on the thing itself. */}
+      <Mark needed={needed && !onToday} />
+    </Link>
   );
 }
 
@@ -118,8 +80,10 @@ export function Shell({
   const [palette, setPalette] = useState(false);
   const phone = usePhone();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const dot = useRef<HTMLSpanElement>(null);
+  const theme = useTheme();
+  const here = placeOf(pathname);
   useEffect(() => void start(), []);
+  useEffect(followDevice, []);
   // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
   useEffect(() => {
     if (status !== "loading" && status !== "signed-out") viewed(pathname);
@@ -133,30 +97,11 @@ export function Shell({
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => {
-    if (!client) return;
-    const shown = new Map([...client.state.remote.keys()].map((id) => [id, client.working(id)]));
-    return client.subscribe((ids) => {
-      let arrived = false;
-      for (const id of ids) {
-        const remote = client.state.remote.get(id);
-        if (remote && remote.raw !== shown.get(id)) arrived = arrived || client.working(id) === remote.raw;
-        shown.set(id, client.working(id));
-      }
-      if (!arrived || calm()) return;
-      dot.current?.animate(
-        [
-          { transform: "scale(1)", opacity: 0.7 },
-          { transform: "scale(3.2)", opacity: 0 },
-        ],
-        { duration: 900, easing: "cubic-bezier(0.23, 1, 0.32, 1)", pseudoElement: "::after" },
-      );
-    });
-  }, [client]);
   if (status === "signed-out")
     return (
-      <div className="empty signed-out">
-        <Pip sticker="thinking" say="Sign in to see your record." />
+      <div className="clear">
+        <Mark />
+        <Say>Sign in to see your record.</Say>
         <a className="button" href={`/sign-in?next=${encodeURIComponent(location.pathname)}`}>
           Sign in
         </a>
@@ -183,79 +128,58 @@ export function Shell({
     <MotionConfig reducedMotion="user" transition={BASE}>
       <div className="app">
         <header className="bar">
+          <Home onToday={here === "/"} />
+          <nav data-tour="nav" aria-label="Main">
+            <Places here={here} />
+            <button type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+              Folders
+            </button>
+          </nav>
           <button
             type="button"
-            className="drawer-toggle ghost"
-            aria-expanded={drawer}
-            aria-label={drawer ? "Close your notes" : "Your notes"}
-            onClick={() => setDrawer(!drawer)}
+            className="find"
+            data-tour="find"
+            aria-label="Find anything"
+            onClick={() => setPalette(true)}
           >
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span
-                key={drawer ? "close" : "open"}
-                initial={{ opacity: 0, rotate: -45, scale: 0.6 }}
-                animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                exit={{ opacity: 0, rotate: 45, scale: 0.6 }}
-                className="flex"
-              >
-                {drawer ? <X size={18} /> : <List size={18} />}
-              </motion.span>
-            </AnimatePresence>
+            <MagnifyingGlass size={17} />
+            <span className="find-label">Find anything</span>
+            <kbd>⌘K</kbd>
           </button>
-          <Link to="/" className="brand" aria-label="Kipi, your record">
-            <PipDetectiveSticker size={26} aria-hidden className="brand-pip" />
-            <span className="brand-name">Kipi</span>
-          </Link>
-          <nav data-tour="nav">
-            {NAV.map(({ to, label, icon: Nav }) => {
-              const here = pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  aria-current={here ? "page" : undefined}
-                  aria-label={label}
-                  title={label}
-                >
-                  {here && <motion.span layoutId="nav-pill" className="nav-pill" transition={SPRING} />}
-                  <Nav size={15} weight={here ? "fill" : "regular"} />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <FindButton onOpen={() => setPalette(true)} />
-          <span className="status" data-status={status}>
-            <span className="dot" ref={dot} />
-            <span>
-              {STATUS[status]}
-              {status === "offline" && <span className="status-more">: showing this device's copy</span>}
+          {status !== "live" && status !== "loading" && (
+            <span className="status" role="status">
+              {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
             </span>
-          </span>
+          )}
           <Feedback />
           <a href="/account" className="account" aria-label="Account">
-            <UserCircle size={20} weight="duotone" />
+            <UserCircle size={24} />
           </a>
         </header>
-        {phone ? (
-          <Drawer.Root open={drawer} onOpenChange={setDrawer} direction="left">
-            <Drawer.Portal>
-              <Drawer.Overlay className="drawer-overlay" />
-              <Drawer.Content className="drawer" aria-describedby={undefined}>
-                <Drawer.Title className="sr-only">Your notes</Drawer.Title>
-                {side}
-              </Drawer.Content>
-            </Drawer.Portal>
-          </Drawer.Root>
-        ) : (
-          <aside className="side" data-tour="side">
-            {side}
-          </aside>
-        )}
+        {/* handleOnly: dragging from anywhere captures the pointer, and then a click never reaches the tree's own rows. */}
+        <Drawer.Root open={drawer} onOpenChange={setDrawer} direction="left" handleOnly>
+          <Drawer.Portal>
+            <Drawer.Overlay className="drawer-overlay" />
+            <Drawer.Content className="drawer" aria-describedby={undefined}>
+              <Drawer.Title className="sr-only">Your notes</Drawer.Title>
+              {side}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
         <main className="main">{children}</main>
+        <nav className="tabs" aria-label="Main, at the bottom">
+          <Places here={here} />
+          <button type="button" onClick={() => setPalette(true)}>
+            Find
+          </button>
+          <button type="button" onClick={() => setDrawer(true)}>
+            Folders
+          </button>
+        </nav>
+        <DropAnywhere />
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
-        <Toaster position="bottom-center" theme="light" />
+        <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />
       </div>
     </MotionConfig>
   );

@@ -10,7 +10,7 @@ Each settings note sits in `settings/` and has a kind:
 | ------------- | --------------------------------------------------------------------------- |
 | `agents.md`   | House rules for every agent: names, tone, what never to claim.              |
 | `glossary.md` | Your words, such as "CGPA = GPA" or "NTU = Northvale Technical University". |
-| `views.md`    | How you want the overview grouped, saved filters, collections, pins.        |
+| `views.md`    | How you want your record grouped, saved filters, collections, pins.         |
 | `review.md`   | Review cadence, which checks matter to you, how many questions at once.     |
 | `outputs.md`  | CV template, spelling, date style, page limits, photo by country.           |
 

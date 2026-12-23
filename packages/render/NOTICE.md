@@ -18,3 +18,6 @@ License (`LICENSE-t3code`), Copyright (c) 2026 T3 Tools Inc. Each such file says
 Some of the Office viewer's files are in turn adapted from [opencode](https://github.com/sst/opencode), under
 the MIT License (`LICENSE-opencode`), Copyright (c) 2025 opencode, and say so at their top. The engines
 themselves are the `@betteroffice/*` packages (Apache-2.0; the bundled fonts are under their own open licenses).
+
+`src/image.tsx` loads [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0, built on libheif), unmodified and as
+its own file, only to show an iPhone photo in a browser that can't.

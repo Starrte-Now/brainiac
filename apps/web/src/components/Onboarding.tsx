@@ -15,7 +15,6 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { KuroRocketSticker, PipDetectiveSticker } from "stick-it-up";
 
 import { calm, GLIDE } from "../motion.ts";
 import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
@@ -77,7 +76,7 @@ function Panel({ step, progress }: { readonly step: Step; readonly progress: Pro
     case "tour":
       return (
         <>
-          <p>Pip points out where your notes, Review and your agent's questions live.</p>
+          <p>See where your notes live and where the things that need you show up.</p>
           <div className="task-acts">
             <button type="button" onClick={startTour}>
               Start tour
@@ -228,7 +227,16 @@ function Task({
   );
 }
 
-export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item>; readonly files: number }) {
+export function Checklist({
+  items,
+  files,
+  quiet = false,
+}: {
+  readonly items: ReadonlyArray<Item>;
+  readonly files: number;
+  /** Beside something that matters more: every step starts closed. */
+  readonly quiet?: boolean;
+}) {
   const { status, schemaLoaded, proposals, client } = useRecord();
   const { saved, row, offered } = useOnboarding();
   const shut = saved.hidden === true || saved.dismissed === true;
@@ -256,8 +264,8 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   useLayoutEffect(() => {
     if (status !== "live" || !schemaLoaded || !fresh || offered) return;
     if (established) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
-    else if (document.querySelector('[role="dialog"]')) setLive({ offered: true });
-    else setLive({ tour: "intro", offered: true });
+    // The checklist offers the tour. Opening it over someone's first screen would ask two things at once.
+    else setLive({ offered: true });
   }, [status, schemaLoaded, fresh, offered, established]);
   const checked = items.some(
     (item) =>
@@ -271,7 +279,8 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   const required = steps.filter((step) => step.id !== "tour" || saved.tour !== "skipped");
   const count = required.filter((step) => step.done).length;
   const all = count === required.length;
-  const open = row === undefined ? required.find((step) => !step.done)?.id : row;
+  const next = quiet ? undefined : required.find((step) => !step.done)?.id;
+  const open = row === undefined ? next : row;
   // Where setup stands, each time it moves, so the team sees which step people stop at.
   const reached = steps.flatMap((step) => (step.done ? [step.id] : [])).join(",");
   useEffect(() => {
@@ -282,18 +291,11 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
       <div>
         <section className="checklist" data-tour="checklist" aria-label="Getting started">
           <header>
-            <span className="pip-sticker">
-              {all ? (
-                <KuroRocketSticker size={36} aria-hidden />
-              ) : (
-                <PipDetectiveSticker size={36} aria-hidden />
-              )}
-            </span>
             <div className="checklist-head">
               <h2>{all ? "Your record is started" : "Let's fill your record"}</h2>
               <p>
                 {all
-                  ? "Nothing else to set up. Pip keeps the next step on this page."
+                  ? "Nothing else to set up. The next step stays on this page."
                   : "Save one decision and ask for it in a new chat."}
               </p>
             </div>
@@ -339,7 +341,7 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
       onClick={() => {
         flushSync(() => save((s) => ({ ...s, hidden: false })));
         onOpen();
-        void navigate({ to: "/" }).then(() =>
+        void navigate({ to: "/record" }).then(() =>
           document.querySelector<HTMLElement>('[data-tour="checklist"] header button')?.focus(),
         );
       }}
@@ -352,36 +354,25 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
 
 const STOPS = [
   {
-    target: "side",
-    title: "Your record lives here",
-    body: "Each note is one fact about you: a degree, a score, a role. Plain markdown, with the file it came from.",
+    target: "nav",
+    title: "Two places",
+    body: "Today is what needs you, one thing at a time. Record is everything you've kept.",
   },
   {
     target: "stats",
-    title: "How healthy it is",
-    body: "Every count comes from a stored field. Unchecked means it isn't verified and sourced yet, so it says so.",
-  },
-  {
-    target: "review",
-    title: "Start with the shakiest fact",
-    body: "Review goes worst first. Confirm it, correct it or flag it, one key each.",
-    phone: "Review goes worst first. Confirm it, correct it or flag it, one tap each.",
-  },
-  {
-    target: "nav",
-    title: "Where your Claude's work waits",
-    body: "Questions it can't answer alone, changes it proposes, and anything risky that needs your passkey.",
+    title: "What's been checked",
+    body: "A tick means you checked the value yourself. Everything else says it hasn't been.",
   },
   {
     target: "find",
-    title: "Jump to any note",
-    body: "⌘K finds any note by its title.",
-    phone: "The magnifying glass finds any note by its title.",
+    title: "Find any value",
+    body: "⌘K finds a note by its title. Enter copies its number, ready for a form.",
+    phone: "Find looks up any note by its title.",
   },
   {
     target: "checklist",
     title: "Your next steps",
-    body: "Pip keeps them here and ticks them off as you go. This tour is already ticked.",
+    body: "They tick themselves off as you go. This tour is already ticked.",
   },
 ] as const;
 
@@ -557,7 +548,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
   }, []);
   const glide = calm() ? { duration: 0 } : GLIDE;
 
-  const title = stop?.title ?? "Welcome. I'm Pip.";
+  const title = stop?.title ?? "Welcome to Kipi.";
   const body =
     (stop && phone && "phone" in stop ? stop.phone : stop?.body) ??
     `Want a 30-second look at where everything lives?${shown("checklist") ? " It'll wait in your checklist if not." : ""}`;
@@ -588,7 +579,6 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         onAnimationComplete={() => tuck && setLive({ tour: undefined, row: "tour" })}
       >
         <div className="coach-who">
-          <PipDetectiveSticker size={38} aria-hidden className="pip-sticker" />
           <div aria-live="polite">
             <motion.div key={at} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
               <h2 id="coach-title">{title}</h2>
@@ -626,7 +616,8 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
 export function Tour({ phone }: { readonly phone: boolean }) {
   const { tour } = useOnboarding();
-  const home = useLocation({ select: (location) => location.pathname === "/" });
+  // Where the checklist can be: Today while the record is empty, then Record.
+  const home = useLocation({ select: ({ pathname }) => pathname === "/" || pathname === "/record" });
   useEffect(() => {
     if (tour && !home) setLive({ tour: undefined });
   }, [tour, home]);

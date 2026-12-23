@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Overview } from "../components/Overview.tsx";
 import { Shell } from "../components/Shell.tsx";
+import { Today } from "../components/Today.tsx";
 
 export const Route = createFileRoute("/")({
   component: () => (
     <Shell>
-      <Overview />
+      <Today />
     </Shell>
   ),
 });

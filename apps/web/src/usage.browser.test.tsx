@@ -65,7 +65,7 @@ it("says what was pressed and what did nothing, and never what the person typed 
   const dead = await events();
   expect(dead.find(({ name }) => name === "dead")?.data["at"]).toContain("a.note-row");
 
-  const overall = screen.getByRole("textbox", { name: /^overall/ });
+  const overall = screen.getByRole("textbox", { name: /^Overall/ });
   await userEvent.fill(overall, "eight and a half");
   await userEvent.tab();
   const all = await events();

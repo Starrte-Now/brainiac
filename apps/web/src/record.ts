@@ -349,12 +349,16 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export function useRecord() {
+/** Goes up with every change to the record. For work too slow to repeat on each render. */
+export const useRecordVersion = () =>
   useSyncExternalStore(
     subscribe,
     () => version,
     () => 0,
   );
+
+export function useRecord() {
+  useRecordVersion();
   return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
 }
 
@@ -368,6 +372,21 @@ export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unk
     throw error;
   }
   return uploads.find((f) => f.path !== null && pathKey(f.path) === key);
+}
+
+/** The upload a note is about, if it's about one. */
+export function fileOfNote(
+  sync: SyncClient,
+  uploads: ReadonlyArray<FileItem>,
+  noteId: string,
+): FileItem | undefined {
+  const note = sync.state.remote.get(noteId);
+  if (!note) return undefined;
+  try {
+    return fileOf(uploads, note.path, parseNote(note.raw).data["file"]);
+  } catch {
+    return undefined;
+  }
 }
 
 export function sidecarsOf(

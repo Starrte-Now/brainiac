@@ -10,6 +10,7 @@ import { calm } from "../motion.ts";
 import { notesOf, saveOnline } from "../record.ts";
 import { fieldName, track } from "../usage.ts";
 import { HeldEdit } from "./Approval.tsx";
+import { fieldLabel, UNNAMED } from "../names.ts";
 import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
@@ -195,14 +196,14 @@ function FieldInput({
   if (field.name === "sources" && Array.isArray(field.value) && field.value.length)
     return (
       <div>
-        <span className="field-name">sources</span>
+        <span className="field-name">Sources</span>
         <Sources client={client} noteId={noteId} sources={field.value} />
       </div>
     );
   const label = (
     <label htmlFor={id} ref={row}>
       <span className="field-name">
-        {field.name}
+        {fieldLabel(field.name)}
         {spec.required ? " *" : ""}
         {field.checked && (
           <SealCheck className="field-checked" size={12} weight="fill" aria-label="checked" />
@@ -258,10 +259,24 @@ export function FieldForm({
   readonly noteId: string;
   readonly manifest: Manifest | null;
 }) {
+  const [all, setAll] = useState(false);
+  // Fixed when the note opens, so a field never leaves while someone is clearing it to type again.
+  const [filled] = useState(
+    () => new Set(fields.filter((f) => f.value !== undefined || f.spec.required).map((f) => f.name)),
+  );
+  const shown = fields.filter((f) => {
+    if (f.name === "file") return false;
+    if (all) return f.editable || shownOf(f.value) !== "";
+    // An upload's stand-in title names nothing, so the page's own heading does until someone writes one.
+    if (f.value === UNNAMED) return false;
+    return f.editable ? filled.has(f.name) || f.value !== undefined : shownOf(f.value) !== "";
+  });
+  const more =
+    fields.filter((f) => f.editable && f.name !== "file").length - shown.filter((f) => f.editable).length;
   return (
     <section className="fields" aria-label="Fields">
       <h2>{schema ? "Fields" : "Fields (no schema for this type yet)"}</h2>
-      {fields.map((field) => (
+      {shown.map((field) => (
         <FieldInput
           key={field.name}
           field={field}
@@ -271,6 +286,11 @@ export function FieldForm({
           disabled={disabled}
         />
       ))}
+      {more > 0 && !disabled && (
+        <button type="button" className="ghost" onClick={() => setAll(true)}>
+          Add a detail
+        </button>
+      )}
     </section>
   );
 }

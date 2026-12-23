@@ -1,19 +1,22 @@
-import { ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
+import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { ask, errorOf, jsonPost } from "../ask.ts";
+import { ask, errorOf } from "../ask.ts";
 import { stringField } from "../decode.ts";
+import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
-import { refresh, sidecarsOf, useRecord } from "../record.ts";
+import { fileFormat, fileSize, kindLabel, whoSees } from "../names.ts";
+import { sidecarsOf, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
+import { WhatIsThis } from "./WhatIsThis.tsx";
 
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
 const OfficeViewer = lazy(() => import("@kipi/render/office").then((m) => ({ default: m.OfficeViewer })));
@@ -28,18 +31,8 @@ const TABLES = new Map<string, "," | "\t">([
   ["text/tab-separated-values", "\t"],
 ]);
 
-const KINDS = [
-  "transcript",
-  "test-report",
-  "certificate",
-  "letter",
-  "cv",
-  "photo",
-  "passport",
-  "national-id",
-  "visa",
-  "bank-statement",
-];
+/** Text by another name. */
+const TEXT = /^application\/(?:json|xml|yaml|x-yaml|toml|javascript|x-tex|rtf)$|\+(?:json|xml)$/;
 
 async function checkPasskey() {
   const checked = await passkey();
@@ -59,12 +52,6 @@ async function open(sha256: string, signal: AbortSignal): Promise<Opened> {
   if (answer.kind === "ok") return { state: "open", url: answer.value };
   if ("needsPasskey" in answer) return { state: "locked" };
   return { state: "error", message: errorOf(answer, "This file can't be shown.") };
-}
-
-async function updateFile(path: string, body: object) {
-  const answer = await ask(path, jsonPost(body));
-  await refresh();
-  return answer;
 }
 
 function FileSample({ mime }: { readonly mime: string }) {
@@ -117,8 +104,10 @@ function Viewer({
   file,
   url,
   page,
+  mark,
 }: {
   readonly page?: number | undefined;
+  readonly mark?: string | undefined;
   readonly file: FileItem;
   readonly url: string;
 }) {
@@ -128,7 +117,7 @@ function Viewer({
       <Bytes url={url} mime={mime}>
         {(bytes) => (
           <Suspense fallback={<FileLoading mime={mime} />}>
-            <PdfViewer bytes={bytes} page={page} />
+            <PdfViewer bytes={bytes} page={page} mark={mark} />
           </Suspense>
         )}
       </Bytes>
@@ -159,85 +148,47 @@ function Viewer({
     );
   if (mime === "text/html" || mime === "image/svg+xml")
     return <SandboxedFrame src={url} title={fileLabel(file)} />;
-  if (mime.startsWith("image/")) return <ImageViewer src={url} alt={fileLabel(file)} />;
-  if (mime.startsWith("text/"))
+  if (mime === "image/heic" || mime === "image/heif")
+    return (
+      <Bytes url={url} mime={mime}>
+        {(bytes) => <HeicViewer bytes={bytes} mime={mime} alt={fileLabel(file)} />}
+      </Bytes>
+    );
+  if (mime.startsWith("image/"))
+    return <ImageViewer src={url} alt={fileLabel(file)} photo={file.kind === "photo"} />;
+  if (mime.startsWith("text/") || TEXT.test(mime))
     return (
       <Bytes url={url} mime={mime}>
         {(bytes) => <pre className="value">{new TextDecoder().decode(bytes)}</pre>}
       </Bytes>
     );
-  return <p className="muted">There is no viewer for {mime} files yet.</p>;
+  return (
+    <p>
+      Kipi can't show {fileFormat(file)} files yet.{" "}
+      <a href={url} download={fileLabel(file)}>
+        Download it
+      </a>
+    </p>
+  );
 }
 
 export function KindForm({ file }: { readonly file: FileItem }) {
-  const { status } = useRecord();
-  const [kind, setKind] = useState(file.kind ?? "");
-  const [stored, setStored] = useState(file.kind ?? "");
-  if ((file.kind ?? "") !== stored) {
-    setStored(file.kind ?? "");
-    if (kind === stored) setKind(file.kind ?? "");
-  }
-  const [message, setMessage] = useState<string>();
-  const [asked, setAsked] = useState<{ readonly kind: string; readonly challenge: string }>();
-  const save = async () => {
-    setAsked(undefined);
-    const answer = await updateFile(`/api/files/${file.sha256}/kind`, { kind });
-    if (answer.kind === "refused" && answer.status === 409 && "challenge" in answer)
-      return setAsked({ kind, challenge: answer.challenge });
-    setMessage(answer.kind === "ok" ? undefined : errorOf(answer, "That didn't save."));
-  };
-  const approve = async () => {
-    if (!asked) return undefined;
-    const signed = await sign(asked.challenge);
-    if ("error" in signed) return signed;
-    const answer = await updateFile(`/api/files/${file.sha256}/kind`, {
-      kind: asked.kind,
-      challenge: signed.challenge,
-    });
-    if (answer.kind !== "ok") return { error: errorOf(answer, "Your passkey's answer didn't check out.") };
-    setAsked(undefined);
-    setMessage(undefined);
-    return undefined;
-  };
+  const [changing, setChanging] = useState(false);
+  const settled = file.confirmed && file.kind !== null && file.text !== "waiting";
+  if (settled && !changing)
+    return (
+      <p className="is-a">
+        Filed as {kindLabel(file.kind)}.
+        <button type="button" className="ghost" onClick={() => setChanging(true)}>
+          Change
+        </button>
+      </p>
+    );
   return (
-    <form
-      className="fields"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (status === "live" && kind) void save();
-      }}
-    >
-      <label>
-        What is this file?
-        <input list="file-kinds" value={kind} onChange={(event) => setKind(event.currentTarget.value)} />
-        <datalist id="file-kinds">
-          {KINDS.map((k) => (
-            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a datalist option's value is its label.
-            <option key={k} value={k} />
-          ))}
-        </datalist>
-      </label>
-      <button type="submit" disabled={!kind || status !== "live"}>
-        {file.confirmed && file.text !== "waiting" ? "Change kind" : "Confirm kind"}
-      </button>
-      {file.mime === "application/pdf" && file.class === "unclassified" && file.text !== "searched" && (
-        <p className="small muted">
-          If the checks find nothing secret in its text, confirming lets that text be searched by you and by
-          agents you let see sensitive notes.
-        </p>
-      )}
-      {message && <p role="alert">{message}</p>}
-      {asked && (
-        <div className="approval" role="status">
-          <p>
-            {asked.kind === file.kind
-              ? "Confirming it lets agents you let see sensitive notes search its text, so it needs your passkey."
-              : `You confirmed this file as ${file.kind}. Changing it to ${asked.kind} lets agents read more of it, so it needs your passkey.`}
-          </p>
-          <ApproveButton approve={approve} />
-        </div>
-      )}
-    </form>
+    <section className="sort" aria-label="What is this file?">
+      <h2>What is this?</h2>
+      <WhatIsThis file={file} onDone={() => setChanging(false)} />
+    </section>
   );
 }
 
@@ -299,7 +250,16 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-export function FileView({ file, page }: { readonly page?: number | undefined; readonly file: FileItem }) {
+export function FileView({
+  file,
+  page,
+  mark,
+}: {
+  readonly page?: number | undefined;
+  readonly file: FileItem;
+  /** A value to highlight on the page, where the page prints it once. */
+  readonly mark?: string | undefined;
+}) {
   const { status } = useRecord();
   const [attempt, retry] = useState(0);
   const [checking, setChecking] = useState<string>();
@@ -325,10 +285,7 @@ export function FileView({ file, page }: { readonly page?: number | undefined; r
       {opened.state === "error" && <p role="alert">{opened.message}</p>}
       {opened.state === "locked" && (
         <div className="locked">
-          <p>
-            {file.class === "vault" ? "This is a vault document." : "This file isn't classified yet."} Viewing
-            the original needs a passkey check.
-          </p>
+          <p>Only you can open this. Your passkey shows it, and every other private file, for ten minutes.</p>
           <button type="button" disabled={status !== "live"} onClick={() => void unlock()}>
             Check with your passkey
           </button>
@@ -336,33 +293,18 @@ export function FileView({ file, page }: { readonly page?: number | undefined; r
           {checking && <p role="alert">{checking}</p>}
         </div>
       )}
-      {opened.state === "open" && <Viewer page={page} key={opened.url} file={file} url={opened.url} />}
+      {opened.state === "open" && (
+        <Viewer page={page} mark={mark} key={opened.url} file={file} url={opened.url} />
+      )}
     </div>
   );
 }
 
 export function FileFacts({ file }: { readonly file: FileItem }) {
   return (
-    <>
-      <span className={`badge ${file.class}`}>{file.class}</span>
-      <span className="badge">{file.mime}</span>
-      <span className="badge">{(file.bytes / 1024).toFixed(1)} KB</span>
-      <p className="small muted">
-        {file.shared && !file.unreadable
-          ? `${file.checks === "found" ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault` : "It stays unclassified"}: your Claude can see it because you let it, ${file.text === "searched" ? "and its text goes into search" : "never its text"}.`
-          : file.checks === "found"
-            ? `The checks found ${file.findings.join(", ")} in it, so it stays in the vault: agents never see it.`
-            : file.text === "waiting"
-              ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified. They read its text and found nothing secret: confirm what it is, and that text goes into search for you and agents you let see sensitive notes."
-              : file.text === "searched"
-                ? "It has parts the checks can't read, like a picture or a form, so it stays unclassified and only you can open it. Its text goes into search for you and agents you let see sensitive notes."
-                : file.checks === "unreadable"
-                  ? "The checks can't read this kind of file yet, so it stays unclassified: agents see only that it exists."
-                  : file.confirmed
-                    ? "The checks found nothing secret, and you confirmed what it is."
-                    : "The checks found nothing secret. Confirm what it is to clear it."}
-      </p>
-    </>
+    <p className="file-facts">
+      {whoSees(file)} <span>{`${fileFormat(file)}, ${fileSize(file.bytes)}`}</span>
+    </p>
   );
 }
 
@@ -373,7 +315,7 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   if (!file && filesLoaded)
     return (
       <div className="empty">
-        <Pip sticker="detective" say="This file is no longer in the record." />
+        <Say>This file is no longer in the record.</Say>
         <DeletedLink />
       </div>
     );
@@ -396,15 +338,13 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   const sidecar = sidecars.find((note) => note.id === selectedNote) ?? sidecars[0];
   const shared = sidecars.length > 1;
   return (
-    <article>
+    <article className="note" data-proof>
       <header className="pane-head">
-        <div className="path">{file.path ?? file.sha256}</div>
         <h1>{fileLabel(file)}</h1>
         <FileFacts file={file} />
       </header>
       <div className="note-grid">
-        <FileView file={file} />
-        <div className="note-side">
+        <div className="note-main">
           <KindForm key={file.sha256} file={file} />
           {client && sidecar && (
             <>
@@ -443,6 +383,7 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
             </>
           )}
         </div>
+        <FileView file={file} />
       </div>
     </article>
   );

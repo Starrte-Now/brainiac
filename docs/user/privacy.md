@@ -25,7 +25,7 @@ Save portal logins and numbers on the **Secrets** page, which never shows a valu
 ### Files and scans
 
 - **Every upload starts unclassified**: No agent sees its text, and your agent gets only "unclassified document, waiting for you".
-- **It clears when you confirm its kind** and Kipi's checks find no ID, passport, or account numbers. Anything the checks detect stays in the vault, whatever kind you chose.
+- **It clears when you confirm its kind** and Kipi's checks find no ID, passport, or account numbers. Anything the checks detect stays in the vault, whatever kind you chose. So does anything you call a passport, an ID, a residence permit, a driving licence, a visa or a bank statement, in whatever words.
 - **A PDF with a picture or a form** (a CV with a headshot, a transcript with a crest) never clears, because nothing reads its picture. If the checks read all its text and found nothing, confirming its kind makes that text searchable as sensitive while the file stays unclassified. Confirming it needs your passkey.
 - **Vault documents** (passports, national IDs, visas, bank statements) are stored encrypted and never searched. Agents get a redacted summary. A passport's name, nationality, and dates go to its note, and its number goes to the vault. You view the original on the site after a passkey check.
 - **Photos and scans** are never cleared, because Kipi can't vouch it read all of them. Your agent sees one only if you open it on the site and let your Claude see it, with your passkey, and only if the agent has sensitive access. Turning that off takes effect at once and needs no passkey.

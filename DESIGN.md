@@ -1,198 +1,145 @@
 ---
 name: Kipi
-description: A person's record as typed notes with sources, kept by their own Claude and checked by them; quiet Workbench chrome with tactile character.
+description: One thing at a time on true black, with real paper as the only bright object and one amber dot that means "this needs you".
 colors:
-  bg: "#f5f1e8"
-  bg-raised: "#fbf9f3"
-  bg-input: "#efe9dc"
-  bg-hover: "#ebe4d5"
-  border: "#e0d8c7"
-  border-strong: "#d2c8b3"
-  fg: "#1c1a16"
-  fg-prose: "#2e2a24"
-  fg-muted: "#57514a"
-  fg-faint: "#6a6357"
-  accent: "#ad411b"
-  accent-ink: "#ffffff"
-  ok: "#17643a"
-  warn: "#92560a"
-  danger: "#b42318"
-  overlay: "rgb(28 26 22 / 0.4)"
-  shadow: "rgb(28 26 22 / 0.18)"
-  paper: "#ffffff"
-  ink: "#16140f"
+  bg: "#000000"
+  bg-raised: "#131313"
+  bg-input: "#1c1c1c"
+  bg-hover: "#262626"
+  border: "#262626"
+  border-strong: "#3a3a3a"
+  fg: "#ffffff"
+  fg-prose: "#e4e4e4"
+  fg-muted: "#a3a3a3"
+  fg-faint: "#949494"
+  accent: "#ffffff"
+  accent-ink: "#000000"
+  amber: "#ffb000"
+  ok: "#86d9a8"
+  warn: "#dcbf94"
+  danger: "#ff9a8c"
+  paper: "#fbfaf5"
 typography:
-  title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, Segoe UI, system-ui, sans-serif"
-    fontSize: "17px"
+  display:
+    fontFamily: "Funnel Display Variable, sans-serif"
     fontWeight: 600
-    letterSpacing: "-0.02em"
+    letterSpacing: "-0.045em"
+    lineHeight: 1
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, Segoe UI, system-ui, sans-serif"
-    fontSize: "13px"
-    fontWeight: 400
+    fontFamily: "Funnel Sans Variable, system-ui, sans-serif"
+    fontSize: "17px"
     lineHeight: 1.45
-  prose:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, Segoe UI, system-ui, sans-serif"
-    fontSize: "13.5px"
-    lineHeight: 1.6
-  label:
-    fontFamily: "ui-monospace, SF Mono, JetBrains Mono, Menlo, monospace"
-    fontSize: "11px"
-    fontWeight: 500
-    letterSpacing: "0.04em"
-  mono:
-    fontFamily: "ui-monospace, SF Mono, JetBrains Mono, Menlo, monospace"
-    fontSize: "12.5px"
-    lineHeight: 1.65
+  small:
+    fontFamily: "Funnel Sans Variable, system-ui, sans-serif"
+    fontSize: "15px"
 rounded:
-  badge: "4px"
-  control: "6px"
-  card: "10px"
-spacing:
-  gap: "12px"
-  bar: "40px"
-  side: "240px"
-  meta: "280px"
+  input: "10px"
+  row: "14px"
+  button: "99px"
 motion:
   ease: "cubic-bezier(0.23, 1, 0.32, 1)"
   fast: "120ms"
   base: "160ms"
-  spring: "linear() spring, 650ms, about 16% overshoot"
 ---
 
 # Design System: Kipi
 
 ## Overview
 
-Workbench chrome with tactile character. The frame follows T3 Code: a bar, the record's tree on the left, one
-pane, the note's fields in a rail. Warm cream and ink, dense, quiet, one terracotta accent; the record's values carry the screen.
-Character comes from objects you can almost touch, not from glow: Pip the sticker mascot, a postage-stamp primary
-button, a cardboard file box, drop frames that open as a file comes near, and stamps on a review card. Approved in
-the #51 rounds (Workbench, then the tactile direction drawn from Pin UI's craft and stick-it-up's stickers). The
-palette is the public site's (#52), so the app and the site read as one product (#188).
+Every screen asks for one thing. The background is true black, the type is large, and the brightest object is a page
+of the person's own record. One amber dot runs through the product: the ninth hole of the logo. It means "this needs
+you", and nothing else is amber except the highlighter on a page.
 
-Tokens live only in `apps/web/src/styles.css` on `:root`, exposed to Tailwind through `@theme inline`
-(`bg-raised`, `text-faint`, `border-line-strong`...). `apps/web/src/motion.ts` holds the same ease and base duration
-for JS, plus its own springs (`SPRING`, `GLIDE`).
+The public site (`apps/marketing`), the app (`apps/web`), the account and sign-in pages (`apps/worker/src/auth/pages.ts`)
+and the browser extension share this look.
+
+App tokens live on `:root` in `apps/web/src/styles.css`, exposed to Tailwind through `@theme inline`. The frame and the
+one-at-a-time pages are in `apps/web/src/look.css`, which loads after it.
+
+## The dot
+
+- On **Today** the dot sits on the thing itself: the decimal point of the value being checked (`Figure.tsx`), or above a
+  question or a change.
+- On every other page it is the logo's ninth hole (`Mark.tsx`), and only while something waits.
+- When nothing waits, there is no dot anywhere, and Today says so.
+- Never use amber for a warning, a badge, a hover or decoration.
 
 ## Colors
 
-- **Ground**: `bg` warm cream paper. `bg-raised` is a lighter sheet (editor source, cards, file view); `bg-input`
-  (fields, active line) and `bg-hover` (selected row, hover, active nav) step darker, one shade at a time.
-- **Text**: `fg` ink for values and titles, `fg-prose` for rendered markdown, `fg-muted` for secondary text,
-  `fg-faint` for labels and paths. Every text colour, accent and states included, is at least 4.5:1 on every
-  surface; that is why `accent` and `warn` sit a shade darker than the site's `#b4441c` and `#9a5b0b`.
-- **Accent** `accent` marks the one primary action on a screen (the stamp, Correct) and focus rings.
-- **Meaning**: `ok` for verified, `warn` for sensitive, unchecked or held, `danger` for wrong or conflicting.
-- **Not the page**: `overlay` dims the page under a dialog or drawer, `shadow` sits under art, `paper` is a
-  document's own white page (PDF, sandboxed HTML), `ink` is the letterbox behind a video. No surface is black.
-- **Art** (stickers, the file box) keeps its own colours; it is decoration, never a state.
-
-### Named Rules
-
-- One accent per screen, on the action the person is most likely to take.
-- Colour in the UI means state. A note type gets an icon, not a colour.
+- **Ground**: `bg` black. `bg-raised` for a hovered or chosen row, `bg-input` for fields and quiet buttons.
+- **Text**: `fg` for values and titles, `fg-muted` for what explains them, `fg-faint` for paths. All of them pass 4.5:1.
+- **Primary**: a white button with black text. One per screen.
+- **Meaning**: `ok` for checked, `danger` for wrong or conflicting. A value nobody checked gets an empty circle.
+- **Paper**: documents keep their own white page, on black too.
+- **White** is the light theme (`[data-theme="white"]`). It follows the device until someone picks one in Find, which this
+  browser keeps
+  (`theme.ts`; `public/theme.js` applies it before the first paint).
 
 ## Typography
 
-System sans at 13px for UI, 13.5px for rendered markdown, 17px semibold for a pane's title, 20 to 22px for the
-overview's numbers. Mono for paths, labels, badges, keys and the markdown source. Numbers use tabular figures.
+Funnel Display for titles and values, Funnel Sans for everything else, both served from `apps/web/public/fonts`. No
+uppercase labels and no monospace outside code. A value people look up is at least 27px in a list and as large as the
+screen allows in review.
 
 ## Layout
 
-- Bar 40px. Side 240px. Fields rail 280px. Below 1100px the editor stacks over its preview and search shrinks to its
-  icon; below 960px the nav shows icons only; below 760px the side becomes a drawer from the left and the fields go
-  above the body.
-- Lists are rows, not cards. Cards only for one-at-a-time items (review, questions).
-- Hairlines (`border`) separate regions; shadows only under art (stickers, the box) and the stamp.
+- **Bar**: the logo, Today, Record, Folders, Find, account. On a phone the places move to a bar at the bottom.
+- **Today** (`Today.tsx`) is one queue: approvals, proposals and questions first, then review, worst first. It shows one
+  card, says how many come after it, and lets the person put a card off.
+- **Review**: the page that proves a value on the left, on the pile of what's left, and the value on the right. The
+  answer buttons stay in one place from card to card.
+- **Record** is a plain list grouped by kind: a name, a detail, its value, and whether it was checked.
+- **A note** puts its fields beside its page. Its text is for reading until **Edit the text**. Moving, privacy and
+  deleting fold away under one line.
+- **Folders** is a drawer with the file tree, for people who think in files.
+- **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.
+- The pages for all proposals, questions, approvals and secrets still exist at their own addresses, for links from
+  email and agents.
 
-## Components
+## Proof
 
-- **Pip** (`Pip.tsx`): a stick-it-up sticker with a speech bubble that says one short, true thing taken from the
-  record (the next step on the overview, empty and done states). Poses: detective (overview, not found), thinking
-  (loading, signed out), coffee (nothing to do), rocket (review done). Never decoration without words.
-- **Stamp** (`.stamp`): the primary link on a screen, a perforated postage stamp, slightly tilted, that straightens
-  on hover and thuds on press.
-- **Buttons**: `bg-input` with a `border-strong` hairline; `.primary` fills with the accent; `.ghost` is bare.
-  Pressing shrinks them a little; letting go springs back on `--spring`.
-- **Badges** (`.badge`): mono with a hairline; warn-coloured for `sensitive`, `vault`, `unclassified`.
-- **Keys**: icon, label, then the key in a `kbd`, with a tooltip saying what it does. Review's Correct is primary.
-- **Fields rail**: name on the left (faint), value on the right in a borderless `bg-input` field; a change from
-  another device rings the field once.
-- **Drop zone** (`DropZone.tsx`): nested dashed frames that open outward while a file is held over them.
-- **File box** (`FileBox.tsx`): Files' empty state; its folders lift when you point at it.
-- **Loading** (Skullet): a page that waits keeps what it already knows (the overview's heading and tile labels,
-  review's keys, a file's name and badges) and draws only the record's values and rows as still bars in
-  `bg-hover`. The bars are measured from fictional sample markup, never from the record, so Skullet has nothing of a
-  person's record to remember in `localStorage`. Each region is its own skeleton with a screen-reader label.
-- **Onboarding** (`Onboarding.tsx`): a getting-started checklist under the overview's health (and in its empty
-  state) with four steps, ticked from the record where the site can see them and by the person where it can't; it
-  hides to a "Getting started" button at the foot of the sidebar, and ⌘K brings it back too. A modal tour dims the
-  page around one part at a time with Pip's card a beat behind, offered once to a new record. Motion glides on
-  `GLIDE` (no overshoot); nothing in the checklist takes the accent.
-- **Status**: a dot (green live, amber offline) that pings once when the record's copy of a note moves to a new revision; on phones the dot
-  alone unless offline.
-
-## Icons
-
-Phosphor (`@phosphor-icons/react`), one family everywhere: `regular` at rest, `fill` for the active nav item and
-marks, `duotone` for note types and files, `bold` only on the primary key. Type and file-kind icons:
-`apps/web/src/icons.ts`.
-
-## Libraries
-
-One library per job, so nothing fights over styles:
-
-| Job                                   | Library                           | Where                                        |
-| ------------------------------------- | --------------------------------- | -------------------------------------------- |
-| Styling                               | Tailwind v4 (theme + utilities)   | new components; tokens via `@theme inline`   |
-| Springs, gestures, layout, exit       | `motion`                          | nav pill, row hover, review deck, ⌘K button  |
-| Primitives (dialogs, tooltips, menus) | Base UI (`@base-ui/react`)        | ⌘K dialog, tooltips                          |
-| Command palette                       | `cmdk`, inside the Base UI dialog | ⌘K                                           |
-| Drawer                                | `vaul`                            | the side on phones                           |
-| Toasts                                | `ding`                            | review results                               |
-| Changing numbers                      | NumberFlow                        | overview counts, review progress             |
-| Changing words                        | `torph`                           | Saving to Saved                              |
-| Icons                                 | Phosphor                          | everywhere                                   |
-| Stickers                              | `stick-it-up` (Pip, Kuro)         | Pip, empty and done states                   |
-| List add, remove, reorder from sync   | `auto-animate`                    | overview groups, files                       |
-| Loading skeletons                     | Skullet (`skullet/react`)         | overview, review and file view while waiting |
-
-New primitives come from Base UI; shadcn registry items (`apps/web/components.json`) get restyled to these tokens. Pin UI (pinui.xyz) is the reference for
-tactile pieces, but it has no license, so we draw our own in its spirit rather than copying its code. For an
-unusual Motion piece, swamimalode07/rare-ui's registry is approved; the npm package named `rareui` is a different
-project. Plain CSS covers hovers, presses and fades; reach for `motion` for springs, gestures, layout or exit.
+`Proof.tsx` shows a page beside a value only when it opens without a passkey: a PDF or an image that isn't in the vault.
+The highlighter marks a value only where the page prints it exactly once (`markValue` in `packages/render/src/pdf.tsx`).
+Pointing at the wrong line is worse than pointing at none.
 
 ## Motion
 
-- Everything answers something the person did, then stops: an idle page paints nothing (`scripts/motion.test.ts`
-  fails on a loop).
-- `fast` (120ms) for hover, `base` (160ms) for enter and exit, both on `ease`. Springs (`--spring`, `SPRING`)
-  overshoot a little: presses, the nav pill, the row highlight, the review card.
-- Page changes are view transitions: the bar and side hold still, the pane fades up 6px, and a note's title
-  morphs between the overview row, the review card and the note header.
-- One highlight glides under the overview rows and the ⌘K rows; the active nav pill slides between links.
-- Review is a deck: two cards peek out underneath, the top card tilts with a drag while CORRECT or SKIP fades in,
-  letting go past `SWIPE_PX` (`Review.tsx`) counts, and a card leaves the way it was sent. Undo flies it back in. Finishing bursts once.
-- Small proofs: overview counts roll, Saving morphs into Saved, verified checks draw themselves, a field changed
-  elsewhere rings once, the Live dot pings once per new revision from the record, the ⌘K button leans toward the cursor, rows stagger in
-  once on load, and a note's title tightens and its path fades as you scroll (transform and opacity only).
-- A skeleton gives way to the content at once, with no reveal.
-- Reduced motion: `MotionConfig reducedMotion="user"` keeps fades and drops movement; CSS turns transitions,
-  animations and view transitions off; hand-started animations (the burst, the Live ping, the field ring)
-  check `calm()` and skip.
+- Everything answers something the person did, then stops. `scripts/motion.test.ts` fails on a loop.
+- Keyboard actions don't animate: Find opens at once.
+- `fast` for hover, `base` for enter and exit, both on `ease`. Springs only on what a hand moves: the review card.
+- Page changes are view transitions, and a note's title carries over from the list to the note.
+- Reduced motion drops movement everywhere.
+- The public site has the one long scene (`apps/marketing/src/scripts/story.ts`). It moves only while the page scrolls.
+
+## Libraries
+
+| Job                                   | Library                         | Where                                  |
+| ------------------------------------- | ------------------------------- | -------------------------------------- |
+| Styling                               | Tailwind v4 (theme + utilities) | tokens via `@theme inline`             |
+| Springs, gestures, layout, exit       | `motion`                        | review card, row hover, Find           |
+| Primitives (dialogs, tooltips, menus) | Base UI (`@base-ui/react`)      | Find, tooltips, confirmations          |
+| Command palette                       | `cmdk`                          | Find                                   |
+| Drawer                                | `vaul`, with `handleOnly`       | Folders                                |
+| Toasts                                | `ding`                          | review results, copied values          |
+| Changing numbers and words            | NumberFlow, `torph`             | review's end, Saving to Saved          |
+| Icons                                 | Phosphor, `regular`             | the bar, marks, files                  |
+| List add, remove, reorder from sync   | `auto-animate`                  | record groups, files, proposals        |
+| Loading skeletons                     | Skullet (`skullet/react`)       | record, review and files while waiting |
+
+New primitives come from Base UI.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- Show the stored value and whether someone checked it.
-- Let Pip say something true and short, from the record's own numbers.
-- Keep every action reachable by a key and undoable.
-- Check new screens at 1280px and 390px with the fixture record.
+- Put the value first, and its page beside it.
+- Make every decision one key, one tap or one throw, and undoable.
+- Say nothing needs doing when nothing does.
+- Check new screens at 1440px and 390px, on black and on white, with the fixture record.
 
 ### Don't:
 
-- Add glow, gradients behind text, a second accent, or card chrome around every list.
-- Invent numbers for character (achievements, scores, streaks) the record doesn't store.
+- Add a second thing that asks for attention, a counter or a badge.
+- Show a file path where a name will do.
+- Put a card, a border or an icon around something that reads fine without it.
+- Invent numbers the record doesn't store.

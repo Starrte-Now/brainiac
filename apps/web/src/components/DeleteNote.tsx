@@ -55,7 +55,7 @@ export function DeleteNote({
       <AlertDialog.Trigger disabled={disabled}>{label}</AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="palette-backdrop" />
-        <AlertDialog.Popup className="palette delete-dialog" initialFocus={cancel}>
+        <AlertDialog.Popup className="dialog delete-dialog" initialFocus={cancel}>
           <AlertDialog.Title>Delete {confirmation?.title ?? title}?</AlertDialog.Title>
           <AlertDialog.Description>
             {confirmation?.alsoDeletes && <span>This also deletes {confirmation.alsoDeletes}. </span>}
@@ -78,7 +78,7 @@ export function DeleteNote({
                 afterNoteChange(client, noteId, "delete", () => {
                   if (router.state.location !== origin) return;
                   setLive({ offered: true });
-                  void navigate({ to: "/", viewTransition: false });
+                  void navigate({ to: "/record", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,
                     action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },

@@ -14,7 +14,7 @@ const runs = new Map<string, { readonly openId: string; readonly movedId: string
 
 export default {
   empty: true,
-  next: "/",
+  next: "/record",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -52,9 +52,9 @@ export default {
         const relocated = await agent.call("update", { id: movedId, rev: movedRev, move: MOVED_PATH });
         if (!relocated.ok) throw new Error(`move question answered ${JSON.stringify(relocated)}`);
 
+        await page.getByRole("button", { name: "Folders" }).click();
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
-        await page.locator("p.waiting").getByRole("link", { name: "2 questions", exact: true }).waitFor();
 
         runs.set(tag, { openId, movedId });
       },
@@ -69,8 +69,9 @@ export default {
           throw new Error(`open Question note ${openFile} appeared in the record tree`);
         if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
           throw new Error("moved Question note appeared in the record tree");
+        await page.keyboard.press("Escape");
 
-        await page.getByRole("button", { name: "Go to a note" }).click();
+        await page.getByRole("button", { name: "Find anything" }).click();
         await page.getByRole("option", { name: "Questions", exact: true }).waitFor();
         await page.getByRole("option", { name: new RegExp(IN_QUESTIONS_TITLE) }).waitFor();
         if ((await page.getByRole("option", { name: new RegExp(OPEN_QUESTION) }).count()) !== 0)
@@ -84,7 +85,8 @@ export default {
       name: "she answers and marks them on Questions and they leave the pending list",
       run: async (page, { tag }) => {
         const { openId, movedId } = idsOf(tag);
-        await page.getByRole("link", { name: "Questions", exact: true }).click();
+        await page.getByRole("button", { name: "Find anything" }).click();
+        await page.getByRole("option", { name: "Questions", exact: true }).click();
         const openInput = page.getByLabel(OPEN_QUESTION);
         await openInput.waitFor();
         await openInput.fill(ANSWER_TEXT);
@@ -116,14 +118,16 @@ export default {
         runs.delete(tag);
         const openFile = `${openId.toLowerCase()}.md`;
 
+        await page.getByRole("button", { name: "Folders" }).click();
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
         if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)
           throw new Error(`answered Question note ${openFile} appeared in the desktop tree`);
         if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
           throw new Error("not-applicable moved Question note appeared in the desktop tree");
+        await page.keyboard.press("Escape");
 
-        await page.getByRole("button", { name: "Go to a note" }).click();
+        await page.getByRole("button", { name: "Find anything" }).click();
         await page.getByRole("option", { name: new RegExp(ORDINARY_TITLE) }).waitFor();
         if ((await page.getByRole("option", { name: new RegExp(OPEN_QUESTION) }).count()) !== 0)
           throw new Error("answered Question note appeared in the command palette");
@@ -132,7 +136,7 @@ export default {
         await page.keyboard.press("Escape");
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.getByRole("button", { name: "Your notes" }).click();
+        await page.getByRole("button", { name: "Folders" }).click();
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
         await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
         if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)

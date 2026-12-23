@@ -1,10 +1,17 @@
-# Overview and review
+# Today, Record and review
 
-The overview shows one line for every item in your record, marked with how far you can trust it. Review mode walks you through the items that need you, one at a time, worst first.
+**Today** shows what needs you, one thing at a time. **Record** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
 
-## Read the overview
+## Today
 
-The overview groups items by type. Each line is the item's headline (for example "BSc CSE · Northvale · CGPA 3.71") with a mark:
+Approvals, proposals and questions come first, because someone is waiting on them. Then comes review. Each screen says how many more there are.
+
+- **Later** puts one off. It comes back with **Show what you put off**, and the next time you open Kipi.
+- The amber dot in Kipi's logo means something needs you. With nothing waiting there is no dot, and Today says **Nothing needs you.**
+
+## Read your record
+
+Record groups items by type. Each line is the item's name, its details and its value, with a mark:
 
 | Mark                                          | Meaning                                                        |
 | --------------------------------------------- | -------------------------------------------------------------- |
@@ -14,7 +21,7 @@ The overview groups items by type. Each line is the item's headline (for example
 | **Checked over a year ago, or expiring soon** | Check it again.                                                |
 | **Conflicts with another note**               | Two notes about the same item say different things.            |
 
-The header counts each mark and lists what is waiting for you: approvals, proposals and questions.
+The line under the title says what to look at first.
 
 Kipi runs these checks itself, with no model, and each flag names the stored values it compared:
 
@@ -30,7 +37,7 @@ Where your record itself says what a value should be, the flag offers that fix.
 
 ## Review items
 
-Click **Review, worst first** on the overview. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
+Choose **Check them, worst first** on **Record**, or carry on from **Today**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
 
 | Key | Action            | Effect                                          |
 | --- | ----------------- | ----------------------------------------------- |
@@ -42,6 +49,8 @@ Click **Review, worst first** on the overview. Review shows conflicts and items 
 | `u` | **Undo**          | Puts the last step back.                        |
 
 On a phone, swipe right for **Correct** and left for **Skip**.
+
+When a value has a page behind it, such as a PDF of your transcript, the page opens beside the value and the value is highlighted. Kipi highlights only a value the page prints once, so check the line yourself when there's no highlight. A vault document never opens by itself.
 
 Review asks for your passkey on the first change you make. That one check covers your key presses on the next **50** items for **10 minutes**, and Review asks again when either runs out. Review needs a connection, so it opens only while you are online.
 

@@ -2,8 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Exported types are part of our contracts before they have consumers.
   "rules": { "types": "off", "nsTypes": "off" },
-  // Installed with Homebrew, not npm.
-  "ignoreBinaries": ["doppler"],
+  // Installed with Homebrew, not npm. draw-people.ts uses macOS's own tools and ImageMagick.
+  "ignoreBinaries": ["doppler", "sips", "textutil", "magick"],
   "workspaces": {
     ".": {
       // alchemy.run.ts is loaded by the alchemy CLI; scripts and evals run from package.json and t3.json.
@@ -28,7 +28,8 @@
     // TanStack Start loads its routes by file name. The browser test provider is imported through vite-plus's
     // re-export (vite-plus/test/browser-playwright), with playwright as its peer.
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx"],
+      // public/ is served as it is and linked from the account pages too (apps/worker).
+      "entry": ["src/routes/**/*.tsx", "public/*.{js,css}"],
       "ignoreDependencies": ["@vitest/browser-playwright", "playwright"],
     },
     // workers-types is loaded through tsconfig "types"; tests start the Worker through scripts/ocr-worker.ts.
