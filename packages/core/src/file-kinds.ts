@@ -36,8 +36,20 @@ const VAULT_KIND =
 /** Whether a kind, in whatever words, is one only the person may open. */
 export const isVaultKind = (kind: string): boolean => VAULT_KIND.test(kind);
 
-/** Whether a file's own name reads as one of those, whatever else it hints at. */
-export const namesVaultKind = (name: string): boolean =>
+const PRIVATE: ReadonlySet<FileKind> = new Set([
+  "passport",
+  "national-id",
+  "visa",
+  "photo",
+  "bank-statement",
+]);
+
+/**
+ * Whether anything in a file's name suggests a photo or something only the person may open. Every hint counts here, not
+ * the likeliest alone: "Statement March, reference 1234" reads as a letter first and is a bank statement all the same.
+ */
+export const namesPrivate = (name: string): boolean =>
+  HINTS.some(([kind, pattern]) => PRIVATE.has(kind) && pattern.test(name)) ||
   isVaultKind(
     name
       .replace(/\.\w{1,5}$/, "")

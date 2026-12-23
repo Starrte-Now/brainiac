@@ -18,7 +18,7 @@ export {
   startsSensitive,
   type TypeDraft,
 } from "./growth.ts";
-export { isVaultKind, likelyKind, namesVaultKind } from "./file-kinds.ts";
+export { isVaultKind, likelyKind, namesPrivate } from "./file-kinds.ts";
 export type { FileKind } from "./file-kinds.ts";
 export { isUlid, ulid, ulidTime } from "./ids.ts";
 export { recordMap, type RecordMap } from "./map.ts";

@@ -107,6 +107,7 @@ describe("what goes to an agent with the rest", () => {
     expect(goes(unsorted("Driving Licence (front).pdf"))).toBe(false);
     expect(goes(unsorted("drivers-license.pdf"))).toBe(false);
     expect(goes(unsorted("nadia_nid.pdf"))).toBe(false);
+    expect(goes(unsorted("Statement March reference 1234.pdf"))).toBe(false);
     expect(goes(unsorted("letter.pdf", { checks: "found", findings: ["iban"] }))).toBe(false);
   });
 

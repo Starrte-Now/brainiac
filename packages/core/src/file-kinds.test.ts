@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { isVaultKind, likelyKind, namesVaultKind } from "./file-kinds.ts";
+import { isVaultKind, likelyKind, namesPrivate } from "./file-kinds.ts";
 
 it.each([
   "passport",
@@ -38,14 +38,18 @@ it.each([
   "nursing-licence",
 ])("leaves %s to the checks", (kind) => expect(isVaultKind(kind)).toBe(false));
 
-it.each(["Driving Licence (front).pdf", "drivers-license.pdf", "Nadia_NID.pdf", "Bank letter.pdf"])(
-  "takes the name %s for a private file",
-  (name) => expect(namesVaultKind(name)).toBe(true),
-);
+it.each([
+  "Driving Licence (front).pdf",
+  "drivers-license.pdf",
+  "Nadia_NID.pdf",
+  "Bank letter.pdf",
+  "Statement March reference 1234.pdf",
+  "Certificate photo.pdf",
+])("takes the name %s for a private file", (name) => expect(namesPrivate(name)).toBe(true));
 
 it.each(["Nursing licence.pdf", "IELTS score.pdf", "Statement of Purpose, TUM.pdf"])(
   "leaves the name %s to the checks",
-  (name) => expect(namesVaultKind(name)).toBe(false),
+  (name) => expect(namesPrivate(name)).toBe(false),
 );
 
 it("reads a driving licence as an ID and a statement of purpose as no bank statement", () => {
