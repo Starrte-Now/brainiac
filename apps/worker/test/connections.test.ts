@@ -91,6 +91,7 @@ const claude = (id: string, createdAt: number) => ({
     level: "propose",
     sensitive: false,
     directReads: false,
+    companies: false,
     holdDays: 3,
     rev: 0,
     createdAt,

@@ -48,8 +48,8 @@ describe("approvals", () => {
   it("a passkey check for the plan lets exactly that change through, once", async () => {
     const base = await record("good");
     const plan = await held(base);
-    const approved = await base.approve(plan.items, signed(plan.planHash));
-    if (!("approvalId" in approved)) throw new Error(approved.error);
+    const approved = await base.approve(plan.items, signed(plan.planHash), { actor: "human" });
+    if (!("approvalId" in approved)) throw new Error(JSON.stringify(approved));
 
     const created = await base.mutate(create, { ...human, approvalId: approved.approvalId });
     expect(created.status).toBe("applied");
@@ -69,13 +69,15 @@ describe("approvals", () => {
   it("approving an unused plan again gives the same approval back, and an applied one is never approved again", async () => {
     const base = await record("again");
     const plan = await held(base);
-    const first = await base.approve(plan.items, signed(plan.planHash));
-    expect(await base.approve(plan.items, signed(plan.planHash, "session-2"))).toEqual(first);
-    if (!("approvalId" in first)) throw new Error(first.error);
+    const first = await base.approve(plan.items, signed(plan.planHash), { actor: "human" });
+    expect(await base.approve(plan.items, signed(plan.planHash, "session-2"), { actor: "human" })).toEqual(
+      first,
+    );
+    if (!("approvalId" in first)) throw new Error(JSON.stringify(first));
     expect(await base.mutate(create, { ...human, approvalId: first.approvalId })).toMatchObject({
       status: "applied",
     });
-    expect(await base.approve(plan.items, signed(plan.planHash))).toEqual({
+    expect(await base.approve(plan.items, signed(plan.planHash), { actor: "human" })).toEqual({
       error: "This plan was already applied.",
     });
   });
@@ -84,11 +86,11 @@ describe("approvals", () => {
     const base = await record("other-items");
     const plan = await held(base);
     const other = plan.items.map((item) => ({ ...item, path: "facts/tests/other.md" }));
-    expect(await base.approve(other, signed(plan.planHash))).toHaveProperty("error");
+    expect(await base.approve(other, signed(plan.planHash), { actor: "human" })).toHaveProperty("error");
     const otherHash = planHash(other);
-    expect(await base.approve(plan.items, signed(otherHash))).toHaveProperty("error");
-    const approved = await base.approve(other, signed(otherHash));
-    if (!("approvalId" in approved)) throw new Error(approved.error);
+    expect(await base.approve(plan.items, signed(otherHash), { actor: "human" })).toHaveProperty("error");
+    const approved = await base.approve(other, signed(otherHash), { actor: "human" });
+    if (!("approvalId" in approved)) throw new Error(JSON.stringify(approved));
     expect(await base.mutate(create, { ...human, approvalId: approved.approvalId })).toMatchObject({
       status: "needsApproval",
       planHash: plan.planHash,
@@ -103,7 +105,7 @@ describe("approvals", () => {
     const asked = await edit("overall", 9, 1);
     if (asked.status !== "needsApproval") throw new Error(JSON.stringify(asked));
     expect(await edit("expires", "2028-12-01", 1)).toMatchObject({ status: "applied", rev: 2 });
-    expect(await base.approve(asked.items, signed(asked.planHash))).toEqual({
+    expect(await base.approve(asked.items, signed(asked.planHash), { actor: "human" })).toEqual({
       error: "Something in this changed since you were asked. Ask for it again.",
     });
   });

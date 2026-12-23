@@ -7,7 +7,7 @@ ownership and lifecycle constraints in the [architecture](./02_architecture.md).
 
 | Term           | Meaning                                                                                                                     |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Record         | One person's notes, files, history and settings. Also called a base. Each record has its own store and one writer.          |
+| Record         | One person's, or one company's, notes, files, history and settings. Also called a base. Each has its own store and writer.  |
 | Record's store | Where a record lives in the cloud: its notes, change feed, approvals, search index, jobs outbox and live sockets.           |
 | Note           | One markdown file with typed front-matter. The stored form is the raw text, and front-matter is parsed from it for queries. |
 | Type           | A note's schema (Role, TestScore, Application, ...): its fields, folder, headline and key.                                  |
@@ -51,6 +51,8 @@ ownership and lifecycle constraints in the [architecture](./02_architecture.md).
 | Scope          | An extra grant on a connection. The `sensitive` scope lets it see sensitive notes.                                                     |
 | Selected notes | A connection limited to chosen notes, folders and types. Also called the filter. See [the filter](./06_agent-interface.md#the-filter). |
 | Principal      | Who a read is for: the person, or a connection with its selection and scopes. Every read is projected through one.                     |
+| Member         | Someone in a company, as an owner, editor or viewer. The shared database has the only list.                                            |
+| Seat           | A member's connection in the company's record. It holds them to their role the way any connection is held.                             |
 | Background run | A headless agent session, such as the daemon's filer. The record narrows it to propose, with no sensitive scope.                       |
 
 ## Privacy and files

@@ -6,7 +6,7 @@ import type { Refusal as ApiRefusal } from "@kipi/core";
 
 import { ACTION_LENGTH } from "./auth/identity.ts";
 import type { Checked } from "./auth/identity.ts";
-import type { Signed } from "./base.ts";
+import type { Caller, Signed } from "./base.ts";
 import { draftDownload, packetDownload } from "./drafts.ts";
 import type { Env } from "./env.ts";
 import { Feedback, SiteEvents } from "./usage.ts";
@@ -21,6 +21,8 @@ export type Session = () => Promise<
       approval(action: string): Promise<Signature | undefined>;
       /** Where "Help improve Kipi" events are kept (usage.ts). */
       readonly usage: Usage;
+      /** Who the record takes this for: the person, unless it is a company's. */
+      readonly caller?: Caller;
     }
   | undefined
 >;
@@ -61,11 +63,11 @@ const isRequestFields = (input: unknown): input is RequestFields =>
   typeof input === "object" && input !== null && !Array.isArray(input);
 const ReviewIds = type(ULID).array();
 const ApprovalItems = type("unknown").narrow(isPlanItem).array();
-const PERSON = { actor: "human" } as const;
+const PERSON: Caller = { actor: "human" };
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
-const failed = (status: number, error: string) => json({ error } satisfies ApiRefusal, status);
+export const failed = (status: number, error: string) => json({ error } satisfies ApiRefusal, status);
 
 const refused = () =>
   json({ needsPasskey: true, error: "Confirm with your passkey to approve this." } satisfies ApiRefusal, 403);
@@ -77,7 +79,7 @@ const FILL = /^\/api\/fills\/([0-9A-HJKMNP-TV-Z]{26})(\/dismiss)?$/;
  * origin makes: only this origin's own pages may change anything, and the browser extension may press Fill or
  * Dismiss. Its origin gets no other route, so saving a secret or approving a plan stays on the site.
  */
-const trusted = (request: Request, pathname: string) => {
+export const trusted = (request: Request, pathname: string) => {
   const origin = request.headers.get("origin");
   return origin === new URL(request.url).origin || (origin === EXTENSION_ORIGIN && FILL.test(pathname));
 };
@@ -94,7 +96,7 @@ export function routeSite(
   return serveApi(request, env, session, pathname);
 }
 
-async function serveApi(
+export async function serveApi(
   request: Request,
   env: Pick<Env, "BASE" | "USERCONTENT_ORIGIN" | "TYPST">,
   session: Session,
@@ -113,13 +115,24 @@ async function serveApi(
     return signature ? { challenge: named, signature } : "refused";
   };
   const record = env.BASE.get(env.BASE.idFromString(person.baseId));
+  const caller = person.caller ?? PERSON;
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
   if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
-  if (pathname === "/api/schema" && !post) return json({ manifest: await record.manifest() });
+  if (pathname === "/api/schema" && !post) {
+    const manifest = await record.manifest(caller);
+    return manifest && "status" in manifest ? refusal(manifest) : json({ manifest });
+  }
   if (pathname === "/api/deleted" && !post) {
-    const deleted = await record.deleted(PERSON);
+    const deleted = await record.deleted(caller);
     return "status" in deleted ? refusal(deleted) : json({ deleted });
+  }
+  if (pathname === "/api/notes" && !post) {
+    const notes = await record.notes(caller);
+    if ("status" in notes) return refusal(notes);
+    return json({
+      notes: notes.map(({ id, path, rev, raw, class: cls }) => ({ id, path, rev, raw, class: cls })),
+    });
   }
   if (pathname === "/api/emails") {
     if (!post) return json(await record.emails());
@@ -143,36 +156,37 @@ async function serveApi(
     return json({ allowed: await record.allowApp(clientId) });
   }
   if (pathname === "/api/profiles/check" && post) return json(await record.checkProfiles());
-  const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/(move|classify))?$/.exec(pathname);
+  const note = /^\/api\/notes\/([0-9A-HJKMNP-TV-Z]{26})(\/(move|classify|delete))?$/.exec(pathname);
   if (note?.[1] !== undefined && post) {
-    if (note[3] === "move") return moveNote(body, record, note[1]);
-    if (note[3] === "classify") return classifyNote(body, record, note[1]);
-    return saveNote(body, record, note[1]);
+    if (note[3] === "move") return moveNote(body, record, caller, note[1]);
+    if (note[3] === "classify") return classifyNote(body, record, caller, note[1]);
+    if (note[3] === "delete") return deleteNote(body, record, caller, note[1]);
+    return saveNote(body, record, caller, note[1]);
   }
   if (pathname === "/api/proposals" && !post) {
-    const proposals = await record.listProposals(PERSON);
+    const proposals = await record.listProposals(caller);
     return "status" in proposals ? refusal(proposals) : json({ proposals });
   }
   const proposal = /^\/api\/proposals\/([0-9A-HJKMNP-TV-Z]{26})$/.exec(pathname)?.[1];
-  if (proposal !== undefined && post) return decideProposal(body, record, proposal);
+  if (proposal !== undefined && post) return decideProposal(body, record, caller, proposal);
   if (pathname === "/api/review" && post) {
     const ids = body.noteIds;
     if (!ReviewIds.allows(ids) || ids.length === 0 || ids.length > REVIEW_ITEMS)
       return failed(400, `Send the ids of the notes to review, up to ${REVIEW_ITEMS}.`);
-    return json({ nonce: await record.startReview(ids, PERSON) });
+    return json({ nonce: await record.startReview(ids, caller) });
   }
   if (pathname === "/api/approvals" && !post) {
     const id = new URL(request.url).searchParams.get("id");
-    const approvals = await record.pendingApprovals(id === null ? undefined : id.slice(0, 64));
-    return json({ approvals });
+    const approvals = await record.pendingApprovals(caller, id === null ? undefined : id.slice(0, 64));
+    return "status" in approvals ? refusal(approvals) : json({ approvals });
   }
   if (pathname === "/api/approvals/decline" && post) {
     const approvalId = body.approvalId;
     if (typeof approvalId !== "string" || approvalId.length > 64)
       return failed(400, "Say which approval to turn down.");
-    return (await record.declineApproval(approvalId))
-      ? json({ declined: true })
-      : failed(404, "This approval isn't waiting any more.");
+    const declined = await record.declineApproval(approvalId, caller);
+    if (typeof declined === "object") return refusal(declined);
+    return declined ? json({ declined: true }) : failed(404, "This approval isn't waiting any more.");
   }
   if (pathname === "/api/approve" && post) {
     const waiting = body.approvalId;
@@ -184,8 +198,9 @@ async function serveApi(
     if (!signed) return failed(400, "Reload Kipi, then approve this again.");
     if (signed === "refused") return refused();
     const approved = kept
-      ? await record.approveWaiting(waiting, signed)
-      : await record.approve(items, signed);
+      ? await record.approveWaiting(waiting, signed, caller)
+      : await record.approve(items, signed, caller);
+    if ("status" in approved) return refusal(approved);
     return "error" in approved ? failed(403, approved.error) : json({ approvalId: approved.approvalId });
   }
   if (pathname === "/api/review/open" && post) {
@@ -193,33 +208,33 @@ async function serveApi(
     if (typeof nonce !== "string") return failed(400, "Send the review's nonce.");
     const signed = await signedFor(nonce);
     if (!signed || signed === "refused") return refused();
-    const opened = await record.openReview(nonce, signed, PERSON);
+    const opened = await record.openReview(nonce, signed, caller);
     return "error" in opened ? failed(403, opened.error) : json({ review: opened.review });
   }
   const handoffOf = /^\/api\/notes\/([^/]+)\/handoff$/.exec(pathname)?.[1];
   if (handoffOf !== undefined && !post) {
     if (!ULID.test(handoffOf)) return failed(404, "Not found");
-    const view = await record.handoff(handoffOf, PERSON);
+    const view = await record.handoff(handoffOf, caller);
     return "status" in view || "error" in view ? refusal(view) : json(view);
   }
   const [, citedId, revision] = /^\/api\/notes\/([^/]+)\/revisions\/([1-9]\d*)$/.exec(pathname) ?? [];
   if (!post && citedId && revision) {
     if (!ULID.test(citedId) || !Number.isSafeInteger(Number(revision))) return failed(404, "Not found");
-    const snapshot = await record.citedRevision(citedId, Number(revision), PERSON);
+    const snapshot = await record.citedRevision(citedId, Number(revision), caller);
     return snapshot ? json(snapshot) : failed(404, "Revision unavailable");
   }
   if (pathname === "/api/unindexed" && !post) return json(await record.unindexed());
   const reindexOf = /^\/api\/notes\/([^/]+)\/reindex$/.exec(pathname)?.[1];
   if (reindexOf !== undefined && post) {
     if (!ULID.test(reindexOf)) return failed(404, "Not found");
-    const retried = await record.retryIndex(reindexOf, PERSON);
+    const retried = await record.retryIndex(reindexOf, caller);
     if ("status" in retried) return refusal(retried);
     return "error" in retried ? failed(404, retried.error) : json(retried);
   }
   const privacyOf = /^\/api\/notes\/([^/]+)\/privacy$/.exec(pathname)?.[1];
   if (privacyOf !== undefined && !post) {
     if (!ULID.test(privacyOf)) return failed(404, "Not found");
-    const view = await record.notePrivacy(privacyOf, PERSON);
+    const view = await record.notePrivacy(privacyOf, caller);
     if ("status" in view) return refusal(view);
     return "error" in view ? failed(404, view.error) : json(view);
   }
@@ -260,13 +275,13 @@ async function serveApi(
     return json({ level: result.connection.level, holdDays: result.connection.holdDays });
   }
   const [, connectionId, scope] =
-    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads)$/.exec(pathname) ?? [];
-  if (connectionId && (scope === "sensitive" || scope === "directReads") && post) {
+    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads|companies)$/.exec(pathname) ?? [];
+  if (connectionId && (scope === "sensitive" || scope === "directReads" || scope === "companies") && post) {
     const on = body.on;
     if (typeof on !== "boolean") return failed(400, "Say whether to allow this access.");
     const signed = on ? await signedFor(body.challenge) : undefined;
     if (signed === "refused") return refused();
-    const granted = await record.allowScope(connectionId, scope, on, PERSON, signed);
+    const granted = await record.allowScope(connectionId, scope, on, caller, signed);
     if ("status" in granted && granted.status === "needsApproval")
       return json({ needsApproval: true, challenge: granted.challenge } satisfies ApiRefusal, 409);
     if ("status" in granted || "error" in granted) return refusal(granted);
@@ -278,7 +293,7 @@ async function serveApi(
     const signed = on === true ? await signedFor(body.challenge) : undefined;
     if (signed === "refused") return refused();
     const shared = await record.searchSharing(
-      PERSON,
+      caller,
       typeof on === "boolean" ? { on, ...(signed && { signed }) } : undefined,
     );
     if ("status" in shared && shared.status === "needsApproval")
@@ -313,15 +328,15 @@ async function serveApi(
     return json({ sent: true });
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
-    return serveSecrets(request, body, record, signedFor);
+    return serveSecrets(request, body, record, caller, signedFor);
   if (pathname === "/api/files") {
     if (!post) {
-      const files = await record.files(PERSON);
+      const files = await record.files(caller);
       return "status" in files ? refusal(files) : json({ files });
     }
     const sent = await readUpload(request);
     if (sent instanceof Response) return sent;
-    const uploaded = await record.upload(sent.bytes, sent.input, PERSON);
+    const uploaded = await record.upload(sent.bytes, sent.input, caller);
     if ("status" in uploaded || "error" in uploaded) return refusal(uploaded);
     return json({ file: uploaded.file, sidecar: uploaded.sidecar });
   }
@@ -332,14 +347,14 @@ async function serveApi(
     if (typeof on !== "boolean") return failed(400, "Say whether your agents may see this photo.");
     const signed = await signedFor(body.challenge);
     if (signed === "refused") return refused();
-    const shared = await record.shareFile(sha256, on, PERSON, signed);
+    const shared = await record.shareFile(sha256, on, caller, signed);
     if ("status" in shared && shared.status === "needsApproval")
       return json({ needsApproval: true, challenge: shared.challenge } satisfies ApiRefusal, 409);
     if ("status" in shared) return refusal(shared);
     return "error" in shared ? refusal(shared) : json({ file: shared.file });
   }
   if (file[2] === "retry") {
-    const retried = await record.retryFile(sha256, PERSON);
+    const retried = await record.retryFile(sha256, caller);
     return "status" in retried || "error" in retried ? refusal(retried) : json(retried);
   }
   if (file[2] === "kind") {
@@ -347,7 +362,7 @@ async function serveApi(
     if (typeof kind !== "string") return failed(400, "Say what the file is, like transcript.");
     const signed = await signedFor(body.challenge);
     if (signed === "refused") return refused();
-    const classified = await record.classifyFile(sha256, kind, PERSON, signed);
+    const classified = await record.classifyFile(sha256, kind, caller, signed);
     if ("status" in classified && classified.status === "needsApproval")
       return json({ needsApproval: true, challenge: classified.challenge } satisfies ApiRefusal, 409);
     if ("status" in classified) return refusal(classified);
@@ -356,7 +371,7 @@ async function serveApi(
   if (!env.USERCONTENT_ORIGIN)
     return failed(503, "This stage has no usercontent domain, so it can't show files.");
   const { passkey } = await person.checked();
-  const minted: FileToken = await record.fileToken(sha256, PERSON, {
+  const minted: FileToken = await record.fileToken(sha256, caller, {
     origin: new URL(request.url).origin,
     passkey,
   });
@@ -370,19 +385,20 @@ async function serveSecrets(
   request: Request,
   body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
   signedFor: (named: unknown) => Promise<Signed | "refused" | undefined>,
 ): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const post = request.method === "POST";
   if (pathname === "/api/secrets") {
     if (!post) {
-      const secrets = await record.secrets(PERSON);
+      const secrets = await record.secrets(caller);
       return "status" in secrets ? refusal(secrets) : json({ secrets });
     }
     const name = body.name;
     if (typeof name !== "string") return failed(400, "Name the secret, like portal.tum.");
     if (body.forget === true) {
-      const forgot = await record.forgetSecret(name, PERSON);
+      const forgot = await record.forgetSecret(name, caller);
       return "status" in forgot ? refusal(forgot) : json(forgot);
     }
     const value = body.value;
@@ -402,7 +418,7 @@ async function serveSecrets(
         ...(domain !== undefined && { domain }),
         ...(policy !== undefined && { policy }),
       },
-      PERSON,
+      caller,
       signed,
     );
     if ("challenge" in saved)
@@ -411,21 +427,21 @@ async function serveSecrets(
     return json(saved);
   }
   if (pathname === "/api/fills" && !post) {
-    const fills = await record.fills(searchParams.get("url") ?? "", PERSON);
+    const fills = await record.fills(searchParams.get("url") ?? "", caller);
     return "status" in fills ? refusal(fills) : json({ fills });
   }
   const fill = FILL.exec(pathname);
   const id = fill?.[1];
   if (!post || id === undefined) return failed(404, "Not found");
   if (fill?.[2]) {
-    const dismissed = await record.dismissFill(id, PERSON);
+    const dismissed = await record.dismissFill(id, caller);
     return "status" in dismissed ? refusal(dismissed) : json(dismissed);
   }
   const url = body.url;
   if (typeof url !== "string") return failed(400, "Send the page's url.");
   const signed = await signedFor(body.challenge);
   if (signed === "refused") return refused();
-  const released = await record.fill(id, url, PERSON, signed);
+  const released = await record.fill(id, url, caller, signed);
   if ("challenge" in released)
     return json(
       { needsApproval: true, challenge: released.challenge, host: released.host } satisfies ApiRefusal,
@@ -438,6 +454,7 @@ async function serveSecrets(
 async function saveNote(
   body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
   noteId: string,
 ): Promise<Response> {
   const { raw, baseRev, review, approvalId } = body;
@@ -449,7 +466,7 @@ async function saveNote(
   const result = await record.mutate(
     { op: "put", noteId, baseRev, raw },
     {
-      ...PERSON,
+      ...caller,
       ...(review !== undefined && { review }),
       ...(approvalId !== undefined && { approvalId }),
     },
@@ -464,6 +481,7 @@ async function saveNote(
     case "forbidden":
       return failed(403, result.reason);
     case "proposed":
+      if (caller.member) return json({ proposed: true }, 202);
       return failed(409, "This change is waiting for you as a proposal.");
     case "needsApproval":
       if (review !== undefined)
@@ -486,6 +504,7 @@ function approvalRequired({ planHash, items }: NeedsApproval, error?: string) {
 async function moveNote(
   body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
   noteId: string,
 ): Promise<Response> {
   const path = body.path;
@@ -497,7 +516,7 @@ async function moveNote(
     return failed(400, "approvalId is an approval's id.");
   const result = await record.mutate(
     { op: "move", noteId, baseRev, path },
-    { ...PERSON, ...(approvalId !== undefined && { approvalId }) },
+    { ...caller, ...(approvalId !== undefined && { approvalId }) },
   );
   switch (result.status) {
     case "applied":
@@ -509,6 +528,7 @@ async function moveNote(
     case "forbidden":
       return failed(403, result.reason);
     case "proposed":
+      if (caller.member) return json({ proposed: true }, 202);
       return failed(409, "This change is waiting for you as a proposal.");
     case "needsApproval":
       return approvalRequired(result);
@@ -518,6 +538,7 @@ async function moveNote(
 async function classifyNote(
   body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
   noteId: string,
 ): Promise<Response> {
   const noteClass = body.class;
@@ -533,7 +554,7 @@ async function classifyNote(
     return failed(400, "approvalId is an approval's id.");
   const result = await record.mutate(
     { op: "classify", noteId, baseRev, class: noteClass },
-    { ...PERSON, ...(approvalId !== undefined && { approvalId }) },
+    { ...caller, ...(approvalId !== undefined && { approvalId }) },
   );
   switch (result.status) {
     case "applied":
@@ -551,9 +572,41 @@ async function classifyNote(
   }
 }
 
+async function deleteNote(
+  body: RequestFields,
+  record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
+  noteId: string,
+): Promise<Response> {
+  const { baseRev, approvalId } = body;
+  if (typeof baseRev !== "number" || !Number.isInteger(baseRev))
+    return failed(400, "Send the revision you saw when you deleted it.");
+  if (approvalId !== undefined && typeof approvalId !== "string")
+    return failed(400, "approvalId is an approval's id.");
+  const result = await record.mutate(
+    { op: "delete", noteId, baseRev },
+    { ...caller, ...(approvalId !== undefined && { approvalId }) },
+  );
+  switch (result.status) {
+    case "applied":
+      return json({ rev: result.rev });
+    case "conflict":
+      return failed(409, "This note changed since you opened it. Look at it again before deleting it.");
+    case "invalid":
+      return failed(400, result.issues.map((issue) => issue.message).join(" "));
+    case "forbidden":
+      return failed(403, result.reason);
+    case "proposed":
+      return json({ proposed: true }, 202);
+    case "needsApproval":
+      return approvalRequired(result);
+  }
+}
+
 async function decideProposal(
   body: RequestFields,
   record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
   proposalId: string,
 ): Promise<Response> {
   const decision = body.decision;
@@ -562,7 +615,7 @@ async function decideProposal(
   if (approvalId !== undefined && typeof approvalId !== "string")
     return failed(400, "approvalId is an approval's id.");
   const result = await record.decide(proposalId, decision, {
-    ...PERSON,
+    ...caller,
     ...(approvalId !== undefined && { approvalId }),
   });
   switch (result.status) {

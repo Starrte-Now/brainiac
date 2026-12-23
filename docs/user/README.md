@@ -56,6 +56,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 - [Viewing and editing notes](./viewer.md): The note pane, fields, body editing, and file previews.
 - [Today, Record and review](./review.md): What needs you, your record's marks, review, Correct, and competing decisions.
 - [Questions](./questions.md): Where questions come from, answering them, and how many you get.
+- [Companies](./companies.md): A shared record for a company, inviting people, roles, and filling in forms for it.
 - [Customization](./customization.md): Settings notes, the glossary, organizing your record, and undoing a run.
 
 ### Applications and evidence

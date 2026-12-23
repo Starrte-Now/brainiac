@@ -14,7 +14,7 @@ import { fromJson, toJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
 
 export type Level = "read" | "propose" | "write";
-const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
+export const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
 export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level === value);
 
 /** The default hold window (contract §3; the owner's call in #47). */
@@ -29,13 +29,16 @@ export interface Connection {
   readonly level: Level;
   readonly sensitive: boolean;
   readonly directReads: boolean;
+  /** Whether it may work in the person's companies, as them and never past their role there. */
+  readonly companies: boolean;
   readonly holdDays: number;
   readonly rev: number;
   readonly createdAt: number;
 }
 
-interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads"> {
+interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads" | "companies"> {
   readonly directReads: number;
+  readonly companies: number;
   readonly scopes: "[]" | Json<Selection>;
   readonly sensitive: number;
 }
@@ -48,12 +51,14 @@ const fromRow = (row: ConnectionRow): Connection => ({
   level: row.level,
   sensitive: row.sensitive === 1,
   directReads: row.sensitive === 1 && row.directReads === 1,
+  companies: row.companies === 1,
   holdDays: row.holdDays,
   rev: row.rev,
   createdAt: row.createdAt,
 });
 
-const COLUMNS = "id, kind, oauthClientId, level, scopes, sensitive, directReads, holdDays, rev, createdAt";
+const COLUMNS =
+  "id, kind, oauthClientId, level, scopes, sensitive, directReads, companies, holdDays, rev, createdAt";
 
 export function getConnection(sql: Sql, id: string): Connection | undefined {
   const [row] = sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections WHERE id = ?`, id);
@@ -119,6 +124,38 @@ export function connect(
     return connection;
   });
 }
+
+const SEAT = "member:";
+
+/** The same for one person each time they join, so what they wrote and the note about them stay theirs. */
+export const seatId = (userId: string): string =>
+  createHash("sha256").update(`${SEAT}${userId}`).digest("base64url").slice(0, 22);
+
+/** A member's place in a company's record: a connection, so every rule on what one may see and change holds for them. */
+export function seatConnection(
+  sql: Sql,
+  userId: string,
+  grants: Pick<Connection, "level" | "sensitive">,
+  now: number,
+): Connection {
+  const id = seatId(userId);
+  return sql.transaction(() => {
+    const seat = getConnection(sql, id);
+    if (seat && seat.level === grants.level && seat.sensitive === grants.sensitive) return seat;
+    if (!seat)
+      sql.all(
+        `INSERT INTO connections (id, kind, oauthClientId, level, scopes, holdDays, createdAt)
+         VALUES (?, 'oauth', ?, 'read', '[]', 0, ?)`,
+        id,
+        `${SEAT}${userId}`,
+        now,
+      );
+    return setGrants(sql, id, { ...grants, holdDays: 0 });
+  });
+}
+
+export const isSeat = (connection: Pick<Connection, "oauthClientId">): boolean =>
+  connection.oauthClientId?.startsWith(SEAT) ?? false;
 
 export interface BlockedApp {
   readonly oauthClientId: string;
@@ -202,6 +239,7 @@ export interface GrantPlan {
   readonly level: Level;
   readonly sensitive: boolean;
   readonly directReads?: boolean;
+  readonly companies?: boolean;
   readonly holdDays: number;
 }
 
@@ -240,6 +278,8 @@ function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | u
   if (typeof plan.sensitive !== "boolean") return "sensitive must be true or false.";
   if (plan.directReads !== undefined && typeof plan.directReads !== "boolean")
     return "directReads must be true or false.";
+  if (plan.companies !== undefined && typeof plan.companies !== "boolean")
+    return "companies must be true or false.";
   if (plan.directReads && !plan.sensitive) return "Direct reads require sensitive access.";
   if (!Number.isInteger(plan.holdDays) || plan.holdDays < 0 || plan.holdDays > MAX_HOLD_DAYS)
     return `holdDays must be a whole number from 0 to ${MAX_HOLD_DAYS}.`;
@@ -260,10 +300,11 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     `connection:${id}`,
   );
   sql.all(
-    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, holdDays = ?, scopes = ?, rev = rev + 1 WHERE id = ?",
+    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, companies = ?, holdDays = ?, scopes = ?, rev = rev + 1 WHERE id = ?",
     grants.level,
     grants.sensitive ? 1 : 0,
     grants.directReads ? 1 : 0,
+    (grants.companies ?? before.companies) ? 1 : 0,
     grants.holdDays,
     selection ? toJson(selection) : "[]",
     id,
@@ -286,6 +327,7 @@ const grantPlan = ({
   level,
   sensitive,
   directReads = false,
+  companies,
   holdDays,
   selection,
 }: GrantPlan) => ({
@@ -296,6 +338,7 @@ const grantPlan = ({
     sensitive,
     directReads,
     holdDays,
+    ...(companies !== undefined && { companies }),
     ...(selection !== undefined && { selection }),
   },
 });
@@ -339,6 +382,7 @@ export function restrict(
         change.selection || change.sensitive === false
           ? false
           : (change.directReads ?? connection.directReads),
+      companies: change.companies ?? connection.companies,
       holdDays: change.holdDays ?? connection.holdDays,
     };
     const invalid = invalidGrant(next);
@@ -348,6 +392,7 @@ export function restrict(
       LEVELS.indexOf(next.level) > LEVELS.indexOf(connection.level) ||
       (next.sensitive && !connection.sensitive) ||
       (next.directReads && !connection.directReads) ||
+      (next.companies && !connection.companies) ||
       next.holdDays < connection.holdDays;
     if (looser) return { error: "Loosening a connection needs your passkey." };
     return { connection: setGrants(sql, id, next) };
@@ -356,10 +401,12 @@ export function restrict(
 
 export type Signable = Granted | { readonly status: "needsApproval"; readonly challenge: string };
 
+export type Scope = "sensitive" | "directReads" | "companies";
+
 export function allowScope(
   sql: Sql,
   connectionId: string,
-  scope: "sensitive" | "directReads",
+  scope: Scope,
   on: boolean,
   signed?: { readonly challenge: string; readonly signature: Signature },
 ): Signable {
@@ -376,9 +423,11 @@ export function allowScope(
     connectionId,
     rev,
     level,
-    sensitive: true,
-    directReads: scope === "directReads",
     holdDays,
+    // Working in companies widens nothing in the person's own record.
+    ...(scope === "companies"
+      ? { sensitive: connection.sensitive, directReads: connection.directReads, companies: true }
+      : { sensitive: true, directReads: scope === "directReads" }),
     ...(connection.selection && { selection: connection.selection }),
   };
   const challenge = grantHash(plan);
@@ -443,6 +492,7 @@ export function setLevel(
 export function connectionName(connection: Pick<Connection, "kind" | "oauthClientId">): string {
   const id = connection.kind === "oauth" ? connection.oauthClientId : null;
   if (id === null) return "Kipi CLI";
+  if (id.startsWith(SEAT)) return "A member";
   // A hostless URI (a urn:) has no host to show, so it shows whole.
   return (URL.canParse(id) && new URL(id).host) || id;
 }

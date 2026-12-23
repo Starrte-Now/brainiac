@@ -22,7 +22,9 @@ const ROLLBACK = (() => {
 
 export function servePostgres(db: PGlite): Server {
   let owner: Socket | undefined;
-  return createServer((socket) => {
+  // Each reply is several small writes. Without noDelay, Linux holds the later ones for the client's delayed ACK, about
+  // 40 ms a query.
+  return createServer({ noDelay: true }, (socket) => {
     // Under the lock, behind anything this connection still had queued (which is skipped, the socket being gone),
     // so the owner checked is the one its last unit left. A Query message, since PGlite's exec() takes the lock
     // itself and would wait on this very hold.

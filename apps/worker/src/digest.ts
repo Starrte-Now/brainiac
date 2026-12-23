@@ -45,7 +45,8 @@ export async function sendDigests(
   origin: string,
 ) {
   const { rows } = await db.query<{ id: string; ownerId: string }>(
-    `select "id", "ownerId" from "bases" where "deletedAt" is null`,
+    // A company's questions are on its page. The weekly email is about a person's own record.
+    `select "id", "ownerId" from "bases" where "deletedAt" is null and "ownerId" not like 'company:%'`,
     [],
   );
   const emails = await emailsOf(rows.map((row) => row.ownerId));

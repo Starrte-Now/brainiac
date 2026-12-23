@@ -84,6 +84,10 @@ Every agent connects at **propose**. To change it:
 - **Let it see sensitive notes** grants sensitive access, with your passkey. You can also grant it from a file's page. **Stop it seeing sensitive notes** takes effect at once.
 - **Allow direct reads** lets an agent with sensitive access and record-wide access read saved secret values in its answers, after a separate passkey check. An identity number that an ID document note names shows only its last 3 characters, and secrets set to **Never fill** stay withheld. Stopping sensitive access also stops direct reads.
 
+### Your companies
+
+**Let it work in your companies** lets an agent work in every [company](./companies.md) you belong to, as you and within your role. It's off until you turn it on with your passkey, and **Stop it working in your companies** takes effect at once.
+
 ## Check activity and disconnect
 
 - **What your connections did** shows each connection's last 50 calls, including direct-read decisions and secrets read by name. Background filing is marked.

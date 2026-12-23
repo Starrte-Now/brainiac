@@ -99,6 +99,18 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
   tool failing twice in a row for one connection adds a line to the error that suggests it. It changes nothing in the
   record, and the words are redacted before they leave ([contract](./01_contract.md), §5).
 
+**Companies**
+
+- `company`: with nothing, the person's companies and roles. With a company, a tool and its args, that tool runs in the
+  company's record as the person ([contract](./01_contract.md) §3). It is one tool rather than an argument on each: it
+  costs every session 200 tokens instead of a line in twenty schemas, and a write can't reach a company by leaving a
+  word out. The answer always names the company. `fill_form` stays in the person's own record, where the extension looks.
+  - A company's `draft {kind: "form"}` adds `emails`: the member's work address, each shared address with what it is
+    for, and the rule for choosing.
+  - A new company's `settings/agents.md` says where each kind of fact lives, one folder a kind
+    ([ICM](https://github.com/RinDig/icm-architect)'s entry file). The types are in its manifest, from
+    [`company.ts`](../../packages/core/src/company.ts), so `organize` can change them.
+
 **Filing and structure**
 
 - `inbox`: take inbox items to file under a lease, renewed by calling again, so two agents never file one item. `done`

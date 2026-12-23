@@ -29,8 +29,10 @@ export const remind =
   (db: Db, emailOf: (userId: string) => Promise<string | undefined>, mail: Mailer, origin: string): Remind =>
   async (baseId, reminder) => {
     if (reminder.lines.length === 0 && reminder.private === 0) return;
+    // A company's documents remind nobody yet: its owners would have no switch for it.
     const { rows } = await db.query<{ ownerId: string }>(
-      `select "ownerId" from "bases" where "id" = $1 and "deletedAt" is null`,
+      `select "ownerId" from "bases" where "id" = $1 and "deletedAt" is null
+       and "ownerId" not like 'company:%'`,
       [baseId],
     );
     const email = rows[0] && (await emailOf(rows[0].ownerId));

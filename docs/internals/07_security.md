@@ -277,6 +277,26 @@ Code: [`connections.ts`](../../packages/base/src/connections.ts), [`hold.ts`](..
 - Known gap: removing a `supersedes` edge into a held-type note, or deleting the note holding it, isn't held when
   that note's own type isn't held.
 
+#### Company members
+
+Code: [`companies.ts`](../../apps/worker/src/companies.ts), [`company-routes.ts`](../../apps/worker/src/company-routes.ts),
+[`company.ts`](../../packages/base/src/company.ts). The rules are in [contract §3](./01_contract.md).
+
+- **Three checks, each enough to refuse.** The server finds the member's role in the shared database, the routes list
+  what each role may ask, and the record holds the call to the member's seat.
+- **The routes are a list of what is allowed.** A new route under `/api/` isn't reachable in a company until it is added.
+- **A passkey check made for a company names it** (`<company id>:<change>`), so it never passes in the person's own
+  record, nor in another company.
+- Someone who isn't in a company gets the same 404 as for one that doesn't exist.
+- Members change under a lock on the company's row, and who asks is checked again under it. So is the role they had: a
+  raise is signed from one role to another, and lands on no other.
+- **Each change to the members has a number**, and the record keeps the last it saw for each person. A request that read
+  the list before someone was removed or lowered is refused there, and one that was waiting on something answers nothing.
+- A member's agents share one seat. One without the sensitive scope can't tell what another proposed of an owners-only
+  note, and one that only reads withdraws nothing.
+- What is left: a write to a path a hidden note holds says the path is taken, as for any connection. It names only the
+  path that was asked for. A grant the person takes back in their own record holds from the agent's next call.
+
 **Rollback trap.** Every server build deployed after selections were enabled must keep the connection checks
 from #285. An older build ignores the selection in `connections.scopes` and reopens access. Roll forward, or
 backport the enforcement first. The same holds for laptop builds without selected snapshots.

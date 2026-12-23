@@ -12,6 +12,7 @@ import {
 } from "@kipi/core";
 import type { Fields, PlanItem } from "@kipi/core";
 
+import { memberName } from "./company.ts";
 import { connectionName, connectionOf } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { fieldsOf, getNote } from "./notes.ts";
@@ -332,6 +333,8 @@ export interface WaitingPlan {
 const PENDING_LIMIT = 50;
 
 function askedBy(sql: Sql, actor: string): Pick<WaitingPlan, "from" | "by"> {
+  const member = memberName(sql, actor);
+  if (member !== undefined) return { from: member, by: actor.startsWith("connection:") ? "agent" : "site" };
   if (!actor.startsWith("connection:")) return { from: "You, on the site", by: "site" };
   const connection = connectionOf(sql, actor);
   if (!connection) return { from: "A connection you've since disconnected", by: "agent" };

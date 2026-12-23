@@ -79,6 +79,30 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
   disk. At the next sync Kipi drops notes no longer included, and revoking a token can prevent that sync. Kipi can't
   recall earlier chat messages, copies or downloads.
 
+### Companies
+
+A company has a record of its own, under the same rules as a person's. Nothing passes between the two unless the person
+or their agent writes it there.
+
+- **An owner is the company record's person.** They decide proposals, sign what needs a passkey and see sensitive notes,
+  which in a company means owners only. An editor is held like a write connection without the sensitive scope, and a
+  viewer like a read one.
+- **Members come from one list**, in the shared database, read on every request. Being removed holds from the next one.
+- **Owners decide goals, and what agents are told to follow** (`settings/`). A member's change to a type marked `owner: true` in the manifest is a proposal,
+  whatever their level.
+- **A teammate's own note is theirs.** Only they and the owners change a `TeamMember` note linked to an account: the name
+  on their changes and the address their forms take both follow it. Linking takes an address the server knows is theirs.
+- **An agent works there as its person, and only once let in.** The `companies` grant is off for every connection until
+  the person's passkey turns it on. It gives the agent the lower of its own level and the member's role, and sensitive
+  notes only when both have them. A selection of the person's notes doesn't narrow the company's.
+- **What an agent's change left held never applies by itself.** The company can't see that the person cut the agent off
+  since, so an owner decides it.
+- **Letting someone in, or raising a role, takes an owner's passkey** over that address or member and that role, bound to
+  the company. Lowering, removing and leaving take none. The last owner can't go.
+- **An invite is taken once**, by its link or by signing in with its address, within 7 days. Only the link's hash is
+  kept, and what one account may email in a day is capped.
+- **Search samples and usage events are off** for a company's record.
+
 ### Attribution and the hold window
 
 - **Attribution is honest, not total.** Changes through Kipi's tools are attributed and can be held. Kipi's Claude

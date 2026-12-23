@@ -651,6 +651,7 @@ export const privacyCases: Record<string, Case> = {
           sensitive,
           holdDays: 3,
           directReads: false,
+          companies: false,
           rev: 0,
           createdAt: T0,
           oauthClientId: null,
@@ -797,7 +798,22 @@ export const privacyCases: Record<string, Case> = {
       const plain = make("notes/plain.md", "type: Note\ntitle: Packing list\n", 4);
       sql.all("UPDATE notes SET class = 'normal' WHERE id IN (?, ?, ?, ?)", plan, gre, question, ielts);
 
-      const agent = connect(sql, { kind: "cli" }, T0);
+      const agent = {
+        id: "old",
+        kind: "cli",
+        oauthClientId: null,
+        level: "propose",
+        sensitive: false,
+        directReads: false,
+        companies: false,
+        holdDays: 3,
+        rev: 0,
+        createdAt: T0,
+      } as const;
+      sql.all(
+        "INSERT INTO connections (id, kind, level, scopes, createdAt) VALUES ('old', 'cli', 'propose', '[]', ?)",
+        T0,
+      );
       const from = { actor: `connection:${agent.id}`, connection: agent, now: T0 };
       const drafted = ulid(T0 + 5);
       const creating = mutate(

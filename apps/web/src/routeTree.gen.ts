@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DeletedRouteImport } from './routes/deleted'
 import { Route as EmailsRouteImport } from './routes/emails'
 import { Route as FillRouteImport } from './routes/fill'
+import { Route as JoinRouteImport } from './routes/join'
 import { Route as ProposalsRouteImport } from './routes/proposals'
 import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as RecordRouteImport } from './routes/record'
@@ -20,8 +21,13 @@ import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals.index'
 import { Route as ApprovalsApprovalIdRouteImport } from './routes/approvals.$approvalId'
+import { Route as CompaniesNewRouteImport } from './routes/companies.new'
 import { Route as FilesFileIdRouteImport } from './routes/files.$fileId'
 import { Route as NNoteIdRouteImport } from './routes/n.$noteId'
+import { Route as CCompanyIdIndexRouteImport } from './routes/c.$companyId.index'
+import { Route as CCompanyIdPeopleRouteImport } from './routes/c.$companyId.people'
+import { Route as CCompanyIdApprovalsApprovalIdRouteImport } from './routes/c.$companyId.approvals.$approvalId'
+import { Route as CCompanyIdNNoteIdRouteImport } from './routes/c.$companyId.n.$noteId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,6 +47,11 @@ const EmailsRoute = EmailsRouteImport.update({
 const FillRoute = FillRouteImport.update({
   id: '/fill',
   path: '/fill',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinRoute = JoinRouteImport.update({
+  id: '/join',
+  path: '/join',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProposalsRoute = ProposalsRouteImport.update({
@@ -78,6 +89,11 @@ const ApprovalsApprovalIdRoute = ApprovalsApprovalIdRouteImport.update({
   path: '/approvals/$approvalId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompaniesNewRoute = CompaniesNewRouteImport.update({
+  id: '/companies/new',
+  path: '/companies/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesFileIdRoute = FilesFileIdRouteImport.update({
   id: '/files/$fileId',
   path: '/files/$fileId',
@@ -88,36 +104,69 @@ const NNoteIdRoute = NNoteIdRouteImport.update({
   path: '/n/$noteId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CCompanyIdIndexRoute = CCompanyIdIndexRouteImport.update({
+  id: '/c/$companyId/',
+  path: '/c/$companyId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CCompanyIdPeopleRoute = CCompanyIdPeopleRouteImport.update({
+  id: '/c/$companyId/people',
+  path: '/c/$companyId/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CCompanyIdApprovalsApprovalIdRoute =
+  CCompanyIdApprovalsApprovalIdRouteImport.update({
+    id: '/c/$companyId/approvals/$approvalId',
+    path: '/c/$companyId/approvals/$approvalId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CCompanyIdNNoteIdRoute = CCompanyIdNNoteIdRouteImport.update({
+  id: '/c/$companyId/n/$noteId',
+  path: '/c/$companyId/n/$noteId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/deleted': typeof DeletedRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
+  '/join': typeof JoinRoute
   '/proposals': typeof ProposalsRoute
   '/questions': typeof QuestionsRoute
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
+  '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals/': typeof ApprovalsIndexRoute
+  '/c/$companyId/people': typeof CCompanyIdPeopleRoute
+  '/c/$companyId/': typeof CCompanyIdIndexRoute
+  '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
+  '/c/$companyId/n/$noteId': typeof CCompanyIdNNoteIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/deleted': typeof DeletedRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
+  '/join': typeof JoinRoute
   '/proposals': typeof ProposalsRoute
   '/questions': typeof QuestionsRoute
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
+  '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals': typeof ApprovalsIndexRoute
+  '/c/$companyId/people': typeof CCompanyIdPeopleRoute
+  '/c/$companyId': typeof CCompanyIdIndexRoute
+  '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
+  '/c/$companyId/n/$noteId': typeof CCompanyIdNNoteIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,15 +174,21 @@ export interface FileRoutesById {
   '/deleted': typeof DeletedRoute
   '/emails': typeof EmailsRoute
   '/fill': typeof FillRoute
+  '/join': typeof JoinRoute
   '/proposals': typeof ProposalsRoute
   '/questions': typeof QuestionsRoute
   '/record': typeof RecordRoute
   '/review': typeof ReviewRoute
   '/secrets': typeof SecretsRoute
   '/approvals/$approvalId': typeof ApprovalsApprovalIdRoute
+  '/companies/new': typeof CompaniesNewRoute
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals/': typeof ApprovalsIndexRoute
+  '/c/$companyId/people': typeof CCompanyIdPeopleRoute
+  '/c/$companyId/': typeof CCompanyIdIndexRoute
+  '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
+  '/c/$companyId/n/$noteId': typeof CCompanyIdNNoteIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -142,45 +197,63 @@ export interface FileRouteTypes {
     | '/deleted'
     | '/emails'
     | '/fill'
+    | '/join'
     | '/proposals'
     | '/questions'
     | '/record'
     | '/review'
     | '/secrets'
     | '/approvals/$approvalId'
+    | '/companies/new'
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals/'
+    | '/c/$companyId/people'
+    | '/c/$companyId/'
+    | '/c/$companyId/approvals/$approvalId'
+    | '/c/$companyId/n/$noteId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/deleted'
     | '/emails'
     | '/fill'
+    | '/join'
     | '/proposals'
     | '/questions'
     | '/record'
     | '/review'
     | '/secrets'
     | '/approvals/$approvalId'
+    | '/companies/new'
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals'
+    | '/c/$companyId/people'
+    | '/c/$companyId'
+    | '/c/$companyId/approvals/$approvalId'
+    | '/c/$companyId/n/$noteId'
   id:
     | '__root__'
     | '/'
     | '/deleted'
     | '/emails'
     | '/fill'
+    | '/join'
     | '/proposals'
     | '/questions'
     | '/record'
     | '/review'
     | '/secrets'
     | '/approvals/$approvalId'
+    | '/companies/new'
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals/'
+    | '/c/$companyId/people'
+    | '/c/$companyId/'
+    | '/c/$companyId/approvals/$approvalId'
+    | '/c/$companyId/n/$noteId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -188,15 +261,21 @@ export interface RootRouteChildren {
   DeletedRoute: typeof DeletedRoute
   EmailsRoute: typeof EmailsRoute
   FillRoute: typeof FillRoute
+  JoinRoute: typeof JoinRoute
   ProposalsRoute: typeof ProposalsRoute
   QuestionsRoute: typeof QuestionsRoute
   RecordRoute: typeof RecordRoute
   ReviewRoute: typeof ReviewRoute
   SecretsRoute: typeof SecretsRoute
   ApprovalsApprovalIdRoute: typeof ApprovalsApprovalIdRoute
+  CompaniesNewRoute: typeof CompaniesNewRoute
   FilesFileIdRoute: typeof FilesFileIdRoute
   NNoteIdRoute: typeof NNoteIdRoute
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
+  CCompanyIdPeopleRoute: typeof CCompanyIdPeopleRoute
+  CCompanyIdIndexRoute: typeof CCompanyIdIndexRoute
+  CCompanyIdApprovalsApprovalIdRoute: typeof CCompanyIdApprovalsApprovalIdRoute
+  CCompanyIdNNoteIdRoute: typeof CCompanyIdNNoteIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -227,6 +306,13 @@ declare module '@tanstack/react-router' {
       path: '/fill'
       fullPath: '/fill'
       preLoaderRoute: typeof FillRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join': {
+      id: '/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/proposals': {
@@ -278,6 +364,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApprovalsApprovalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/companies/new': {
+      id: '/companies/new'
+      path: '/companies/new'
+      fullPath: '/companies/new'
+      preLoaderRoute: typeof CompaniesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/$fileId': {
       id: '/files/$fileId'
       path: '/files/$fileId'
@@ -292,6 +385,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NNoteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/c/$companyId/': {
+      id: '/c/$companyId/'
+      path: '/c/$companyId'
+      fullPath: '/c/$companyId/'
+      preLoaderRoute: typeof CCompanyIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$companyId/people': {
+      id: '/c/$companyId/people'
+      path: '/c/$companyId/people'
+      fullPath: '/c/$companyId/people'
+      preLoaderRoute: typeof CCompanyIdPeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$companyId/approvals/$approvalId': {
+      id: '/c/$companyId/approvals/$approvalId'
+      path: '/c/$companyId/approvals/$approvalId'
+      fullPath: '/c/$companyId/approvals/$approvalId'
+      preLoaderRoute: typeof CCompanyIdApprovalsApprovalIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$companyId/n/$noteId': {
+      id: '/c/$companyId/n/$noteId'
+      path: '/c/$companyId/n/$noteId'
+      fullPath: '/c/$companyId/n/$noteId'
+      preLoaderRoute: typeof CCompanyIdNNoteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -300,15 +421,21 @@ const rootRouteChildren: RootRouteChildren = {
   DeletedRoute: DeletedRoute,
   EmailsRoute: EmailsRoute,
   FillRoute: FillRoute,
+  JoinRoute: JoinRoute,
   ProposalsRoute: ProposalsRoute,
   QuestionsRoute: QuestionsRoute,
   RecordRoute: RecordRoute,
   ReviewRoute: ReviewRoute,
   SecretsRoute: SecretsRoute,
   ApprovalsApprovalIdRoute: ApprovalsApprovalIdRoute,
+  CompaniesNewRoute: CompaniesNewRoute,
   FilesFileIdRoute: FilesFileIdRoute,
   NNoteIdRoute: NNoteIdRoute,
   ApprovalsIndexRoute: ApprovalsIndexRoute,
+  CCompanyIdPeopleRoute: CCompanyIdPeopleRoute,
+  CCompanyIdIndexRoute: CCompanyIdIndexRoute,
+  CCompanyIdApprovalsApprovalIdRoute: CCompanyIdApprovalsApprovalIdRoute,
+  CCompanyIdNNoteIdRoute: CCompanyIdNNoteIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

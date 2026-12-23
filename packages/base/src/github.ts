@@ -19,6 +19,7 @@ const GITHUB: Connection = {
   level: "propose",
   sensitive: true,
   directReads: false,
+  companies: false,
   holdDays: 0,
   rev: 0,
   createdAt: 0,

@@ -90,6 +90,7 @@ async function main() {
       level: { type: "string" },
       sensitive: { type: "boolean" },
       hold: { type: "string" },
+      companies: { type: "boolean" },
       cli: { type: "boolean" },
     },
   });
@@ -146,7 +147,12 @@ export async function mcpToken(
   origin: string,
   token: string,
   as: string | undefined,
-  grants: { level?: string | undefined; sensitive?: boolean | undefined; hold?: string | undefined } = {},
+  grants: {
+    level?: string | undefined;
+    sensitive?: boolean | undefined;
+    hold?: string | undefined;
+    companies?: boolean | undefined;
+  } = {},
   send: Send = fetch,
 ) {
   const query = new URLSearchParams({
@@ -154,6 +160,7 @@ export async function mcpToken(
     ...(grants.level && { level: grants.level }),
     ...(grants.sensitive && { sensitive: "1" }),
     ...(grants.hold && { hold: grants.hold }),
+    ...(grants.companies && { companies: "1" }),
   });
   const res = await send(`${origin}/dev/token?${String(query)}`, {
     method: "POST",

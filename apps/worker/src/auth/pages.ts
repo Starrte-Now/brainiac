@@ -226,6 +226,7 @@ export function accountPage(
   plan?: PlanSection,
   sharing?: SharingSection,
   usage?: UsageSection,
+  inCompany = false,
 ): Response {
   const appRows = connections
     .map(appOf)
@@ -247,18 +248,19 @@ export function accountPage(
     .join("");
   const scopeRows = connections
     .map(({ connection }) => {
-      const { sensitive, directReads, level } = connection;
+      const { sensitive, directReads, companies, level } = connection;
       const id = escape(connection.id);
       const fills = level === "write" && !connection.selection ? " · Can request fills by name" : "";
       const reach = reachOf(connection.selection);
       return `<li><strong>${named(connection)}</strong>
-<span class="note">${doesNow(connection)} · ${reach}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}${fills}</span>
+<span class="note">${doesNow(connection)} · ${reach}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}${companies ? " · Works in your companies" : ""}${fills}</span>
 <button type="button" class="quiet" data-change>Change what it can do</button>${levelForm(id, escape(connectionName(connection)), connection)}
 <button type="button" class="quiet" data-select="${escape(connection.id)}">Choose notes</button>${picker}
 <button type="button" data-save hidden>Save access</button>
 ${connection.kind === "cli" ? `<button type="button" class="quiet" data-laptop="${escape(connection.id)}">Disconnect laptop</button>` : ""}
 <button type="button" class="quiet" data-limited-grant="${!!connection.selection}" data-sensitive="${id}" data-on="${!sensitive}">${sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button>
 ${sensitive && !connection.selection ? `<button type="button" class="quiet" data-direct="${id}" data-on="${!directReads}">${directReads ? "Stop direct reads" : "Allow direct reads"}</button>` : ""}
+${inCompany || companies ? `<button type="button" class="quiet" data-companies="${id}" data-on="${!companies}">${companies ? "Stop it working in your companies" : "Let it work in your companies"}</button>` : ""}
 </li>`;
     })
     .join("");
@@ -472,16 +474,18 @@ for (const button of document.querySelectorAll("[data-disconnect]")) {
 ${LABELS}
 ${editLevels}
 ${editSelection}
-for (const button of document.querySelectorAll("[data-sensitive], [data-direct]")) {
+for (const button of document.querySelectorAll("[data-sensitive], [data-direct], [data-companies]")) {
   button.onclick = run(async () => {
     const on = button.dataset.on === "true";
     const name = button.closest("li").querySelector("[data-connection]").textContent;
-    const direct = button.dataset.direct;
-    const effect = direct
+    const { direct, companies } = button.dataset;
+    const effect = companies
+      ? "work in your companies? It reads and changes each one as you, within your role there and what you let it do here."
+      : direct
       ? "read saved secrets directly? Its model can receive passwords, including those set to ask before filling, without another prompt or a domain check. Identity numbers stay masked and Never entries stay private. File access and named fills stay the same."
       : button.dataset.limitedGrant==="true" ? "see sensitive notes and eligible file text within this selection? Secrets stay private." : "see all sensitive notes, including grades, test scores, IDs and eligible file text, and list secret names? This keeps direct reads off. Named fills stay the same.";
     if (on && !confirm("Let " + name + " " + effect)) return;
-    const path = "/api/connections/" + encodeURIComponent(direct ?? button.dataset.sensitive) + (direct ? "/directReads" : "/sensitive");
+    const path = "/api/connections/" + encodeURIComponent(companies ?? direct ?? button.dataset.sensitive) + (companies ? "/companies" : direct ? "/directReads" : "/sensitive");
     const send = (challenge) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
     let res = await send();
     // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
@@ -635,6 +639,7 @@ export interface Activity {
     | "level"
     | "sensitive"
     | "directReads"
+    | "companies"
     | "holdDays"
     | "rev"
     | "createdAt"

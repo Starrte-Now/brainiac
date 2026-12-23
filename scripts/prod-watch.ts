@@ -16,13 +16,13 @@ export interface Problem {
  * `prod-watch.test.ts` fails when a route has a word that isn't here. */
 const ROUTE_WORDS = new Set(
   (
-    "api account add allow applications approvals apps approve auth.js billing callback check checkout classify cli " +
-    "connections connectors db decline deep-link deleted dev directReads disconnect dismiss doctor drafts emails f " +
-    "feedback files fill fills github handoff health install installations kind level link login logout mcp move n notes " +
+    "api account add allow applications approvals apps approve auth.js billing c callback check checkout classify cli delete " +
+    "companies connections connectors db decline deep-link deleted dev directReads disconnect dismiss doctor drafts emails f " +
+    "feedback files fill fills github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
     "oauth-consent oauth-protected-resource onboarding open options orcid packet passkey passkeys pdf portal privacy " +
-    "profiles proposals questions reindex remove repositories retry review revisions schema search-sharing secrets seed " +
+    "profiles proposals questions record reindex remove repositories retry review revisions role schema search-sharing secrets seed " +
     "selection sensitive session setup share sign-in sign-out sync token unindexed unlink usage usage-sharing vault " +
-    "wait-for-index webhook .well-known"
+    "wait-for-index webhook withdraw .well-known"
   ).split(" "),
 );
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);

@@ -253,8 +253,13 @@ describe("dev token", () => {
 
     const opened: Array<string> = [];
     const records = {
-      of: async (userId: string) => (opened.push(userId), { tool: unused, authenticate: unused }),
+      of: async (userId: string) => (
+        opened.push(userId),
+        { tool: unused, authenticate: unused, agent: unused }
+      ),
       byId: () => undefined,
+      ownerOf: unused,
+      companiesOf: unused,
     };
     const initialize = (bearer: string, devToken = TOKEN) =>
       serveMcp(
