@@ -341,13 +341,18 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   if (!file)
     return (
       <Skeleton loading label="Opening the file">
-        <article>
+        <article className="note" data-proof>
           <header className="pane-head">
             <h1>transcript-of-records.pdf</h1>
             <span className="badge">application/pdf</span>
           </header>
-          <div className="file-view">
-            <FileSample mime="application/pdf" />
+          <div className="note-grid">
+            <div className="note-main">
+              <p>Filed as a transcript.</p>
+            </div>
+            <div className="file-view">
+              <FileSample mime="application/pdf" />
+            </div>
           </div>
         </article>
       </Skeleton>
