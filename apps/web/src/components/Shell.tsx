@@ -178,7 +178,7 @@ export function Shell({
         <DropAnywhere />
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
-        <Toaster position="bottom-center" theme={theme === "paper" ? "light" : "dark"} />
+        <Toaster position="top-center" theme={theme === "paper" ? "light" : "dark"} />
       </div>
     </MotionConfig>
   );
