@@ -1673,6 +1673,26 @@ dialog.evidence {
   max-width: 320px;
   margin: 6px 0 12px;
 }
+.company-reminders {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  max-width: 720px;
+  padding: 20px 0 4px;
+}
+.company-reminders label {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.company-reminders strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--fg);
+  font: 600 18px / 1.3 var(--font);
+  letter-spacing: -0.01em;
+}
 .company-body {
   display: flex;
   flex: 1;

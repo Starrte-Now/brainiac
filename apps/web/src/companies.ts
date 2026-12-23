@@ -48,12 +48,14 @@ const Keeping = type({
   "summary?": "string",
 }).and(type({ state: "'no' | 'waiting'" }).or({ state: "'kept'", noteId: "string" }));
 const Sent = type({ link: "string", mailed: "boolean" });
+const Reminders = type({ on: "boolean" });
 
 export type Companies = typeof Listed.infer;
 export type CompanyView = typeof View.infer;
 export type CompanyMember = typeof Member.infer;
 export type Invited = typeof Invited.infer;
 export type Keeping = typeof Keeping.infer;
+type Reminders = typeof Reminders.infer;
 
 export interface CompanyNote {
   readonly id: string;
@@ -255,6 +257,17 @@ export const leaveCompany = async (company: string) => {
 };
 export const saveYou = async (company: string, you: YouChange) =>
   doneOf(await ask(companyPath(company, "/me"), jsonPost(you), anything), "That didn't save.");
+
+/** Whether the owners are emailed before something expires, or changes it for all of them. */
+export const companyReminders = async (company: string, on?: boolean): Promise<Done<Reminders>> =>
+  doneOf(
+    await ask(
+      companyPath(company, "/reminders"),
+      on === undefined ? undefined : jsonPost({ on }),
+      decode(Reminders),
+    ),
+    on === undefined ? "The reminder switch didn't load." : "That didn't save. Try again.",
+  );
 
 const projectPath = (company: string, project: string) => companyPath(company, `/projects/${project}`);
 /** Whether a project is in the person's own record. The answer is theirs alone: the company isn't told. */
