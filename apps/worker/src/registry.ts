@@ -24,3 +24,12 @@ export async function findBase(db: Db, ownerId: string) {
   );
   return rows[0];
 }
+
+/** Whose own record `baseId` is. Nobody's, for a company's. */
+export async function ownerOf(db: Db, baseId: string): Promise<string | undefined> {
+  const { rows } = await db.query<{ ownerId: string }>(
+    `select "ownerId" from "bases" where "id" = $1 and "deletedAt" is null and "ownerId" not like 'company:%'`,
+    [baseId],
+  );
+  return rows[0]?.ownerId;
+}

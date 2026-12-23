@@ -4,6 +4,7 @@ export {
   openReview,
   planHash,
   recordApproval,
+  recordCheck,
   startReview,
   unused,
   waitingItems,
@@ -54,8 +55,26 @@ export {
   type GrantPlan,
   type Granted,
   type Level,
+  type Scope,
   type Signable,
+  seatId,
 } from "./connections.ts";
+export {
+  addNote,
+  agentSeat,
+  companyName,
+  endSeat,
+  isCompany,
+  memberName,
+  memberOf,
+  ownerActor,
+  saveMember,
+  seatStill,
+  startCompany,
+  takeSeat,
+  type Agent,
+  type Member,
+} from "./company.ts";
 export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
@@ -295,6 +314,7 @@ export {
 export {
   ASK_PASSAGES,
   callTool,
+  CompanyCall,
   INBOX_LEASE_MS,
   offlineQuestion,
   questionOf,

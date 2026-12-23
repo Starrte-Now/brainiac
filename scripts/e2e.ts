@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { chromium } from "playwright";
-import type { Browser } from "playwright";
+import type { Browser, BrowserContext } from "playwright";
 
 import { devUserId } from "../apps/worker/src/auth/identity.ts";
 import { fixtureEmail, TAG_MAX } from "../apps/worker/src/dev.ts";
 import { seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
-import type { Scenario } from "./scenarios/scenario.ts";
+import type { Grants, Scenario } from "./scenarios/scenario.ts";
 
 const STEP_MS = 15_000;
 
@@ -34,29 +34,47 @@ async function runScenario(
 ): Promise<Outcome> {
   const scenario: Scenario = SCENARIOS[name];
   const suffix = `-${Date.now().toString(36)}`;
-  const tag = name.slice(0, TAG_MAX - suffix.length) + suffix;
+  const tag = name.slice(0, TAG_MAX - suffix.length - 2) + suffix;
   const { origin, url, token } = await signInLink(stage, { as: tag, next: scenario.next });
+  const contexts: Array<BrowserContext> = [];
+  const pageFor = async (as: string) => {
+    const context = await browser.newContext();
+    contexts.push(context);
+    // Each account is new, so the first-visit tour would open over every scenario. This is what skipping it saves, under
+    // the key the site reads before it knows who signed in and the one it reads after (apps/web/src/onboarding.ts).
+    await context.addInitScript(
+      (keys) => {
+        for (const key of keys)
+          if (localStorage.getItem(key) === null)
+            localStorage.setItem(key, JSON.stringify({ tour: "skipped" }));
+      },
+      ["", devUserId(fixtureEmail(as) ?? "")].map((user) => `kipi:onboarding:${user}`),
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    return page;
+  };
   // Playwright quotes the URL it was loading in errors, and CI logs are public; the link carries the token.
   const redact = (text: string) => text.replaceAll(token, "***");
   const account = {
     tag,
     agent: scriptedAgent(origin, token, tag, scenario.agent),
     freshAgent: () => scriptedAgent(origin, token, tag),
+    another: async () => {
+      const as = `${tag}-2`;
+      const page = await pageFor(as);
+      return {
+        page,
+        signIn: async (next: string) => {
+          await page.goto((await signInLink(stage, { as, next })).url);
+          await page.waitForURL((at) => !at.pathname.startsWith("/dev/"));
+        },
+        agent: (grants: Grants) => scriptedAgent(origin, token, as, grants),
+      };
+    },
   };
 
-  const context = await browser.newContext();
-  // Each account is new, so the first-visit tour would open over every scenario. This is what skipping it saves, under
-  // the key the site reads before it knows who signed in and the one it reads after (apps/web/src/onboarding.ts).
-  await context.addInitScript(
-    (keys) => {
-      for (const key of keys)
-        if (localStorage.getItem(key) === null)
-          localStorage.setItem(key, JSON.stringify({ tour: "skipped" }));
-    },
-    ["", devUserId(fixtureEmail(tag) ?? "")].map((user) => `kipi:onboarding:${user}`),
-  );
-  const page = await context.newPage();
-  page.setDefaultTimeout(STEP_MS);
+  const page = await pageFor(tag);
   if (evidence) mkdirSync(join(evidence, name), { recursive: true });
 
   let current = "seed the record";
@@ -96,7 +114,7 @@ async function runScenario(
     console.log(`FAIL  ${name} › ${failure}`);
     return { name, failure, ...(inSteps && { step: current }) };
   } finally {
-    await context.close();
+    await Promise.all(contexts.map((context) => context.close()));
   }
 }
 

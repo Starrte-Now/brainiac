@@ -13,6 +13,7 @@ import { notesOf, start, useRecord } from "../record.ts";
 import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { DropAnywhere } from "./AddFile.tsx";
+import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
 import { Mark } from "./Mark.tsx";
@@ -69,10 +70,12 @@ function Home({ onToday }: { readonly onToday: boolean }) {
 export function Shell({
   noteId,
   fileId,
+  companyId,
   children,
 }: {
   readonly noteId?: string;
   readonly fileId?: string;
+  readonly companyId?: string;
   readonly children: ReactNode;
 }) {
   const { status, client, files } = useRecord();
@@ -111,6 +114,7 @@ export function Shell({
     <>
       <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
+      <CompanySide onOpen={() => setDrawer(false)} />
       <div className="side-links">
         <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
           <Trash size={15} aria-hidden />
@@ -131,6 +135,7 @@ export function Shell({
           <Home onToday={here === "/"} />
           <nav data-tour="nav" aria-label="Main">
             <Places here={here} />
+            <CompanyPlaces />
             <button type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
               Folders
             </button>
@@ -176,7 +181,8 @@ export function Shell({
             Folders
           </button>
         </nav>
-        <DropAnywhere />
+        {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
+        {companyId === undefined && <DropAnywhere />}
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
         <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />

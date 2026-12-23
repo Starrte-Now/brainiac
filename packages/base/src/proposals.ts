@@ -3,7 +3,8 @@ import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, s
 import type { Diff, Fields, PatchOp, PlanItem } from "@kipi/core";
 
 import type { NeedsApproval } from "./approvals.ts";
-import { connectionName, connectionOf, principalOf } from "./connections.ts";
+import { memberName } from "./company.ts";
+import { connectionName, connectionOf, isSeat, principalOf } from "./connections.ts";
 import { diff, side, stateOf } from "./diff.ts";
 import type { State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
@@ -239,6 +240,8 @@ export interface Pending {
 function proposer(sql: Sql, actor: string): string {
   if (actor === GITHUB_ACTOR) return "GitHub";
   if (actor === ORCID_ACTOR) return "ORCID";
+  const member = memberName(sql, actor);
+  if (member !== undefined) return member;
   if (!actor.startsWith("connection:")) return "You";
   const connection = connectionOf(sql, actor);
   return connection ? connectionName(connection) : "A connection you removed";
@@ -291,7 +294,10 @@ const counter = (sql: Sql, key: "proposals" | "files") =>
 
 export function withdraw(sql: Sql, proposalId: string, ctx: Context): Decided {
   return sql.transaction((): Decided => {
-    if (ctx.connection?.selection) {
+    // A member's agents share their seat, so one that only reads, or can't see owners' notes, answers for no other.
+    if (ctx.connection && isSeat(ctx.connection) && ctx.connection.level === "read")
+      return refused("This agent can only read here.");
+    if (ctx.connection && (ctx.connection.selection || isSeat(ctx.connection))) {
       const [proposal] = sql.all<ProposalRow>("SELECT * FROM proposals WHERE id=?", proposalId);
       if (!proposal || !proposalNotes(sql, proposal, principalOf(ctx.connection)))
         return refused("No open proposal of yours with that id.");

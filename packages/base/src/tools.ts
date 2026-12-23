@@ -44,7 +44,8 @@ import type { NeedsApproval } from "./approvals.ts";
 import { followUp, recordAudit } from "./audit.ts";
 import type { FollowUp } from "./audit.ts";
 import { heldSearch, holdSearch, missedBy } from "./held-search.ts";
-import { getConnection, inBackground, principalOf } from "./connections.ts";
+import { emailsFor, firstForForms, isCompany } from "./company.ts";
+import { getConnection, inBackground, isSeat, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { diff, stateOf } from "./diff.ts";
 import { checkFilter, isFilterList, isFilterMap, matches, paginate, Where } from "./filter.ts";
@@ -1254,6 +1255,7 @@ const describe = tool(
             sensitive: connection.sensitive,
             directReads: connection.directReads,
             holdDays: connection.holdDays,
+            ...(connection.companies && { companies: "Call company for the person's companies." }),
             ...(connection.selection && {
               access: "Selected notes only. Manage access on the account page.",
             }),
@@ -1316,12 +1318,14 @@ function openWork(sql: Sql, ctx: ToolContext, notes: ReadonlyArray<NoteRow>) {
 
 const proposingIt = (sql: Sql, ctx: Context, ref: string): string | undefined =>
   sql
-    .all<{ id: string; plan: Json<ReadonlyArray<PlanItem>> }>(
-      "SELECT id, patch AS plan FROM proposals WHERE status = 'open' AND kind = 'change' AND actor = ?",
+    .all<{ id: string; patch: Json<ReadonlyArray<PlanItem>> }>(
+      "SELECT id, patch FROM proposals WHERE status = 'open' AND kind = 'change' AND actor = ?",
       ctx.actor,
     )
-    .find(({ plan }) =>
-      fromJson(plan).some((item) => item.baseRev === 0 && (item.noteId === ref || item.path === ref)),
+    .find(
+      ({ patch: plan }) =>
+        fromJson(plan).some((item) => item.baseRev === 0 && (item.noteId === ref || item.path === ref)) &&
+        proposalNotes(sql, { kind: "change", patch: plan, noteId: null }, principal(ctx)) !== undefined,
     )?.id;
 
 const livePaths = (sql: Sql) =>
@@ -2150,6 +2154,9 @@ The first call answers needsApproval with the plan (dry_run shows it too): show 
   (sql, args, ctx) => {
     if (readOnly(ctx)) return ok(READ_ONLY);
     if (ctx.background) return ok({ status: "forbidden", message: "A background run can't organize." });
+    // Its plan and its refusals count notes of every class, and only an owner can sign it anyway.
+    if (ctx.connection && isSeat(ctx.connection) && !ctx.connection.sensitive)
+      return ok({ status: "forbidden", message: "Only an owner's agent organizes a company's record." });
     const types: Array<TypeChange> = [];
     for (const arg of args.types ?? []) {
       const { name, base, catalog, ...draft } = present(arg);
@@ -3609,9 +3616,12 @@ function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
   const seen = listNotes(sql).flatMap((note) => project(note, reader) ?? []);
   const old = supersededAmong(sql, seen);
   const facts = seen.filter((note) => isFormFact(note) && !old.has(note.id));
-  const first = new Set(
-    [facts.find(({ path }) => path === "me.md"), target].flatMap((note) => (note ? [note.id] : [])),
-  );
+  const company = isCompany(sql);
+  const seat = ctx.connection?.id;
+  const first = new Set([
+    ...[facts.find(({ path }) => path === "me.md"), target].flatMap((note) => (note ? [note.id] : [])),
+    ...(company ? firstForForms(facts, seat) : []),
+  ]);
   const { taken, left } = formNotes(sql, reader, facts, { page, first, now: ctx.now });
   for (const { note } of taken) ctx.shown.add(note.id);
   const rules = seen.filter((note) => note.type === "Settings" && fieldsOf(note)["kind"] === "agents");
@@ -3626,6 +3636,7 @@ function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
   return ok({
     kind: "form" as const,
     ...(target && { for: summary(target) }),
+    ...(company && { emails: emailsFor(facts, seat) }),
     facts: taken.map(({ note, text, cut }) => {
       const data = fieldsOf(note);
       const checked = [...verifiedOf(data), ...(bodyVerified(data) ? ["body"] : [])];
@@ -3664,7 +3675,7 @@ function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
       left.length === 0
         ? `These are all ${taken.length} current notes you can see, so fill the form now: searching again finds nothing more.`
         : `These ${taken.length} notes fit the page best; leftByFolder counts the ones that fit it less. For a field they don't answer, ask once with ask {mode: "context"}, naming every such field together.`
-    }${waiting + unfiled.length > 0 ? " What waits in notInRecordYet may answer an empty field: get an inbox item by path or query Proposal, and tell the person it isn't filed." : ""} A document's own pages aren't here: get its path if a field needs them. To type it into the page through the person's extension, call fill_form.${scopeNoteOf(reader)}`,
+    }${waiting + unfiled.length > 0 ? " What waits in notInRecordYet may answer an empty field: get an inbox item by path or query Proposal, and tell the person it isn't filed." : ""} A document's own pages aren't here: get its path if a field needs them. To type it into the page through the person's extension, call fill_form${company ? " in their own record, with these values" : ""}.${company ? " A founder's own history (studies, past roles) is in their own record: draft the same page there, and say which record each answer is from. Money is in finance/, which only owners see." : scopeNoteOf(reader)}`,
   });
 }
 
@@ -3885,6 +3896,20 @@ const report = tool(
   () => ok({ status: "received" }),
 );
 
+/** Which tool to run in which company. The server runs it there (apps/worker/src/mcp/companies.ts). */
+export const CompanyCall = type({
+  "+": "reject",
+  "company?": "0 < string <= 200 | null",
+  "tool?": "0 < string <= 40 | null",
+  "args?": "object | null",
+});
+
+const company = tool(
+  `Work in a company the person belongs to, a record apart from theirs. With nothing: their companies and roles. Else any other Kipi tool and its args, run there within their role. A company's form: tool draft, args {kind: "form", page}; it says which email goes where. Never copy facts between records unless asked.`,
+  CompanyCall,
+  () => fail("Companies are reached through the server, not from inside a record."),
+);
+
 /** Every tool, by the name agents call it. */
 export const TOOLS = {
   describe,
@@ -3906,6 +3931,7 @@ export const TOOLS = {
   fill_form: fillForm,
   log,
   report,
+  company,
 };
 
 export type ToolName = keyof typeof TOOLS;
@@ -3985,7 +4011,7 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
           ? fail(`No tool named ${name}.`)
           : ctx.offline && !OFFLINE_READS.has(name)
             ? fail(
-                READS.has(name)
+                READS.has(name) || name === "company"
                   ? `Your Kipi record can't be reached, and ${name} needs it: offline, this laptop's copy answers ask, describe, query, get and search. Try again once the record is back online.`
                   : `Your Kipi record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers ask, describe, query, get and search; try again once the record is back online.`,
               )

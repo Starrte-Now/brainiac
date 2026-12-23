@@ -23,6 +23,8 @@ const APPLIED: Record<string, string> = {
   "0013_search_samples.sql": "9ff013edfa25f296",
   "0014_usage_events.sql": "6cf02104b546673e",
   "0015_drop_better_auth.sql": "2091ea4a032c55f0",
+  "0016_companies.sql": "f537f0967cbada2b",
+  "0017_company_revs.sql": "eac38eee10a8489a",
 };
 
 const FOLDER = join(import.meta.dirname, "..", "infra", "migrations");

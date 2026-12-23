@@ -37,7 +37,7 @@ export interface DevRecord {
   ): Promise<{ readonly connection: Grants } | { readonly error: string }>;
 }
 
-type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays">;
+type Grants = Pick<GrantPlan, "level" | "sensitive" | "holdDays" | "companies">;
 
 async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants | Response> {
   const level = query.get("level");
@@ -58,14 +58,15 @@ async function grant(record: DevRecord, query: URLSearchParams): Promise<Grants 
     directReads: connection.directReads ?? false,
     sensitive: query.get("sensitive") === "1" || connection.sensitive,
     holdDays: hold === null ? connection.holdDays : Number(hold),
+    ...(query.get("companies") === "1" && { companies: true }),
   };
   const granted = await record.grant(plan, {
     challenge: grantHash(plan),
     signature: { credentialId: "dev", counter: 0, assertion: JSON.stringify({ dev: "grant" }) },
   });
   if ("error" in granted) return Response.json(granted, { status: 409 });
-  const { level: has, sensitive, holdDays } = granted.connection;
-  return { level: has, sensitive, holdDays };
+  const { level: has, sensitive, holdDays, companies = false } = granted.connection;
+  return { level: has, sensitive, holdDays, ...(companies && { companies }) };
 }
 
 const PERSON = { actor: "human" } as const;
@@ -290,7 +291,7 @@ export async function serveDev(
 
   if (route.handler === "mint") {
     let connection: Grants | undefined;
-    if (["level", "sensitive", "hold"].some((name) => url.searchParams.has(name))) {
+    if (["level", "sensitive", "hold", "companies"].some((name) => url.searchParams.has(name))) {
       const record = await recordOf(userId);
       if (!record) return Response.json({ error: "this account's record was deleted" }, { status: 410 });
       const granted = await grant(record, url.searchParams);

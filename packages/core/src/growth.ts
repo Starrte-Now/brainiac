@@ -446,6 +446,7 @@ export function mergeType(
   const catalog = pick("catalog", base?.catalog, mine.catalog, theirs?.catalog);
   const folder = pick("folder", base?.folder, mine.folder, theirs?.folder);
   const held = pick("held", base?.held, mine.held, theirs?.held);
+  const owner = pick("owner", base?.owner, mine.owner, theirs?.owner);
   const headline = pick("headline", base?.headline, mine.headline, theirs?.headline);
   const key = pick("key", base?.key, mine.key, theirs?.key);
 
@@ -463,6 +464,7 @@ export function mergeType(
   if (catalog !== undefined) merged.catalog = catalog;
   if (folder !== undefined) merged.folder = folder;
   if (held !== undefined) merged.held = held;
+  if (owner !== undefined) merged.owner = owner;
   if (headline !== undefined) merged.headline = headline;
   if (key !== undefined) merged.key = key;
   return { merged };

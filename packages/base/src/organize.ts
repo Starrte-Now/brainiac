@@ -128,6 +128,8 @@ export function changeTypes(
       draft = { ...spec, catalog: change.catalog };
     } else
       draft = {
+        // What only an owner decides stays so: organize has no word for it, so leaving it out isn't lifting it.
+        ...(current?.owner && { owner: true }),
         ...change.draft,
         ...(change.draft.folder !== undefined && { folder: trimFolder(change.draft.folder) }),
       };

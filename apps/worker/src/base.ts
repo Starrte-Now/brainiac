@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
 import {
+  addNote,
+  agentSeat,
+  companyName,
+  endSeat,
+  isCompany,
+  ownerActor,
+  recordCheck,
+  saveMember,
+  seatStill,
+  startCompany,
+  takeSeat,
   activity,
   selectNotes,
   setLevel,
@@ -131,6 +142,9 @@ import {
 } from "@kipi/base";
 import type { IndexHealth, Sample } from "@kipi/base";
 import type {
+  Agent,
+  Member,
+  Scope,
   BlockedApp,
   Work,
   Repo,
@@ -188,7 +202,16 @@ import type {
 import { type as schema } from "arktype";
 import { decodeClientMessage } from "@kipi/core";
 import { DEV_CLIENT, NEW_AGENT_SELECTION } from "./mcp/resource.ts";
-import type { Selection, DeletedNote, Manifest, PlanItem, ServerMessage } from "@kipi/core";
+import { parseNote, str } from "@kipi/core";
+import type {
+  DeletedNote,
+  Fields,
+  Manifest,
+  MemberDetails,
+  PlanItem,
+  Selection,
+  ServerMessage,
+} from "@kipi/core";
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
@@ -198,6 +221,7 @@ import { asksPassages } from "./env.ts";
 import type { Env } from "./env.ts";
 import type { Models } from "./jobs.ts";
 import { connectionTag, samplesIn } from "./samples.ts";
+import { nameCompany } from "./companies.ts";
 import type { Db } from "./registry.ts";
 import type { Samples } from "./samples.ts";
 import { clientOf, writeEvents } from "./telemetry.ts";
@@ -206,6 +230,7 @@ import { laptopEvent, usageIn } from "./usage.ts";
 import type { LaptopHealth, Usage } from "./usage.ts";
 
 const RETRY_MS = 60_000;
+const ROLE_CHANGED = "Your place in this company changed just now. Try again.";
 
 export const ACTOR_HEADER = "x-kipi-actor";
 
@@ -256,6 +281,25 @@ export interface Caller {
   readonly review?: string;
   /** A save in the connection's own folder, not a call it made (contract §3). */
   readonly inFolder?: true;
+  /** Someone in the company whose record this is, with the role the server found for them on this request. */
+  readonly member?: Member;
+}
+
+/** Who a tool call comes from: an app or a laptop of the person's, or in a company's record, a member's agent. */
+export type Via = (
+  | { readonly oauthClientId: string }
+  | { readonly connectionId: string }
+  | { readonly member: Member; readonly agent: Agent }
+) & {
+  readonly background?: boolean;
+  readonly origin?: string;
+};
+
+export interface Teammate {
+  readonly seat: string;
+  readonly name: string;
+  readonly email?: string;
+  readonly position?: string;
 }
 
 const REMEMBERED_CALLS = 100;
@@ -299,8 +343,15 @@ export class Base extends DurableObject<Env> {
   }
 
   private context(caller: Caller): Context | Forbidden {
-    const { connectionId, inFolder, ...rest } = caller;
+    const { connectionId, inFolder, member, ...rest } = caller;
     const now = Date.now();
+    if (member) {
+      const seat = takeSeat(this.sql, member, now);
+      if (!seat) return { status: "forbidden", reason: ROLE_CHANGED };
+      return member.role === "owner"
+        ? { ...rest, actor: ownerActor(seat), now }
+        : { ...rest, actor: `connection:${seat.id}`, connection: seat, now };
+    }
     if (connectionId === undefined) return { ...rest, now };
     const found = getConnection(this.sql, connectionId);
     if (!found) return { status: "forbidden", reason: "This connection was disconnected." };
@@ -340,25 +391,141 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
+  /** The name last sent to the lists that show it, and the sending under way. */
+  #named: string | undefined;
+  #naming: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Sends the profile's name to the shared database when it changed. One at a time, each reading the name as it is
+   * then, so two quick renames end on the later. One that fails goes again with the next change, or when the company's
+   * page is opened.
+   */
+  #nameLists(): void {
+    if (!isCompany(this.sql) || companyName(this.sql) === this.#named) return;
+    this.#naming = this.#naming.then(async () => {
+      const name = companyName(this.sql);
+      if (name === undefined || name === this.#named) return;
+      try {
+        await nameCompany(this.#db(), this.ctx.id.toString(), name);
+        this.#named = name;
+      } catch (error) {
+        console.error("company name wasn't sent", error);
+      }
+    });
+    this.ctx.waitUntil(this.#naming);
+  }
+
+  /** The company's name now, once the lists that show it have it too, for someone still in the place they had. */
+  async companyName(member: Member): Promise<{ readonly name: string | undefined } | Forbidden> {
+    this.#nameLists();
+    await this.#naming;
+    return seatStill(this.sql, member)
+      ? { name: companyName(this.sql) }
+      : { status: "forbidden", reason: ROLE_CHANGED };
+  }
+
+  startCompany(name: string): void {
+    startCompany(this.sql, name, Date.now());
+    this.#scheduleAndNotify();
+  }
+
+  /** Who the notes this member may see say is in the company. The server has the accounts and roles. */
+  team(member: Member): Array<Teammate> | Forbidden {
+    const reader = takeSeat(this.sql, member, Date.now());
+    if (!reader) return { status: "forbidden", reason: ROLE_CHANGED };
+    return listNotes(this.sql, { type: "TeamMember" }).flatMap((note) => {
+      if (!canSee(reader, note)) return [];
+      const { data } = parseNote(note.raw);
+      const [seat, email, position] = [str(data["account"]), str(data["email"]), str(data["position"])];
+      return seat
+        ? [{ seat, name: note.title ?? "", ...(email && { email }), ...(position && { position }) }]
+        : [];
+    });
+  }
+
+  /** Holds a member to a role just given them, before their next request. */
+  seat(member: Member): void {
+    takeSeat(this.sql, member, Date.now());
+  }
+
+  saveMember(member: Member, details: MemberDetails, proven: ReadonlyArray<string>): MutationResult {
+    const before = currentSeq(this.sql);
+    const now = Date.now();
+    const seat = takeSeat(this.sql, member, now);
+    if (!seat) return { status: "forbidden", reason: ROLE_CHANGED };
+    const result = saveMember(this.sql, seat, details, now, proven);
+    this.changed(before);
+    return result;
+  }
+
+  addNote(type: string, title: string, fields: Fields, caller: Caller): MutationResult {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const result = addNote(this.sql, type, title, fields, ctx);
+    this.changed(before);
+    return result;
+  }
+
+  /** Ends what someone who left could do here. Their note stays: it says who changed what. */
+  unseat(member: Pick<Member, "userId" | "rev">): void {
+    this.resync(endSeat(this.sql, member), 4001, "You left this company.");
+  }
+
+  /** Keeps the proof that a passkey approved a change to who is in the company. False if it was already used. */
+  keepCheck(change: { readonly company: string }, signed: Signed, caller: Caller): boolean | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    return recordCheck(this.sql, signed.challenge, change, signed.signature, Date.now());
+  }
+
+  /** What the person lets this agent do, for a call to one of their companies. */
+  agent(via: Via): Agent | { readonly error: string } {
+    const found = this.#found(via);
+    if ("error" in found) return found;
+    if (via.background) return { error: "A background run can't work in companies." };
+    if (!found.companies)
+      return {
+        error: `This agent can't work in the person's companies yet. They can let it at ${via.origin ?? "the site"}/account#connection-permissions, with their passkey.`,
+      };
+    const { level, sensitive, holdDays } = found;
+    return { level, sensitive, holdDays };
+  }
+
   notes(caller: Caller): Array<NoteRow> | Forbidden {
     const ctx = this.context(caller);
     if ("status" in ctx) return ctx;
     return listNotes(this.sql).filter((note) => canSee(ctx.connection, note));
   }
 
-  #currentGrant(found: Connection, question: string | undefined, key: Uint8Array | undefined) {
-    if (question === undefined && key === undefined) return found;
-    return getConnection(this.sql, found.id);
+  /** The connection a call comes through, made on an app's first one. */
+  #found(via: Via): Connection | { readonly error: string } {
+    if ("member" in via) {
+      if (!isCompany(this.sql)) return { error: "This isn't a company's record." };
+      const seat = takeSeat(this.sql, via.member, Date.now());
+      return seat ? agentSeat(seat, via.agent) : { error: ROLE_CHANGED };
+    }
+    if (!("oauthClientId" in via))
+      return getConnection(this.sql, via.connectionId) ?? { error: "This connection was disconnected." };
+    if (isBlocked(this.sql, via.oauthClientId))
+      return {
+        error: `The person disconnected this app from their record. They can let it back in on ${via.origin ?? "the site"}/account.`,
+      };
+    return this.addConnection(
+      { kind: "oauth", oauthClientId: via.oauthClientId },
+      this.env.STAGE !== "prod" && via.oauthClientId === DEV_CLIENT ? undefined : NEW_AGENT_SELECTION,
+    );
   }
 
-  async tool(
-    via: ({ readonly oauthClientId: string } | { readonly connectionId: string }) & {
-      readonly background?: boolean;
-      readonly origin?: string;
-    },
-    name: string,
-    args: unknown,
-  ): Promise<Answer> {
+  /** The connection a call came through, as it is now, if it still is. */
+  #still(via: Via): Connection | undefined {
+    if ("oauthClientId" in via) return oauthConnection(this.sql, via.oauthClientId);
+    if ("connectionId" in via) return getConnection(this.sql, via.connectionId);
+    const seat = seatStill(this.sql, via.member);
+    return seat && agentSeat(seat, via.agent);
+  }
+
+  async tool(via: Via, name: string, args: unknown): Promise<Answer> {
     let answer: Answer | undefined;
     const started = Date.now();
     try {
@@ -387,18 +554,9 @@ export class Base extends DurableObject<Env> {
   }
 
   /** Sends what a tool call came to (packages/base usage.ts) after the answer: Neon is never awaited on a call. */
-  #reportUsage(
-    via: Parameters<Base["tool"]>[0],
-    name: string,
-    args: unknown,
-    answer: Answer | undefined,
-    waitMs: number,
-  ): void {
+  #reportUsage(via: Via, name: string, args: unknown, answer: Answer | undefined, waitMs: number): void {
     try {
-      const connection =
-        "oauthClientId" in via
-          ? oauthConnection(this.sql, via.oauthClientId)
-          : getConnection(this.sql, via.connectionId);
+      const connection = this.#still(via);
       const events = usageOf({
         tool: name,
         args,
@@ -425,27 +583,17 @@ export class Base extends DurableObject<Env> {
     }
   }
 
-  async #answer(via: Parameters<Base["tool"]>[0], name: string, args: unknown): Promise<Answer> {
-    if ("oauthClientId" in via && isBlocked(this.sql, via.oauthClientId))
-      return {
-        ok: false,
-        error: `The person disconnected this app from their record. They can let it back in on ${via.origin ?? "the site"}/account.`,
-      };
-    const found =
-      "oauthClientId" in via
-        ? this.addConnection(
-            { kind: "oauth", oauthClientId: via.oauthClientId },
-            this.env.STAGE !== "prod" && via.oauthClientId === DEV_CLIENT ? undefined : NEW_AGENT_SELECTION,
-          )
-        : getConnection(this.sql, via.connectionId);
-    if (!found) return { ok: false, error: "This connection was disconnected." };
+  async #answer(via: Via, name: string, args: unknown): Promise<Answer> {
+    const found = this.#found(via);
+    if ("error" in found) return { ok: false, error: found.error };
     const question = questionOf(name, args);
     const embedded = question === undefined ? undefined : await this.#embed(question);
     const vector = embedded?.vector;
     const key =
       found.directReads && !via.background && readsSecrets(name, args) ? await this.dataKey() : undefined;
     const now = Date.now();
-    const connection = this.#currentGrant(found, question, key);
+    // It may have changed or ended while the question was embedded or the key loaded.
+    const connection = question === undefined && key === undefined ? found : this.#still(via);
     if (!connection) return { ok: false, error: "This connection was disconnected." };
     const before = currentSeq(this.sql);
     const observed: Array<Observed> = [];
@@ -500,20 +648,14 @@ export class Base extends DurableObject<Env> {
     );
   }
 
-  async #withPhoto(
-    answer: Extract<Answer, { readonly ok: true }>,
-    via: Parameters<Base["tool"]>[0],
-  ): Promise<Answer> {
+  async #withPhoto(answer: Extract<Answer, { readonly ok: true }>, via: Via): Promise<Answer> {
     const { attach, ...rest } = answer;
     const file = attach && getFile(this.sql, attach.sha256);
     if (!attach || !file) return { ok: false, error: "That photo is gone." };
     const [key, object] = await Promise.all([this.dataKey(), this.env.BLOBS.get(file.r2Key)]);
     if (!object) throw new Error(`The record's file ${file.sha256} is missing from R2.`);
     const bytes = unseal(key, new Uint8Array(await object.arrayBuffer()), `file:${file.sha256}`);
-    const connection =
-      "oauthClientId" in via
-        ? oauthConnection(this.sql, via.oauthClientId)
-        : getConnection(this.sql, via.connectionId);
+    const connection = this.#still(via);
     const still =
       connection && photoFor(this.sql, via.background ? inBackground(connection) : connection, attach.noteId);
     if (!still || "error" in still || still.file.sha256 !== file.sha256)
@@ -541,8 +683,16 @@ export class Base extends DurableObject<Env> {
     return blockedApps(this.sql);
   }
 
-  manifest(): Manifest | null {
-    return manifestOf(this.sql) ?? null;
+  manifest(caller: Caller): Manifest | null | Forbidden {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : (manifestOf(this.sql) ?? null);
+  }
+
+  /** Why this caller isn't the record's person, for what only they do. A company's owner is, while they are one. */
+  #notPerson(caller: Caller): Forbidden | undefined {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    return ctx.connection && { status: "forbidden", reason: "Only the record's owner can do that." };
   }
 
   questionDigest(): Digest | undefined {
@@ -822,7 +972,7 @@ export class Base extends DurableObject<Env> {
 
   allowScope(
     connectionId: string,
-    scope: "sensitive" | "directReads",
+    scope: Scope,
     on: boolean,
     caller: Caller,
     signed?: Signed,
@@ -889,7 +1039,9 @@ export class Base extends DurableObject<Env> {
     this.#toPerson("files");
   }
 
-  approve(items: ReadonlyArray<PlanItem>, signed: Signed): Approved {
+  approve(items: ReadonlyArray<PlanItem>, signed: Signed, caller: Caller): Approved | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
     if (signed.challenge !== planHash(items))
       return { error: "This isn't the change you approved. Look at it again and approve it." };
     const approved = recordApproval(this.sql, items, signed.signature, Date.now());
@@ -901,18 +1053,20 @@ export class Base extends DurableObject<Env> {
     return approved;
   }
 
-  approveWaiting(approvalId: string, signed: Signed): Approved {
+  approveWaiting(approvalId: string, signed: Signed, caller: Caller): Approved | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
     const items = waitingItems(this.sql, approvalId);
     if (!items) return { error: "This approval isn't waiting any more. Ask again for a new one." };
-    return this.approve(items, signed);
+    return this.approve(items, signed, caller);
   }
 
-  pendingApprovals(approvalId?: string): Array<WaitingPlan> {
-    return waitingPlans(this.sql, approvalId);
+  pendingApprovals(caller: Caller, approvalId?: string): Array<WaitingPlan> | Forbidden {
+    return this.#notPerson(caller) ?? waitingPlans(this.sql, approvalId);
   }
 
-  declineApproval(approvalId: string): boolean {
-    return decline(this.sql, approvalId);
+  declineApproval(approvalId: string, caller: Caller): boolean | Forbidden {
+    return this.#notPerson(caller) ?? decline(this.sql, approvalId);
   }
 
   startReview(noteIds: ReadonlyArray<string>, caller: Caller): string {
@@ -937,7 +1091,8 @@ export class Base extends DurableObject<Env> {
     const { sha256, sealed } = sealFile(key, bytes);
     const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
     return this.#onBlob(r2Key, async (): Promise<Uploaded> => {
-      if (!getFile(this.sql, sha256)) {
+      const kept = getFile(this.sql, sha256) !== undefined;
+      if (!kept) {
         const full = overLimit(this.sql, Date.now(), { notes: 1, bytes: bytes.byteLength });
         if (full !== undefined) return { error: full };
         await this.env.BLOBS.put(r2Key, sealed);
@@ -948,7 +1103,10 @@ export class Base extends DurableObject<Env> {
         });
       }
       const ctx = this.context(caller);
-      if ("status" in ctx) return ctx;
+      if ("status" in ctx) {
+        if (!kept) await this.#dropBlob(r2Key, sha256, sealed);
+        return ctx;
+      }
       const before = currentSeq(this.sql);
       const text = readText(bytes, input.mime);
       const upload = {
@@ -1251,6 +1409,7 @@ export class Base extends DurableObject<Env> {
 
   private changed(before: number): void {
     this.#scheduleAndNotify();
+    this.#nameLists();
     if (currentSeq(this.sql) > before)
       this.push((reader, disclosed) => changesSince(this.sql, before, reader, null, disclosed));
   }

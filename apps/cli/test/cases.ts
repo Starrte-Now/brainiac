@@ -1661,6 +1661,7 @@ const cases: Record<string, () => Promise<void>> = {
           "fill_form",
           "log",
           "report",
+          "company",
         ],
       );
       const syncedAt = Number(

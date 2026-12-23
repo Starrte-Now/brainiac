@@ -32,6 +32,20 @@ export {
   type InboxText,
   type Plan,
 } from "./imports.ts";
+export {
+  COMPANY_TYPES,
+  companyManifest,
+  companyNotes,
+  CONTACT_USES,
+  isRole,
+  memberNote,
+  newNote,
+  PROFILE_PATH,
+  ROLES,
+  type MemberDetails,
+  type Role,
+  type StartingNote,
+} from "./company.ts";
 export { labelsOf } from "./labels.ts";
 export { merge, merge3, type Merged } from "./merge.ts";
 export { must } from "./must.ts";

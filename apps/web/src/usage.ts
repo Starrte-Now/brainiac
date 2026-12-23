@@ -44,6 +44,9 @@ const PAGES = new Set([
   "emails",
   "deleted",
   "fill",
+  "c",
+  "companies",
+  "join",
 ]);
 
 /** The page by its route, `/n/:id`: no note's id, and nothing a mistyped address holds. */

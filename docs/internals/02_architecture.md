@@ -32,6 +32,9 @@ today's providers. Every other page uses the terms in the [glossary](./00_glossa
 
 ## One writer per record
 
+- **A company is another record, not a shared part of one.** Its registry row is under `company:<id>`, never a person,
+  so it has its own store, writer, search and approvals. Members reach it through the server, which finds their role
+  first ([contract](./01_contract.md) §3).
 - **Isolation by construction.** Each record is a separate database. A query bug can't return another person's rows,
   because they aren't in the database being queried.
 - **Parity by construction.** The record and the CLI both run SQLite with full-text search through `packages/base`,
@@ -83,7 +86,8 @@ A committed mutation means the intent is recorded, not that extraction, embeddin
 - **Computed state is not stored.** Questions are computed from the notes or are Question notes, checks are computed
   on read, and search reads graph edges from front-matter. The `questions`, `checks` and `edges` tables exist but stay
   empty. Don't write to them expecting a reader.
-- **The shared database holds only what spans records.** The registry from owner to record id, Kipi's own passkeys
+- **The shared database holds only what spans records.** The registry from owner to record id, companies with their
+  members and invites, Kipi's own passkeys
   and their ceremonies, GitHub App installations and the records they feed, search samples and usage events. Billing keeps nothing
   there: the billing provider knows the customer by user id, and the record keeps the plan.
 - **File storage holds bytes only.** Every original is sealed with the record's data key and keyed by the record and

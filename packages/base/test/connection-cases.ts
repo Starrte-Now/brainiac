@@ -231,7 +231,8 @@ export const connectionCases: Record<string, Case> = {
     const none = changesSince(sql, null, principalOf(empty.connection));
     ok(none.type === "snapshot");
     same(none.notes, []);
-    const plan = { ...empty.connection, connectionId: agent.id, selection };
+    const { companies: _, ...kept } = empty.connection;
+    const plan = { ...kept, connectionId: agent.id, selection };
     const challenge = grantHash(plan);
     const approval = { challenge, signature: signed() };
     same(selectNotes(sql, agent.id, plan.rev, selection), { status: "needsApproval", challenge });
@@ -319,6 +320,7 @@ export const connectionCases: Record<string, Case> = {
       level: "propose",
       sensitive: true,
       directReads: false,
+      companies: false,
     });
   },
 

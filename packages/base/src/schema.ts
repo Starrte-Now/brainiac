@@ -385,6 +385,7 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
      WHERE sha256 IN (SELECT fileSha FROM chunks WHERE noteId = 'file:' || fileSha)`,
   ],
   [lockIdentityFiles],
+  ["ALTER TABLE connections ADD COLUMN companies INTEGER NOT NULL DEFAULT 0"],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

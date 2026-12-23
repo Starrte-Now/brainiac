@@ -2,6 +2,7 @@ import reviewConflict from "./review-conflict.ts";
 import agentApproval from "./agent-approval.ts";
 import agentLevel from "./agent-level.ts";
 import agentProposal, { firstProject, projectProposal } from "./agent-proposal.ts";
+import company from "./company.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import loosenNote from "./loosen-note.ts";
@@ -22,6 +23,7 @@ export const SCENARIOS = {
   "agent-proposal": agentProposal,
   "first-project": firstProject,
   "project-proposal": projectProposal,
+  company,
   "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,
   "loosen-note": loosenNote,

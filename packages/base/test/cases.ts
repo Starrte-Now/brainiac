@@ -23,6 +23,7 @@ import { invalidateVectorCache, FILE_CLASS } from "../src/search.ts";
 import { stem } from "../src/stem.ts";
 import { textClass } from "../src/vault.ts";
 import { approvalCases } from "./approval-cases.ts";
+import { companyCases } from "./company-cases.ts";
 import { connectionCases } from "./connection-cases.ts";
 import { diaryCases } from "./diary-cases.ts";
 import { fillCases } from "./fill-cases.ts";
@@ -157,6 +158,7 @@ export const cases: Record<string, Case> = {
   ...mutateCases,
   ...approvalCases,
   ...connectionCases,
+  ...companyCases,
   ...privacyCases,
   ...laptopCases,
   ...vaultCases,

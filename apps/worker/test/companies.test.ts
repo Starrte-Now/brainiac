@@ -1,0 +1,422 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { PGlite } from "@electric-sql/pglite";
+import { type } from "arktype";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+
+import { bundleWorker } from "../../../scripts/bundle-worker.ts";
+import { Miniflare } from "../../../scripts/miniflare.ts";
+import type { Base } from "../src/base.ts";
+import { servePostgres } from "../standalone/postgres.ts";
+
+// The whole server, on a real Postgres, as several people: what a role lets through is decided in three places (the
+// list of members, the routes, the record), and only all of them together say whether it holds.
+
+const SITE = "https://kipi.test";
+const TOKEN = "a-dev-token-for-this-test-only";
+const MIGRATIONS = join(import.meta.dirname, "../../../infra/migrations");
+
+const db = new PGlite();
+const postgres = servePostgres(db);
+let mf: Miniflare;
+
+beforeAll(async () => {
+  for (const file of readdirSync(MIGRATIONS).toSorted())
+    await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
+  await new Promise<void>((resolve) => void postgres.listen(0, "127.0.0.1", resolve));
+  const address = postgres.address();
+  if (!address || typeof address === "string") throw new Error("Postgres is not listening on TCP");
+  mf = new Miniflare({
+    modules: [
+      {
+        type: "ESModule",
+        path: "index.js",
+        contents: await bundleWorker(join(import.meta.dirname, "../src/index.ts")),
+      },
+    ],
+    compatibilityDate: "2026-07-30",
+    compatibilityFlags: ["nodejs_compat"],
+    durableObjects: { BASE: { className: "Base", useSQLite: true } },
+    r2Buckets: ["BLOBS"],
+    secretsStoreSecrets: { VAULT_KEY: { store_id: "test", secret_name: "vault_key" } },
+    queueProducers: { JOBS: { queueName: "jobs" } },
+    queueConsumers: { jobs: { maxBatchTimeout: 0 } },
+    hyperdrives: { HYPERDRIVE: `postgres://postgres:postgres@127.0.0.1:${address.port}/postgres` },
+    bindings: {
+      // The one stage whose jobs run without Workers AI.
+      STAGE: "standalone",
+      SIGNING_SECRET: "a-signing-secret-that-is-long-enough",
+      DEV_SIGN_IN_TOKEN: TOKEN,
+      USERCONTENT_ORIGIN: "https://usercontent.kipi.test",
+    },
+  });
+  await (await mf.getSecretsStoreSecretAPI("VAULT_KEY"))().create("a".repeat(43));
+}, 60_000);
+afterAll(async () => {
+  await mf.dispose();
+  postgres.close();
+  await db.close();
+});
+
+const Reply = type({ "[string]": "unknown" });
+const Challenge = type({ needsApproval: "true", challenge: "string" });
+const View = type({
+  role: "string",
+  members: type({
+    id: "string",
+    role: "string",
+    "name?": "string",
+    "email?": "string",
+    "account?": "string",
+  }).array(),
+  invites: type({ id: "string", email: "string" }).array(),
+});
+const Notes = type({ notes: type({ id: "string", path: "string", rev: "number", raw: "string" }).array() });
+
+async function person(tag: string) {
+  const signIn = await mf.dispatchFetch(`${SITE}/dev/sign-in?as=${tag}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}` },
+  });
+  const cookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const call = async (path: string, body?: object, origin = SITE) => {
+    const res = await mf.dispatchFetch(`${SITE}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { cookie, ...(body && { origin, "content-type": "application/json" }) },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    return { status: res.status, body: Reply.assert(text === "" ? {} : JSON.parse(text)) };
+  };
+  /** Sends a change that needs a passkey, has it checked, and sends it again. */
+  const signed = async (company: string, path: string, body: object) => {
+    const asked = await call(path, body);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(409);
+    const { challenge } = Challenge.assert(asked.body);
+    await call("/dev/passkey", { action: `${company}:${challenge}` }).catch(() => undefined);
+    return { challenge, answer: await call(path, { ...body, challenge }) };
+  };
+  const upload = async (path: string, name: string, text: string) => {
+    const res = await mf.dispatchFetch(`${SITE}${path}`, {
+      method: "POST",
+      headers: { cookie, origin: SITE, "content-type": "text/plain", "x-file-name": name },
+      body: text,
+    });
+    return { status: res.status, body: Reply.assert(await res.json()) };
+  };
+  return { upload, tag, email: `nadia.karim+${tag}@example.edu`, cookie, call, signed };
+}
+type Person = Awaited<ReturnType<typeof person>>;
+
+async function start(owner: Person, name = "Acme Robotics") {
+  const { status, body } = await owner.call("/api/companies", {
+    name,
+    you: { name: "Priya Nair", email: "priya@acme.example" },
+  });
+  expect(status, JSON.stringify(body)).toBe(200);
+  return String(body["id"]);
+}
+
+async function bring(owner: Person, company: string, who: Person, role: string, name: string) {
+  const { answer } = await owner.signed(company, `/api/companies/${company}/invites`, {
+    email: `${who.tag}@acme.example`,
+    role,
+  });
+  const token = String(answer.body["link"]).split("#")[1];
+  const joined = await who.call("/api/companies/join", {
+    token,
+    you: { name, email: `${who.tag}@acme.example` },
+  });
+  expect(joined, JSON.stringify(joined)).toMatchObject({ status: 200, body: { id: company } });
+}
+
+const viewOf = async (who: Person, company: string) =>
+  View.assert((await who.call(`/api/companies/${company}`)).body);
+const notesOf = async (who: Person, company: string) =>
+  Notes.assert((await who.call(`/api/companies/${company}/record/notes`)).body).notes;
+
+async function agentOf(who: Person, query: string) {
+  const res = await mf.dispatchFetch(`${SITE}/dev/token?as=${who.tag}&${query}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}` },
+  });
+  const { access_token: token } = Reply.assert(await res.json());
+  return async (name: string, args: object) => {
+    const answer = await mf.dispatchFetch(`${SITE}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${String(token)}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      }),
+    });
+    return (await answer.text()).replaceAll(String.raw`\"`, '"');
+  };
+}
+
+describe("companies", () => {
+  it("belongs to the people in it: nobody else reads it, finds it or changes it", async () => {
+    const [priya, mallory] = [await person("owner-1"), await person("stranger-1")];
+    const company = await start(priya);
+    expect((await notesOf(priya, company)).map((note) => note.path).toSorted()).toEqual([
+      "company/profile.md",
+      "settings/agents.md",
+      "team/priya-nair.md",
+    ]);
+    const missing = await mallory.call("/api/companies/nope");
+    expect(missing.status).toBe(404);
+    for (const path of ["", "/record/notes", "/record/schema", "/record/proposals"])
+      expect(await mallory.call(`/api/companies/${company}${path}`)).toEqual(missing);
+    for (const path of ["/notes", "/invites", "/me", "/leave"])
+      expect((await mallory.call(`/api/companies/${company}${path}`, {})).status).toBe(404);
+    expect((await mallory.call("/api/companies")).body).toEqual({ companies: [], invites: [] });
+    const elsewhere = await priya.call(`/api/companies/${company}/leave`, {}, "https://evil.example");
+    expect(elsewhere.status).toBe(403);
+  });
+
+  it("takes an owner's passkey to invite, for that address and role, once", async () => {
+    const [priya, nadia] = [await person("owner-2"), await person("nadia-2")];
+    const company = await start(priya);
+    const path = `/api/companies/${company}/invites`;
+    const asked = { email: nadia.email, role: "viewer" };
+    const { challenge } = Challenge.assert((await priya.call(path, asked)).body);
+    expect((await priya.call(path, { ...asked, challenge })).status).toBe(403);
+    // A check made in her own record, for the same words, isn't one for the company.
+    await priya.call("/dev/passkey", { action: challenge });
+    expect((await priya.call(path, { ...asked, challenge })).status).toBe(403);
+    await priya.call("/dev/passkey", { action: `${company}:${challenge}` });
+    const raised = await priya.call(path, { ...asked, role: "owner", challenge });
+    expect(raised.body["needsApproval"]).toBe(true);
+    const sent = await priya.call(path, { ...asked, challenge });
+    expect(sent.body).toMatchObject({ mailed: false, link: expect.stringContaining("/join#") });
+    expect((await priya.call(path, { ...asked, challenge })).status).toBe(403);
+
+    const { invites } = (await nadia.call("/api/companies")).body;
+    expect(invites).toMatchObject([{ company: "Acme Robotics", role: "viewer" }]);
+    const invite = type({ id: "string" }).array().assert(invites)[0]?.id;
+    const you = { name: "Nadia Karim" };
+    expect((await priya.call("/api/companies/join", { invite, you })).status).toBe(404);
+    expect((await nadia.call("/api/companies/join", { invite, you })).body).toEqual({ id: company });
+    expect((await viewOf(nadia, company)).role).toBe("viewer");
+  });
+
+  it("holds each member to their role, on the site and through their agent", async () => {
+    const [priya, nadia, lena] = [await person("owner-3"), await person("nadia-3"), await person("lena-3")];
+    const company = await start(priya);
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    await bring(priya, company, lena, "viewer", "Lena Ortiz");
+    const at = `/api/companies/${company}`;
+    const add = (who: Person, kind: string, title: string, fields: object) =>
+      who.call(`${at}/notes`, { type: kind, title, fields });
+    const project = { status: "active", summary: "Pick soft fruit" };
+    expect((await add(nadia, "Project", "Gripper v2", project)).status).toBe(200);
+    expect((await add(lena, "Project", "Mine", project)).status).toBe(403);
+    expect((await add(nadia, "Goal", "Three pilots", { status: "active" })).body).toEqual({ proposed: true });
+    const round = { status: "raising", amount: "EUR 250,000" };
+    expect((await add(priya, "Funding", "Seed round", round)).status).toBe(200);
+
+    const paths = async (who: Person) => (await notesOf(who, company)).map((note) => note.path);
+    expect(await paths(priya)).toContain("finance/seed-round.md");
+    for (const who of [nadia, lena]) {
+      expect(await paths(who)).toContain("projects/gripper-v2.md");
+      expect(await paths(who)).not.toContain("finance/seed-round.md");
+      for (const path of ["approvals", "files", "deleted"])
+        expect((await who.call(`${at}/record/${path}`)).status).toBe(403);
+      expect((await who.call(`${at}/invites`, { email: "x@y.example", role: "owner" })).status).toBe(403);
+    }
+    // Never a way to the rest of a record's own API, an owner's included.
+    for (const path of ["emails", "secrets", "selection", "session", "onboarding"])
+      expect((await priya.call(`${at}/record/${path}`)).status).toBe(404);
+
+    const gripper = (await notesOf(lena, company)).find((note) => note.path === "projects/gripper-v2.md");
+    const edit = { raw: gripper?.raw.replace("soft fruit", "tomatoes"), baseRev: gripper?.rev };
+    expect((await lena.call(`${at}/record/notes/${gripper?.id}`, edit)).status).toBe(403);
+    expect((await nadia.call(`${at}/record/notes/${gripper?.id}`, edit)).status).toBe(200);
+
+    const proposals = (await priya.call(`${at}/record/proposals`)).body["proposals"];
+    const [goal] = type({ id: "string", by: "string" }).array().assert(proposals);
+    expect(goal?.by).toBe("Nadia Karim");
+    const decide = { decision: "accept" };
+    expect((await nadia.call(`${at}/record/proposals/${goal?.id}`, decide)).status).toBe(403);
+    expect((await priya.call(`${at}/record/proposals/${goal?.id}`, decide)).status).toBe(200);
+    expect(await paths(lena)).toContain("goals/three-pilots.md");
+
+    const agent = await agentOf(lena, "level=write&sensitive=1&hold=0&companies=1");
+    const create = { type: "Project", fields: { title: "Agent's", status: "active" } };
+    expect(await agent("company", { company: "Acme Robotics", tool: "create", args: create })).toMatch(
+      /can only read/,
+    );
+    const read = await agent("company", { company, tool: "query", args: { fields: ["title"], limit: 50 } });
+    expect(read).toContain("Gripper v2");
+    expect(read).not.toContain("Seed round");
+  });
+
+  it("lets an agent in only by the person's grant, and tells it which email a form takes", async () => {
+    const [priya, nadia] = [await person("owner-4"), await person("nadia-4")];
+    const company = await start(priya);
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    const contact = { email: "apply@acme.example", use_for: ["applications"] };
+    const body = { type: "Contact", title: "Applications", fields: contact };
+    expect((await nadia.call(`/api/companies/${company}/notes`, body)).status).toBe(200);
+    const shut = await agentOf(nadia, "level=write");
+    const refused = await shut("company", {});
+    expect(refused).toContain("/account#connection-permissions");
+    expect(refused).not.toContain("Acme");
+
+    const agent = await agentOf(nadia, "level=write&companies=1");
+    expect(await agent("company", {})).toContain('"name":"Acme Robotics","role":"editor"');
+    const page = "Company name\n\nContact email\n\nFounder email";
+    const form = await agent("company", {
+      company: "acme robotics",
+      tool: "draft",
+      args: { kind: "form", page },
+    });
+    expect(form).toContain('"you":{"name":"Nadia Karim","email":"nadia-4@acme.example"}');
+    expect(form).toContain('{"email":"apply@acme.example","for":["applications"]}');
+    expect(form).toContain("Acme Robotics");
+    // Her own record says nothing of the company's.
+    expect(await agent("draft", { kind: "form", page })).not.toContain("acme.example");
+  });
+
+  it("is called what its profile says, everywhere, and keeps someone's place when they come back", async () => {
+    const [priya, nadia] = [await person("owner-7"), await person("nadia-7")];
+    const company = await start(priya);
+    const at = `/api/companies/${company}`;
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    const profile = (await notesOf(nadia, company)).find((note) => note.path === "company/profile.md");
+    const raw = profile?.raw.replace("Acme Robotics", "Acme Farms");
+    const renamed = await nadia.call(`${at}/record/notes/${profile?.id}`, { raw, baseRev: profile?.rev });
+    expect(renamed.status).toBe(200);
+    expect((await priya.call(at)).body["name"]).toBe("Acme Farms");
+    expect((await priya.call("/api/companies")).body["companies"]).toMatchObject([{ name: "Acme Farms" }]);
+    const agent = await agentOf(priya, "level=write&companies=1");
+    expect(await agent("company", { company: "acme farms", tool: "describe" })).toContain('"role":"owner"');
+
+    expect((await nadia.call(`${at}/leave`, {})).status).toBe(200);
+    await bring(priya, company, nadia, "viewer", "Nadia Karim");
+    const team = (await notesOf(priya, company)).filter((note) => note.path.startsWith("team/"));
+    expect(team.map((note) => note.path).toSorted()).toEqual(["team/nadia-karim.md", "team/priya-nair.md"]);
+  });
+
+  it("lets an owner's agent check a document against the notes once an owner says what it is", async () => {
+    const [priya, nadia] = [await person("owner-6"), await person("nadia-6")];
+    const company = await start(priya);
+    const at = `/api/companies/${company}/record`;
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    const text = "Acme Robotics GmbH was registered in Munich with four founders.";
+    const sent = await nadia.upload(`${at}/files`, "registration.txt", text);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    // It went to the owners: she isn't told where, and doesn't see it.
+    expect(sent.body["sidecar"]).toBeUndefined();
+    const filed = async (who: Person) =>
+      (await notesOf(who, company)).find((note) => note.path.startsWith("unorganized/"));
+    expect(await filed(nadia)).toBeUndefined();
+    const sidecar = (await filed(priya))?.id;
+    const [file] = type({ sha256: "string", class: "string" })
+      .array()
+      .assert((await priya.call(`${at}/files`)).body["files"]);
+    expect(file?.class).toBe("unclassified");
+    const owns = await agentOf(priya, "level=write&sensitive=1&companies=1");
+    const edits = await agentOf(nadia, "level=write&sensitive=1&companies=1");
+    const read = { company, tool: "get", args: { ids: [sidecar] } };
+    expect(await owns("company", read)).not.toContain("four founders");
+
+    const kind = `${at}/files/${file?.sha256}/kind`;
+    expect((await nadia.call(kind, { kind: "registration" })).status).toBe(403);
+    expect((await priya.call(kind, { kind: "registration" })).status).toBe(200);
+    await expect.poll(() => owns("company", read), { timeout: 10_000 }).toContain("four founders");
+    expect(await edits("company", read)).not.toContain("four founders");
+  });
+
+  it("refuses every route to a request from before its sender's place changed", async () => {
+    const [priya, nadia] = [await person("owner-8"), await person("nadia-8")];
+    const company = await start(priya);
+    await bring(priya, company, nadia, "owner", "Nadia Karim");
+    const at = `/api/companies/${company}`;
+    const note = (await notesOf(nadia, company)).find((each) => each.path === "company/profile.md");
+    // The record has heard of a later change than the server's list shows: what a request that read it first meets.
+    const { rows } = await db.query<{ baseId: string }>(`select "baseId" from "companies" where "id" = $1`, [
+      company,
+    ]);
+    const { BASE } = await mf.getBindings<{ BASE: DurableObjectNamespace<Base> }>();
+    await BASE.get(BASE.idFromString(rows[0]?.baseId ?? "")).unseat({
+      userId: `dev:${nadia.email}`,
+      rev: 99,
+    });
+    const id = note?.id;
+    const change = { baseRev: note?.rev, raw: note?.raw, path: "company/other.md", class: "sensitive" };
+    const sha = "a".repeat(64);
+    const items = [{ noteId: id, baseRev: 1, path: "a.md", class: "normal", patch: { fields: {} } }];
+    const challenge = "x".repeat(43);
+    const routes: ReadonlyArray<readonly [string, object?]> = [
+      [""],
+      ...["notes", "schema", "proposals", "approvals", "deleted", "files"].map(
+        (name) => [`/record/${name}`] as const,
+      ),
+      ...["", "/move", "/delete", "/classify"].map((rest) => [`/record/notes/${id}${rest}`, change] as const),
+      [`/record/proposals/${id}`, { decision: "accept" }],
+      ["/record/approve", { items, challenge }],
+      ["/record/approve", { approvalId: "any", challenge }],
+      ["/record/approvals/decline", { approvalId: "any" }],
+      ...["token", "kind", "share", "retry"].map(
+        (rest) => [`/record/files/${sha}/${rest}`, { kind: "letter", on: false }] as const,
+      ),
+      ["/notes", { type: "Project", title: "Late", fields: { status: "active" } }],
+      ["/me", { name: "Late" }],
+    ];
+    for (const [route, body] of routes) {
+      // A check approves one thing, so each approval needs its own.
+      if (route === "/record/approve")
+        await nadia.call("/dev/passkey", { action: `${company}:${challenge}` });
+      const { status, body: said } = await nadia.call(`${at}${route}`, body);
+      expect([route, status, said], JSON.stringify(said)).toEqual([
+        route,
+        403,
+        { error: "Your place in this company changed just now. Try again." },
+      ]);
+    }
+    expect((await nadia.upload(`${at}/record/files`, "late.txt", "late")).status).toBe(403);
+    const invite = { email: "late@acme.example", role: "owner" };
+    const { answer } = await nadia.signed(company, `${at}/invites`, invite);
+    expect(answer.status).toBe(403);
+    expect((await viewOf(priya, company)).invites).toEqual([]);
+    // The other owner's place didn't change.
+    expect((await priya.call(at)).status).toBe(200);
+  });
+
+  it("stops someone who leaves or is removed at once, and never loses its last owner", async () => {
+    const [priya, nadia, lena] = [await person("owner-5"), await person("nadia-5"), await person("lena-5")];
+    const company = await start(priya);
+    const at = `/api/companies/${company}`;
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    await bring(priya, company, lena, "viewer", "Lena Ortiz");
+    const agent = await agentOf(nadia, "level=write&companies=1");
+    const seat = async (name: string) =>
+      (await viewOf(priya, company)).members.find((member) => member.name === name)?.id;
+    expect((await priya.call(`${at}/leave`, {})).status).toBe(409);
+    expect(
+      (await priya.call(`${at}/members/${await seat("Priya Nair")}/role`, { role: "viewer" })).status,
+    ).toBe(409);
+
+    expect((await priya.call(`${at}/members/${await seat("Nadia Karim")}/remove`, {})).status).toBe(200);
+    expect((await nadia.call(`${at}/record/notes`)).status).toBe(404);
+    expect(await agent("company", { company, tool: "describe" })).toContain("They are in no company");
+
+    const raise = await priya.signed(company, `${at}/members/${await seat("Lena Ortiz")}/role`, {
+      role: "owner",
+    });
+    expect(raise.answer.status).toBe(200);
+    expect((await priya.call(`${at}/leave`, {})).status).toBe(200);
+    const left = await viewOf(lena, company);
+    expect(left).toMatchObject({ role: "owner", members: [{ name: "Lena Ortiz" }] });
+    // Who wrote what stays, by name.
+    expect((await notesOf(lena, company)).map((note) => note.path)).toContain("team/priya-nair.md");
+  });
+});

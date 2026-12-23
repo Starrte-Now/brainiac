@@ -20,11 +20,14 @@ import type { Deps } from "./connectors/github.ts";
 import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./connectors/orcid.ts";
 import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
-import { baseOf, findBase } from "./registry.ts";
+import { companiesOf } from "./companies.ts";
+import { isCompanyRoute, routeCompanies } from "./company-routes.ts";
+import { baseOf, findBase, ownerOf } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
 import { routeSite } from "./site.ts";
 import type { Session } from "./site.ts";
 import { sweepUsage, usageIn } from "./usage.ts";
+import { isUsercontent } from "./usercontent.ts";
 import { rewrapRecords, waitingToRewrap } from "./vault-rotation.ts";
 
 export { Base } from "./base.ts";
@@ -79,11 +82,6 @@ const recordOf = async (env: Env, pool: Pool, userId: string) => {
   return baseId === undefined ? undefined : recordById(env, baseId);
 };
 
-const records = (env: Env, pool: Pool): Records => ({
-  of: (userId) => recordOf(env, pool, userId),
-  byId: (baseId) => recordById(env, baseId),
-});
-
 async function withDb<T>(env: Env, ctx: Background, use: (pool: Pool) => Promise<T>): Promise<T> {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
   try {
@@ -92,6 +90,23 @@ async function withDb<T>(env: Env, ctx: Background, use: (pool: Pool) => Promise
     ctx.waitUntil(pool.end());
   }
 }
+
+/**
+ * `pool` finds whose record a call is for, before it is answered. What a tool looks up takes a connection of its own:
+ * an answer can stream on after the request's is closed.
+ */
+const records = (env: Env, ctx: Background, pool: Pool): Records => ({
+  of: (userId) => recordOf(env, pool, userId),
+  byId: (baseId) => recordById(env, baseId),
+  ownerOf: (baseId) => withDb(env, ctx, (db) => ownerOf(db, baseId)),
+  companiesOf: (userId) =>
+    withDb(env, ctx, async (db) =>
+      (await companiesOf(db, userId)).flatMap(({ id, name, role, rev, baseId }) => {
+        const record = recordById(env, baseId);
+        return record ? [{ id, name, role, rev, record }] : [];
+      }),
+    ),
+});
 
 interface Person {
   readonly who: Who;
@@ -277,6 +292,20 @@ const siteSession =
       };
     });
 
+const serveCompanies = (request: Request, env: Env, ctx: Background): Promise<Response> =>
+  withDb(env, ctx, async (pool) => {
+    const person = await siteSession(request, env, ctx)();
+    if (!person) return Response.json({ error: "Sign in first." }, { status: 401 });
+    const identity = await identityOf(env);
+    return routeCompanies(request, env, {
+      db: pool,
+      person,
+      emailsOf: (ids) => identity.emailsOf(ids),
+      mail: env.EMAIL && env.EMAIL_FROM ? mailer(env) : undefined,
+      now: Date.now(),
+    });
+  });
+
 const githubDeps = (env: Env, pool: Pool): Deps | undefined => {
   const app = githubApp(env);
   return (
@@ -413,6 +442,8 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 308);
     }
+    if (isCompanyRoute(url.pathname) && !isUsercontent(request, env))
+      return serveCompanies(request, env, ctx);
     const site = routeSite(request, env, siteSession(request, env, ctx));
     if (site) return site;
     const { pathname } = url;
@@ -464,7 +495,7 @@ export default {
       const devToken = env.STAGE === "prod" ? undefined : env.DEV_SIGN_IN_TOKEN;
       const oauth = (await identityOf(env)).oauth;
       return withDb(env, ctx, (pool) =>
-        serveMcp(request, records(env, pool), {
+        serveMcp(request, records(env, ctx, pool), {
           passages: asksPassages(env),
           ...(oauth && { oauth: (asking) => oauth.client(asking) }),
           ...(devToken && {
@@ -484,7 +515,7 @@ export default {
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
         const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-        const [email, passkeys, connections, blocked, installations, iD, view, sharing, usage] =
+        const [email, passkeys, connections, blocked, installations, iD, view, sharing, usage, companies] =
           await Promise.all([
             person.identity.emailOf(person.who.userId),
             approvalPasskeys(pool, person.who.userId),
@@ -495,6 +526,7 @@ export default {
             record?.plan(),
             record?.searchSharing({ actor: "human" }),
             usageIn(pool).state(person.baseId),
+            companiesOf(pool, person.who.userId),
           ]);
         return accountPage(
           email,
@@ -510,6 +542,7 @@ export default {
           view && { view, paid: url.searchParams.get("billing") === "paid" },
           sharing && "on" in sharing ? sharing : undefined,
           usage,
+          companies.length > 0,
         );
       });
     }

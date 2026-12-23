@@ -2,7 +2,8 @@ import { type } from "arktype";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { serveMcp } from "./handler.ts";
-import type { RecordStub } from "./handler.ts";
+import type { TheirCompany } from "./companies.ts";
+import type { Records, RecordStub } from "./handler.ts";
 
 const Listed = type({
   result: { tools: type({ name: "string", "annotations?": { "readOnlyHint?": "boolean" } }).array() },
@@ -14,6 +15,16 @@ const search = (text: string, id = 1) => ({
   id,
   method: "tools/call",
   params: { name: "search", arguments: { text } },
+});
+const records = (
+  tool: Tool,
+  agent: Awaited<ReturnType<RecordStub["agent"]>> = { error: "Not let in." },
+  companies: ReadonlyArray<TheirCompany> = [],
+): Records => ({
+  of: async () => ({ tool, authenticate: async () => null, agent: async () => agent }),
+  byId: () => undefined,
+  ownerOf: async () => undefined,
+  companiesOf: async () => companies,
 });
 const send = (body: BodyInit, tool: Tool = found, headers: Record<string, string> = {}) => {
   const request = new Request("https://kipi.test/mcp", {
@@ -28,11 +39,7 @@ const send = (body: BodyInit, tool: Tool = found, headers: Record<string, string
     body,
     ...(body instanceof ReadableStream && { duplex: "half" }),
   });
-  return serveMcp(
-    request,
-    { of: async () => ({ tool, authenticate: async () => null }), byId: () => undefined },
-    { devUser: async () => "nadia" },
-  );
+  return serveMcp(request, records(tool), { devUser: async () => "nadia" });
 };
 const NEWEST = "2026-07-28";
 const meta = {

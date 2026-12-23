@@ -77,4 +77,6 @@ Paste the form into a chat with your Claude, or have it open the page, and ask:
 Fill in this form from my Kipi record.
 ```
 
+For a form about your company, see [Companies](./companies.md#fill-in-a-form-for-a-company).
+
 It answers every field your record holds, in the format the form asks for, and lists what only you can say. With the [browser extension](./extension.md) it can type the answers into the page: you press **Fill**, and submit it yourself.

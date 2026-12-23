@@ -193,7 +193,7 @@ export type HandoffView = Readonly<typeof Handoff.infer>;
 export type Activity = Readonly<typeof Activity.infer>;
 export type Fill = Readonly<typeof Fill.infer>;
 
-const decode =
+export const decode =
   <T>(schema: { allows: (body: unknown) => body is T }) =>
   (body: unknown) =>
     schema.allows(body) ? body : undefined;

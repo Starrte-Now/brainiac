@@ -14,6 +14,7 @@ const ORCID: Connection = {
   level: "propose",
   sensitive: false,
   directReads: false,
+  companies: false,
   holdDays: 0,
   rev: 0,
   createdAt: 0,

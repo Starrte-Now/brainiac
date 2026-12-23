@@ -280,6 +280,7 @@ export function localCopy(options: LocalCopyOptions) {
       oauthClientId: null,
       ...loaded.access.grants,
       directReads: false,
+      companies: false,
       ...(loaded.access.grants.selected && {
         selection: { notes: [...loaded.notes], types: [], folders: [] },
       }),

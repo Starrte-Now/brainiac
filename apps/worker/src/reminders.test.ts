@@ -7,6 +7,7 @@ import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
 import { remind, reminderEmail } from "./reminders.ts";
 import { testPostgres } from "../test/postgres.ts";
+import { createCompany } from "./companies.ts";
 
 const ORIGIN = "https://kipi.example";
 const emailOf = async (userId: string) => (userId === "ada+unverified" ? undefined : `${userId}@example.edu`);
@@ -29,9 +30,11 @@ it("emails a live record's owner at their verified address, and nobody else", as
   ] as const) {
     await db.query(`insert into "bases" ("id", "ownerId", "deletedAt") values ($1, $1, $2)`, [tag, deleted]);
   }
+  await createCompany(db, { id: "acme", baseId: "acme-record", name: "Acme", userId: "priya" });
   const mail: Array<{ to: string }> = [];
   const send = remind(db, emailOf, async (message) => void mail.push(message), ORIGIN);
-  for (const base of ["ada", "ada+unverified", "ada+gone", "nobody"]) await send(base, REMINDER);
+  for (const base of ["ada", "ada+unverified", "ada+gone", "nobody", "acme-record"])
+    await send(base, REMINDER);
   await send("ada", { lines: [], private: 0, covered: REMINDER.covered });
   expect(mail.map((m) => m.to)).toEqual(["ada@example.edu"]);
 });

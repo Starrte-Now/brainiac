@@ -27,6 +27,8 @@ const ManifestSpec = type({
       "catalog?": "string",
       "folder?": "string",
       "held?": "boolean",
+      // In a company's record: a member's change to one waits for an owner, whatever the member's level.
+      "owner?": "boolean",
       "headline?": "string",
       "key?": "string[]",
       fields: { "[string]": FieldSpec },

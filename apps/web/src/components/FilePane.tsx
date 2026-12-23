@@ -45,8 +45,8 @@ type Opened =
   | { readonly state: "error"; readonly message: string }
   | { readonly state: "open"; readonly url: string };
 
-async function open(sha256: string, signal: AbortSignal): Promise<Opened> {
-  const answer = await ask(`/api/files/${sha256}/token`, { method: "POST", signal }, stringField("url"));
+async function open(sha256: string, signal: AbortSignal, base: string): Promise<Opened> {
+  const answer = await ask(`${base}/files/${sha256}/token`, { method: "POST", signal }, stringField("url"));
   if (answer.kind === "offline")
     return { state: "error", message: "The file couldn't load. Check your connection." };
   if (answer.kind === "ok") return { state: "open", url: answer.value };
@@ -254,9 +254,12 @@ export function FileView({
   file,
   page,
   mark,
+  base = "/api",
 }: {
   readonly page?: number | undefined;
   readonly file: FileItem;
+  /** The API of the record the file is in: the person's own, unless it is a company's. */
+  readonly base?: string;
   /** A value to highlight on the page, where the page prints it once. */
   readonly mark?: string | undefined;
 }) {
@@ -266,7 +269,7 @@ export function FileView({
   const key = `${file.sha256}:${file.class}`;
   const opened = useLoad(
     status === "live" ? `${key}:${attempt}` : undefined,
-    (signal) => open(file.sha256, signal),
+    (signal) => open(file.sha256, signal, base),
     key,
   ) ?? { state: "loading" };
   const unlock = async () => {

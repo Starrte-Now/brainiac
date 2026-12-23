@@ -34,7 +34,7 @@ import type { Diff, Fields, Issue, Path, PatchOp, PlanItem, YamlValue } from "@k
 
 import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
-import { canSee, principalOf } from "./connections.ts";
+import { canSee, isSeat, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
@@ -150,6 +150,24 @@ function blindEdge(sql: Sql, reader: Principal, { before, after }: Effect): bool
   };
   return blind(before, was) || blind(after, is);
 }
+
+/** Whether a company keeps this kind of note for its owners to decide, like its goals. */
+function forOwner(sql: Sql, { before, after }: Effect): boolean {
+  const types = manifestOf(sql)?.types ?? {};
+  return [before?.type, after.type].some((type) => type && Object.hasOwn(types, type) && types[type]?.owner);
+}
+
+const accountOf = (note: NoteRow | undefined) =>
+  note?.type === "TeamMember" && note.deletedAt === null ? str(fieldsOf(note)["account"]) : undefined;
+
+/**
+ * Whether a member's change is to a teammate's own note, or to whose a note is. Who said what, and the address a form
+ * about them takes, both follow that note, so only they and the owners write it.
+ */
+const anothers = (seat: Connection, { before, after }: Effect): boolean => {
+  const [was, is] = [accountOf(before), accountOf(after)];
+  return was !== is || (was !== undefined && was !== seat.id);
+};
 
 const SENT = new Set(["submitted", "interview", "decision"]);
 
@@ -294,17 +312,33 @@ function judged<T extends { readonly status: string }>(
               { field: "supersedes", message: "supersedes must name a note this connection can see." },
             ],
           });
+        if (connection && isSeat(connection) && effects.some((effect) => anothers(connection, effect)))
+          throw new Held({
+            status: "invalid",
+            issues: [
+              {
+                field: "account",
+                message: "Whose note this is, only they or an owner of the company change.",
+              },
+            ],
+          });
         const verdict = settle(sql, effects, ctx, scope, extra());
         if (verdict === "signed" || !connection || released || effects.length === 0) {
           if (typeof verdict === "object") throw new Held(verdict);
           return result;
         }
-        if (connection.level === "propose") throw new Held({ autoApplyAt: null, effects });
+        if (connection.level === "propose" || effects.some((effect) => forOwner(sql, effect)))
+          throw new Held({ autoApplyAt: null, effects });
         if (verdict) throw new Held(verdict);
         if (connection.holdDays > 0) {
           const manifest = manifestOf(sql);
           if (effects.some((effect) => holds(sql, manifest, effect)))
-            throw new Held({ autoApplyAt: ctx.now + connection.holdDays * DAY_MS, effects });
+            throw new Held({
+              // A company can't see its members' agents cut off or narrowed in their own records, so what one left
+              // held there never applies by itself: an owner decides it.
+              autoApplyAt: isSeat(connection) ? null : ctx.now + connection.holdDays * DAY_MS,
+              effects,
+            });
         }
         return result;
       });
