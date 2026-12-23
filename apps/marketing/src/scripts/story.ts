@@ -88,9 +88,8 @@ export function startStory(still: boolean, onFrame: () => void): Story {
     const rest = wide ? { x: 0.1, y: -0.3, scale: 1 } : { x: -0.62, y: 0.34, scale: 0.74 };
     const leave = easeInOut(progress(at, 0.44, 0.52));
     const from = printed.getBoundingClientRect();
-    const shade = Math.round(lerp(29, 255, progress(leave, 0.12, 0.45)));
     big.style.opacity = String(at >= 0.665 ? 0 : progress(at, 0.44, 0.47));
-    big.style.color = `rgb(${shade} ${shade} ${shade})`;
+    big.style.setProperty("--lit", `${progress(leave, 0.12, 0.45) * 100}%`);
     big.style.transform = `translate3d(${lerp(from.left - width / 2, rest.x * paper, leave)}px,${lerp(from.top - view.top + from.height * 0.24 - height * 0.44, rest.y * paper, leave)}px,0) scale(${lerp((from.width * 0.42) / (big.offsetWidth || 1), rest.scale, leave)})`;
     check.style.opacity = String(1 - progress(at, 0.62, 0.65));
     check.style.setProperty("--draw", String(easeOut(progress(at, 0.54, 0.58))));
@@ -114,7 +113,7 @@ export function startStory(still: boolean, onFrame: () => void): Story {
       const landed = to.width / (fly.offsetWidth || 1);
       fly.style.transform = `translate3d(${x}px,${y}px,0) scale(${lerp(rest.scale, lerp(0.2 * rest.scale, landed, move), shrink)})`;
       fly.style.setProperty("--chip", String(amber));
-      fly.style.color = amber > 0.5 ? "#1d1b18" : "#fff";
+      fly.style.color = amber > 0.5 ? "var(--type)" : "var(--ink)";
     }
   }
 

@@ -2,9 +2,12 @@ import { startLens } from "./lens.ts";
 import { one } from "./math.ts";
 import { startSearch } from "./search.ts";
 import { startStory } from "./story.ts";
+import { startTheme } from "./theme.ts";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.documentElement.classList.toggle("calm", still);
+
+startTheme(still);
 
 let changed = () => {};
 const lens = startLens(still, () => changed());

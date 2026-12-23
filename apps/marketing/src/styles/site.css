@@ -8,6 +8,14 @@
   --ok: #86d9a8;
   --paper: #fbfaf5;
   --type: #1d1b18;
+  --raised: #1c1c1c;
+  --raised-hover: #2b2b2b;
+  --chosen: #1b1b1b;
+  --soft: #d8d8d8;
+  --hint: #767676;
+  --underline: #555;
+  --edge: transparent;
+  --sheet-shadow: 0 1px 0 #cdc8ba, 0 2px 0 #b5b0a2, 0 3px 0 #8f8a7d;
   --display: "Funnel Display Variable", sans-serif;
   --text: "Funnel Sans Variable", sans-serif;
   --serif: "Source Serif 4 Variable", Georgia, serif;
@@ -18,6 +26,25 @@
   /* Set by story.ts to the window's height and the width of one sheet. */
   --vh: 100vh;
   --pw: min(40vh, 27vw);
+}
+/* The same page on white. On white a sheet of paper is told apart by its edge and its shadow. */
+[data-theme="white"] {
+  color-scheme: light;
+  --bg: #fff;
+  --ink: #111;
+  --muted: #616161;
+  --line: #e2e2e2;
+  --ok: #148048;
+  --paper: #fff;
+  --raised: #efefef;
+  --raised-hover: #e3e3e3;
+  --chosen: #f2f2f2;
+  --soft: #3b3b3b;
+  --hint: #757575;
+  --underline: #b0b0b0;
+  --edge: #dcdcdc;
+  --sheet-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.05), 0 24px 48px -20px rgb(0 0 0 / 0.22);
 }
 * {
   box-sizing: border-box;
@@ -112,7 +139,7 @@ em {
   color: var(--bg);
 }
 .btn.alt {
-  background: #1c1c1c;
+  background: var(--raised);
 }
 .btn.txt {
   padding-inline: 14px;
@@ -121,12 +148,41 @@ em {
 }
 @media (hover: hover) {
   .btn.alt:hover {
-    background: #2b2b2b;
+    background: var(--raised-hover);
   }
   .btn.txt:hover,
   .lfoot a:hover {
     color: var(--ink);
   }
+}
+.theme {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.theme svg {
+  width: 20px;
+  height: 20px;
+  transition: rotate 0.4s var(--out);
+}
+[data-theme="white"] .theme svg {
+  rotate: 180deg;
+}
+@media (hover: hover) {
+  .theme:hover {
+    color: var(--ink);
+  }
+}
+html:not(.js) .theme {
+  display: none;
+}
+/* Changing the background fades the whole page once. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
 }
 .mark {
   width: 30px;
@@ -157,6 +213,10 @@ em {
   margin: 0 0.035em 0 0.045em;
 }
 
+/* The divider's handle starts half off the right edge. */
+main {
+  overflow-x: clip;
+}
 .lnav {
   position: fixed;
   inset: 0 0 auto;
@@ -171,7 +231,7 @@ em {
   position: absolute;
   inset: 0 0 -34px;
   z-index: -1;
-  background: linear-gradient(rgb(0 0 0 / 0.92) 30%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--bg) 92%, transparent) 30%, transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s;
@@ -248,7 +308,7 @@ em {
   font-size: clamp(18px, 1.55vw, 23px);
   line-height: 1.42;
   max-width: 25em;
-  color: #d8d8d8;
+  color: var(--soft);
   text-wrap: pretty;
 }
 .hero .acts {
@@ -282,16 +342,13 @@ em {
   left: 50%;
   top: 44%;
   will-change: transform;
-  box-shadow:
-    0 1px 0 #cdc8ba,
-    0 2px 0 #b5b0a2,
-    0 3px 0 #8f8a7d;
+  box-shadow: var(--sheet-shadow);
 }
 .stage .pp::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: #000;
+  background: var(--bg);
   opacity: var(--dim, 0);
   pointer-events: none;
 }
@@ -310,6 +367,7 @@ em {
   opacity: 0;
 }
 .big {
+  color: color-mix(in srgb, var(--ink) var(--lit, 0%), var(--type));
   left: 50%;
   top: 44%;
   z-index: 10;
@@ -407,7 +465,7 @@ em {
   display: block;
   margin-top: clamp(40px, 7vh, 80px);
   padding-bottom: 14px;
-  border-bottom: 3px solid #fff;
+  border-bottom: 3px solid var(--ink);
   cursor: text;
 }
 .asked input,
@@ -431,7 +489,7 @@ em {
   border-color: var(--amber);
 }
 .asked input::placeholder {
-  color: #767676;
+  color: var(--hint);
 }
 .asked .ghost {
   position: absolute;
@@ -458,9 +516,9 @@ em {
 }
 .tries button {
   min-height: 44px;
-  color: #d0d0d0;
+  color: var(--soft);
   text-decoration: underline;
-  text-decoration-color: #555;
+  text-decoration-color: var(--underline);
   text-underline-offset: 6px;
 }
 .ans {
@@ -471,6 +529,7 @@ em {
   margin-top: 18px;
 }
 .ans .strip {
+  box-shadow: 0 0 0 1px var(--edge);
   height: 300px;
   margin-top: 14px;
 }
@@ -488,7 +547,7 @@ em {
   cursor: pointer;
 }
 #found [aria-selected="true"] {
-  background: #1b1b1b;
+  background: var(--chosen);
 }
 #found .n {
   flex: 1;
@@ -522,7 +581,11 @@ em {
   background: var(--paper);
   color: var(--type);
 }
+.lens .you {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
 .lens .claude {
+  --muted: #a3a3a3;
   position: absolute;
   inset: 0;
   background: #141414;
@@ -592,7 +655,7 @@ em {
   background: var(--amber);
 }
 .lens input:focus-visible ~ .edge::before {
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--ink);
 }
 .lens [data-stop] {
   position: absolute;

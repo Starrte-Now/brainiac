@@ -10,6 +10,7 @@ as a Worker's static assets by `alchemy.run.ts`.
   moment, and nothing moves unless the page is scrolled.
 - **The papers** ([`apps/marketing/src/components/papers`](src/components/papers)) are the fictional fixture student's.
 - **Reduced motion** shows the scene's last moment, and a page without JavaScript shows its captions as a list.
+- **Black and white.** The page follows the device's setting, and the header's button remembers another choice.
 - **The copy** has to match [`docs/user`](../../docs/user/README.md), above all what an agent can see
   ([Privacy and approvals](../../docs/user/privacy.md)).
 
