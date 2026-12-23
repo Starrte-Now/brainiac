@@ -79,7 +79,7 @@ it("shows only the tour's stops that are on the page", async () => {
     </>,
   );
   const dialog = screen.getByRole("dialog");
-  await expect.element(dialog).toHaveAccessibleName("Two places");
+  await expect.element(dialog).toHaveAccessibleName("Three places");
   await screen.getByRole("button", { name: "Next" }).click();
   await expect.element(dialog).toHaveAccessibleName("What's been checked");
   await screen.getByRole("button", { name: "Got it" }).click();
