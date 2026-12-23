@@ -1,25 +1,19 @@
 import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
-import { parseNote } from "@kipi/core";
-import type { SyncClient } from "@kipi/sync";
-import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
+import { pickedUrl } from "../adding.ts";
 import { sign } from "../approve.ts";
-import { passkey } from "../auth.ts";
 import { ask, errorOf } from "../ask.ts";
 import { stringField } from "../decode.ts";
 import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
-import { fileFormat, fileSize, kindLabel, nameOf, whoSees } from "../names.ts";
-import { sidecarsOf, useRecord } from "../record.ts";
+import { unlock, useUnlocked } from "../unlock.ts";
+import { fileFormat, fileSize, kindLabel, whoSees } from "../names.ts";
+import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
-import { Clear } from "./Clear.tsx";
-import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
-import { Say } from "./Say.tsx";
-import { SyncState } from "./SyncState.tsx";
 import { WhatIsThis } from "./WhatIsThis.tsx";
 
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
@@ -38,11 +32,6 @@ const TABLES = new Map<string, "," | "\t">([
 /** Text by another name. */
 const TEXT = /^application\/(?:json|xml|yaml|x-yaml|toml|javascript|x-tex|rtf)$|\+(?:json|xml)$/;
 
-async function checkPasskey() {
-  const checked = await passkey();
-  if (checked !== true) throw new Error(checked || "No passkey answered.");
-}
-
 type Opened =
   | { readonly state: "loading" }
   | { readonly state: "locked" }
@@ -58,7 +47,7 @@ async function open(sha256: string, signal: AbortSignal, base: string): Promise<
   return { state: "error", message: errorOf(answer, "This file can't be shown.") };
 }
 
-function FileSample({ mime }: { readonly mime: string }) {
+export function FileSample({ mime }: { readonly mime: string }) {
   if (mime.startsWith("image/") || mime.startsWith("video/"))
     // oxlint-disable-next-line react/no-unknown-property -- Skullet reads this attribute to draw one block.
     return <div className="file-sample" skullet-block="" />;
@@ -254,6 +243,9 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   );
 }
 
+/** Shown in a frame of its own, which only the files' separate address can give them. */
+const FRAMED = /^(?:text\/html|image\/svg\+xml)$/;
+
 export function FileView({
   file,
   page,
@@ -268,19 +260,20 @@ export function FileView({
   readonly mark?: string | undefined;
 }) {
   const { status } = useRecord();
-  const [attempt, retry] = useState(0);
+  const unlocked = useUnlocked();
   const [checking, setChecking] = useState<string>();
+  const picked = FRAMED.test(file.mime) ? undefined : pickedUrl(file.sha256);
   const key = `${file.sha256}:${file.class}`;
-  const opened = useLoad(
-    status === "live" ? `${key}:${attempt}` : undefined,
+  const answered = useLoad(
+    status === "live" && picked === undefined ? `${key}:${String(unlocked)}` : undefined,
     (signal) => open(file.sha256, signal, base),
     key,
-  ) ?? { state: "loading" };
-  const unlock = async () => {
+  );
+  const opened: Opened = picked ? { state: "open", url: picked } : (answered ?? { state: "loading" });
+  const check = async () => {
     setChecking(undefined);
     try {
-      await checkPasskey();
-      retry((n) => n + 1);
+      await unlock();
     } catch (cause) {
       setChecking(cause instanceof Error ? cause.message : "The passkey check failed.");
     }
@@ -293,7 +286,7 @@ export function FileView({
       {opened.state === "locked" && (
         <div className="locked">
           <p>Only you can open this. Your passkey shows it, and every other private file, for ten minutes.</p>
-          <button type="button" disabled={status !== "live"} onClick={() => void unlock()}>
+          <button type="button" disabled={status !== "live"} onClick={() => void check()}>
             Check with your passkey
           </button>
           {status !== "live" && <p className="small muted">Go online to check your passkey.</p>}
@@ -312,109 +305,5 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
     <p className="file-facts">
       {whoSees(file)} <span>{`${fileFormat(file)}, ${fileSize(file.bytes)}`}</span>
     </p>
-  );
-}
-
-const titleOf = (
-  client: SyncClient | undefined,
-  { id, path }: { readonly id: string; readonly path: string },
-) => {
-  try {
-    const { title } = parseNote(client?.working(id) ?? "").data;
-    return typeof title === "string" ? title : path;
-  } catch {
-    return path;
-  }
-};
-
-export function FilePane({ fileId }: { readonly fileId: string }) {
-  const { client, files, filesLoaded, status } = useRecord();
-  const [selectedNote, setSelectedNote] = useState<string>();
-  const file = files.find((f) => f.sha256 === fileId);
-  if (!file && filesLoaded)
-    return (
-      <Clear title="That file isn't here." art="gone">
-        <Say>It may have been deleted.</Say>
-        <DeletedLink />
-      </Clear>
-    );
-  if (!file)
-    return (
-      <Skeleton loading label="Opening the file">
-        <article className="note" data-proof>
-          <header className="pane-head">
-            <h1>transcript-of-records.pdf</h1>
-            <span className="badge">application/pdf</span>
-          </header>
-          <div className="note-grid">
-            <div className="note-main">
-              <p>Filed as a transcript.</p>
-            </div>
-            <div className="file-view">
-              <FileSample mime="application/pdf" />
-            </div>
-          </div>
-        </article>
-      </Skeleton>
-    );
-  const sidecars = sidecarsOf(client, file.path);
-  const sidecar = sidecars.find((note) => note.id === selectedNote) ?? sidecars[0];
-  const shared = sidecars.length > 1;
-  return (
-    <article className="note" data-proof>
-      <header className="pane-head">
-        <h1>{sidecar ? nameOf(titleOf(client, sidecar), file) : fileLabel(file)}</h1>
-        <FileFacts file={file} />
-        {sidecar && (
-          <p>
-            <Link to="/n/$noteId" params={{ noteId: sidecar.id }}>
-              Open its note
-            </Link>
-          </p>
-        )}
-      </header>
-      <div className="note-grid">
-        <div className="note-main">
-          <KindForm key={file.sha256} file={file} />
-          {client && sidecar && (
-            <>
-              {shared && (
-                <div className="fields">
-                  <label>
-                    Linked note
-                    <select
-                      value={sidecar.id}
-                      onChange={(event) => setSelectedNote(event.currentTarget.value)}
-                    >
-                      {sidecars.map((note) => (
-                        <option key={note.id} value={note.id}>
-                          {titleOf(client, note)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-              <section className="fields note-actions" aria-label="Delete">
-                <DeleteNote
-                  key={sidecar.id}
-                  client={client}
-                  noteId={sidecar.id}
-                  title={shared ? sidecar.path : fileLabel(file)}
-                  label={shared ? "Delete note" : "Delete"}
-                  details={{
-                    linkedFile: fileLabel(file),
-                    ...(!shared && { alsoDeletes: `the note at ${sidecar.path}` }),
-                  }}
-                  online={status === "live"}
-                />
-                <SyncState client={client} noteId={sidecar.id} />
-              </section>
-            </>
-          )}
-        </div>
-        <FileView file={file} />
-      </div>
-    </article>
   );
 }

@@ -65,6 +65,26 @@ function openPdf(bytes: Uint8Array) {
 
 const MAX_PAGES = 200;
 
+/** A PDF's first page as a small picture. */
+export async function firstPage(bytes: Uint8Array, width: number): Promise<Blob> {
+  const task = openPdf(bytes);
+  try {
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvas, viewport, background: "white" }).promise;
+    return await new Promise((resolve, reject) => {
+      const drawn = (blob: Blob | null) => (blob ? resolve(blob) : reject(new Error("Nothing was drawn.")));
+      canvas.toBlob(drawn, "image/webp", 0.82);
+    });
+  } finally {
+    void task.destroy();
+  }
+}
+
 /**
  * Highlights `value` in a page's text. Only where the page prints it exactly once: a score of 8.0 can appear on
  * several lines, and pointing at the wrong one is worse than pointing at none.

@@ -1,0 +1,102 @@
+import { parseNote, pathKey, PathError, resolveFile } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
+
+import { guessKinds, kindLabel, UNNAMED } from "./names.ts";
+import type { Kind } from "./names.ts";
+import type { FileItem } from "./record.ts";
+
+export interface Shelved {
+  readonly file: FileItem;
+  /** What the page calls it: its note's title, or else the name it came with, which tells three photos apart. */
+  readonly name: string;
+  readonly noteId: string | undefined;
+  readonly likely: Kind | undefined;
+}
+
+export interface Shelf {
+  /** What someone just added first, then the rest, each by name as people count: page 2 before page 10. */
+  readonly unsorted: ReadonlyArray<Shelved>;
+  readonly groups: ReadonlyArray<{
+    readonly kind: string;
+    readonly label: string;
+    readonly files: ReadonlyArray<Shelved>;
+  }>;
+  /** Every file in the order the page shows them. */
+  readonly all: ReadonlyArray<Shelved>;
+  /** Every file in the order `unsorted` has, sorted or not. */
+  readonly byName: ReadonlyArray<Shelved>;
+}
+
+/** The title and id of the note about each file, read in one pass however many files there are. */
+function notesByFile(client: SyncClient | undefined) {
+  const found = new Map<string, { readonly id: string; readonly title: string | undefined }>();
+  for (const [id, note] of client?.state.remote ?? []) {
+    try {
+      const { file, title } = parseNote(client?.working(id) ?? note.raw).data;
+      if (typeof file !== "string") continue;
+      const key = pathKey(resolveFile(note.path, file));
+      if (!found.has(key)) found.set(key, { id, title: typeof title === "string" ? title : undefined });
+    } catch (error) {
+      if (!(error instanceof PathError) && !(error instanceof Error)) throw error;
+    }
+  }
+  return found;
+}
+
+const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export function shelfOf(
+  client: SyncClient | undefined,
+  files: ReadonlyArray<FileItem>,
+  isNew: (sha256: string) => boolean = () => false,
+): Shelf {
+  const notes = notesByFile(client);
+  const shelved = files
+    .map((file): Shelved => {
+      const note = file.path === null ? undefined : notes.get(pathKey(file.path));
+      const own = file.name ?? (file.kind ? kindLabel(file.kind) : "A file with no name");
+      return {
+        file,
+        name: note?.title === undefined || note.title === UNNAMED ? own : note.title,
+        noteId: note?.id,
+        likely: file.confirmed ? undefined : guessKinds(file).likely,
+      };
+    })
+    .toSorted(
+      (a, b) =>
+        Number(isNew(b.file.sha256)) - Number(isNew(a.file.sha256)) ||
+        NAMES.compare(a.file.name ?? a.name, b.file.name ?? b.name),
+    );
+  const unsorted = shelved.filter(({ file }) => !file.confirmed);
+  const groups = [
+    ...Map.groupBy(
+      shelved.filter(({ file }) => file.confirmed),
+      ({ file }) => file.kind ?? "other",
+    ),
+  ]
+    .map(([kind, group]) => ({
+      kind,
+      label: kind === "other" ? "Everything else" : kindLabel(kind),
+      files: group,
+    }))
+    .toSorted((a, b) => a.label.localeCompare(b.label));
+  return { unsorted, groups, all: [...unsorted, ...groups.flatMap((group) => group.files)], byName: shelved };
+}
+
+let walk: ReadonlyArray<string> = [];
+/**
+ * The files someone is going through, in the order they began with. Saying what one is moves it on the page, and the
+ * next file mustn't change under their hand because of it.
+ */
+export function walkFrom(sha256: string, all: ReadonlyArray<Shelved>): ReadonlyArray<string> {
+  const here = new Set(all.map(({ file }) => file.sha256));
+  if (!walk.includes(sha256)) walk = [...here];
+  else {
+    const before = new Set(walk);
+    walk = [...walk.filter((id) => here.has(id)), ...[...here].filter((id) => !before.has(id))];
+  }
+  return walk;
+}
+export const beginWalk = () => {
+  walk = [];
+};

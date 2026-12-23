@@ -1,4 +1,4 @@
-import { MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
+import { FileImage, MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
@@ -13,7 +13,7 @@ import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord } from "../record.ts";
 import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
-import { DropAnywhere } from "./AddFile.tsx";
+import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
 import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
@@ -31,7 +31,7 @@ const PLACES = [
 
 /** Notes, files and what's behind the record sit under Record. The old queue pages belong to Today. */
 const placeOf = (pathname: string) =>
-  /^\/(?:record|n\/|files\/|deleted)/.test(pathname)
+  /^\/(?:record|n\/|files|deleted)/.test(pathname)
     ? "/record"
     : /^\/(?:$|review|questions|proposals|approvals)/.test(pathname)
       ? "/"
@@ -112,6 +112,10 @@ export function Shell({
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
       <CompanySide onOpen={() => setDrawer(false)} />
       <div className="side-links">
+        <Link className="deleted-link" to="/files" onClick={() => setDrawer(false)}>
+          <FileImage size={15} aria-hidden />
+          Your files
+        </Link>
         <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
           <Trash size={15} aria-hidden />
           Recently deleted
@@ -180,6 +184,7 @@ export function Shell({
         </nav>
         {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
         {companyId === undefined && <DropAnywhere />}
+        <AddingDock shown={pathname !== "/files"} />
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
         <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />

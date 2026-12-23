@@ -4,6 +4,7 @@ import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
+import { knows } from "./adding.ts";
 import { fresh } from "./auth.ts";
 import type { FileItem, ProposalItem } from "./decode.ts";
 import {
@@ -144,7 +145,7 @@ function connect() {
     const message = decodeServerMessage(event.data);
     if ("invalid" in message) return ws.close();
     if (message.type === "proposals") return void loadProposals();
-    if (message.type === "manifest" || message.type === "files") return void refresh();
+    if (message.type === "manifest" || message.type === "files") return refreshSoon();
     client?.receive(message);
     const cursor = client?.state.cursor;
     if (
@@ -257,6 +258,15 @@ function post(
   return next;
 }
 
+let soon: ReturnType<typeof setTimeout> | undefined;
+/** Forty files arriving say so forty times. The lists are read once they pause for a moment. */
+const refreshSoon = () => {
+  soon ??= setTimeout(() => {
+    soon = undefined;
+    void refresh();
+  }, 200);
+};
+
 export async function refresh() {
   const asked = ++refreshAsked;
   const next = await Promise.all([
@@ -274,6 +284,7 @@ export async function refresh() {
   if (list.kind === "ok") {
     files = list.value;
     filesLoaded = true;
+    knows(files);
   }
   changed();
 }

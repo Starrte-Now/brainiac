@@ -211,7 +211,7 @@ function FieldInput({
       "aria-labelledby": `${id}-name`,
       "aria-invalid": issue ? true : undefined,
       "aria-describedby": issue || reverted ? `${id}-issue` : undefined,
-      placeholder: spec.example === undefined ? undefined : `e.g. ${String(spec.example)}`,
+      placeholder: spec.example === undefined ? "Not set" : `e.g. ${String(spec.example)}`,
     } as const;
     if (spec.kind === "date" && isPartDate(field.value))
       control = (
@@ -239,7 +239,7 @@ function FieldInput({
             }
             onKeyDown={(event) => event.key === "Enter" && settle(event.currentTarget)}
           />
-          <span aria-hidden>{plainly(text)}</span>
+          <span aria-hidden>{text === "" ? "Not set" : plainly(text)}</span>
         </span>
       );
     else if (spec.kind === "number" || field.part !== undefined)
@@ -339,6 +339,9 @@ const titleOf = (note: Pick<NoteView, "raw" | "path">) => {
   }
 };
 
+/** What any document is asked for, wherever it came from. The rest waits under "Add a detail". */
+export const DOCUMENT_DETAILS: ReadonlySet<string> = new Set(["issuer", "issued", "expires"]);
+
 /** The number people come for leads, whatever order the type lists its fields in. */
 const leadFirst = (a: Field, b: Field) => Number(SCORES.includes(b.name)) - Number(SCORES.includes(a.name));
 
@@ -349,9 +352,12 @@ export function FieldForm({
   manifest,
   schema,
   disabled,
+  always,
 }: {
   readonly disabled: boolean;
   readonly schema: boolean;
+  /** Fields shown even while they're empty: what this page is there to ask for. */
+  readonly always?: ReadonlySet<string>;
   readonly fields: ReadonlyArray<Field>;
   readonly client: SyncClient;
   readonly noteId: string;
@@ -365,7 +371,7 @@ export function FieldForm({
   const shown = fields.filter((f) => {
     if (f.name === "file") return false;
     const said = inputOf(f.value) !== "";
-    return f.editable ? all || filled.has(f.name) || f.value !== undefined : said;
+    return f.editable ? all || always?.has(f.name) || filled.has(f.name) || f.value !== undefined : said;
   });
   const raw = client.working(noteId);
   const data = raw === undefined ? {} : parseNote(raw).data;

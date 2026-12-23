@@ -11,7 +11,7 @@ import { BodyEditor } from "./BodyEditor.tsx";
 import { Clear } from "./Clear.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
-import { FieldForm } from "./FieldForm.tsx";
+import { DOCUMENT_DETAILS, FieldForm } from "./FieldForm.tsx";
 import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
 import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
@@ -150,6 +150,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             noteId={noteId}
             manifest={manifest}
             schema={typeSpec(manifest, data["type"]) !== undefined}
+            {...(file && data["type"] === "Document" && { always: DOCUMENT_DETAILS })}
             disabled={readOnly}
           />
           <BodyEditor key={`body:${noteId}`} client={client} noteId={noteId} readOnly={readOnly} />

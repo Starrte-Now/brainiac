@@ -16,6 +16,8 @@ const KINDS = {
 export type Kind = keyof typeof KINDS;
 const isKind = (kind: string): kind is Kind => Object.hasOwn(KINDS, kind);
 
+export const KIND_CHOICES: ReadonlyArray<readonly [string, string]> = Object.entries(KINDS);
+
 const sentence = (words: string) => {
   const plain = words.replaceAll(/[-_]+/g, " ").trim();
   return plain.charAt(0).toUpperCase() + plain.slice(1);

@@ -23,6 +23,7 @@ import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals.index'
 import { Route as ApprovalsApprovalIdRouteImport } from './routes/approvals.$approvalId'
 import { Route as CompaniesNewRouteImport } from './routes/companies.new'
+import { Route as FilesIndexRouteImport } from './routes/files.index'
 import { Route as FilesFileIdRouteImport } from './routes/files.$fileId'
 import { Route as NNoteIdRouteImport } from './routes/n.$noteId'
 import { Route as CCompanyIdIndexRouteImport } from './routes/c.$companyId.index'
@@ -100,6 +101,11 @@ const CompaniesNewRoute = CompaniesNewRouteImport.update({
   path: '/companies/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilesIndexRoute = FilesIndexRouteImport.update({
+  id: '/files/',
+  path: '/files/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesFileIdRoute = FilesFileIdRouteImport.update({
   id: '/files/$fileId',
   path: '/files/$fileId',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals/': typeof ApprovalsIndexRoute
+  '/files/': typeof FilesIndexRoute
   '/c/$companyId/people': typeof CCompanyIdPeopleRoute
   '/c/$companyId/': typeof CCompanyIdIndexRoute
   '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals': typeof ApprovalsIndexRoute
+  '/files': typeof FilesIndexRoute
   '/c/$companyId/people': typeof CCompanyIdPeopleRoute
   '/c/$companyId': typeof CCompanyIdIndexRoute
   '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/files/$fileId': typeof FilesFileIdRoute
   '/n/$noteId': typeof NNoteIdRoute
   '/approvals/': typeof ApprovalsIndexRoute
+  '/files/': typeof FilesIndexRoute
   '/c/$companyId/people': typeof CCompanyIdPeopleRoute
   '/c/$companyId/': typeof CCompanyIdIndexRoute
   '/c/$companyId/approvals/$approvalId': typeof CCompanyIdApprovalsApprovalIdRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals/'
+    | '/files/'
     | '/c/$companyId/people'
     | '/c/$companyId/'
     | '/c/$companyId/approvals/$approvalId'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals'
+    | '/files'
     | '/c/$companyId/people'
     | '/c/$companyId'
     | '/c/$companyId/approvals/$approvalId'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/files/$fileId'
     | '/n/$noteId'
     | '/approvals/'
+    | '/files/'
     | '/c/$companyId/people'
     | '/c/$companyId/'
     | '/c/$companyId/approvals/$approvalId'
@@ -285,6 +297,7 @@ export interface RootRouteChildren {
   FilesFileIdRoute: typeof FilesFileIdRoute
   NNoteIdRoute: typeof NNoteIdRoute
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
+  FilesIndexRoute: typeof FilesIndexRoute
   CCompanyIdPeopleRoute: typeof CCompanyIdPeopleRoute
   CCompanyIdIndexRoute: typeof CCompanyIdIndexRoute
   CCompanyIdApprovalsApprovalIdRoute: typeof CCompanyIdApprovalsApprovalIdRoute
@@ -391,6 +404,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CompaniesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/files/': {
+      id: '/files/'
+      path: '/files'
+      fullPath: '/files/'
+      preLoaderRoute: typeof FilesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/$fileId': {
       id: '/files/$fileId'
       path: '/files/$fileId'
@@ -453,6 +473,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilesFileIdRoute: FilesFileIdRoute,
   NNoteIdRoute: NNoteIdRoute,
   ApprovalsIndexRoute: ApprovalsIndexRoute,
+  FilesIndexRoute: FilesIndexRoute,
   CCompanyIdPeopleRoute: CCompanyIdPeopleRoute,
   CCompanyIdIndexRoute: CCompanyIdIndexRoute,
   CCompanyIdApprovalsApprovalIdRoute: CCompanyIdApprovalsApprovalIdRoute,
