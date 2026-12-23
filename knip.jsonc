@@ -28,7 +28,8 @@
     // TanStack Start loads its routes by file name. The browser test provider is imported through vite-plus's
     // re-export (vite-plus/test/browser-playwright), with playwright as its peer.
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx"],
+      // public/ is served as it is and linked from the account pages too (apps/worker).
+      "entry": ["src/routes/**/*.tsx", "public/*.{js,css}"],
       "ignoreDependencies": ["@vitest/browser-playwright", "playwright"],
     },
     // workers-types is loaded through tsconfig "types"; tests start the Worker through scripts/ocr-worker.ts.

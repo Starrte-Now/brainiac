@@ -78,7 +78,7 @@ export function DeleteNote({
                 afterNoteChange(client, noteId, "delete", () => {
                   if (router.state.location !== origin) return;
                   setLive({ offered: true });
-                  void navigate({ to: "/", viewTransition: false });
+                  void navigate({ to: "/record", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,
                     action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },

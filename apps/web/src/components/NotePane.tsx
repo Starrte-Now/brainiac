@@ -14,7 +14,8 @@ import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
 import { NotePrivacy } from "./NotePrivacy.tsx";
 import { titleTransition } from "./Overview.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
+import { Proof, proofOf } from "./Proof.tsx";
 import { Requirements } from "./Requirements.tsx";
 import { SearchGap } from "./SearchGap.tsx";
 import { SyncState } from "./SyncState.tsx";
@@ -32,7 +33,7 @@ function stickyHead(head: HTMLElement | null) {
 
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
-  const returning = useLocation({ select: (location) => location.pathname === "/" });
+  const returning = useLocation({ select: (location) => location.pathname === "/record" });
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
   if (
@@ -48,10 +49,10 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     return (
       <div className="empty">
         {status === "loading" || status === "connecting" ? (
-          <Pip sticker="thinking" say="Loading…" />
+          <Say>Loading…</Say>
         ) : (
           <>
-            <Pip sticker="detective" say="No such note. It may have moved or been deleted." />
+            <Say>No such note. It may have moved or been deleted.</Say>
             <DeletedLink />
           </>
         )}
@@ -67,10 +68,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const readOnly = remote.class === "sensitive" && status !== "live";
   const file = fileOf(files, remote.path, data["file"]);
   const application = data["type"] === "Application";
+  const proof = file ? undefined : proofOf(client, files, noteId, data);
   const waiting =
     proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
   return (
-    <article className="note">
+    <article className="note" data-proof={(file ?? proof) !== undefined || undefined}>
       <SearchGap key={`${noteId}:${remote.rev}`} noteId={noteId} online={status === "live"} />
       <header className="pane-head" ref={stickyHead}>
         <div className="path">{remote.path}</div>
@@ -100,14 +102,6 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         )}
       </header>
       <div className="note-grid">
-        <FieldForm
-          fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
-          client={client}
-          noteId={noteId}
-          manifest={manifest}
-          schema={typeSpec(manifest, data["type"]) !== undefined}
-          disabled={readOnly}
-        />
         <div className="note-main">
           {application && (
             <Requirements
@@ -118,53 +112,50 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
               disabled={readOnly}
             />
           )}
-          {file && <FileView file={file} />}
+          <FieldForm
+            fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
+            client={client}
+            noteId={noteId}
+            manifest={manifest}
+            schema={typeSpec(manifest, data["type"]) !== undefined}
+            disabled={readOnly}
+          />
           <BodyEditor key={noteId} client={client} noteId={noteId} readOnly={readOnly} />
-        </div>
-        <div className="note-side">
-          {remote.class === "sensitive" && (
-            <NotePrivacy
-              key={`${noteId}:sensitive`}
-              noteId={noteId}
-              noteClass={remote.class}
-              rev={remote.rev}
-              hasFile={file !== undefined}
-              online={status === "live"}
-            />
-          )}
           {file && <KindForm key={file.sha256} file={file} />}
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
             <ShareForm file={file} />
           )}
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
-          <MoveForm
-            key={`${noteId} ${remote.path}`}
-            noteId={noteId}
-            path={remote.path}
-            rev={remote.rev}
-            paths={notesOf(client).map((note) => note.path)}
-            online={status === "live"}
-          />
-          {remote.class === "normal" && (
+          <details className="more">
+            <summary>Move, privacy, delete</summary>
             <NotePrivacy
-              key={`${noteId}:normal`}
+              key={`${noteId}:${remote.class}`}
               noteId={noteId}
               noteClass={remote.class}
               rev={remote.rev}
               hasFile={file !== undefined}
               online={status === "live"}
             />
-          )}
-          <section className="fields note-actions" aria-label="Delete">
-            <DeleteNote
-              client={client}
+            <MoveForm
+              key={`${noteId} ${remote.path}`}
               noteId={noteId}
-              title={title}
-              details={file && { linkedFile: fileLabel(file) }}
+              path={remote.path}
+              rev={remote.rev}
+              paths={notesOf(client).map((note) => note.path)}
               online={status === "live"}
             />
-          </section>
+            <section className="fields note-actions" aria-label="Delete">
+              <DeleteNote
+                client={client}
+                noteId={noteId}
+                title={title}
+                details={file && { linkedFile: fileLabel(file) }}
+                online={status === "live"}
+              />
+            </section>
+          </details>
         </div>
+        {file ? <FileView file={file} /> : proof && <Proof proof={proof} />}
       </div>
     </article>
   );

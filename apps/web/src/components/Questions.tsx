@@ -7,7 +7,7 @@ import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
 import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 
 function valueOf(
   question: Question,
@@ -24,7 +24,13 @@ function valueOf(
 const shown = (value: YamlValue | undefined) =>
   value === undefined || value === null ? "" : typeof value === "string" ? value : show(value);
 
-function Card({ question, onSaved }: { readonly question: Question; readonly onSaved: () => void }) {
+export function QuestionCard({
+  question,
+  onSaved,
+}: {
+  readonly question: Question;
+  readonly onSaved: () => void;
+}) {
   const { client, manifest } = useRecord();
   const target = question.kind === "found" ? question.noteId : question.about;
   const [input, setInput] = useState<string | boolean>(
@@ -167,15 +173,16 @@ export function Questions() {
       </header>
       {open.length === 0 && (
         <div className="empty">
-          <Pip
-            sticker="coffee"
-            say="What your Claude asks you, and what an application still needs, shows up here."
-          />
+          <Say>What your Claude asks you, and what an application still needs, shows up here.</Say>
         </div>
       )}
       <ul>
         {asked.map((question) => (
-          <Card key={`${question.id} ${question.text}`} question={question} onSaved={() => setSaved(true)} />
+          <QuestionCard
+            key={`${question.id} ${question.text}`}
+            question={question}
+            onSaved={() => setSaved(true)}
+          />
         ))}
       </ul>
       {asked.length < open.length && (

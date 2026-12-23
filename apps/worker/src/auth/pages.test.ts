@@ -81,7 +81,9 @@ async function signInBrowser() {
   });
   runInNewContext(await script.text(), {
     window,
+    getComputedStyle: () => ({ getPropertyValue: () => " #000" }),
     document: {
+      documentElement: {},
       createElement: () => ({ dataset: {} }),
       head: { append: (tag: { onload: () => void }) => tag.onload() },
     },

@@ -20,7 +20,7 @@ async function factOf(agent: Agent, id: string) {
 let factId = "";
 
 export default {
-  next: "/",
+  next: "/record",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -61,7 +61,7 @@ export default {
         await page.getByText("Marked correct").first().waitFor();
         if (!(await factOf(agent, factId)).bodyVerified)
           throw new Error("the record didn't keep the body check");
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/record", page.url()).toString());
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })

@@ -5,7 +5,7 @@ const BODY = "Passed the Grade 8 piano exam with distinction in June 2024.\n";
 
 export default {
   empty: true,
-  next: "/",
+  next: "/record",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -36,7 +36,8 @@ export default {
           .waitFor({ state: "detached" });
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.getByRole("link", { name: "Back to the overview" }).click();
+        await page.getByRole("link", { name: "Back to Today" }).click();
+        await page.getByRole("link", { name: "Record", exact: true }).first().click();
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })
@@ -52,10 +53,11 @@ export default {
       },
     },
     {
-      name: "deleting the checked fact returns to the overview only after passkey approval",
+      name: "deleting the checked fact returns to the record only after passkey approval",
       run: async (page) => {
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/record", page.url()).toString());
         await page.getByRole("link", { name: TITLE }).click();
+        await page.getByText("Move, privacy, delete").click();
         await page.getByRole("button", { name: "Delete", exact: true }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
         const flashed = await page.evaluateHandle<() => boolean>(`(() => {
@@ -70,7 +72,7 @@ export default {
           };
         })()`);
         await page.getByRole("button", { name: "Approve with your passkey" }).click();
-        await page.waitForURL((url) => url.pathname === "/");
+        await page.waitForURL((url) => url.pathname === "/record");
         await page.getByRole("button", { name: "Recently deleted", exact: true }).waitFor();
         await page.getByText(/Nothing in your record yet/).waitFor();
         if (await flashed.evaluate((read) => read()))

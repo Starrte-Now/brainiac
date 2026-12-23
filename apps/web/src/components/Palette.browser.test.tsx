@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
@@ -43,11 +43,11 @@ const mockRecord = (...notes: ReadonlyArray<typeof IELTS_2025>) => {
   return client;
 };
 
-it("opens on the search, and the keyboard alone picks a note by title and opens it", async () => {
+it("opens on the search, and the keyboard alone picks a note, opens it or copies its score", async () => {
   mockRecord(IELTS_2025, IELTS_2026);
   const onOpenChange = vi.fn();
   await using screen = await render(<Palette open onOpenChange={onOpenChange} />);
-  await expect.element(page.getByRole("combobox", { name: "Go to" })).toHaveFocus();
+  await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
   await userEvent.keyboard("ielts");
   await expect
     .element(page.getByRole("option", { name: /March 2025/ }))
@@ -56,7 +56,12 @@ it("opens on the search, and the keyboard alone picks a note by title and opens 
   await expect
     .element(page.getByRole("option", { name: /November 2026/ }))
     .toHaveAttribute("aria-selected", "true");
+  const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  onTestFinished(() => copied.mockRestore());
   await userEvent.keyboard("{Enter}");
+  expect(copied).toHaveBeenCalledWith("8.0");
+  expect(screen.router.state.location.pathname).toBe("/");
+  await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
   await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/n/${IELTS_2026.id}`));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });

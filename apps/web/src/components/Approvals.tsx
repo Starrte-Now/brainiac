@@ -5,7 +5,7 @@ import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 import { Headline } from "./Proposals.tsx";
 
 const when = (at: number) =>
@@ -18,7 +18,13 @@ const next = ({ from, by }: Waiting) =>
       ? "Approved. If your laptop's sync asked, it sends the edit again on its own; if an agent there did, tell it to try again."
       : `Approved. Tell your agent (${from}) to send its call again.`;
 
-function Card({ plan, onDone }: { readonly plan: Waiting; readonly onDone: (said: string) => void }) {
+export function ApprovalCard({
+  plan,
+  onDone,
+}: {
+  readonly plan: Waiting;
+  readonly onDone: (said: string) => void;
+}) {
   const [error, setError] = useState<string>();
   const sensitive = plan.items.some((item) => item.class === "sensitive");
   return (
@@ -110,10 +116,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
       </header>
       {plans.length === 0 && approvalId === undefined && (
         <div className="empty">
-          <Pip
-            sticker="coffee"
-            say="Risky changes your Claude asks for, like edits to values you checked, show up here."
-          />
+          <Say>Risky changes your Claude asks for, like edits to values you checked, show up here.</Say>
         </div>
       )}
       <ul>
@@ -123,7 +126,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
               <p role="status">{done.get(plan.approvalId)}</p>
             </li>
           ) : (
-            <Card
+            <ApprovalCard
               key={plan.approvalId}
               plan={plan}
               onDone={(said) => setDone(new Map(done).set(plan.approvalId, said))}

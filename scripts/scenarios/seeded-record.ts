@@ -3,7 +3,7 @@ import type { Scenario } from "./scenario.ts";
 const score = "ielts-academic · 8.0 · 2026-11-02";
 
 export default {
-  next: "/",
+  next: "/record",
   steps: [
     {
       name: "the overview lists her record",

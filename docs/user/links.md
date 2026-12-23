@@ -23,7 +23,7 @@ Changing the address reads the page again. A snapshot over 10 MB is left out, an
 
 After the first read, Kipi checks every week that the page is still there. Only a "not found" or "gone" answer from the site marks a page gone. A site that refuses the check, a server error, or no answer leaves the link unchecked with the reason, so a site that turns away automated visitors is never called dead.
 
-When an open application relies on a gone page, the link is flagged **Looks wrong** on the [overview](./review.md), naming the application:
+When an open application relies on a gone page, the link is flagged **Looks wrong** on your [record](./review.md), naming the application:
 
 ```text
 Gone (404) when checked 2026-11-22, and TUM MSc Informatics, Winter 2027 relies on it
@@ -33,7 +33,7 @@ An application relies on a link when the link's `for` names it, or when one of i
 
 ## Surfaces
 
-- **Site and phone**: Flags on the overview, and the snapshot in your files.
+- **Site and phone**: Flags on **Record**, and the snapshot in your files.
 - **Laptop**: Links sync to your local copy like any note.
 - **Agents**: Your Claude saves links, reads them and their text, and sees the flags.
 - **Browser extension**: Doesn't save links yet.

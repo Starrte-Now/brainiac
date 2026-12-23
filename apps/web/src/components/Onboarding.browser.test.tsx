@@ -77,15 +77,15 @@ it("Check activity, or coming back to the tab, notices the agent's first read", 
   }
 });
 
-it("Not now on the first-visit offer remembers it and opens the tour's row", async () => {
-  setLive({ row: null });
+it("Not now on the tour's offer remembers it and opens the tour's row", async () => {
+  setLive({ row: null, tour: "intro" });
   await using screen = await render(
     <>
       {checklist}
       <Tour phone={false} />
     </>,
   );
-  await expect.element(page.getByRole("dialog", { name: "Welcome. I'm Pip." })).toBeVisible();
+  await expect.element(page.getByRole("dialog", { name: "Welcome to Kipi." })).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect
@@ -99,17 +99,17 @@ it("a hidden checklist is not a tour stop", async () => {
   startTour();
   await using screen = await render(
     <>
-      <div data-tour="side">Notes</div>
+      <div data-tour="nav">Places</div>
       {checklist}
       <Tour phone={false} />
     </>,
   );
   await expect.element(screen.getByRole("button", { name: "Got it" })).toBeVisible();
-  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Your record lives here");
+  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Two places");
 });
 
 it("Escape skips the tour, but not an Escape something else already handled", async () => {
-  setLive({ row: null });
+  setLive({ row: null, tour: "intro" });
   await using screen = await render(
     <>
       {checklist}
@@ -146,7 +146,7 @@ it("leaving the overview ends the tour", async () => {
   startTour();
   await using screen = await render(
     <>
-      <div data-tour="side">Notes</div>
+      <div data-tour="nav">Places</div>
       <Tour phone={false} />
     </>,
   );
@@ -156,21 +156,14 @@ it("leaving the overview ends the tour", async () => {
   await vi.waitFor(() => expect(tourOpen()).toBe(false));
 });
 
-it("the first-visit offer doesn't open over ⌘K or the notes drawer", async () => {
-  const palette = document.createElement("div");
-  palette.setAttribute("role", "dialog");
-  document.body.append(palette);
-  try {
-    await using screen = await render(
-      <>
-        {checklist}
-        <Tour phone={false} />
-      </>,
-    );
-    await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
-    expect(tourOpen()).toBe(false);
-    expect(document.querySelector(".coach")).toBeNull();
-  } finally {
-    palette.remove();
-  }
+it("a first visit opens on the checklist, with nothing over it", async () => {
+  await using screen = await render(
+    <>
+      {checklist}
+      <Tour phone={false} />
+    </>,
+  );
+  await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /30-second tour/ })).toBeVisible();
+  expect(tourOpen()).toBe(false);
 });

@@ -20,7 +20,7 @@ Once the code has shown at that link, the profile stays yours there and you can 
 
 ## Read the results
 
-Each field that differs is a **Looks wrong** flag on the [overview](./review.md) and the profile's page. It names the field and what the site says, with your record's text and a **Copy** button:
+Each field that differs is a **Looks wrong** flag on your [record](./review.md) and the profile's page. It names the field and what the site says, with your record's text and a **Copy** button:
 
 ```text
 headline: LinkedIn says "BSc student at Northvale"   Paste: MSc Informatics applicant · ...
@@ -34,7 +34,7 @@ A Google Scholar profile checks up to **20** of your papers by title. Sensitive 
 
 ## Surfaces
 
-- **Site and phone**: Flags on the overview and the profile's page, **Check now**, and **Copy**.
+- **Site and phone**: Flags on **Record** and the profile's page, **Check now**, and **Copy**.
 - **Laptop**: Profiles sync to your local copy, and your Claude sees the same flags there from the last check.
 - **Agents**: Your Claude sees each flag with the text to paste. It can add a profile, which Kipi reads once, but it can't ask for another check, since checks cost money.
 - **Browser extension**: No part.

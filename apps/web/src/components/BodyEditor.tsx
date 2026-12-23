@@ -5,6 +5,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { Markdown } from "@kipi/render";
 import type { SyncClient } from "@kipi/sync";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { BodyDraft, fromRecord, recordChange } from "../editing.ts";
 import { bodyOf } from "../fields.ts";
@@ -31,6 +32,8 @@ export function BodyEditor({
   }>(undefined);
   const [conflict, setConflict] = useState<string>();
   const [approval, setApproval] = useState<Approval>();
+  const [editing, setEditing] = useState(false);
+  const editor = useRef<EditorView>(undefined);
   const [preview, setPreview] = useState(() => bodyOf(client.working(noteId) ?? ""));
   useEffect(() => {
     const node = host.current;
@@ -76,6 +79,7 @@ export function BodyEditor({
         ],
       }),
     });
+    editor.current = view;
     actions.current = {
       retry: () => draft.retry(),
       takeRecord: () => show(draft.takeRecord()),
@@ -94,8 +98,22 @@ export function BodyEditor({
     };
   }, [client, noteId, readOnly]);
   return (
-    <div className="body">
-      <div className="editor">
+    <div className="body" data-editing={editing || undefined}>
+      {!readOnly && (
+        <button
+          type="button"
+          className="ghost"
+          aria-pressed={editing}
+          onClick={() => {
+            // The editor can take focus only once it's on the page.
+            flushSync(() => setEditing(!editing));
+            if (!editing) editor.current?.focus();
+          }}
+        >
+          {editing ? "Done" : preview.trim() === "" ? "Write something" : "Edit the text"}
+        </button>
+      )}
+      <div className="editor" hidden={!editing && !approval && !conflict}>
         <div ref={host} className="editor-host" />
         {approval && (
           <HeldEdit
@@ -119,7 +137,7 @@ export function BodyEditor({
           </p>
         )}
       </div>
-      <div className="preview" aria-label="Preview">
+      <div className="preview" aria-label="Preview" hidden={editing}>
         <Markdown text={preview} />
       </div>
     </div>

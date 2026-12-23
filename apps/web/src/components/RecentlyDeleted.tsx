@@ -5,7 +5,7 @@ import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 
 import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 const forTombstone = (note: DeletedNote, client: SyncClient | undefined) =>
@@ -131,7 +131,7 @@ export function RecentlyDeleted() {
       )}
       {visible?.length === 0 && (
         <div className="empty">
-          <Pip sticker="coffee" say="Nothing to restore." />
+          <Say>Nothing to restore.</Say>
         </div>
       )}
       {client && visible && visible.length > 0 && (

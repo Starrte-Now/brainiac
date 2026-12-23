@@ -24,7 +24,7 @@ import { FileView } from "./FilePane.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
-function resolveNote(client: SyncClient, noteId: string, target: string) {
+export function resolveNote(client: SyncClient, noteId: string, target: string) {
   const notes = client.state.remote;
   if (isUlid(target)) return target;
   const from = notes.get(noteId);

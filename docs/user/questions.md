@@ -20,7 +20,7 @@ Open **Questions** on the site or your phone. On a laptop, `kipi questions` list
 - A suggested answer is shown but saved only when you click **Save**.
 - **Not applicable** on a question Kipi found itself is remembered on the note, and Kipi never asks about that field again. On a question your agent asked, it closes the question, and an agent can ask again later.
 
-Your answer spreads like any edit, so the question leaves every device once the edit arrives. An answer to a sensitive note's question saves only online. Answered questions stay in your record, where your agents can read them. The tree and **Go to a note** hide them.
+Your answer spreads like any edit, so the question leaves every device once the edit arrives. An answer to a sensitive note's question saves only online. Answered questions stay in your record, where your agents can read them. The tree and **Find anything** hide them.
 
 Your Claude isn't notified of an answer. It reads your answer the next time it looks. If the answer bears on a change it proposed, it sees the two together and can revise the proposal. You still accept or reject the proposal.
 
@@ -33,7 +33,7 @@ Background filing reads inbox items nobody has checked yet, and an item can carr
 
 ## Where you see questions
 
-- **Overview**: The header counts waiting questions, and an item with a question links to it.
+- **Today**: Questions come up one at a time, and **Record** links an item to its question.
 - **Questions page**: Site and phone.
 - **Laptop**: `kipi questions`, while online.
 - **Your Claude**: Ask it what questions are waiting, and answer in chat. It saves your reply.

@@ -4,7 +4,7 @@ import { sign } from "../approve.ts";
 import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
 import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 
 function useSave(onSaved: () => void) {
   const [asked, setAsked] = useState<{ readonly input: SecretInput; readonly challenge: string }>();
@@ -232,7 +232,7 @@ export function Secrets() {
         <>
           {secrets.length === 0 ? (
             <div className="empty">
-              <Pip sticker="coffee" say="No secrets yet. Save one below." />
+              <Say>No secrets yet. Save one below.</Say>
             </div>
           ) : (
             <ul>

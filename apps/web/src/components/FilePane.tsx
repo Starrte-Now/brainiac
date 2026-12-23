@@ -12,7 +12,7 @@ import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
-import { Pip } from "./Pip.tsx";
+import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
 
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
@@ -117,8 +117,10 @@ function Viewer({
   file,
   url,
   page,
+  mark,
 }: {
   readonly page?: number | undefined;
+  readonly mark?: string | undefined;
   readonly file: FileItem;
   readonly url: string;
 }) {
@@ -128,7 +130,7 @@ function Viewer({
       <Bytes url={url} mime={mime}>
         {(bytes) => (
           <Suspense fallback={<FileLoading mime={mime} />}>
-            <PdfViewer bytes={bytes} page={page} />
+            <PdfViewer bytes={bytes} page={page} mark={mark} />
           </Suspense>
         )}
       </Bytes>
@@ -299,7 +301,16 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
   );
 }
 
-export function FileView({ file, page }: { readonly page?: number | undefined; readonly file: FileItem }) {
+export function FileView({
+  file,
+  page,
+  mark,
+}: {
+  readonly page?: number | undefined;
+  readonly file: FileItem;
+  /** A value to highlight on the page, where the page prints it once. */
+  readonly mark?: string | undefined;
+}) {
   const { status } = useRecord();
   const [attempt, retry] = useState(0);
   const [checking, setChecking] = useState<string>();
@@ -336,7 +347,9 @@ export function FileView({ file, page }: { readonly page?: number | undefined; r
           {checking && <p role="alert">{checking}</p>}
         </div>
       )}
-      {opened.state === "open" && <Viewer page={page} key={opened.url} file={file} url={opened.url} />}
+      {opened.state === "open" && (
+        <Viewer page={page} mark={mark} key={opened.url} file={file} url={opened.url} />
+      )}
     </div>
   );
 }
@@ -373,7 +386,7 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   if (!file && filesLoaded)
     return (
       <div className="empty">
-        <Pip sticker="detective" say="This file is no longer in the record." />
+        <Say>This file is no longer in the record.</Say>
         <DeletedLink />
       </div>
     );

@@ -349,12 +349,16 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export function useRecord() {
+/** Goes up with every change to the record. For work too slow to repeat on each render. */
+export const useRecordVersion = () =>
   useSyncExternalStore(
     subscribe,
     () => version,
     () => 0,
   );
+
+export function useRecord() {
+  useRecordVersion();
   return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
 }
 
