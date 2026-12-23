@@ -1,4 +1,7 @@
 import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
+import { parseNote } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
+import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
@@ -8,10 +11,11 @@ import { ask, errorOf } from "../ask.ts";
 import { stringField } from "../decode.ts";
 import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
-import { fileFormat, fileSize, kindLabel, whoSees } from "../names.ts";
+import { fileFormat, fileSize, kindLabel, nameOf, whoSees } from "../names.ts";
 import { sidecarsOf, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
+import { Clear } from "./Clear.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { fileLabel } from "./Files.tsx";
 import { Say } from "./Say.tsx";
@@ -311,23 +315,34 @@ export function FileFacts({ file }: { readonly file: FileItem }) {
   );
 }
 
+const titleOf = (
+  client: SyncClient | undefined,
+  { id, path }: { readonly id: string; readonly path: string },
+) => {
+  try {
+    const { title } = parseNote(client?.working(id) ?? "").data;
+    return typeof title === "string" ? title : path;
+  } catch {
+    return path;
+  }
+};
+
 export function FilePane({ fileId }: { readonly fileId: string }) {
   const { client, files, filesLoaded, status } = useRecord();
   const [selectedNote, setSelectedNote] = useState<string>();
   const file = files.find((f) => f.sha256 === fileId);
   if (!file && filesLoaded)
     return (
-      <div className="empty">
-        <Say>This file is no longer in the record.</Say>
+      <Clear title="That file isn't here." art="gone">
+        <Say>It may have been deleted.</Say>
         <DeletedLink />
-      </div>
+      </Clear>
     );
   if (!file)
     return (
       <Skeleton loading label="Opening the file">
         <article>
           <header className="pane-head">
-            <div className="path">{"0".repeat(64)}</div>
             <h1>transcript-of-records.pdf</h1>
             <span className="badge">application/pdf</span>
           </header>
@@ -343,8 +358,15 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
   return (
     <article className="note" data-proof>
       <header className="pane-head">
-        <h1>{fileLabel(file)}</h1>
+        <h1>{sidecar ? nameOf(titleOf(client, sidecar), file) : fileLabel(file)}</h1>
         <FileFacts file={file} />
+        {sidecar && (
+          <p>
+            <Link to="/n/$noteId" params={{ noteId: sidecar.id }}>
+              Open its note
+            </Link>
+          </p>
+        )}
       </header>
       <div className="note-grid">
         <div className="note-main">
@@ -361,7 +383,7 @@ export function FilePane({ fileId }: { readonly fileId: string }) {
                     >
                       {sidecars.map((note) => (
                         <option key={note.id} value={note.id}>
-                          {note.path}
+                          {titleOf(client, note)}
                         </option>
                       ))}
                     </select>

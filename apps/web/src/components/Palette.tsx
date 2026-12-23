@@ -8,7 +8,7 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { glance } from "../glance.ts";
+import { glance, scoreOf } from "../glance.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
 import { fileOf, notesOf, useRecord } from "../record.ts";
@@ -116,7 +116,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
         ...summary,
         title: nameOf(summary.title, file),
         name,
-        value: known && glance(headline(known, manifest)).value,
+        value: known && (glance(headline(known, manifest)).value ?? scoreOf(known.data)),
       };
     });
   }, [client, files, manifest]);

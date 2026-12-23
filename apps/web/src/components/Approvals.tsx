@@ -5,6 +5,7 @@ import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
+import { Clear } from "./Clear.tsx";
 import { Say } from "./Say.tsx";
 import { Headline } from "./Proposals.tsx";
 
@@ -101,6 +102,12 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
       </section>
     );
   const open = plans.filter((p) => !done.has(p.approvalId));
+  if (plans.length === 0 && approvalId === undefined)
+    return (
+      <Clear title="Nothing waits for your passkey." art="checked">
+        <Say>Risky changes your Claude asks for, like edits to values you checked, show up here.</Say>
+      </Clear>
+    );
   return (
     <section className="approvals">
       <header className="pane-head">
@@ -114,11 +121,6 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
         </p>
         {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
-      {plans.length === 0 && approvalId === undefined && (
-        <div className="empty">
-          <Say>Risky changes your Claude asks for, like edits to values you checked, show up here.</Say>
-        </div>
-      )}
       <ul>
         {plans.map((plan) =>
           done.has(plan.approvalId) ? (

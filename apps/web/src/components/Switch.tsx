@@ -39,7 +39,7 @@ export function Switch({
             className="switch-thumb"
             layout
             transition={SPRING}
-            style={{ width: pressed ? 18 : 14 }}
+            style={{ width: pressed ? 31 : 26 }}
           />
         }
       />

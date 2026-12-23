@@ -114,3 +114,11 @@ it("says stored values the way people do, and leaves names and addresses alone",
     "2026",
   ]);
 });
+
+it("says a line's dates in words, and leaves a file's name as its owner wrote it", () => {
+  expect(plainLine("2025-07–2025-09 · expires 2028-11")).toBe(
+    "July 2025–September 2025 · expires November 2028",
+  );
+  expect(plainLine("01_Passport_exp-2027-02.jpg")).toBe("01_Passport_exp-2027-02.jpg");
+  expect(plainLine("scan 2027-02.pdf")).toBe("scan 2027-02.pdf");
+});

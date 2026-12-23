@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { ask, jsonPost } from "../ask.ts";
 import { profileCheckOf } from "../decode.ts";
+import { fieldLabel } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 
 export function Paste({ text }: { readonly text: string }) {
@@ -82,7 +83,7 @@ export function NoteDrift({
     <ul className="checks drift">
       {checks.map((check, i) => (
         <li key={i}>
-          {check.field && <strong>{check.field}: </strong>}
+          {check.field && <strong>{fieldLabel(check.field)}: </strong>}
           {check.evidence}
           {check.paste !== undefined && (
             <>

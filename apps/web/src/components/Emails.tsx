@@ -62,7 +62,7 @@ export function Emails() {
         <p className="muted">What Kipi emails you, at your sign-in address. Each one has its own switch.</p>
       </header>
       {on === undefined ? (
-        <p className="empty">Loading…</p>
+        <p className="empty late">Loading…</p>
       ) : on === null ? (
         <p className="empty">Your email settings load when you're online.</p>
       ) : (

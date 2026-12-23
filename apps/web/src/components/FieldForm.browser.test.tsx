@@ -97,7 +97,7 @@ it("opens a source from the keyboard and returns focus to the same field", async
       disabled={false}
     />,
   );
-  const source = screen.getByRole("button", { name: /ielts-trf-2026.md, page 1/i });
+  const source = screen.getByRole("button", { name: "IELTS Academic, March 2025, page 1" });
   const button = source.element();
   if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a button");
   button.focus();

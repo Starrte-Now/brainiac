@@ -5,6 +5,8 @@
   try {
     theme = localStorage.getItem("kipi:theme");
   } catch {}
-  if (theme === "white" || (!theme && matchMedia("(prefers-color-scheme: light)").matches))
+  if (theme === "white" || (!theme && matchMedia("(prefers-color-scheme: light)").matches)) {
     document.documentElement.dataset.theme = "white";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f6f1e6");
+  }
 })();

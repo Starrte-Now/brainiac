@@ -2,15 +2,20 @@ import {
   BUILT_IN_TYPES,
   NO_MANIFEST,
   isFields,
+  isYamlList,
   parseNote,
   patch,
   splitNote,
   str,
   validate,
+  valueAt,
   verifiedFields,
+  verifiedPaths,
 } from "@kipi/core";
 import type { Fields, Manifest, PlanItem, YamlValue } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
+
+import { choiceLabel, fieldLabel, plainly } from "./names.ts";
 
 type Types = Manifest["types"];
 export type FieldSpec = Types[string]["fields"][string];
@@ -23,6 +28,8 @@ export interface Field {
   readonly editable: boolean;
   readonly checked: boolean;
   readonly reference?: "project" | "source";
+  /** One entry of a field that holds several, such as a test's reading score. */
+  readonly part?: string;
 }
 
 const HEADER = new Set(["id", "type", "verified"]);
@@ -69,6 +76,27 @@ export function fieldsOf(data: Fields, manifest: Manifest | null): Array<Field> 
   });
 }
 
+/** The entries of a field that holds several plain values, each edited as a field of its own. None for any other. */
+export function partsOf(field: Field, data: Fields): ReadonlyArray<Field> {
+  if (!isFields(field.value) || field.part !== undefined) return [];
+  const entries = Object.entries(field.value);
+  if (entries.some(([, value]) => typeof value !== "number" && typeof value !== "string")) return [];
+  const checked = verifiedPaths(data);
+  return entries.map(([part, value]) => ({
+    name: field.name,
+    part,
+    spec: inferred(value),
+    value,
+    editable: true,
+    checked: checked.includes(field.name) || checked.includes(`${field.name}.${part}`),
+  }));
+}
+
+/** Where a field's value sits in its note. */
+const pathOf = ({ name, part }: Field) => (part === undefined ? [name] : [name, part]);
+export const storedOf = (field: Field, raw: string) =>
+  inputOf(valueAt(parseNote(raw).data, pathOf(field).join(".")));
+
 export function inputOf(value: unknown): string {
   if (value === undefined || value === null) return "";
   if (typeof value === "string") return value;
@@ -87,6 +115,18 @@ export function shownOf(value: YamlValue | undefined): string {
       .join(", ");
   }
   return inputOf(value);
+}
+
+/** A field's value in the words a person would use. What's stored doesn't change. */
+export function wordsOf(name: string, value: YamlValue | undefined, spec?: FieldSpec): string {
+  if (isFields(value))
+    return Object.entries(value)
+      .map(([key, v]) => `${fieldLabel(key)} ${wordsOf(key, v)}`)
+      .join(", ");
+  if (isYamlList(value)) return value.map((v) => wordsOf(name, v, spec)).join(", ");
+  if (typeof value !== "string") return shownOf(value);
+  if (name === "file") return value.split("/").at(-1) ?? value;
+  return spec?.values || name === "kind" ? choiceLabel(value) : plainly(value);
 }
 
 function valueOf(
@@ -110,11 +150,12 @@ export function editField(
   input: string | boolean,
 ): Edited {
   const value = valueOf(field.spec, input);
-  if (typeof value === "object") return { issue: `${field.name} ${value.issue}.` };
+  if (typeof value === "object") return { issue: `${fieldLabel(field.part ?? field.name)} ${value.issue}.` };
   const { data } = parseNote(raw);
-  const next: Record<string, YamlValue> = { ...data };
-  if (value === undefined) delete next[field.name];
-  else next[field.name] = value;
+  const path = pathOf(field);
+  const op = value === undefined ? ({ op: "unset", path } as const) : ({ op: "set", path, value } as const);
+  const edited = patch(raw, [op]);
+  const next = parseNote(edited).data;
   const schema: Manifest = typeSpec(manifest, data["type"])
     ? (manifest ?? NO_MANIFEST)
     : {
@@ -125,11 +166,7 @@ export function editField(
     (i) => i.field === field.name,
   );
   if (issue) return { issue: issue.message };
-  const op =
-    value === undefined
-      ? ({ op: "unset", path: [field.name] } as const)
-      : ({ op: "set", path: [field.name], value } as const);
-  return { raw: patch(raw, [op]) };
+  return { raw: edited };
 }
 
 export interface Base {

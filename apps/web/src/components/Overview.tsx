@@ -6,20 +6,25 @@ import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "
 import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 
-import { glance } from "../glance.ts";
+import { glance, scoreOf } from "../glance.ts";
+import { useMedia, WIDE } from "../media.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
-import { groupLabel, nameOf, plainLine } from "../names.ts";
+import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
-import { overviewOf } from "../review.ts";
+import { overviewOf, parsedNotes } from "../review.ts";
+import { yearsOf } from "../years.ts";
 import { AddFile } from "./AddFile.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Checklist } from "./Onboarding.tsx";
+import { Peek } from "./Peek.tsx";
+import { proofOf } from "./Proof.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
+import { Timeline } from "./Timeline.tsx";
 
 const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
   checked: { icon: Check, label: "Checked" },
@@ -83,6 +88,7 @@ export function MarkIcon({ mark }: { readonly mark: Mark }) {
 function Row({
   item,
   file,
+  score,
   asks,
   index,
   hovered,
@@ -90,6 +96,8 @@ function Row({
 }: {
   readonly item: Item;
   readonly file: FileItem | undefined;
+  /** The note's own number, where its headline leaves it out. */
+  readonly score: string | undefined;
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   readonly hovered: boolean;
@@ -98,11 +106,14 @@ function Row({
   const flagged = item.mark === "wrong" || item.mark === "conflict";
   const glanced = glance(item.headline);
   const name = nameOf(glanced.name, file);
-  const { value } = glanced;
+  const value = glanced.value ?? score;
   const detail =
     name === glanced.name ? glanced.detail : file?.confirmed ? (file.name ?? "") : "Not sorted yet";
   // What proves an item is on its own page. The list keeps only what's off about it.
-  const aside = item.aside.startsWith("proof:") ? "" : item.aside;
+  const said = item.superseded ? "replaced" : item.aside.startsWith("proof:") ? "" : item.aside;
+  // A sentence goes under the name. Only a word or two fits beside the value.
+  const long = said.length > 24;
+  const aside = long ? "" : said;
   return (
     <li
       className="item"
@@ -116,11 +127,13 @@ function Row({
         to="/n/$noteId"
         params={{ noteId: item.noteId }}
         className="headline"
+        onFocus={() => onHover(item.noteId)}
         aria-label={name === glanced.name ? item.headline : name}
         style={titleTransition(item.noteId)}
       >
         {plainLine(name)}
         {detail && <small>{plainLine(detail)}</small>}
+        {long && <small className={flagged ? "warn" : undefined}>{said}</small>}
       </Link>
       {(asks.length > 0 || aside) && (
         <span className={flagged ? "aside warn" : "aside"}>
@@ -144,7 +157,11 @@ function Group({
   items,
   asks,
   fileFor,
+  scoreFor,
+  onPoint,
 }: {
+  readonly scoreFor: (noteId: string) => string | undefined;
+  readonly onPoint: (noteId: string) => void;
   readonly fileFor: (noteId: string) => FileItem | undefined;
   readonly type: string;
   readonly items: ReadonlyArray<Item>;
@@ -168,15 +185,33 @@ function Group({
             key={item.noteId}
             item={item}
             file={fileFor(item.noteId)}
+            score={scoreFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
             hovered={hovered === item.noteId}
-            onHover={setHovered}
+            onHover={(noteId) => {
+              setHovered(noteId);
+              if (noteId) onPoint(noteId);
+            }}
           />
         ))}
       </ul>
     </section>
   );
+}
+
+const POINT_MS = 90;
+
+/** The row whose page is shown beside the list. Moving across rows on the way to one doesn't open each of them. */
+function usePointed() {
+  const [pointed, setPointed] = useState<string>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const point = (noteId: string) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPointed(noteId), POINT_MS);
+  };
+  return [pointed, point] as const;
 }
 
 /** Where the record stands, worst first, in one line. */
@@ -191,14 +226,25 @@ function standing({ wrong, conflict, unproven, stale }: ReturnType<typeof overvi
 export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const [now] = useState(Date.now);
+  const wide = useMedia(WIDE);
+  const [pointed, point] = usePointed();
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const { items, counts } = overviewOf(client, manifest, now, proposals);
   if (items.length === 0 && status !== "live") return <OverviewLoading />;
   const asks = Map.groupBy(questionsOf(client, manifest, now), (q) => q.about ?? q.noteId);
   const fileFor = (noteId: string) => fileOfNote(client, files, noteId);
-  const groups = Map.groupBy(items, (item) => item.type);
+  const groups = [...Map.groupBy(items, (item) => item.type)].toSorted(
+    ([a], [b]) => groupRank(a) - groupRank(b),
+  );
+  const notes = parsedNotes(client);
+  const byId = new Map(notes.map((note) => [note.id, note]));
+  const years = yearsOf(items, (noteId) => byId.get(noteId)?.data, now);
+  const shown =
+    items.find((item) => item.noteId === pointed) ??
+    items.find((item) => proofOf(client, files, item.noteId, byId.get(item.noteId)?.data ?? {})) ??
+    groups[0]?.[1][0];
   return (
-    <section className="overview">
+    <section className="overview" data-peek={(wide && shown !== undefined) || undefined}>
       <header className="record-head">
         <h1>Your record</h1>
         <AddFile />
@@ -214,11 +260,27 @@ export function Overview() {
         <MissingFromSearch online={status === "live"} />
       </header>
       <Checklist items={items} files={files.length} />
-      <Tooltip.Provider delay={450}>
-        {[...groups].map(([type, group]) => (
-          <Group key={type} type={type} items={group} asks={asks} fileFor={fileFor} />
-        ))}
-      </Tooltip.Provider>
+      {years && <Timeline years={years} now={now} onPoint={point} />}
+      <div className="record-list">
+        <Tooltip.Provider delay={450}>
+          {groups.map(([type, group]) => (
+            <Group
+              key={type}
+              type={type}
+              items={group}
+              asks={asks}
+              fileFor={fileFor}
+              scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
+              onPoint={point}
+            />
+          ))}
+        </Tooltip.Provider>
+      </div>
+      {wide && shown && (
+        <aside className="peek" aria-hidden inert>
+          <Peek client={client} manifest={manifest} files={files} notes={notes} item={shown} now={now} />
+        </aside>
+      )}
     </section>
   );
 }

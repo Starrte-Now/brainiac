@@ -3,8 +3,10 @@ import type { Question, YamlValue } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { choiceLabel } from "../names.ts";
 import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
+import { Clear } from "./Clear.tsx";
 import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
@@ -61,7 +63,9 @@ export function QuestionCard({
       <select id={id} value={String(input)} onChange={(e) => setInput(e.currentTarget.value)}>
         <option value="">Pick one</option>
         {kind.values.map((value) => (
-          <option key={value}>{value}</option>
+          <option key={value} value={value}>
+            {choiceLabel(value)}
+          </option>
         ))}
       </select>
     );
@@ -151,31 +155,41 @@ export function Questions() {
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
   const open = questionsOf(client, manifest, now);
   const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
+  const partial = (status !== "live" || !schemaLoaded) && (
+    <p className="warn small">
+      This device's copy: questions about your sensitive notes come in when you're online.
+    </p>
+  );
+  const thanks = saved && (
+    <p className="muted small" role="status">
+      Saved. Your Claude sees it the next time you ask it.
+    </p>
+  );
+  // With part of the record still on its way, an empty list proves nothing yet.
+  if (open.length === 0 && partial)
+    return (
+      <Clear title={status === "offline" ? "Nothing missing on this device." : "Looking for what's missing"}>
+        {status === "offline" && partial}
+      </Clear>
+    );
+  if (open.length === 0)
+    return (
+      <Clear title="Nothing is missing." art="checked">
+        <Say>Nothing missing that Kipi can find.</Say>
+        {thanks}
+        <WeeklyEmail />
+      </Clear>
+    );
   return (
     <section className="questions">
       <header className="pane-head">
         <h1>Questions</h1>
         <p className="muted">
-          {open.length === 0
-            ? "Nothing missing that Kipi can find."
-            : `${open.length === 1 ? "1 question" : `${open.length} questions`}, soonest deadline first.`}
+          {`${open.length === 1 ? "1 question" : `${open.length} questions`}, soonest deadline first.`}
         </p>
-        {(status !== "live" || !schemaLoaded) && (
-          <p className="warn small">
-            This device's copy: questions about your sensitive notes come in when you're online.
-          </p>
-        )}
-        {saved && (
-          <p className="muted small" role="status">
-            Saved. Your Claude sees it the next time you ask it.
-          </p>
-        )}
+        {partial}
+        {thanks}
       </header>
-      {open.length === 0 && (
-        <div className="empty">
-          <Say>What your Claude asks you, and what an application still needs, shows up here.</Say>
-        </div>
-      )}
       <ul>
         {asked.map((question) => (
           <QuestionCard

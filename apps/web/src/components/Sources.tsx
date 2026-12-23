@@ -37,6 +37,14 @@ export function resolveNote(client: SyncClient, noteId: string, target: string) 
   }
 }
 
+/** A cited note by its name. One cited down to a field and a revision is shown as it was written. */
+function sourceName(client: SyncClient, noteId: string, item: YamlValue, { target, field, page }: Source) {
+  const id = field === undefined ? resolveNote(client, noteId, target) : undefined;
+  const note = id === undefined ? undefined : client.state.remote.get(id);
+  const title = note && inputOf(parseNote(note.raw).data["title"]);
+  return title ? `${title}${page === undefined ? "" : `, page ${page}`}` : shownOf(item);
+}
+
 function reading(raw: string, field: string) {
   const { data } = parseNote(raw);
   return field === "body"
@@ -127,8 +135,7 @@ function Evidence({
       {note && id && (
         <>
           <h2>{inputOf(data?.["title"]) || note.path}</h2>
-          <p>{note.path}</p>
-          <p>
+          <p className="small">
             Current revision {note.rev}
             {!rev ? " · No revision cited" : rev === note.rev ? " · Cited revision" : ""}
             {status !== "live" ? " · Last synced" : ""}
@@ -206,7 +213,7 @@ export function Sources({
               dialog.current?.showModal();
             }}
           >
-            {shownOf(item)}
+            {sourceName(client, noteId, item, source)}
           </button>
         );
       })}

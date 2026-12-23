@@ -53,21 +53,18 @@ export default {
         if (!relocated.ok) throw new Error(`move question answered ${JSON.stringify(relocated)}`);
 
         await page.getByRole("button", { name: "Folders" }).click();
-        await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
-        await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
+        await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
+        await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
 
         runs.set(tag, { openId, movedId });
       },
     },
     {
       name: "stored Question notes stay out of the record tree and command palette before answering",
-      run: async (page, { tag }) => {
-        const { openId } = idsOf(tag);
-        const openFile = `${openId.toLowerCase()}.md`;
-
-        if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)
-          throw new Error(`open Question note ${openFile} appeared in the record tree`);
-        if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
+      run: async (page) => {
+        if ((await page.getByRole("treeitem", { name: OPEN_QUESTION }).count()) !== 0)
+          throw new Error(`open Question note appeared in the record tree`);
+        if ((await page.getByRole("treeitem", { name: MOVED_QUESTION }).count()) !== 0)
           throw new Error("moved Question note appeared in the record tree");
         await page.keyboard.press("Escape");
 
@@ -116,14 +113,13 @@ export default {
       run: async (page, { agent, tag }) => {
         const { openId, movedId } = idsOf(tag);
         runs.delete(tag);
-        const openFile = `${openId.toLowerCase()}.md`;
 
         await page.getByRole("button", { name: "Folders" }).click();
-        await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
-        await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
-        if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)
-          throw new Error(`answered Question note ${openFile} appeared in the desktop tree`);
-        if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
+        await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
+        await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
+        if ((await page.getByRole("treeitem", { name: OPEN_QUESTION }).count()) !== 0)
+          throw new Error(`answered Question note appeared in the desktop tree`);
+        if ((await page.getByRole("treeitem", { name: MOVED_QUESTION }).count()) !== 0)
           throw new Error("not-applicable moved Question note appeared in the desktop tree");
         await page.keyboard.press("Escape");
 
@@ -137,11 +133,11 @@ export default {
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page.getByRole("button", { name: "Folders" }).click();
-        await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).waitFor();
-        await page.getByRole("treeitem", { name: "interview-prep.md" }).waitFor();
-        if ((await page.getByRole("treeitem", { name: openFile }).count()) !== 0)
-          throw new Error(`answered Question note ${openFile} appeared in the phone drawer`);
-        if ((await page.getByRole("treeitem", { name: "moved-question.md" }).count()) !== 0)
+        await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
+        await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
+        if ((await page.getByRole("treeitem", { name: OPEN_QUESTION }).count()) !== 0)
+          throw new Error(`answered Question note appeared in the phone drawer`);
+        if ((await page.getByRole("treeitem", { name: MOVED_QUESTION }).count()) !== 0)
           throw new Error("moved Question note appeared in the phone drawer");
 
         const queried = await agent.call("query", { type: "Question" });

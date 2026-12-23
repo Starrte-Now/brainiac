@@ -1,6 +1,8 @@
 import type { Fields, Item, YamlValue } from "@kipi/core";
 import { show } from "@kipi/core";
 
+import { plainLine } from "./names.ts";
+
 const NUMBER = /^(?:c?gpa )?(\d+(?:\.\d+)?)$/i;
 
 export interface Glance {
@@ -14,16 +16,30 @@ export interface Glance {
 export function glance(headline: string): Glance {
   const [name = headline, ...parts] = headline.split(" · ");
   const at = parts.findIndex((part) => NUMBER.test(part));
-  const value = NUMBER.exec(parts[at] ?? "")?.[1];
+  const written = NUMBER.exec(parts[at] ?? "")?.[1];
+  // A band of 8 is written 8.0, but a score out of 120 is never 104.0.
+  const value = written !== undefined && Number(written) > 10 ? String(Number(written)) : written;
   const detail = parts.filter((part, i) => i !== at && part !== name).join(" · ");
   return { name, detail, ...(value !== undefined && { value }) };
+}
+
+/** The same in as few words as name it: "IELTS Academic 8.0". */
+export function nameAndValue(headline: string): string {
+  const { name, value } = glance(headline);
+  return [plainLine(name), value].filter(Boolean).join(" ");
 }
 
 const plain = (value: YamlValue | undefined) =>
   typeof value === "number" || (typeof value === "string" && value.length <= 8);
 
 /** What a note's own number is called. An author's position or a grade's scale is a number too, but not the point. */
-const SCORES = ["overall", "score", "cgpa", "gpa", "grade"];
+export const SCORES: ReadonlyArray<string> = ["overall", "score", "cgpa", "gpa", "grade"];
+
+/** A note's score, when it holds one as a number. */
+export function scoreOf(data: Fields | undefined): string | undefined {
+  const field = SCORES.find((name) => typeof data?.[name] === "number");
+  return field === undefined ? undefined : show(data?.[field]);
+}
 
 /**
  * The field review sets large: the one a check is about, or else the note's score. A field whose value is long, or

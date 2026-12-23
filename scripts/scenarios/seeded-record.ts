@@ -9,8 +9,8 @@ export default {
       name: "the overview lists her record",
       run: async (page) => {
         await page.getByRole("link", { name: score }).waitFor();
-        await page.getByText("TUM MSc Informatics, Winter 2027").waitFor();
-        await page.getByText("superseded", { exact: true }).waitFor();
+        await page.getByRole("listitem").getByText("TUM MSc Informatics, Winter 2027").first().waitFor();
+        await page.getByText("replaced", { exact: true }).waitFor();
       },
     },
     {
@@ -18,7 +18,7 @@ export default {
       run: async (page) => {
         await page.getByRole("link", { name: score }).click();
         await page.waitForURL(/\/n\//);
-        await page.getByText("facts/tests/ielts-2026-11.md", { exact: true }).waitFor();
+        await page.getByRole("heading", { level: 1, name: "IELTS Academic, November 2026" }).waitFor();
         await page.getByText("sensitive", { exact: true }).waitFor();
       },
     },

@@ -1,6 +1,5 @@
 import type { Question } from "@kipi/core";
 import { useState } from "react";
-import type { ReactNode } from "react";
 
 import { useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
@@ -10,8 +9,8 @@ import { notesOf, useRecord } from "../record.ts";
 import type { FileItem, ProposalItem } from "../record.ts";
 import { AddFile, said as adding, useProgress } from "./AddFile.tsx";
 import { ApprovalCard } from "./Approvals.tsx";
+import { Clear } from "./Clear.tsx";
 import { fileLabel } from "./Files.tsx";
-import { Mark } from "./Mark.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { ProposalCard } from "./Proposals.tsx";
 import { Proof } from "./Proof.tsx";
@@ -26,16 +25,6 @@ type Ask =
   | { readonly kind: "proposal"; readonly id: string; readonly proposal: ProposalItem }
   | { readonly kind: "file"; readonly id: string; readonly file: FileItem }
   | { readonly kind: "question"; readonly id: string; readonly question: Question };
-
-function Clear({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
-  return (
-    <section className="clear">
-      <Mark />
-      <h1>{title}</h1>
-      {children}
-    </section>
-  );
-}
 
 function Card({
   ask,

@@ -4,7 +4,7 @@ import { sign } from "../approve.ts";
 import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
 import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
-import { Say } from "./Say.tsx";
+import { Art } from "./Art.tsx";
 
 function useSave(onSaved: () => void) {
   const [asked, setAsked] = useState<{ readonly input: SecretInput; readonly challenge: string }>();
@@ -86,12 +86,34 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
   const [forgetting, setForgetting] = useState(false);
   const [forgetError, setForgetError] = useState<string>();
   const { asked, error, save, approve, cancel } = useSave(onChange);
+  const [changing, setChanging] = useState(false);
   const changed = domain.trim() !== (secret.domain ?? "") || policy !== secret.policy;
   const forget = async () => {
     const failed = await forgetSecret(secret.name);
     setForgetError(failed?.error);
     if (!failed) onChange();
   };
+  if (!changing)
+    return (
+      <li className="secret said">
+        <div>
+          <strong className="name">{secret.name}</strong>
+          <p>
+            {secret.policy === "never" || secret.domain === null ? (
+              "Fills nowhere."
+            ) : (
+              <>
+                Fills on <b>{secret.domain}</b>
+                {secret.policy === "ask" ? ", once your passkey says so." : " without asking."}
+              </>
+            )}
+          </p>
+        </div>
+        <button type="button" aria-label={`Change ${secret.name}`} onClick={() => setChanging(true)}>
+          Change
+        </button>
+      </li>
+    );
   return (
     <li className="secret">
       <form
@@ -111,9 +133,14 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
         <label htmlFor={`${id}-policy`}>When</label>
         <PolicySelect id={`${id}-policy`} value={policy} onChange={setPolicy} />
         <div className="actions">
-          <button type="submit" disabled={!changed}>
+          <button type="submit" className="primary" disabled={!changed}>
             Save
           </button>
+          {!forgetting && (
+            <button type="button" onClick={() => setChanging(false)}>
+              Cancel
+            </button>
+          )}
           {forgetting ? (
             <>
               <span className="muted small">Remove {secret.name} from your vault?</span>
@@ -212,9 +239,15 @@ export function Secrets() {
     void listSecrets().then((listed) => setSecrets(listed ?? null));
   }, []);
   useEffect(reload, [reload]);
+  const [adding, setAdding] = useState(false);
+  const saved = () => {
+    setAdding(false);
+    reload();
+  };
   return (
     <section className="secrets">
       <header className="pane-head">
+        {secrets?.length === 0 && <Art of="sealed" />}
         <h1>Secrets</h1>
         <p className="muted">
           Portal logins and ID numbers, in their own vault. The Kipi extension fills each one only on the site
@@ -223,16 +256,12 @@ export function Secrets() {
         </p>
       </header>
       {secrets === undefined ? (
-        <p className="empty">Loading…</p>
+        <p className="empty late">Loading…</p>
       ) : secrets === null ? (
         <p className="empty">Your secrets load when you're online.</p>
       ) : (
         <>
-          {secrets.length === 0 ? (
-            <div className="empty">
-              <Say>No secrets yet. Save one below.</Say>
-            </div>
-          ) : (
+          {secrets.length > 0 && (
             <ul>
               {secrets.map((secret) => (
                 <SecretRow
@@ -243,7 +272,15 @@ export function Secrets() {
               ))}
             </ul>
           )}
-          <NewSecret onSaved={reload} />
+          {secrets.length === 0 || adding ? (
+            <NewSecret onSaved={saved} />
+          ) : (
+            <p className="more-secrets">
+              <button type="button" onClick={() => setAdding(true)}>
+                Save another secret
+              </button>
+            </p>
+          )}
         </>
       )}
     </section>

@@ -2,10 +2,11 @@ import { MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-ic
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Drawer } from "vaul";
 
+import { useMedia } from "../media.ts";
 import { BASE, PHONE } from "../motion.ts";
 import { useNeeds } from "../needs.ts";
 import { tourOpen } from "../onboarding.ts";
@@ -14,6 +15,8 @@ import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
+
+import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
 import { Mark } from "./Mark.tsx";
@@ -34,18 +37,6 @@ const placeOf = (pathname: string) =>
     : /^\/(?:$|review|questions|proposals|approvals)/.test(pathname)
       ? "/"
       : undefined;
-
-const onPhoneChange = (listener: () => void) => {
-  const query = matchMedia(PHONE);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
-const usePhone = () =>
-  useSyncExternalStore(
-    onPhoneChange,
-    () => matchMedia(PHONE).matches,
-    () => false,
-  );
 
 function Places({ here }: { readonly here: string | undefined }) {
   return PLACES.map(({ to, label }) => (
@@ -81,7 +72,7 @@ export function Shell({
   const { status, client, files } = useRecord();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
-  const phone = usePhone();
+  const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
   const theme = useTheme();
   const here = placeOf(pathname);
@@ -112,7 +103,7 @@ export function Shell({
     );
   const side = (
     <>
-      <Tree notes={notesOf(client)} selected={noteId} onOpen={() => setDrawer(false)} />
+      <Tree notes={notesOf(client)} files={files} selected={noteId} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
       <CompanySide onOpen={() => setDrawer(false)} />
       <div className="side-links">
@@ -125,6 +116,7 @@ export function Shell({
           Connect an agent
         </a>
       </div>
+      <Background />
       <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );

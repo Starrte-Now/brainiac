@@ -5,6 +5,7 @@ import agentProposal, { firstProject, projectProposal } from "./agent-proposal.t
 import company from "./company.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
+import editNote from "./edit-note.ts";
 import loosenNote from "./loosen-note.ts";
 import passkeyApproval from "./passkey-approval.ts";
 import questionsHidden from "./questions-hidden.ts";
@@ -26,6 +27,7 @@ export const SCENARIOS = {
   company,
   "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,
+  "edit-note": editNote,
   "loosen-note": loosenNote,
   "passkey-approval": passkeyApproval,
   "questions-hidden": questionsHidden,

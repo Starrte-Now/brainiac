@@ -7,6 +7,7 @@ import { Fragment, useState } from "react";
 
 import { commitEdit, tickRequirement } from "../fields.ts";
 import { saveOnline } from "../record.ts";
+import { nameAndValue } from "../glance.ts";
 import { timeLeft } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 
@@ -83,7 +84,7 @@ export function Requirements({
                           <Fragment key={id}>
                             {j > 0 && ", "}
                             <Link to="/n/$noteId" params={{ noteId: id }}>
-                              {note ? headline(note, manifest) : id}
+                              {note ? nameAndValue(headline(note, manifest)) : id}
                             </Link>
                           </Fragment>
                         );

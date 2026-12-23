@@ -3,6 +3,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { focusOf, glance } from "./glance.ts";
 
+it("writes a band with its decimal and a whole score without one", () => {
+  expect(glance("ielts-academic · 8.0 · 2026-11-02").value).toBe("8.0");
+  expect(glance("toefl-ibt · 104.0 · 2026-01-18").value).toBe("104");
+});
+
 describe("glance", () => {
   it("lifts the score out of a headline", () => {
     expect(glance("ielts-academic · 8.0 · 2026-11-02 · expires 2028-11")).toEqual({
