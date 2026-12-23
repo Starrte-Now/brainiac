@@ -32,12 +32,12 @@ export default {
         await page.getByRole("button", { name: "Accept" }).click();
         await page.getByText("Robotics intern", { exact: true }).waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Folders" }).click();
-        await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).click();
+        await page.getByRole("treeitem", { name: "Software Engineering Intern, Acme Robotics" }).click();
         await page.waitForURL(new RegExp(`/n/${ROLE}$`));
-        await page
-          .getByRole("textbox", { name: /^Title short/ })
-          .and(page.locator('[value="Robotics intern"]'))
-          .waitFor();
+        const short = page.getByRole("textbox", { name: /^Title short/ });
+        await short.waitFor();
+        if ((await short.inputValue()) !== "Robotics intern")
+          throw new Error(`the note's page still shows ${await short.inputValue()}`);
         const after = await roleOf(agent);
         if (after.titleShort !== "Robotics intern")
           throw new Error(`the agent still reads ${String(after.titleShort)}`);

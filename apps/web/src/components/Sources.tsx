@@ -19,7 +19,9 @@ import { inputOf, shownOf } from "../fields.ts";
 import { ask } from "../ask.ts";
 import { stringField } from "../decode.ts";
 import { useLoad } from "../load.ts";
+import { fieldLabel, nameOf } from "../names.ts";
 import { fileOf, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
@@ -35,6 +37,27 @@ export function resolveNote(client: SyncClient, noteId: string, target: string) 
   } catch {
     return;
   }
+}
+
+/** A cited note by its name, and which part of it was cited. Until the note arrives, the citation as it was written. */
+function sourceName(
+  client: SyncClient,
+  files: ReadonlyArray<FileItem>,
+  noteId: string,
+  item: YamlValue,
+  { target, field, page }: Source,
+) {
+  const note = client.state.remote.get(resolveNote(client, noteId, target) ?? "");
+  if (!note) return shownOf(item);
+  const { title, file } = parseNote(note.raw).data;
+  const name = nameOf(inputOf(title) || note.path, fileOf(files, note.path, file));
+  const part =
+    field === undefined
+      ? undefined
+      : field === "body"
+        ? "Text"
+        : fieldLabel(field.split(".").at(-1) ?? field);
+  return `${name}${part === undefined ? "" : `: ${part}`}${page === undefined ? "" : `, page ${page}`}`;
 }
 
 function reading(raw: string, field: string) {
@@ -126,9 +149,8 @@ function Evidence({
     <>
       {note && id && (
         <>
-          <h2>{inputOf(data?.["title"]) || note.path}</h2>
-          <p>{note.path}</p>
-          <p>
+          <h2>{nameOf(inputOf(data?.["title"]) || note.path, file)}</h2>
+          <p className="small">
             Current revision {note.rev}
             {!rev ? " · No revision cited" : rev === note.rev ? " · Cited revision" : ""}
             {status !== "live" ? " · Last synced" : ""}
@@ -185,6 +207,7 @@ export function Sources({
   readonly client: SyncClient;
   readonly noteId: string;
 }) {
+  const { files } = useRecord();
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState<{ id: string | undefined; source: Source; attempt: number }>();
   const occurrences = new Map<string, number>();
@@ -206,7 +229,7 @@ export function Sources({
               dialog.current?.showModal();
             }}
           >
-            {shownOf(item)}
+            {sourceName(client, files, noteId, item, source)}
           </button>
         );
       })}

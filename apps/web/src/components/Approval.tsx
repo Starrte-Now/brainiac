@@ -1,13 +1,14 @@
-import { show } from "@kipi/core";
 import type { PlanItem } from "@kipi/core";
 import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
+import { wordsOf } from "../fields.ts";
 import type { Approval } from "../fields.ts";
+import { fieldLabel } from "../names.ts";
 import { useRecord } from "../record.ts";
 
-const value = (side: object, key: "before" | "after") =>
-  key in side ? show(Object.entries(side).find(([k]) => k === key)?.[1]) : "not set";
+type Side = PlanItem["patch"]["fields"][string];
+const value = (name: string, side: Side, key: keyof Side) => wordsOf(name, side[key]) || "not set";
 
 export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
   return (
@@ -23,20 +24,20 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
               .filter(([key]) => key !== "id")
               .map(([key, side]) => (
                 <div key={key}>
-                  <dt>{key}</dt>
+                  <dt>{fieldLabel(key)}</dt>
                   <dd>
                     {item.baseRev > 0 && (
                       <>
-                        <del>{value(side, "before")}</del>{" "}
+                        <del>{value(key, side, "before")}</del>{" "}
                       </>
                     )}
-                    <ins>{value(side, "after")}</ins>
+                    <ins>{value(key, side, "after")}</ins>
                   </dd>
                 </div>
               ))}
             {item.patch.body && (
               <div>
-                <dt>body</dt>
+                <dt>Text</dt>
                 <dd>
                   {item.baseRev > 0 && item.patch.body.before !== "" && (
                     <pre>
@@ -51,13 +52,13 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             )}
             {item.patch.live && item.baseRev > 0 && (
               <div>
-                <dt>note</dt>
+                <dt>Note</dt>
                 <dd>{item.patch.live.after ? "comes back" : "goes to Recently deleted for 30 days"}</dd>
               </div>
             )}
             {item.patch.path && (
               <div>
-                <dt>moves</dt>
+                <dt>Moves</dt>
                 <dd>
                   <del>{item.patch.path.before}</del> <ins>{item.patch.path.after}</ins>
                 </dd>
@@ -65,7 +66,7 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             )}
             {item.patch.class && (
               <div>
-                <dt>privacy</dt>
+                <dt>Privacy</dt>
                 <dd>
                   <del>{item.patch.class.before}</del> <ins>{item.patch.class.after}</ins>
                 </dd>

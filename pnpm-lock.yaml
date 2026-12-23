@@ -321,6 +321,9 @@ importers:
       '@codemirror/lang-markdown':
         specifier: 6.5.2
         version: 6.5.2
+      '@codemirror/language':
+        specifier: 6.13.1
+        version: 6.13.1
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
@@ -339,6 +342,9 @@ importers:
       '@kipi/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@lezer/highlight':
+        specifier: 1.2.5
+        version: 1.2.5
       '@number-flow/react':
         specifier: 0.6.2
         version: 0.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

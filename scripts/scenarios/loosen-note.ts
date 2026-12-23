@@ -46,7 +46,9 @@ export default {
     {
       name: "adding a pay grade makes the Role sensitive and hides it from a default connection",
       run: async (page, { agent }) => {
-        await page.getByText(ROLE_PATH).waitFor();
+        await page
+          .getByRole("heading", { level: 1, name: "Software Engineering Intern, Acme Robotics" })
+          .waitFor();
         if ((await readNote(agent, ROLE_ID)) === "missing")
           throw new Error("default connection could not read the normal Role");
 

@@ -19,14 +19,15 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 
-import { editField, fieldsOf, typeLabel } from "../fields.ts";
-import { fieldLabel, plainLine, plainly } from "../names.ts";
+import { editField, fieldsOf, typeLabel, typeSpec, wordsOf } from "../fields.ts";
+import { fieldLabel, plainLine } from "../names.ts";
 import { focusOf } from "../glance.ts";
 import { calm } from "../motion.ts";
 import { sorted } from "../needs.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
 import { Paste } from "./Drift.tsx";
+import { Clear } from "./Clear.tsx";
 import { EditFigure } from "./Figure.tsx";
 import { Mark } from "./Mark.tsx";
 import { MarkIcon, titleTransition } from "./Overview.tsx";
@@ -385,9 +386,9 @@ export function Review({
     );
   if (!order || order.length === 0)
     return (
-      <div className="empty">
+      <Clear title="Everything is checked." art="checked">
         <Say>Nothing to review. Everything your Claude filed is checked.</Say>
-      </div>
+      </Clear>
     );
   if (!item) {
     const changed = steps.filter((s) => s.edit).length;
@@ -426,6 +427,7 @@ export function Review({
     data = parseNote(raw).data;
   } catch {}
   const verified = new Set(item.verified);
+  const spec = typeSpec(manifest, data["type"]);
   const fields = reviewFields(data, manifest);
   const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
   const empty = bare(fields, body);
@@ -484,7 +486,7 @@ export function Review({
                 <ul className="checks">
                   {item.checks.map((check, i) => (
                     <li key={i}>
-                      <strong>{check.field ?? "this item"}</strong>: {check.evidence}
+                      <strong>{check.field ? fieldLabel(check.field) : "This item"}</strong>: {check.evidence}
                       {check.proposal && (
                         <>
                           {" "}
@@ -507,7 +509,9 @@ export function Review({
                           return (
                             <div key={id}>
                               <Link to="/n/$noteId" params={{ noteId: id }}>
-                                Open {other.path}
+                                {/* Two notes about one thing can share every word of their names. */}
+                                Open{" "}
+                                {other.headline === item.headline ? other.path : plainLine(other.headline)}
                               </Link>{" "}
                               {(check.decision ? id !== owner : !data["supersedes"]) &&
                                 client.state.remote.get(id)?.class ===
@@ -552,7 +556,7 @@ export function Review({
                         {fieldLabel(field)}
                         {verified.has(field) && <Checked />}
                       </dt>
-                      <dd>{plainly(show(data[field]))}</dd>
+                      <dd>{wordsOf(field, data[field], spec?.fields[field])}</dd>
                     </div>
                   ))}
                 </dl>
@@ -560,7 +564,7 @@ export function Review({
               {body !== undefined && (
                 <section className="review-body" aria-label="body">
                   <div className="review-body-name">
-                    body
+                    Text
                     {item.bodyVerified && <Checked />}
                   </div>
                   {body.trim() !== "" ? (
@@ -570,7 +574,6 @@ export function Review({
                   )}
                 </section>
               )}
-              <p className="path">{item.path}</p>
             </div>
           </TopCard>
         </AnimatePresence>

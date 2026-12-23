@@ -11,6 +11,10 @@ Approvals, proposals and questions come first, because someone is waiting on the
 
 ## Read your record
 
+Your years come first: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. Press one to open it. A role with no end date shows only as its first day, unless its note says it's current. The years appear once two items have dates.
+
+On a wide screen, the page that proves an item shows beside the list as you point at it. An item with no page shows what its note says.
+
 Record groups items by type. Each line is the item's name, its details and its value, with a mark:
 
 | Mark                                          | Meaning                                                        |

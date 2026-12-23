@@ -1,29 +1,58 @@
+import { parseNote } from "@kipi/core";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import type { NoteView } from "../record.ts";
+import { nameOf } from "../names.ts";
+import { fileOf } from "../record.ts";
+import type { FileItem, NoteView } from "../record.ts";
+import { namedPaths } from "../tree.ts";
+
+/** The tree shortens a long name in its middle, as code editors do with files. These are titles, so the end goes. */
+const NAMES = `
+[data-item-type="file"] > [data-item-section="content"] { display: none; }
+[data-item-type="file"] > [data-item-section="decoration"] { color: inherit; justify-content: flex-start; }
+[data-item-type="file"] > [data-item-section="decoration"] > span { display: block; }
+[data-item-type="folder"] { font-weight: 600; }
+`;
+
+const nameOfNote = ({ raw, path }: NoteView, files: ReadonlyArray<FileItem>) => {
+  try {
+    const { title, file } = parseNote(raw).data;
+    if (typeof title === "string") return nameOf(title, fileOf(files, path, file));
+  } catch {}
+  return path.split("/").at(-1) ?? path;
+};
 
 export function Tree({
   notes,
+  files,
   selected,
   onOpen,
 }: {
   readonly notes: ReadonlyArray<NoteView>;
+  readonly files: ReadonlyArray<FileItem>;
   readonly selected: string | undefined;
   readonly onOpen: () => void;
 }) {
   const navigate = useNavigate();
-  const byPath = useRef(new Map<string, string>());
+  const named = useMemo(
+    () => namedPaths(notes.map((note) => ({ id: note.id, path: note.path, name: nameOfNote(note, files) }))),
+    [notes, files],
+  );
+  const byPath = useRef(named);
   const open = useRef(selected);
   useLayoutEffect(() => {
     open.current = selected;
-    byPath.current = new Map(notes.map((note) => [note.path, note.id]));
-  }, [notes, selected]);
+    byPath.current = named;
+  }, [named, selected]);
   const { model } = useFileTree({
-    paths: notes.map((note) => note.path),
+    paths: [...named.keys()],
     search: true,
-    density: "compact",
+    itemHeight: 40,
+    unsafeCSS: NAMES,
+    renderRowDecoration: ({ item }) =>
+      item.kind === "file" ? { text: item.path.split("/").at(-1) ?? item.path } : null,
     icons: { set: "minimal", colored: false },
     initialExpansion: "open",
     flattenEmptyDirectories: false,
@@ -34,11 +63,11 @@ export function Tree({
       void navigate({ to: "/n/$noteId", params: { noteId: id } });
     },
   });
-  const paths = notes.map((note) => note.path).join("\n");
+  const paths = [...named.keys()].join("\n");
   useEffect(() => {
     model.resetPaths(paths ? paths.split("\n") : []);
   }, [model, paths]);
-  const selectedPath = notes.find((note) => note.id === selected)?.path;
+  const selectedPath = [...named].find(([, id]) => id === selected)?.[0];
   useEffect(() => {
     if (!selectedPath) return;
     model.scrollToPath(selectedPath, { focus: false });

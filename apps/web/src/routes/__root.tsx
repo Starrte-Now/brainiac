@@ -1,8 +1,6 @@
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { Say } from "../components/Say.tsx";
-import { Shell as AppShell } from "../components/Shell.tsx";
 import look from "../look.css?url";
 import styles from "../styles.css?url";
 
@@ -25,14 +23,6 @@ export const Route = createRootRoute({
   }),
   shellComponent: Shell,
   component: Outlet,
-  notFoundComponent: () => (
-    <AppShell>
-      <div className="clear">
-        <Say>No such page.</Say>
-        <Link to="/record">Back to your record</Link>
-      </div>
-    </AppShell>
-  ),
 });
 
 function Shell({ children }: { children: ReactNode }) {

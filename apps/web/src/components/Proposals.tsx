@@ -10,6 +10,7 @@ import { ask, errorOf, jsonPost } from "../ask.ts";
 import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
+import { Clear } from "./Clear.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 
@@ -195,26 +196,26 @@ export function Proposals() {
         </header>
       </section>
     );
+  if (proposals.length === 0)
+    return (
+      <Clear title="Nothing waits for you." art="checked">
+        <Say>What your agents and connectors suggest shows up here.</Say>
+        {!online && <p className="warn small">You're offline: deciding needs the record.</p>}
+      </Clear>
+    );
   return (
     <section className="proposals">
       <header className="pane-head">
         <h1>Proposals</h1>
         <p className="muted">
-          {proposals.length === 0
-            ? "Nothing waits for you."
-            : `${proposals.length === 1 ? "1 change waits" : `${proposals.length} changes wait`} for you, oldest first. ${
-                proposals.some((proposal) => proposal.autoApplyAt !== null)
-                  ? "A held change applies on the date shown unless you reject it; the rest wait for you."
-                  : "Nothing here is in your record until you accept it."
-              }`}
+          {`${proposals.length === 1 ? "1 change waits" : `${proposals.length} changes wait`} for you, oldest first. ${
+            proposals.some((proposal) => proposal.autoApplyAt !== null)
+              ? "A held change applies on the date shown unless you reject it; the rest wait for you."
+              : "Nothing here is in your record until you accept it."
+          }`}
         </p>
         {!online && <p className="warn small">You're offline: deciding needs the record.</p>}
       </header>
-      {proposals.length === 0 && (
-        <div className="empty">
-          <Say>What your agents and connectors suggest shows up here.</Say>
-        </div>
-      )}
       <ul ref={list}>
         {proposals.map((proposal) => (
           <ProposalCard key={`${proposal.id} ${proposal.kind}`} proposal={proposal} online={online} />

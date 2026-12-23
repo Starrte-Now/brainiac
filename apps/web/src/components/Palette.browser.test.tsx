@@ -68,14 +68,18 @@ it("opens on the search, and the keyboard alone picks a note, opens it or copies
 
 it("hides stored Question notes from the palette and tree while keeping ordinary notes and the Questions page", async () => {
   const client = mockRecord(IELTS_2025, IELTS_2026, OPEN_QUESTION, MOVED_QUESTION, NOTE_IN_QUESTIONS);
-  await using screen = await render(<Tree notes={notesOf(client)} selected={undefined} onOpen={vi.fn()} />);
+  await using screen = await render(
+    <Tree files={[]} notes={notesOf(client)} selected={undefined} onOpen={vi.fn()} />,
+  );
 
-  await expect.element(screen.getByRole("treeitem", { name: "ielts-2025-03.md" })).toBeVisible();
-  await expect.element(screen.getByRole("treeitem", { name: "interview-prep.md" })).toBeVisible();
+  await expect.element(screen.getByRole("treeitem", { name: "IELTS Academic, March 2025" })).toBeVisible();
+  await expect.element(screen.getByRole("treeitem", { name: "Interview preparation notes" })).toBeVisible();
   await expect
-    .element(screen.getByRole("treeitem", { name: "01m6aq00000000000000000001.md" }))
+    .element(screen.getByRole("treeitem", { name: /Confirm IELTS test centre/ }))
     .not.toBeInTheDocument();
-  await expect.element(screen.getByRole("treeitem", { name: "moved-question.md" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("treeitem", { name: /Confirm IELTS writing remark/ }))
+    .not.toBeInTheDocument();
 
   await screen.rerender(<Palette open onOpenChange={vi.fn()} />);
   await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();

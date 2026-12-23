@@ -8,11 +8,11 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { glance } from "../glance.ts";
+import { glance, scoreOf } from "../glance.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
-import { fileOf, notesOf, useRecord } from "../record.ts";
-import { nameOf } from "../names.ts";
+import { arriving, fileOf, notesOf, useRecord } from "../record.ts";
+import { groupLabel, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
 import { track } from "../usage.ts";
@@ -87,7 +87,7 @@ const rowOf = ({ title, path, name }: { title: string; path: string; name?: stri
 
 /** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
 function Results({ close: shut }: { readonly close: () => void }) {
-  const { client, files, manifest } = useRecord();
+  const { client, files, manifest, status } = useRecord();
   const theme = useTheme();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
@@ -116,7 +116,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
         ...summary,
         title: nameOf(summary.title, file),
         name,
-        value: known && glance(headline(known, manifest)).value,
+        value: known && (glance(headline(known, manifest)).value ?? scoreOf(known.data)),
       };
     });
   }, [client, files, manifest]);
@@ -155,7 +155,9 @@ function Results({ close: shut }: { readonly close: () => void }) {
         }}
       />
       <Command.List>
-        <Command.Empty>No note or page by that name.</Command.Empty>
+        <Command.Empty>
+          {arriving(status) ? "Your record is still opening…" : "No note or page by that name."}
+        </Command.Empty>
         <Command.Group heading="Notes">
           {notes.map((note, index) => {
             const rowValue = rowOf(note);
@@ -172,7 +174,9 @@ function Results({ close: shut }: { readonly close: () => void }) {
               >
                 <span className="n">
                   {note.title}
-                  <small>{note.name && note.name !== note.title ? note.name : note.path}</small>
+                  <small>
+                    {note.name && note.name !== note.title ? note.name : groupLabel(note.type) || note.path}
+                  </small>
                 </span>
                 {note.value !== undefined && <span className="v">{note.value}</span>}
               </Row>

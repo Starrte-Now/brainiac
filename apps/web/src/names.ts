@@ -59,6 +59,30 @@ const GROUPS: Readonly<Record<string, string>> = {
   Letter: "Letters",
   Fact: "Facts",
 };
+/** The record in the order a person tells it: what they're aiming for, what they did, then the papers behind it. */
+const ORDER = [
+  "Application",
+  "Education",
+  "TestScore",
+  "Role",
+  "Project",
+  "Paper",
+  "Award",
+  "Certificate",
+  "Volunteering",
+  "Talk",
+  "Fact",
+  "Document",
+  "IdDocument",
+  "Letter",
+  "Person",
+  "Profile",
+];
+/** A type Kipi doesn't know sits after the ones someone did, before the papers. */
+export const groupRank = (type: string) => {
+  const at = ORDER.indexOf(type);
+  return at === -1 ? ORDER.indexOf("Document") - 0.5 : at;
+};
 export const groupLabel = (type: string) => GROUPS[type] ?? type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ");
 
 const SPELLED = new Map([
@@ -68,6 +92,7 @@ const SPELLED = new Map([
   ["url", "Link"],
   ["org", "Organization"],
   ["trf_number", "Report number"],
+  ["supersedes", "Replaces"],
 ]);
 export const fieldLabel = (name: string) => SPELLED.get(name) ?? sentence(name);
 
@@ -151,7 +176,7 @@ export const fileSize = (bytes: number) =>
 export const fileFormat = (file: Pick<FileItem, "name" | "mime">) =>
   (/\.(\w{2,5})$/.exec(file.name ?? "")?.[1] ?? file.mime.split("/").at(-1) ?? "file").toUpperCase();
 
-const TESTS = /\b(?:ielts|toefl|gre|gmat|sat|ibt|jlpt)\b/gi;
+const TESTS = /\b(?:ielts|toefl|gre|gmat|sat|ibt|jlpt|pte)\b/gi;
 
 /** A stored value as a person would say it: "2026-11-02" is 2 November 2026, and "ielts-academic" is IELTS Academic. */
 export function plainly(value: string): string {
@@ -173,12 +198,23 @@ export function plainly(value: string): string {
     .replaceAll(TESTS, (t) => (t.toLowerCase() === "ibt" ? "iBT" : t.toUpperCase()));
 }
 
+/** One of a field's fixed choices, or a kind: "test-report" is Test report. */
+export function choiceLabel(value: string): string {
+  if (isKind(value)) return KINDS[value];
+  const plain = plainly(value);
+  return plain === value && /^[a-z]+(?:[-_][a-z]+)*$/.test(value) ? sentence(value) : plain;
+}
+
+/** A folder by its name: "tum-msc-2027" is Tum msc 2027. */
+export const folderLabel = (folder: string) => sentence(folder);
+
 /** The same for each part of a line such as "2026-11-02 · expires 2028-11". */
 export const plainLine = (line: string) =>
   line
-    .replaceAll(/\b\d{4}-\d{2}(?:-\d{2})?\b/g, plainly)
+    // Only a date that stands alone or in a range. One inside a file's name is part of the name.
+    .replaceAll(/(?<=^|[\s–])\d{4}-\d{2}(?:-\d{2})?(?=$|[\s–,])/g, plainly)
     .split(" · ")
-    .map(plainly)
+    .map((part) => (isKind(part) ? part.replaceAll("-", " ") : plainly(part)))
     .join(" · ");
 
 const DAY_MS = 24 * 60 * 60_000;

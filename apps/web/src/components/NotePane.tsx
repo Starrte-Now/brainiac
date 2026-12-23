@@ -1,12 +1,14 @@
 import { parseNote } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
+import { Skeleton } from "skullet/react";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
 import { nameOf } from "../names.ts";
-import { fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
+import { arriving, fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
+import { Clear } from "./Clear.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { FieldForm } from "./FieldForm.tsx";
@@ -14,12 +16,12 @@ import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.t
 import { fileLabel } from "./Files.tsx";
 import { MoveForm } from "./MoveForm.tsx";
 import { NotePrivacy } from "./NotePrivacy.tsx";
-import { titleTransition } from "./Overview.tsx";
 import { Say } from "./Say.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
 import { Requirements } from "./Requirements.tsx";
 import { SearchGap } from "./SearchGap.tsx";
 import { SyncState } from "./SyncState.tsx";
+import { TitleEdit } from "./TitleEdit.tsx";
 
 function stickyHead(head: HTMLElement | null) {
   const pane = head?.closest<HTMLElement>(".main");
@@ -30,6 +32,29 @@ function stickyHead(head: HTMLElement | null) {
     sized.disconnect();
     pane.style.removeProperty("--note-head");
   };
+}
+
+function NoteLoading() {
+  return (
+    <Skeleton loading label="Opening the note">
+      <article className="note">
+        <header className="pane-head">
+          <h1>Bachelor of Science</h1>
+          <span className="badge">Education</span>
+        </header>
+        <div className="note-grid">
+          <div className="fields">
+            {["Institution", "Degree", "Start", "End"].map((name) => (
+              <label key={name} htmlFor={undefined}>
+                <span className="field-name">{name}</span>
+                <span className="value">Example University</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </article>
+    </Skeleton>
+  );
 }
 
 export function NotePane({ noteId }: { readonly noteId: string }) {
@@ -47,18 +72,13 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
       </p>
     );
   if (!client || raw === undefined || !remote)
-    return (
-      <div className="clear">
-        {status === "loading" || status === "connecting" ? (
-          <Say>Loading…</Say>
-        ) : (
-          <>
-            <h1>That note isn't here.</h1>
-            <Say>It may have moved or been deleted.</Say>
-            <DeletedLink />
-          </>
-        )}
-      </div>
+    return arriving(status) ? (
+      <NoteLoading />
+    ) : (
+      <Clear title="That note isn't here." art="gone">
+        <Say>It may have moved or been deleted.</Say>
+        <DeletedLink />
+      </Clear>
     );
   let data: Fields;
   try {
@@ -73,12 +93,23 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const proof = file ? undefined : proofOf(client, files, noteId, data);
   const waiting =
     proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
+  const fields = fieldsOf(data, manifest);
+  const titled = fields.find((field) => field.name === "title");
   return (
     <article className="note" data-proof={(file ?? proof) !== undefined || undefined}>
       <SearchGap key={`${noteId}:${remote.rev}`} noteId={noteId} online={status === "live"} />
       <header className="pane-head" ref={stickyHead}>
-        <div className="path">{remote.path}</div>
-        <h1 style={titleTransition(noteId)}>{title}</h1>
+        {titled && (
+          <TitleEdit
+            key={noteId}
+            client={client}
+            noteId={noteId}
+            manifest={manifest}
+            field={titled}
+            title={title}
+            disabled={readOnly}
+          />
+        )}
         <span className="badge">
           {typeof data["type"] === "string" ? typeLabel(data["type"]) : "No type"}
         </span>
@@ -104,12 +135,17 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
               client={client}
               manifest={manifest}
               application={{ id: noteId, path: remote.path, data }}
-              live={status === "live"}
+              status={status}
               disabled={readOnly}
             />
           )}
           <FieldForm
-            fields={fieldsOf(data, manifest).filter((f) => !(application && f.name === "requirements"))}
+            fields={fields.filter(
+              (f) =>
+                f.name !== "title" &&
+                f.name !== "supersedes_rev" &&
+                !(application && f.name === "requirements"),
+            )}
             client={client}
             noteId={noteId}
             manifest={manifest}
@@ -123,6 +159,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
           <details className="more">
             <summary>Move, privacy, delete</summary>
+            <p className="path">Kept at {remote.path}</p>
             <NotePrivacy
               key={`${noteId}:${remote.class}`}
               noteId={noteId}

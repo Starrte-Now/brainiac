@@ -5,6 +5,7 @@ import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useState } from "react";
 
 import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";
+import { Clear } from "./Clear.tsx";
 import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
 
@@ -13,11 +14,19 @@ const forTombstone = (note: DeletedNote, client: SyncClient | undefined) =>
     .get(note.id)
     ?.findLast(({ change }) => change.kind === "restore" && change.rev === note.rev);
 
+const DAY_MS = 24 * 60 * 60_000;
+const daysLeft = (expiresAt: number, now: number) => {
+  const days = Math.max(1, Math.ceil((expiresAt - now) / DAY_MS));
+  return days === 1 ? "Gone for good tomorrow" : `Gone for good in ${days} days`;
+};
+
 function RestoreRow({
+  now,
   note,
   client,
   live,
 }: {
+  readonly now: number;
   readonly note: DeletedNote;
   readonly client: SyncClient;
   readonly live: boolean;
@@ -45,7 +54,7 @@ function RestoreRow({
     <li>
       <div>
         <strong>{note.file ?? note.title ?? note.path}</strong>
-        <div className="path">{note.path}</div>
+        <div className="muted small">{daysLeft(note.expiresAt, now)}</div>
       </div>
       {blocked?.needsApproval ? (
         <SyncState client={client} noteId={note.id} />
@@ -108,6 +117,12 @@ export function RecentlyDeleted() {
     const failure = forTombstone(note, client)?.restoreFailure;
     return note.expiresAt > now && !client?.state.remote.has(note.id) && !(failure && "gone" in failure);
   });
+  if (visible?.length === 0 && !error && status === "live")
+    return (
+      <Clear title="Nothing to restore." art="empty">
+        <Say>What you delete waits here for 30 days, with its files.</Say>
+      </Clear>
+    );
   return (
     <section className="recently-deleted">
       <header className="pane-head">
@@ -125,19 +140,14 @@ export function RecentlyDeleted() {
         </p>
       )}
       {!error && status === "live" && !visible && (
-        <p className="empty" role="status">
+        <p className="empty late" role="status">
           Loading…
         </p>
-      )}
-      {visible?.length === 0 && (
-        <div className="empty">
-          <Say>Nothing to restore.</Say>
-        </div>
       )}
       {client && visible && visible.length > 0 && (
         <ul>
           {visible.map((note) => (
-            <RestoreRow key={note.id} note={note} client={client} live={status === "live"} />
+            <RestoreRow key={note.id} now={now} note={note} client={client} live={status === "live"} />
           ))}
         </ul>
       )}

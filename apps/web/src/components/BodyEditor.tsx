@@ -1,7 +1,9 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
 import { Markdown } from "@kipi/render";
 import type { SyncClient } from "@kipi/sync";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +17,16 @@ import { HeldEdit } from "./Approval.tsx";
 
 const TYPING_MS = 150;
 
+/** While it's written, a note's text looks as it does when it's read, with its marks kept faint. */
+const LOOK = HighlightStyle.define([
+  { tag: tags.heading1, fontSize: "1.5em", fontWeight: "600" },
+  { tag: [tags.heading2, tags.heading3, tags.heading4], fontSize: "1.2em", fontWeight: "600" },
+  { tag: tags.strong, fontWeight: "700" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.link, textDecoration: "underline" },
+  { tag: tags.processingInstruction, color: "var(--fg-faint)", fontWeight: "400" },
+]);
+
 export function BodyEditor({
   client,
   noteId,
@@ -26,6 +38,7 @@ export function BodyEditor({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const actions = useRef<{
+    flush: () => void;
     retry: () => void;
     takeRecord: () => void;
     approved: (approvalId: string) => Promise<void>;
@@ -64,6 +77,7 @@ export function BodyEditor({
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           markdown(),
+          syntaxHighlighting(LOOK),
           EditorView.lineWrapping,
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
@@ -81,6 +95,7 @@ export function BodyEditor({
     });
     editor.current = view;
     actions.current = {
+      flush,
       retry: () => draft.retry(),
       takeRecord: () => show(draft.takeRecord()),
       approved: (approvalId) => draft.approved(approvalId),
@@ -91,12 +106,20 @@ export function BodyEditor({
       timer = undefined;
       show(draft.fromRecord());
     });
+    // Closing or reloading the page unmounts nothing, so what was typed last goes from here.
+    addEventListener("pagehide", flush);
     return () => {
+      removeEventListener("pagehide", flush);
       flush();
       unsubscribe();
       view.destroy();
     };
   }, [client, noteId, readOnly]);
+  const edit = () => {
+    // The editor can take focus only once it's on the page.
+    flushSync(() => setEditing(true));
+    editor.current?.focus();
+  };
   return (
     <div className="body" data-editing={editing || undefined}>
       {!readOnly && (
@@ -105,9 +128,9 @@ export function BodyEditor({
           className="ghost"
           aria-pressed={editing}
           onClick={() => {
-            // The editor can take focus only once it's on the page.
-            flushSync(() => setEditing(!editing));
-            if (!editing) editor.current?.focus();
+            if (!editing) return edit();
+            actions.current?.flush();
+            setEditing(false);
           }}
         >
           {editing ? "Done" : preview.trim() === "" ? "Write something" : "Edit the text"}
@@ -137,7 +160,18 @@ export function BodyEditor({
           </p>
         )}
       </div>
-      <div className="preview" aria-label="Preview" hidden={editing}>
+      {/* Pressing the text is a shortcut for the button above it, which a keyboard uses. */}
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- see above. */}
+      <div
+        className="preview"
+        aria-label="Preview"
+        hidden={editing}
+        onClick={(event) => {
+          const pressed =
+            event.target instanceof Element && event.target.closest("a, button, input, summary");
+          if (!readOnly && !pressed && getSelection()?.isCollapsed !== false) edit();
+        }}
+      >
         <Markdown text={preview} />
       </div>
     </div>

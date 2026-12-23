@@ -507,7 +507,7 @@ select:focus {
 .record-head h1,
 .pane-head h1 {
   margin: 0;
-  font-size: clamp(42px, 5vw, 76px);
+  font-size: clamp(36px, 5vw, 76px);
 }
 .record-head p {
   grid-column: 1 / -1;
@@ -803,7 +803,8 @@ select:focus {
 }
 .palette [cmdk-list] {
   max-height: none;
-  padding: 14px 0;
+  margin: 0 -14px;
+  padding: 14px;
 }
 .palette [cmdk-group-heading] {
   padding: 14px 0 4px;
@@ -1353,7 +1354,7 @@ dialog.evidence {
   background: var(--border-strong);
 }
 .switch[data-checked] {
-  justify-content: flex-start;
+  justify-content: flex-end;
   background: var(--ok);
 }
 .switch-thumb {
@@ -1361,16 +1362,11 @@ dialog.evidence {
   flex: none;
   margin: 0;
   translate: none;
-  width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 99px;
   background: #fff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-  transition: transform 0.22s var(--ease);
-}
-.switch[data-checked] .switch-thumb {
-  transform: translateX(20px);
 }
 
 /* A note's head scrolls away with the note. */
@@ -1884,6 +1880,8 @@ dialog.evidence {
 }
 /* Cream is paper: a fine grain, and warm shadows under what lies on it. */
 [data-theme="white"] body {
+  height: auto;
+  min-height: 100%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-theme="white"] .proof-page {
@@ -1928,4 +1926,744 @@ input.figure-input {
   background: none;
   color: var(--fg);
   caret-color: var(--amber);
+}
+
+/* Pages with nothing on them: one of Kipi's own things, drawn. */
+.art {
+  width: 156px;
+  height: 156px;
+  margin-bottom: 6px;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.art .sheet {
+  fill: var(--paper);
+}
+.art .under {
+  fill: var(--pile);
+}
+.art .fold {
+  fill: #d9d3c3;
+}
+.art .line,
+.art .crease {
+  stroke: #cfc8b6;
+  stroke-width: 4;
+}
+.art .crease {
+  stroke-width: 2;
+}
+.art .tick {
+  stroke: #1f6b3f;
+  stroke-width: 6;
+}
+.art .flap {
+  stroke: #cfc8b6;
+  stroke-width: 2.5;
+}
+.art .missing {
+  stroke: var(--border-strong);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 8;
+}
+.art .tape {
+  fill: color-mix(in srgb, var(--pile) 72%, transparent);
+}
+.art .seal {
+  fill: #171614;
+}
+.art .seal-back {
+  fill: var(--paper);
+}
+[data-theme="white"] .art {
+  filter: drop-shadow(0 12px 14px rgb(66 50 20 / 0.16));
+}
+.clear .art {
+  margin-bottom: 14px;
+}
+.secrets .pane-head .art {
+  width: 112px;
+  height: 112px;
+  margin: 0 0 14px -8px;
+}
+
+/* A field grows with what's in it, so nothing is ever cut off. */
+.grow {
+  position: relative;
+  display: grid;
+}
+.grow::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+.grow > textarea,
+.grow::after {
+  box-sizing: border-box;
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.grow > textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.fields .grow > textarea,
+.fields .grow::after {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--fg);
+  font: 500 20px / 1.3 var(--font);
+}
+.fields .grow > textarea:hover {
+  background: var(--bg-raised);
+}
+.fields .grow > textarea:focus {
+  outline: none;
+  background: var(--bg-raised);
+  border-color: var(--fg);
+}
+.fields .grow > textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.fields textarea::placeholder,
+.fields input::placeholder {
+  color: var(--fg-faint);
+  font-weight: 400;
+}
+
+/* A date reads the way it's said until someone goes to change it. */
+.date {
+  display: grid;
+}
+.date > * {
+  grid-area: 1 / 1;
+}
+.date > span {
+  align-self: center;
+  padding: 0 13px;
+  color: var(--fg);
+  font: 500 20px / 1.3 var(--font);
+  pointer-events: none;
+}
+.date:focus-within > span,
+.date:not([data-said]) > span {
+  visibility: hidden;
+}
+.date[data-said]:not(:focus-within) > input {
+  color: transparent;
+}
+.date > input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}
+.date:is(:hover, :focus-within) > input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+}
+
+/* The label and what it names start on one line, however tall the value grows. */
+.fields label {
+  align-items: start;
+}
+.fields label > .field-name {
+  padding-top: 13px;
+  line-height: 22px;
+  white-space: normal;
+}
+.fields label > .switch,
+.fields label > .value {
+  margin-top: 8px;
+}
+.fields label > .value {
+  padding: 3px 13px 10px;
+  color: var(--fg);
+  font: 500 20px / 1.3 var(--font);
+}
+.fields label > .kept {
+  position: absolute;
+  top: 14px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  pointer-events: none;
+}
+.fields .date ~ .kept,
+.fields select ~ .kept {
+  right: 38px;
+}
+
+/* The number people open the note for. */
+.fields label[data-lead] {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 4px 0 14px;
+}
+.fields label[data-lead] > .field-name {
+  padding: 0;
+  font-size: 18px;
+}
+.fields label[data-lead] > input:not([type="checkbox"]) {
+  min-height: 0;
+  height: 1.05em;
+  margin-left: -6px;
+  padding: 0 6px;
+  font: 600 clamp(76px, 9vw, 132px) / 1 var(--display);
+  letter-spacing: -0.05em;
+}
+
+/* What one field holds several of, side by side. */
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 4px 14px;
+  margin: 6px 0 16px;
+  padding: 14px 0 6px;
+  border-block: 1px solid var(--border);
+}
+.fields .parts label {
+  display: block;
+  padding: 0;
+}
+.fields .parts .field-name {
+  display: block;
+  padding: 0;
+}
+.fields .parts input:not([type="checkbox"]) {
+  min-height: 56px;
+  margin-left: -8px;
+  padding: 0 8px;
+  font: 600 40px / 1 var(--display);
+  letter-spacing: -0.04em;
+}
+.fields .parts .kept {
+  top: 36px;
+  right: 18px;
+}
+
+/* A title is renamed where it stands. */
+button.title-edit,
+button.title-edit:hover:not(.primary) {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: text;
+}
+button.title-edit:active:not(:disabled) {
+  transform: none;
+}
+.title-edit svg {
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-left: 0.28em;
+  vertical-align: 0.1em;
+  color: var(--fg-faint);
+}
+@media (hover: hover) {
+  .title-edit svg {
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .title-edit:is(:hover, :focus-visible) svg {
+    opacity: 1;
+  }
+}
+.pane-head h1 .grow > textarea {
+  inset: 0 -10px;
+  width: calc(100% + 20px);
+  padding: 0 10px 4px;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  outline: none;
+  box-shadow: 0 3px 0 -1px var(--fg);
+}
+.pane-head h1 .grow::after {
+  padding-bottom: 4px;
+}
+.badge::first-letter {
+  text-transform: uppercase;
+}
+.badge {
+  display: inline-block;
+}
+.more > .path {
+  margin: 0 0 18px;
+  color: var(--fg-muted);
+  font: 400 16px / 1.5 var(--font);
+  overflow-wrap: anywhere;
+}
+
+/* Text is written where it's read, and looks the same while it is. */
+.preview {
+  border-radius: 14px;
+  cursor: text;
+}
+.preview a {
+  cursor: pointer;
+}
+.body > .editor {
+  margin: 0 -18px;
+  background: var(--bg-raised);
+}
+.editor .cm-editor {
+  min-height: 9em;
+  font-size: 18px;
+}
+.editor .cm-scroller {
+  font-family: var(--font);
+  line-height: 1.6;
+}
+.editor .cm-content {
+  padding: 16px 0;
+  max-width: 38em;
+}
+.editor .cm-line {
+  padding: 0 18px;
+}
+.editor .cm-activeLine {
+  background: none;
+}
+.markdown h1 {
+  font-size: 1.5em;
+}
+.markdown :is(h2, h3, h4) {
+  font-size: 1.2em;
+}
+
+/* Record, with the page behind a row beside the list */
+.overview[data-peek] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  column-gap: clamp(48px, 6vw, 110px);
+  align-items: start;
+  max-width: 1360px;
+}
+.overview[data-peek] > :not(.record-list, .peek) {
+  grid-column: 1 / -1;
+}
+.peek {
+  position: sticky;
+  top: 92px;
+  padding-top: 30px;
+}
+.peek .proof-page {
+  max-height: min(70vh, 620px);
+  overflow: hidden;
+}
+.index-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 300px;
+  padding: 28px 28px 22px;
+  color: #171614;
+}
+.index-card > * {
+  margin: 0;
+}
+.index-card > p,
+.index-card dt,
+.index-card footer {
+  color: #6b655a;
+  font-size: var(--small);
+}
+.index-card h2 {
+  font: 600 28px / 1.08 var(--display);
+  letter-spacing: -0.035em;
+}
+.index-card > strong {
+  margin-top: 10px;
+  font: 600 88px / 0.95 var(--display);
+  letter-spacing: -0.05em;
+}
+.index-card :is(dl, ul) {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.index-card :is(dl > div, li) {
+  padding: 9px 0;
+  border-top: 1px solid #ddd6c6;
+}
+.index-card dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.index-card li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  font-weight: 500;
+}
+.index-card li svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: #8a8373;
+}
+.index-card li[data-met] svg {
+  color: #1f6b3f;
+}
+.index-card footer {
+  margin-top: 14px;
+}
+.item small + small {
+  margin-top: 1px;
+}
+
+/* The years */
+.timeline {
+  margin: 4px 0 20px;
+}
+.timeline-field {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.timeline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline li {
+  position: absolute;
+  height: 30px;
+}
+.year {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  padding-left: 7px;
+  border-left: 1px solid var(--border);
+  color: var(--fg-faint);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+.now {
+  position: absolute;
+  top: 0;
+  bottom: 28px;
+  border-left: 2px solid var(--fg);
+}
+.now::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.moment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.moment > i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--fg);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.moment > span {
+  position: relative;
+  flex: none;
+  /* Its name stays readable where a year or today's line runs behind it. */
+  background: var(--bg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.moment[data-kind="span"] > i {
+  width: 100%;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--bg-hover);
+}
+.moment[data-type="Education"] > i {
+  background: var(--fg);
+}
+.moment[data-label="inside"] > span {
+  position: absolute;
+  background: none;
+  inset: 0 12px;
+  line-height: 30px;
+}
+.moment[data-type="Education"][data-label="inside"] > span {
+  color: var(--bg);
+}
+.moment[data-label="left"] {
+  flex-direction: row-reverse;
+}
+/* Still ahead: a flag planted on its day. */
+.moment[data-kind="deadline"] > i {
+  height: 24px;
+  border: 0;
+  border-left: 2px solid var(--fg);
+  border-radius: 0;
+  background: linear-gradient(var(--fg), var(--fg)) 0 0 / 12px 11px no-repeat;
+}
+@media (hover: hover) {
+  .moment:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.timeline > .ghost {
+  margin-left: -18px;
+}
+
+/* Folders, by name */
+.drawer .tree {
+  --trees-font-size-override: 16px;
+  --trees-fg-override: var(--fg);
+  --trees-border-radius-override: 10px;
+}
+.background {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px 4px;
+  border: 0;
+}
+.background legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.background label {
+  display: grid;
+  gap: 7px;
+  color: var(--fg-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+.background input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.background i {
+  height: 36px;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.background [data-choice="white"] i {
+  background: #f6f1e6;
+}
+.background [data-choice="device"] i {
+  background: linear-gradient(115deg, #000 50%, #f6f1e6 50.5%);
+}
+.background label:has(:checked) {
+  color: var(--fg);
+}
+.background :checked + i {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.background :focus-visible + i {
+  outline: 3px solid var(--fg);
+  outline-offset: 3px;
+}
+
+/* A secret reads as a sentence until it's changed. */
+.secret.said {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.secret.said p {
+  margin: 2px 0 0;
+  color: var(--fg-muted);
+}
+.secret.said b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.more-secrets {
+  margin: 20px 16px;
+}
+.secret form,
+.new-secret {
+  gap: 8px 16px;
+}
+.secret label,
+.new-secret label {
+  color: var(--fg-muted);
+  font-size: 17px;
+}
+.new-secret input,
+.new-secret select,
+.secret input,
+.secret select {
+  min-height: 52px;
+  font-size: 18px;
+}
+.new-secret h2 {
+  margin-bottom: 10px;
+  color: var(--fg);
+  font: 600 27px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.emails li strong {
+  margin-bottom: 3px;
+}
+.emails li .small {
+  max-width: 36em;
+  font-size: 16px;
+}
+
+@media (max-width: 760px) {
+  .secret form,
+  .new-secret {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .new-secret label:not(:first-of-type) {
+    margin-top: 8px;
+  }
+  .secrets .actions {
+    grid-column: 1;
+    margin-top: 12px;
+  }
+  .art {
+    width: 124px;
+    height: 124px;
+  }
+  .parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Where a note's values come from sits in line with them. */
+.fields > .from {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 6px 0;
+}
+.from > .field-name {
+  padding-top: 11px;
+  color: var(--fg-muted);
+}
+.from > .sources {
+  margin: 0;
+}
+.from .sources button {
+  min-height: 44px;
+  padding-block: 9px;
+  text-align: left;
+  line-height: 1.3;
+}
+.pane-head > .sync-state:not(.approval) {
+  margin: 0;
+  font-size: var(--small);
+}
+.group h2 .group-action button {
+  min-height: 34px;
+  padding: 0 14px;
+  font: 500 var(--small) var(--font);
+}
+.note-actions[aria-label="Delete"] > button {
+  margin-left: -18px;
+  background: none;
+  color: var(--fg-muted);
+}
+@media (max-width: 760px) {
+  .fields > .from {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}
+
+/* A page still opening is a sheet of paper too, the size it will be. */
+.proof-page,
+.note-grid > .file-view,
+.evidence .file-view {
+  --bg-input: #fbfaf5;
+  --bg-hover: #e9e3d5;
+  --skullet-base: #e9e3d5;
+}
+:is(.proof-page, .note-grid) .file-view > :is(.pdf, [skullet-loading]):not(:has(canvas)) {
+  min-height: min(60vh, 560px);
+  align-content: start;
+}
+.file-sample {
+  width: 100%;
+}
+/* Most pages load before anyone could read that they are. */
+.late {
+  animation: late 0.2s 0.5s backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+.pdf > p {
+  margin: 0;
+  padding: 20px;
+  color: #57534b;
+}
+
+/* Something only she can tick is ticked like the rest. */
+.requirements li > input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  margin: 2px -1px 0;
+  padding: 0;
+  border: 2px solid var(--fg-faint);
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+}
+.requirements li > input[type="checkbox"]:checked {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.requirements li > input[type="checkbox"]:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--bg);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 42deg;
 }

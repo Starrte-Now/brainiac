@@ -33,6 +33,7 @@ const page = (title: string, body: string, script: string, head = "", heading = 
 [data-theme=white]{--bg:#f6f1e6;--raised:#fffaf0;--input:#ebe3d2;--hover:#e1d7c2;--line:#ddd3be;--line-2:#bfb39a;--fg:#211c14;--muted:#5e5546;--faint:#6a604f;--accent:#211c14;--on-accent:#fffaf0;--danger:#a62b1f;color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+[data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
 header a.back{margin-left:auto;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header a.back:hover{color:var(--fg)}
@@ -60,6 +61,13 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 h3{font-size:16px;font-weight:600;margin:28px 0 0}.steps{margin:22px 0;padding:0;list-style:none;counter-reset:s}.steps li{justify-content:flex-start;align-items:baseline;gap:14px;border:0;padding:5px 0;counter-increment:s;display:block;padding-left:34px;position:relative}.steps li::before{content:counter(s);position:absolute;left:0;font:600 20px/1.2 var(--display)}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
+.account{display:grid;gap:0 clamp(40px,7vw,120px)}.account>div{min-width:0}.account section{margin:0;padding:34px 0;border-top:1px solid var(--line);scroll-margin-top:12px}.account section:first-of-type{padding-top:0;border-top:0}.account h2{font:600 32px/1.05 var(--display);letter-spacing:-.035em;margin:0 0 14px}
+.index a{display:block;color:var(--muted);text-decoration:none;white-space:nowrap}.index a:hover,.index a[aria-current]{color:var(--fg)}.who{margin:-18px 0 34px;color:var(--muted);font-size:18px;overflow-wrap:anywhere}
+.background{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;border:0}.background legend{padding:0;margin-bottom:14px;color:var(--muted)}.background label{display:grid;gap:9px;font-size:16px;cursor:pointer}.background input{position:absolute;width:1px;height:1px;margin:0;opacity:0}.background label:has(:checked){color:var(--fg)}
+.background i{display:grid;align-content:center;gap:6px;height:112px;padding:0 18px;border-radius:18px;background:#000;box-shadow:inset 0 0 0 1px var(--line-2);color:#fff}.background i::before{content:"Aa";font:600 40px/1 var(--display);letter-spacing:-.05em}.background i::after{content:"";width:62%;height:6px;border-radius:9px;background:currentColor;opacity:.3}
+.background [value=white]+i{background:#f6f1e6;color:#211c14}.background [value=device]+i::before,.background [value=device]+i::after{content:none}.background [value=device]+i{background:linear-gradient(115deg,#000 49.8%,#f6f1e6 50%)}.background :checked+i{outline:2px solid var(--fg);outline-offset:3px}.background :focus-visible+i{outline:3px solid var(--fg);outline-offset:4px}
+@media (min-width:900px){main:has(.account){max-width:1080px}.account{grid-template-columns:190px minmax(0,1fr)}.index{position:sticky;top:32px;align-self:start}.index a{padding:7px 0}}
+@media (max-width:899px){.index{position:sticky;top:0;z-index:2;display:flex;gap:20px;margin:0 -16px 26px;padding:12px 16px;overflow-x:auto;scrollbar-width:none;background:var(--bg)}.account section{scroll-margin-top:60px}}
 ${LEVEL_STYLES}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
 </style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/record">← Back to your record</a>' : ""}</header>
@@ -295,12 +303,12 @@ ${inCompany || companies ? `<button type="button" class="quiet" data-companies="
     .join("");
   const outcome = github?.outcome ? GITHUB_OUTCOMES[github.outcome] : undefined;
   const githubSection = github
-    ? `<section><h2>GitHub</h2>${outcome ? `<p role="status">${outcome}</p>` : ""}${githubRows ? `<ul>${githubRows}</ul>` : ""}<a href="/connectors/github/install">${githubRows ? "Connect more repos" : "Connect GitHub repos"}</a>
+    ? `<section id="github"><h2>GitHub</h2>${outcome ? `<p role="status">${outcome}</p>` : ""}${githubRows ? `<ul>${githubRows}</ul>` : ""}<a href="/connectors/github/install">${githubRows ? "Connect more repos" : "Connect GitHub repos"}</a>
 <p class="note">You pick the repos on GitHub. Each one becomes a project for you to accept, private repos as sensitive notes. Stars, language and archived status stay up to date; everything else on a project is yours. On an organization, only the repos you can see there are read, checked again each day.</p></section>`
     : "";
   const orcidOutcome = orcid?.outcome ? ORCID_OUTCOMES[orcid.outcome] : undefined;
   const orcidSection = orcid
-    ? `<section><h2>ORCID</h2>${orcidOutcome ? `<p role="status">${orcidOutcome}</p>` : ""}${
+    ? `<section id="orcid"><h2>ORCID</h2>${orcidOutcome ? `<p role="status">${orcidOutcome}</p>` : ""}${
         orcid.linked
           ? `<ul><li><span><a href="${escape(orcid.profile)}">${escape(orcid.linked)}</a><br><span class="note">Your verified iD</span></span>
 <button type="button" class="quiet" id="orcid-unlink">Unlink</button></li></ul><a href="/connectors/orcid/link">Link again to bring in new works</a>`
@@ -311,7 +319,7 @@ ${inCompany || companies ? `<button type="button" class="quiet" data-companies="
   const limits = plan?.view.limits;
   const planSection =
     plan && limits
-      ? `<section><h2>Plan</h2>${plan.paid && plan.view.plan === "free" ? '<p role="status">Thanks. Pro turns on as soon as Polar confirms the payment, usually within a minute. Reload to see it.</p>' : ""}
+      ? `<section id="plan"><h2>Plan</h2>${plan.paid && plan.view.plan === "free" ? '<p role="status">Thanks. Pro turns on as soon as Polar confirms the payment, usually within a minute. Reload to see it.</p>' : ""}
 <p>${plan.view.plan === "pro" ? "Pro" : "Free"}: ${plan.view.notes}${Number.isFinite(limits.notes) ? ` of ${limits.notes}` : ""} notes, ${megabytes(plan.view.bytes)} of ${megabytes(limits.bytes)} of files.</p>
 ${
   plan.view.plan === "pro"
@@ -340,9 +348,32 @@ ${
       }</li></ul>
 <details><summary>What gets shared</summary><p>So the Kipi team can see where people get stuck, tied to your account: the pages you open, the controls you press, how long things take, errors, and forms you start and leave. For your agents: which tools they call, whether each call worked, why one failed, and problems they report to the team in their own words, with IDs, links and logins removed.</p><p class="note">Never what you type, what a note says, files or secrets, except a message you write to the team yourself.</p></details></section>`
     : "";
+  const places = [
+    ["background", "Background", true],
+    ["connect-agent", "Connect an agent", true],
+    ["connected-apps", "Connected apps", true],
+    ["connection-permissions", "What they can do", activityRows !== ""],
+    ["activity", "What they did", activityRows !== ""],
+    ["passkeys", "Passkeys", true],
+    ["sign-in", "Sign-in", true],
+    ["emails", "Emails", true],
+    ["github", "GitHub", githubSection !== ""],
+    ["orcid", "ORCID", orcidSection !== ""],
+    ["plan", "Plan", planSection !== ""],
+    ["search-sharing", "Improve search", sharingSection !== ""],
+    ["usage-sharing", "Improve Kipi", usageSection !== ""],
+  ] as const;
   return page(
     "Your account",
-    `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
+    `<p class="who">${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
+<div class="account"><nav class="index" aria-label="On this page">${places
+      .filter(([, , here]) => here)
+      .map(([id, label]) => `<a href="#${id}">${label}</a>`)
+      .join("")}</nav><div>
+<section id="background"><h2>Background</h2><fieldset class="background"><legend>Easy on your eyes, on this device.</legend>
+<label><input type="radio" name="background" value="black"><i aria-hidden="true"></i>Black</label>
+<label><input type="radio" name="background" value="white"><i aria-hidden="true"></i>Cream</label>
+<label><input type="radio" name="background" value="device"><i aria-hidden="true"></i>Like my device</label></fieldset></section>
 <section id="connect-agent"><h2>Connect an agent</h2>
 <p>A new agent sees nothing until you choose notes for it, and its changes wait for you. Grades, scores and IDs stay hidden until your passkey allows them. Passwords and ID numbers need a separate yes.</p>
 <div class="agents">
@@ -365,7 +396,18 @@ ${
 <details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Kipi requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Kipi CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>kipi</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
 <p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Kipi site.</p>
 </section>
-<section><h2>Passkeys</h2><p class="note">Use your Kipi passkeys to sign in and approve changes.</p>${
+<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
+${
+  activityRows
+    ? `<section id="connection-permissions"><h2>What your connections can see and do</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
+<p class="note">Selections turn off direct reads and named fills. Letting a connection see or do more needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
+<ul class="scope">${scopeRows}</ul>
+<p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
+<p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
+<section id="activity"><h2>What your connections did</h2>${activityRows}<p class="note">The last 50 entries show calls, direct read decisions and secrets read by name. Background filing is marked.</p></section>`
+    : ""
+}
+<section id="passkeys"><h2>Passkeys</h2><p class="note">Use your Kipi passkeys to sign in and approve changes.</p>${
       passkeys.length
         ? `<ul>${passkeys
             .map(
@@ -377,26 +419,31 @@ ${
         : `<p role="status">You have no Kipi passkey yet. Add one here, or your first approval makes one.</p>`
     }<button type="button" id="add-passkey">Add a passkey on this device</button>
 <p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Kipi passkey. After that, use your Kipi passkey for both.</p></section>
-<section><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
+<section id="sign-in"><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
 <section id="emails"><h2>Emails</h2><p>Expiry reminders and the weekly questions email each have a switch. <a href="/emails">Change your emails</a></p></section>
-<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
 ${githubSection}
 ${orcidSection}
 ${planSection}
 ${sharingSection}
 ${usageSection}
-${
-  activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see and do</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
-<p class="note">Selections turn off direct reads and named fills. Letting a connection see or do more needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
-<ul class="scope">${scopeRows}</ul>
-<p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
-<p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
-<section><h2>What your connections did</h2>${activityRows}<p class="note">The last 50 entries show calls, direct read decisions and secrets read by name. Background filing is marked.</p></section>`
-    : ""
+<section><button type="button" class="quiet" id="sign-out">Sign out</button></section></div></div>`,
+    `const KEY = "kipi:theme";
+let kept = "device";
+try { kept = localStorage.getItem(KEY) ?? "device"; } catch {}
+for (const choice of document.getElementsByName("background")) {
+  choice.checked = choice.value === kept;
+  choice.onchange = () => {
+    try {
+      if (choice.value === "device") localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, choice.value);
+    } catch {}
+    const light = choice.value === "device" ? matchMedia("(prefers-color-scheme: light)").matches : choice.value === "white";
+    document.documentElement.toggleAttribute("data-theme", light);
+    if (light) document.documentElement.dataset.theme = "white";
+    document.querySelector("meta[name=theme-color]").content = light ? "#f6f1e6" : "#000000";
+  };
 }
-<button type="button" class="quiet" id="sign-out">Sign out</button>`,
-    `document.getElementById("reload-connections").onclick = (event) => {
+document.getElementById("reload-connections").onclick = (event) => {
   event.preventDefault();
   location.hash = "connected-apps";
   location.reload();

@@ -97,7 +97,7 @@ it("opens a source from the keyboard and returns focus to the same field", async
       disabled={false}
     />,
   );
-  const source = screen.getByRole("button", { name: /ielts-trf-2026.md, page 1/i });
+  const source = screen.getByRole("button", { name: "IELTS Academic, March 2025, page 1" });
   const button = source.element();
   if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a button");
   button.focus();
@@ -127,11 +127,15 @@ it("keeps the opened citation across a reorder and does not mark a sibling field
     />
   );
   await using screen = await render(form(first, second, other));
-  await userEvent.click(screen.getByRole("button", { name: cite }).first());
+  await userEvent.click(
+    screen.getByRole("button", { name: "IELTS Academic, November 2026: Writing" }).first(),
+  );
   await screen.rerender(form(other, second, first));
   await expect.element(screen.getByText("sections.writing · Unchecked")).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("button", { name: cite }).last()).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "IELTS Academic, November 2026: Writing" }).last())
+    .toHaveFocus();
 });
 
 it("opens an ID citation before its sensitive note arrives and fills it in when sync catches up", async () => {

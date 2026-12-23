@@ -64,7 +64,7 @@ export function MoveForm({
         <p className="small muted">Uploads wait here until you or your Claude file them.</p>
       )}
       <label>
-        Folder
+        <span className="field-name">Folder</span>
         <input list={`folders-${noteId}`} value={folder} onChange={(e) => setFolder(e.currentTarget.value)} />
         <datalist id={`folders-${noteId}`}>
           {folders.map((f) => (

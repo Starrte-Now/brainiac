@@ -71,9 +71,9 @@ one-at-a-time pages are in `apps/web/src/look.css`, which loads after it.
 - **Primary**: a white button with black text. One per screen.
 - **Meaning**: `ok` for checked, `danger` for wrong or conflicting. A value nobody checked gets an empty circle.
 - **Paper**: documents keep their own white page, on black too.
-- **Cream** is the light theme, warm paper with a fine grain (`[data-theme="white"]`). It follows the device until someone picks one in Find, which this
-  browser keeps
-  (`theme.ts`; `public/theme.js` applies it before the first paint).
+- **Cream** is the light theme, warm paper with a fine grain (`[data-theme="white"]`). The app follows the device until
+  someone picks Black or Cream in Account, Folders or Find, which this browser keeps (`theme.ts`; `public/theme.js`
+  applies it before the first paint).
 
 ## Typography
 
@@ -88,13 +88,35 @@ screen allows in review.
   card, says how many come after it, and lets the person put a card off.
 - **Review**: the page that proves a value on the left, on the pile of what's left, and the value on the right. The
   answer buttons stay in one place from card to card.
-- **Record** is a plain list grouped by kind: a name, a detail, its value, and whether it was checked.
-- **A note** puts its fields beside its page. Its text is for reading until **Edit the text**. Moving, privacy and
-  deleting fold away under one line.
-- **Folders** is a drawer with the file tree, for people who think in files.
+- **Record** opens on the person's years (`Timeline.tsx`): bars for what lasted, points for what happened, a flag for a
+  deadline ahead. Under it, a plain list grouped by kind (`groupRank` in `names.ts`): a name, a detail, its value, and
+  whether it was checked. With room, the page behind the row under the pointer lies beside the list, or an index card
+  when nothing proves it yet (`Peek.tsx`).
+- **A note** puts its fields beside its page, the number people come for first and largest. Moving, privacy, deleting and
+  its path fold away under one line.
+- **Folders** is a drawer with the file tree. It shows names, never file names (`tree.ts`).
+- **Account** is one page of sections with their names down the side.
 - **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.
 - The pages for all proposals, questions, approvals and secrets still exist at their own addresses, for links from
   email and agents.
+
+## Editing
+
+- What's on the page is where it's changed: press a title, a value, a date, a section's score or the text itself. No
+  separate edit screen, no form to open.
+- A field grows with its value (`.grow`), so nothing is cut off. A date reads the way it's said until it has focus.
+- A tick is drawn beside a field once the record has the change. A value that can't be saved says why, under itself.
+
+## Nothing to show
+
+- One drawing, one large line, one sentence, and what to press next if there is anything (`Clear.tsx`, `Art.tsx`). The
+  drawings are Kipi's own things: a checked sheet, a sheet that's gone, a sealed envelope, an empty folder.
+- While the record is still on its way (`arriving` in `record.ts`), never say something is missing or empty.
+
+## Words
+
+- Say what a person would: "Test report", "2 November 2026", "No transcript in your record yet". Codes, stored dates and
+  paths stay in the record (`names.ts`, `wordsOf` in `fields.ts`, `gaps.ts`).
 
 ## Proof
 
@@ -140,6 +162,7 @@ New primitives come from Base UI.
 ### Don't:
 
 - Add a second thing that asks for attention, a counter or a badge.
+- Guess an end date or a missing year to make the timeline fuller.
 - Show a file path where a name will do.
 - Put a card, a border or an icon around something that reads fine without it.
 - Invent numbers the record doesn't store.
