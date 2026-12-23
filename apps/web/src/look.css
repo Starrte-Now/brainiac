@@ -2598,7 +2598,7 @@ button.title-edit:active:not(:disabled) {
   padding: 0 14px;
   font: 500 var(--small) var(--font);
 }
-.note-actions > button {
+.note-actions[aria-label="Delete"] > button {
   margin-left: -18px;
   background: none;
   color: var(--fg-muted);
