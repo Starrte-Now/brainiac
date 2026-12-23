@@ -1,0 +1,12 @@
+---
+import Line from "./Line.astro";
+
+const TEXT =
+  "Named entity recognition works well where labelled text is plentiful. Swahili news is not such a place. We describe an annotation guide, a small corpus and a set of models trained on it. ";
+---
+<div class="pp ner" data-paper="paper">
+  <h4>Named Entity Recognition for Low-Resource Swahili News</h4>
+  <Line name="author" label="Nadia Karim" class="mid" />
+  <p class="abs">{TEXT}</p>
+  <div class="cols"><h5>1 Introduction</h5><p>{TEXT.repeat(2)}</p><p>{TEXT.repeat(2)}</p><h5>2 Data</h5><p>{TEXT.repeat(2)}</p><p>{TEXT.repeat(2)}</p></div>
+</div>

@@ -1,0 +1,15 @@
+---
+import Line from "./Line.astro";
+import Seal from "./Seal.astro";
+import Watermark from "./Watermark.astro";
+---
+<div class="pp ielts" data-paper="ielts">
+  <Watermark />
+  <header><div><h4>Test Report Form</h4><p>IELTS Academic</p></div><p class="pg">Page 1 of 1</p></header>
+  <div class="cells"><p>Family name<b>KARIM</b></p><p>First name<b>NADIA</b></p></div>
+  <Line name="date" label="Test date" value="02 NOV 2026" />
+  <h5>Test results</h5>
+  <Line name="listening" label="Listening" value="8.5" /><Line name="reading" label="Reading" value="8.0" /><Line name="writing" label="Writing" value="7.0" /><Line name="speaking" label="Speaking" value="7.5" />
+  <div class="sum"><Line name="overall" label="Overall band score" value="8.0" /></div>
+  <footer><div><span class="sig">J. Moreau</span><p>Administrator</p></div><div class="seal blue"><Seal /></div></footer>
+</div>

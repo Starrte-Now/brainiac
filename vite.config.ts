@@ -84,6 +84,10 @@ export default defineConfig({
     },
     overrides: [
       {
+        files: ["**/*.astro"],
+        globals: { Astro: "readonly" },
+      },
+      {
         files: ["packages/render/src/office/**"],
         rules: {
           "eslint/no-shadow": "off",

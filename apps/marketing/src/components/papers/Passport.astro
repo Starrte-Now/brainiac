@@ -1,0 +1,14 @@
+---
+// UTO is the made-up country that specimen passports use.
+import Line from "./Line.astro";
+import Watermark from "./Watermark.astro";
+---
+<div class="pp pass" data-paper="passport">
+  <Watermark />
+  <header><h4>Passport</h4><p class="pg">Specimen<br>UTO</p></header>
+  <div class="id">
+    <div class="face"><svg viewBox="0 0 60 76" aria-hidden="true"><path d="M30 14c-9 0-13 7-13 16 0 10 6 17 13 17s13-7 13-17c0-9-4-16-13-16zM6 76c1-16 11-23 24-23s23 7 24 23z"/></svg></div>
+    <div><Line name="name" label="Name" value="Karim, Nadia" /><Line name="number" label="Passport no."><b><em class="bar"></em>526</b></Line><Line name="expires" label="Expires" value="14 MAR 2031" /></div>
+  </div>
+  <p class="mrz">{"P<UTOKARIM<<NADIA<<<<<<<<<<<<"}<br>{"<".repeat(29)}</p>
+</div>

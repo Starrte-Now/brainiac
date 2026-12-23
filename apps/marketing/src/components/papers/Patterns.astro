@@ -1,0 +1,23 @@
+---
+// The line patterns printed on certificates and passports: a ring drawn again and again, each turned a little further.
+// Drawn once here; Seal and Watermark point at them.
+interface Ring {
+  petals: number;
+  rings: number;
+  depth: number;
+  twist: number;
+}
+const STEPS = 144;
+const draw = ({ petals, rings, depth, twist }: Ring) =>
+  Array.from({ length: rings }, (_, ring) =>
+    Array.from({ length: STEPS + 1 }, (_unused, step) => {
+      const angle = (step / STEPS) * Math.PI * 2;
+      const radius = 48 * (0.34 + (0.62 * ring) / rings + depth * Math.sin(petals * angle + ring * twist));
+      return `${step ? "L" : "M"}${(50 + radius * Math.cos(angle)).toFixed(1)} ${(50 + radius * Math.sin(angle)).toFixed(1)}`;
+    }).join(""),
+  ).join("");
+---
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="seal" viewBox="0 0 100 100"><path d={draw({ petals: 12, rings: 11, depth: 0.07, twist: 0.62 })} /></symbol>
+  <symbol id="watermark" viewBox="0 0 100 100"><path d={draw({ petals: 7, rings: 14, depth: 0.13, twist: 0.42 })} /></symbol>
+</svg>
