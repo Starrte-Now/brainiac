@@ -1,0 +1,18 @@
+import { startLens } from "./lens.ts";
+import { one } from "./math.ts";
+import { startSearch } from "./search.ts";
+import { startStory } from "./story.ts";
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.documentElement.classList.toggle("calm", still);
+
+let changed = () => {};
+const lens = startLens(still, () => changed());
+const story = startStory(still, lens.onScroll);
+changed = story.changed;
+startSearch(still, story.changed);
+
+const nav = one(".lnav");
+const shade = () => nav.classList.toggle("on", scrollY > 24);
+addEventListener("scroll", shade, { passive: true });
+shade();

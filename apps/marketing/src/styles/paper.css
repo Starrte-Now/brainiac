@@ -1,0 +1,383 @@
+/* Paper. Sized in em, so one font-size scales the whole sheet. */
+.pp {
+  position: relative;
+  width: 42em;
+  height: 59.4em;
+  font-size: 10px;
+  padding: 3.6em 3.4em;
+  background: var(--paper);
+  color: var(--type);
+  font-family: var(--serif);
+  line-height: 1.45;
+  overflow: hidden;
+  border-radius: 0.2em;
+  background-image: linear-gradient(
+    100deg,
+    rgb(60 50 30/0.05),
+    transparent 18%,
+    transparent 70%,
+    rgb(60 50 30/0.045)
+  );
+  text-align: left;
+  user-select: none;
+}
+.pp > * {
+  position: relative;
+}
+.pp p,
+.pp span,
+.pp b,
+.pp i,
+.pp s {
+  font-size: inherit;
+}
+.pp p {
+  font-size: 1.32em;
+  margin-bottom: 0.8em;
+}
+.pp header {
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  border-bottom: 0.16em solid var(--type);
+  padding-bottom: 1.4em;
+  margin-bottom: 1.6em;
+}
+.pp h4 {
+  font-size: 2.15em;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.pp header p {
+  margin: 0;
+  color: #6b655a;
+}
+.pp .pg {
+  margin-left: auto !important;
+  text-align: right;
+  font-size: 1.12em !important;
+}
+.pp .pg2 {
+  color: #6b655a;
+  margin: 0.2em 0 1.4em;
+}
+.pp h5 {
+  font-size: 1.2em;
+  font-weight: 600;
+  color: #6b655a;
+  margin: 1.25em 0 0.35em;
+}
+.pp .wm {
+  position: absolute;
+  inset: 14% -22% auto auto;
+  width: 88%;
+  opacity: 0.13;
+}
+.rose {
+  display: block;
+  width: 100%;
+}
+.rose {
+  fill: none;
+  stroke: #8a6b2e;
+  stroke-width: 0.28;
+}
+.crest {
+  position: relative;
+  width: 5em;
+  height: 5em;
+  flex: none;
+}
+.crest .rose {
+  stroke: #7b2430;
+  stroke-width: 0.5;
+}
+.crest b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2em !important;
+  color: #7b2430;
+}
+.pp .who {
+  display: flex;
+  justify-content: space-between;
+}
+.pp .who span {
+  font-size: 1.4em;
+  font-weight: 600;
+}
+.cr {
+  display: grid;
+  grid-template-columns: 5em 1fr 2.4em 2.6em;
+  padding: 0.36em 0;
+  border-bottom: 0.08em solid #e6e2d7;
+}
+.cr > * {
+  font-size: 1.26em !important;
+  font-weight: 400;
+}
+.cr i {
+  color: #79736a;
+}
+.cr b {
+  text-align: right;
+  font-weight: 600;
+}
+.cr i:nth-child(3) {
+  text-align: right;
+}
+.pp .sum {
+  margin-top: 1.4em;
+  border-top: 0.16em solid var(--type);
+  padding-top: 0.7em;
+}
+.ln {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.42em 0.55em;
+  margin: 0 -0.55em;
+}
+.pp .ln > span,
+.pp .ln > b {
+  position: relative;
+  font-size: 1.42em;
+}
+.pp .ln > b {
+  font-weight: 600;
+}
+.pp .sum .ln:first-child > * {
+  font-size: 1.72em;
+}
+.pp .sum .ln:first-child u {
+  font-size: 1em;
+}
+.ln u {
+  position: absolute;
+  inset: 0.08em 0;
+  background: #ffc53d;
+  border-radius: 0.9em;
+  clip-path: inset(0 100% 0 0 round 0.9em);
+  transition: clip-path 0.2s var(--out);
+}
+.ln.hit u {
+  clip-path: inset(0 0 0 0 round 0.9em);
+  transition: clip-path 0.55s var(--out) 0.12s;
+}
+.pp footer {
+  position: absolute;
+  left: 3.4em;
+  right: 3.4em;
+  bottom: 3em;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.pp footer p {
+  margin: 0;
+  border-top: 0.08em solid #a9a395;
+  padding-top: 0.3em;
+  min-width: 10em;
+  color: #6b655a;
+  font-size: 1.1em;
+}
+.sig {
+  font-family: var(--hand);
+  font-size: 4.6em !important;
+  line-height: 0.8;
+  display: block;
+  margin: 0 0 0.04em 0.1em;
+  color: #1c2b5e;
+  white-space: nowrap;
+}
+.seal {
+  width: 8em;
+  height: 8em;
+  margin: 0 0 -0.6em;
+}
+.seal .rose {
+  stroke: #a3352f;
+  stroke-width: 0.45;
+}
+.seal.blue .rose {
+  stroke: #2b4a86;
+}
+.ielts .cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em;
+  margin-bottom: 0.8em;
+}
+.ielts .cells p {
+  border: 0.1em solid #b9b3a5;
+  padding: 0.5em 0.7em;
+  color: #6b655a;
+  margin: 0;
+}
+.ielts .cells b,
+.ielts .ln > b,
+.pass .ln > b {
+  display: block;
+  font-family: var(--typewriter);
+  font-weight: 400 !important;
+  color: var(--type);
+}
+.ielts .cells b {
+  font-size: 1.2em;
+}
+.pp.ielts .ln > b {
+  font-size: 1.75em;
+}
+.ielts .rose {
+  stroke: #4f6fa8;
+}
+.letter {
+  padding-top: 4.4em;
+}
+.letter p {
+  font-size: 1.45em;
+  line-height: 1.55;
+}
+.ner h4 {
+  text-align: center;
+  font-size: 2.3em;
+  margin: 0.4em 1em 0.5em;
+}
+.ln.mid {
+  justify-content: center;
+  width: max-content;
+  margin: 0 auto 1em;
+}
+.ner .abs {
+  margin: 0 2.4em 1.4em;
+  font-size: 1.1em;
+}
+.ner .cols {
+  columns: 2;
+  column-gap: 1.8em;
+}
+.ner .cols p {
+  font-size: 0.98em;
+  text-align: justify;
+  hyphens: auto;
+}
+.ner .cols h5 {
+  margin-top: 0;
+  color: var(--type);
+}
+.pass {
+  height: 29.7em;
+  background: #e9e4ee;
+  padding: 2.2em 2.8em;
+}
+.pass .rose {
+  stroke: #77508f;
+  stroke-width: 0.4;
+}
+.pass .wm {
+  inset: -30% 4% auto auto;
+  width: 78%;
+  opacity: 0.4;
+}
+.pass header {
+  border: 0;
+  margin: 0 0 0.4em;
+  padding: 0;
+}
+.pass h4 {
+  color: #4e2c63;
+}
+.pass .id {
+  display: grid;
+  grid-template-columns: 9.4em 1fr;
+  gap: 2em;
+}
+.pass .face {
+  height: 12em;
+  background: #cfc5d8;
+  overflow: hidden;
+}
+.pass .face svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: #8e7d9d;
+}
+.pass .ln {
+  flex-direction: column;
+  gap: 0;
+}
+.pp.pass .ln > span {
+  font-size: 1em;
+  color: #6b5a78;
+}
+.pp.pass .ln > b {
+  font-size: 1.6em;
+}
+.pass .bar {
+  display: inline-block;
+  width: 5.4em;
+  height: 0.95em;
+  background: var(--type);
+  margin-right: 0.35em;
+  vertical-align: -0.12em;
+}
+.pass .mrz {
+  font-family: var(--typewriter);
+  font-size: 1.42em;
+  letter-spacing: 0.06em;
+  margin: 1.2em 0 0;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.cv h4 {
+  font-size: 3em;
+}
+.cv p {
+  margin-bottom: 0.45em;
+}
+.slot {
+  position: relative;
+  background: #ffc53d;
+  border-radius: 0.4em;
+  padding: 0.05em 0.3em;
+  font-weight: 600;
+}
+.fld {
+  border: 0.1em solid #b9b3a5;
+  border-radius: 0.4em;
+  padding: 0.6em 0.9em;
+  margin-bottom: 0.9em;
+}
+.fld span {
+  display: block;
+  font-size: 1.05em !important;
+  color: #6b655a;
+}
+.fld b {
+  font-size: 1.5em !important;
+  font-weight: 600;
+}
+.form .box {
+  height: 7em;
+  border: 0.1em solid #b9b3a5;
+  border-radius: 0.4em;
+}
+.strip {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 4px;
+  height: 220px;
+}
+.strip .pp {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transition: transform 0.5s var(--out);
+  transform-origin: 0 0;
+  border-radius: 0;
+}

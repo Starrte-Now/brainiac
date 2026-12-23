@@ -219,6 +219,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@huggingface/tokenizers':
+        specifier: 0.2.0
+        version: 0.2.0
       '@kipi/base':
         specifier: workspace:*
         version: link:../../packages/base
@@ -228,9 +231,6 @@ importers:
       '@kipi/sync':
         specifier: workspace:*
         version: link:../../packages/sync
-      '@huggingface/tokenizers':
-        specifier: 0.2.0
-        version: 0.2.0
       arktype:
         specifier: 2.2.9
         version: 2.2.9
@@ -265,18 +265,24 @@ importers:
 
   apps/marketing:
     dependencies:
-      '@fontsource-variable/inter':
-        specifier: 5.3.0
-        version: 5.3.0
-      '@fontsource/instrument-serif':
-        specifier: 5.3.0
-        version: 5.3.0
+      '@fontsource-variable/funnel-display':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/funnel-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/source-serif-4':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@fontsource/courier-prime':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/mrs-saint-delafield':
+        specifier: 5.3.1
+        version: 5.3.1
       astro:
         specifier: 7.4.12
         version: 7.4.12(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-      motion:
-        specifier: 14.14.0
-        version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   apps/ocr:
     dependencies:
@@ -297,27 +303,18 @@ importers:
         specifier: 0.7.0
         version: 0.7.0(patch_hash=57068b23693cb834d9de2cb3941afd884bd8e768ce6f0c36b995c947a33d0b90)
     devDependencies:
-      '@kipi/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@cloudflare/workers-types':
         specifier: 5.20261114.1
         version: 5.20261114.1
+      '@kipi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
 
   apps/web:
     dependencies:
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@kipi/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@kipi/render':
-        specifier: workspace:*
-        version: link:../../packages/render
-      '@kipi/sync':
-        specifier: workspace:*
-        version: link:../../packages/sync
       '@codemirror/commands':
         specifier: 6.11.1
         version: 6.11.1
@@ -333,6 +330,15 @@ importers:
       '@formkit/auto-animate':
         specifier: 0.10.2
         version: 0.10.2
+      '@kipi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@kipi/render':
+        specifier: workspace:*
+        version: link:../../packages/render
+      '@kipi/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@number-flow/react':
         specifier: 0.6.2
         version: 0.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -412,15 +418,15 @@ importers:
 
   apps/worker:
     dependencies:
+      '@clerk/backend':
+        specifier: 3.34.0
+        version: 3.34.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@kipi/base':
         specifier: workspace:*
         version: link:../../packages/base
       '@kipi/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@clerk/backend':
-        specifier: 3.34.0
-        version: 3.34.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@simplewebauthn/server':
         specifier: 14.1.0
         version: 14.1.0
@@ -434,15 +440,15 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
-      '@kipi/sync':
-        specifier: workspace:*
-        version: link:../../packages/sync
       '@cloudflare/workers-types':
         specifier: 5.20261114.1
         version: 5.20261114.1
       '@electric-sql/pglite':
         specifier: 0.5.16
         version: 0.5.16
+      '@kipi/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -1444,11 +1450,20 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/inter@5.3.0':
-    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+  '@fontsource-variable/funnel-display@5.3.1':
+    resolution: {integrity: sha512-u5GTyNMjwzSlx4257sVfzeZY+nbiSJAYrGLtYVWJVaQMwwn3kQyF4HEPtXBlkMjyA1sNI41KI+csJDUfuRWWuA==}
 
-  '@fontsource/instrument-serif@5.3.0':
-    resolution: {integrity: sha512-mDiaIg0u67sYV59fie92Wz4sM8UiVlbL7fLxnFPCKkX15DMASEnQTREbaP5S5/3DCcsoAOcQ0sV9E4AeY4QqYQ==}
+  '@fontsource-variable/funnel-sans@5.3.1':
+    resolution: {integrity: sha512-7LFRRfP7oJc16Z78xmHuDRD4Q3NmgZhKC+JfVnb/QvsGrWiqEjFsSQiqjTpBn/29BOyd0m1EzxZfKWkTRJ2wMQ==}
+
+  '@fontsource-variable/source-serif-4@5.3.2':
+    resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
+
+  '@fontsource/courier-prime@5.3.1':
+    resolution: {integrity: sha512-IsBDcWOzJV5BeOjIN/kv0/DMTLWgRNidVXoR6lceeKNnUzQxQQ3vPgituqXqCAjts3iicyE9KT/hWBV6+JwdAw==}
+
+  '@fontsource/mrs-saint-delafield@5.3.1':
+    resolution: {integrity: sha512-JYytzXwEfEyDrqs/st8BoFimAQ2L/6oh73eLWBdSqiR3yJnn8cQfdr8s9Woael/a2d3YLw/sFj1m+lzngVCR7g==}
 
   '@formkit/auto-animate@0.10.2':
     resolution: {integrity: sha512-t2Z3y8b/zB3wPWwgpc6JDVm4q0ezb5vfe2mqfUrQJ7XziZY8iYuhocQ7eJdTzowRePihrNbZ/DNJoFa6Yi5blg==}
@@ -6371,9 +6386,15 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/inter@5.3.0': {}
+  '@fontsource-variable/funnel-display@5.3.1': {}
 
-  '@fontsource/instrument-serif@5.3.0': {}
+  '@fontsource-variable/funnel-sans@5.3.1': {}
+
+  '@fontsource-variable/source-serif-4@5.3.2': {}
+
+  '@fontsource/courier-prime@5.3.1': {}
+
+  '@fontsource/mrs-saint-delafield@5.3.1': {}
 
   '@formkit/auto-animate@0.10.2': {}
 

@@ -1,0 +1,11 @@
+---
+// A line of a document that a value can point at. The highlighter is a real element, so the story can draw it.
+interface Props {
+  name: string;
+  label: string;
+  value?: string;
+  class?: string;
+}
+const { name, label, value, class: className } = Astro.props;
+---
+<div class:list={["ln", className]} data-line={name}><u></u><span>{label}</span>{value && <b>{value}</b>}<slot /></div>
