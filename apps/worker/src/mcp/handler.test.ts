@@ -1,8 +1,12 @@
+import { type } from "arktype";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { serveMcp } from "./handler.ts";
 import type { RecordStub } from "./handler.ts";
 
+const Listed = type({
+  result: { tools: type({ name: "string", "annotations?": { "readOnlyHint?": "boolean" } }).array() },
+});
 type Tool = RecordStub["tool"];
 const found: Tool = async () => ({ ok: true, value: { hits: ["Passport P123"] } });
 const search = (text: string, id = 1) => ({
@@ -158,4 +162,13 @@ it("passes on an answer with no body as it is", async () => {
   expect(res.status).toBe(202);
   expect(res.body).toBeNull();
   expect(res.headers.has("server-timing")).toBe(false);
+});
+
+it("marks the tools that only read, which is what lets Claude Code run a turn's calls at once", async () => {
+  const res = await send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+  const text = await res.text();
+  const { result } = Listed.assert(JSON.parse(text.slice(text.indexOf("{"))));
+  const reads = result.tools.filter(({ annotations }) => annotations?.readOnlyHint).map(({ name }) => name);
+  expect(reads).toEqual(["describe", "query", "get", "search", "related", "ask", "draft", "photos"]);
+  expect(result.tools.length).toBeGreaterThan(reads.length);
 });
