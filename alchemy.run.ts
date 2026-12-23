@@ -41,6 +41,8 @@ export default Alchemy.Stack(
     const stack = Effect.gen(function* () {
       const blobs = yield* Cloudflare.R2.Bucket("blobs", { name: name(stage, "blobs"), forceDestroy: !prod });
       const jobs = yield* Cloudflare.Queues.Queue("jobs", { name: name(stage, "jobs") });
+      // Files are read in a line of their own, so a pile of scans never holds up anyone's search.
+      const fileJobs = yield* Cloudflare.Queues.Queue("file-jobs", { name: name(stage, "file-jobs") });
 
       const db = yield* Neon.Branch("db", {
         project: { projectId },
@@ -162,6 +164,7 @@ export default Alchemy.Stack(
           VAULT_KEY: yield* vaultKey(generation),
           ...(previousKey && { VAULT_KEY_PREVIOUS: previousKey }),
           JOBS: jobs,
+          FILE_JOBS: fileJobs,
           HYPERDRIVE: hyperdrive,
           SIGNING_SECRET: authSecret,
           STAGE: stage,
@@ -193,6 +196,12 @@ export default Alchemy.Stack(
         queueId: jobs.queueId,
         scriptName: worker.workerName,
         settings: { batchSize: 10, maxWaitTimeMs: 100 },
+      });
+      // Two are read at a time, so a larger batch would only leave files waiting on each other.
+      yield* Cloudflare.Queues.Consumer("file-jobs-consumer", {
+        queueId: fileJobs.queueId,
+        scriptName: worker.workerName,
+        settings: { batchSize: 2, maxWaitTimeMs: 100 },
       });
       const siteDomain = yield* optional("SITE_DOMAIN");
       const marketing = yield* Command.Build("marketing-pages", {

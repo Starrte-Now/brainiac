@@ -71,8 +71,11 @@ const mf = new Miniflare({
       compatibilityFlags: WORKER_FLAGS,
       durableObjects: { BASE: { className: "Base", useSQLite: true } },
       r2Buckets: ["BLOBS"],
-      queueProducers: { JOBS: { queueName: "jobs" } },
-      queueConsumers: { jobs: { maxBatchSize: 10, maxBatchTimeout: 0.1 } },
+      queueProducers: { JOBS: { queueName: "jobs" }, FILE_JOBS: { queueName: "file-jobs" } },
+      queueConsumers: {
+        jobs: { maxBatchSize: 10, maxBatchTimeout: 0.1 },
+        "file-jobs": { maxBatchSize: 2, maxBatchTimeout: 0.1 },
+      },
       secretsStoreSecrets: { VAULT_KEY: { store_id: "standalone", secret_name: "vault_key" } },
       // PGlite takes any user and password; Miniflare wants both.
       hyperdrives: { HYPERDRIVE: `postgres://postgres:postgres@127.0.0.1:${postgresPort}/postgres` },
