@@ -3175,3 +3175,21 @@ button.shelved-open:hover:not(.primary) {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* An offer of help never sits on the way out: it stays above whatever is at the foot of a page. */
+.feedback-ask {
+  right: 20px;
+  bottom: 100px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 20px;
+  border-radius: 24px;
+}
+@media (max-width: 760px) {
+  .feedback-ask {
+    right: 16px;
+    bottom: calc(156px + env(safe-area-inset-bottom));
+  }
+}
+.feedback-ask button {
+  flex: none;
+}

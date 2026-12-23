@@ -343,6 +343,7 @@ export async function start() {
   } catch {}
   const last = remembered();
   if (last) {
+    person = last;
     belongsTo(last);
     await openStore(last);
   }

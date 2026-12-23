@@ -3,7 +3,7 @@ import type { Manifest } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { SealCheck } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { commitField, editField, inputOf, isPartDate, partsOf, storedOf, wordsOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
@@ -144,16 +144,28 @@ function FieldInput({
   const { spec } = field;
   const named = field.part ?? field.name;
   let control;
-  const related =
-    spec.kind === "relation" && typeof field.value === "string"
-      ? client.state.remote.get(resolveNote(client, noteId, field.value) ?? "")
-      : undefined;
-  if (related)
+  // A field that points at other notes shows them by name, and each opens.
+  const pointed = [field.value].flat().map((value) => {
+    const to = typeof value === "string" ? resolveNote(client, noteId, value) : undefined;
+    const note = to === undefined ? undefined : client.state.remote.get(to);
+    return to !== undefined && note ? { to, name: titleOf(note) } : undefined;
+  });
+  const related = pointed.filter((to) => to !== undefined);
+  if (
+    (spec.kind === "relation" || spec.kind === "list") &&
+    related.length > 0 &&
+    related.length === pointed.length
+  )
     control = (
       <span className="value" id={id}>
-        <Link to="/n/$noteId" params={{ noteId: resolveNote(client, noteId, stored) ?? "" }}>
-          {titleOf(related)}
-        </Link>
+        {related.map(({ to, name }, i) => (
+          <Fragment key={to}>
+            {i > 0 && ", "}
+            <Link to="/n/$noteId" params={{ noteId: to }}>
+              {name}
+            </Link>
+          </Fragment>
+        ))}
       </span>
     );
   else if (!field.editable)
