@@ -8,7 +8,7 @@ Kipi works in the browser with nothing installed. Install the `kipi` CLI when yo
 2. Open **Account → Connect an agent** (also in **Folders**) and connect your agent ([Connect an agent](./connect-an-agent.md)).
 3. Tell your agent about a role or a project, or upload your CV on the site and let an agent with sensitive access file it from **Unorganized**. Your agent proposes notes, and you accept or reject them in **Proposals**. A LinkedIn export imports from a laptop ([Import your record](./import.md)).
 
-**Record** shows a getting-started checklist with an optional tour.
+**Data** shows a getting-started checklist with an optional tour.
 
 ## Command line
 

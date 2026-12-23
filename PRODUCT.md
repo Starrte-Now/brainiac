@@ -23,6 +23,10 @@ Kipi keeps a person's record as typed markdown notes with sources, synced live b
 laptops, and run by the Claude they already pay for. The site is where they read the record, edit it, and decide:
 verify values, approve or reject proposals, answer what their Claude asked.
 
+Files come in three ways: an agent adds them from the person's computer, the person adds many at once and asks their agent
+to put them away, or the person writes down what happened and their agent takes what matters from it later. So the site
+opens on what's there and how it's sorted, never on an empty page to fill.
+
 Success means the person trusts every number on an application because they checked it here, quickly.
 
 ## Positioning

@@ -2,12 +2,10 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
 import { tab } from "../../test/tab.ts";
-import { updateFile } from "../files.ts";
 import { useRecord } from "../record.ts";
-import type { FileItem, ProposalItem } from "../record.ts";
+import type { ProposalItem } from "../record.ts";
 import { Today } from "./Today.tsx";
 
-vi.mock(import("../files.ts"), () => ({ updateFile: vi.fn() }));
 vi.mock(import("../record.ts"), async (original) => ({
   ...(await original()),
   useRecord: vi.fn(),
@@ -34,16 +32,12 @@ const CHANGE: ProposalItem = {
   ],
 };
 
-function withRecord(
-  notes: ReadonlyArray<typeof PIANO>,
-  proposals: ReadonlyArray<ProposalItem> = [],
-  files: ReadonlyArray<FileItem> = [],
-) {
+function withRecord(notes: ReadonlyArray<typeof PIANO>, proposals: ReadonlyArray<ProposalItem> = []) {
   vi.mocked(useRecord).mockReturnValue({
     client: tab(...notes).client,
     status: "live",
     manifest: null,
-    files,
+    files: [],
     filesLoaded: true,
     schemaLoaded: true,
     proposals,
@@ -66,42 +60,7 @@ it("asks one thing at a time, and brings back what was put off", async () => {
   await screen.getByRole("button", { name: /^Skip/ }).click();
   await screen.getByRole("button", { name: "Done" }).click();
   await expect.element(screen.getByRole("heading", { name: "Nothing needs you." })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Back to your files" })).toBeVisible();
   await screen.getByRole("button", { name: "Show what you put off" }).click();
   await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
-});
-
-it("starts an empty record with one document", async () => {
-  withRecord([]);
-  await using screen = await render(<Today />);
-  await expect.element(screen.getByRole("heading", { name: "Start with one document." })).toBeVisible();
-  await expect.element(screen.getByText("Add files")).toBeVisible();
-});
-
-const upload = (name: string, sha: string): FileItem => ({
-  sha256: sha.repeat(64),
-  class: "unclassified",
-  kind: null,
-  mime: "image/jpeg",
-  bytes: 12_000,
-  checks: "unreadable",
-  findings: [],
-  confirmed: false,
-  path: `unorganized/files/${name}`,
-  name,
-  shared: false,
-});
-
-it("asks about the next file at once, and brings one back when its answer didn't save", async () => {
-  let refuse: (() => void) | undefined;
-  vi.mocked(updateFile).mockReturnValueOnce(
-    new Promise((resolve) => {
-      refuse = () => resolve({ kind: "offline" });
-    }),
-  );
-  withRecord([PIANO], [], [upload("passport.jpg", "a"), upload("photo 35x45.jpg", "b")]);
-  await using screen = await render(<Today />);
-  await screen.getByRole("button", { name: "Passport" }).click();
-  await expect.element(screen.getByText("photo 35x45.jpg")).toBeVisible();
-  refuse?.();
-  await expect.element(screen.getByText("passport.jpg", { exact: true })).toBeVisible();
 });

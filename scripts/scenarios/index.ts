@@ -6,6 +6,7 @@ import company from "./company.ts";
 import connectAgent from "./connect-agent.ts";
 import disconnectApp from "./disconnect-app.ts";
 import editNote from "./edit-note.ts";
+import filesHome from "./files-home.ts";
 import loosenNote from "./loosen-note.ts";
 import manyFiles from "./many-files.ts";
 import passkeyApproval from "./passkey-approval.ts";
@@ -29,6 +30,7 @@ export const SCENARIOS = {
   "connect-agent": connectAgent,
   "disconnect-app": disconnectApp,
   "edit-note": editNote,
+  "files-home": filesHome,
   "loosen-note": loosenNote,
   "many-files": manyFiles,
   "passkey-approval": passkeyApproval,

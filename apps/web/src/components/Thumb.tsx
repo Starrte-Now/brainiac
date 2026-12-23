@@ -34,6 +34,9 @@ async function storedThumb({ sha256, mime }: FileItem, signal: AbortSignal) {
   return url;
 }
 
+/** Pictures already drawn, so a page that moves to a pile arrives as itself, never as an empty sheet first. */
+const drawn = new Map<string, string>();
+
 /** Runs `load` once its place on the page comes into view, and never for one scrolled past. */
 function usePicture(key: string, load: ((signal: AbortSignal) => Promise<string | undefined>) | undefined) {
   const [made, setMade] = useState<{ readonly key: string; readonly url: string | undefined }>();
@@ -46,18 +49,23 @@ function usePicture(key: string, load: ((signal: AbortSignal) => Promise<string 
     watch.observe(element);
     return () => watch.disconnect();
   }, []);
-  const wanted = seen && load !== undefined && made?.key !== key;
+  const ready = made?.key === key ? made.url : drawn.get(key);
+  const wanted = seen && load !== undefined && made?.key !== key && ready === undefined;
   useEffect(() => {
     if (!wanted) return;
     const controller = new AbortController();
     load(controller.signal).then(
-      (url) => !controller.signal.aborted && setMade({ key, url }),
+      (url) => {
+        if (controller.signal.aborted) return;
+        if (url) drawn.set(key, url);
+        setMade({ key, url });
+      },
       () => !controller.signal.aborted && setMade({ key, url: undefined }),
     );
     return () => controller.abort();
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- `key` names what `load` reads.
   }, [wanted, key]);
-  return [place, load && made?.key === key ? made.url : undefined] as const;
+  return [place, load && ready] as const;
 }
 
 function Sheet({

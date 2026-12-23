@@ -46,7 +46,7 @@ function OverviewLoading() {
   return (
     <section className="overview">
       <header className="record-head">
-        <h1>Your record</h1>
+        <h1>Your data</h1>
       </header>
       <Skeleton loading label="Loading your record">
         {SAMPLE.map(([type, headlines]) => (
@@ -246,7 +246,7 @@ export function Overview() {
   return (
     <section className="overview" data-peek={(wide && shown !== undefined) || undefined}>
       <header className="record-head">
-        <h1>Your record</h1>
+        <h1>Your data</h1>
         <AddFile />
         <p data-tour="stats">
           {arriving(status)
@@ -257,7 +257,6 @@ export function Overview() {
           {status === "live" && schemaLoaded && reviewQueue(items).length > 0 && (
             <Link to="/review">Check them, worst first</Link>
           )}
-          {files.length > 0 && <Link to="/files">See your files</Link>}
         </p>
         {status === "offline" && (
           <p>This device's copy. The checks and your sensitive notes come in when you're online.</p>

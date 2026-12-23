@@ -1,4 +1,4 @@
-import { FileImage, MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
+import { MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
@@ -26,15 +26,15 @@ import { Say } from "./Say.tsx";
 import { Tree } from "./Tree.tsx";
 
 const PLACES = [
-  { to: "/", label: "Today" },
-  { to: "/record", label: "Record" },
+  { to: "/", label: "Files" },
+  { to: "/record", label: "Data" },
 ] as const;
 
-/** Notes, files and what's behind the record sit under Record. The old queue pages belong to Today. */
+/** Files come in and are asked about at home. Notes and what's behind them sit under Data. */
 const placeOf = (pathname: string) =>
-  /^\/(?:record|n\/|files|deleted)/.test(pathname)
+  /^\/(?:record|n\/|deleted)/.test(pathname)
     ? "/record"
-    : /^\/(?:$|review|questions|proposals|approvals)/.test(pathname)
+    : /^\/(?:$|files|today|review|questions|proposals|approvals)/.test(pathname)
       ? "/"
       : undefined;
 
@@ -47,13 +47,13 @@ function Places({ here }: { readonly here: string | undefined }) {
 }
 
 /** Its own component, so working out what waits never redraws the page under the header. */
-function Home({ onToday }: { readonly onToday: boolean }) {
+function Home({ asking }: { readonly asking: boolean }) {
   const { proposals, questions, unsorted, review } = useNeeds();
   const needed = proposals.length + questions.length + unsorted.length + review.length > 0;
   return (
-    <Link to="/" className="home" aria-label={needed ? "Today: something needs you" : "Today"}>
-      {/* On Today the dot is on the thing itself. */}
-      <Mark needed={needed && !onToday} />
+    <Link to="/" className="home" aria-label={needed ? "Your files: something needs you" : "Your files"}>
+      {/* Where something is asked, the dot is on the thing itself. */}
+      <Mark needed={needed && !asking} />
     </Link>
   );
 }
@@ -132,10 +132,6 @@ export function Shell({
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
       <CompanySide onOpen={() => setDrawer(false)} />
       <div className="side-links">
-        <Link className="deleted-link" to="/files" onClick={() => setDrawer(false)}>
-          <FileImage size={15} aria-hidden />
-          Your files
-        </Link>
         <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
           <Trash size={15} aria-hidden />
           Recently deleted
@@ -153,7 +149,7 @@ export function Shell({
     <MotionConfig reducedMotion="user" transition={BASE}>
       <div className="app">
         <header className="bar">
-          <Home onToday={here === "/"} />
+          <Home asking={pathname === "/" || pathname === "/today"} />
           <nav data-tour="nav" aria-label="Main">
             <Places here={here} />
             <CompanyPlaces />
@@ -204,7 +200,7 @@ export function Shell({
         </nav>
         {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
         {companyId === undefined && <DropAnywhere />}
-        <AddingDock shown={pathname !== "/files"} />
+        <AddingDock shown={pathname !== "/"} />
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
         <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />

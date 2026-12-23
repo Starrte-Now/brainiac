@@ -4,7 +4,8 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 ## Find a note
 
-- **Record** (site): Everything you've kept, grouped by kind, with each item's value and whether you checked it.
+- **Files** (site): Where you land. What just arrived comes first, then every file in piles of its own pages.
+- **Data** (site): Everything you've kept, grouped by kind, with each item's value and whether you checked it.
 - **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. Every word you type must appear in the note's title, path, or uploaded file name, so "ielts" lists your IELTS notes. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. It works offline.
 - **Folders** (site): The folder tree, with a search box. Notes go by their titles.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
@@ -19,23 +20,31 @@ A note shows a form for the fields its type defines, with the page it came from 
 - **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it. A tick shows beside a field once its change is saved.
 - **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
-- **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Record** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
+- **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Data** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
 - **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.
 
-Add files with **Add files** on **Record**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, go to [Your files](#add-many-files). The site doesn't create other notes. New notes come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move, privacy, delete** at the end of a note moves it to another folder or deletes it. A deleted note stays in **Recently deleted** for **30 days**.
+Add files with **Add files** on **Files** or **Data**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). The site doesn't create other notes. New notes come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move, privacy, delete** at the end of a note moves it to another folder or deletes it. A deleted note stays in **Recently deleted** for **30 days**.
 
 ## Add many files
 
-**Your files** shows each file as it arrives, with its picture and how far along it is. Open it from **Record**, **Folders** or **Find anything**.
+**Files** shows each file as it arrives, with its picture and how far along it is.
 
-- **Say what they are**: Kipi guesses from the name. Press the guess, such as **Passport?**, if it's right. To answer for several at once, press **Choose several**, pick them, then **They are…**.
+- **Give them to Claude**: Kipi shows how many files your agent will read, and which stay with you. Then it copies what to ask and opens Claude. Your agent names each file, moves it where it belongs and adds the facts it proves. Each page leaves **Just arrived** once its note has moved. If your agent only [suggests changes](./connect-an-agent.md#levels), they wait for you at the top of **Files** first.
+- **What stays with you**: Photos, scans, and anything that looks like a passport, an ID, a visa or a bank statement. Giving files to your agent never includes them.
+- **Say what they are yourself**: Kipi guesses from the name. Press the guess, such as **Passport?**, if it's right, or drag the page onto a pile. To answer for several at once, press **Choose several**, pick them, then **They are…**.
 - **Go through them**: Each file opens beside its name, issuer and dates, so you can check and fix them. Move with **Next** and **Previous**, or the arrow keys.
 - **Not added**: A file that didn't make it stays listed with the reason, such as being empty or over **25 MB**. **Try again** sends it again.
 - **Connection lost**: The rest wait and go on by themselves once you're back. Keep the tab open until they're in.
 - **Added twice**: Kipi keeps one copy of a file and says it was already there.
 
-**Today** also asks about files nobody has sorted, one at a time.
+## Look through your piles
+
+Press a pile to spread it out where it lies. **Gather by** sorts the same files another way:
+
+- **Kind**: Transcripts, letters, certificates and so on.
+- **Month**: When each file came in.
+- **What it's for**: The application whose packet names the file, or whose folder holds it.
 
 ## Open a file
 

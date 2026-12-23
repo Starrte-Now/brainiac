@@ -9,19 +9,9 @@ import { useKey } from "../keys.ts";
 import { useOnline } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
-import { fileLabel } from "./Files.tsx";
 
 /** One press says what a file is. The likeliest kind comes first; any other word can be typed. */
-export function WhatIsThis({
-  file,
-  onDone,
-  onFailed,
-}: {
-  readonly file: FileItem;
-  readonly onDone?: () => void;
-  /** Given, the answer counts at once and saves behind the next question. This brings the file back if it doesn't. */
-  readonly onFailed?: () => void;
-}) {
+export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly onDone?: () => void }) {
   const online = useOnline();
   const { kinds, likely } = guessKinds(file);
   const [typing, setTyping] = useState(false);
@@ -46,18 +36,7 @@ export function WhatIsThis({
     onDone?.();
     return undefined;
   }
-  async function saveBehind(kind: string, failed: () => void) {
-    onDone?.();
-    const answer = await updateFile(`/api/files/${file.sha256}/kind`, { kind });
-    if (answer.kind === "ok") return;
-    toast.error(`${fileLabel(file)}: ${errorOf(answer, "That didn't save.")}`);
-    failed();
-  }
-  // Text that waits for a passkey can't be answered ahead: the passkey is asked for here.
-  const choose = (kind: string) =>
-    onFailed && file.text !== "waiting"
-      ? void saveBehind(kind, onFailed)
-      : void save(kind).then((failed) => setProblem(failed?.error));
+  const choose = (kind: string) => void save(kind).then((failed) => setProblem(failed?.error));
   // One key never opens a file to agents. That takes a press on the button, under the line that says so.
   const quick = likely !== undefined && !opensToAgents(file, likely);
   useKey("y", quick && online && !busy && !typing && !asked ? () => choose(likely) : undefined);

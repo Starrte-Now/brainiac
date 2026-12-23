@@ -1149,46 +1149,6 @@ select:focus {
   padding: 0 10px;
   color: var(--fg);
 }
-.today[data-kind="file"] {
-  max-width: 1360px;
-}
-.sorting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(32px, 6vw, 110px);
-}
-.today .one > li.sorting::before {
-  display: none;
-}
-.sorting h2 {
-  margin: 0;
-  font: 600 clamp(44px, 5.4vw, 84px) / 0.98 var(--display);
-  letter-spacing: -0.045em;
-}
-.sorting h2::before {
-  content: "";
-  display: block;
-  width: 16px;
-  height: 16px;
-  margin-bottom: 22px;
-  border-radius: 50%;
-  background: var(--amber);
-}
-.sorting p {
-  margin: 14px 0 28px;
-  color: var(--fg-muted);
-  font-size: 19px;
-  overflow-wrap: anywhere;
-}
-.sorting .proof-page {
-  min-height: 300px;
-  display: grid;
-  align-items: center;
-}
-.today[data-kind="file"] .after {
-  margin-left: calc(50% + clamp(16px, 3vw, 55px));
-}
 /* The form reads as facts; a field shows itself as one when it's wanted. */
 .fields label > .field-name::first-letter {
   text-transform: uppercase;
@@ -1200,22 +1160,6 @@ select:focus {
   color: var(--fg-faint);
 }
 @media (max-width: 760px) {
-  .sorting {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
-  }
-  .sorting h2::before {
-    margin-bottom: 14px;
-  }
-  .sorting p {
-    margin: 8px 0 18px;
-  }
-  .sorting .proof-page {
-    min-height: 190px;
-  }
-  .today[data-kind="file"] .after {
-    margin-left: 0;
-  }
   .kinds button {
     min-height: 48px;
     padding: 0 16px;
@@ -2698,14 +2642,22 @@ button.title-edit:active:not(:disabled) {
   padding: clamp(18px, 5vh, 56px) 24px 120px;
 }
 .files-page .record-head {
-  margin-bottom: 14px;
+  margin-bottom: 22px;
+}
+.files-page .record-head p:empty {
+  display: none;
 }
 .files-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 4px 8px;
+  margin: 26px 0 0;
+}
+.files-tools > a {
+  margin-right: 10px;
+  color: var(--fg);
+  font-weight: 600;
 }
 .files-tools p {
   flex: 1 1 100%;
@@ -2714,12 +2666,6 @@ button.title-edit:active:not(:disabled) {
 .files-tools [aria-pressed="true"] {
   background: var(--fg);
   color: var(--bg);
-}
-#unsorted {
-  margin-top: 34px;
-  color: var(--fg);
-  font: 600 clamp(28px, 3vw, 40px) / 1.05 var(--display);
-  letter-spacing: -0.04em;
 }
 .files-page .group > p {
   max-width: 44em;
@@ -2816,15 +2762,11 @@ button.shelved-open:hover:not(.primary) {
   }
 }
 .shelved > button:not(.shelved-open),
-.shelved > :is(.said-kind, .ask-kind) {
+.shelved > .ask-kind {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-}
-.said-kind {
-  color: var(--ok);
-  font-weight: 600;
 }
 .ask-kind {
   color: var(--fg-muted);
@@ -2961,10 +2903,318 @@ button.shelved-open:hover:not(.primary) {
   font-weight: 600;
   text-decoration: none;
 }
-.sorting .see-all {
-  display: inline-block;
-  margin: -14px 0 22px;
+/* Home: what just arrived on its own ground, then the piles on the open table */
+.dot,
+.tray h2[data-needed]::before {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.needs-you {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin: 6px 0 26px;
+}
+.needs-you p {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+.needs-you small {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 16px;
+}
+.needs-you strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 600 25px / 1.15 var(--display);
+  letter-spacing: -0.03em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.needs-you strong[data-value] {
+  font-size: 52px;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.tray {
+  padding: 24px 26px 26px;
+  border-radius: 24px;
+  background: var(--bg-raised);
+}
+.tray > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+.tray h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+  font: 600 30px / 1.05 var(--display);
+  letter-spacing: -0.035em;
+}
+.tray h2[data-needed]::before {
+  content: "";
+}
+.tray > p {
+  max-width: 46em;
+  margin: 6px 0 0;
+  color: var(--fg-muted);
+}
+.tray > .shelf {
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  margin-top: 20px;
+}
+.tray > .shelf + p {
+  margin-top: 22px;
+}
+.tray .shelved,
+.pile-spread .shelved {
+  /* A page leaves here for its pile, and mustn't be cut off on the way. */
+  content-visibility: visible;
+}
+.tray .shelved:nth-child(3n + 1) .sheet {
+  rotate: -1.4deg;
+}
+.tray .shelved:nth-child(3n) .sheet {
+  rotate: 1.2deg;
+}
+.shelved > button:not(.shelved-open) {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.hand-over {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+  margin: 14px 0 26px;
+}
+.hand-over p {
+  margin: 0;
+  font-size: 18px;
+}
+.hand-over .hand-prompt {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--bg-input);
+  color: var(--fg-prose);
+  font-size: 16px;
+}
+.hand-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hand-files button {
+  min-height: 40px;
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.hand-files [aria-pressed="false"] {
+  background: none;
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
+.hand-over .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.put-away {
+  display: flex;
+  align-items: center;
+  margin: 18px 0 0;
+  font-weight: 600;
+}
+.gather {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 26px 0 22px;
+}
+.gather > span {
+  margin-right: 8px;
+  color: var(--fg-muted);
+}
+.gather button[aria-pressed="true"] {
+  background: var(--bg-input);
   color: var(--fg);
+}
+.piles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-auto-flow: dense;
+  gap: 44px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pile {
+  position: relative;
+  min-width: 0;
+}
+.pile > .pile-open,
+.pile > .pile-open:hover:not(.primary) {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 500;
+  text-align: left;
+}
+.pile-pages {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1.04;
+  margin-bottom: 18px;
+}
+.pile strong {
+  display: block;
+  font: 600 21px / 1.15 var(--display);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.pile small {
+  display: block;
+  margin-top: 4px;
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.page {
+  display: block;
+}
+.pile-pages > .page {
+  position: absolute;
+  bottom: 0;
+  left: 11%;
+  width: 72%;
+}
+.pile-pages .sheet {
+  transform-origin: 50% 100%;
+  transition: transform 0.26s var(--ease);
+}
+.pile-pages > .page:nth-last-child(2) .sheet {
+  transform: translate(9%, -5%) rotate(5deg);
+}
+.pile-pages > .page:nth-last-child(3) .sheet {
+  transform: translate(-7%, -8%) rotate(-5deg);
+}
+.pile-pages > .page:nth-last-child(4) .sheet {
+  transform: translate(3%, -12%) rotate(1.5deg);
+}
+.pile[data-over] .page:nth-last-child(1) .sheet {
+  transform: translateY(5%);
+}
+.pile[data-over] .page:nth-last-child(2) .sheet {
+  transform: translate(18%, -8%) rotate(11deg);
+}
+.pile[data-over] .page:nth-last-child(3) .sheet {
+  transform: translate(-16%, -10%) rotate(-11deg);
+}
+.pile[data-over] .page:nth-last-child(4) .sheet {
+  transform: translate(3%, -19%) rotate(1deg);
+}
+@media (hover: hover) {
+  .pile-open:hover .page:nth-last-child(1) .sheet {
+    transform: translateY(3%);
+  }
+  .pile-open:hover .page:nth-last-child(2) .sheet {
+    transform: translate(16%, -7%) rotate(9deg);
+  }
+  .pile-open:hover .page:nth-last-child(3) .sheet {
+    transform: translate(-14%, -9%) rotate(-9deg);
+  }
+  .pile-open:hover .page:nth-last-child(4) .sheet {
+    transform: translate(3%, -17%) rotate(1deg);
+  }
+}
+.pile-spread {
+  position: relative;
+  grid-column: 1 / -1;
+  padding: 20px 0 30px;
+  border-block: 1px solid var(--border);
+}
+.pile-spread > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pile-spread h2 {
+  margin: 0;
+  font: 600 28px / 1.05 var(--display);
+  letter-spacing: -0.035em;
+}
+@media (max-width: 760px) {
+  .files-page {
+    padding-inline: 18px;
+  }
+  .tray {
+    margin-inline: -6px;
+    padding: 18px 16px 20px;
+    overflow: hidden;
+  }
+  .tray > header > .primary {
+    flex: 1 1 100%;
+  }
+  /* One row to swipe, so the piles below stay in sight. */
+  .tray > .shelf {
+    display: flex;
+    gap: 18px;
+    margin-inline: -16px;
+    padding: 6px 16px 4px;
+    overflow-x: auto;
+    scroll-padding: 16px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .tray > .shelf > .shelved {
+    flex: 0 0 122px;
+    scroll-snap-align: start;
+  }
+  .gather {
+    gap: 0;
+    margin-inline: -10px;
+  }
+  .gather > span {
+    display: none;
+  }
+  .gather button {
+    padding-inline: 16px;
+  }
+  .piles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 18px;
+  }
+  .pile-spread .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pile-pages .sheet {
+    transition: none;
+  }
 }
 
 /* Going through them: the page and what it says, with the rest a press away */

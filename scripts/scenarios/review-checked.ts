@@ -36,8 +36,8 @@ export default {
           .waitFor({ state: "detached" });
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.getByRole("link", { name: "Back to Today" }).click();
-        await page.getByRole("link", { name: "Record", exact: true }).first().click();
+        await page.getByRole("link", { name: "Back to your files" }).click();
+        await page.getByRole("link", { name: "Data", exact: true }).first().click();
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })

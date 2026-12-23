@@ -58,10 +58,10 @@ one-at-a-time pages are in `apps/web/src/look.css`, which loads after it.
 
 ## The dot
 
-- On **Today** the dot sits on the thing itself: the decimal point of the value being checked (`Figure.tsx`), or above a
-  question or a change.
+- Where something is asked, the dot sits on the thing itself: beside what needs you or what just arrived on **Files**, on
+  the decimal point of the value being checked (`Figure.tsx`), or above a question or a change on **Today**.
 - On every other page it is the logo's ninth hole (`Mark.tsx`), and only while something waits.
-- When nothing waits, there is no dot anywhere, and Today says so.
+- One dot at a time: on **Files**, what someone waits on takes it from what just arrived. When nothing waits there is none.
 - Never use amber for a warning, a badge, a hover or decoration.
 
 ## Colors
@@ -83,21 +83,25 @@ screen allows in review.
 
 ## Layout
 
-- **Bar**: the logo, Today, Record, Folders, Find, account. On a phone the places move to a bar at the bottom.
-- **Today** (`Today.tsx`) is one queue: approvals, proposals and questions first, then review, worst first. It shows one
+- **Bar**: the logo, Files, Data, Folders, Find, account. On a phone the places move to a bar at the bottom.
+- **Today** (`Today.tsx`) is one queue, opened from Files: approvals, proposals and questions first, then review, worst first. It shows one
   card, says how many come after it, and lets the person put a card off.
 - **Review**: the page that proves a value on the left, on the pile of what's left, and the value on the right. The
   answer buttons stay in one place from card to card.
-- **Record** opens on the person's years (`Timeline.tsx`): bars for what lasted, points for what happened, a flag for a
+- **Data** opens on the person's years (`Timeline.tsx`): bars for what lasted, points for what happened, a flag for a
   deadline ahead. Under it, a plain list grouped by kind (`groupRank` in `names.ts`): a name, a detail, its value, and
   whether it was checked. With room, the page behind the row under the pointer lies beside the list, or an index card
   when nothing proves it yet (`Peek.tsx`).
 - **A note** puts its fields beside its page, the number people come for first and largest. Moving, privacy, deleting and
   its path fold away under one line.
 - **Folders** is a drawer with the file tree. It shows names, never file names (`tree.ts`).
-- **Files** (`FilesPage.tsx`) is every file as a sheet. What's arriving, what failed and what isn't sorted come first. One
-  press takes the likely answer, and a sheet stays where it is once answered. A file's own page (`FilePage.tsx`) puts the
-  document beside its name and dates, with the next one always in the same place.
+- **Files** (`FilesPage.tsx`) is home. The first thing that needs the person is one line at the top (`NeedsYou.tsx`). What
+  just arrived lies on its own ground, with one button that gives it all to their agent (`HandOver.tsx`). Everything else
+  is in piles of its own pages (`Piles.tsx`), gathered by kind, month or application. A pile spreads out where it lies.
+- **A page keeps its identity.** It travels from the tray to its pile and from a pile to its spread (`FileSheet.tsx`), only
+  when a person or their agent moved it. A page counts as put away once its note has left `unorganized/`, never sooner.
+- **A file's own page** (`FilePage.tsx`) puts the document beside its name and dates, with the next one always in the same
+  place.
 - **Account** (`auth/account.ts`) opens on who can read the record. Each agent is a sentence, and its underlined words are
   what the person can change, right under it. The rest is one line each.
 - **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.

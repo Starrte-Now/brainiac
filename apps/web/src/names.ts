@@ -1,4 +1,9 @@
+import { likelyKind } from "@kipi/core";
+import type { FileKind as Kind } from "@kipi/core";
+
 import type { FileItem } from "./record.ts";
+
+export type { FileKind as Kind } from "@kipi/core";
 
 /** What a file can be, in the words a person would use. Any other word they type is kept as they typed it. */
 const KINDS = {
@@ -12,8 +17,7 @@ const KINDS = {
   letter: "Letter",
   cv: "CV",
   "bank-statement": "Bank statement",
-} as const satisfies Readonly<Record<string, string>>;
-export type Kind = keyof typeof KINDS;
+} as const satisfies Readonly<Record<Kind, string>>;
 const isKind = (kind: string): kind is Kind => Object.hasOwn(KINDS, kind);
 
 export const KIND_CHOICES: ReadonlyArray<readonly [string, string]> = Object.entries(KINDS);
@@ -23,6 +27,23 @@ const sentence = (words: string) => {
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 };
 export const kindLabel = (kind: string) => (isKind(kind) ? KINDS[kind] : sentence(kind));
+
+/** A pile of one kind, by what it holds. A kind someone typed keeps their word. */
+const PILES: Readonly<Record<string, string>> = {
+  passport: "Passports",
+  "national-id": "ID cards",
+  visa: "Visas",
+  photo: "Photos of me",
+  transcript: "Transcripts",
+  "test-report": "Test reports",
+  certificate: "Certificates",
+  letter: "Letters",
+  cv: "CVs",
+  "bank-statement": "Bank statements",
+  document: "Documents",
+  other: "Everything else",
+};
+export const pileLabel = (kind: string) => PILES[kind] ?? kindLabel(kind);
 
 const ALIASES: Readonly<Record<string, Kind>> = {
   id: "national-id",
@@ -34,6 +55,9 @@ const ALIASES: Readonly<Record<string, Kind>> = {
   headshot: "photo",
   "passport-photo": "photo",
   marksheet: "transcript",
+  "reference-letter": "letter",
+  "recommendation-letter": "letter",
+  "score-report": "test-report",
 };
 
 /** A kind someone typed, as the record keeps it: their word for one Kipi knows is that one. */
@@ -108,26 +132,13 @@ export function nameOf(title: string, file: FileItem | undefined): string {
   return file.name ?? title;
 }
 
-const HINTS: ReadonlyArray<readonly [Kind, RegExp]> = [
-  ["passport", /passport|passeport|reisepass|\bpass\b|パスポート|جواز/iu],
-  ["national-id", /\bid[-_ ]?(?:card|kort)|identity|residence|permit|\bnid\b/iu],
-  ["visa", /visa/iu],
-  ["photo", /photo|foto|passbild|headshot|portrait|写真|\d{2}\s?x\s?\d{2}/iu],
-  ["transcript", /transcript|marksheet|grades/iu],
-  ["test-report", /ielts|toefl|\bgre\b|\bsat\b|score|\btrf\b/iu],
-  ["cv", /\bcv\b|(?:^|[ _])cv[ _.]|resume|résumé/iu],
-  ["letter", /letter|reference|recommendation/iu],
-  ["certificate", /certificate|diploma|degree|licen[cs]e|examensbevis/iu],
-  ["bank-statement", /bank|statement/iu],
-];
-
 /** The kinds to offer, likeliest first. `sure` when the file itself gave it away, not only its name. */
 export function guessKinds(file: Pick<FileItem, "name" | "mime" | "findings">): {
   readonly kinds: ReadonlyArray<Kind>;
   readonly likely: Kind | undefined;
 } {
   const name = file.name ?? "";
-  const named = HINTS.find(([, pattern]) => pattern.test(name))?.[0];
+  const named = likelyKind(name);
   const identity = file.findings.includes("mrz");
   const likely = identity ? (named === "national-id" || named === "visa" ? named : "passport") : named;
   const picture = file.mime.startsWith("image/");
