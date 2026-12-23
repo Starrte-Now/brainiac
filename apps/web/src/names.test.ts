@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fieldLabel, guessKinds, nameOf, opensToAgents, timeLeft, typedKind, whoSees } from "./names.ts";
+import {
+  fieldLabel,
+  guessKinds,
+  nameOf,
+  opensToAgents,
+  plainLine,
+  plainly,
+  timeLeft,
+  typedKind,
+  whoSees,
+} from "./names.ts";
 import type { FileItem } from "./record.ts";
 
 const file = (change: Partial<FileItem> = {}): FileItem => ({
@@ -91,4 +101,16 @@ it("knows when an answer could let agents read a file, even while it's still bei
   expect(opensToAgents({ ...pdf, checks: "found" }, "transcript")).toBe(false);
   expect(opensToAgents({ ...pdf, confirmed: true }, "transcript")).toBe(false);
   expect(opensToAgents(file(), "photo")).toBe(false);
+});
+
+it("says stored values the way people do, and leaves names and addresses alone", () => {
+  expect(plainLine("ielts-academic · 2026-11-02 · expires 2028-11")).toBe(
+    "IELTS Academic · 2 November 2026 · expires November 2028",
+  );
+  expect(["toefl-ibt", "northvale", "https://campus.tum.de", "2026"].map(plainly)).toEqual([
+    "TOEFL iBT",
+    "northvale",
+    "https://campus.tum.de",
+    "2026",
+  ]);
 });

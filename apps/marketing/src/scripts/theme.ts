@@ -1,4 +1,4 @@
-// The white background. The page's head applies the choice, or the device's own setting, before the first paint.
+// The cream background. The page's head applies the choice, or the device's own setting, before the first paint.
 import { one } from "./math.ts";
 
 const KEY = "kipi:theme";
@@ -9,8 +9,8 @@ export function startTheme(still: boolean) {
   const color = one('meta[name="theme-color"]');
   const label = () => {
     const white = root.dataset["theme"] === "white";
-    button.setAttribute("aria-label", white ? "Use the black background" : "Use the white background");
-    color.setAttribute("content", white ? "#ffffff" : "#000000");
+    button.setAttribute("aria-label", white ? "Use the black background" : "Use the cream background");
+    color.setAttribute("content", white ? "#f6f1e6" : "#000000");
   };
   const set = (white: boolean) => {
     if (white) root.dataset["theme"] = "white";

@@ -50,4 +50,4 @@ Files load only while you are online. A vault document, or a file whose kind you
 
 ## Change the background
 
-The site is black or white, following your device. To choose one yourself, open **Find anything**, type "background", and pick it. This browser remembers your choice, on the account pages too.
+The site is black, or cream like paper, following your device. To choose one yourself, open **Find anything**, type "background", and pick it. This browser remembers your choice, on the account pages too.

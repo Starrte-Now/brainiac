@@ -30,7 +30,7 @@ const page = (title: string, body: string, script: string, head = "", heading = 
 <title>${title} · Kipi</title><meta name="theme-color" content="#000000"><script src="/theme.js"></script><link rel="stylesheet" href="/fonts.css">${head}
 <style>
 :root{--bg:#000;--raised:#131313;--input:#1c1c1c;--hover:#262626;--line:#262626;--line-2:#3a3a3a;--fg:#fff;--muted:#a3a3a3;--faint:#949494;--accent:#fff;--on-accent:#000;--danger:#ff9a8c;--ink:#000;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--display:"Funnel Display Variable",system-ui,sans-serif;color-scheme:dark}
-[data-theme=white]{--bg:#fff;--raised:#f5f5f5;--input:#eee;--hover:#e4e4e4;--line:#e2e2e2;--line-2:#c9c9c9;--fg:#111;--muted:#5c5c5c;--faint:#6b6b6b;--accent:#111;--on-accent:#fff;--danger:#b3261e;color-scheme:light}
+[data-theme=white]{--bg:#f6f1e6;--raised:#fffaf0;--input:#ebe3d2;--hover:#e1d7c2;--line:#ddd3be;--line-2:#bfb39a;--fg:#211c14;--muted:#5e5546;--faint:#6a604f;--accent:#211c14;--on-accent:#fffaf0;--danger:#a62b1f;color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
 header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}

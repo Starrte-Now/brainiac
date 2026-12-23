@@ -48,6 +48,8 @@ Choose **Check them, worst first** on **Record**, or carry on from **Today**. Re
 | `s` | **Skip**          | Next item, nothing saved.                       |
 | `u` | **Undo**          | Puts the last step back.                        |
 
+To fix the large value where it stands, press it, type the right one and press `Enter`. **Undo** puts it back.
+
 On a phone, swipe right for **Correct** and left for **Skip**.
 
 When a value has a page behind it, such as a PDF of your transcript, the page opens beside the value and the value is highlighted. Kipi highlights only a value the page prints once, so check the line yourself when there's no highlight. A vault document never opens by itself.

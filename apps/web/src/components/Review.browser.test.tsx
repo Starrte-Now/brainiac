@@ -75,7 +75,7 @@ it("a checked body that has gained a value field shows both, since Correct renew
     piano(`date: 2024-06-20\nverified: {by: human, at: ${isoDay(-400)}, rev: 3, fields: [], body: true}\n`),
   );
   await using screen = await render(<Review />);
-  await expect.element(screen.getByText("2024-06-20")).toBeVisible();
+  await expect.element(screen.getByText("20 June 2024")).toBeVisible();
   await expect
     .element(screen.getByRole("region", { name: "body" }).getByRole("img", { name: "checked" }))
     .toBeInTheDocument();
