@@ -1,7 +1,7 @@
 // The white background. The page's head applies the choice, or the device's own setting, before the first paint.
 import { one } from "./math.ts";
 
-export const KEY = "kipi:theme";
+const KEY = "kipi:theme";
 
 export function startTheme(still: boolean) {
   const root = document.documentElement;
