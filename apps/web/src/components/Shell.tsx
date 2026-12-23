@@ -15,7 +15,6 @@ import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
-
 import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
