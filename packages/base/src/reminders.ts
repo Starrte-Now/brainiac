@@ -1,6 +1,7 @@
 import { expiresIn, nextStageAt, remindable, stageOf, str } from "@kipi/core";
 import type { Stage } from "@kipi/core";
 
+import { isCompany } from "./connections.ts";
 import { emailOn } from "./emails.ts";
 import { DAY_MS } from "./hold.ts";
 import { finishJob } from "./jobs.ts";
@@ -105,18 +106,38 @@ export function reminderWork(sql: Sql, now: number): Reminder {
   };
 }
 
+function mark(sql: Sql, covered: ReadonlyArray<Waiting>, sent: 0 | 1): void {
+  for (const row of covered)
+    sql.all(
+      "UPDATE reminders SET sent = ? WHERE noteId = ? AND expires = ? AND stage = ?",
+      sent,
+      row.noteId,
+      row.expires,
+      row.stage,
+    );
+}
+
+/**
+ * What the job mails on this run. A company's goes to several people, so it counts as sent from here on: a run that
+ * dies between two of them, or never says it finished, leaves nothing for the next one to mail again.
+ */
+export function takeReminders(sql: Sql, now: number): Reminder {
+  return sql.transaction(() => {
+    const work = reminderWork(sql, now);
+    if (isCompany(sql)) mark(sql, work.covered, 1);
+    return work;
+  });
+}
+
+/** Puts back what a company's run took, once it is known that none of the owners got it. */
+export function returnReminders(sql: Sql, covered: ReadonlyArray<Waiting>): void {
+  if (isCompany(sql)) sql.transaction(() => mark(sql, covered, 0));
+}
+
 export function installReminders(
   sql: Sql,
   jobId: string,
   covered: ReadonlyArray<Waiting>,
 ): "installed" | "dropped" {
-  return finishJob(sql, jobId, () => {
-    for (const row of covered)
-      sql.all(
-        "UPDATE reminders SET sent = 1 WHERE noteId = ? AND expires = ? AND stage = ?",
-        row.noteId,
-        row.expires,
-        row.stage,
-      );
-  });
+  return finishJob(sql, jobId, () => mark(sql, covered, 1));
 }

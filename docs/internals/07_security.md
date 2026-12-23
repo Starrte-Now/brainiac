@@ -298,6 +298,9 @@ Code: [`companies.ts`](../../apps/worker/src/companies.ts), [`company-routes.ts`
   ([`company.ts`](../../packages/base/src/company.ts)). It holds back a name or summary that has a name from `team/` or
   an email address in it. A name that isn't in `team/`, like a customer's, it can't know, so the person's own look at
   the proposal is the last check.
+- **A reminder's owners are read as it is sent** ([`reminders.ts`](../../apps/worker/src/reminders.ts)), so someone who
+  left or was lowered gets none. The record counts a company's as sent when the job takes it, and puts it back only when
+  no owner got it. The titles and the company's name, which editors write, go in without links.
 - What is left: a write to a path a hidden note holds says the path is taken, as for any connection. It names only the
   path that was asked for. A grant the person takes back in their own record holds from the agent's next call.
 

@@ -81,6 +81,7 @@ import {
   connectionOf,
   decide,
   digest,
+  emailOn,
   emails,
   setEmail,
   samplesOf,
@@ -145,7 +146,8 @@ import {
   SLOW,
   undoRun,
   installReminders,
-  reminderWork,
+  returnReminders,
+  takeReminders,
   usageOf,
 } from "@kipi/base";
 import type { IndexHealth, Job, Sample } from "@kipi/base";
@@ -774,6 +776,14 @@ export class Base extends DurableObject<Env> {
   emails(email?: Email, on?: boolean): Record<Email, boolean> {
     if (email !== undefined && on !== undefined) setEmail(this.sql, email, on);
     return emails(this.sql);
+  }
+
+  /** Whether a company's owners are mailed what expires: one switch for all of them, for any of them to change. */
+  companyReminders(caller: Caller & { readonly member: Member }, on?: boolean): { on: boolean } | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    if (on !== undefined) setEmail(this.sql, "reminders", on);
+    return { on: emailOn(this.sql, "reminders") };
   }
 
   async searchSharing(
@@ -1591,7 +1601,7 @@ export class Base extends DurableObject<Env> {
       if (work) return { kind: "drift", work };
       throw new Error(`drift job ${jobId} has no profile to read`);
     }
-    if (!("file" in input)) return { kind: "remind", reminder: reminderWork(this.sql, Date.now()) };
+    if (!("file" in input)) return { kind: "remind", reminder: takeReminders(this.sql, Date.now()) };
     const { file } = input;
     const object = await this.env.BLOBS.get(file.r2Key);
     if (!object) throw new Error(`file ${file.sha256} is missing from R2`);
@@ -1611,6 +1621,11 @@ export class Base extends DurableObject<Env> {
     const result = installReminders(this.sql, jobId, covered);
     this.#scheduleAndNotify();
     return result;
+  }
+
+  returnReminders(covered: ReadonlyArray<Waiting>): void {
+    returnReminders(this.sql, covered);
+    this.#scheduleAndNotify();
   }
 
   projectTold(jobId: string): void {
