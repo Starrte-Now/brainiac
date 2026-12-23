@@ -78,6 +78,12 @@ export function Shell({
   const here = placeOf(pathname);
   useEffect(() => void start(), []);
   useEffect(followDevice, []);
+  useEffect(() => {
+    // A field saves when it's left, and closing the page is leaving it.
+    const leave = () => document.activeElement instanceof HTMLElement && document.activeElement.blur();
+    addEventListener("pagehide", leave);
+    return () => removeEventListener("pagehide", leave);
+  }, []);
   // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
   useEffect(() => {
     if (status !== "loading" && status !== "signed-out") viewed(pathname);

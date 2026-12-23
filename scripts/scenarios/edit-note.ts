@@ -77,6 +77,21 @@ export default {
       },
     },
     {
+      name: "what she typed last is kept when the page closes on it at once",
+      run: async (page) => {
+        const reading = page.getByRole("textbox", { name: "Reading", exact: true });
+        await reading.fill("8.5");
+        await page.reload();
+        await page.waitForFunction("document.querySelector('#field-sections-reading')?.value === '8.5'");
+        await page.locator(".preview").getByText("Took it again in November.").click();
+        const text = page.getByRole("textbox", { name: "Note body (markdown)" });
+        await text.press("ControlOrMeta+End");
+        await text.pressSequentially(" Closed at once.", { delay: 0 });
+        await page.reload();
+        await page.locator(".preview").getByText("Closed at once.").waitFor();
+      },
+    },
+    {
       name: "her years are laid out on the record, and one of them opens its note",
       run: async (page) => {
         await page.goto(new URL("/record", page.url()).toString());

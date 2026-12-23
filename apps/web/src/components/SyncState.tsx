@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { TextMorph } from "torph/react";
 
 import { approvePlan } from "../approve.ts";
+import { savingOnline } from "../record.ts";
 import { track } from "../usage.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
@@ -54,7 +55,7 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
         </button>
       </p>
     );
-  const pending = client.state.pending.some((p) => p.noteId === noteId);
+  const pending = savingOnline(noteId) || client.state.pending.some((p) => p.noteId === noteId);
   return (
     <p className="sync-state muted" role="status">
       <TextMorph duration={260} ease="cubic-bezier(0.23, 1, 0.32, 1)">

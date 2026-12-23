@@ -38,6 +38,7 @@ export function BodyEditor({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const actions = useRef<{
+    flush: () => void;
     retry: () => void;
     takeRecord: () => void;
     approved: (approvalId: string) => Promise<void>;
@@ -94,6 +95,7 @@ export function BodyEditor({
     });
     editor.current = view;
     actions.current = {
+      flush,
       retry: () => draft.retry(),
       takeRecord: () => show(draft.takeRecord()),
       approved: (approvalId) => draft.approved(approvalId),
@@ -104,7 +106,10 @@ export function BodyEditor({
       timer = undefined;
       show(draft.fromRecord());
     });
+    // Closing or reloading the page unmounts nothing, so what was typed last goes from here.
+    addEventListener("pagehide", flush);
     return () => {
+      removeEventListener("pagehide", flush);
       flush();
       unsubscribe();
       view.destroy();
@@ -122,7 +127,11 @@ export function BodyEditor({
           type="button"
           className="ghost"
           aria-pressed={editing}
-          onClick={() => (editing ? setEditing(false) : edit())}
+          onClick={() => {
+            if (!editing) return edit();
+            actions.current?.flush();
+            setEditing(false);
+          }}
         >
           {editing ? "Done" : preview.trim() === "" ? "Write something" : "Edit the text"}
         </button>

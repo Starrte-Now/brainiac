@@ -110,7 +110,7 @@ it("keeps the review card while comparing an earlier body and returns focus on B
     .mockResolvedValue(Response.json({ raw: piano("", "Started piano lessons.").raw }));
   try {
     await using screen = await render(<Review />);
-    const open = screen.getByRole("button", { name: citation });
+    const open = screen.getByRole("button", { name: /: Text$/ });
     await userEvent.click(open);
     const dialog = screen.getByRole("dialog");
     await expect.element(dialog.getByText("Started piano lessons.")).toBeVisible();

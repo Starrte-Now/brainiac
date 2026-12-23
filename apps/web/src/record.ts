@@ -172,6 +172,16 @@ export const OFFLINE_SENSITIVE = "Sensitive notes save only while you're online 
 
 const accepted = new Map<string, { readonly rev: number; readonly raw: string }>();
 const saving = new Map<string, Promise<unknown>>();
+/** How many edits to a note are on their way to the record. Only sensitive notes save this way. */
+const sending = new Map<string, number>();
+export const savingOnline = (noteId: string) => (sending.get(noteId) ?? 0) > 0;
+const count = (noteId: string, by: 1 | -1) => {
+  sending.set(noteId, (sending.get(noteId) ?? 0) + by);
+  changed();
+};
+
+/** A browser finishes a small request after its page has closed. It refuses a large one, which then waits as usual. */
+const KEEPALIVE_CHARS = 20_000;
 
 const latest = (noteId: string) => {
   const remote = client?.state.remote.get(noteId);
@@ -213,6 +223,7 @@ function post(
     const res = await api(`/api/notes/${noteId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
+      keepalive: raw.length < KEEPALIVE_CHARS,
       body: JSON.stringify({
         raw,
         baseRev: base.rev,
@@ -240,7 +251,8 @@ function post(
       };
     return { error };
   };
-  const next = (saving.get(noteId) ?? Promise.resolve()).then(run).finally(changed);
+  count(noteId, 1);
+  const next = (saving.get(noteId) ?? Promise.resolve()).then(run).finally(() => count(noteId, -1));
   saving.set(noteId, next);
   return next;
 }

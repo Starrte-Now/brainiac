@@ -89,7 +89,7 @@ export default {
         });
         if (!saved.ok()) throw new Error(`saving sources answered ${saved.status()}`);
         await page.goto(new URL(`/n/${ROLE}`, url).href);
-        await page.getByRole("button", { name: noteId }).click();
+        await page.getByRole("button", { name: FILENAME }).click();
         const dialog = page.getByRole("dialog");
         await expectOriginal(page, dialog.getByRole("button", { name: "Check with your passkey" }));
         if (await dialog.getByText(/overall band/).count())
@@ -145,11 +145,13 @@ export default {
       run: async (page) => {
         if (!noteId) throw new Error("no uploaded note");
         await page.goto(new URL(`/n/${ROLE}`, page.url()).href);
-        await page.getByRole("button", { name: noteId }).click();
+        await page.getByRole("button", { name: "Test report" }).click();
         const dialog = page.getByRole("dialog");
         await expectOriginal(page, dialog.getByText(/overall band 7.5/));
         await dialog.getByRole("button", { name: "Back" }).click();
-        await page.getByRole("button", { name: /#title_short@1/ }).click();
+        await page
+          .getByRole("button", { name: "Software Engineering Intern, Acme Robotics: Title short" })
+          .click();
         await dialog.getByText("SWE intern", { exact: true }).waitFor();
         await dialog.getByText("Software intern", { exact: true }).waitFor();
         await dialog.getByText(/Value changed/).waitFor();
