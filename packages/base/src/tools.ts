@@ -76,6 +76,7 @@ import { project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import { proposalNotes, withdraw } from "./proposals.ts";
 import type { Decided } from "./proposals.ts";
+import { READS } from "./reads.ts";
 import { readSecrets, requestFill, secretNames } from "./secrets.ts";
 import type { FillField } from "./secrets.ts";
 import {
@@ -2515,7 +2516,6 @@ const fillForm = tool(
 );
 
 const OFFLINE_READS: ReadonlySet<ToolName> = new Set(["ask", "describe", "query", "get", "search"]);
-const ONLINE_READS: ReadonlySet<ToolName> = new Set(["related", "draft", "photos"]);
 
 const offlineLacks = (what: string) =>
   `${what} kept on this laptop, and your Kipi record can't be reached right now. Ask again once it's back online.`;
@@ -3985,7 +3985,7 @@ export function callTool(sql: Sql, name: string, args: unknown, ctx: ToolContext
           ? fail(`No tool named ${name}.`)
           : ctx.offline && !OFFLINE_READS.has(name)
             ? fail(
-                ONLINE_READS.has(name)
+                READS.has(name)
                   ? `Your Kipi record can't be reached, and ${name} needs it: offline, this laptop's copy answers ask, describe, query, get and search. Try again once the record is back online.`
                   : `Your Kipi record can't be reached, so ${name} changed nothing and nothing was queued. Offline, this laptop's copy answers ask, describe, query, get and search; try again once the record is back online.`,
               )

@@ -20,6 +20,18 @@ reaches their agent only when it is a record method, not handler code. Tool text
 context budget in `evals/context-budget.json` ([evals](../../evals/README.md)), because every agent session loads
 them.
 
+## Several calls at once
+
+An agent often needs several lookups before it can answer, and sends them in one turn.
+
+- **The reading tools say so.** `READS` in [`reads.ts`](../../packages/base/src/reads.ts) lists the tools that change
+  nothing in the record, and each carries MCP's `readOnlyHint`. Claude Code runs a turn's calls together only when the
+  tools have it. `inbox` isn't in the list, because reading it leases items.
+- **`kipi mcp serve` sends reads together.** Any other message waits for the reads before it and runs alone, so a
+  change keeps its place in the order the agent sent. An answer cut off partway fails its own call only.
+- **The mark is a hint to the client, not a grant.** A client may skip its own prompt for a marked tool, `get` with
+  `secrets` included. What a connection may read is still checked by the record on every call.
+
 ## The tools
 
 The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.

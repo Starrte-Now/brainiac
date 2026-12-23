@@ -12,8 +12,10 @@ import {
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 
-import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { type } from "arktype";
+import { afterAll, afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { configDir, loadConfig, readConfig, saveConfig } from "../src/config.ts";
 import { fileable, fileInbox, filer, filingArgs } from "../src/filing.ts";
@@ -29,6 +31,7 @@ import type { ToolCall } from "../src/hook.ts";
 import { refusal, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
 import type { Waiting } from "../src/login.ts";
+import { serveStdio } from "../src/mcp.ts";
 import { callRecord } from "../src/record.ts";
 import { recordSearch, searchCheck } from "../src/search-health.ts";
 import { questionsReport } from "../src/questions.ts";
@@ -516,5 +519,89 @@ describe("kipi questions", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+const call = (id: number, name: string) =>
+  JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
+const answered = (id: number) => Response.json({ jsonrpc: "2.0", id, result: {} });
+const cut = () =>
+  new Response(new ReadableStream({ start: (to) => to.error(new TypeError("terminated")) }), {
+    headers: { "content-type": "application/json" },
+  });
+
+describe("kipi mcp serve", () => {
+  const Sent = type({ id: "number", params: { name: "string" } });
+  /** Serves these calls, all sent at once, and gives what was written back. */
+  const serve = async (
+    calls: ReadonlyArray<string>,
+    record: (id: number) => Response | Promise<Response>,
+  ) => {
+    const lines: Array<string> = [];
+    vi.stubGlobal("fetch", async (_: URL, { body }: { body: string }) =>
+      record(Sent.assert(JSON.parse(body)).id),
+    );
+    try {
+      await serveStdio({
+        server: "https://kipi.example",
+        token: "brn_x",
+        input: Readable.from(calls.map((line) => `${line}\n`)),
+        write: (line) => void lines.push(line),
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return lines.map((line) =>
+      type({ id: "number", "error?": { message: "string" } }).assert(JSON.parse(line)),
+    );
+  };
+
+  it("sends reads together, and gives back each answer as it comes", async () => {
+    const all = Promise.withResolvers<void>();
+    const first = Promise.withResolvers<void>();
+    let arrived = 0;
+    const lines = await serve([call(1, "query"), call(2, "get"), call(3, "ask")], async (id) => {
+      if (++arrived === 3) all.resolve();
+      // One at a time, the first would wait here for two that are never sent.
+      await all.promise;
+      if (id === 1) await first.promise;
+      if (id === 3) first.resolve();
+      return answered(id);
+    });
+    expect(new Set(lines.map(({ id }) => id))).toEqual(new Set([1, 2, 3]));
+    expect(lines).toHaveLength(3);
+    expect(lines[0]?.id).not.toBe(1);
+  });
+
+  it("holds a change until the reads before it end, and the reads after it until it ends", async () => {
+    const events: Array<string> = [];
+    await serve([call(1, "query"), call(2, "get"), call(3, "update"), call(4, "get")], async (id) => {
+      events.push(`sent ${id}`);
+      await new Promise<void>((done) => void setImmediate(done));
+      events.push(`answered ${id}`);
+      return answered(id);
+    });
+    expect(events).toEqual([
+      "sent 1",
+      "sent 2",
+      "answered 1",
+      "answered 2",
+      "sent 3",
+      "answered 3",
+      "sent 4",
+      "answered 4",
+    ]);
+  });
+
+  it("fails only the call whose answer was cut off", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+    const lines = await serve([call(1, "query"), call(2, "get"), call(3, "update"), call(4, "get")], (id) =>
+      id === 1 || id === 3 ? cut() : answered(id),
+    );
+    const failed = lines.filter(({ error }) => error);
+    expect(failed.map(({ id }) => id)).toEqual([1, 3]);
+    expect(failed[0]?.error?.message).toContain("cut off");
+    expect(lines).toHaveLength(4);
   });
 });

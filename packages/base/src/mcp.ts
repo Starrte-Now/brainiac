@@ -2,6 +2,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
 import { PROMPTS } from "./prompts.ts";
+import { READS } from "./reads.ts";
 import { ASK_PASSAGES, TOOLS } from "./tools.ts";
 import type { Answer } from "./tools.ts";
 
@@ -31,7 +32,9 @@ function toolServer(
       "~standard": { jsonSchema, vendor, version, validate: (value) => ({ value }) },
     };
     const description = passages && name === "ask" ? ASK_PASSAGES : tool.description;
-    server.registerTool(name, { description, inputSchema }, async (args) => {
+    // Claude Code runs a turn's calls one after another unless each tool says it only reads.
+    const hint = READS.has(name) && { annotations: { readOnlyHint: true } };
+    server.registerTool(name, { description, inputSchema, ...hint }, async (args) => {
       let answer: Answer;
       try {
         answer = await call(name, args);
