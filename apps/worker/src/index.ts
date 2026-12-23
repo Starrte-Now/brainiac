@@ -139,7 +139,13 @@ const signedIn =
   () =>
     withDb(env, ctx, async (pool) => {
       const person = await personOf(request, env, pool);
-      return person && { baseId: person.baseId, email: () => person.identity.emailOf(person.who.userId) };
+      return (
+        person && {
+          userId: person.who.userId,
+          baseId: person.baseId,
+          email: () => person.identity.emailOf(person.who.userId),
+        }
+      );
     });
 
 const answer = (value: object, status = 200) =>

@@ -72,6 +72,17 @@ export const failed = (status: number, error: string) => json({ error } satisfie
 const refused = () =>
   json({ needsPasskey: true, error: "Confirm with your passkey to approve this." } satisfies ApiRefusal, 403);
 
+/**
+ * What a tab sends for one person never lands in the record of another who signed in since: the site names the person
+ * its tab was opened for (apps/web/src/record.ts). The extension and scripts name nobody, and are taken as they are.
+ */
+export function refuseSwitched(request: Request, userId: string): Response | undefined {
+  const meant = request.headers.get("x-kipi-user");
+  return meant === null || meant === userId
+    ? undefined
+    : failed(403, "Someone else is signed in on this browser now, so nothing was saved.");
+}
+
 const FILL = /^\/api\/fills\/([0-9A-HJKMNP-TV-Z]{26})(\/dismiss)?$/;
 
 /**
@@ -118,6 +129,8 @@ export async function serveApi(
   const caller = person.caller ?? PERSON;
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
+  const switched = refuseSwitched(request, person.userId);
+  if (switched) return switched;
   if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
   if (pathname === "/api/schema" && !post) {
     const manifest = await record.manifest(caller);

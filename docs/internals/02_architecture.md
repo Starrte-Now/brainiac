@@ -184,7 +184,7 @@ rules on every other page stop holding:
   bugs and mistakes, not this ([residency and backups](./07_security.md)).
 - **Alchemy renames a resource.** Alchemy is pinned to one version. Prod refuses a plan that replaces or deletes a
   resource (`RemovalPolicy.protect` in `alchemy.run.ts`), and CI shows every plan.
-- **Stages never share data.** Each stage gets its own Neon branch, Hyperdrive connection, R2 bucket, jobs queue and
+- **Stages never share data.** Each stage gets its own Neon branch, Hyperdrive connection, R2 bucket, job queues and
   Worker, with routes for `<domain>` and `usercontent.<domain>`.
 
 ## Cloudflare runtime traps

@@ -7,7 +7,7 @@ import { render } from "../../test/render.tsx";
 import { IELTS_2025, IELTS_2026, tab } from "../../test/tab.ts";
 import { api, loadDeleted, useRecord } from "../record.ts";
 import { DeleteNote } from "./DeleteNote.tsx";
-import { FilePane } from "./FilePane.tsx";
+import { FilePage } from "./FilePage.tsx";
 import { RecentlyDeleted } from "./RecentlyDeleted.tsx";
 import "../styles.css";
 
@@ -84,15 +84,15 @@ it("a shared upload lets the person choose which linked note to delete", async (
     proposals: [],
   } satisfies ReturnType<typeof useRecord>;
   vi.mocked(useRecord).mockReturnValue(record);
-  await using screen = await render(<FilePane fileId={sha256} />);
+  await using screen = await render(<FilePage fileId={sha256} />);
   const unlock = screen.getByRole("button", { name: "Check with your passkey" });
   await expect.element(unlock).toBeEnabled();
   await expect.element(screen.getByRole("button", { name: "Certificate" })).toBeEnabled();
   vi.mocked(useRecord).mockReturnValue({ ...record, status: "offline" });
-  await screen.rerender(<FilePane fileId={sha256} />);
+  await screen.rerender(<FilePage fileId={sha256} />);
   await expect.element(unlock).toBeDisabled();
   vi.mocked(useRecord).mockReturnValue(record);
-  await screen.rerender(<FilePane fileId={sha256} />);
+  await screen.rerender(<FilePage fileId={sha256} />);
   await expect.element(unlock).toBeEnabled();
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Linked note" }), second.id);
   await userEvent.click(screen.getByRole("button", { name: "Delete note" }));

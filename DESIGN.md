@@ -95,6 +95,9 @@ screen allows in review.
 - **A note** puts its fields beside its page, the number people come for first and largest. Moving, privacy, deleting and
   its path fold away under one line.
 - **Folders** is a drawer with the file tree. It shows names, never file names (`tree.ts`).
+- **Files** (`FilesPage.tsx`) is every file as a sheet. What's arriving, what failed and what isn't sorted come first. One
+  press takes the likely answer, and a sheet stays where it is once answered. A file's own page (`FilePage.tsx`) puts the
+  document beside its name and dates, with the next one always in the same place.
 - **Account** is one page of sections with their names down the side.
 - **Find** (⌘K) takes the whole screen. Enter copies a value, ⌘Enter opens its note.
 - The pages for all proposals, questions, approvals and secrets still exist at their own addresses, for links from

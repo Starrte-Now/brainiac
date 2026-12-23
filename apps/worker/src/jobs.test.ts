@@ -186,3 +186,36 @@ it("runs a batch's jobs two at a time, so no more than two files' bytes are held
   await consume(batch, env);
   expect(most).toBe(2);
 });
+
+it("runs a batch's quick jobs before its files, and still runs one sent without a kind", async () => {
+  const ran: Array<string> = [];
+  const record = {
+    ...jobRecord,
+    jobInput: async (jobId: string) => {
+      ran.push(jobId);
+      return null;
+    },
+  };
+  const messages = (
+    [
+      ["scan 1", "file"],
+      ["scan 2", "file"],
+      ["scan 3", "file"],
+      ["note", "index"],
+      ["older", undefined],
+    ] as const
+  ).map(([jobId, kind]) => ({
+    body: { base: "ada", jobId, ...(kind && { kind }) },
+    ack: () => {},
+    retry: () => {},
+  }));
+  await consume(
+    { messages },
+    {
+      BASE: { idFromString: (id: string) => id, get: () => record },
+      OCR: { read: async () => undefined },
+      STAGE: "standalone",
+    },
+  );
+  expect(ran).toEqual(["note", "older", "scan 1", "scan 2", "scan 3"]);
+});

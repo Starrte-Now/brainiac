@@ -1,4 +1,5 @@
 import type { Question } from "@kipi/core";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { useWaitingPlans } from "../approve.ts";
@@ -53,6 +54,11 @@ function Card({
           <div>
             <h2>What is this?</h2>
             <p>{fileLabel(ask.file)}</p>
+            {waiting > 0 && (
+              <Link to="/files" className="see-all">
+                See all {waiting + 1} at once
+              </Link>
+            )}
             <WhatIsThis file={ask.file} onDone={() => onDone()} onFailed={onFailed} />
           </div>
         </li>

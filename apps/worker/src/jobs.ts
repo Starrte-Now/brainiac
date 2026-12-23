@@ -69,7 +69,9 @@ export async function consume<Id>(
   // Worker's 128 MB. Its OCR calls go one at a time: each holds an image's bytes in the OCR Worker's memory while it
   // waits its turn.
   const ocr = oneAtATime(env.OCR);
-  const waiting = [...batch.messages];
+  // Files last: a note's search job takes a moment, and would otherwise wait while every scan before it is read.
+  const isFile = ({ body }: JobDelivery) => Number(body.kind === "file");
+  const waiting = batch.messages.toSorted((a, b) => isFile(a) - isFile(b));
   const run = async (message: (typeof waiting)[number]) => {
     try {
       const base = env.BASE.get(env.BASE.idFromString(message.body.base));

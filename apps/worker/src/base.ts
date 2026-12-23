@@ -147,7 +147,7 @@ import {
   reminderWork,
   usageOf,
 } from "@kipi/base";
-import type { IndexHealth, Sample } from "@kipi/base";
+import type { IndexHealth, Job, Sample } from "@kipi/base";
 import type {
   Agent,
   CompanyProject,
@@ -285,6 +285,8 @@ export type JobWork =
 export interface JobMessage {
   readonly base: string;
   readonly jobId: string;
+  /** What the job is, so the quick ones in a batch go first. A message sent before this was added has none. */
+  readonly kind?: Job["kind"];
 }
 
 export interface Caller {
@@ -1708,10 +1710,14 @@ export class Base extends DurableObject<Env> {
       this.push((reader, disclosed) => changesSince(this.sql, seq, reader, null, disclosed));
     this.#scheduleAndNotify();
     const due = dueJobs(this.sql, now);
-    if (due.length > 0) {
+    for (const [queue, jobs] of [
+      [this.env.JOBS, due.filter((job) => job.kind !== "file")],
+      [this.env.FILE_JOBS ?? this.env.JOBS, due.filter((job) => job.kind === "file")],
+    ] as const) {
+      if (jobs.length === 0) continue;
       try {
-        await this.env.JOBS.sendBatch(
-          due.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id } })),
+        await queue.sendBatch(
+          jobs.map((job) => ({ body: { base: this.ctx.id.toString(), jobId: job.id, kind: job.kind } })),
         );
       } catch (error) {
         // The queue is down: the jobs stay due. Try again in a minute rather than spinning, and rather than
@@ -1722,7 +1728,7 @@ export class Base extends DurableObject<Env> {
       }
       markDispatched(
         this.sql,
-        due.map((job) => job.id),
+        jobs.map((job) => job.id),
         now,
       );
     }

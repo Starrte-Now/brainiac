@@ -257,6 +257,7 @@ export function Overview() {
           {status === "live" && schemaLoaded && reviewQueue(items).length > 0 && (
             <Link to="/review">Check them, worst first</Link>
           )}
+          {files.length > 0 && <Link to="/files">See your files</Link>}
         </p>
         {status === "offline" && (
           <p>This device's copy. The checks and your sensitive notes come in when you're online.</p>

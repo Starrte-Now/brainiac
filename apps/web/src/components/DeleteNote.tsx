@@ -19,7 +19,10 @@ export function DeleteNote({
   details,
   label = "Delete",
   online,
+  onDeleted,
 }: {
+  /** Where to go once it's gone, instead of the record. */
+  readonly onDeleted?: () => void;
   readonly client: SyncClient;
   readonly noteId: string;
   readonly title: string;
@@ -78,7 +81,8 @@ export function DeleteNote({
                 afterNoteChange(client, noteId, "delete", () => {
                   if (router.state.location !== origin) return;
                   setLive({ offered: true });
-                  void navigate({ to: "/record", viewTransition: false });
+                  if (onDeleted) onDeleted();
+                  else void navigate({ to: "/record", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,
                     action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },

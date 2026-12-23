@@ -27,7 +27,7 @@ import {
 import type { Claim, Company, Invite, Refused } from "./companies.ts";
 import type { Env } from "./env.ts";
 import type { Db } from "./registry.ts";
-import { failed, json, refusal, serveApi, trusted } from "./site.ts";
+import { failed, json, refusal, serveApi, trusted, refuseSwitched } from "./site.ts";
 import type { Session } from "./site.ts";
 
 const ROOT = "/api/companies";
@@ -151,6 +151,8 @@ export async function routeCompanies(
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
   const { userId } = person;
+  const switched = refuseSwitched(request, userId);
+  if (switched) return switched;
   const recordOf = (baseId: string) => env.BASE.get(env.BASE.idFromString(baseId));
   const myEmail = async () => (await emailsOf([userId])).get(userId);
   const [, id, rest = ""] = /^\/api\/companies\/([\w-]{1,64})(\/.*)?$/.exec(pathname) ?? [];

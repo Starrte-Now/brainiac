@@ -31,7 +31,7 @@ kbd {
     display: none;
   }
 }
-button:not(.switch, .info, .image),
+button:not(.switch, .image),
 a.button,
 .add-file {
   min-height: 44px;
@@ -2059,11 +2059,14 @@ input.figure-input {
   font: 500 20px / 1.3 var(--font);
   pointer-events: none;
 }
-.date:focus-within > span,
-.date:not([data-said]) > span {
+.date:focus-within > span {
   visibility: hidden;
 }
-.date[data-said]:not(:focus-within) > input {
+.date:not([data-said]) > span {
+  color: var(--fg-faint);
+  font-weight: 400;
+}
+.fields .date:not(:focus-within) > input {
   color: transparent;
 }
 .date > input::-webkit-calendar-picker-indicator {
@@ -2666,4 +2669,527 @@ button.title-edit:active:not(:disabled) {
   border: solid var(--bg);
   border-width: 0 2.5px 2.5px 0;
   rotate: 42deg;
+}
+
+/* Files: every one a sheet on the table */
+.files-page {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: clamp(18px, 5vh, 56px) 24px 120px;
+}
+.files-page .record-head {
+  margin-bottom: 14px;
+}
+.files-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.files-tools p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.files-tools [aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+#unsorted {
+  margin-top: 34px;
+  color: var(--fg);
+  font: 600 clamp(28px, 3vw, 40px) / 1.05 var(--display);
+  letter-spacing: -0.04em;
+}
+.files-page .group > p {
+  max-width: 44em;
+  margin: 0 0 8px;
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 26px 22px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shelved {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 9px;
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 290px;
+  overflow-clip-margin: 24px;
+}
+.shelved-open,
+button.shelved-open,
+button.shelved-open:hover:not(.primary) {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.shelved-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* The picture keeps its own shape and stands on the same line as its neighbours. */
+.sheet {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+}
+.sheet > img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 3px;
+  background: var(--paper);
+  box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.5);
+}
+.sheet-blank {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--paper);
+  color: #57534b;
+  font: 600 25px / 1 var(--display);
+  letter-spacing: -0.02em;
+  box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.5);
+}
+[data-theme="white"] :is(.sheet > img, .sheet-blank) {
+  box-shadow:
+    0 0 0 1px #e8dfcc,
+    0 12px 22px -12px rgb(66 50 20 / 0.32);
+}
+.shelved-open .sheet {
+  transition: transform var(--base) var(--ease);
+}
+@media (hover: hover) {
+  .shelved-open:hover .sheet {
+    transform: translateY(-4px) rotate(-0.8deg);
+  }
+}
+.shelved > button:not(.shelved-open),
+.shelved > :is(.said-kind, .ask-kind) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.said-kind {
+  color: var(--ok);
+  font-weight: 600;
+}
+.ask-kind {
+  color: var(--fg-muted);
+}
+.shelved progress {
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--bg-input);
+}
+.shelved progress::-webkit-progress-bar {
+  background: var(--bg-input);
+}
+.shelved progress::-webkit-progress-value {
+  background: var(--fg);
+  transition: width 0.2s linear;
+}
+.shelved progress::-moz-progress-bar {
+  background: var(--fg);
+}
+.shelved[data-state="waiting"] .sheet {
+  opacity: 0.45;
+}
+.sheet-box {
+  position: relative;
+  display: block;
+}
+/* Pictures stand on the bottom line, so that's where the mark is found whatever a picture's shape. */
+.pick {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #171614;
+  background: #fff;
+  color: #fff;
+}
+[data-chosen] .pick {
+  border-color: #fff;
+  background: #1f6b3f;
+}
+[data-chosen] .sheet {
+  transform: scale(0.9);
+}
+.choosing {
+  position: sticky;
+  bottom: 18px;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 28px auto 0;
+  padding: 10px 10px 10px 22px;
+  border-radius: 28px;
+  background: var(--bg-raised);
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    0 18px 44px -18px var(--shadow);
+}
+.choosing select {
+  width: auto;
+  min-width: 150px;
+  padding-right: 30px;
+  border-radius: 99px;
+  font-weight: 600;
+}
+.not-added {
+  margin: 14px 0 26px;
+  padding: 20px 22px 8px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+}
+.not-added h2 {
+  margin: 0;
+  font: 600 25px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.not-added ul {
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.not-added li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.not-added li p {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 50em;
+  margin: 0;
+}
+.not-added li > div {
+  display: flex;
+  gap: 4px;
+}
+.not-added li strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.not-added li span {
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.adding-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 99px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sorting .see-all {
+  display: inline-block;
+  margin: -14px 0 22px;
+  color: var(--fg);
+}
+
+/* Going through them: the page and what it says, with the rest a press away */
+.place {
+  display: flex;
+  gap: 14px;
+  margin: 0 0 14px;
+  color: var(--fg-muted);
+}
+.place a {
+  color: inherit;
+}
+.file-page .note-actions > a {
+  color: var(--fg-muted);
+}
+.walk {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px clamp(20px, 4vw, 64px);
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.walk ol {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 4px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.walk ol::before,
+.walk ol::after {
+  content: "";
+  margin: auto;
+}
+.walk li a {
+  position: relative;
+  display: block;
+  width: 42px;
+  border-radius: 4px;
+  opacity: 0.55;
+  text-decoration: none;
+}
+.walk li a[aria-current="page"] {
+  opacity: 1;
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+.walk .sheet-blank {
+  font-size: 11px;
+}
+.walk .sheet-blank svg {
+  width: 14px;
+  height: 14px;
+}
+.walked {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--bg);
+}
+.walk > button,
+.walk > a.button {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .files-page {
+    padding-inline: 20px;
+  }
+  .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 16px;
+  }
+  .choosing {
+    bottom: 82px;
+  }
+  .adding-dock {
+    right: 16px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+  .walk {
+    bottom: 68px;
+    gap: 10px;
+    padding: 10px 16px;
+  }
+  .walk > button > span {
+    display: none;
+  }
+  .walk > .primary > span {
+    display: inline;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Someone has to see a file to say what it is, so on a phone it comes before the questions about it. */
+  .note:has(.note-grid > .file-view) .note-grid {
+    padding-top: 16px;
+  }
+  .note-grid > .file-view {
+    order: -1;
+    max-height: 44dvh;
+    overflow: auto;
+  }
+  .note-grid > .file-view .picture img {
+    max-height: 44dvh;
+  }
+}
+
+.files-tools button[aria-pressed="true"]:hover:not(.primary) {
+  background: color-mix(in srgb, var(--fg) 86%, var(--bg));
+  color: var(--bg);
+}
+/* Room for a thumb around what's drawn small. */
+.requirements li > input[type="checkbox"] {
+  position: relative;
+}
+.requirements li > input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  inset: -13px;
+}
+.rule .info {
+  min-width: 44px;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .record-head p a,
+  .clear > a:not(.button),
+  .place a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .record-head p a {
+    display: flex;
+    width: fit-content;
+    margin: 0;
+  }
+  .place {
+    align-items: center;
+    margin-bottom: 4px;
+  }
+}
+
+/* What stays put while the page under it changes. */
+@media (max-width: 760px) {
+  .tabs {
+    view-transition-name: tabs;
+  }
+}
+.adding-dock {
+  view-transition-name: adding;
+}
+
+/* The drawer belongs to the folders. What's under them stays small, and never moves them. */
+.drawer .companies {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0 14px;
+  padding: 6px 14px;
+}
+.drawer .companies h2 {
+  margin: 0;
+}
+.drawer .companies ul {
+  display: flex;
+  flex: 1;
+  gap: 0 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.drawer .companies a {
+  min-height: 40px;
+  margin: 0;
+  padding: 0 8px;
+}
+.drawer .side-links {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  padding: 4px 6px;
+}
+.drawer .deleted-link {
+  min-height: 42px;
+  padding: 0 8px;
+}
+.drawer .background {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 2px;
+  border-top: 1px solid var(--border);
+}
+.drawer .background legend {
+  float: left;
+  margin: 0 auto 0 0;
+}
+.drawer .background label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.drawer .background i {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.drawer .background label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* An offer of help never sits on the way out: it stays above whatever is at the foot of a page. */
+.feedback-ask {
+  right: 20px;
+  bottom: 100px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 20px;
+  border-radius: 24px;
+}
+@media (max-width: 760px) {
+  .feedback-ask {
+    right: 16px;
+    bottom: calc(156px + env(safe-area-inset-bottom));
+  }
+}
+.feedback-ask button {
+  flex: none;
 }

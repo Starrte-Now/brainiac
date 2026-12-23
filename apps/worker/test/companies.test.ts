@@ -183,6 +183,26 @@ describe("companies", () => {
     expect(elsewhere.status).toBe(403);
   });
 
+  it("is never started or read by a tab that was opened for someone else", async () => {
+    const { cookie } = await person("switched");
+    for (const [method, body] of [
+      ["GET", undefined],
+      ["POST", JSON.stringify({ name: "Acme Robotics" })],
+    ] as const) {
+      const { status } = await mf.dispatchFetch(`${SITE}/api/companies`, {
+        method,
+        headers: {
+          cookie,
+          origin: SITE,
+          "content-type": "application/json",
+          "x-kipi-user": "someone-before",
+        },
+        ...(body && { body }),
+      });
+      expect(status).toBe(403);
+    }
+  });
+
   it("takes an owner's passkey to invite, for that address and role, once", async () => {
     const [priya, nadia] = [await person("owner-2"), await person("nadia-2")];
     const company = await start(priya);
