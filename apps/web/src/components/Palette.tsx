@@ -12,6 +12,7 @@ import { glance } from "../glance.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
 import { fileOf, notesOf, useRecord } from "../record.ts";
+import { nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
 import { track } from "../usage.ts";
@@ -106,9 +107,16 @@ function Results({ close: shut }: { readonly close: () => void }) {
     const read = new Map(parsedNotes(client).map((note) => [note.id, note]));
     return notesOf(client).map((note) => {
       const summary = summaryOf(note.raw, note.path);
-      const name = fileOf(files, note.path, summary.file)?.name;
+      const file = fileOf(files, note.path, summary.file);
+      const name = file?.name;
       const known = read.get(note.id);
-      return { ...note, ...summary, name, value: known && glance(headline(known, manifest)).value };
+      return {
+        ...note,
+        ...summary,
+        title: nameOf(summary.title, file),
+        name,
+        value: known && glance(headline(known, manifest)).value,
+      };
     });
   }, [client, files, manifest]);
   return (
@@ -207,12 +215,12 @@ function Results({ close: shut }: { readonly close: () => void }) {
             <span>Getting started</span>
           </Row>
           <Row
-            value="Switch background black paper"
+            value="Switch background black white dark light theme"
             index={notes.length + PAGES.length + 2}
-            selected={value === "Switch background black paper"}
-            onSelect={() => setTheme(theme === "paper" ? "black" : "paper")}
+            selected={value === "Switch background black white dark light theme"}
+            onSelect={() => setTheme(theme === "white" ? "black" : "white")}
           >
-            <span>{theme === "paper" ? "Use the black background" : "Use the paper background"}</span>
+            <span>{theme === "white" ? "Use the black background" : "Use the white background"}</span>
           </Row>
           <Row
             value="Account"

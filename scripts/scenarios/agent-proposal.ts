@@ -35,7 +35,7 @@ export default {
         await page.getByRole("treeitem", { name: "acme-intern-2025.md" }).click();
         await page.waitForURL(new RegExp(`/n/${ROLE}$`));
         await page
-          .getByRole("textbox", { name: /^title_short/ })
+          .getByRole("textbox", { name: /^Title short/ })
           .and(page.locator('[value="Robotics intern"]'))
           .waitFor();
         const after = await roleOf(agent);

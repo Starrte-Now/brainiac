@@ -2,8 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Exported types are part of our contracts before they have consumers.
   "rules": { "types": "off", "nsTypes": "off" },
-  // Installed with Homebrew, not npm.
-  "ignoreBinaries": ["doppler"],
+  // Installed with Homebrew, not npm. draw-people.ts uses macOS's own tools and ImageMagick.
+  "ignoreBinaries": ["doppler", "sips", "textutil", "magick"],
   "workspaces": {
     ".": {
       // alchemy.run.ts is loaded by the alchemy CLI; scripts and evals run from package.json and t3.json.

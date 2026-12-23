@@ -217,11 +217,9 @@ export function Secrets() {
       <header className="pane-head">
         <h1>Secrets</h1>
         <p className="muted">
-          Portal logins and numbers, kept in their own vault. The Kipi extension fills each one only into a
-          page on the saved domain when you press Fill. An ID number with no address fills on any site, once
-          your passkey approves that site. Your agent can read values directly only if you separately approve
-          direct reads in <a href="/account#connection-permissions">connection permissions</a>. Identity
-          numbers stay masked and Never fill entries stay private.
+          Portal logins and ID numbers, in their own vault. The Kipi extension fills each one only on the site
+          it's saved for, or where your passkey says so. No agent reads a value unless you allow{" "}
+          <a href="/account#connection-permissions">direct reads</a>.
         </p>
       </header>
       {secrets === undefined ? (

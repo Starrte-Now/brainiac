@@ -71,7 +71,8 @@ one-at-a-time pages are in `apps/web/src/look.css`, which loads after it.
 - **Primary**: a white button with black text. One per screen.
 - **Meaning**: `ok` for checked, `danger` for wrong or conflicting. A value nobody checked gets an empty circle.
 - **Paper**: documents keep their own white page, on black too.
-- **The paper background** is the light choice (`[data-theme="paper"]`), picked in Find and kept in this browser
+- **White** is the light theme (`[data-theme="white"]`). It follows the device until someone picks one in Find, which this
+  browser keeps
   (`theme.ts`; `public/theme.js` applies it before the first paint).
 
 ## Typography
@@ -134,7 +135,7 @@ New primitives come from Base UI.
 - Put the value first, and its page beside it.
 - Make every decision one key, one tap or one throw, and undoable.
 - Say nothing needs doing when nothing does.
-- Check new screens at 1440px and 390px, on black and on paper, with the fixture record.
+- Check new screens at 1440px and 390px, on black and on white, with the fixture record.
 
 ### Don't:
 

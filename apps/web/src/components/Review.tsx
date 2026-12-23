@@ -20,7 +20,9 @@ import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 
 import { typeLabel } from "../fields.ts";
+import { fieldLabel } from "../names.ts";
 import { focusOf } from "../glance.ts";
+import { sorted } from "../needs.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
 import { Paste } from "./Drift.tsx";
@@ -208,7 +210,7 @@ export function Review({
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   const ready = status === "live" && schemaLoaded;
   if (order === undefined && client && ready) {
-    const queue = reviewQueue(health.items);
+    const queue = sorted(client, files, reviewQueue(health.items));
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
   if (
@@ -439,7 +441,7 @@ export function Review({
                 <p className="focus">
                   <Figure value={focus.value} />
                   <span>
-                    {focus.field}
+                    {fieldLabel(focus.field)}
                     {verified.has(focus.field) && <Checked />}
                   </span>
                 </p>
@@ -513,7 +515,7 @@ export function Review({
                   {listed.map((field) => (
                     <div key={field}>
                       <dt>
-                        {field}
+                        {fieldLabel(field)}
                         {verified.has(field) && <Checked />}
                       </dt>
                       <dd>{show(data[field])}</dd>

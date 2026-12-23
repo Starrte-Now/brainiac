@@ -19,7 +19,7 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
   const target = next ? URL.parse(next, origin) : null;
   if (target?.origin === origin) return target.href;
   if (clerk && target?.origin === clerk && AUTHORIZE.has(target.pathname)) return target.href;
-  return `${origin}/account`;
+  return `${origin}/`;
 };
 
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/></svg>`;
@@ -30,7 +30,7 @@ const page = (title: string, body: string, script: string, head = "", heading = 
 <title>${title} · Kipi</title><meta name="theme-color" content="#000000"><script src="/theme.js"></script><link rel="stylesheet" href="/fonts.css">${head}
 <style>
 :root{--bg:#000;--raised:#131313;--input:#1c1c1c;--hover:#262626;--line:#262626;--line-2:#3a3a3a;--fg:#fff;--muted:#a3a3a3;--faint:#949494;--accent:#fff;--on-accent:#000;--danger:#ff9a8c;--ink:#000;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--display:"Funnel Display Variable",system-ui,sans-serif;color-scheme:dark}
-[data-theme=paper]{--bg:#f1efe9;--raised:#fbfaf5;--input:#e4e1d8;--hover:#d9d5ca;--line:#d9d5ca;--line-2:#bdb8aa;--fg:#171614;--muted:#57534b;--faint:#5f5b53;--accent:#171614;--on-accent:#f1efe9;--danger:#a8231a;color-scheme:light}
+[data-theme=white]{--bg:#fff;--raised:#f5f5f5;--input:#eee;--hover:#e4e4e4;--line:#e2e2e2;--line-2:#c9c9c9;--fg:#111;--muted:#5c5c5c;--faint:#6b6b6b;--accent:#111;--on-accent:#fff;--danger:#b3261e;color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
 header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}

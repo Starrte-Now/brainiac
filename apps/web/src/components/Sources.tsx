@@ -217,7 +217,7 @@ export function Sources({
         onClose={() => setOpened(undefined)}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <button type="button" onClick={() => dialog.current?.close()}>
+        <button type="button" className="close" onClick={() => dialog.current?.close()}>
           Back
         </button>
         {opened && (

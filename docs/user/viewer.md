@@ -23,22 +23,22 @@ A note shows a form for the fields its type defines, with the page it came from 
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
 - **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.
 
-Add a file with **Add a file** on **Record**, or drop it anywhere on the site. The site doesn't create other notes. New notes come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move, privacy, delete** at the end of a note moves it to another folder or deletes it. A deleted note stays in **Recently deleted** for **30 days**.
+Add files with **Add files** on **Record**, or drop them anywhere on the site. One file opens at once. After several, **Today** asks what each one is, likeliest answer first, and `Y` takes it. The site doesn't create other notes. New notes come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move, privacy, delete** at the end of a note moves it to another folder or deletes it. A deleted note stays in **Recently deleted** for **30 days**.
 
 ## Open a file
 
 Uploaded files open in the browser. Nothing you open runs code on the site.
 
-| Kind                    | How it opens                                                        |
-| ----------------------- | ------------------------------------------------------------------- |
-| PDF                     | Page by page, with selectable text.                                 |
-| Word, Excel, PowerPoint | Laid out in the browser. Macros never run.                          |
-| CSV and TSV             | A scrolling table.                                                  |
-| Images                  | As images.                                                          |
-| Audio and video         | In the browser's own player.                                        |
-| HTML and SVG            | In a sandbox with scripts off.                                      |
-| Other text              | As plain text. Code, JSON and YAML have no highlighting yet.        |
-| Anything else           | Not shown. The pane says there is no viewer for that file type yet. |
+| Kind                    | How it opens                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| PDF                     | Page by page, with selectable text.                                                                            |
+| Word, Excel, PowerPoint | Laid out in the browser. Macros never run.                                                                     |
+| CSV and TSV             | A scrolling table.                                                                                             |
+| Images                  | As images. An iPhone's HEIC photo opens in every browser. A photo of you says which passport photo size it is. |
+| Audio and video         | In the browser's own player.                                                                                   |
+| HTML and SVG            | In a sandbox with scripts off.                                                                                 |
+| Other text              | As plain text. Code, JSON and YAML have no highlighting yet.                                                   |
+| Anything else           | Not shown. You can download it.                                                                                |
 
 Files load only while you are online. A vault document, or a file whose kind you haven't confirmed yet, opens after a passkey check. That check lasts **10 minutes**. See [Privacy and approvals](./privacy.md) for what decides a file's class.
 
@@ -50,4 +50,4 @@ Files load only while you are online. A vault document, or a file whose kind you
 
 ## Change the background
 
-The site is black. To use a light, paper background instead, open **Find anything**, type "background", and choose it. This browser remembers your choice, on the account pages too.
+The site is black or white, following your device. To choose one yourself, open **Find anything**, type "background", and pick it. This browser remembers your choice, on the account pages too.

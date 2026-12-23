@@ -374,6 +374,21 @@ export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unk
   return uploads.find((f) => f.path !== null && pathKey(f.path) === key);
 }
 
+/** The upload a note is about, if it's about one. */
+export function fileOfNote(
+  sync: SyncClient,
+  uploads: ReadonlyArray<FileItem>,
+  noteId: string,
+): FileItem | undefined {
+  const note = sync.state.remote.get(noteId);
+  if (!note) return undefined;
+  try {
+    return fileOf(uploads, note.path, parseNote(note.raw).data["file"]);
+  } catch {
+    return undefined;
+  }
+}
+
 export function sidecarsOf(
   sync: SyncClient | undefined,
   path: string | null,

@@ -227,7 +227,16 @@ function Task({
   );
 }
 
-export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item>; readonly files: number }) {
+export function Checklist({
+  items,
+  files,
+  quiet = false,
+}: {
+  readonly items: ReadonlyArray<Item>;
+  readonly files: number;
+  /** Beside something that matters more: every step starts closed. */
+  readonly quiet?: boolean;
+}) {
   const { status, schemaLoaded, proposals, client } = useRecord();
   const { saved, row, offered } = useOnboarding();
   const shut = saved.hidden === true || saved.dismissed === true;
@@ -270,7 +279,8 @@ export function Checklist({ items, files }: { readonly items: ReadonlyArray<Item
   const required = steps.filter((step) => step.id !== "tour" || saved.tour !== "skipped");
   const count = required.filter((step) => step.done).length;
   const all = count === required.length;
-  const open = row === undefined ? required.find((step) => !step.done)?.id : row;
+  const next = quiet ? undefined : required.find((step) => !step.done)?.id;
+  const open = row === undefined ? next : row;
   // Where setup stands, each time it moves, so the team sees which step people stop at.
   const reached = steps.flatMap((step) => (step.done ? [step.id] : [])).join(",");
   useEffect(() => {

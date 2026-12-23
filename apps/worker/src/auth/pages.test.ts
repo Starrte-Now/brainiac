@@ -25,14 +25,14 @@ describe("landing after sign-in", () => {
       String.raw`/\evil.example`,
       "javascript:alert(1)",
     ])
-      expect(landing(elsewhere, ORIGIN, CLERK)).toBe(`${ORIGIN}/account`);
-    expect(landing(authorize, ORIGIN)).toBe(`${ORIGIN}/account`);
+      expect(landing(elsewhere, ORIGIN, CLERK)).toBe(`${ORIGIN}/`);
+    expect(landing(authorize, ORIGIN)).toBe(`${ORIGIN}/`);
   });
 
-  it("stays on this origin for the site's own pages, and lands on the account page without one", () => {
+  it("stays on this origin for the site's own pages, and lands on Today without one", () => {
     expect(landing("/approvals/a1?x=1", ORIGIN, CLERK)).toBe(`${ORIGIN}/approvals/a1?x=1`);
-    expect(landing(null, ORIGIN, CLERK)).toBe(`${ORIGIN}/account`);
-    expect(landing("", ORIGIN, CLERK)).toBe(`${ORIGIN}/account`);
+    expect(landing(null, ORIGIN, CLERK)).toBe(`${ORIGIN}/`);
+    expect(landing("", ORIGIN, CLERK)).toBe(`${ORIGIN}/`);
   });
 });
 

@@ -27,7 +27,7 @@ it("keeps what the person is typing when another tab's change lands, and saves i
   );
   await using screen = await render(form());
   using _ = holdTypingTimer();
-  const overall = screen.getByRole("textbox", { name: /^overall/ });
+  const overall = screen.getByRole("textbox", { name: /^Overall/ });
   await userEvent.fill(overall, "8.5");
 
   push(IELTS_2026, IELTS_2026.raw.replace("overall: 8.0", "overall: 7.5"));
@@ -54,7 +54,7 @@ it("saves a date only once the person leaves it, never the wrong years it passes
     />
   );
   await using screen = await render(form());
-  const expires = screen.getByLabelText(/^expires/);
+  const expires = screen.getByLabelText(/^Expires/);
   const dateInput = () => {
     const input = expires.element();
     if (!(input instanceof HTMLInputElement)) throw new Error("Expected a date input");
@@ -188,7 +188,8 @@ claim: Built the map view
     />
   );
   await using screen = await render(form());
-  const source = screen.getByRole("combobox", { name: /^source/ });
+  await userEvent.click(screen.getByRole("button", { name: "Add a detail" }));
+  const source = screen.getByRole("combobox", { name: /^Source/ });
   await userEvent.selectOptions(source, log.id);
   expect(client.working(id)).toContain("source: " + log.id);
   await screen.rerender(form());

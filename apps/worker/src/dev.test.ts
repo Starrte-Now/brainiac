@@ -86,7 +86,7 @@ describe("dev sign-in", () => {
     expect(res.headers.get("set-cookie")).toMatch(/HttpOnly.*Secure.*Max-Age=\d+/);
     const who = await whoIs(res.clone());
     expect(who?.userId).toBe(devUserId(FIXTURE_STUDENT.email));
-    expect(await landsOn(res)).toBe(`${ORIGIN}/account`);
+    expect(await landsOn(res)).toBe(`${ORIGIN}/`);
     const again = await whoIs(await signIn(""));
     expect(again?.userId).toBe(who?.userId);
     expect(again?.sessionId).not.toBe(who?.sessionId);

@@ -68,5 +68,5 @@ it("starts an empty record with one document", async () => {
   withRecord([]);
   await using screen = await render(<Today />);
   await expect.element(screen.getByRole("heading", { name: "Start with one document." })).toBeVisible();
-  await expect.element(screen.getByText("Add a file")).toBeVisible();
+  await expect.element(screen.getByText("Add files")).toBeVisible();
 });

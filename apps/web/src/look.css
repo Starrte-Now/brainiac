@@ -31,7 +31,7 @@ kbd {
     display: none;
   }
 }
-button:not(.switch, .info),
+button:not(.switch, .info, .image),
 a.button,
 .add-file {
   min-height: 44px;
@@ -42,7 +42,7 @@ a.button,
   justify-content: center;
   background: var(--bg-input);
 }
-button:not(.switch, .primary, .ghost):hover,
+button:not(.switch, .primary, .ghost, .image):hover,
 .add-file:hover {
   background: var(--bg-hover);
 }
@@ -478,7 +478,7 @@ select:focus {
   background: var(--paper);
   color: #1d1b18;
 }
-.note-grid > .file-view > :not(.pdf, .image, .sandboxed) {
+.note-grid > .file-view > :not(.pdf, .picture, .sandboxed) {
   padding: 20px;
 }
 .proof .file-view {
@@ -486,7 +486,7 @@ select:focus {
   padding: 0;
   background: none;
 }
-.proof .file-view > :not(.pdf, .image) {
+.proof .file-view > :not(.pdf, .picture, .sandboxed) {
   padding: 20px;
   color: #6b655a;
 }
@@ -1045,4 +1045,458 @@ select:focus {
     flex-wrap: wrap;
     gap: 0 18px;
   }
+}
+
+/* A page's head lines up with what's under it, whatever its length. */
+.pane-head {
+  width: 100%;
+}
+.file-facts {
+  display: block;
+  margin: 6px 0 0;
+  max-width: 44em;
+  color: var(--fg-muted);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+.file-facts span {
+  white-space: nowrap;
+  color: var(--fg-faint);
+}
+.picture {
+  margin: 0;
+}
+.picture .image,
+.picture img {
+  display: block;
+  width: 100%;
+  border-radius: 0;
+}
+.picture figcaption {
+  padding: 14px 18px 16px;
+  font-size: var(--small);
+  color: #57534b;
+  background: var(--paper);
+}
+.picture figcaption strong {
+  display: block;
+  font: 600 27px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+  color: #171614;
+}
+.locked {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 300px;
+  border: 0;
+  text-align: center;
+}
+.locked,
+.locked p {
+  color: #57534b;
+}
+.locked p {
+  max-width: 24em;
+  margin: 0;
+  text-wrap: balance;
+}
+.locked button {
+  background: #171614;
+  color: #fff;
+}
+.locked button:not(.x):hover {
+  background: #3a3833;
+}
+
+/* What is this? */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kinds button {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.kinds form {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 8px;
+}
+.kinds input {
+  min-height: 52px;
+  max-width: 340px;
+}
+.sort {
+  margin-bottom: 34px;
+}
+.sort h2 {
+  margin: 0 0 16px;
+  font: 600 clamp(30px, 3.2vw, 46px) / 1 var(--display);
+  letter-spacing: -0.04em;
+}
+.is-a {
+  display: flex;
+  align-items: center;
+  margin: -14px 0 14px;
+  color: var(--fg-muted);
+}
+.is-a .ghost {
+  padding: 0 10px;
+  color: var(--fg);
+}
+.today[data-kind="file"] {
+  max-width: 1360px;
+}
+.sorting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 110px);
+}
+.today .one > li.sorting::before {
+  display: none;
+}
+.sorting h2 {
+  margin: 0;
+  font: 600 clamp(44px, 5.4vw, 84px) / 0.98 var(--display);
+  letter-spacing: -0.045em;
+}
+.sorting h2::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin-bottom: 22px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.sorting p {
+  margin: 14px 0 28px;
+  color: var(--fg-muted);
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.sorting .proof-page {
+  min-height: 300px;
+  display: grid;
+  align-items: center;
+}
+.today[data-kind="file"] .after {
+  margin-left: calc(50% + clamp(16px, 3vw, 55px));
+}
+/* The form reads as facts; a field shows itself as one when it's wanted. */
+.fields label > .field-name::first-letter {
+  text-transform: uppercase;
+}
+.fields > .ghost {
+  margin: 6px 0 0 -18px;
+}
+.fields input[type="date"][value=""] {
+  color: var(--fg-faint);
+}
+@media (max-width: 760px) {
+  .sorting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  .sorting h2::before {
+    margin-bottom: 14px;
+  }
+  .sorting p {
+    margin: 8px 0 18px;
+  }
+  .sorting .proof-page {
+    min-height: 190px;
+  }
+  .today[data-kind="file"] .after {
+    margin-left: 0;
+  }
+  .kinds button {
+    min-height: 48px;
+    padding: 0 16px;
+  }
+  .locked {
+    min-height: 190px;
+  }
+}
+
+.note-grid > .file-view {
+  min-height: 0;
+}
+.item .headline {
+  overflow-wrap: anywhere;
+}
+/* A photo is shown whole. Cropping one hides the thing it's checked for. */
+.proof .picture img {
+  max-height: min(76vh, 820px);
+  object-fit: contain;
+}
+.office {
+  --bg: #e4e1d8;
+  --border: #cfcabd;
+  color: #171614;
+}
+.office-bar {
+  padding: 10px 14px;
+}
+.note-grid > .file-view > .office {
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .proof .picture img {
+    max-height: 27dvh;
+  }
+}
+
+/* A question over the page: small, centred, and the only thing lit. */
+.palette-backdrop {
+  z-index: 50;
+  background: var(--overlay);
+}
+.palette {
+  z-index: 51;
+}
+.dialog[data-starting-style],
+.dialog[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+.dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 28px;
+  border-radius: 24px;
+  background: var(--bg-raised);
+  transition:
+    opacity var(--base) var(--ease),
+    transform var(--base) var(--ease);
+}
+.delete-dialog h2,
+.coach h2,
+.feedback h2 {
+  margin: 0 0 10px;
+  font: 600 30px / 1.08 var(--display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.delete-dialog p {
+  margin: 0;
+  color: var(--fg-muted);
+}
+.delete-dialog-actions {
+  display: flex;
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+  gap: 8px;
+  margin-top: 26px;
+}
+.delete-dialog-actions button {
+  flex: 1;
+}
+button.danger {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+button.danger:hover {
+  background: color-mix(in srgb, var(--danger) 26%, transparent);
+}
+
+/* The source behind a value */
+dialog.evidence {
+  width: min(760px, calc(100vw - 32px));
+  max-height: 88dvh;
+  padding: 28px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+.evidence::backdrop {
+  background: var(--overlay);
+}
+.evidence .close {
+  float: right;
+  margin: -8px -8px 8px 16px;
+}
+.evidence h2 {
+  margin: 0;
+  font: 600 32px / 1.08 var(--display);
+  letter-spacing: -0.035em;
+  color: var(--fg);
+  text-wrap: balance;
+}
+.evidence p {
+  margin: 8px 0;
+  color: var(--fg-muted);
+}
+.evidence .file-view {
+  margin-top: 18px;
+}
+.evidence pre {
+  font: 600 26px / 1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+
+/* On is green and to the right. Off is grey and to the left. */
+.switch {
+  width: 52px;
+  min-width: 52px;
+  height: 32px;
+  min-height: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 99px;
+  justify-content: flex-start;
+  background: var(--border-strong);
+}
+.switch[data-checked] {
+  justify-content: flex-start;
+  background: var(--ok);
+}
+.switch-thumb {
+  position: static;
+  flex: none;
+  margin: 0;
+  translate: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.22s var(--ease);
+}
+.switch[data-checked] .switch-thumb {
+  transform: translateX(20px);
+}
+
+/* A note's head scrolls away with the note. */
+.main > .note > .pane-head,
+.note > .pane-head {
+  position: static;
+  background: none;
+  animation: none;
+}
+.note > .pane-head > :is(h1, .path) {
+  animation: none;
+}
+
+/* Getting started, as a list and not a box */
+.checklist {
+  margin: 0 0 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.checklist header {
+  padding: 0 0 12px;
+}
+.checklist h2 {
+  font: 600 27px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.checklist header p,
+.checklist-count {
+  font: 400 var(--small) / 1.45 var(--font);
+  color: var(--fg-muted);
+}
+.checklist-bar {
+  height: 3px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--border);
+}
+.task > button,
+.task > button:hover {
+  min-height: 58px;
+  padding: 0;
+  border-radius: 0;
+  justify-content: flex-start;
+  background: none;
+  font-weight: 500;
+}
+.task {
+  border-bottom: 1px solid var(--border);
+}
+.task .panel p {
+  max-width: 38em;
+  font-size: 17px;
+  color: var(--fg-muted);
+}
+.task-icon {
+  display: none;
+}
+.coach {
+  padding: 24px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--bg-raised);
+}
+
+/* Settings in rows */
+.emails li {
+  align-items: center;
+  padding: 20px 0;
+}
+.emails li strong,
+.secret .name,
+.recently-deleted li strong {
+  font: 600 20px / 1.3 var(--font);
+  letter-spacing: -0.01em;
+}
+.emails li label {
+  color: var(--fg-muted);
+}
+.emails li strong {
+  color: var(--fg);
+}
+.recently-deleted .path {
+  font: 400 var(--small) var(--font);
+}
+.secret {
+  padding: 22px 0;
+}
+.secrets > ul,
+.new-secret {
+  margin-inline: 16px;
+}
+
+.clear .add-file {
+  min-height: 56px;
+  padding: 0 28px;
+  font-size: 18px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.clear .add-file:hover {
+  background: color-mix(in srgb, var(--fg) 86%, var(--bg));
+}
+.clear .fold {
+  margin-top: 56px;
+}
+.clear .checklist h2 {
+  font: 600 20px / 1.2 var(--font);
+  letter-spacing: -0.01em;
+}
+
+/* A photo's frame is the photo's size, so the pile under it is too. */
+.proof:has(.picture) {
+  width: fit-content;
+  margin-inline: auto;
+}
+.proof .picture .image,
+.proof .picture img {
+  width: auto;
+  max-width: 100%;
+}
+.note-grid > .file-view {
+  box-shadow: 0 0 0 1px var(--border);
+}
+.note-grid > .file-view .picture img {
+  max-height: 60vh;
+  object-fit: contain;
 }

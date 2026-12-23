@@ -3,6 +3,7 @@ import type { Fields } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
+import { nameOf } from "../names.ts";
 import { fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
@@ -47,12 +48,13 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     );
   if (!client || raw === undefined || !remote)
     return (
-      <div className="empty">
+      <div className="clear">
         {status === "loading" || status === "connecting" ? (
           <Say>Loading…</Say>
         ) : (
           <>
-            <Say>No such note. It may have moved or been deleted.</Say>
+            <h1>That note isn't here.</h1>
+            <Say>It may have moved or been deleted.</Say>
             <DeletedLink />
           </>
         )}
@@ -64,9 +66,9 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   } catch (error) {
     return <p className="empty error">This note's front-matter can't be read: {String(error)}</p>;
   }
-  const title = typeof data["title"] === "string" ? data["title"] : remote.path;
   const readOnly = remote.class === "sensitive" && status !== "live";
   const file = fileOf(files, remote.path, data["file"]);
+  const title = nameOf(typeof data["title"] === "string" ? data["title"] : remote.path, file);
   const application = data["type"] === "Application";
   const proof = file ? undefined : proofOf(client, files, noteId, data);
   const waiting =
@@ -92,17 +94,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
         {readOnly && <p className="sync-state warn">{OFFLINE_SENSITIVE}</p>}
         {data["type"] === "Profile" && <CheckProfiles />}
         <NoteDrift client={client} manifest={manifest} noteId={noteId} />
-        {file && (
-          <div className="file-facts">
-            <Link className="small" to="/files/$fileId" params={{ fileId: file.sha256 }}>
-              {fileLabel(file)}
-            </Link>{" "}
-            <FileFacts file={file} />
-          </div>
-        )}
+        {file && <FileFacts file={file} />}
       </header>
       <div className="note-grid">
         <div className="note-main">
+          {file && <KindForm key={file.sha256} file={file} />}
           {application && (
             <Requirements
               client={client}
@@ -120,8 +116,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             schema={typeSpec(manifest, data["type"]) !== undefined}
             disabled={readOnly}
           />
-          <BodyEditor key={noteId} client={client} noteId={noteId} readOnly={readOnly} />
-          {file && <KindForm key={file.sha256} file={file} />}
+          <BodyEditor key={`body:${noteId}`} client={client} noteId={noteId} readOnly={readOnly} />
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
             <ShareForm file={file} />
           )}

@@ -1,0 +1,130 @@
+import type { FileItem } from "./record.ts";
+
+/** What a file can be, in the words a person would use. Any other word they type is kept as they typed it. */
+const KINDS = {
+  passport: "Passport",
+  "national-id": "ID card",
+  visa: "Visa",
+  photo: "Photo of me",
+  transcript: "Transcript",
+  "test-report": "Test report",
+  certificate: "Certificate",
+  letter: "Letter",
+  cv: "CV",
+  "bank-statement": "Bank statement",
+} as const satisfies Readonly<Record<string, string>>;
+export type Kind = keyof typeof KINDS;
+const isKind = (kind: string): kind is Kind => Object.hasOwn(KINDS, kind);
+
+const sentence = (words: string) => {
+  const plain = words.replaceAll(/[-_]+/g, " ").trim();
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+};
+export const kindLabel = (kind: string) => (isKind(kind) ? KINDS[kind] : sentence(kind));
+
+const GROUPS: Readonly<Record<string, string>> = {
+  Application: "Applying to",
+  TestScore: "Tests",
+  Role: "Work",
+  Paper: "Papers",
+  Project: "Projects",
+  Award: "Awards",
+  Certificate: "Certificates",
+  Document: "Documents",
+  IdDocument: "IDs",
+  Person: "People",
+  Profile: "Profiles",
+  Letter: "Letters",
+  Fact: "Facts",
+};
+export const groupLabel = (type: string) => GROUPS[type] ?? type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ");
+
+const SPELLED = new Map([
+  ["cgpa", "CGPA"],
+  ["gpa", "GPA"],
+  ["doi", "DOI"],
+  ["url", "Link"],
+  ["org", "Organization"],
+  ["trf_number", "Report number"],
+]);
+export const fieldLabel = (name: string) => SPELLED.get(name) ?? sentence(name);
+
+/** The title every upload's note starts with (packages/base/src/vault.ts). It names nothing, so the file's name does. */
+export const UNNAMED = "Uploaded document";
+
+/** A file's note by what it holds: its own title, or else what the person said it is, or else the file's name. */
+export function nameOf(title: string, file: FileItem | undefined): string {
+  if (title !== UNNAMED || !file) return title;
+  if (file.confirmed && file.kind) return kindLabel(file.kind);
+  return file.name ?? title;
+}
+
+const HINTS: ReadonlyArray<readonly [Kind, RegExp]> = [
+  ["passport", /passport|passeport|reisepass|\bpass\b|パスポート|جواز/iu],
+  ["national-id", /\bid[-_ ]?(?:card|kort)|identity|residence|permit|\bnid\b/iu],
+  ["visa", /visa/iu],
+  ["photo", /photo|foto|passbild|headshot|portrait|写真|\d{2}\s?x\s?\d{2}/iu],
+  ["transcript", /transcript|marksheet|grades/iu],
+  ["test-report", /ielts|toefl|\bgre\b|\bsat\b|score|\btrf\b/iu],
+  ["cv", /\bcv\b|(?:^|[ _])cv[ _.]|resume|résumé/iu],
+  ["letter", /letter|reference|recommendation/iu],
+  ["certificate", /certificate|diploma|degree|licen[cs]e|examensbevis/iu],
+  ["bank-statement", /bank|statement/iu],
+];
+
+/** The kinds to offer, likeliest first. `sure` when the file itself gave it away, not only its name. */
+export function guessKinds(file: Pick<FileItem, "name" | "mime" | "findings">): {
+  readonly kinds: ReadonlyArray<Kind>;
+  readonly likely: Kind | undefined;
+} {
+  const name = file.name ?? "";
+  const named = HINTS.find(([, pattern]) => pattern.test(name))?.[0];
+  const identity = file.findings.includes("mrz");
+  const likely = identity ? (named === "national-id" || named === "visa" ? named : "passport") : named;
+  const picture = file.mime.startsWith("image/");
+  const order: ReadonlyArray<Kind> = picture
+    ? ["photo", "passport", "national-id", "visa", "certificate", "transcript", "letter"]
+    : [
+        "transcript",
+        "certificate",
+        "test-report",
+        "cv",
+        "letter",
+        "passport",
+        "national-id",
+        "bank-statement",
+      ];
+  return { kinds: [...(likely ? [likely] : []), ...order.filter((kind) => kind !== likely)], likely };
+}
+
+const FOUND = new Map([
+  ["mrz", "the code lines of a passport or ID"],
+  ["iban", "a bank account number"],
+  ["card", "a card number"],
+]);
+
+/** Who can see a file, in one sentence a person can act on. */
+export function whoSees(file: FileItem): string {
+  if (file.shared && !file.unreadable)
+    return file.text === "searched"
+      ? "Your Claude can see this and search its text, because you let it."
+      : "Your Claude can see this, because you let it.";
+  if (file.class === "vault") {
+    const found = file.findings.map((finding) => FOUND.get(finding) ?? finding).join(" and ");
+    return `In your vault. Only you can open it, with your passkey.${found ? ` Kipi saw ${found} in it.` : ""}`;
+  }
+  if (file.class === "unclassified")
+    return file.text === "searched"
+      ? "Only you can open it. Its text can be searched by you, and by agents you let see sensitive notes."
+      : file.confirmed
+        ? "Only you can open it. Kipi can't read every part of it, so no agent sees it."
+        : "Only you can see it until you say what it is.";
+  return file.class === "sensitive"
+    ? "You can see this, and agents you let see sensitive notes."
+    : "You can see this, and agents you share it with.";
+}
+
+export const fileSize = (bytes: number) =>
+  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+export const fileFormat = (file: Pick<FileItem, "name" | "mime">) =>
+  (/\.(\w{2,5})$/.exec(file.name ?? "")?.[1] ?? file.mime.split("/").at(-1) ?? "file").toUpperCase();

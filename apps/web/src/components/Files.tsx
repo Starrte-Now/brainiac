@@ -3,11 +3,12 @@ import { Link } from "@tanstack/react-router";
 
 import { fileIcon } from "../icons.ts";
 import { LIST } from "../motion.ts";
+import { kindLabel } from "../names.ts";
 import type { FileItem } from "../record.ts";
 
 export const fileLabel = (file: FileItem) =>
   file.name ??
-  `${file.confirmed && file.kind ? file.kind : "Unclassified"} ${file.mime.split("/")[1]?.toUpperCase() ?? "file"} ${file.sha256.slice(0, 6)}`;
+  `${file.confirmed && file.kind ? kindLabel(file.kind) : "Unsorted"} ${file.mime.split("/")[1]?.toUpperCase() ?? "file"} ${file.sha256.slice(0, 6)}`;
 
 export function Files({
   files,

@@ -9,11 +9,12 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
 
-import { typeLabel } from "../fields.ts";
 import { glance } from "../glance.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
-import { useRecord } from "../record.ts";
+import { groupLabel, nameOf } from "../names.ts";
+import { fileOfNote, useRecord } from "../record.ts";
+import type { FileItem } from "../record.ts";
 import { overviewOf } from "../review.ts";
 import { AddFile } from "./AddFile.tsx";
 import { CheckProfiles } from "./Drift.tsx";
@@ -81,19 +82,25 @@ export function MarkIcon({ mark }: { readonly mark: Mark }) {
 
 function Row({
   item,
+  file,
   asks,
   index,
   hovered,
   onHover,
 }: {
   readonly item: Item;
+  readonly file: FileItem | undefined;
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   readonly hovered: boolean;
   readonly onHover: (noteId: string | undefined) => void;
 }) {
   const flagged = item.mark === "wrong" || item.mark === "conflict";
-  const { name, detail, value } = glance(item.headline);
+  const glanced = glance(item.headline);
+  const name = nameOf(glanced.name, file);
+  const { value } = glanced;
+  const detail =
+    name === glanced.name ? glanced.detail : file?.confirmed ? (file.name ?? "") : "Not sorted yet";
   // What proves an item is on its own page. The list keeps only what's off about it.
   const aside = item.aside.startsWith("proof:") ? "" : item.aside;
   return (
@@ -109,7 +116,7 @@ function Row({
         to="/n/$noteId"
         params={{ noteId: item.noteId }}
         className="headline"
-        aria-label={item.headline}
+        aria-label={name === glanced.name ? item.headline : name}
         style={titleTransition(item.noteId)}
       >
         {name}
@@ -136,7 +143,9 @@ function Group({
   type,
   items,
   asks,
+  fileFor,
 }: {
+  readonly fileFor: (noteId: string) => FileItem | undefined;
   readonly type: string;
   readonly items: ReadonlyArray<Item>;
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
@@ -146,7 +155,7 @@ function Group({
   return (
     <section className="group">
       <h2>
-        {typeLabel(type)}
+        {groupLabel(type)}
         {type === "Profile" && (
           <span className="group-action">
             <CheckProfiles />
@@ -158,6 +167,7 @@ function Group({
           <Row
             key={item.noteId}
             item={item}
+            file={fileFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
             hovered={hovered === item.noteId}
@@ -185,6 +195,7 @@ export function Overview() {
   const { items, counts } = overviewOf(client, manifest, now, proposals);
   if (items.length === 0 && status !== "live") return <OverviewLoading />;
   const asks = Map.groupBy(questionsOf(client, manifest, now), (q) => q.about ?? q.noteId);
+  const fileFor = (noteId: string) => fileOfNote(client, files, noteId);
   const groups = Map.groupBy(items, (item) => item.type);
   return (
     <section className="overview">
@@ -205,7 +216,7 @@ export function Overview() {
       <Checklist items={items} files={files.length} />
       <Tooltip.Provider delay={450}>
         {[...groups].map(([type, group]) => (
-          <Group key={type} type={type} items={group} asks={asks} />
+          <Group key={type} type={type} items={group} asks={asks} fileFor={fileFor} />
         ))}
       </Tooltip.Provider>
     </section>

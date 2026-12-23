@@ -84,27 +84,27 @@
   --amber: #ffb000;
   --pile: #8d8b85;
 }
-[data-theme="paper"] {
+[data-theme="white"] {
   color-scheme: light;
-  --bg: #f1efe9;
-  --bg-raised: #fbfaf5;
-  --bg-input: #e4e1d8;
-  --bg-hover: #d9d5ca;
-  --border: #d9d5ca;
-  --border-strong: #bdb8aa;
-  --fg: #171614;
-  --fg-prose: #2b2925;
-  --fg-muted: #57534b;
-  --fg-faint: #5f5b53;
-  --accent: #171614;
-  --accent-ink: #f1efe9;
-  --danger: #a8231a;
-  --warn: #754806;
-  --ok: #17643a;
-  --overlay: rgb(28 26 22 / 0.4);
-  --shadow: rgb(28 26 22 / 0.18);
+  --bg: #fff;
+  --bg-raised: #f5f5f5;
+  --bg-input: #eee;
+  --bg-hover: #e4e4e4;
+  --border: #e2e2e2;
+  --border-strong: #c9c9c9;
+  --fg: #111;
+  --fg-prose: #262626;
+  --fg-muted: #5c5c5c;
+  --fg-faint: #6b6b6b;
+  --accent: #111;
+  --accent-ink: #fff;
+  --danger: #b3261e;
+  --warn: #7a4b05;
+  --ok: #14733f;
+  --overlay: rgb(0 0 0 / 0.35);
+  --shadow: rgb(0 0 0 / 0.16);
   --paper: #fff;
-  --pile: #cfcabd;
+  --pile: #ededed;
 }
 
 * {
@@ -2428,6 +2428,14 @@ dialog.evidence {
 .evidence::backdrop {
   background: color-mix(in srgb, var(--fg) 35%, transparent);
 }
-[data-theme="paper"] .tree {
+[data-theme="white"] .tree {
   color-scheme: light;
+}
+
+.dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 51;
+  translate: -50% -50%;
 }

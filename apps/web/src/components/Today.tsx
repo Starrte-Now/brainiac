@@ -4,22 +4,27 @@ import type { ReactNode } from "react";
 
 import { useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
+import { useKey } from "../keys.ts";
 import { useNeeds } from "../needs.ts";
 import { notesOf, useRecord } from "../record.ts";
-import type { ProposalItem } from "../record.ts";
-import { AddFile } from "./AddFile.tsx";
+import type { FileItem, ProposalItem } from "../record.ts";
+import { AddFile, said as adding, useProgress } from "./AddFile.tsx";
 import { ApprovalCard } from "./Approvals.tsx";
+import { fileLabel } from "./Files.tsx";
 import { Mark } from "./Mark.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { ProposalCard } from "./Proposals.tsx";
+import { Proof } from "./Proof.tsx";
 import { QuestionCard } from "./Questions.tsx";
 import { Review } from "./Review.tsx";
 import { Say } from "./Say.tsx";
+import { WhatIsThis } from "./WhatIsThis.tsx";
 
 /** What can come before review: things someone is waiting on, whichever page used to hold them. */
 type Ask =
   | { readonly kind: "approval"; readonly id: string; readonly plan: Waiting }
   | { readonly kind: "proposal"; readonly id: string; readonly proposal: ProposalItem }
+  | { readonly kind: "file"; readonly id: string; readonly file: FileItem }
   | { readonly kind: "question"; readonly id: string; readonly question: Question };
 
 function Clear({ title, children }: { readonly title: string; readonly children?: ReactNode }) {
@@ -35,17 +40,31 @@ function Clear({ title, children }: { readonly title: string; readonly children?
 function Card({
   ask,
   online,
+  waiting,
   onDone,
 }: {
   readonly ask: Ask;
   readonly online: boolean;
-  readonly onDone: (said: string) => void;
+  /** How many more files wait to be sorted, drawn as the pile under this one. */
+  readonly waiting: number;
+  readonly onDone: (said?: string) => void;
 }) {
   switch (ask.kind) {
     case "approval":
       return <ApprovalCard plan={ask.plan} onDone={onDone} />;
     case "proposal":
       return <ProposalCard proposal={ask.proposal} online={online} />;
+    case "file":
+      return (
+        <li className="sorting">
+          <Proof proof={{ file: ask.file, page: undefined }} waiting={waiting} />
+          <div>
+            <h2>What is this?</h2>
+            <p>{fileLabel(ask.file)}</p>
+            <WhatIsThis file={ask.file} onDone={() => onDone()} />
+          </div>
+        </li>
+      );
     case "question":
       return (
         <QuestionCard
@@ -60,15 +79,31 @@ function Card({
   }
 }
 
+function Later({ onPress }: { readonly onPress: () => void }) {
+  useKey("s", onPress);
+  return (
+    <button type="button" className="ghost" onClick={onPress}>
+      Later <kbd aria-hidden>s</kbd>
+    </button>
+  );
+}
+
 /** One thing at a time: what someone waits on first, then the record's own checks, then nothing. */
 export function Today() {
   const { client, status, files } = useRecord();
   const online = status === "live";
-  const { proposals, questions, review } = useNeeds();
+  const { proposals, questions, unsorted, review } = useNeeds();
+  const progress = useProgress();
   const plans = useWaitingPlans(online);
-  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
+  const [settled, setSettled] = useState<ReadonlyMap<string, "answered" | "later">>(new Map());
   const [said, setSaid] = useState<string>();
   const [phase, setPhase] = useState<"asking" | "reviewing" | "reviewed">("asking");
+  // Files that just arrived are asked about at once, even in the middle of a review: someone is adding them now.
+  const [known, setKnown] = useState(unsorted.length);
+  if (unsorted.length !== known) {
+    setKnown(unsorted.length);
+    if (unsorted.length > known) setPhase("asking");
+  }
   if (!client) return <Clear title={status === "loading" ? "Opening your record" : "No record yet"} />;
 
   const asks: ReadonlyArray<Ask> = [
@@ -78,11 +113,12 @@ export function Today() {
       plan,
     })),
     ...proposals.map((proposal): Ask => ({ kind: "proposal", id: proposal.id, proposal })),
+    ...unsorted.map((file): Ask => ({ kind: "file", id: file.sha256, file })),
     ...questions.map((question): Ask => ({ kind: "question", id: question.id, question })),
   ].filter((ask) => !settled.has(ask.id));
   const [ask] = asks;
-  const settle = (id: string, message?: string) => {
-    setSettled(new Set([...settled, id]));
+  const settle = (id: string, message?: string, how: "answered" | "later" = "answered") => {
+    setSettled(new Map([...settled, [id, how]]));
     setSaid(message);
   };
 
@@ -92,21 +128,26 @@ export function Today() {
   if (ask) {
     const after = asks.length - 1 + review.length;
     return (
-      <section className="today">
+      <section className="today" data-kind={ask.kind}>
         <h1 className="sr-only">Today</h1>
         <ul className="one">
-          <Card key={ask.id} ask={ask} online={online} onDone={(message) => settle(ask.id, message)} />
+          <Card
+            key={ask.id}
+            ask={ask}
+            online={online}
+            waiting={unsorted.length - 1}
+            onDone={(message) => settle(ask.id, message)}
+          />
         </ul>
         <footer className="after">
-          <button type="button" className="ghost" onClick={() => settle(ask.id, "It waits for you here.")}>
-            Later
-          </button>
+          <Later onPress={() => settle(ask.id, "It waits for you here.", "later")} />
           <span role="status">{said}</span>
           <span>{after === 0 ? "Last one" : `${after} more after this`}</span>
         </footer>
       </section>
     );
   }
+  if (progress) return <Clear title={adding(progress)} />;
   if (!online && status !== "connecting")
     return (
       <Clear title="You're offline.">
@@ -116,9 +157,9 @@ export function Today() {
   if (notesOf(client).length === 0 && files.length === 0)
     return online ? (
       <Clear title="Start with one document.">
-        <Say>Nothing in your record yet. Ask your Claude to file something, or add a file.</Say>
+        <Say>A transcript, a test report, an old CV. Or ask your Claude to file something.</Say>
         <AddFile />
-        <Checklist items={[]} files={0} />
+        <Checklist items={[]} files={0} quiet />
       </Clear>
     ) : (
       <Clear title="Opening your record" />
@@ -126,11 +167,11 @@ export function Today() {
   return (
     <Clear title="Nothing needs you.">
       {said && <Say>{said}</Say>}
-      {(settled.size > 0 || review.length > 0) && (
+      {([...settled.values()].includes("later") || review.length > 0) && (
         <button
           type="button"
           onClick={() => {
-            setSettled(new Set());
+            setSettled(new Map([...settled].filter(([, how]) => how === "answered")));
             setPhase("asking");
           }}
         >

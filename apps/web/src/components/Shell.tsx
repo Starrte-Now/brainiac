@@ -10,7 +10,7 @@ import { BASE, PHONE } from "../motion.ts";
 import { useNeeds } from "../needs.ts";
 import { tourOpen } from "../onboarding.ts";
 import { notesOf, start, useRecord } from "../record.ts";
-import { useTheme } from "../theme.ts";
+import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { DropAnywhere } from "./AddFile.tsx";
 import { Feedback } from "./Feedback.tsx";
@@ -56,8 +56,8 @@ function Places({ here }: { readonly here: string | undefined }) {
 
 /** Its own component, so working out what waits never redraws the page under the header. */
 function Home({ onToday }: { readonly onToday: boolean }) {
-  const { proposals, questions, review } = useNeeds();
-  const needed = proposals.length + questions.length + review.length > 0;
+  const { proposals, questions, unsorted, review } = useNeeds();
+  const needed = proposals.length + questions.length + unsorted.length + review.length > 0;
   return (
     <Link to="/" className="home" aria-label={needed ? "Today: something needs you" : "Today"}>
       {/* On Today the dot is on the thing itself. */}
@@ -83,6 +83,7 @@ export function Shell({
   const theme = useTheme();
   const here = placeOf(pathname);
   useEffect(() => void start(), []);
+  useEffect(followDevice, []);
   // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
   useEffect(() => {
     if (status !== "loading" && status !== "signed-out") viewed(pathname);
@@ -178,7 +179,7 @@ export function Shell({
         <DropAnywhere />
         <Palette open={palette} onOpenChange={setPalette} />
         <Tour phone={phone} />
-        <Toaster position="top-center" theme={theme === "paper" ? "light" : "dark"} />
+        <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />
       </div>
     </MotionConfig>
   );

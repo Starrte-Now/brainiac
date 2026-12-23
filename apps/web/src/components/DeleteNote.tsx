@@ -55,7 +55,7 @@ export function DeleteNote({
       <AlertDialog.Trigger disabled={disabled}>{label}</AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="palette-backdrop" />
-        <AlertDialog.Popup className="palette delete-dialog" initialFocus={cancel}>
+        <AlertDialog.Popup className="dialog delete-dialog" initialFocus={cancel}>
           <AlertDialog.Title>Delete {confirmation?.title ?? title}?</AlertDialog.Title>
           <AlertDialog.Description>
             {confirmation?.alsoDeletes && <span>This also deletes {confirmation.alsoDeletes}. </span>}
