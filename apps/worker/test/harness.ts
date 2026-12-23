@@ -417,7 +417,11 @@ const fakeSession =
   async () => {
     const user = /(?:^|; )user=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
     if (user === undefined) return undefined;
-    return { email: async () => "nadia.karim@example.edu", baseId: env.BASE.idFromName(user).toString() };
+    return {
+      userId: user,
+      email: async () => "nadia.karim@example.edu",
+      baseId: env.BASE.idFromName(user).toString(),
+    };
   };
 
 /** "Help improve Kipi" events the site routes took, in place of Neon. */

@@ -8,7 +8,12 @@ import { readUpload, refusal } from "./site.ts";
 import { LaptopHealth } from "./usage.ts";
 
 export type SignedIn = () => Promise<
-  { readonly baseId: string; readonly email: () => Promise<string | undefined> } | undefined
+  | {
+      readonly userId: string;
+      readonly baseId: string;
+      readonly email: () => Promise<string | undefined>;
+    }
+  | undefined
 >;
 
 const PERSON_ACTOR = "human";
@@ -50,6 +55,9 @@ export async function openSync(
   } else {
     const person = await signedIn();
     if (person && !sameOrigin(request)) return refused(403, "Forbidden");
+    // A tab opened by one person must not go on syncing into the record of another who signed in since.
+    const meant = new URL(request.url).searchParams.get("user");
+    if (person && meant !== null && meant !== person.userId) return refused(403, "Someone else is signed in");
     record = recordOf(env, person?.baseId);
     actor = PERSON_ACTOR;
   }

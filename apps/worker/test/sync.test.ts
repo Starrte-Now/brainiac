@@ -345,6 +345,13 @@ const opens = async (headers: Record<string, string>) => {
   return response.status;
 };
 
+const opensFor = async (meant: string) => {
+  const { status } = await mf.dispatchFetch(`${ORIGIN}/sync?user=${meant}`, {
+    headers: { upgrade: "websocket", ...session("tomas") },
+  });
+  return status;
+};
+
 describe("reaching a record: /sync, kipi login and logout", () => {
   it("a token opens a socket only on its own record, and nothing else opens one", async () => {
     const { token } = await cliToken(await record("tenant-a"));
@@ -358,6 +365,11 @@ describe("reaching a record: /sync, kipi login and logout", () => {
     expect(await opens({})).toBe(401);
     expect(await opens({ ...session(), origin: "http://usercontent.kipi.test" })).toBe(403);
     expect(await opens({ "x-kipi-actor": "human" })).toBe(401);
+  });
+
+  it("a tab opened by one person never syncs into the record of whoever signed in after them", async () => {
+    expect(await opensFor("aisha")).toBe(403);
+    expect(await opensFor("tomas")).toBe(101);
   });
 
   it("a read connection's edits are refused once each, even when its client claims to be the person", async () => {

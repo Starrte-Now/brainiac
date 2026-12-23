@@ -55,6 +55,8 @@ let socket: WebSocket | undefined;
 let retry = 0;
 let wasLive = false;
 let started = false;
+/** Whose record this tab has open. The session is shared by every tab, and another of them can sign someone else in. */
+let person: string | undefined;
 let stopped = false;
 
 /** For usage events (usage.ts): whether this visit reached the record yet, and since when it has been out of reach. */
@@ -132,7 +134,11 @@ function connect() {
   )
     return;
   if (!isOnline()) return setStatus("offline");
-  const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/sync`);
+  const now = remembered();
+  if (now !== undefined && person !== undefined && now !== person) return void stop();
+  // The server refuses a socket opened for someone other than who is signed in (apps/worker/src/devices.ts).
+  const query = person === undefined ? "" : `?${new URLSearchParams({ user: person }).toString()}`;
+  const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/sync${query}`);
   socket = ws;
   setStatus("connecting");
   ws.addEventListener("open", () => {
@@ -300,7 +306,11 @@ export async function loadProposals() {
 
 export const api = async (path: string, init: RequestInit = {}) => {
   await fresh();
-  return timed(path, init.method ?? "GET", () => fetch(path, { ...init, credentials: "same-origin" }));
+  const headers = new Headers(init.headers);
+  if (person !== undefined) headers.set("x-kipi-user", person);
+  return timed(path, init.method ?? "GET", () =>
+    fetch(path, { ...init, headers, credentials: "same-origin" }),
+  );
 };
 
 async function stop() {
@@ -351,6 +361,7 @@ export async function start() {
   if (stopped) return;
   if (!user) return setStatus("signed-out");
   watch();
+  person = user;
   belongsTo(user);
   // Someone else signed in from another tab: this one still shows, and would still save to, the person before them.
   window.addEventListener("storage", ({ key, newValue }) => {
