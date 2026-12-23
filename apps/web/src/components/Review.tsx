@@ -19,14 +19,15 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 
-import { typeLabel } from "../fields.ts";
-import { fieldLabel } from "../names.ts";
+import { editField, fieldsOf, typeLabel } from "../fields.ts";
+import { fieldLabel, plainLine, plainly } from "../names.ts";
 import { focusOf } from "../glance.ts";
+import { calm } from "../motion.ts";
 import { sorted } from "../needs.ts";
 import { reviewBase, saveReviewed, useRecord } from "../record.ts";
 import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
 import { Paste } from "./Drift.tsx";
-import { Figure } from "./Figure.tsx";
+import { EditFigure } from "./Figure.tsx";
 import { Mark } from "./Mark.tsx";
 import { MarkIcon, titleTransition } from "./Overview.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
@@ -206,6 +207,7 @@ export function Review({
   const [steps, setSteps] = useState<ReadonlyArray<Step>>(resumed?.steps ?? []);
   const [unsure, setUnsure] = useState<ReadonlyArray<string>>(resumed?.unsure ?? []);
   const [busy, setBusy] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   const ready = status === "live" && schemaLoaded;
@@ -324,10 +326,35 @@ export function Review({
         : { at, dx: 1 },
     ]);
     toast.success(other ? "Other note marked superseded" : DONE[key]);
+    // The dot settles and the check draws itself before the page leaves the pile. Nothing waits on it with motion off.
+    if (key === "y" && !calm()) {
+      setSettled(true);
+      await new Promise((resolve) => void setTimeout(resolve, 420));
+      setSettled(false);
+    }
     if (key === "y") {
       setFly({ dx: 1, back: false });
       setAt(at + 1);
     }
+  }
+
+  /** Sets the large value from what was typed over it. Undo puts it back, as with any answer here. */
+  async function change(field: string, typed: string) {
+    const shown = item && reviewBase(item.noteId);
+    if (!shown || busy) return;
+    const spec = fieldsOf(parseNote(shown.raw).data, manifest).find((f) => f.name === field);
+    const edited = spec && editField(shown.raw, manifest, spec, typed);
+    if (!edited) return;
+    if ("issue" in edited) return setMessage(edited.issue);
+    if (edited.raw === shown.raw) return;
+    setMessage(undefined);
+    setBusy(true);
+    const saved = await save(item.noteId, () => edited.raw, shown);
+    setBusy(false);
+    if (saved && "error" in saved) return setMessage(saved.error);
+    if (!saved) return;
+    setSteps([...steps, { at, dx: 1, edit: { noteId: item.noteId, before: shown.raw, after: saved } }]);
+    toast.success(`${fieldLabel(field)} is now ${typed.trim()}`);
   }
 
   const onAction = useEffectEvent(act);
@@ -428,18 +455,25 @@ export function Review({
                   {item.usedBy.length > 0 && ", used by an open application"}
                 </p>
                 <h1 style={titleTransition(item.noteId)}>
-                  {title}
+                  {plainLine(title ?? "")}
                   {rest.length > 0 && (
                     <small>
                       <span className="sr-only"> · </span>
-                      {rest.join(" · ")}
+                      {plainLine(rest.join(" · "))}
                     </small>
                   )}
                 </h1>
               </header>
               {focus && (
-                <p className="focus">
-                  <Figure value={focus.value} />
+                <p className="focus" data-settled={settled || undefined}>
+                  <EditFigure
+                    key={`${item.noteId} ${focus.value}`}
+                    value={focus.value}
+                    label={fieldLabel(focus.field)}
+                    disabled={busy}
+                    onChange={(typed) => void change(focus.field, typed)}
+                  />
+                  {settled && <Checked />}
                   <span>
                     {fieldLabel(focus.field)}
                     {verified.has(focus.field) && <Checked />}
@@ -518,7 +552,7 @@ export function Review({
                         {fieldLabel(field)}
                         {verified.has(field) && <Checked />}
                       </dt>
-                      <dd>{show(data[field])}</dd>
+                      <dd>{plainly(show(data[field]))}</dd>
                     </div>
                   ))}
                 </dl>

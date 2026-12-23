@@ -27,24 +27,23 @@
   --vh: 100vh;
   --pw: min(40vh, 27vw);
 }
-/* The same page on white. On white a sheet of paper is told apart by its edge and its shadow. */
+/* The same page on cream. On cream a sheet of paper is told apart by its edge and its shadow. */
 [data-theme="white"] {
   color-scheme: light;
-  --bg: #fff;
-  --ink: #111;
-  --muted: #616161;
-  --line: #e2e2e2;
-  --ok: #148048;
-  --paper: #fff;
-  --raised: #efefef;
-  --raised-hover: #e3e3e3;
-  --chosen: #f2f2f2;
-  --soft: #3b3b3b;
-  --hint: #757575;
-  --underline: #b0b0b0;
-  --edge: #dcdcdc;
-  --sheet-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.05), 0 24px 48px -20px rgb(0 0 0 / 0.22);
+  --bg: #f6f1e6;
+  --ink: #211c14;
+  --muted: #5e5546;
+  --line: #ddd3be;
+  --ok: #1f6b3f;
+  --paper: #fffdf8;
+  --raised: #ebe3d2;
+  --raised-hover: #e1d7c2;
+  --chosen: #fffaf0;
+  --soft: #3f3627;
+  --hint: #756a57;
+  --underline: #bfb39a;
+  --edge: #ddd3be;
+  --sheet-shadow: 0 1px 0 #e3d9c4, 0 2px 0 #d3c7ae, 0 24px 44px -20px rgb(66 50 20 / 0.32);
 }
 * {
   box-sizing: border-box;

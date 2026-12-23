@@ -151,6 +151,36 @@ export const fileSize = (bytes: number) =>
 export const fileFormat = (file: Pick<FileItem, "name" | "mime">) =>
   (/\.(\w{2,5})$/.exec(file.name ?? "")?.[1] ?? file.mime.split("/").at(-1) ?? "file").toUpperCase();
 
+const TESTS = /\b(?:ielts|toefl|gre|gmat|sat|ibt|jlpt)\b/gi;
+
+/** A stored value as a person would say it: "2026-11-02" is 2 November 2026, and "ielts-academic" is IELTS Academic. */
+export function plainly(value: string): string {
+  const date = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value);
+  if (date) {
+    const at = new Date(`${value.length === 7 ? `${value}-01` : value}T00:00:00Z`);
+    if (Number.isNaN(at.getTime())) return value;
+    return at.toLocaleDateString("en-GB", {
+      ...(date[3] && { day: "numeric" as const }),
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+  // Only a slug that names a test: a file name or an address is shown as it is.
+  if (!/^[a-z]+(?:-[a-z]+)*$/.test(value) || value.search(TESTS) === -1) return value;
+  return sentence(value)
+    .replaceAll(/\b[a-z]/g, (c) => c.toUpperCase())
+    .replaceAll(TESTS, (t) => (t.toLowerCase() === "ibt" ? "iBT" : t.toUpperCase()));
+}
+
+/** The same for each part of a line such as "2026-11-02 · expires 2028-11". */
+export const plainLine = (line: string) =>
+  line
+    .replaceAll(/\b\d{4}-\d{2}(?:-\d{2})?\b/g, plainly)
+    .split(" · ")
+    .map(plainly)
+    .join(" · ");
+
 const DAY_MS = 24 * 60 * 60_000;
 
 /** How long until a deadline, to the day. A deadline known only to its month or year has no count. */

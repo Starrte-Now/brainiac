@@ -71,7 +71,7 @@ one-at-a-time pages are in `apps/web/src/look.css`, which loads after it.
 - **Primary**: a white button with black text. One per screen.
 - **Meaning**: `ok` for checked, `danger` for wrong or conflicting. A value nobody checked gets an empty circle.
 - **Paper**: documents keep their own white page, on black too.
-- **White** is the light theme (`[data-theme="white"]`). It follows the device until someone picks one in Find, which this
+- **Cream** is the light theme, warm paper with a fine grain (`[data-theme="white"]`). It follows the device until someone picks one in Find, which this
   browser keeps
   (`theme.ts`; `public/theme.js` applies it before the first paint).
 

@@ -16,6 +16,7 @@ import { nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
 import { track } from "../usage.ts";
+import { Proof, proofOf } from "./Proof.tsx";
 
 const PAGES = [
   { to: "/", label: "Today" },
@@ -119,9 +120,13 @@ function Results({ close: shut }: { readonly close: () => void }) {
       };
     });
   }, [client, files, manifest]);
+  const chosen = notes.find((note) => rowOf(note) === value);
+  const shown = client && chosen && parsedNotes(client).find((note) => note.id === chosen.id);
+  const page = shown && proofOf(client, files, shown.id, shown.data);
   return (
     <Command
       label="Find anything"
+      data-page={page !== undefined || undefined}
       loop
       value={value}
       onValueChange={setValue}
@@ -215,12 +220,12 @@ function Results({ close: shut }: { readonly close: () => void }) {
             <span>Getting started</span>
           </Row>
           <Row
-            value="Switch background black white dark light theme"
+            value="Switch background black cream white dark light theme"
             index={notes.length + PAGES.length + 2}
-            selected={value === "Switch background black white dark light theme"}
+            selected={value === "Switch background black cream white dark light theme"}
             onSelect={() => setTheme(theme === "white" ? "black" : "white")}
           >
-            <span>{theme === "white" ? "Use the black background" : "Use the white background"}</span>
+            <span>{theme === "white" ? "Use the black background" : "Use the cream background"}</span>
           </Row>
           <Row
             value="Account"
@@ -235,6 +240,11 @@ function Results({ close: shut }: { readonly close: () => void }) {
           </Row>
         </Command.Group>
       </Command.List>
+      {page && (
+        <div className="palette-page" aria-hidden>
+          <Proof proof={page} value={chosen.value} />
+        </div>
+      )}
       <footer className="palette-keys">
         <span>
           <kbd>↵</kbd> copies the value

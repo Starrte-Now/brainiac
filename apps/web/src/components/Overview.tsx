@@ -12,7 +12,7 @@ import { Skeleton } from "skullet/react";
 import { glance } from "../glance.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
-import { groupLabel, nameOf } from "../names.ts";
+import { groupLabel, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { overviewOf } from "../review.ts";
@@ -119,8 +119,8 @@ function Row({
         aria-label={name === glanced.name ? item.headline : name}
         style={titleTransition(item.noteId)}
       >
-        {name}
-        {detail && <small>{detail}</small>}
+        {plainLine(name)}
+        {detail && <small>{plainLine(detail)}</small>}
       </Link>
       {(asks.length > 0 || aside) && (
         <span className={flagged ? "aside warn" : "aside"}>
