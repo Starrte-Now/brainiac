@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fieldLabel, guessKinds, nameOf, whoSees } from "./names.ts";
+import { fieldLabel, guessKinds, nameOf, opensToAgents, timeLeft, typedKind, whoSees } from "./names.ts";
 import type { FileItem } from "./record.ts";
 
 const file = (change: Partial<FileItem> = {}): FileItem => ({
@@ -62,4 +62,30 @@ it("names fields the way people do", () => {
     "Title short",
     "Deadline",
   ]);
+});
+
+it("counts whole days to a deadline", () => {
+  const now = new Date(2026, 11, 23, 23, 30).getTime();
+  expect(timeLeft("2027-05-31", now)).toBe("159 days left");
+  expect(timeLeft("2026-12-24", now)).toBe("1 day left");
+  expect(timeLeft("2026-12-23", now)).toBe("Due today");
+  expect(timeLeft("2026-12-22", now)).toBe("The deadline has passed");
+  expect(timeLeft("2027-05", now)).toBeUndefined();
+});
+
+it("keeps a typed kind under the name Kipi knows it by", () => {
+  expect(["ID card", " identity card", "Résumé", "resume", "Birth certificate"].map(typedKind)).toEqual([
+    "national-id",
+    "national-id",
+    "résumé",
+    "cv",
+    "birth-certificate",
+  ]);
+});
+
+it("knows when an answer would let agents read a file", () => {
+  expect(opensToAgents(file(), "transcript")).toBe(true);
+  expect(opensToAgents(file(), "passport")).toBe(false);
+  expect(opensToAgents(file({ checks: "unreadable" }), "photo")).toBe(false);
+  expect(opensToAgents(file({ confirmed: true }), "transcript")).toBe(false);
 });

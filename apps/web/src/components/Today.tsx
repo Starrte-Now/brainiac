@@ -42,12 +42,15 @@ function Card({
   online,
   waiting,
   onDone,
+  onFailed,
 }: {
   readonly ask: Ask;
   readonly online: boolean;
   /** How many more files wait to be sorted, drawn as the pile under this one. */
   readonly waiting: number;
   readonly onDone: (said?: string) => void;
+  /** The answer didn't save, so it's asked again. */
+  readonly onFailed: () => void;
 }) {
   switch (ask.kind) {
     case "approval":
@@ -61,7 +64,7 @@ function Card({
           <div>
             <h2>What is this?</h2>
             <p>{fileLabel(ask.file)}</p>
-            <WhatIsThis file={ask.file} onDone={() => onDone()} />
+            <WhatIsThis file={ask.file} onDone={() => onDone()} onFailed={onFailed} />
           </div>
         </li>
       );
@@ -118,7 +121,7 @@ export function Today() {
   ].filter((ask) => !settled.has(ask.id));
   const [ask] = asks;
   const settle = (id: string, message?: string, how: "answered" | "later" = "answered") => {
-    setSettled(new Map([...settled, [id, how]]));
+    setSettled((before) => new Map([...before, [id, how]]));
     setSaid(message);
   };
 
@@ -137,6 +140,7 @@ export function Today() {
             online={online}
             waiting={unsorted.length - 1}
             onDone={(message) => settle(ask.id, message)}
+            onFailed={() => setSettled((before) => new Map([...before].filter(([id]) => id !== ask.id)))}
           />
         </ul>
         <footer className="after">

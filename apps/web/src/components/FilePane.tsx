@@ -4,11 +4,12 @@ import { Skeleton } from "skullet/react";
 
 import { sign } from "../approve.ts";
 import { passkey } from "../auth.ts";
-import { ask, errorOf, jsonPost } from "../ask.ts";
+import { ask, errorOf } from "../ask.ts";
 import { stringField } from "../decode.ts";
+import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
 import { fileFormat, fileSize, kindLabel, whoSees } from "../names.ts";
-import { refresh, sidecarsOf, useRecord } from "../record.ts";
+import { sidecarsOf, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
@@ -51,13 +52,6 @@ async function open(sha256: string, signal: AbortSignal): Promise<Opened> {
   if (answer.kind === "ok") return { state: "open", url: answer.value };
   if ("needsPasskey" in answer) return { state: "locked" };
   return { state: "error", message: errorOf(answer, "This file can't be shown.") };
-}
-
-export async function updateFile(path: string, body: object) {
-  const answer = await ask(path, jsonPost(body));
-  // The answer is what the person waits for. The lists catch up behind it.
-  void refresh();
-  return answer;
 }
 
 function FileSample({ mime }: { readonly mime: string }) {

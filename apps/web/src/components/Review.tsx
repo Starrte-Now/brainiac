@@ -210,7 +210,7 @@ export function Review({
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   const ready = status === "live" && schemaLoaded;
   if (order === undefined && client && ready) {
-    const queue = sorted(client, files, reviewQueue(health.items));
+    const queue = sorted(client, reviewQueue(health.items));
     if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
   }
   if (

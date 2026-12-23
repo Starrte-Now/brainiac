@@ -137,7 +137,13 @@ export function refuseUpload(
   return undefined;
 }
 
-const VAULT_KINDS: ReadonlySet<string> = new Set(["passport", "national-id", "visa", "bank-statement"]);
+/**
+ * Kinds that keep a file in the vault, however they're worded: a person or an agent can type any kind, and "id-card" is
+ * as private as "national-id". A word too many here costs a passkey check. One too few would show an ID to an agent.
+ */
+const VAULT_KIND =
+  /(?:^|-)(?:passport|visa|id|ids|nid|identity|identification)(?:-|$)|^residen(?:ce|cy|t)-|^driv(?:ing|er|ers)-licen[cs]e|^bank-/;
+export const isVaultKind = (kind: string) => VAULT_KIND.test(kind);
 const KIND = /^[a-z][a-z0-9-]{0,39}$/;
 
 export type FileClass = "unclassified" | "vault" | "normal" | "sensitive";
@@ -187,7 +193,7 @@ export const listFiles = (sql: Sql, connection: Connection | undefined): Array<F
     .filter((file) => file !== undefined);
 
 function classOf(file: Pick<FileRow, "checks" | "kind" | "confirmedAt">): FileClass {
-  if (file.checks === "found" || (file.kind !== null && VAULT_KINDS.has(file.kind))) return "vault";
+  if (file.checks === "found" || (file.kind !== null && isVaultKind(file.kind))) return "vault";
   if (file.checks !== "clean" || file.confirmedAt === null) return "unclassified";
   return "sensitive";
 }

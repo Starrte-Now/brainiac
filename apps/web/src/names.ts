@@ -22,6 +22,28 @@ const sentence = (words: string) => {
 };
 export const kindLabel = (kind: string) => (isKind(kind) ? KINDS[kind] : sentence(kind));
 
+const ALIASES: Readonly<Record<string, Kind>> = {
+  id: "national-id",
+  identity: "national-id",
+  "identity-card": "national-id",
+  "id-card": "national-id",
+  resume: "cv",
+  "curriculum-vitae": "cv",
+  headshot: "photo",
+  "passport-photo": "photo",
+  marksheet: "transcript",
+};
+
+/** A kind someone typed, as the record keeps it: their word for one Kipi knows is that one. */
+export function typedKind(text: string): string {
+  const kind = text
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[\s_]+/g, "-");
+  const known = Object.entries(KINDS).find(([, label]) => label.toLowerCase().replaceAll(" ", "-") === kind);
+  return known?.[0] ?? (Object.hasOwn(ALIASES, kind) ? (ALIASES[kind] ?? kind) : kind);
+}
+
 const GROUPS: Readonly<Record<string, string>> = {
   Application: "Applying to",
   TestScore: "Tests",
@@ -128,3 +150,24 @@ export const fileSize = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 export const fileFormat = (file: Pick<FileItem, "name" | "mime">) =>
   (/\.(\w{2,5})$/.exec(file.name ?? "")?.[1] ?? file.mime.split("/").at(-1) ?? "file").toUpperCase();
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** How long until a deadline, to the day. A deadline known only to its month or year has no count. */
+export function timeLeft(deadline: string, now: number): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return undefined;
+  const today = new Date(now);
+  const days = Math.round(
+    (Date.parse(deadline) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / DAY_MS,
+  );
+  if (Number.isNaN(days)) return undefined;
+  if (days === 0) return "Due today";
+  if (days < 0) return "The deadline has passed";
+  return days === 1 ? "1 day left" : `${days} days left`;
+}
+
+/** Whether saying what a file is would open it to agents that see sensitive notes: the checks found nothing in it. */
+export const opensToAgents = (file: Pick<FileItem, "checks" | "confirmed">, kind: string) =>
+  file.checks === "clean" &&
+  !file.confirmed &&
+  !(["passport", "national-id", "visa", "bank-statement"] as ReadonlyArray<string>).includes(kind);

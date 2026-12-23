@@ -7,6 +7,7 @@ import { Fragment, useState } from "react";
 
 import { commitEdit, tickRequirement } from "../fields.ts";
 import { saveOnline } from "../record.ts";
+import { timeLeft } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 
 export function Requirements({
@@ -30,6 +31,13 @@ export function Requirements({
   const byId = new Map(notes.map((note) => [note.id, note]));
   const judged = requirementsOf(application, notes, now);
   const met = judged.filter((r) => r.status === "met").length;
+  const { deadline } = application.data;
+  const left = typeof deadline === "string" ? timeLeft(deadline, now) : undefined;
+  // What's missing comes first, and the first of it is what to do next. Each keeps its place in the note for ticking.
+  const ordered = judged
+    .map((requirement, i) => ({ requirement, i }))
+    .toSorted((a, b) => Number(a.requirement.status === "met") - Number(b.requirement.status === "met"));
+  const next = ordered.find(({ requirement }) => requirement.status !== "met")?.i;
   const tick = async (index: number, need: string, done: boolean) => {
     setIssue(
       await commitEdit(client, application.id, (raw) => tickRequirement(raw, index, need, done), saveOnline),
@@ -37,19 +45,19 @@ export function Requirements({
   };
   return (
     <section className="requirements" aria-label="Requirements">
-      <h2 className="label">
-        <span>Requirements</span>
+      <h2>
+        {left && <strong>{left}</strong>}
         <span>
           {met} of {judged.length} met
         </span>
       </h2>
       <ul>
-        {judged.map((requirement, i) => {
+        {ordered.map(({ requirement, i }) => {
           const parsed = parseRequirement(items[i]);
           const manual = !("invalid" in parsed) && parsed.check === "manual";
           const isMet = requirement.status === "met";
           return (
-            <li key={i} className={isMet ? "met" : "missing"}>
+            <li key={i} className={isMet ? "met" : "missing"} data-next={i === next || undefined}>
               {manual ? (
                 <input
                   type="checkbox"

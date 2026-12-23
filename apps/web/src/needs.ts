@@ -1,11 +1,11 @@
-import { askNow, reviewQueue } from "@kipi/core";
+import { askNow, parseNote, reviewQueue, splitNote } from "@kipi/core";
 import type { Item, Question } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { useDeferredValue, useMemo, useState } from "react";
 
 import { UNNAMED } from "./names.ts";
 import { questionsOf } from "./questions.ts";
-import { fileOfNote, useRecord, useRecordVersion } from "./record.ts";
+import { useRecord, useRecordVersion } from "./record.ts";
 import type { FileItem, ProposalItem } from "./record.ts";
 import { overviewOf } from "./review.ts";
 
@@ -17,20 +17,31 @@ export interface Needs {
   readonly review: ReadonlyArray<Item>;
 }
 
-/**
- * Review's items without the uploads nobody has sorted: a file's note has nothing to check until someone says what the
- * file is. A new upload's note can also reach this tab before its file does.
- */
-export const sorted = (
-  client: SyncClient | undefined,
-  files: ReadonlyArray<FileItem>,
-  items: ReadonlyArray<Item>,
-) =>
+/** The fields an upload's note starts with. Anything more is something to check. */
+const STARTS_WITH = new Set(["id", "type", "title", "file"]);
+
+/** A note just as an upload makes it: it claims nothing yet, so what its file is comes first (packages/base/vault.ts). */
+export function isUntouchedUpload(raw: string): boolean {
+  try {
+    const { data } = parseNote(raw);
+    return (
+      data["type"] === "Document" &&
+      data["title"] === UNNAMED &&
+      typeof data["file"] === "string" &&
+      Object.keys(data).every((key) => STARTS_WITH.has(key)) &&
+      splitNote(raw).body.trim() === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Review's items, without uploads that hold nothing to check. One that looks wrong or disagrees always stays. */
+export const sorted = (client: SyncClient | undefined, items: ReadonlyArray<Item>) =>
   items.filter((item) => {
-    const file = client && fileOfNote(client, files, item.noteId);
-    // Saying what it is was the whole question until its note holds something more.
-    if (item.headline === UNNAMED) return false;
-    return file ? file.confirmed : !item.path.startsWith("unorganized/");
+    if (item.mark === "wrong" || item.mark === "conflict") return true;
+    const raw = client?.working(item.noteId);
+    return raw === undefined || !isUntouchedUpload(raw);
   });
 
 /** Everything in the record that waits for the person, except approvals, which load on their own (approve.ts). */
@@ -46,7 +57,7 @@ export function useNeeds(): Needs {
       unsorted: files.filter((file) => !file.confirmed && file.path !== null),
       review:
         status === "live" && schemaLoaded
-          ? sorted(client, files, reviewQueue(overviewOf(client, manifest, now, proposals).items))
+          ? sorted(client, reviewQueue(overviewOf(client, manifest, now, proposals).items))
           : [],
     }),
     // oxlint-disable-next-line react/exhaustive-deps, react/memo-dependencies -- `settled` stands for the client's own changing state.

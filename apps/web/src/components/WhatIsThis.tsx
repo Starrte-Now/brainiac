@@ -3,15 +3,25 @@ import { useState } from "react";
 
 import { sign } from "../approve.ts";
 import { errorOf } from "../ask.ts";
-import { guessKinds, kindLabel } from "../names.ts";
+import { updateFile } from "../files.ts";
+import { guessKinds, kindLabel, opensToAgents, typedKind } from "../names.ts";
 import { useKey } from "../keys.ts";
 import { useOnline } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
-import { updateFile } from "./FilePane.tsx";
+import { fileLabel } from "./Files.tsx";
 
 /** One press says what a file is. The likeliest kind comes first; any other word can be typed. */
-export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly onDone?: () => void }) {
+export function WhatIsThis({
+  file,
+  onDone,
+  onFailed,
+}: {
+  readonly file: FileItem;
+  readonly onDone?: () => void;
+  /** Given, the answer counts at once and saves behind the next question. This brings the file back if it doesn't. */
+  readonly onFailed?: () => void;
+}) {
   const online = useOnline();
   const { kinds, likely } = guessKinds(file);
   const [typing, setTyping] = useState(false);
@@ -36,8 +46,21 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
     onDone?.();
     return undefined;
   }
-  const choose = (kind: string) => void save(kind).then((failed) => setProblem(failed?.error));
-  useKey("y", likely && online && !busy && !typing && !asked ? () => choose(likely) : undefined);
+  async function saveBehind(kind: string, failed: () => void) {
+    onDone?.();
+    const answer = await updateFile(`/api/files/${file.sha256}/kind`, { kind });
+    if (answer.kind === "ok") return;
+    toast.error(`${fileLabel(file)}: ${errorOf(answer, "That didn't save.")}`);
+    failed();
+  }
+  // Text that waits for a passkey can't be answered ahead: the passkey is asked for here.
+  const choose = (kind: string) =>
+    onFailed && file.text !== "waiting"
+      ? void saveBehind(kind, onFailed)
+      : void save(kind).then((failed) => setProblem(failed?.error));
+  // One key never opens a file to agents. That takes a press on the button, under the line that says so.
+  const quick = likely !== undefined && !opensToAgents(file, likely);
+  useKey("y", quick && online && !busy && !typing && !asked ? () => choose(likely) : undefined);
 
   if (asked)
     return (
@@ -69,7 +92,7 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
           onClick={() => choose(kind)}
         >
           {kindLabel(kind)}
-          {kind === likely && <kbd aria-hidden>y</kbd>}
+          {kind === likely && quick && <kbd aria-hidden>y</kbd>}
         </button>
       ))}
       {typing ? (
@@ -78,7 +101,7 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
             event.preventDefault();
             const typed = new FormData(event.currentTarget).get("kind");
             const kind = typeof typed === "string" ? typed.trim() : "";
-            if (kind) choose(kind.toLowerCase().replaceAll(/\s+/g, "-"));
+            if (kind) choose(typedKind(kind));
           }}
         >
           {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- it appears because the person asked to type. */}
@@ -91,6 +114,12 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
         <button type="button" className="ghost" onClick={() => setTyping(true)}>
           Something else
         </button>
+      )}
+      {opensToAgents(file, "") && (
+        <p className="muted">
+          Kipi found nothing secret in it, so once you say what it is, agents you let see sensitive notes can
+          read it. A passport, an ID, a visa or a bank statement stays locked.
+        </p>
       )}
       {!online && <p className="muted">Go online to sort this file.</p>}
       {problem && <p role="alert">{problem}</p>}

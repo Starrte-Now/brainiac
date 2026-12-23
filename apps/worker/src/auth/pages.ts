@@ -58,6 +58,7 @@ ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:spa
 .agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:15px;font-weight:400;color:var(--muted)}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;flex:none;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
+h3{font-size:16px;font-weight:600;margin:28px 0 0}.steps{margin:22px 0;padding:0;list-style:none;counter-reset:s}.steps li{justify-content:flex-start;align-items:baseline;gap:14px;border:0;padding:5px 0;counter-increment:s;display:block;padding-left:34px;position:relative}.steps li::before{content:counter(s);position:absolute;left:0;font:600 20px/1.2 var(--display)}
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 ${LEVEL_STYLES}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
@@ -341,9 +342,7 @@ ${
     "Your account",
     `<p>${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
 <section id="connect-agent"><h2>Connect an agent</h2>
-<p>New remote agents start with no notes. They can read and propose changes to normal notes you select. Sensitive notes require a passkey. Selected access excludes secrets. With record-wide access, direct vault reads require a separate grant and identity numbers stay masked. Disconnect in <a href="#connected-apps">Connected apps</a>.</p>
-<p>By default the team receives redacted cloud search questions, normal note titles, result types, rankings and follow-up activity, without note bodies or field values. Turn off <a href="#search-sharing">Help improve search</a> to delete samples and stop sharing. The team also sees how you and your agents use Kipi and what fails. Turn off <a href="#usage-sharing">Help improve Kipi</a> to delete that too.</p>
-<p>Choose an agent and authorize Kipi. Laptop setup is optional.</p>
+<p>A new agent sees nothing until you choose notes for it, and its changes wait for you. Grades, scores and IDs stay hidden until your passkey allows them. Passwords and ID numbers need a separate yes.</p>
 <div class="agents">
 <a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
 <a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
@@ -353,7 +352,9 @@ ${
 <p id="copy-status" class="note" role="status"></p>
 <label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<p class="note">Ask your agent to run Kipi describe. <a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a> after its first call. Under Choose notes, keep Selected notes only on. Open Folders and note types and select Project to include all current and future projects. Save access with your passkey, then <a href="/record">return to your record</a>.</p>
+<ol class="steps"><li>Connect it above, then ask it to run Kipi describe.</li><li><a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a>, and choose the notes it can see.</li><li><a href="/record">Return to your record</a>. What it suggests shows up on Today.</li></ol>
+<p class="note">By default the Kipi team gets redacted search questions, note titles and result types, and how you and your agents use Kipi, never what a note says. Turn off <a href="#search-sharing">Help improve search</a> or <a href="#usage-sharing">Help improve Kipi</a> to stop and delete it.</p>
+<h3>Step by step</h3>
 <details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Kipi. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
 <details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Kipi in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
 <details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
