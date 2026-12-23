@@ -209,18 +209,36 @@ const LINE_CHARS = { title: 120, summary: 1_000 } as const;
 const wordsOf = (text: string): ReadonlyArray<string> =>
   text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
-/** Whether `text` has the name of someone on the team in it, or part of one, or anyone's email address. */
-function namesSomeone(text: string, team: ReadonlyArray<NoteRow>): boolean {
-  const said = new Set(wordsOf(text));
+const upper = (word: string) => word.toUpperCase();
+
+/**
+ * Whether a word is written as a name is: someone called Will is no reason to hold back what a project "will" do. In
+ * capitals throughout, a short one is as likely to be initials, like AI, and WILL is the verb.
+ */
+const asName = (word: string): boolean =>
+  /^\p{Lu}/u.test(word) && (word !== upper(word) || (word.length > 3 && word !== "WILL"));
+
+/** Whether `said` has the name of someone on the team in it, or part of one, or anyone's email address. */
+function namesSomeone(said: string, team: ReadonlyArray<NoteRow>): boolean {
+  const text = said.normalize("NFC");
+  const words = wordsOf(text);
+  const written = new Set(words);
+  const names = new Set(words.filter(asName).map(upper));
+  const phrase = (of: ReadonlyArray<string>) => ` ${of.map(upper).join(" ")} `;
   return (
     /\S@\S/.test(text) ||
     team.some(({ title }) => {
       if (!title) return false;
-      // As a name is written: someone called Will is no reason to hold back what a project "will" do.
-      const names = wordsOf(title).filter((word) => word.length > 1);
+      const name = wordsOf(title);
       return (
-        text.includes(title) ||
-        names.some((word) => said.has(`${word.charAt(0).toUpperCase()}${word.slice(1)}`))
+        text.includes(title.normalize("NFC")) ||
+        // Nobody writes a whole name by chance, so its case says nothing.
+        (name.length > 1 && phrase(words).includes(phrase(name))) ||
+        name.some(
+          (word) =>
+            word.length > 1 &&
+            (written.has(`${upper(word.charAt(0))}${word.slice(1)}`) || names.has(upper(word))),
+        )
       );
     })
   );
@@ -242,10 +260,18 @@ export function projectLine(sql: Sql, note: NoteRow): ProjectLine | null {
   return { ...may("title"), ...may("summary") };
 }
 
-/** What the company's notes say this member does on a project, for them to correct before they keep it. */
-export function partIn(sql: Sql, note: NoteRow, seatId: string): string | undefined {
+/**
+ * What the company's notes say this member does on a project, for them to correct before they keep it. Nothing when the
+ * note about them is one `reader`, their own connection, can't see.
+ */
+export function partIn(
+  sql: Sql,
+  note: NoteRow,
+  seatId: string,
+  reader: Connection | undefined,
+): string | undefined {
   const me = memberOf(sql, seatId);
-  if (!me) return undefined;
+  if (!me || !canSee(reader, me)) return undefined;
   return relationTarget(sql, note, fieldsOf(note)["lead"])?.id === me.id
     ? "Lead"
     : str(fieldsOf(me)["position"]);

@@ -165,6 +165,23 @@ export const keptCases: Record<string, Case> = {
     same(keeping(sql, "acme", PROJECT), { state: "no" });
   },
 
+  "a change the record can't hold is passed over, and the next one it can is offered": (sql) => {
+    accepted(sql);
+    sql.all(
+      "INSERT INTO schema (version, manifest) VALUES (1, ?)",
+      "schema_version: 1\ntypes:\n  Project:\n    version: 1\n    folder: facts/projects\n    fields:\n      summary: { values: [Pick soft fruit, Pick peaches] }\n",
+    );
+    hear(sql, 2, { ...GRIPPER, title: "Gripper Pro" });
+    equal(waiting(sql).length, 1);
+    // Nothing old is left waiting in its place, and an older word that comes late doesn't return.
+    hear(sql, 4, { title: "Gripper Pro", summary: "Pick tomatoes" });
+    same(waiting(sql), []);
+    hear(sql, 3, { ...GRIPPER, title: "Gripper Max" });
+    same(waiting(sql), []);
+    hear(sql, 5, { title: "Gripper Pro", summary: "Pick peaches" });
+    same(waiting(sql), [{ by: "Acme Robotics", sets: { title: "Gripper Pro", summary: "Pick peaches" } }]);
+  },
+
   "a project leaves the company as its name and what it is for, and never with anyone's name": (sql) => {
     migrate(sql);
     startCompany(sql, "Acme Robotics", T0);
@@ -175,7 +192,9 @@ export const keptCases: Record<string, Case> = {
       email: "priya@acme.example",
     });
     write(sql, "team/will-de-jong.md", { type: "TeamMember", title: "Will de Jong" });
-    write(sql, "team/nadia-karim.md", {
+    write(sql, "team/ai-mcdonald.md", { type: "TeamMember", title: "Ai McDonald" });
+    write(sql, "team/zoe.md", { type: "TeamMember", title: "ZO\u00cb" });
+    const nadia = write(sql, "team/nadia-karim.md", {
       type: "TeamMember",
       title: "Nadia Karim",
       position: "Mechanical engineer",
@@ -186,23 +205,36 @@ export const keptCases: Record<string, Case> = {
     const all = { lead: "../team/nadia-karim.md", due: "2027-03-31", sources: ["../documents/deck.pdf"] };
     const gripper = project({ ...GRIPPER, ...all });
     same(projectLine(sql, gripper), GRIPPER);
-    equal(partIn(sql, gripper, seat.id), "Lead");
-    equal(partIn(sql, project({ title: "Fleet" }), seat.id), "Mechanical engineer");
-    equal(partIn(sql, gripper, "nobody"), undefined);
+    const fleet = project({ title: "Fleet" });
+    equal(partIn(sql, gripper, seat.id, seat), "Lead");
+    equal(partIn(sql, fleet, seat.id, seat), "Mechanical engineer");
+    equal(partIn(sql, gripper, "nobody", seat), undefined);
 
     for (const summary of [
       "Priya's plan for soft fruit",
       "Pick fruit, with De Jong",
       "Ask PR: fruit@acme.example",
       "By Priya Nair",
+      "By priya nair",
+      "Ask PRIYA",
+      "Mcdonald's plan for soft fruit",
+      "Pick fruit, by Zoe\u0308",
       `${"Soft fruit ".repeat(90)}and with Priya`,
     ])
       same(projectLine(sql, project({ title: "Fleet", summary })), { title: "Fleet" }, summary);
-    const plain = { title: "Fleet", summary: "It will pick fruit de luxe" };
-    same(projectLine(sql, project(plain)), plain);
+    // Words that are also part of a name, written as words.
+    for (const summary of ["It will pick fruit de luxe", "It WILL pick fruit with AI"])
+      same(projectLine(sql, project({ title: "Fleet", summary })), { title: "Fleet", summary });
     same(projectLine(sql, project({ title: "Nadia's arm", summary: "Lifts" })), { summary: "Lifts" });
     equal(projectLine(sql, project(GRIPPER, true)), null);
     throws(() => keep(sql), /own record/);
+
+    // Once the note about her is for owners only, she isn't told what it says of her.
+    const hide = { op: "classify", noteId: nadia.id, baseRev: 1, class: "sensitive" } as const;
+    equal(mutate(sql, hide, person).status, "applied");
+    for (const note of [gripper, fleet]) equal(partIn(sql, note, seat.id, seat), undefined);
+    // An owner sees it.
+    equal(partIn(sql, fleet, seat.id, undefined), "Mechanical engineer");
   },
 
   "only a company tells of its projects, each time one changes": (sql) => {

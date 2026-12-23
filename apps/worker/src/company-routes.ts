@@ -7,7 +7,7 @@ import type { MutationResult } from "@kipi/base";
 import { type } from "arktype";
 
 import type { Mailer } from "./auth/email.ts";
-import type { Signed } from "./base.ts";
+import type { Caller, Signed } from "./base.ts";
 import {
   changeMember,
   COMPANIES_EACH,
@@ -31,6 +31,8 @@ import { failed, json, refusal, serveApi, trusted } from "./site.ts";
 import type { Session } from "./site.ts";
 
 const ROOT = "/api/companies";
+/** Who someone is in their own record. In the company's they are a member. */
+const PERSON: Caller = { actor: "human" };
 export const isCompanyRoute = (pathname: string): boolean =>
   pathname === ROOT || pathname.startsWith(`${ROOT}/`);
 
@@ -341,7 +343,8 @@ export async function routeCompanies(
     const { line, role } = said;
     const own = recordOf(person.baseId);
     if (!post) {
-      const kept = await own.keeping(company.id, noteId);
+      const kept = await own.keeping(company.id, noteId, PERSON);
+      if ("status" in kept) return refusal(kept);
       return json({ ...kept, ...(role && { role }), ...line });
     }
     const part = Part(body);
@@ -355,12 +358,15 @@ export async function routeCompanies(
         "This project's name has someone's name or email in it, so it can't leave the company. Add the project to your record yourself, in your own words.",
       );
     const of = { id: company.id, name: company.name };
-    const kept = await own.keepProject({ ...said, company: of, line: { ...line, title } }, part);
+    const kept = await own.keepProject({ ...said, company: of, line: { ...line, title } }, part, PERSON);
     if ("status" in kept) return written(kept) ?? json({ state: "waiting" });
     // It may have changed since it was read, and been told while their record didn't listen yet.
-    const now = await record.project(noteId, caller);
-    if (now && !("status" in now) && now.rev !== said.rev) await own.hearProject({ ...now, company: of });
-    return json(kept);
+    // Asked as the record tells it, since a member no longer sees one that turned owners-only.
+    const latest = await record.projectNow(noteId, caller);
+    if (!latest || "status" in latest || latest.rev === said.rev) return json(kept);
+    await own.hearProject({ ...latest, company: of });
+    const left = await own.keeping(company.id, noteId, PERSON);
+    return "status" in left ? refusal(left) : json(left);
   }
 
   async function change(

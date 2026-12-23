@@ -192,7 +192,10 @@ export function hearProject(sql: Sql, { company, project, rev, line }: CompanyPr
     let { proposalId } = row;
     if (mutation) {
       const made = propose(sql, mutation, company.id, now);
-      // Thrown, so nothing here is kept and the company's next word is compared with what the person last saw.
+      // This record can't hold it however often it is sent, so it is passed over. What was said last stays as it was,
+      // so the company's next word is compared with what the person last saw.
+      if (made.status === "invalid") return save(sql, { ...row, name: company.name, rev });
+      // Thrown, so nothing here is kept and the job sends it again.
       if (made.status !== "proposed")
         throw new Error(`A company's change to a project wasn't proposed: ${JSON.stringify(made)}`);
       ({ proposalId } = made);
