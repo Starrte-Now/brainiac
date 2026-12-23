@@ -12,6 +12,7 @@ import type { FileItem } from "../record.ts";
 import { CompanyFrame, CompanyHead, saidOf } from "./Company.tsx";
 import { CompanyField, labelOf, typedFields, withFields } from "./CompanyFields.tsx";
 import { FileFacts, FileView } from "./FilePane.tsx";
+import { KeepProject } from "./KeepProject.tsx";
 import { Say } from "./Say.tsx";
 
 function Kind({
@@ -237,6 +238,9 @@ export function CompanyNotePage({
             {note ? (
               <>
                 <OpenNote key={note.id} note={note} company={company} reload={reload} />
+                {note.type === "Project" && note.class === "normal" && (
+                  <KeepProject key={`keep ${note.id}`} note={note} company={company} />
+                )}
                 {file && <Kind key={file.sha256} file={file} company={company} reload={reload} />}
               </>
             ) : (

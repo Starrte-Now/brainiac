@@ -114,6 +114,7 @@ export {
   type Site,
 } from "./profiles.ts";
 export {
+  isDay,
   BUILT_IN_TYPES,
   NO_MANIFEST,
   STARTER_TYPES,

@@ -8,6 +8,7 @@ import { connectionName, connectionOf, isSeat, principalOf } from "./connections
 import { diff, side, stateOf } from "./diff.ts";
 import type { State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
+import { companyBehind } from "./kept.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { mutate, release, releaseBatch, releaseUndo } from "./mutate.ts";
 import type { BatchApplied, Context, Forbidden, MutationResult, UndoResult } from "./mutate.ts";
@@ -240,8 +241,8 @@ export interface Pending {
 function proposer(sql: Sql, actor: string): string {
   if (actor === GITHUB_ACTOR) return "GitHub";
   if (actor === ORCID_ACTOR) return "ORCID";
-  const member = memberName(sql, actor);
-  if (member !== undefined) return member;
+  const known = companyBehind(sql, actor) ?? memberName(sql, actor);
+  if (known !== undefined) return known;
   if (!actor.startsWith("connection:")) return "You";
   const connection = connectionOf(sql, actor);
   return connection ? connectionName(connection) : "A connection you removed";

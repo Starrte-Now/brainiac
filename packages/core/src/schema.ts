@@ -96,8 +96,10 @@ export function parseRequirement(item: unknown): typeof Requirement.infer | { re
 }
 
 /** Whether a date, a month or a year is one the calendar has. */
-const isDay = (text: string) =>
-  !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+export const isDay = (text: string) =>
+  /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(text) &&
+  !Number.isNaN(Date.parse(text)) &&
+  new Date(text).toISOString().startsWith(text);
 
 /** Reminders and deadlines count days to these, so a month alone would be a date nobody is warned about. */
 const NEEDS_DAY: ReadonlySet<string> = new Set(["expires", "deadline"]);
@@ -109,7 +111,7 @@ const KINDS = {
   text: type("string"),
   number: type("number"),
   boolean: type("boolean"),
-  date: type(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/)
+  date: type("string")
     .narrow(isDay)
     .describe('a date like 2026-11-02, or 2026-11 or "2026" when the rest isn\'t known'),
   relation: type("string")

@@ -31,6 +31,7 @@ import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
 import { importCases } from "./import-cases.ts";
 import { ingestCases } from "./ingest-cases.ts";
+import { keptCases } from "./kept-cases.ts";
 import { laptopCases } from "./laptop-cases.ts";
 import { linksCases } from "./links-cases.ts";
 import { mutateCases } from "./mutate-cases.ts";
@@ -83,6 +84,7 @@ const ALL_TABLES = [
   "github_repos",
   "inbox_leases",
   "jobs",
+  "kept_projects",
   "landed",
   "last_searches",
   "meta",
@@ -159,6 +161,7 @@ export const cases: Record<string, Case> = {
   ...approvalCases,
   ...connectionCases,
   ...companyCases,
+  ...keptCases,
   ...privacyCases,
   ...laptopCases,
   ...vaultCases,

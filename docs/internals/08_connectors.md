@@ -81,6 +81,21 @@ Source: [`connectors/doi.ts`](../../apps/worker/src/connectors/doi.ts), [`papers
 Source: [`connectors/orcid.ts`](../../apps/worker/src/connectors/orcid.ts),
 [`orcid.ts`](../../packages/base/src/orcid.ts).
 
+## Company projects
+
+A project a member keeps from a company ([contract §3](./01_contract.md#companies)) follows the connector rules, with
+another record as its source.
+
+- **Every member's record is told of a change, and only one that kept the project does anything.** So neither the
+  company nor the shared database holds who kept what. The list of members is read when the change is sent, which is
+  what ends it for someone who left.
+- **One proposal at a time.** It holds what changed since the person last decided, in place of the one still waiting. A
+  change they turned down isn't offered again with the next one.
+- **The note has no `synced:` block.** That would be a write nobody accepted.
+- **A revision is taken once, and an older one never,** since a change can be sent twice or out of order.
+
+Source: [`kept.ts`](../../packages/base/src/kept.ts), `tell` in [`companies.ts`](../../apps/worker/src/companies.ts).
+
 ## Drift checks
 
 - **Paid reads start only from the person.** A profile is read once at each link. After that only the person's

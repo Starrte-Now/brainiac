@@ -145,6 +145,37 @@ export default {
       },
     },
     {
+      name: "she keeps the project in her own record, and it is there once she accepts it",
+      run: async () => {
+        const { page } = second();
+        await page.getByRole("button", { name: "Add to my record" }).click();
+        await page.getByLabel("your part", { exact: true }).fill("Sensor design");
+        await page.getByLabel("from", { exact: true }).fill("2026-03");
+        await page.getByRole("button", { name: "Add to my record" }).click();
+        await page.getByRole("link", { name: "It waits for you to accept it." }).click();
+        const proposal = page.locator(".proposal").filter({ hasText: COMPANY });
+        for (const part of ["Gripper v2", "Pick tomatoes", "Sensor design", "2026-03"])
+          await proposal.getByText(part, { exact: true }).waitFor();
+        await proposal.getByRole("button", { name: "Accept" }).click();
+        await page.getByText("Nothing waits for you.").waitFor();
+      },
+    },
+    {
+      name: "the owner renames the project, and the new name waits for her too",
+      run: async (page) => {
+        await page.getByLabel("name *", { exact: true }).fill("Gripper Pro");
+        await save(page);
+        const { page: hers } = second();
+        const proposal = hers.locator(".proposal").filter({ hasText: COMPANY });
+        await proposal.getByText("Gripper Pro", { exact: true }).waitFor();
+        await proposal.getByRole("link", { name: "Gripper v2" }).waitFor();
+        await proposal.getByRole("button", { name: "Accept" }).click();
+        await hers.getByText("Nothing waits for you.").waitFor();
+        await hers.goBack();
+        await hers.getByRole("link", { name: "It's in your own record." }).waitFor();
+      },
+    },
+    {
       name: "her agent fills the company's form with the right addresses once she lets it in",
       run: async () => {
         const { agent } = second();
@@ -174,6 +205,15 @@ export default {
         await hers.getByText("No such company, or you aren't in it any more.").waitFor();
         if (await hers.getByRole("navigation", { name: "Main", exact: true }).getByText(COMPANY).count())
           throw new Error("The company is still in her sidebar.");
+      },
+    },
+    {
+      name: "what she accepted stays in her own record",
+      run: async () => {
+        const { page } = second();
+        await page.goto(new URL("/record", page.url()).href);
+        await page.getByRole("link", { name: /Gripper Pro/ }).click();
+        await page.locator('[value="Sensor design"]').waitFor();
       },
     },
   ],

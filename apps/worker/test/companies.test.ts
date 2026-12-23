@@ -136,6 +136,8 @@ const viewOf = async (who: Person, company: string) =>
 const notesOf = async (who: Person, company: string) =>
   Notes.assert((await who.call(`/api/companies/${company}/record/notes`)).body).notes;
 
+const own = async (who: Person) => Notes.assert((await who.call("/api/notes")).body).notes;
+
 async function agentOf(who: Person, query: string) {
   const res = await mf.dispatchFetch(`${SITE}/dev/token?as=${who.tag}&${query}`, {
     method: "POST",
@@ -335,6 +337,93 @@ describe("companies", () => {
     expect(await edits("company", read)).not.toContain("four founders");
   });
 
+  it("proposes a company's project to a member's own record, with its later changes, until they leave", async () => {
+    const [priya, lena, nadia] = [await person("owner-9"), await person("lena-9"), await person("nadia-9")];
+    const company = await start(priya);
+    await bring(priya, company, lena, "viewer", "Lena Ortiz");
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    const at = `/api/companies/${company}`;
+    const add = async (type: string, title: string, fields: object) =>
+      String((await priya.call(`${at}/notes`, { type, title, fields })).body["id"]);
+    const gripper = await add("Project", "Gripper v2", { status: "active", summary: "Pick soft fruit" });
+    const secret = await add("Project", "Stealth arm", { status: "active" });
+    const current = async (id: string) =>
+      (await notesOf(priya, company)).find((note) => note.id === id) ?? { rev: 0, raw: "" };
+    const close = { baseRev: (await current(secret)).rev, class: "sensitive" };
+    expect((await priya.call(`${at}/record/notes/${secret}/classify`, close)).status).toBe(200);
+    const goal = await add("Goal", "Three pilots", { status: "active" });
+
+    const Waiting = type({
+      proposals: type({ id: "string", by: "string", items: type({ patch: "object" }).array() }).array(),
+    });
+    const waits = async (who: Person) =>
+      Waiting.assert((await who.call("/api/proposals")).body).proposals.map(({ id, by, items }) => ({
+        id,
+        by,
+        said: JSON.stringify(items),
+      }));
+    const accept = async (who: Person) => {
+      const [first] = await waits(who);
+      const decided = await who.call(`/api/proposals/${first?.id}`, { decision: "accept" });
+      expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    };
+
+    // A viewer keeps one too. What she types goes to her record alone.
+    const path = `${at}/projects/${gripper}`;
+    expect((await lena.call(path)).body).toEqual({
+      state: "no",
+      title: "Gripper v2",
+      summary: "Pick soft fruit",
+    });
+    expect((await lena.call(path, { start: "2026-13" })).status).toBe(400);
+    expect((await lena.call(path, {}, "https://evil.example")).status).toBe(403);
+    const part = { role: "Field tests", start: "2026-03" };
+    expect((await lena.call(path, part)).body).toEqual({ state: "waiting" });
+    expect((await lena.call(path, part)).body).toEqual({ state: "waiting" });
+    expect(await own(lena)).toEqual([]);
+    expect(await waits(lena)).toMatchObject([{ by: "Acme Robotics" }]);
+    await accept(lena);
+    const [kept] = await own(lena);
+    expect(kept?.path).toBe("facts/projects/gripper-v2.md");
+    for (const line of ["title: Gripper v2", "summary: Pick soft fruit", "role: Field tests"])
+      expect(kept?.raw).toContain(line);
+    expect((await lena.call(path)).body).toMatchObject({ state: "kept", noteId: kept?.id });
+    expect(JSON.stringify((await priya.call(`${at}/record/notes`)).body)).not.toContain("Field tests");
+
+    // Owners only, another kind of note, or nothing: the same answer to someone who may not see it.
+    for (const id of [secret, goal, "0".repeat(26)])
+      expect((await lena.call(`${at}/projects/${id}`, {})).status).toBe(404);
+    expect((await priya.call(`${at}/projects/${secret}`, {})).status).toBe(409);
+    const named = await add("Project", "Nadia's arm", { status: "active" });
+    expect((await lena.call(`${at}/projects/${named}`, {})).status).toBe(409);
+
+    const change = async (from: string, to: string) => {
+      const note = await current(gripper);
+      const edit = { raw: note.raw.replace(from, to), baseRev: note.rev };
+      expect((await priya.call(`${at}/record/notes/${gripper}`, edit)).status).toBe(200);
+    };
+    expect((await nadia.call(path, {})).body).toEqual({ state: "waiting" });
+    await accept(nadia);
+    await change("soft fruit", "tomatoes");
+    for (const who of [lena, nadia])
+      await expect
+        .poll(async () => (await waits(who)).map(({ said }) => said).join(), { timeout: 10_000 })
+        .toContain("Pick tomatoes");
+    expect((await own(lena))[0]?.raw).toContain("Pick soft fruit");
+    // Priya never kept it, so hers hears nothing.
+    expect(await waits(priya)).toEqual([]);
+
+    expect((await lena.call(`${at}/leave`, {})).status).toBe(200);
+    expect((await lena.call(path)).status).toBe(404);
+    await change("tomatoes", "peaches");
+    // Nadia's having it says everyone on the list was told.
+    await expect
+      .poll(async () => (await waits(nadia)).map(({ said }) => said).join(), { timeout: 10_000 })
+      .toContain("Pick peaches");
+    expect(JSON.stringify(await waits(lena))).not.toContain("peaches");
+    expect((await own(lena))[0]?.raw).toContain("Pick soft fruit");
+  });
+
   it("refuses every route to a request from before its sender's place changed", async () => {
     const [priya, nadia] = [await person("owner-8"), await person("nadia-8")];
     const company = await start(priya);
@@ -368,6 +457,8 @@ describe("companies", () => {
       ...["token", "kind", "share", "retry"].map(
         (rest) => [`/record/files/${sha}/${rest}`, { kind: "letter", on: false }] as const,
       ),
+      [`/projects/${id}`],
+      [`/projects/${id}`, { role: "Lead" }],
       ["/notes", { type: "Project", title: "Late", fields: { status: "active" } }],
       ["/me", { name: "Late" }],
     ];

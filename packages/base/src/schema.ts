@@ -386,6 +386,19 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
   ],
   [lockIdentityFiles],
   ["ALTER TABLE connections ADD COLUMN companies INTEGER NOT NULL DEFAULT 0"],
+  [
+    `CREATE TABLE kept_projects (
+      company TEXT NOT NULL,
+      project TEXT NOT NULL,
+      name TEXT NOT NULL,
+      noteId TEXT NOT NULL,
+      proposalId TEXT NOT NULL,
+      rev INTEGER NOT NULL,
+      settled TEXT NOT NULL,
+      said TEXT NOT NULL,
+      PRIMARY KEY (company, project)
+    ) WITHOUT ROWID`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

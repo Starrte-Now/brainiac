@@ -42,12 +42,18 @@ const Note = type({
 const Notes = type({ notes: Note.array() });
 const Invited = type({ company: "string", role: RoleField, email: "string", expiresAt: "number" });
 const Made = type({ id: "string" });
+const Keeping = type({
+  "role?": "string",
+  "title?": "string",
+  "summary?": "string",
+}).and(type({ state: "'no' | 'waiting'" }).or({ state: "'kept'", noteId: "string" }));
 const Sent = type({ link: "string", mailed: "boolean" });
 
 export type Companies = typeof Listed.infer;
 export type CompanyView = typeof View.infer;
 export type CompanyMember = typeof Member.infer;
 export type Invited = typeof Invited.infer;
+export type Keeping = typeof Keeping.infer;
 
 export interface CompanyNote {
   readonly id: string;
@@ -249,6 +255,20 @@ export const leaveCompany = async (company: string) => {
 };
 export const saveYou = async (company: string, you: YouChange) =>
   doneOf(await ask(companyPath(company, "/me"), jsonPost(you), anything), "That didn't save.");
+
+const projectPath = (company: string, project: string) => companyPath(company, `/projects/${project}`);
+/** Whether a project is in the person's own record. The answer is theirs alone: the company isn't told. */
+export const projectKept = async (company: string, project: string): Promise<Done<Keeping>> =>
+  doneOf(await ask(projectPath(company, project), undefined, decode(Keeping)), "That didn't load.");
+export const keepProject = async (
+  company: string,
+  project: string,
+  part: { readonly role?: string; readonly start?: string; readonly end?: string },
+) =>
+  doneOf(
+    await ask(projectPath(company, project), jsonPost(part), anything),
+    "It wasn't added to your record.",
+  );
 
 /** What came of changing the company's record: done, or waiting for an owner to decide. */
 export type Landed = "saved" | "waits";

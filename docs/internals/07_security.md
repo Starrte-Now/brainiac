@@ -294,6 +294,10 @@ Code: [`companies.ts`](../../apps/worker/src/companies.ts), [`company-routes.ts`
   the list before someone was removed or lowered is refused there, and one that was waiting on something answers nothing.
 - A member's agents share one seat. One without the sensitive scope can't tell what another proposed of an owners-only
   note, and one that only reads withdraws nothing.
+- **A project leaves for a member's own record only through `projectLine`**
+  ([`company.ts`](../../packages/base/src/company.ts)). It holds back a name or summary that has a name from `team/` or
+  an email address in it. A name that isn't in `team/`, like a customer's, it can't know, so the person's own look at
+  the proposal is the last check.
 - What is left: a write to a path a hidden note holds says the path is taken, as for any connection. It names only the
   path that was asked for. A grant the person takes back in their own record holds from the agent's next call.
 

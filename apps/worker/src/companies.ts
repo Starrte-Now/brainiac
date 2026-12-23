@@ -4,6 +4,7 @@ import { must } from "@kipi/core";
 import type { Role } from "@kipi/core";
 
 import { DAY_MS } from "@kipi/base";
+import type { CompanyProject } from "@kipi/base";
 import type { Db } from "./registry.ts";
 
 export const INVITE_MS = 7 * DAY_MS;
@@ -293,6 +294,30 @@ export function changeMember(
     return { rev };
   });
 }
+
+export type Tell = (companyBase: string, told: Omit<CompanyProject, "company">) => Promise<void>;
+
+/**
+ * Tells the people in a company now, each in their own record, what one of its projects says. Which of them kept it
+ * only their record knows, so it goes to all, and nobody who left is on the list.
+ */
+export const tell =
+  (db: Db, hear: (baseId: string, told: CompanyProject) => Promise<void>): Tell =>
+  async (companyBase, told) => {
+    const { rows } = await db.query<{ id: string; name: string; baseId: string }>(
+      `select c."id", c."name", b."id" as "baseId" from "companies" c
+       join "company_members" m on m."companyId" = c."id"
+       join "bases" b on b."ownerId" = m."userId" and b."deletedAt" is null
+       where c."baseId" = $1`,
+      [companyBase],
+    );
+    const heard = await Promise.allSettled(
+      rows.map(({ id, name, baseId }) => hear(baseId, { ...told, company: { id, name } })),
+    );
+    // One record that failed keeps no other from hearing. The job runs again, and each takes a revision once.
+    const failed = heard.filter((each) => each.status === "rejected").map((each) => String(each.reason));
+    if (failed.length > 0) throw new Error(`Members weren't told of a project: ${failed.join("; ")}`);
+  };
 
 /** Keeps the name the lists and lookups use in step with the company's profile, where people change it. */
 export const nameCompany = (db: Db, baseId: string, name: string) =>

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { isFields, isRole, isYamlValue, ulid } from "@kipi/core";
+import { isDay, isFields, isRole, isYamlValue, ulid } from "@kipi/core";
 import type { MemberDetails, Refusal, Role } from "@kipi/core";
 import { seatId } from "@kipi/base";
 import type { MutationResult } from "@kipi/base";
@@ -55,6 +55,8 @@ const Held = type({ token: Token }).or({ invite: Id });
 const Joining = Held.and({ you: You });
 const Inviting = type({ email: Email, role: "string", "challenge?": "string <= 128" });
 const Roling = type({ role: "string", "challenge?": "string <= 128" });
+const When = type("string.trim").narrow(isDay);
+const Part = type({ "role?": Line, "start?": When, "end?": When });
 const Adding = type({ type: "1 <= string <= 60", title: Line, "fields?": "object" });
 
 const detailsOf = ({ name, email, position }: typeof Me.infer): MemberDetails => ({
@@ -260,6 +262,8 @@ export async function routeCompanies(
     return undefined;
   };
 
+  const project = new RegExp(`^/projects/(${NOTE})$`).exec(rest)?.[1];
+  if (project !== undefined) return keep(project);
   if (!post && rest === "") return companyView(company, { db, record, userId, emailsOf, now });
   if (!post) return failed(404, "Not found");
 
@@ -327,6 +331,37 @@ export async function routeCompanies(
   const unsigned =
     RANK[to.role] > RANK[to.from] ? await checked({ member: of, ...to }, asked.challenge) : undefined;
   return unsigned ?? change(target.userId, to);
+
+  /** One project in the member's own record: whether it is there, and on a post, proposing it to them. */
+  async function keep(noteId: string): Promise<Response> {
+    if (!company) return failed(404, "Not found");
+    const said = await record.project(noteId, caller);
+    if (!said) return failed(404, "No such project, or it's for owners only.");
+    if ("status" in said) return refusal(said);
+    const { line, role } = said;
+    const own = recordOf(person.baseId);
+    if (!post) {
+      const kept = await own.keeping(company.id, noteId);
+      return json({ ...kept, ...(role && { role }), ...line });
+    }
+    const part = Part(body);
+    if (part instanceof type.errors)
+      return failed(400, "Write dates like 2026-03, or only the year, and your part on one short line.");
+    if (!line) return failed(409, "This project is for owners only, so none of it leaves the company.");
+    const { title } = line;
+    if (title === undefined)
+      return failed(
+        409,
+        "This project's name has someone's name or email in it, so it can't leave the company. Add the project to your record yourself, in your own words.",
+      );
+    const of = { id: company.id, name: company.name };
+    const kept = await own.keepProject({ ...said, company: of, line: { ...line, title } }, part);
+    if ("status" in kept) return written(kept) ?? json({ state: "waiting" });
+    // It may have changed since it was read, and been told while their record didn't listen yet.
+    const now = await record.project(noteId, caller);
+    if (now && !("status" in now) && now.rev !== said.rev) await own.hearProject({ ...now, company: of });
+    return json(kept);
+  }
 
   async function change(
     who: string,

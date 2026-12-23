@@ -11,7 +11,17 @@ import {
 } from "@kipi/core";
 import type { Fields, MemberDetails, PatchOp, Role } from "@kipi/core";
 
-import { canSee, disconnect, getConnection, LEVELS, seatConnection, seatId } from "./connections.ts";
+import { relationTarget } from "./approvals.ts";
+import {
+  canSee,
+  COMPANY,
+  disconnect,
+  getConnection,
+  isCompany,
+  LEVELS,
+  seatConnection,
+  seatId,
+} from "./connections.ts";
 import type { Connection, Level } from "./connections.ts";
 import { mutate, mutateAll } from "./mutate.ts";
 import type { Context, MutationResult } from "./mutate.ts";
@@ -35,11 +45,6 @@ const SEATS: Readonly<Record<Role, Pick<Connection, "level" | "sensitive">>> = {
   editor: { level: "write", sensitive: false },
   viewer: { level: "read", sensitive: false },
 };
-
-const COMPANY = "company";
-
-export const isCompany = (sql: Sql): boolean =>
-  sql.all("SELECT 1 FROM meta WHERE key = ?", COMPANY).length > 0;
 
 /** Makes an empty record a company's: its types, its first notes, and nothing shared with the Kipi team. */
 export function startCompany(sql: Sql, name: string, now: number): void {
@@ -192,6 +197,59 @@ export function addNote(sql: Sql, type: string, title: string, fields: Fields, c
 
 export const memberOf = (sql: Sql, seatId: string): NoteRow | undefined =>
   listNotes(sql, { type: "TeamMember" }).find((note) => accountOf(note) === seatId);
+
+/** What someone may take along of a project here: what it is called and what it is for. */
+export interface ProjectLine {
+  readonly title?: string;
+  readonly summary?: string;
+}
+
+const LINE_CHARS = { title: 120, summary: 1_000 } as const;
+
+const wordsOf = (text: string): ReadonlyArray<string> =>
+  text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** Whether `text` has the name of someone on the team in it, or part of one, or anyone's email address. */
+function namesSomeone(text: string, team: ReadonlyArray<NoteRow>): boolean {
+  const said = new Set(wordsOf(text));
+  return (
+    /\S@\S/.test(text) ||
+    team.some(({ title }) => {
+      if (!title) return false;
+      // As a name is written: someone called Will is no reason to hold back what a project "will" do.
+      const names = wordsOf(title).filter((word) => word.length > 1);
+      return (
+        text.includes(title) ||
+        names.some((word) => said.has(`${word.charAt(0).toUpperCase()}${word.slice(1)}`))
+      );
+    })
+  );
+}
+
+/**
+ * The only words of a project that leave the company, for its members' own records. None while it is for owners only,
+ * and none that name someone: what is left out is as if the project never said it.
+ */
+export function projectLine(sql: Sql, note: NoteRow): ProjectLine | null {
+  if (note.class !== "normal") return null;
+  const team = listNotes(sql, { type: "TeamMember" });
+  const fields = fieldsOf(note);
+  const may = (field: keyof ProjectLine): ProjectLine => {
+    const text = str(fields[field])?.replaceAll(/\s+/g, " ").trim();
+    // The whole of it, before it is cut: half a name at the end is still someone's.
+    return text && !namesSomeone(text, team) ? { [field]: text.slice(0, LINE_CHARS[field]) } : {};
+  };
+  return { ...may("title"), ...may("summary") };
+}
+
+/** What the company's notes say this member does on a project, for them to correct before they keep it. */
+export function partIn(sql: Sql, note: NoteRow, seatId: string): string | undefined {
+  const me = memberOf(sql, seatId);
+  if (!me) return undefined;
+  return relationTarget(sql, note, fieldsOf(note)["lead"])?.id === me.id
+    ? "Lead"
+    : str(fieldsOf(me)["position"]);
+}
 
 const OWNER = "owner:";
 /** An owner on the site acts as the record's person, under their own name. */
