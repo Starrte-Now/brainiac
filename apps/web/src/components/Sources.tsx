@@ -55,7 +55,7 @@ function sourceName(
     field === undefined
       ? undefined
       : field === "body"
-        ? "text"
+        ? "Text"
         : fieldLabel(field.split(".").at(-1) ?? field);
   return `${name}${part === undefined ? "" : `: ${part}`}${page === undefined ? "" : `, page ${page}`}`;
 }
