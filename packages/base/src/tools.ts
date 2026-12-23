@@ -1256,6 +1256,10 @@ const describe = tool(
             directReads: connection.directReads,
             holdDays: connection.holdDays,
             ...(connection.companies && { companies: "Call company for the person's companies." }),
+            ...(connection.filesOpenSince && {
+              files:
+                "The person lets you add their finished documents from this computer without asking each time: kipi add <file>, then say so. Never source code, credentials, or a client's or anyone else's papers.",
+            }),
             ...(connection.selection && {
               access: "Selected notes only. Manage access on the account page.",
             }),

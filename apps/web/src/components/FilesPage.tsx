@@ -8,7 +8,16 @@ import { adding, hasLanded, justPicked, underway, useAdding, usePaused } from ".
 import type { Adding } from "../adding.ts";
 import { ask, errorOf, jsonPost } from "../ask.ts";
 import { updateFile } from "../files.ts";
-import { forgetHanded, handedFiles, handedKind, handOver, readable, takeBack, useHanded } from "../handed.ts";
+import {
+  forgetHanded,
+  handedFiles,
+  handedKind,
+  handOver,
+  openedUnseen,
+  readable,
+  takeBack,
+  useHanded,
+} from "../handed.ts";
 import { KIND_CHOICES, kindLabel, opensToAgents } from "../names.ts";
 import type { GatherBy } from "../piles.ts";
 import { afterNoteChange, arriving, notesOf, refresh, useRecord, useRecordVersion } from "../record.ts";
@@ -238,8 +247,12 @@ export function FilesPage() {
   const withAgent = handedFiles(shelf.byName, handed);
   const waiting = new Set(withAgent.waiting.map(({ file }) => file.sha256));
   const left = shelf.byName.filter(
-    ({ file }) => !file.confirmed && !answers.has(file.sha256) && !waiting.has(file.sha256),
+    (shelved) =>
+      (!shelved.file.confirmed || openedUnseen(shelved)) &&
+      !answers.has(shelved.file.sha256) &&
+      !waiting.has(shelved.file.sha256),
   );
+  const open = left.filter(openedUnseen).length;
   const asked = new Set(left.map(({ file }) => file.sha256));
   const sorted = shelf.byName
     .filter(({ file }) => !asked.has(file.sha256) && !waiting.has(file.sha256))
@@ -314,8 +327,9 @@ export function FilesPage() {
     const all = mine.map(({ file }) => file.sha256);
     // At once, so no page passes through a pile on its way to the agent.
     handOver(all);
-    const saved = new Set(await sayAll(mine, handedKind));
-    takeBack(all.filter((sha256) => !saved.has(sha256)));
+    const unsaid = mine.filter(({ file }) => !file.confirmed);
+    const saved = new Set(await sayAll(unsaid, handedKind));
+    takeBack(unsaid.flatMap(({ file: { sha256 } }) => (saved.has(sha256) ? [] : [sha256])));
   };
 
   if (!filesLoaded && list.length === 0)
@@ -388,6 +402,12 @@ export function FilesPage() {
                 Each leaves here once it's put away.
               </p>
             )}
+            {open > 0 && (
+              <p>
+                Your agents can already read {open === 1 ? "one" : open} of these, because you let them read
+                what your laptop adds.
+              </p>
+            )}
             {handing && (
               <HandOver
                 files={handing.files}
@@ -411,7 +431,9 @@ export function FilesPage() {
                       },
                     })}
                 >
-                  <Guess shelved={shelved} online={online} onSay={(kind) => void say(shelved, kind)} />
+                  {!shelved.file.confirmed && (
+                    <Guess shelved={shelved} online={online} onSay={(kind) => void say(shelved, kind)} />
+                  )}
                 </FileSheet>
               ))}
               {withAgent.waiting.map((shelved) => (

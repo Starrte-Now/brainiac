@@ -16,7 +16,7 @@ const Listed = type({
   files: type({ id: "string", path: "string", bytes: "number", class: "string", "text?": "object" }).array(),
   "refused?": "string",
 });
-const Saved = type({ "+": "reject", id: "string" });
+const Saved = type({ "+": "reject", id: "string", opens: "boolean" });
 
 let mf: Miniflare;
 beforeAll(async () => {
@@ -170,7 +170,7 @@ describe("a laptop's files", () => {
     expect((await ask("?sensitive=1")).status).toBe(401);
   });
 
-  it("takes a file saved in the folder as the site's upload does, and tells the laptop only its id", async () => {
+  it("takes a file saved in the folder as the site's upload does, and tells the laptop its id and what its files do", async () => {
     const { base, ask, upload } = await laptop("saves", false);
     const send = (body: string, headers: Record<string, string> = {}) =>
       ask("", { method: "POST", headers: { "content-type": "text/plain", ...headers }, body });
@@ -178,7 +178,7 @@ describe("a laptop's files", () => {
     const fresh = await send(STATEMENT, { "x-file-name": encodeURIComponent("Übersicht 2026.txt") });
     const { id } = Saved.assert(await fresh.json());
     const again = await send(TRANSCRIPT);
-    expect(Saved.assert(await again.json())).toEqual({ id: known.file.sha256 });
+    expect(Saved.assert(await again.json())).toEqual({ id: known.file.sha256, opens: false });
 
     const files = await base.files({ actor: "human" });
     if ("status" in files) throw new Error(files.reason);

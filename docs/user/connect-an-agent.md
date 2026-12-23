@@ -84,6 +84,10 @@ Every agent connects at **propose**. To change it:
 - "Grades, scores and IDs are **hidden**" is sensitive access. Press it and pick **Shown** to grant it, with your passkey. You can also grant it from a file's page. **Hidden** takes effect at once.
 - "It **can't read** your saved passwords" is direct reads, shown once an agent has sensitive access. **Yes** lets an agent with sensitive access and record-wide access read saved secret values in its answers, after a separate passkey check. An identity number that an ID document note names shows only its last 3 characters, and secrets set to **Never fill** stay withheld. Stopping sensitive access also stops direct reads.
 
+### Files your laptop adds
+
+**Files it adds open to your agents** is a choice on a laptop's connection. It lets an agent add a document from a project and put it away in one go, without you naming it first. It's off until you turn it on with your passkey. [Files and scans](./privacy.md#files-and-scans) says what still waits for you.
+
 ### Your companies
 
 Once you belong to a [company](./companies.md), each agent's sentence says whether it works in your companies. **Yes** lets it work in all of them, as you and within your role, and needs your passkey. **No** takes effect at once.

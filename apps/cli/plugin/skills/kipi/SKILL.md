@@ -88,10 +88,11 @@ Start with `draft {kind: "form", page}`, page being its text as you see it, befo
 that answer and leave empty what it lacks. `fill_form` types values and secret names (`secret:portal.tum`; you never
 see the value) into the page. Refused as a lookalike: tell them it may be phishing; don't send them there.
 
-## Filing photos
+## Files
 
-Follow `photos`: file each upload with `update` and `update {move}`, cite it in the notes its facts go to, and
-never copy passport, ID or account numbers into notes. If you can't see a photo, ask them to allow it on the site.
+Offer `kipi add <file>` for a finished document; describe's `you.files` says when you needn't ask.
+For photos: `photos`. Never copy passport, ID or account numbers into notes. If you can't see one,
+ask them to allow it on the site.
 
 ## Never touch the vault files
 

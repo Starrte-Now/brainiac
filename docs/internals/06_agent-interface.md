@@ -67,7 +67,9 @@ The list matches `TOOLS`. Input schemas live beside each tool in `tools.ts`.
 
 **Changing the record**
 
-- `add`: capture text or a URL into the inbox, optionally attached to a note. It uploads no file bytes.
+- `add`: capture text or a URL into the inbox, optionally attached to a note. It uploads no file bytes: on a laptop,
+  `kipi add <file>` does ([`add.ts`](../../apps/cli/src/add.ts)). `describe` says in `you.files` when the person lets an
+  agent run it without asking.
 - `create`: a new note. Warns with the likely duplicate if one exists. `empty` names the type's plain facts it left
   out, like a degree's `cgpa`, since an agent that found the note's kind in the map may never have seen those fields.
 - `update`: patch one note, or every note a filter matches, carrying `rev`. It also deletes, restores, moves (every

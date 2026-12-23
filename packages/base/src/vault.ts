@@ -1,6 +1,15 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import { isVaultKind as onlyForThem, parsePassport, pathKey, relationTo, scan, ulid } from "@kipi/core";
+import {
+  isVaultKind as onlyForThem,
+  likelyKind,
+  namesPrivate,
+  parsePassport,
+  pathKey,
+  relationTo,
+  scan,
+  ulid,
+} from "@kipi/core";
 import type { Finding, Passport } from "@kipi/core";
 
 import { canonical, recordCheck } from "./approvals.ts";
@@ -174,20 +183,24 @@ export interface FileRow {
   readonly pageImages: 0 | 1 | null;
   /** Which reading of its text is searched. Null when none is. */
   readonly reading: string | null;
+  /** The laptop whose files the person lets open by themselves, when that and no answer of theirs opened it. */
+  readonly openedBy: string | null;
 }
 
+/** The columns a shipped migration reads (`lockIdentityFiles`), so none is ever added here: a later one isn't there yet. */
 const COLUMNS =
   "sha256, r2Key, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, rev, pipelineVersion, uploadedBy, path, name, uploadedAt, sharedAt, shares, textRead, textConsent, deletedBy, pageImages, reading";
+const CURRENT = `${COLUMNS}, openedBy`;
 
 export const getFile = (sql: Sql, sha256: string): FileRow | undefined =>
-  sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE sha256 = ?`, sha256)[0];
+  sql.all<FileRow>(`SELECT ${CURRENT} FROM files WHERE sha256 = ?`, sha256)[0];
 
 export const placedFiles = (sql: Sql): Array<FileRow & { readonly path: string }> =>
-  sql.all(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL AND path IS NOT NULL ORDER BY rowid DESC`);
+  sql.all(`SELECT ${CURRENT} FROM files WHERE deletedBy IS NULL AND path IS NOT NULL ORDER BY rowid DESC`);
 
 export const listFiles = (sql: Sql, connection: Connection | undefined): Array<FileView> =>
   sql
-    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE deletedBy IS NULL ORDER BY rowid`)
+    .all<FileRow>(`SELECT ${CURRENT} FROM files WHERE deletedBy IS NULL ORDER BY rowid`)
     .map((file) => viewFile(connection, file, sql))
     .filter((file) => file !== undefined);
 
@@ -218,6 +231,8 @@ export type FileView =
       readonly path: string | null;
       readonly name: string | null;
       readonly shared: boolean;
+      /** Opened because the person lets this laptop's files, so nobody has looked at it yet. */
+      readonly opened?: boolean;
       readonly text?: "searched" | "waiting";
       readonly pageImages?: boolean | "pending";
       readonly unreadable?: "type" | "size" | "pages";
@@ -258,6 +273,7 @@ export function viewFile(connection: Connection | undefined, file: FileRow, sql?
       path: file.path,
       name: file.name,
       shared: file.sharedAt !== null,
+      ...(file.openedBy !== null && { opened: true }),
       ...(file.textRead > 0 &&
         file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
       ...(file.pageImages !== null
@@ -277,6 +293,30 @@ export function viewFile(connection: Connection | undefined, file: FileRow, sql?
   }
   if (!connection.selection && !canSee(connection, { class: file.class, type: null })) return undefined;
   return { sha256, class: file.class, kind: file.kind, mime: file.mime, bytes: file.bytes };
+}
+
+/** What a file is called when nobody has said and its name doesn't tell. */
+const PLAIN_KIND = "document";
+
+/**
+ * Opens a laptop's file without waiting for the person, and says whether it did. They let this laptop's files do so
+ * before it was added, the checks read all of it and found nothing, and neither its kind nor its name suggests
+ * something only they may open. `clean` alone leaves out every photo, scan and PDF with a picture, since no check can
+ * vouch for those (contract §5).
+ */
+function openByItself(sql: Sql, sha256: string, now: number): boolean {
+  const file = getFile(sql, sha256);
+  if (!file || file.confirmedAt !== null || file.checks !== "clean" || file.uploadedBy === null) return false;
+  const connection = connectionOf(sql, file.uploadedBy);
+  if (connection?.kind !== "cli" || connection.filesOpenSince === undefined) return false;
+  // One added before the person said so, and only read now, was never part of what they agreed to.
+  if ((file.uploadedAt ?? 0) < connection.filesOpenSince) return false;
+  const name = file.name ?? "";
+  const kind = file.kind ?? likelyKind(name) ?? PLAIN_KIND;
+  if (kind === "photo" || isVaultKind(kind) || namesPrivate(name)) return false;
+  confirm(sql, file, kind, now, true);
+  sql.all("UPDATE files SET openedBy = ? WHERE sha256 = ?", connection.id, sha256);
+  return true;
 }
 
 export interface Upload {
@@ -306,7 +346,8 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
     return sql.transaction((): Uploaded => {
       const existing = getFile(sql, upload.sha256);
       if (existing) {
-        if (ctx.connection === undefined && kind !== undefined && existing.confirmedAt === null)
+        const undecided = existing.confirmedAt === null || existing.openedBy !== null;
+        if (ctx.connection === undefined && kind !== undefined && undecided)
           confirm(sql, existing, kind, ctx.now, true);
         const sidecar = placed(sql, existing, upload.name, ctx);
         return withSidecar(
@@ -346,9 +387,10 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         deletedBy: null,
         pageImages: null,
         reading: null,
+        openedBy: null,
       };
       sql.all(
-        `INSERT INTO files (${COLUMNS}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO files (${CURRENT}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         row.sha256,
         row.r2Key,
         row.mime,
@@ -373,9 +415,11 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         row.deletedBy,
         row.pageImages,
         row.reading,
+        row.openedBy,
       );
       followUp(sql, row);
       const sidecar = placed(sql, row, upload.name, ctx);
+      openByItself(sql, row.sha256, ctx.now);
       const file = viewFile(ctx.connection, getFile(sql, row.sha256) ?? row);
       const seesNote = canSee(ctx.connection, PASSPORT_NOTE);
       return withSidecar(written && seesNote ? { file, note: written.result } : { file }, sidecar);
@@ -650,10 +694,18 @@ function confirm(
 ): { file: FileView | undefined } {
   const textConsent = consents ? 1 : file.textConsent;
   const textRead = textConsent === 1 && file.textRead === 1 ? 2 : file.textRead;
-  const next: FileRow = { ...file, kind, confirmedAt: now, rev: file.rev + 1, textRead, textConsent };
+  const next: FileRow = {
+    ...file,
+    kind,
+    confirmedAt: now,
+    rev: file.rev + 1,
+    textRead,
+    textConsent,
+    openedBy: null,
+  };
   const updated = { ...next, class: classOf(next) };
   sql.all(
-    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ?, textConsent = ? WHERE sha256 = ?",
+    "UPDATE files SET kind = ?, confirmedAt = ?, class = ?, rev = rev + 1, textRead = ?, textConsent = ?, openedBy = NULL WHERE sha256 = ?",
     kind,
     now,
     updated.class,
@@ -773,11 +825,11 @@ function photoOf(sql: Sql, connection: Connection, noteId: string) {
 export function fileOf(sql: Sql, note: NoteRow): FileRow | undefined {
   const path = attachmentPath(note);
   if (path === undefined) return undefined;
-  const [exact] = sql.all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path = ? AND deletedBy IS NULL`, path);
+  const [exact] = sql.all<FileRow>(`SELECT ${CURRENT} FROM files WHERE path = ? AND deletedBy IS NULL`, path);
   if (exact) return exact;
   const key = pathKey(path);
   return sql
-    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE path IS NOT NULL AND deletedBy IS NULL`)
+    .all<FileRow>(`SELECT ${CURRENT} FROM files WHERE path IS NOT NULL AND deletedBy IS NULL`)
     .find((row) => pathKey(row.path ?? "") === key);
 }
 
@@ -1072,6 +1124,8 @@ export function installFile(
       updated.pageImages,
       file.sha256,
     );
+    // Its text goes into search with the reading that follows, as when a person says what a file is.
+    if (openByItself(sql, file.sha256, now)) return;
     const family = textClass(updated);
     if (!family || pages === undefined) return putFileChunks(sql, file.sha256, file.rev, []);
     putFileChunks(

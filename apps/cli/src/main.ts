@@ -28,6 +28,7 @@ kipi photos [--json]
 kipi filing [on|off|now]
 kipi diary [on|off|show|log|skip] [<folder>...]
 kipi files [on|off|fetch]
+kipi add <file>...
 kipi sensitive [on|off]
 kipi search [--offline-model on|off]
 kipi hook
@@ -513,6 +514,19 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
+  }
+  if (command === "add") {
+    const paths = [sub, ...rest].filter((path) => path !== undefined);
+    if (paths.length === 0) fail("kipi add <file>...");
+    if (!config.server || !token) fail("kipi add needs kipi login first.");
+    const [{ addFiles }, { fileCloud }] = await Promise.all([import("./add.ts"), import("./file-cloud.ts")]);
+    const { lines, ok } = await addFiles(paths, fileCloud(config.server, token, false), {
+      vault,
+      server: config.server,
+    });
+    for (const line of lines) console.log(line);
+    if (!ok) process.exitCode = 1;
+    return;
   }
   if (command === "files") {
     const { request } = await import("./commands.ts");

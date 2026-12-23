@@ -34,6 +34,8 @@ Files sync both ways, beside your notes.
 **From the laptop to your record**
 
 - Save a PDF, photo, or document in the folder, and Kipi uploads it. It appears in **Unorganized** and waits for you to confirm its kind, like any upload. The same 25 MB limit and plan storage apply.
+- From any other folder, `kipi add <file>` does the same without moving the file. Your agent can run it too, when work in a project leaves a document worth keeping.
+- Your agents can read these without waiting for you if you [let them](./privacy.md#files-and-scans).
 - Your original stays where you saved it. Kipi never moves or deletes it, even if it turns out to be a passport.
 - **You edit a file**: The new version uploads as a new file. The old one stays in your record until you delete its note.
 - **You delete a file**: Only this laptop's copy goes. To delete it from your record, delete its note. `kipi files fetch` downloads deleted files again.

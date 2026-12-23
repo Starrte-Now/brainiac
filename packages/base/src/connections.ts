@@ -31,14 +31,23 @@ export interface Connection {
   readonly directReads: boolean;
   /** Whether it may work in the person's companies, as them and never past their role there. */
   readonly companies: boolean;
+  /**
+   * Since when a file this laptop adds is opened to agents once its checks read all of it and find nothing. Absent
+   * while the person hasn't let it.
+   */
+  readonly filesOpenSince?: number;
   readonly holdDays: number;
   readonly rev: number;
   readonly createdAt: number;
 }
 
-interface ConnectionRow extends Omit<Connection, "sensitive" | "directReads" | "companies"> {
+interface ConnectionRow extends Omit<
+  Connection,
+  "sensitive" | "directReads" | "companies" | "filesOpenSince"
+> {
   readonly directReads: number;
   readonly companies: number;
+  readonly opensFiles: number;
   readonly scopes: "[]" | Json<Selection>;
   readonly sensitive: number;
 }
@@ -52,13 +61,14 @@ const fromRow = (row: ConnectionRow): Connection => ({
   sensitive: row.sensitive === 1,
   directReads: row.sensitive === 1 && row.directReads === 1,
   companies: row.companies === 1,
+  ...(row.opensFiles > 0 && { filesOpenSince: row.opensFiles }),
   holdDays: row.holdDays,
   rev: row.rev,
   createdAt: row.createdAt,
 });
 
 const COLUMNS =
-  "id, kind, oauthClientId, level, scopes, sensitive, directReads, companies, holdDays, rev, createdAt";
+  "id, kind, oauthClientId, level, scopes, sensitive, directReads, companies, opensFiles, holdDays, rev, createdAt";
 
 export function getConnection(sql: Sql, id: string): Connection | undefined {
   const [row] = sql.all<ConnectionRow>(`SELECT ${COLUMNS} FROM connections WHERE id = ?`, id);
@@ -246,6 +256,7 @@ export interface GrantPlan {
   readonly sensitive: boolean;
   readonly directReads?: boolean;
   readonly companies?: boolean;
+  readonly opensFiles?: boolean;
   readonly holdDays: number;
 }
 
@@ -286,6 +297,8 @@ function invalidGrant(plan: Omit<GrantPlan, "connectionId" | "rev">): string | u
     return "directReads must be true or false.";
   if (plan.companies !== undefined && typeof plan.companies !== "boolean")
     return "companies must be true or false.";
+  if (plan.opensFiles !== undefined && typeof plan.opensFiles !== "boolean")
+    return "opensFiles must be true or false.";
   if (plan.directReads && !plan.sensitive) return "Direct reads require sensitive access.";
   if (!Number.isInteger(plan.holdDays) || plan.holdDays < 0 || plan.holdDays > MAX_HOLD_DAYS)
     return `holdDays must be a whole number from 0 to ${MAX_HOLD_DAYS}.`;
@@ -306,17 +319,31 @@ function setGrants(sql: Sql, id: string, grants: Omit<GrantPlan, "connectionId" 
     `connection:${id}`,
   );
   sql.all(
-    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, companies = ?, holdDays = ?, scopes = ?, rev = rev + 1 WHERE id = ?",
+    "UPDATE connections SET level = ?, sensitive = ?, directReads = ?, companies = ?, opensFiles = ?, holdDays = ?, scopes = ?, rev = rev + 1 WHERE id = ?",
     grants.level,
     grants.sensitive ? 1 : 0,
     grants.directReads ? 1 : 0,
     (grants.companies ?? before.companies) ? 1 : 0,
+    // A laptop limited to selected notes adds no files, and widening it again mustn't bring this back.
+    !selection && (grants.opensFiles ?? before.filesOpenSince !== undefined)
+      ? (before.filesOpenSince ?? Date.now())
+      : 0,
     grants.holdDays,
     selection ? toJson(selection) : "[]",
     id,
   );
   const connection = getConnection(sql, id);
   if (!connection) throw new Error(`connection ${id} vanished inside its own transaction`);
+  if (before.filesOpenSince !== connection.filesOpenSince)
+    recordAudit(sql, {
+      actor: `permission:${id}`,
+      tool:
+        connection.filesOpenSince !== undefined
+          ? "Files it adds open to agents"
+          : "Files it adds wait for you",
+      noteIds: [],
+      at: Date.now(),
+    });
   if (before.directReads !== connection.directReads)
     recordAudit(sql, {
       actor: `permission:${id}`,
@@ -334,6 +361,7 @@ const grantPlan = ({
   sensitive,
   directReads = false,
   companies,
+  opensFiles,
   holdDays,
   selection,
 }: GrantPlan) => ({
@@ -345,6 +373,7 @@ const grantPlan = ({
     directReads,
     holdDays,
     ...(companies !== undefined && { companies }),
+    ...(opensFiles !== undefined && { opensFiles }),
     ...(selection !== undefined && { selection }),
   },
 });
@@ -389,6 +418,7 @@ export function restrict(
           ? false
           : (change.directReads ?? connection.directReads),
       companies: change.companies ?? connection.companies,
+      opensFiles: change.opensFiles ?? connection.filesOpenSince !== undefined,
       holdDays: change.holdDays ?? connection.holdDays,
     };
     const invalid = invalidGrant(next);
@@ -399,6 +429,7 @@ export function restrict(
       (next.sensitive && !connection.sensitive) ||
       (next.directReads && !connection.directReads) ||
       (next.companies && !connection.companies) ||
+      (next.opensFiles && connection.filesOpenSince === undefined) ||
       next.holdDays < connection.holdDays;
     if (looser) return { error: "Loosening a connection needs your passkey." };
     return { connection: setGrants(sql, id, next) };
@@ -407,7 +438,9 @@ export function restrict(
 
 export type Signable = Granted | { readonly status: "needsApproval"; readonly challenge: string };
 
-export type Scope = "sensitive" | "directReads" | "companies";
+const SCOPES = ["sensitive", "directReads", "companies", "opensFiles"] as const;
+export type Scope = (typeof SCOPES)[number];
+export const isScope = (value: unknown): value is Scope => SCOPES.some((scope) => scope === value);
 
 export function allowScope(
   sql: Sql,
@@ -419,20 +452,23 @@ export function allowScope(
   if (!on) return restrict(sql, connectionId, { [scope]: false });
   const connection = getConnection(sql, connectionId);
   if (!connection) return { error: "That connection is gone." };
-  if (connection[scope]) return { connection };
+  const has = scope === "opensFiles" ? connection.filesOpenSince !== undefined : connection[scope];
+  if (has) return { connection };
   if (scope === "directReads" && connection.selection)
     return { error: "Selected connections cannot access saved secrets." };
   if (scope === "directReads" && !connection.sensitive)
     return { error: "Allow sensitive notes first, then approve direct reads separately." };
+  if (scope === "opensFiles" && (connection.kind !== "cli" || connection.selection))
+    return { error: "Only a laptop that sees your whole record adds files." };
   const { rev, level, holdDays } = connection;
   const plan: GrantPlan = {
     connectionId,
     rev,
     level,
     holdDays,
-    // Working in companies widens nothing in the person's own record.
-    ...(scope === "companies"
-      ? { sensitive: connection.sensitive, directReads: connection.directReads, companies: true }
+    // Neither of these changes what the connection itself may see.
+    ...(scope === "companies" || scope === "opensFiles"
+      ? { sensitive: connection.sensitive, directReads: connection.directReads, [scope]: true }
       : { sensitive: true, directReads: scope === "directReads" }),
     ...(connection.selection && { selection: connection.selection }),
   };

@@ -1,4 +1,4 @@
-import { isEmail, isLevel, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
+import { isEmail, isLevel, isScope, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
 import type { FileToken, Signature, NeedsApproval } from "@kipi/base";
 import { type } from "arktype";
 import { EXTENSION_ORIGIN, isPlanItem } from "@kipi/core";
@@ -288,8 +288,8 @@ export async function serveApi(
     return json({ level: result.connection.level, holdDays: result.connection.holdDays });
   }
   const [, connectionId, scope] =
-    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads|companies)$/.exec(pathname) ?? [];
-  if (connectionId && (scope === "sensitive" || scope === "directReads" || scope === "companies") && post) {
+    /^\/api\/connections\/([\w-]{1,64})\/(sensitive|directReads|companies|opensFiles)$/.exec(pathname) ?? [];
+  if (connectionId && isScope(scope) && post) {
     const on = body.on;
     if (typeof on !== "boolean") return failed(400, "Say whether to allow this access.");
     const signed = on ? await signedFor(body.challenge) : undefined;
@@ -298,7 +298,7 @@ export async function serveApi(
     if ("status" in granted && granted.status === "needsApproval")
       return json({ needsApproval: true, challenge: granted.challenge } satisfies ApiRefusal, 409);
     if ("status" in granted || "error" in granted) return refusal(granted);
-    return json({ [scope]: granted.connection[scope] });
+    return json({ [scope]: on });
   }
   if (pathname === "/api/search-sharing") {
     const on = body.on;
