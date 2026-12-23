@@ -160,8 +160,9 @@ export function keepProject(
 export function unkeep(sql: Sql, company: string, project: string, now: number): Keeping {
   return sql.transaction(() => {
     const row = rowOf(sql, company, project);
-    if (row && keeping(sql, company, project).state === "waiting") {
-      withdraw(sql, row.proposalId, { actor: `${ACTOR}${company}`, now });
+    if (row && !getNote(sql, row.noteId)) {
+      if (proposalOf(sql, row.proposalId)?.status === "open")
+        withdraw(sql, row.proposalId, { actor: `${ACTOR}${company}`, now });
       sql.all("DELETE FROM kept_projects WHERE company = ? AND project = ?", company, project);
     }
     return keeping(sql, company, project);

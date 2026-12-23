@@ -157,6 +157,12 @@ export const keptCases: Record<string, Case> = {
     same(waiting(sql), []);
     hear(sql, 2, { title: "Gripper Pro" });
     same(waiting(sql), []);
+    // Also when the company's word that it is for owners only came first.
+    same(keep(sql), { state: "waiting" });
+    hear(sql, 2, null);
+    same(unkeep(sql, "acme", PROJECT, T0), { state: "no" });
+    hear(sql, 3, GRIPPER);
+    same(waiting(sql), []);
     same(keep(sql), { state: "waiting" });
     answer(sql, "accept");
     hear(sql, 2, { ...GRIPPER, title: "Gripper Pro" });
