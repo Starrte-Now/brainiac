@@ -21,6 +21,7 @@ import {
   inBackground,
   laptopFiles,
   laptopFilesDigest,
+  laptopFileText,
   savingInFolder,
   installFile,
   installLookup,
@@ -1111,6 +1112,12 @@ export class Base extends DurableObject<Env> {
     // Reclassified, moved out of the selection or disconnected while it loaded: it stays here.
     if (!allowed()) return null;
     return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+  }
+
+  laptopFileText(connectionId: string, keepsSensitive: boolean, id: string) {
+    const ctx = this.context({ actor: "laptop", connectionId });
+    if ("status" in ctx || !ctx.connection) return null;
+    return laptopFileText(this.sql, ctx.connection, keepsSensitive, id) ?? null;
   }
 
   /** Keeps how a laptop's sync is going (usage.ts), while its person shares usage. */

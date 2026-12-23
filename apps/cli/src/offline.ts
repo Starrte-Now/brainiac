@@ -4,12 +4,25 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
-import { callTool, fromJson, embedText, migrate, putChunks, offlineQuestion } from "@kipi/base";
+import {
+  callTool,
+  embedText,
+  fileOwner,
+  fromJson,
+  laptopChunks,
+  migrate,
+  namedFiles,
+  offlineQuestion,
+  PERSON,
+  placeLaptopFile,
+  putChunks,
+} from "@kipi/base";
 import type { Answer, ChunkInput, Sql, ToolContext, ToolName, ToolOutput } from "@kipi/base";
 import type { Fields } from "@kipi/core";
 import { NoteParseError, parseNote } from "@kipi/core";
 
 import { chunksOf } from "./embeddings.ts";
+import { fileTexts, searchable } from "./file-texts.ts";
 import { gradedAhead } from "./guards.ts";
 import { documentOf, keyOf, LOCAL_MODEL, ModelMissing, ModelUnsupported } from "./model.ts";
 import type { Embedder } from "./model.ts";
@@ -24,6 +37,8 @@ export interface LocalCopyOptions {
   readonly token: string;
   /** Read again on each call: the person may turn it off while this runs. */
   readonly keepSensitive: boolean;
+  /** Whether files are on, read again on each call too: with them off, no document is searched. */
+  readonly files: boolean;
   readonly background?: boolean;
   readonly now?: () => number;
   readonly model?: () => Promise<Embedder>;
@@ -41,7 +56,9 @@ interface Loaded {
   readonly access: Access;
   readonly syncedAt: number;
   readonly sensitive: NonNullable<ToolContext["offline"]>["sensitive"];
-  readonly notes: ReadonlyMap<string, Held>;
+  readonly notes: ReadonlySet<string>;
+  /** What is searched, by owner: each note, and each document that one of them names. */
+  readonly held: ReadonlyMap<string, Held>;
   embedded: number;
   unembedded: number;
 }
@@ -90,7 +107,12 @@ function dataOf(raw: string): Fields | undefined {
   }
 }
 
-function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean): Loaded | string {
+function load(
+  state: Database,
+  options: LocalCopyOptions,
+  keepSensitive: boolean,
+  documents: ReadonlySet<string>,
+): Loaded | string {
   const meta = <K extends keyof Meta>(key: K) =>
     state.query<{ value: Meta[K] }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
   if (meta(META.owner) !== options.deviceId)
@@ -108,7 +130,13 @@ function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean
       "SELECT noteId, rev, path, raw, class FROM sync_remote",
     )
     .all();
-  const notes = new Map<string, Held>();
+  const notes = new Set<string>();
+  const held = new Map<string, Held>();
+  const hold = (owner: string, rev: number, chunks: ReadonlyArray<ChunkInput>) => {
+    putChunks(sql, owner, rev, chunks);
+    const keyed = chunks.map((chunk) => ({ ...chunk, key: `${owner} ${keyOf(documentOf(chunk))}` }));
+    held.set(owner, { rev, chunks: keyed, attached: 0 });
+  };
   const ahead = gradedAhead(
     remote.map((note) => ({
       id: note.noteId,
@@ -126,23 +154,30 @@ function load(state: Database, options: LocalCopyOptions, keepSensitive: boolean
       const note = { ...synced, class: ahead.has(id) ? "sensitive" : synced.class };
       const chunks = chunksOf(sql, id, note);
       if (!chunks) continue;
-      putChunks(sql, id, note.rev, chunks);
-      notes.set(id, {
-        rev: note.rev,
-        chunks: chunks.map((chunk) => ({ ...chunk, key: `${id} ${keyOf(documentOf(chunk))}` })),
-        attached: 0,
-      });
+      hold(id, note.rev, chunks);
+      notes.add(id);
     }
+    if (documents.size === 0) return;
+    const texts = fileTexts(bunSql(state));
+    const files = texts
+      .files()
+      .filter((each) => documents.has(each.id) && (each.class === "normal" || keepSensitive));
+    for (const each of files) placeLaptopFile(sql, each);
+    // A document whose note has left the copy goes with it, though the daemon may not have taken its text away yet.
+    const named = namedFiles(sql, PERSON);
+    for (const each of files)
+      if (named.has(each.id)) hold(fileOwner(each.id), 0, laptopChunks(each, texts.pages(each.id)));
+      else sql.all("DELETE FROM files WHERE sha256 = ?", each.id);
   });
-  const unembedded = [...notes.values()].reduce((total, note) => total + note.chunks.length, 0);
+  const unembedded = [...held.values()].reduce((total, note) => total + note.chunks.length, 0);
   // Only a sync that kept them marks it, so one just turned on, or last synced by an older version, isn't sure.
   const sensitive = !keepSensitive ? "none" : meta(META.kept) === undefined ? "unsure" : "all";
-  return { sql, db, access, syncedAt, sensitive, notes, embedded: 0, unembedded };
+  return { sql, db, access, syncedAt, sensitive, notes, held, embedded: 0, unembedded };
 }
 
 function attach(copy: Loaded, vectors: ReadonlyMap<string, Uint8Array>): void {
   copy.sql.transaction(() => {
-    for (const [id, note] of copy.notes) {
+    for (const [id, note] of copy.held) {
       if (note.attached === note.chunks.length) continue;
       const found = note.chunks.filter((chunk) => vectors.has(chunk.key)).length;
       if (found === note.attached) continue;
@@ -175,6 +210,7 @@ export function localCopy(options: LocalCopyOptions) {
   let stateIno: number | undefined;
   let seen = -1;
   let kept: boolean | undefined;
+  let had: string | undefined;
   let indexSeen: string | undefined;
   let copy: Loaded | string | undefined;
   let model: Promise<Embedder> | undefined;
@@ -194,12 +230,16 @@ export function localCopy(options: LocalCopyOptions) {
     }
     const stateVersion = version(state);
     // Read once a call: it is the config file, and loading the copy asks about every note.
-    const keepSensitive = options.keepSensitive;
-    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive) {
+    const { keepSensitive, files } = options;
+    // Looked at on each call: a document may leave the folder while no daemon runs to say so.
+    const documents = files ? searchable(dirname(dirname(path)), bunSql(state)) : new Set<string>();
+    const listed = [...documents].join();
+    if (copy === undefined || stateVersion !== seen || kept !== keepSensitive || had !== listed) {
       if (typeof copy === "object") copy.db.close();
       copy = undefined;
       kept = keepSensitive;
-      copy = state.transaction(load)(state, options, keepSensitive);
+      had = listed;
+      copy = state.transaction(load)(state, options, keepSensitive, documents);
       seen = stateVersion;
       indexSeen = undefined;
     }
@@ -241,7 +281,7 @@ export function localCopy(options: LocalCopyOptions) {
       ...loaded.access.grants,
       directReads: false,
       ...(loaded.access.grants.selected && {
-        selection: { notes: [...loaded.notes.keys()], types: [], folders: [] },
+        selection: { notes: [...loaded.notes], types: [], folders: [] },
       }),
       rev: 0,
       createdAt: 0,

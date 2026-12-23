@@ -60,8 +60,10 @@ The result installs only if the note's revision still matches, so an old result 
 
 ### Local copies
 
-- **A copy holds notes, not file pages.** It holds the last-synced notes and the laptop's own vectors, so a file's
-  pages are found only online. Sensitive chunks and their vectors go only to devices that keep sensitive notes.
+- **A copy holds notes, and the pages of the files on that laptop.** It holds the last-synced notes, the text of each
+  file the folder has from the record ([sync engine](./04_sync-engine.md#files)), and the laptop's own vectors for both.
+  Any other file's pages are found only online. Sensitive chunks and their vectors go only to devices that keep
+  sensitive notes, and a file's pages answer only while a note in the copy names the file.
 - **Online, the laptop forwards.** `kipi mcp serve` sends calls to the record. Offline, the reads in `OFFLINE_READS`
   ([`tools.ts`](../../packages/base/src/tools.ts)) answer from the copy. If the connection can read sensitive notes
   the device doesn't keep, the offline answer marks them `cloudOnly`.
@@ -78,8 +80,10 @@ The result installs only if the note's revision still matches, so an old result 
   version of each note the device keeps, in the background. A synced delete or loss of access removes a note's
   vectors as soon as the index can be written. Sync continues if the index is locked, and the daemon retries the
   purge.
-- **Offline ranking needs every vector.** It embeds the question, in a separate worker, only when every chunk in the
-  caller's scope has a vector, then uses the shared ranking. Otherwise, or with no model, it falls back to
+- **Offline ranking needs every note's vectors.** It embeds the question, in a separate worker, only when every note in
+  the caller's scope has them, then uses the shared ranking. A document's pages don't count, since one takes the daemon
+  about 2 s on one thread: it embeds the notes first, then a few pages at a time, and until then a page is found by its
+  words alone. Otherwise, or with no model, it falls back to
   `mode: "keyword"` and says so.
 
 ### Languages

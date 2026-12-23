@@ -85,11 +85,13 @@ const AGENT_RUNS = "agents' list questions in past runs";
 const ACROSS = "the record's two languages";
 const UPLOADS = "the record's uploads";
 
-export const FILES: ReadonlyArray<{
+interface Upload {
   readonly name: string;
   readonly kind: string;
   readonly read: Extracted;
-}> = [
+}
+
+export const FILES: ReadonlyArray<Upload> = [
   {
     name: "cv-2024.pdf",
     kind: "cv",
@@ -113,10 +115,32 @@ export const FILES: ReadonlyArray<{
   },
 ];
 
-export function addFiles(sql: Sql, now: number) {
+/** Read whole, clean and confirmed, so a laptop that keeps sensitive notes may keep it. None of `FILES` is. */
+export const CLEARED: Upload = {
+  name: "harbour-letter.pdf",
+  kind: "letter",
+  read: {
+    text: "",
+    pages: [
+      "Harbour Youth Sailing Club\nTo whom it may concern,",
+      "Nadia Karim taught dinghy sailing to beginners every Friday from May to August 2022.",
+    ],
+  },
+};
+
+export const CLEARED_CASE: Case = {
+  id: "sailing-letter",
+  source: UPLOADS,
+  kind: "control",
+  question: "When did I teach sailing?",
+  answers: [`file:${CLEARED.name}`],
+  search: "taught dinghy sailing",
+};
+
+export function addFiles(sql: Sql, now: number, files: ReadonlyArray<Upload> = FILES) {
   const key = dataKey(sql, { current: "the eval's vault key", previous: undefined });
   const person = { actor: "human", now };
-  for (const { name, kind, read } of FILES) {
+  for (const { name, kind, read } of files) {
     const bytes = Buffer.from(`%PDF-1.7\n${name}`);
     const { sha256 } = sealFile(key, bytes);
     const upload = { sha256, r2Key: `blobs/eval/${sha256}`, mime: "application/pdf", bytes: bytes.length };
@@ -847,9 +871,11 @@ export type Run = "keyword" | "hybrid" | "local";
 
 export const modeOf = (run: Run): Retrieved["mode"] => (run === "keyword" ? "keyword" : "hybrid");
 
+export const uploadCases = (cases: ReadonlyArray<Case>) => cases.filter((c) => c.source === UPLOADS);
+
 export function replay(cases: ReadonlyArray<Case>, results: ReadonlyArray<Retrieved>) {
   const notes = cases.filter((c) => c.source !== UPLOADS);
-  const uploads = cases.filter((c) => c.source === UPLOADS);
+  const uploads = uploadCases(cases);
   function compare(group: ReadonlyArray<Case>, supplied: boolean) {
     let found = 0,
       of = 0,

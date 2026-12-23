@@ -11,10 +11,13 @@ import {
   currentSeq,
   dataKey,
   getConnection,
+  getFile,
   getNote,
   getNoteByPath,
+  laptopChunks,
   laptopFiles,
   laptopFilesDigest,
+  laptopFileText,
   migrate,
   mutate,
   overLimit,
@@ -22,6 +25,8 @@ import {
   PERSON,
   principalOf,
   readText,
+  PIPELINE,
+  putFileChunks,
   recordApproval,
   recordUpload,
   refuseUpload,
@@ -46,6 +51,7 @@ interface Peer {
 const BEFORE_GRADES = 30;
 
 export function restoreBeforeGrades(sql: Sql) {
+  sql.all("ALTER TABLE files DROP COLUMN reading");
   sql.all("ALTER TABLE files DROP COLUMN pageImages");
   sql.all("ALTER TABLE audit DROP COLUMN searched");
   sql.all("DROP TABLE last_searches");
@@ -175,6 +181,8 @@ export class TestRecord {
   /** How many times each file's bytes were sent here, by file name. */
   readonly saves: Array<string> = [];
   readonly opens: Array<string> = [];
+  /** The files whose text was asked for. */
+  readonly texts: Array<string> = [];
 
   get #key() {
     return dataKey(this.sql, { current: "a test vault key", previous: undefined });
@@ -208,6 +216,20 @@ export class TestRecord {
     const { id, sidecar } = this.#store(new TextEncoder().encode(text), "Nadia.txt", "text/plain", ctx, kind);
     if (sidecar === undefined) throw new Error("The upload made no note.");
     return { id, sidecar };
+  }
+
+  /** The record's job has read the file's text, as `installFile` leaves it. */
+  reads(id: string, pages: ReadonlyArray<string>): void {
+    this.#telling(() => {
+      this.sql.all("UPDATE files SET pipelineVersion = ? WHERE sha256 = ?", PIPELINE, id);
+      const { class: cls, kind, mime } = getFile(this.sql, id)!;
+      if (cls !== "normal" && cls !== "sensitive") return;
+      const chunks = laptopChunks(
+        { id, class: cls, text: { reading: "", mime, kind } },
+        pages.map((text, i) => ({ page: i + 1, text })),
+      );
+      putFileChunks(this.sql, id, 0, chunks);
+    });
   }
 
   confirm(id: string, kind: string): void {
@@ -264,6 +286,10 @@ export class TestRecord {
         if (!bytes || !laptopFiles(this.sql, connection(), keepsSensitive).some((file) => file.id === id))
           return undefined;
         return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+      },
+      text: async (id) => {
+        this.texts.push(id);
+        return laptopFileText(this.sql, connection(), keepsSensitive, id);
       },
       save: async ({ bytes, name }) => {
         this.saves.push(name);

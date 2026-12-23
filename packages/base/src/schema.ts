@@ -379,6 +379,11 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     // Nothing says what class a note purged before this had, so each counts as sensitive.
     "UPDATE changes SET sensitive = 1 WHERE noteId NOT IN (SELECT id FROM notes)",
   ],
+  [
+    "ALTER TABLE files ADD COLUMN reading TEXT",
+    `UPDATE files SET reading = 'before ' || pipelineVersion
+     WHERE sha256 IN (SELECT fileSha FROM chunks WHERE noteId = 'file:' || fileSha)`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

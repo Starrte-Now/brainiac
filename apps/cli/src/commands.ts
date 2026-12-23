@@ -14,18 +14,20 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
-import { migrate } from "@kipi/base";
+import { fileOwner, laptopChunks, migrate } from "@kipi/base";
+import type { ChunkInput, ReadFile } from "@kipi/base";
 import { SyncClient } from "@kipi/sync";
 import type { Remote } from "@kipi/sync";
 import { parseNote } from "@kipi/core";
 
-import { inVault, place, readNote, walkVault } from "./disk.ts";
+import { inVault, metaFolder, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
 import { fileChecks } from "./file-sync.ts";
+import { closeDocuments, fileTexts, searchable } from "./file-texts.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
-import { EMBEDDING_FAILURE } from "./index-db.ts";
+import { EMBEDDING_FAILURE, checkpoint, openIndex } from "./index-db.ts";
 import { documentOf, downloaded, keyOf, LOCAL_MODEL, MODEL_FILES, modelDir } from "./model.ts";
 import { openState, refuseSymlinks } from "./state.ts";
 import { exchange } from "./swap.ts";
@@ -222,6 +224,48 @@ export async function doctor(config: string, vault: string, service?: string): P
   return checks;
 }
 
+/** The vault's own `.kipi`, never one a link leads to. */
+function ownMeta(vault: string): string {
+  const meta = metaFolder(vault);
+  if (meta === undefined && existsSync(join(vault, ".kipi")))
+    throw new Error("The vault's .kipi folder is a symlink; Kipi won't write through it.");
+  return meta ?? join(vault, ".kipi");
+}
+
+/** Closes documents to offline search (file-texts.ts) before anything slower or likelier to fail. */
+export const closeOffline = (vault: string): void => {
+  ownMeta(vault);
+  closeDocuments(vault);
+};
+
+/** Takes the documents' texts and vectors off this laptop when no daemon runs to do it. */
+export function forgetDocuments(
+  config: string,
+  vault: string,
+  gone: (file: ReadFile) => boolean = () => true,
+): void {
+  const meta = ownMeta(vault);
+  if (!existsSync(join(meta, "state.db"))) return;
+  const unlock = lockVault(config, vault);
+  try {
+    const state = openState(join(meta, "state.db"));
+    const ids = fileTexts(state.sql).drop(gone);
+    checkpoint(state.sql);
+    state.close();
+    const { index } = openIndex(join(meta, "index.db"));
+    for (const id of ids) index.dropVectors(fileOwner(id));
+    index.close();
+  } finally {
+    unlock();
+  }
+}
+
+/** What offline search does without until the daemon has embedded the rest: a page costs only its own meaning. */
+export const stillToEmbed = (notesLeft: boolean, left: number): string => {
+  if (notesLeft) return "; it is keyword-only until the daemon has the notes";
+  return left > 0 ? "; documents are found by their words until the daemon has the rest" : "";
+};
+
 function offlineModel(config: string, vault: string): Check {
   if (loadConfig(config).offlineModel === false)
     return {
@@ -239,6 +283,7 @@ function offlineModel(config: string, vault: string): Check {
   const scratch = new Database(":memory:", { strict: true });
   let embedded = 0;
   let chunks = 0;
+  let notesLeft = false;
   let failure: string | undefined;
   try {
     const sql = bunSql(scratch);
@@ -257,13 +302,21 @@ function offlineModel(config: string, vault: string): Check {
           .map((row) => row.at),
       );
     } catch {}
+    const count = (owner: string, all: ReadonlyArray<ChunkInput>) => {
+      chunks += all.length;
+      embedded += all.filter((chunk) => held.has(`${owner} ${keyOf(documentOf(chunk))}`)).length;
+    };
     for (const { noteId, ...note } of state
       ?.query<Remote & { noteId: string }, []>("SELECT noteId, rev, path, raw, class FROM sync_remote")
       .all() ?? []) {
-      for (const chunk of chunksOf(sql, noteId, note) ?? []) {
-        chunks++;
-        if (held.has(`${noteId} ${keyOf(documentOf(chunk))}`)) embedded++;
-      }
+      count(noteId, chunksOf(sql, noteId, note) ?? []);
+    }
+    notesLeft = embedded < chunks;
+    if (state?.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) {
+      const texts = fileTexts(bunSql(state));
+      const documents = searchable(vault, bunSql(state));
+      for (const file of texts.files())
+        if (documents.has(file.id)) count(fileOwner(file.id), laptopChunks(file, texts.pages(file.id)));
     }
   } finally {
     scratch.close();
@@ -288,7 +341,7 @@ function offlineModel(config: string, vault: string): Check {
     };
   return {
     ok: true,
-    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${embedded < chunks ? "; it is keyword-only until the daemon has the rest" : ""}.`,
+    text: `Offline search ranks by meaning with EmbeddingGemma 300M (4-bit, ${mb} MB): ${embedded} of ${chunks} chunks embedded${stillToEmbed(notesLeft, chunks - embedded)}.`,
   };
 }
 

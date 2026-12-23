@@ -41,7 +41,7 @@ Files sync both ways, beside your notes.
 - **What's skipped**: Hidden and temporary files, empty files, files over 25 MB, and links to other places. A file still being written waits until it's done. `kipi doctor` lists what waits, what's skipped and why, and what failed.
 - A laptop limited to selected notes can't upload. Use the site.
 
-Run `kipi files off` to sync notes only, and `kipi files on` to turn files back on.
+Run `kipi files off` to sync notes only, and `kipi files on` to turn files back on. With files off, those already here stay, but offline search doesn't read them.
 
 ## Keep sensitive notes on this laptop
 
@@ -73,7 +73,8 @@ When your record can't be reached, `kipi mcp serve` answers from the local copy.
 
 - Questions, lookups, notes, and search work. Each answer says it is offline and when the copy last synced ("local copy, synced 3 h ago").
 - An answer from the copy says so with the date, since your record may have changed. Check it again online before you send it anywhere.
-- Every write is refused and nothing is queued. Related notes, drafts, and photos are refused too. Proposals, files' text, and revision history stay in the cloud.
+- Every write is refused and nothing is queued. Related notes, drafts, and photos are refused too. Proposals and revision history stay in the cloud.
+- **Documents**: While file sync is on, search and answers read the text of the [files](#files) your record has put on this laptop, and name the page. A new document is found by its words at once, and by meaning after the daemon has worked through its pages, about 2 seconds each. Any other document needs your record online, and so do scans nobody could read.
 - An edit you saved on the laptop while offline shows in answers once it syncs.
 - **Meaning search offline**: The daemon downloads a small search model (about 220 MB) once and indexes your notes on the laptop. Until it finishes, offline search is keyword-only and says so. `kipi doctor` shows its progress.
 - **Keyword only**: `kipi search --offline-model off` deletes the model. `kipi search --offline-model on` brings it back. Restart the daemon after either.

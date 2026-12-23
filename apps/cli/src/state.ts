@@ -9,6 +9,8 @@ import type { Grants } from "@kipi/core";
 import { sqlStore } from "@kipi/sync";
 import type { Store } from "@kipi/sync";
 
+import { createTexts } from "./file-texts.ts";
+
 export const DISPLACED_MS = 7 * 24 * 60 * 60_000;
 
 export interface Known {
@@ -118,6 +120,7 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
     );
     sql.all("CREATE INDEX IF NOT EXISTS displaced_path ON displaced (path, at)");
     sql.all("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    createTexts(sql);
   });
   const store = sqlStore(sql);
   const meta = <K extends keyof Meta>(key: K) =>
@@ -208,7 +211,8 @@ export function openState(path: string, safePath: (path: string) => boolean = ()
     setPause: (pause) => setMeta("pause", pause && toJson(pause)),
     reset() {
       sql.transaction(() => {
-        for (const table of ["sync_client", "sync_remote", "files"]) sql.all(`DELETE FROM ${table}`);
+        for (const table of ["sync_client", "sync_remote", "files", "file_texts"])
+          sql.all(`DELETE FROM ${table}`);
         for (const key of [META.access, META.syncedAt, META.kept]) setMeta(key, undefined);
         sql.all("UPDATE displaced SET file = NULL");
       });

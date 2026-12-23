@@ -13,7 +13,7 @@ const SITE = "https://kipi.test";
 const TRANSCRIPT = "Northvale University\nCGPA 3.82 on a scale of 4\n";
 const STATEMENT = "Monthly statement\nIBAN: DE89 3704 0044 0532 0130 00\n";
 const Listed = type({
-  files: type({ id: "string", path: "string", bytes: "number", class: "string" }).array(),
+  files: type({ id: "string", path: "string", bytes: "number", class: "string", "text?": "object" }).array(),
   "refused?": "string",
 });
 const Saved = type({ "+": "reject", id: "string" });
@@ -29,6 +29,7 @@ beforeAll(async () => {
     r2Buckets: ["BLOBS"],
     secretsStoreSecrets: { VAULT_KEY: { store_id: "test", secret_name: "vault_key" } },
     queueProducers: { JOBS: { queueName: "jobs" } },
+    queueConsumers: { jobs: { maxBatchTimeout: 0 } },
   });
   const vaultKey = await mf.getSecretsStoreSecretAPI("VAULT_KEY");
   await vaultKey().create("a stage's vault key");
@@ -126,6 +127,27 @@ describe("a laptop's files", () => {
       }),
     );
     expect(new Set(refusals.map(String))).toEqual(new Set(["404,Not found"]));
+  });
+
+  it("gives a read file's text to the laptop that may keep the file, and to no other", async () => {
+    const { base, ask, list, upload } = await laptop("text");
+    const plain = await laptop("text", false);
+    const { file } = await upload(TRANSCRIPT, "transcript");
+    const read = base.nextFileInstall();
+    await base.dispatch();
+    expect(await read).toBe("installed");
+    const reading = expect.any(String);
+    expect((await list()).files).toMatchObject([
+      { id: file.sha256, text: { reading, mime: "text/plain", kind: "transcript" } },
+    ]);
+    const path = `/${file.sha256}/text`;
+    const got = await ask(`${path}?sensitive=1`);
+    expect(got.headers.get("cache-control")).toBe("no-store");
+    expect(await got.json()).toEqual({ reading, pages: [{ page: 1, text: TRANSCRIPT.trim() }] });
+    for (const refusal of [await ask(path), await plain.ask(`${path}?sensitive=1`)])
+      expect([refusal.status, await refusal.text()]).toEqual([404, "Not found"]);
+    await base.classifyFile(file.sha256, "passport", { actor: "human" });
+    expect((await ask(`${path}?sensitive=1`)).status).toBe(404);
   });
 
   it("gives a connection without the sensitive grant nothing sensitive, whatever its device says", async () => {

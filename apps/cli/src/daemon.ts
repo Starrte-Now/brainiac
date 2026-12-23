@@ -12,7 +12,8 @@ import {
 import type { FSWatcher } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 
-import { SCHEMA_VERSION } from "@kipi/base";
+import { fileOwner, SCHEMA_VERSION } from "@kipi/base";
+import type { ReadFile } from "@kipi/base";
 import { isUlid, normalizePath, parseManifest, parseNote, patch, pathKey, ulid } from "@kipi/core";
 import type { ClientMessage, ServerMessage } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
@@ -37,6 +38,7 @@ import type { Journal } from "./journal.ts";
 import { embedInBackground } from "./embeddings.ts";
 import type { BackgroundEmbedder, Embedding } from "./embeddings.ts";
 import { FileSync, leaveSensitive } from "./file-sync.ts";
+import { closeDocuments, fileTexts, searchable } from "./file-texts.ts";
 import type { FileSyncOptions } from "./file-sync.ts";
 import { FolderGuide, isGuide } from "./folder-guide.ts";
 import { inICloud, isMassChange, isNote } from "./guards.ts";
@@ -181,6 +183,11 @@ export class Daemon {
           isGone: () => this.#isGone(),
           isPaused: () => this.#state.pause() !== undefined,
           notes: () => this.#client.state.remote.size,
+          textsChanged: (ids) => {
+            this.#embedding?.touch(ids.map(fileOwner));
+            this.#purged = true;
+            this.#truncateLog();
+          },
         },
         options.files,
       );
@@ -247,6 +254,9 @@ export class Daemon {
       daemon.#local(daemon.#scan(), true);
     }
     daemon.#connect();
+    // The record may be out of reach. A document deleted while nothing ran still takes its text with it now.
+    if (fileTexts(state.sql).files().length > 0) daemon.files?.wake();
+    daemon.#dropMissing();
     daemon.#guide.touch();
     return daemon;
   }
@@ -268,12 +278,19 @@ export class Daemon {
     const embedding = embedInBackground({
       index: () => this.#index,
       note: (id) => (this.#withheld(id) ? undefined : this.#client.state.remote.get(id)),
+      file: (id) => fileTexts(this.#state.sql).file(id),
+      pages: (id) => fileTexts(this.#state.sql).pages(id),
       embedder,
       model: LOCAL_MODEL,
     });
     this.#embedding = embedding;
     this.subscribe((ids) => embedding.touch(ids));
-    embedding.touch(this.#client.state.remote.keys());
+    embedding.touch(this.#embeddable());
+  }
+
+  #embeddable(): Array<string> {
+    const files = fileTexts(this.#state.sql).files();
+    return [...this.#client.state.remote.keys(), ...files.map((file) => fileOwner(file.id))];
   }
 
   embedded(): Promise<void> {
@@ -343,6 +360,27 @@ export class Daemon {
     };
   }
 
+  /** Takes documents' texts away itself, for when file sync isn't there to: signed out, or not started yet. */
+  dropTexts(gone: (file: ReadFile) => boolean): void {
+    try {
+      const dropped = fileTexts(this.#state.sql).drop(gone);
+      this.#embedding?.touch(dropped.map(fileOwner));
+      if (dropped.length > 0) this.#purged = true;
+      this.#truncateLog();
+    } catch (error) {
+      closeDocuments(this.root);
+      // File sync tries again, and so does the next start.
+      console.error("kipi: a document's text couldn't be taken away yet:", error);
+    }
+  }
+
+  /** Signed out, no file sync looks for documents that have gone. One moved or touched gets its text back from it. */
+  #dropMissing(): void {
+    if (this.files || this.#isGone()) return;
+    const here = searchable(this.root, this.#state.sql);
+    this.dropTexts((file) => !here.has(file.id));
+  }
+
   async #attach(): Promise<void> {
     // Before opening takes the notes away, so being killed between the two never leaves a mark for notes that are gone.
     if (!this.#options.keepSensitive) this.#state.keepsNone();
@@ -357,6 +395,8 @@ export class Daemon {
     for (const [id, { path }] of notes)
       this.#recordPaths.set(id, movedHere.has(id) ? path : (this.#state.pathOf(id) ?? path));
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
+    const filesOff = this.#options.files?.enabled?.() === false;
+    this.dropTexts((file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive));
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));
@@ -496,6 +536,7 @@ export class Daemon {
    * would then wait for the next start. Only times and sizes are read unless one moved, so a quiet folder costs little.
    */
   #sweep(): void {
+    this.#dropMissing();
     if (this.#isGone() || this.#timer !== undefined || this.#repairing || this.#state.pause()) return;
     // An editor may still be writing to a file a sync write replaced, and nothing reports that either.
     if (this.#state.asides().length > 0) this.#checkAsides();
@@ -549,7 +590,10 @@ export class Daemon {
       this.#rescan = false;
       if (!this.#isGone()) this.#local(rescan ? this.#scan() : this.#expand(names), true);
       if (!this.#isGone()) this.#checkAsides();
-      if (rescan || names.some((name) => !isNote(name, this.#inICloud))) this.files?.wake();
+      if (rescan || names.some((name) => !isNote(name, this.#inICloud))) {
+        this.files?.wake();
+        this.#dropMissing();
+      }
       this.#guide.touch();
       for (const done of this.#batches) done();
     }, wait);
@@ -1097,7 +1141,7 @@ export class Daemon {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
     this.#index = openIndex(path).index;
     this.#index.built();
-    this.#embedding?.touch(this.#client.state.remote.keys());
+    this.#embedding?.touch(this.#embeddable());
     this.#repairing = true;
     this.files?.recheck();
     if (!recreated) this.#client.connect();
@@ -1116,7 +1160,7 @@ export class Daemon {
     this.#index = openIndex(join(this.root, ".kipi", "index.db")).index;
     this.#index.built();
     this.#client = new SyncClient(this.#client.state, this.#clientOptions());
-    this.#embedding?.touch(this.#client.state.remote.keys());
+    this.#embedding?.touch(this.#embeddable());
     this.#client.subscribe((ids) => this.#reflect(ids));
     for (const listener of this.#listeners) this.#client.subscribe(listener);
     this.#client.saveAll();

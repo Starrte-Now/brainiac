@@ -174,12 +174,13 @@ When the record can't be reached, `kipi mcp serve` serves the same MCP server fr
 - Proposals and revision history stay in the record. Offline `describe` counts proposals as `null`, asking for
   proposals refuses, and `query {type: "Work"}` lists the rest with `unavailable: ["proposals"]`.
 - Offline `ask` runs the same code over the copy, and its message says what a copy can't: the date it last synced, that
-  a miss may be in the record online, and that files' text and open proposals are only there. `verify` compares with the
+  a miss may be in the record online, and that some files' text and open proposals are only there. `verify` compares with the
   copy and never calls that a check of the record. A claim it can't confirm is `unconfirmed`, not wrong or missing: the
   record may be newer or hold what the copy lacks, so the agent is told to leave the draft and check online.
 - Offline `search` and `ask` take their text from the synced copy, chunked as the record chunks it, never from edits the record
-  hasn't taken. Its vectors come from `index.db` ([`offline.ts`](../../apps/cli/src/offline.ts)). It is hybrid once the daemon has embedded every chunk the caller may search, and
-  keyword-only until then, and the message says which.
+  hasn't taken. Its vectors come from `index.db` ([`offline.ts`](../../apps/cli/src/offline.ts)). It is hybrid once the daemon has embedded every note the caller may search, and
+  keyword-only until then, and the message says which. A document's pages are found by their words until they are embedded
+  too, after the notes.
 - An edit made on the laptop while offline is in none of these answers until it syncs.
 - Every write refuses and nothing is queued. `related`, `draft` and `photos` refuse.
 

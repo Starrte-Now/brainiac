@@ -108,11 +108,11 @@ export async function cliLogout(request: Request, env: Pick<Env, "BASE">): Promi
   return new Response(null, { status: 204 });
 }
 
-const FILE = /^\/cli\/files\/([0-9a-f]{64})$/;
+const FILE = /^\/cli\/files\/([0-9a-f]{64})(\/text)?$/;
 
 /**
- * The files of a laptop's copy, for its CLI token alone: what it may keep, one file's bytes, and a file saved in its
- * folder. `?sensitive=1` says the device keeps sensitive notes, which only ever narrows what the record decides.
+ * The files of a laptop's copy, for its CLI token alone: what it may keep, one file's bytes or text, and a file saved
+ * in its folder. `?sensitive=1` says the device keeps sensitive notes, which only ever narrows what the record decides.
  */
 export async function cliFiles(request: Request, env: Pick<Env, "BASE">): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -135,7 +135,11 @@ export async function cliFiles(request: Request, env: Pick<Env, "BASE">): Promis
     if ("status" in files) return refusal(files);
     return listing({ files, ...(noUploads && "reason" in noUploads && { refused: noUploads.reason }) });
   }
-  const id = FILE.exec(pathname)?.[1];
+  const [, id, asText] = FILE.exec(pathname) ?? [];
+  if (id !== undefined && asText !== undefined) {
+    const text = await record.laptopFileText(connection.id, keepsSensitive, id);
+    return text ? listing(text) : refused(404, "Not found");
+  }
   const file = id === undefined ? null : await record.openLaptopFile(connection.id, keepsSensitive, id);
   if (!file) return refused(404, "Not found");
   return new Response(file.bytes, {

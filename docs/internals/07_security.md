@@ -179,7 +179,8 @@ there.
   decides what the laptop may keep when it is asked and again once the bytes are read
   ([`laptop-files.ts`](../../packages/base/src/laptop-files.ts)). Every other id gets the same 404. The device says
   whether it keeps sensitive notes, which only narrows the answer. The record can't check that claim, and it doesn't
-  need to: the connection's own scope is the limit.
+  need to: the connection's own scope is the limit. `/cli/files/<id>/text` gives the text of a file that has been read,
+  by the same decision.
 - **An upload from a laptop's folder answers with the file's id alone**, the same whether or not the record had the file,
   so the answer tells a connection nothing about a file it can't see.
 - Unclassified and vault originals need a passkey check in the last 10 minutes (`vouched` in

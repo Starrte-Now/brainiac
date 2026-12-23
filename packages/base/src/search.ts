@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { fieldsText, isFields, sectionsOf, splitNote } from "@kipi/core";
 
 import { meetsRelations } from "./applications.ts";
@@ -104,6 +106,19 @@ export function putChunks(
       sql.all("INSERT INTO vectors (chunkId, model, q) VALUES (?, ?, ?)", row.id, model, chunk.vector);
     }
   }
+}
+
+/** A file's text in the record, with a digest of it: a file can be read again and say something else. */
+export function putFileChunks(
+  sql: Sql,
+  sha256: string,
+  rev: number,
+  chunks: ReadonlyArray<ChunkInput>,
+): void {
+  putChunks(sql, fileOwner(sha256), rev, chunks);
+  const said = JSON.stringify(chunks.map(({ page, text }) => [page, text]));
+  const reading = chunks.length === 0 ? null : createHash("sha256").update(said).digest("base64url");
+  sql.all("UPDATE files SET reading = ? WHERE sha256 = ? AND reading IS NOT ?", reading, sha256, reading);
 }
 
 export function refreshChunks(sql: Sql, owner: string, rev: number, chunks: ReadonlyArray<ChunkInput>): void {
@@ -767,6 +782,10 @@ function nearestChunks(
     : { ...nearestStreamed(sql, principal, families, types, vector, model), vectors: "streamed" };
 }
 
+/**
+ * Whether meaning can rank every note this caller may search. A document's pages don't count: a laptop takes seconds to
+ * embed each, and until then they are found by their words, without costing the notes their meaning.
+ */
 export function completeVectors(sql: Sql, principal: Principal, model: string): boolean {
   const types = principal.types ? JSON.stringify(principal.types) : null;
   const families: ReadonlyArray<Family> = principal.sensitive ? ["normal", "sensitive"] : ["normal"];
@@ -774,7 +793,7 @@ export function completeVectors(sql: Sql, principal: Principal, model: string): 
   if (owners) {
     const rows = families.flatMap((family) =>
       sql.all<{ present: number }>(
-        `SELECT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId=chunks.id AND vectors.model=?) AS present FROM chunks AS embedded ${visible("embedded.id")} AND chunks.noteId IN (SELECT value FROM json_each(?)) AND (notes.rev IS NULL OR notes.rev=chunks.rev)`,
+        `SELECT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId=chunks.id AND vectors.model=?) AS present FROM chunks AS embedded ${visible("embedded.id")} AND chunks.noteId IN (SELECT value FROM json_each(?)) AND chunks.fileSha IS NULL AND (notes.rev IS NULL OR notes.rev=chunks.rev)`,
         model,
         family,
         types,
@@ -796,7 +815,7 @@ export function completeVectors(sql: Sql, principal: Principal, model: string): 
 
 const unembedded = (sql: Sql, family: Family, types: string | null, model: string) =>
   sql.all(
-    `SELECT 1 FROM chunks AS embedded ${visible("embedded.id")}
+    `SELECT 1 FROM chunks AS embedded ${visible("embedded.id")} AND chunks.fileSha IS NULL
        AND NOT EXISTS (SELECT 1 FROM vectors WHERE vectors.chunkId = chunks.id AND vectors.model = ?) LIMIT 1`,
     family,
     types,

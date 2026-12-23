@@ -2,6 +2,7 @@ import { deepStrictEqual as same, equal, notEqual, ok } from "node:assert/strict
 
 import {
   classifyFile,
+  chunkFile,
   connect,
   dataKey,
   getConnection,
@@ -9,12 +10,15 @@ import {
   getNote,
   laptopFiles,
   laptopFilesDigest,
+  laptopFileText,
   migrate,
   mutate,
+  putFileChunks,
   readText,
   recordUpload,
   restrict,
   savingInFolder,
+  SCHEMA_VERSION,
   sealFile,
 } from "../src/index.ts";
 import type { Connection, Context, Sql } from "../src/index.ts";
@@ -94,6 +98,66 @@ export const laptopCases: Record<string, Case> = {
       bytes: LETTER.length,
       class: "normal",
     });
+  },
+
+  "a laptop gets a file's text only while it may keep the file, and hears when it is first read": (sql) => {
+    const upload = record(sql);
+    const { sha256: id } = upload(TRANSCRIPT, human, "transcript");
+    const [granted, plain] = [laptop(sql, true), laptop(sql, false)];
+    const text = (connection: Connection, keeps = true) => laptopFileText(sql, connection, keeps, id);
+    equal(laptopFiles(sql, granted, true)[0]?.text, undefined, "not read yet");
+    equal(text(granted), undefined);
+    const unread = laptopFilesDigest(sql, granted);
+    const pages = chunkFile({ sha256: id, kind: "transcript" }, ["Northvale", " ", "CGPA 3.82"]);
+    putFileChunks(
+      sql,
+      id,
+      0,
+      pages.map((page) => ({ ...page, family: "sensitive" as const })),
+    );
+    sql.all("UPDATE files SET pipelineVersion = ? WHERE sha256 = ?", PIPELINE, id);
+    notEqual(laptopFilesDigest(sql, granted), unread);
+    const reading = getFile(sql, id)?.reading ?? "";
+    same(laptopFiles(sql, granted, true)[0]?.text, { reading, mime: "text/plain", kind: "transcript" });
+    same(text(granted), {
+      reading,
+      pages: [
+        { page: 1, text: "Northvale" },
+        { page: 3, text: "CGPA 3.82" },
+      ],
+    });
+    const [first, before] = [laptopFilesDigest(sql, granted), reading];
+    putFileChunks(sql, id, 0, [{ ...pages[0]!, family: "sensitive", text: "Southvale" }]);
+    notEqual(
+      getFile(sql, id)?.reading,
+      before,
+      "read again by the same pipeline, and it says something else",
+    );
+    notEqual(laptopFilesDigest(sql, granted), first);
+    equal(text(granted, false), undefined, "the device keeps no sensitive files");
+    equal(text(plain), undefined, "the connection may not see them");
+    classifyFile(sql, id, "passport", human);
+    equal(text(granted), undefined, "called a passport since");
+  },
+
+  "a file read before readings were told apart gives a laptop its text, and one never read gives none": (
+    sql,
+  ) => {
+    migrate(sql, { to: SCHEMA_VERSION - 1 });
+    const [read, unread] = ["5".repeat(64), "6".repeat(64)];
+    for (const id of [read, unread])
+      sql.all(
+        "INSERT INTO files (sha256, r2Key, mime, bytes, encrypted, pipelineVersion) VALUES (?, ?, 'text/plain', 1, 1, 3)",
+        id,
+        id,
+      );
+    sql.all(
+      "INSERT INTO chunks (noteId, rev, family, fileSha, page, header, text) VALUES (?, 0, 'sensitive', ?, 1, '', 'x')",
+      `file:${read}`,
+      read,
+    );
+    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    same([getFile(sql, read)?.reading, getFile(sql, unread)?.reading], ["before 3", null]);
   },
 
   "a cleared class alone gives a laptop nothing until the checks have run and the person has confirmed": (

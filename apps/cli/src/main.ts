@@ -5,6 +5,7 @@ import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { Daemon } from "./daemon.ts";
 import type { Answer } from "@kipi/base";
 
 import { configDir, loadConfig, readConfig, saveConfig } from "./config.ts";
@@ -164,6 +165,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       fail(error instanceof Error ? error.message : String(error));
     }
     const { server, deviceId, filing } = config;
+    /** File sync takes the texts away when files are off, but there is none while this laptop is signed out. */
+    const dropIfOff = (running: Daemon) => {
+      if (loadConfig(dir).files === false) running.dropTexts(() => true);
+    };
     const start = async (repair: boolean) => {
       const { keepSensitive = false, offlineModel } = loadConfig(dir);
       const daemon = await Daemon.start({
@@ -194,6 +199,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         daemon.subscribe(fileNew);
         fileNew(daemon.client.state.remote.keys());
       }
+      dropIfOff(daemon);
       return daemon;
     };
     let daemon = await start(values.repair ?? false);
@@ -216,7 +222,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
-      if (what === "files") daemon.files?.wake(true);
+      if (what === "files") {
+        if (daemon.files) daemon.files.wake(true);
+        else dropIfOff(daemon);
+      }
       if (what === "fetch") daemon.files?.fetchAgain();
     });
     if (token)
@@ -263,6 +272,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       token,
       get keepSensitive() {
         return readConfig(dir)?.keepSensitive ?? false;
+      },
+      get files() {
+        return readConfig(dir)?.files !== false;
       },
       ...(values.background && { background: true }),
       model: async () => {
@@ -515,9 +527,14 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     }
     if (sub === "off") {
       saveConfig(dir, { ...config, files: false });
-      running("files");
+      if (vault !== undefined) {
+        // Closed first: if the texts can't go now, turning files on again must not bring them back before a sync.
+        const { closeOffline, forgetDocuments } = await import("./commands.ts");
+        closeOffline(vault);
+        if (!running("files")) forgetDocuments(dir, vault);
+      }
       return console.log(
-        "File sync is off: nothing is downloaded or uploaded. Files already here stay, except one your record stops letting this laptop keep.",
+        "File sync is off: nothing is downloaded or uploaded, and offline search no longer reads documents. Files already here stay, except one your record stops letting this laptop keep.",
       );
     }
     if (sub === "fetch") {
@@ -561,6 +578,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (vault !== undefined) removeMap(vault);
       saveConfig(dir, kept);
       const running = vault !== undefined && request(dir, vault, "restart");
+      if (vault !== undefined && !running) {
+        const { forgetDocuments } = await import("./commands.ts");
+        forgetDocuments(dir, vault, (file) => file.class === "sensitive");
+      }
       return console.log(
         running
           ? `Sensitive notes and their files are leaving ${place}. They stay in your record.`

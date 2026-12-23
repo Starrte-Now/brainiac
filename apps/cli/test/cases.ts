@@ -1595,7 +1595,14 @@ const cases: Record<string, () => Promise<void>> = {
         },
       ];
       const lines: Array<string> = [];
-      const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive, now: () => now });
+      const copy = localCopy({
+        files: true,
+        vault: v.root,
+        deviceId: "laptop",
+        token,
+        keepSensitive,
+        now: () => now,
+      });
       await serveStdio({
         server: "http://127.0.0.1:1",
         token,
@@ -1741,7 +1748,7 @@ const cases: Record<string, () => Promise<void>> = {
       { op: "put", noteId: A, baseRev: a.rev, raw: setField(a.raw, "leaves", "8:15pm") },
       { actor: "site", now: 2 },
     );
-    const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const copy = localCopy({ files: true, vault: v.root, deviceId: "laptop", token, keepSensitive: false });
     const ask = async (args: object) => {
       const answer = await copy.call("ask", args);
       ok(answer.ok, JSON.stringify(answer));
@@ -1803,7 +1810,7 @@ const cases: Record<string, () => Promise<void>> = {
     const online = await open(record, v.root, { tokenKey: tokenKey(token) });
     await online.until(() => online.read("notes/a.md")?.includes("8:15pm") ?? false, "the newer value");
     online.daemon.stop();
-    const fresh = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+    const fresh = localCopy({ files: true, vault: v.root, deviceId: "laptop", token, keepSensitive: false });
     const again = await fresh.call("ask", claim("8:15pm"));
     ok(/"status":"matchesCopy"/.test(JSON.stringify(again)), "once synced, the copy has it");
     fresh.close();
@@ -1835,6 +1842,7 @@ const cases: Record<string, () => Promise<void>> = {
       vault: v.root,
       deviceId: "laptop",
       keepSensitive: true,
+      files: true,
       get token() {
         if (unreadable) throw new Error("the disk failed");
         return token;
@@ -1924,7 +1932,7 @@ const cases: Record<string, () => Promise<void>> = {
     before.daemon.state.displace("deleted.md", "prior secret", Date.now(), "deleted");
     before.daemon.stop();
     const ask = async <N extends "get" | "describe">(name: N, args: unknown) => {
-      const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: true });
+      const copy = localCopy({ files: true, vault: root, deviceId: "laptop", token, keepSensitive: true });
       const answer = await copy.call(name, args);
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
@@ -1970,7 +1978,7 @@ const cases: Record<string, () => Promise<void>> = {
     const after = await open(record, root, options);
     await after.until(() => after.daemon.client.withheld(B), "withholding despite failed storage");
     after.daemon.stop();
-    const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive: false });
+    const copy = localCopy({ files: true, vault: root, deviceId: "laptop", token, keepSensitive: false });
     const answer = await copy.call("get", { ids: [B] });
     copy.close();
     ok(!answer.ok && answer.error.includes("hasn't synced"), JSON.stringify(answer));
@@ -1985,7 +1993,7 @@ const cases: Record<string, () => Promise<void>> = {
     const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token) });
     const sockets = record.connections;
     const note = async () => {
-      const copy = localCopy({ vault: v.root, deviceId: "laptop", token, keepSensitive: false });
+      const copy = localCopy({ files: true, vault: v.root, deviceId: "laptop", token, keepSensitive: false });
       const answer = await copy.call("describe", {});
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
@@ -2011,7 +2019,7 @@ const cases: Record<string, () => Promise<void>> = {
     clock += 60 * 60_000;
     v.daemon.stop();
     const ask = async (token: string, deviceId = "laptop") => {
-      const copy = localCopy({ vault: v.root, deviceId, token, keepSensitive: false });
+      const copy = localCopy({ files: true, vault: v.root, deviceId, token, keepSensitive: false });
       const answer = await copy.call("query", {});
       copy.close();
       return answer;
@@ -2023,7 +2031,13 @@ const cases: Record<string, () => Promise<void>> = {
     ok(!other.ok && /hasn't synced as this connection/.test(other.error), JSON.stringify(other));
     const copied = await ask("brn_e0a1_daemon", "another-laptop");
     ok(!copied.ok && /another computer's/.test(copied.error), JSON.stringify(copied));
-    const none = localCopy({ vault: undefined, deviceId: "laptop", token: "brn_x", keepSensitive: false });
+    const none = localCopy({
+      files: true,
+      vault: undefined,
+      deviceId: "laptop",
+      token: "brn_x",
+      keepSensitive: false,
+    });
     const answer = await none.call("describe", {});
     ok(!answer.ok && /no local copy/.test(answer.error), JSON.stringify(answer));
   },
@@ -2051,6 +2065,7 @@ const cases: Record<string, () => Promise<void>> = {
       "the edit in the record's version",
     );
     const copy = localCopy({
+      files: true,
       vault: v.root,
       deviceId: "laptop",
       token,
@@ -2085,6 +2100,7 @@ const cases: Record<string, () => Promise<void>> = {
     v.daemon.stop();
     const keywordOnly = async (model: (() => Promise<Embedder>) | undefined, what: string) => {
       const copy = localCopy({
+        files: true,
         vault: v.root,
         deviceId: "laptop",
         token,
@@ -2155,6 +2171,7 @@ const cases: Record<string, () => Promise<void>> = {
     await v.until(() => v.read("notes/c.md") !== undefined, "the sensitive note");
     const copy = (background: boolean) =>
       localCopy({
+        files: true,
         vault: v.root,
         deviceId: "laptop",
         token,
@@ -2215,6 +2232,7 @@ const cases: Record<string, () => Promise<void>> = {
     index.dropVectors(A);
     index.close();
     const copy = localCopy({
+      files: true,
       vault: v.root,
       deviceId: "laptop",
       token,
@@ -2240,6 +2258,7 @@ const cases: Record<string, () => Promise<void>> = {
     });
     await first.daemon.embedded();
     const copy = localCopy({
+      files: true,
       vault: first.root,
       deviceId: "laptop",
       token,
@@ -2253,6 +2272,7 @@ const cases: Record<string, () => Promise<void>> = {
     const index = join(first.root, ".kipi", "index.db");
     symlinkSync(join(first.root, ".kipi", "state.db"), index);
     const freshCopy = localCopy({
+      files: true,
       vault: first.root,
       deviceId: "laptop",
       token,
@@ -2314,6 +2334,7 @@ const cases: Record<string, () => Promise<void>> = {
     const v = await open(record, folder("kipi-vault-"), { tokenKey: tokenKey(token), embedder: sky() });
     await v.daemon.embedded();
     const copy = localCopy({
+      files: true,
       vault: v.root,
       deviceId: "laptop",
       token,
@@ -2640,7 +2661,7 @@ const cases: Record<string, () => Promise<void>> = {
       const state = openState(join(root, ".kipi", "state.db"));
       state.keepsNone(); // a version that old left no mark
       state.close();
-      const copy = localCopy({ vault: root, deviceId: "laptop", token, keepSensitive });
+      const copy = localCopy({ files: true, vault: root, deviceId: "laptop", token, keepSensitive });
       const answer = await copy.call("get", { ids: [C, question] });
       copy.close();
       ok(answer.ok, JSON.stringify(answer));

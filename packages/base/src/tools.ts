@@ -2610,7 +2610,7 @@ export function offlineQuestion(
 /** What an answer from the laptop's copy has to say of itself: how old it is, and what only the record online holds. */
 const asCopy = ({ offline }: Pick<ToolContext, "offline">) =>
   offline
-    ? ` This came from this laptop's copy, last synced ${iso(offline.syncedAt)}, not the live record: say so, with the date, and to check again online before relying on it or sending it. Files' text, open proposals and anything newer are only online.`
+    ? ` This came from this laptop's copy, last synced ${iso(offline.syncedAt)}, not the live record: say so, with the date, and to check again online before relying on it or sending it. Some files' text, open proposals and anything newer are only online.`
     : "";
 
 function fileSidecar(sql: Sql, ctx: Call, sha256: string): NoteRow | undefined {

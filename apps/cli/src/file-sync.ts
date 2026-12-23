@@ -3,7 +3,7 @@ import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { MANIFEST, MAX_UPLOAD_BYTES } from "@kipi/base";
-import type { LaptopFile, Sql } from "@kipi/base";
+import type { LaptopFile, ReadFile, Sql } from "@kipi/base";
 
 import {
   clearIncoming,
@@ -21,6 +21,15 @@ import { Refused } from "./file-cloud.ts";
 import type { FileCloud, Listed } from "./file-cloud.ts";
 import { fileStore } from "./file-store.ts";
 import type { FileStore, HeldFile, Issue, SeenFile } from "./file-store.ts";
+import {
+  closeDocuments,
+  fileTexts,
+  isRead,
+  isTaken,
+  openDocuments,
+  plainFile,
+  searchable,
+} from "./file-texts.ts";
 import { isGuide } from "./folder-guide.ts";
 import { isMarkdown, isMassChange, isTemporary, unplaceable } from "./guards.ts";
 
@@ -41,6 +50,8 @@ export interface FileSyncOptions {
   /** The person's switch, read again on each pass. */
   readonly enabled?: () => boolean;
   readonly settleMs?: number;
+  /** How long after the first failure to ask again. */
+  readonly retryMs?: number;
   readonly maxCopyBytes?: number;
 }
 
@@ -52,6 +63,8 @@ interface Host {
   isGone(): boolean;
   isPaused(): boolean;
   notes(): number;
+  /** The texts of these files came, changed or went. */
+  textsChanged(ids: ReadonlyArray<string>): void;
 }
 
 type Judged =
@@ -130,6 +143,9 @@ export class FileSync {
   readonly #abort = new AbortController();
   #running = false;
   #again = false;
+  #local = false;
+  #retryAt = 0;
+  #reached = true;
   #listed: Listed | undefined;
   #stale = true;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +154,8 @@ export class FileSync {
   #store: FileStore | undefined;
   #issues = new Map<string, Issue>();
   #failed = false;
+  /** Those of `#settling` that couldn't be read. One may be a file moved here, but nothing can say so yet. */
+  readonly #unreadable = new Set<string>();
   readonly #settling = new Map<string, { size: number; mtimeMs: number; since: number }>();
   /** What the record refused, so the same bytes aren't sent again until something could have changed. */
   readonly #refused = new Map<string, { sha256: string; why: string }>();
@@ -147,6 +165,7 @@ export class FileSync {
   constructor(host: Host, options: FileSyncOptions) {
     this.#host = host;
     this.#options = options;
+    this.#retryMs = options.retryMs ?? RETRY_MS[0];
     clearIncoming(host.disk);
   }
 
@@ -161,8 +180,14 @@ export class FileSync {
 
   /** `recordChanged` asks the record again what this laptop may keep. A save in the folder doesn't need to. */
   wake(recordChanged = false): void {
+    this.#wake(recordChanged, false);
+  }
+
+  /** A `local` pass looks at the folder alone, for one that has settled while the record is out of reach. */
+  #wake(recordChanged: boolean, local: boolean): void {
     if (this.#abort.signal.aborted) return;
     if (recordChanged) this.#stale = true;
+    this.#local = local && (!this.#again || this.#local);
     this.#again = true;
     if (!this.#running) void this.#run();
   }
@@ -215,12 +240,13 @@ export class FileSync {
       this.#again = false;
       clearTimeout(this.#timer);
       this.#timer = undefined;
+      const local = this.#local;
+      let threw = false;
       try {
-        await this.#pass();
+        await this.#pass(local);
       } catch (error) {
         if (this.#isOver()) break;
-        this.#failed = this.#stale = true;
-        this.#settling.clear();
+        threw = this.#failed = this.#stale = true;
         try {
           this.store.setNote("error", messageOf(error));
         } catch {
@@ -228,21 +254,32 @@ export class FileSync {
         }
       }
       for (const done of this.#passes) done();
-      if (this.#failed) {
-        this.#later(this.#retryMs);
+      // A record that just went out of reach is asked again soon, however long a file here has been failing.
+      if (threw && this.#reached) this.#retryMs = this.#options.retryMs ?? RETRY_MS[0];
+      if (!local) this.#reached = !threw;
+      if (this.#failed && !local) {
+        this.#retryAt = performance.now() + this.#retryMs;
         this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MS[1]);
-      } else this.#retryMs = RETRY_MS[0];
-      if (this.#settling.size > 0) this.#later(this.#options.settleMs ?? SETTLE_MS);
+      } else if (!local) this.#retryMs = this.#options.retryMs ?? RETRY_MS[0];
+      const settle = this.#settling.size > 0 ? (this.#options.settleMs ?? SETTLE_MS) : undefined;
+      const retry = Math.max(0, this.#retryAt - performance.now());
+      // Out of reach, only the folder is looked at before the retry, which nothing in the folder ever puts off.
+      if (threw || local) {
+        const looks =
+          settle !== undefined && settle < retry && fileTexts(this.#host.sql()).files().length > 0;
+        this.#later(looks ? settle : retry, looks);
+      } else if (settle !== undefined) this.#later(settle);
+      else if (this.#failed) this.#later(retry);
     }
     this.#running = false;
   }
 
   #isOver = () => this.#abort.signal.aborted || this.#host.isGone();
 
-  #later(ms: number): void {
+  #later(ms: number, local = false): void {
     if (this.#abort.signal.aborted) return;
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.wake(), ms);
+    this.#timer = setTimeout(() => this.#wake(false, local), ms);
   }
 
   /** After every wait: the daemon may have stopped, or the folder gone, meanwhile. */
@@ -260,11 +297,26 @@ export class FileSync {
     this.#issue(path, `${what}: ${messageOf(error)} Kipi tries again.`, true);
   }
 
-  async #pass(): Promise<void> {
+  async #pass(local: boolean): Promise<void> {
     if (this.#host.isGone()) return;
     this.#failed = false;
     this.#issues = new Map();
     const on = this.#options.enabled?.() ?? true;
+    let scanned: Array<Found> | undefined;
+    if (!on) this.#dropTexts(() => true);
+    else if (fileTexts(this.#host.sql()).files().length > 0) {
+      // Before asking the record, which may be out of reach: a document deleted here takes its text with it now.
+      try {
+        scanned = await this.#scan();
+        const here = this.#here();
+        this.#dropTexts(
+          (file) => !here.has(file.id) || (file.class === "sensitive" && !this.#host.keepsSensitive),
+        );
+      } catch (error) {
+        this.#fail("Offline search", error, "deleted documents couldn't be looked for");
+      }
+    }
+    if (local) return;
     if (!on && !this.store.held().some((file) => !file.own)) {
       this.store.setIssues([]);
       this.store.setNote("error", undefined);
@@ -273,12 +325,15 @@ export class FileSync {
     this.#finishPlacing();
     const listed = await this.#list();
     const lost = this.#withdraw(listed);
+    if (on) this.#keepTexts(listed.files);
     if (on || lost) {
-      const found = await this.#scan();
+      const found = lost || !scanned ? await this.#scan() : scanned;
       if (lost) this.#withdraw(listed, this.#settling.size === 0);
       if (on && !this.#host.isPaused()) {
         this.#follow(listed);
         await this.#download(listed.files);
+        this.#keepTexts(listed.files);
+        await this.#downloadTexts(listed.files);
         await this.#upload(found, listed);
       }
     }
@@ -336,11 +391,15 @@ export class FileSync {
     const known = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.path])));
     for (const path of seen.keys()) if (!here.has(path)) this.store.unsee(path);
     for (const path of this.#settling.keys()) if (!here.has(path)) this.#settling.delete(path);
+    for (const path of this.#unreadable) if (!here.has(path)) this.#unreadable.delete(path);
     const found: Array<Found> = [];
     for (const path of walked) {
       const judged = judge(disk, path);
       if (judged.kind === "skip" && !known.has(path)) this.#issue(path, judged.why, false);
-      if (judged.kind !== "file") continue;
+      if (judged.kind !== "file") {
+        this.#settling.delete(path); // as when it was emptied while it was still being written
+        continue;
+      }
       const sha256 = await this.#hash(path, judged, seen.get(path));
       if (sha256 !== undefined) found.push({ path, sha256 });
     }
@@ -366,10 +425,12 @@ export class FileSync {
     try {
       read = await readStill(this.#host.disk, path);
     } catch (error) {
+      this.#unreadable.add(path);
       this.#fail(path, error, "it couldn't be read");
       return undefined;
     }
     this.#check();
+    this.#unreadable.delete(path);
     if (!read) return undefined;
     const guide = isGuide(Buffer.from(read.bytes.subarray(0, GUIDE_BYTES)).toString());
     const sha256 = guide ? GUIDE : sha256Of(read.bytes);
@@ -428,6 +489,84 @@ export class FileSync {
         this.#fail(path, error, "it couldn't be moved here");
       }
     }
+  }
+
+  /** A document's text stays only while the record allows the document here and the person hasn't deleted it. */
+  #keepTexts(files: ReadonlyArray<LaptopFile>): void {
+    const here = this.#here();
+    const kept = this.#changeTexts((texts) => texts.keepOnly(files.filter((file) => here.has(file.id))));
+    if (!kept) return;
+    try {
+      openDocuments(this.#host.disk.root);
+    } catch (error) {
+      this.#fail("Offline search", error, "documents couldn't be opened to it again");
+    }
+  }
+
+  /** The documents still here. One of another size was edited, though it may never be hashed, as when it is empty. */
+  #here(): Set<string> {
+    const { root } = this.#host.disk;
+    const settling = new Set(
+      [...this.#settling].flatMap(([path, { size }]) => (this.#unreadable.has(path) ? [] : [size])),
+    );
+    return new Set(
+      this.store
+        .held()
+        .filter((file) => {
+          // One that can't be read may say anything now.
+          if (file.gone || this.#unreadable.has(file.path)) return false;
+          // One that is missing may have been moved, while a file of its size settles somewhere for the scan to follow.
+          // Its row in `cloud_files` waits longer, for one that can't be read yet. Its text can always come again.
+          // Something else in its place, a link included, is not it.
+          const there = plainFile(root, file.path);
+          return there ? there.size === file.bytes : settling.has(file.bytes) && !isTaken(root, file.path);
+        })
+        .map((file) => file.id),
+    );
+  }
+
+  #dropTexts(gone: (file: ReadFile) => boolean): void {
+    this.#changeTexts((texts) => texts.drop(gone));
+  }
+
+  /** One that fails, as on a full disk, is tried again, and never keeps a document here that has to go. */
+  #changeTexts(change: (texts: ReturnType<typeof fileTexts>) => ReadonlyArray<string>): boolean {
+    try {
+      const changed = change(fileTexts(this.#host.sql()));
+      if (changed.length > 0) this.#host.textsChanged(changed);
+      return true;
+    } catch (error) {
+      closeDocuments(this.#host.disk.root);
+      this.#fail("Offline search", error, "a document's text couldn't be taken away");
+      return false;
+    }
+  }
+
+  async #downloadTexts(files: ReadonlyArray<LaptopFile>): Promise<void> {
+    const here = this.#here();
+    const held = new Map(this.store.held().map((file) => [file.id, file.path]));
+    const isPlaced = (id: string) => plainFile(this.#host.disk.root, held.get(id) ?? "") !== undefined;
+    const have = new Set(
+      fileTexts(this.#host.sql())
+        .files()
+        .map((file) => file.id),
+    );
+    const wanted = files
+      .filter(isRead)
+      .filter((file) => here.has(file.id) && !have.has(file.id) && isPlaced(file.id));
+    await eachOf(wanted, DOWNLOADS_AT_ONCE, async (file) => {
+      try {
+        const got = await this.#options.cloud.text(file.id, this.#abort.signal);
+        this.#check();
+        if (!(this.#options.enabled?.() ?? true)) return;
+        // Read again, or withdrawn, since the list: a later pass asks for both again.
+        if (got?.reading !== file.text.reading) return void (this.#failed = this.#stale = true);
+        fileTexts(this.#host.sql()).keep(file, got.pages);
+        this.#host.textsChanged([file.id]);
+      } catch (error) {
+        this.#fail(file.path, error, "its text couldn't be downloaded for offline search");
+      }
+    });
   }
 
   #remember(path: string, sha256: string): void {
@@ -645,6 +784,8 @@ export function fileChecks(root: string, sql: Sql, on: boolean): Array<FileCheck
       text: `${count(kept)} kept on this laptop only, as you asked. Add them on the site.`,
     });
   if (quiet > 0) checks.push({ ok: true, text: `${count(quiet)} skipped: hidden or temporary.` });
+  const texts = searchable(root, sql).size;
+  if (texts > 0) checks.push({ ok: true, text: `Offline search reads the text of ${count(texts)} here.` });
   const gone = held.filter((file) => file.gone).length;
   if (gone > 0)
     checks.push({
