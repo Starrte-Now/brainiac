@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
-import { parsePassport, pathKey, relationTo, scan, ulid } from "@kipi/core";
+import { isVaultKind as onlyForThem, parsePassport, pathKey, relationTo, scan, ulid } from "@kipi/core";
 import type { Finding, Passport } from "@kipi/core";
 
 import { canonical, recordCheck } from "./approvals.ts";
@@ -141,9 +141,8 @@ export function refuseUpload(
  * Kinds that keep a file in the vault, however they're worded: a person or an agent can type any kind, and "id-card" is
  * as private as "national-id". A word too many here costs a passkey check. One too few would show an ID to an agent.
  */
-const VAULT_KIND =
-  /(?:^|-)(?:passports?|visas?|n?ids?|identity|identities|identification|permits?|residen(?:ce|cy|t)|driv(?:ing|er|ers)-licen[cs]es?|bank|(?:account|card|financial)-statements?)(?:-|$)/;
-export const isVaultKind = (kind: string) => VAULT_KIND.test(kind);
+/** Named here because a shipped migration calls it by this name, and those are pinned by their source. */
+const isVaultKind = onlyForThem;
 const KIND = /^[a-z][a-z0-9-]{0,39}$/;
 
 export type FileClass = "unclassified" | "vault" | "normal" | "sensitive";

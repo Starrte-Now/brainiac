@@ -1,3 +1,4 @@
+import { namesVaultKind } from "@kipi/core";
 import { useSyncExternalStore } from "react";
 
 import { opensToAgents } from "./names.ts";
@@ -15,6 +16,7 @@ export const handedKind = ({ likely }: Shelved): string => likely ?? PLAIN;
 export const readable = (shelved: Shelved): boolean =>
   !shelved.file.mime.startsWith("image/") &&
   opensToAgents(shelved.file, shelved.likely) &&
+  !namesVaultKind(shelved.file.name ?? "") &&
   mayRead(shelved.file);
 
 const mayRead = ({ checks, text, pageImages }: FileItem) =>

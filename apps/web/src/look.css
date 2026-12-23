@@ -3012,6 +3012,27 @@ button.shelved-open:hover:not(.primary) {
   color: var(--fg-prose);
   font-size: 16px;
 }
+.hand-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hand-files button {
+  min-height: 40px;
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.hand-files [aria-pressed="false"] {
+  background: none;
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
 .hand-over .row {
   display: flex;
   flex-wrap: wrap;

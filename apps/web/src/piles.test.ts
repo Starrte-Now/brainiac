@@ -95,6 +95,7 @@ describe("what goes to an agent with the rest", () => {
   it("takes documents whose text was read, whatever they're called", () => {
     expect(goes(unsorted("transcript.pdf"))).toBe(true);
     expect(goes(unsorted("Scan0001.pdf"))).toBe(true);
+    expect(goes(unsorted("Statement of Purpose, TUM.pdf"))).toBe(true);
     expect(goes(unsorted("cv.pdf", { checks: "unreadable", text: "waiting" }))).toBe(true);
   });
 
@@ -103,6 +104,9 @@ describe("what goes to an agent with the rest", () => {
     expect(goes(unsorted("Scan0001.pdf", { checks: "unreadable", pageImages: true }))).toBe(false);
     expect(goes(unsorted("Passport 2026.pdf"))).toBe(false);
     expect(goes(unsorted("bank statement march.pdf"))).toBe(false);
+    expect(goes(unsorted("Driving Licence (front).pdf"))).toBe(false);
+    expect(goes(unsorted("drivers-license.pdf"))).toBe(false);
+    expect(goes(unsorted("nadia_nid.pdf"))).toBe(false);
     expect(goes(unsorted("letter.pdf", { checks: "found", findings: ["iban"] }))).toBe(false);
   });
 
