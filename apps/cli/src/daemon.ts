@@ -13,6 +13,7 @@ import type { FSWatcher } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 
 import { fileOwner, SCHEMA_VERSION } from "@kipi/base";
+import type { ReadFile } from "@kipi/base";
 import { isUlid, normalizePath, parseManifest, parseNote, patch, pathKey, ulid } from "@kipi/core";
 import type { ClientMessage, ServerMessage } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
@@ -358,6 +359,20 @@ export class Daemon {
     };
   }
 
+  /** Takes documents' texts away itself, for when file sync isn't there to: signed out, or not started yet. */
+  dropTexts(gone: (file: ReadFile) => boolean): void {
+    try {
+      const dropped = fileTexts(this.#state.sql).drop(gone);
+      this.#embedding?.touch(dropped.map(fileOwner));
+      if (dropped.length > 0) this.#purged = true;
+      this.#truncateLog();
+    } catch (error) {
+      closeDocuments(this.root);
+      // File sync tries again, and so does the next start.
+      console.error("kipi: a document's text couldn't be taken away yet:", error);
+    }
+  }
+
   async #attach(): Promise<void> {
     // Before opening takes the notes away, so being killed between the two never leaves a mark for notes that are gone.
     if (!this.#options.keepSensitive) this.#state.keepsNone();
@@ -373,17 +388,7 @@ export class Daemon {
       this.#recordPaths.set(id, movedHere.has(id) ? path : (this.#state.pathOf(id) ?? path));
     leaveSensitive(this.#disk, this.#state.sql, this.#options.keepSensitive ?? false);
     const filesOff = this.#options.files?.enabled?.() === false;
-    try {
-      const dropped = fileTexts(this.#state.sql).drop(
-        (file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive),
-      );
-      if (dropped.length > 0) this.#purged = true;
-      this.#truncateLog();
-    } catch (error) {
-      closeDocuments(this.root);
-      // File sync tries again.
-      console.error("kipi: a document's text couldn't be taken away yet:", error);
-    }
+    this.dropTexts((file) => filesOff || (file.class === "sensitive" && !this.#options.keepSensitive));
     if (!this.#options.keepSensitive) {
       for (const [id, remote] of this.#client.state.remote) {
         if (remote.class === "sensitive") this.#atomically(() => this.#withhold(id));

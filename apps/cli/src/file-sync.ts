@@ -513,7 +513,8 @@ export class FileSync {
       this.store
         .held()
         .filter((file) => {
-          if (file.gone) return false;
+          // One that can't be read may say anything now.
+          if (file.gone || this.#unreadable.has(file.path)) return false;
           // One that is missing may have been moved, while a file of its size settles somewhere for the scan to follow.
           // Its row in `cloud_files` waits longer, for one that can't be read yet. Its text can always come again.
           // Something else in its place, a link included, is not it.

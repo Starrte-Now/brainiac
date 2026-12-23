@@ -5,6 +5,7 @@ import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { Daemon } from "./daemon.ts";
 import type { Answer } from "@kipi/base";
 
 import { configDir, loadConfig, readConfig, saveConfig } from "./config.ts";
@@ -164,6 +165,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       fail(error instanceof Error ? error.message : String(error));
     }
     const { server, deviceId, filing } = config;
+    /** File sync takes the texts away when files are off, but there is none while this laptop is signed out. */
+    const dropIfOff = (running: Daemon) => {
+      if (loadConfig(dir).files === false) running.dropTexts(() => true);
+    };
     const start = async (repair: boolean) => {
       const { keepSensitive = false, offlineModel } = loadConfig(dir);
       const daemon = await Daemon.start({
@@ -194,6 +199,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
         daemon.subscribe(fileNew);
         fileNew(daemon.client.state.remote.keys());
       }
+      dropIfOff(daemon);
       return daemon;
     };
     let daemon = await start(values.repair ?? false);
@@ -216,7 +222,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (what === "resume") daemon.resume().catch(report);
       if (what === "undo") daemon.resume({ undo: true }).catch(report);
       if (what === "repair") daemon.repair().catch(report);
-      if (what === "files") daemon.files?.wake(true);
+      if (what === "files") {
+        if (daemon.files) daemon.files.wake(true);
+        else dropIfOff(daemon);
+      }
       if (what === "fetch") daemon.files?.fetchAgain();
     });
     if (token)

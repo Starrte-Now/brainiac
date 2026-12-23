@@ -457,6 +457,38 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       }
     },
 
+    async "files: a document replaced by one nobody can read takes its text with it, and a signed-out daemon can too"() {
+      const v = await laptop({ tokenKey: tokenKey(TOKEN), embedder: byWord });
+      const letter = v.record.upload(LETTER, "letter");
+      v.record.reads(letter.id, PAGES);
+      await v.until(() => textsOf(v).length === 1, "its text");
+      v.daemon.stop();
+      const signedOut = await Daemon.start({
+        root: v.root,
+        deviceId: "laptop",
+        connect: () => ({ send: () => {}, close: () => {} }),
+        keepSensitive: true,
+        embedder: byWord,
+      });
+      equal(fileTexts(signedOut.state.sql).files().length, 1);
+      signedOut.dropTexts(() => true);
+      await signedOut.embedded();
+      same([fileTexts(signedOut.state.sql).files(), onDisk(v).includes("birdwatching")], [[], false]);
+      signedOut.stop();
+      const again = await v.again();
+      await again.until(() => textsOf(again).length === 1, "its text again");
+      if (process.platform !== "win32") {
+        const full = join(v.root, pathOf(v.record, letter.id));
+        writeFileSync(full, "x".repeat(LETTER.length));
+        utimesSync(full, 1, 1);
+        chmodSync(full, 0);
+        await again.quiet();
+        same(textsOf(again), []);
+        chmodSync(full, 0o600);
+      }
+      again.daemon.stop();
+    },
+
     async "files: a file nobody can read never keeps another document's text here"() {
       if (process.platform === "win32") return; // no mode there keeps a file from its owner
       const v = await laptop({ tokenKey: tokenKey(TOKEN) });
