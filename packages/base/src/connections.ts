@@ -125,6 +125,12 @@ export function connect(
   });
 }
 
+/** Set in a company's record alone (company.ts `startCompany`). */
+export const COMPANY = "company";
+
+export const isCompany = (sql: Sql): boolean =>
+  sql.all("SELECT 1 FROM meta WHERE key = ?", COMPANY).length > 0;
+
 const SEAT = "member:";
 
 /** The same for one person each time they join, so what they wrote and the note about them stay theirs. */

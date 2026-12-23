@@ -8,6 +8,7 @@ import {
   ownerActor,
   recordCheck,
   saveMember,
+  seatId,
   seatStill,
   startCompany,
   takeSeat,
@@ -64,6 +65,12 @@ import {
   viewFile,
   dismissFill,
   forgetSecret,
+  hearProject,
+  keeping,
+  keepProject,
+  unkeep,
+  partIn,
+  projectLine,
   listSecrets,
   pendingFills,
   releaseFill,
@@ -143,7 +150,10 @@ import {
 import type { IndexHealth, Sample } from "@kipi/base";
 import type {
   Agent,
+  CompanyProject,
+  Keeping,
   Member,
+  OwnPart,
   Scope,
   BlockedApp,
   Work,
@@ -252,12 +262,16 @@ type Socket = typeof Socket.infer;
 const Attachment = Socket.or("null");
 const DoiNote = schema({ doi: "string" });
 
+/** What a company's record says of a project, before the server adds which company it is. */
+type ToldProject = Omit<CompanyProject, "company">;
+
 export type JobWork =
   | { readonly kind: "index"; readonly note: NoteRow }
   | { readonly kind: "doi"; readonly doi: string }
   | { readonly kind: "drift"; readonly work: ProfileWork }
   | { readonly kind: "link"; readonly work: LinkWork }
   | { readonly kind: "remind"; readonly reminder: Reminder }
+  | { readonly kind: "project"; readonly told: ToldProject }
   | {
       readonly kind: "file";
       readonly sha256: string;
@@ -465,6 +479,61 @@ export class Base extends DurableObject<Env> {
     const result = addNote(this.sql, type, title, fields, ctx);
     this.changed(before);
     return result;
+  }
+
+  /** What this member may take along of a project here, and what the notes say they do on it. */
+  project(
+    noteId: string,
+    caller: Caller & { readonly member: Member },
+  ): (ToldProject & { readonly role?: string }) | Forbidden | undefined {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const note = getNote(this.sql, noteId);
+    if (note?.type !== "Project" || note.deletedAt !== null || !canSee(ctx.connection, note))
+      return undefined;
+    const role = partIn(this.sql, note, seatId(caller.member.userId), ctx.connection);
+    return { ...this.#told(note), ...(role && { role }) };
+  }
+
+  #told(note: NoteRow): ToldProject {
+    return { project: note.id, rev: note.rev, line: projectLine(this.sql, note) };
+  }
+
+  /** Why this caller gets no answer about kept projects: only the person does, and only from their own record. */
+  #notOwnRecord(caller: Caller): Forbidden | undefined {
+    if (isCompany(this.sql))
+      return { status: "forbidden", reason: "Only a person's own record keeps a company's project." };
+    return this.#notPerson(caller);
+  }
+
+  /** Whether this person's own record has a company's project. */
+  keeping(company: string, project: string, caller: Caller): Keeping | Forbidden {
+    return this.#notOwnRecord(caller) ?? keeping(this.sql, company, project);
+  }
+
+  keepProject(
+    kept: Parameters<typeof keepProject>[1],
+    part: OwnPart,
+    caller: Caller,
+  ): ReturnType<typeof keepProject> {
+    const refused = this.#notOwnRecord(caller);
+    if (refused) return refused;
+    const result = keepProject(this.sql, kept, part, Date.now());
+    this.#scheduleAndNotify();
+    return result;
+  }
+
+  unkeep(company: string, project: string, caller: Caller): Keeping | Forbidden {
+    const refused = this.#notOwnRecord(caller);
+    if (refused) return refused;
+    const left = unkeep(this.sql, company, project, Date.now());
+    this.#scheduleAndNotify();
+    return left;
+  }
+
+  hearProject(told: CompanyProject): void {
+    hearProject(this.sql, told, Date.now());
+    this.#scheduleAndNotify();
   }
 
   /** Ends what someone who left could do here. Their note stays: it says who changed what. */
@@ -1500,6 +1569,7 @@ export class Base extends DurableObject<Env> {
       if (input.job.kind === "doi")
         return { kind: "doi", doi: DoiNote.assert(JSON.parse(input.note.fm)).doi };
       if (input.job.kind === "index") return { kind: "index", note: input.note };
+      if (input.job.kind === "project") return { kind: "project", told: this.#told(input.note) };
       if (input.job.kind === "link") {
         const work = linkWork(input.note);
         if (work) return { kind: "link", work };
@@ -1538,6 +1608,11 @@ export class Base extends DurableObject<Env> {
     const result = installReminders(this.sql, jobId, covered);
     this.#scheduleAndNotify();
     return result;
+  }
+
+  projectTold(jobId: string): void {
+    finishJob(this.sql, jobId, () => {});
+    this.#scheduleAndNotify();
   }
 
   installIndex(jobId: string, chunks: ReadonlyArray<ChunkInput>): "installed" | "dropped" {

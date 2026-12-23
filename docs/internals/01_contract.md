@@ -82,7 +82,7 @@ says how each rule is enforced. Terms are defined in the [glossary](./00_glossar
 ### Companies
 
 A company has a record of its own, under the same rules as a person's. Nothing passes between the two unless the person
-or their agent writes it there.
+or their agent writes it there, or the person keeps one of its projects.
 
 - **An owner is the company record's person.** They decide proposals, sign what needs a passkey and see sensitive notes,
   which in a company means owners only. An editor is held like a write connection without the sensitive scope, and a
@@ -101,6 +101,11 @@ or their agent writes it there.
   the company. Lowering, removing and leaving take none. The last owner can't go.
 - **An invite is taken once**, by its link or by signing in with its address, within 7 days. Only the link's hash is
   kept, and what one account may email in a day is capped.
+- **A member of any role may keep a project in their own record.** It arrives as a proposal: the project's name, its
+  summary, and the part and dates they gave. Never a file, a teammate's name, an email address, or anything of a project
+  that is for owners only. Later changes to the name or summary are proposals too, and none applies by itself.
+- **The company isn't told who kept a project**, and what they typed goes to their own record alone. Someone who leaves
+  keeps what they accepted and hears of no more changes.
 - **Search samples and usage events are off** for a company's record.
 
 ### Attribution and the hold window

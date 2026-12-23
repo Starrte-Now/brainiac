@@ -24,6 +24,7 @@ import type { Web } from "./connectors/doi.ts";
 import { readLink } from "./connectors/links.ts";
 import { readProfile } from "./connectors/profiles.ts";
 import type { Env } from "./env.ts";
+import type { Tell } from "./companies.ts";
 import type { Remind } from "./reminders.ts";
 
 export interface Ocr {
@@ -48,6 +49,7 @@ type JobRecord = {
       | "installLookup"
       | "installLink"
       | "installReminders"
+      | "projectTold"
   ]: (...args: Parameters<Base[K]>) => Promise<Awaited<ReturnType<Base[K]>>>;
 };
 type JobDelivery = Pick<Message<JobMessage>, "body" | "ack" | "retry">;
@@ -59,6 +61,7 @@ export async function consume<Id>(
   } & Partial<Pick<Env, "STAGE">> & { readonly AI?: Models; readonly OCR: Ocr },
   web: Web = fetch,
   remind: Remind = async () => {},
+  tell?: Tell,
 ): Promise<void> {
   if (!env.AI && env.STAGE !== "standalone") throw new Error("Workers AI isn't bound on this stage.");
   // A batch's jobs run two at a time, so a re-index backlog doesn't hold a fresh upload behind it one at a time, and
@@ -93,6 +96,10 @@ export async function consume<Id>(
       } else if (work?.kind === "remind") {
         await remind(message.body.base, work.reminder);
         await base.installReminders(message.body.jobId, work.reminder.covered);
+      } else if (work?.kind === "project") {
+        if (!tell) throw new Error("Nobody here tells a company's members of a project.");
+        await tell(message.body.base, work.told);
+        await base.projectTold(message.body.jobId);
       } else if (work?.kind === "file") {
         const extracted: Extracted = await extract(env.AI, ocr, work);
         const unread = extracts(work.mime) && extracted.pages?.some(needsReading);

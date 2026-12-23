@@ -17,6 +17,7 @@ import {
   membersOf,
   nameCompany,
   OPEN_INVITES,
+  tell,
   withdrawInvite,
 } from "./companies.ts";
 import { ownerOf } from "./registry.ts";
@@ -215,5 +216,26 @@ describe("companies", () => {
     await db.query(`insert into "bases" ("id", "ownerId") values ('b', 'tomas')`);
     expect(await ownerOf(db, BASE)).toBeUndefined();
     expect(await ownerOf(db, "b")).toBe("tomas");
+  });
+
+  it("tells each member's own record of a project, and one that fails keeps no other from it", async () => {
+    await started();
+    await joined("nadia", "viewer");
+    await joined("lena", "editor");
+    for (const owner of ["priya", "nadia", "lena", "stranger"])
+      await db.query(`insert into "bases" ("id", "ownerId") values ($1, $1)`, [owner]);
+    const told = { project: "p", rev: 2, line: { title: "Gripper v2" } };
+    const heard: Array<string> = [];
+    const hear = async (baseId: string, said: object) => {
+      expect(said).toEqual({ ...told, company: { id: "acme", name: "Acme Robotics" } });
+      if (baseId === "nadia") throw new Error("unreachable");
+      heard.push(baseId);
+    };
+    await expect(tell(db, hear)(BASE, told)).rejects.toThrow(/weren't told/);
+    expect(heard.toSorted()).toEqual(["lena", "priya"]);
+    await change("priya", "lena");
+    heard.length = 0;
+    await expect(tell(db, hear)(BASE, told)).rejects.toThrow(/weren't told/);
+    expect(heard).toEqual(["priya"]);
   });
 });

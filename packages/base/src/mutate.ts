@@ -34,7 +34,7 @@ import type { Diff, Fields, Issue, Path, PatchOp, PlanItem, YamlValue } from "@k
 
 import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
-import { canSee, isSeat, principalOf } from "./connections.ts";
+import { canSee, isCompany, isSeat, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
@@ -556,6 +556,8 @@ function write(
     refreshChunks(sql, next.id, rev, stored ? chunkNote(stored) : []);
   if (next.deletedAt === null) enqueue(sql, "index", next.id, rev);
   else sql.all("DELETE FROM jobs WHERE noteId = ?", next.id);
+  if (next.deletedAt === null && stored?.type === "Project" && isCompany(sql))
+    enqueue(sql, "project", next.id, rev);
   return { status: "applied", noteId: next.id, rev, seq, runId };
 }
 

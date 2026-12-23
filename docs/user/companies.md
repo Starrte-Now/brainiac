@@ -55,6 +55,20 @@ The agent gives you the answers in the chat. To have it type them into the page 
 - It sees the company even if you limited it to selected notes in your own record. Those limits still hold in your record.
 - To check a document, an owner uploads it under **Documents**, opens its note and confirms what it is. Then the owner's agent, if it may see sensitive notes, can compare the document with the company's facts and suggest what to fix.
 
+## Keep a project in your own record
+
+For your CV, whatever your role in the company:
+
+1. Open the project in the company. Under **Your record**, choose **Add to my record**.
+2. Say what your part was, and from when to when. Kipi fills in your part when the company's notes say it.
+3. It waits for you in **Today**, like any other proposal. Accept it, and it is a project in your own record.
+
+- **What goes with it:** the project's name, its summary, and what you typed. Files, notes, the lead and anything for owners only stay in the company.
+- **Names stay too.** A summary with a teammate's name or an email address in it is left out, and a project whose own name has one can't be added. Kipi knows the names on the company's team, not a customer's or a supplier's, so read the proposal before you accept it.
+- **Later changes** to the name or summary come to you as proposals. Your part and dates stay as you wrote them.
+- **The company isn't told** that you added it, nor what you wrote.
+- **If you leave,** you keep what is in your record and hear of no more changes.
+
 ## Not there yet
 
 - A company has no folder on your laptop, and doesn't open offline.

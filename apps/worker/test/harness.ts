@@ -149,6 +149,30 @@ export class TestBase extends Base {
       .map((row) => row.id);
   }
 
+  #onceRead: "hide" | "unseat" | "role" | undefined;
+
+  /** Has an owner do this right after a member next reads a project: hide it, remove them, or change their role. */
+  onceRead(then: "hide" | "unseat" | "role"): void {
+    this.#onceRead = then;
+  }
+
+  override project(...args: Parameters<Base["project"]>): ReturnType<Base["project"]> {
+    const said = super.project(...args);
+    const then = this.#onceRead;
+    if (!then || !said || !("rev" in said)) return said;
+    this.#onceRead = undefined;
+    const { member } = args[1];
+    const rev = member.rev + 1;
+    if (then === "unseat") this.unseat({ ...member, rev });
+    else if (then === "role") this.seat({ ...member, role: "editor", rev });
+    else {
+      const hide = { op: "classify", noteId: said.project, baseRev: said.rev, class: "sensitive" } as const;
+      const { status } = this.mutate(hide, { actor: "human" });
+      if (status !== "applied") throw new Error(`The project didn't turn owners-only: ${status}`);
+    }
+    return said;
+  }
+
   #embedding: "ok" | "held" | "fails" = "ok";
   readonly #released: Array<() => void> = [];
 

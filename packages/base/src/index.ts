@@ -58,23 +58,35 @@ export {
   type Scope,
   type Signable,
   seatId,
+  isCompany,
 } from "./connections.ts";
 export {
   addNote,
   agentSeat,
   companyName,
   endSeat,
-  isCompany,
   memberName,
   memberOf,
   ownerActor,
+  partIn,
+  projectLine,
   saveMember,
   seatStill,
   startCompany,
   takeSeat,
   type Agent,
   type Member,
+  type ProjectLine,
 } from "./company.ts";
+export {
+  hearProject,
+  keeping,
+  keepProject,
+  unkeep,
+  type CompanyProject,
+  type Keeping,
+  type OwnPart,
+} from "./kept.ts";
 export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";

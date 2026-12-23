@@ -19,7 +19,7 @@ export const MAX_ATTEMPTS = 5;
 export { TOMBSTONE_MS } from "./notes.ts";
 export const CHANGES_MS = 90 * 24 * 60 * 60_000;
 
-export type JobKind = "index" | "file" | "doi" | "drift" | "link" | "remind";
+export type JobKind = "index" | "file" | "doi" | "drift" | "link" | "remind" | "project";
 
 export interface Job {
   readonly id: string;
@@ -97,13 +97,22 @@ const CURRENT = `EXISTS (SELECT 1 FROM notes
   OR jobs.kind = 'remind'`;
 
 export type JobInput =
-  | { readonly job: Job & { readonly kind: "index" | "doi" | "drift" | "link" }; readonly note: NoteRow }
+  | {
+      readonly job: Job & { readonly kind: "index" | "doi" | "drift" | "link" | "project" };
+      readonly note: NoteRow;
+    }
   | { readonly job: Job & { readonly kind: "file" }; readonly file: FileRow }
   | { readonly job: Job & { readonly kind: "remind" } };
 
 export function jobInput(sql: Sql, jobId: string): JobInput | undefined {
   const [job] = sql.all<Job>(`SELECT * FROM jobs WHERE id = ? AND (${CURRENT})`, jobId);
-  if (job?.kind === "index" || job?.kind === "doi" || job?.kind === "drift" || job?.kind === "link") {
+  if (
+    job?.kind === "index" ||
+    job?.kind === "doi" ||
+    job?.kind === "drift" ||
+    job?.kind === "link" ||
+    job?.kind === "project"
+  ) {
     const note = getNote(sql, job.noteId);
     if (note) return { job: { ...job, kind: job.kind }, note };
   }
@@ -142,7 +151,8 @@ export function reindex(sql: Sql): boolean {
   return sql.transaction(() => {
     const [row] = sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'index'");
     if (row?.value === INDEX_VERSION) return false;
-    sql.all("DELETE FROM jobs");
+    // The rest are made again when due. Only its own job says a project's change is still to be told.
+    sql.all("DELETE FROM jobs WHERE kind != 'project'");
     for (const note of sql.all<{ id: string; rev: number }>(
       "SELECT id, rev FROM notes WHERE deletedAt IS NULL",
     ))

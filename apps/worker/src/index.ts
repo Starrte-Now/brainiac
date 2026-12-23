@@ -20,7 +20,7 @@ import type { Deps } from "./connectors/github.ts";
 import { callback as orcidCallback, linkUrl as orcidLinkUrl, orcidApp } from "./connectors/orcid.ts";
 import type { Records } from "./mcp/handler.ts";
 import { mcpResource, RESOURCE_METADATA } from "./mcp/resource.ts";
-import { companiesOf } from "./companies.ts";
+import { companiesOf, tell } from "./companies.ts";
 import { isCompanyRoute, routeCompanies } from "./company-routes.ts";
 import { baseOf, findBase, ownerOf } from "./registry.ts";
 import { sweepSamples } from "./samples.ts";
@@ -576,16 +576,16 @@ export default {
     return new Response("Not found", { status: 404 });
   },
   async queue(batch, env, ctx) {
-    if (!env.EMAIL || !env.EMAIL_FROM || !env.SITE_ORIGIN) return consume(batch, env);
-    // pg connects on the first query, so a batch with no reminder in it never opens a connection.
+    // pg connects on the first query, so a batch with no reminder or project in it never opens a connection.
     const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
     try {
-      const identity = await identityOf(env);
+      const identity = env.EMAIL && env.EMAIL_FROM && env.SITE_ORIGIN ? await identityOf(env) : undefined;
       await consume(
         batch,
         env,
         fetch,
-        remind(pool, (id) => identity.emailOf(id), mailer(env), env.SITE_ORIGIN),
+        identity && remind(pool, (id) => identity.emailOf(id), mailer(env), env.SITE_ORIGIN ?? ""),
+        tell(pool, (baseId, told) => env.BASE.get(env.BASE.idFromString(baseId)).hearProject(told)),
       );
     } finally {
       ctx.waitUntil(pool.end());
