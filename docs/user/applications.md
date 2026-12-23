@@ -26,7 +26,7 @@ Once the status reaches decision, the application stops relying on anything, so 
 
 A document note keeps its issuer, its issue and expiry dates, and the fields it proves. An item that expires within **60 days** is flagged on the [overview](./review.md), on the item and on each open application that relies on it. An item that expires before an application's deadline is flagged on that application too.
 
-Kipi emails you **60**, **30** and **7** days before an item expires, and on the day. The email names normal items and only counts sensitive ones, such as a passport. Turn these reminders off in **Emails**, separately from the weekly questions email. A laptop copy sends no email, but your Claude sees the same flags there.
+Kipi emails you **60**, **30** and **7** days before an item expires, and on the day. The email names normal items and only counts sensitive ones, such as a passport. Turn these reminders off in **Emails**, separately from the weekly questions email. A laptop copy sends no email, but your Claude sees the same flags there. A company's documents remind [its owners](./companies.md#reminders-of-what-expires).
 
 ## CV and resume
 

@@ -21,6 +21,7 @@ import { typeLabel, typeSpec } from "../fields.ts";
 import { api, useRecord } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { CompanyField, filled, textOf, typedFields } from "./CompanyFields.tsx";
+import { CompanyReminders } from "./CompanyReminders.tsx";
 import { Say } from "./Say.tsx";
 
 export const saidOf = (landed: Landed) => (landed === "waits" ? "Sent. An owner decides this one." : "Saved");
@@ -279,6 +280,7 @@ function Group({
         ))}
       </ul>
       {type === "Document" && role !== "viewer" && <Upload company={company} reload={reload} />}
+      {type === "Document" && role === "owner" && <CompanyReminders view={company.view} />}
     </section>
   );
 }

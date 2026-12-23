@@ -69,6 +69,12 @@ For your CV, whatever your role in the company:
 - **The company isn't told** that you added it, nor what you wrote.
 - **If you leave,** you keep what is in your record and hear of no more changes.
 
+## Reminders of what expires
+
+Kipi emails every owner **60**, **30** and **7** days before one of the company's documents expires, and on the day. The email names normal items and only counts the ones for owners only. It goes to the address each owner signs in with. Editors and viewers get none.
+
+Any owner can turn these reminders off on the company's page. That turns them off for every owner, and changes nothing about the reminders for your own record. There is no weekly questions email for a company.
+
 ## Not there yet
 
 - A company has no folder on your laptop, and doesn't open offline.

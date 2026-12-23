@@ -114,6 +114,19 @@ export default {
       },
     },
     {
+      name: "the owner turns the expiry emails off for every owner, and the editor has no switch",
+      run: async (page) => {
+        const said = page.getByRole("switch", { name: /Email owners before one expires/ });
+        await said.and(page.getByRole("switch", { checked: true })).click();
+        await said.and(page.getByRole("switch", { checked: false })).waitFor();
+        await page.reload();
+        await said.and(page.getByRole("switch", { checked: false })).waitFor();
+        const hers = group(second().page, "Documents");
+        await hers.getByText("Add a file").waitFor();
+        if (await hers.getByRole("switch").count()) throw new Error("An editor sees the owners' switch.");
+      },
+    },
+    {
       name: "the editor corrects the project on its own page",
       run: async () => {
         const { page } = second();

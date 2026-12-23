@@ -9,5 +9,6 @@ export const jobRecord = {
   installLink: unexpected,
   installProfile: unexpected,
   installReminders: unexpected,
+  returnReminders: unexpected,
   projectTold: unexpected,
 };

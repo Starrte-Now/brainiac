@@ -50,6 +50,7 @@ type JobRecord = {
       | "installLookup"
       | "installLink"
       | "installReminders"
+      | "returnReminders"
       | "projectTold"
   ]: (...args: Parameters<Base[K]>) => Promise<Awaited<ReturnType<Base[K]>>>;
 };
@@ -97,7 +98,12 @@ export async function consume<Id>(
         const read = await readLink(work.work, { token: env.TREG_TOKEN, print }, web);
         await base.installLink(message.body.jobId, read.seen, read.pdf);
       } else if (work?.kind === "remind") {
-        await remind(message.body.base, work.reminder);
+        try {
+          await remind(message.body.base, work.reminder);
+        } catch (error) {
+          await base.returnReminders(work.reminder.covered);
+          throw error;
+        }
         await base.installReminders(message.body.jobId, work.reminder.covered);
       } else if (work?.kind === "project") {
         if (!tell) throw new Error("Nobody here tells a company's members of a project.");

@@ -444,6 +444,62 @@ describe("companies", () => {
     expect((await own(lena))[0]?.raw).toContain("Pick soft fruit");
   });
 
+  it("lets only an owner see or change whether the owners are reminded of what expires", async () => {
+    const people = [await person("owner-10"), await person("omar-10"), await person("nadia-10")] as const;
+    const [priya, omar, nadia] = people;
+    const company = await start(priya);
+    await bring(priya, company, omar, "owner", "Omar Haddad");
+    await bring(priya, company, nadia, "editor", "Nadia Karim");
+    const at = `/api/companies/${company}/reminders`;
+    expect(await priya.call(at)).toEqual({ status: 200, body: { on: true } });
+    expect(await priya.call(at, { on: false })).toEqual({ status: 200, body: { on: false } });
+    // One switch for the company, and none of it in anyone's own record.
+    expect((await omar.call(at)).body).toEqual({ on: false });
+    expect((await priya.call("/api/emails")).body).toEqual({ questions: true, reminders: true });
+
+    for (const body of [{}, { on: "yes" }, { email: "questions" }])
+      expect((await priya.call(at, body)).status).toBe(400);
+    expect((await priya.call(at, { on: true }, "https://evil.example")).status).toBe(403);
+    const refused = { status: 403, body: { error: "Only an owner can do that." } };
+    for (const body of [undefined, { on: true }]) expect(await nadia.call(at, body)).toEqual(refused);
+    const mallory = await person("stranger-10");
+    for (const body of [undefined, { on: true }]) expect((await mallory.call(at, body)).status).toBe(404);
+
+    const minted = await mf.dispatchFetch(
+      `${SITE}/dev/token?as=${priya.tag}&level=write&sensitive=1&companies=1`,
+      { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } },
+    );
+    const { access_token: token } = Reply.assert(await minted.json());
+    for (const body of [undefined, JSON.stringify({ on: true })]) {
+      const agent = await mf.dispatchFetch(`${SITE}${at}`, {
+        method: body ? "POST" : "GET",
+        headers: {
+          authorization: `Bearer ${String(token)}`,
+          origin: SITE,
+          "content-type": "application/json",
+        },
+        ...(body && { body }),
+      });
+      expect(agent.status).toBe(401);
+    }
+
+    // The record asks too, whatever a route let through.
+    const { rows } = await db.query<{ baseId: string; rev: number }>(
+      `select c."baseId", m."rev" from "companies" c join "company_members" m on m."companyId" = c."id"
+       where c."id" = $1 and m."role" = 'editor'`,
+      [company],
+    );
+    const [{ baseId, rev } = { baseId: "", rev: 0 }] = rows;
+    const { BASE } = await mf.getBindings<{ BASE: DurableObjectNamespace<Base> }>();
+    const member = { userId: `dev:${nadia.email}`, role: "editor", rev } as const;
+    const record = BASE.get(BASE.idFromString(baseId));
+    expect(await record.companyReminders({ actor: "member", member }, true)).toMatchObject({
+      status: "forbidden",
+    });
+    expect((await priya.call(at)).body).toEqual({ on: false });
+    expect((await omar.call(at, { on: true })).body).toEqual({ on: true });
+  });
+
   it("refuses every route to a request from before its sender's place changed", async () => {
     const [priya, nadia] = [await person("owner-8"), await person("nadia-8")];
     const company = await start(priya);
@@ -481,6 +537,8 @@ describe("companies", () => {
       [`/projects/${id}`, { role: "Lead" }],
       ["/notes", { type: "Project", title: "Late", fields: { status: "active" } }],
       ["/me", { name: "Late" }],
+      ["/reminders"],
+      ["/reminders", { on: false }],
     ];
     for (const [route, body] of routes) {
       // A check approves one thing, so each approval needs its own.
@@ -500,6 +558,7 @@ describe("companies", () => {
     expect((await viewOf(priya, company)).invites).toEqual([]);
     // The other owner's place didn't change.
     expect((await priya.call(at)).status).toBe(200);
+    expect((await priya.call(`${at}/reminders`)).body).toEqual({ on: true });
   });
 
   it("stops someone who leaves or is removed at once, and never loses its last owner", async () => {

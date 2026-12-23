@@ -6,6 +6,7 @@ import { seatId } from "@kipi/base";
 import type { MutationResult } from "@kipi/base";
 import { type } from "arktype";
 
+import { nameInMail } from "./auth/email.ts";
 import type { Mailer } from "./auth/email.ts";
 import type { Caller, Signed } from "./base.ts";
 import {
@@ -59,6 +60,7 @@ const Inviting = type({ email: Email, role: "string", "challenge?": "string <= 1
 const Roling = type({ role: "string", "challenge?": "string <= 128" });
 const When = type("string.trim").narrow(isDay);
 const Part = type({ "role?": Line, "start?": When, "end?": When });
+const Switch = type({ on: "boolean" });
 const Adding = type({ type: "1 <= string <= 60", title: Line, "fields?": "object" });
 
 const detailsOf = ({ name, email, position }: typeof Me.infer): MemberDetails => ({
@@ -94,22 +96,13 @@ const WHY: Readonly<Record<Refused, readonly [number, string]>> = {
   "not-owner": [403, "Only an owner can do that."],
 };
 
-/** Someone else's words in a mail Kipi sends: one short line, and no link but the invite's own. */
-const inMail = (text: string) =>
-  text
-    .replaceAll(/\p{C}/gu, " ")
-    .replaceAll(/\b(?:https?:|www\.)\S*/gi, "")
-    .replaceAll(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-
 export function inviteEmail(
   { email, company: called, role }: Pick<Invite, "email" | "company" | "role">,
   inviter: string,
   link: string,
 ) {
-  const company = inMail(called) || "a company";
-  const by = inMail(inviter) || "Someone";
+  const company = nameInMail(called) || "a company";
+  const by = nameInMail(inviter) || "Someone";
   const as = { owner: "an owner", editor: "an editor", viewer: "a viewer" }[role];
   return {
     to: email,
@@ -269,6 +262,13 @@ export async function routeCompanies(
   const project = new RegExp(`^/projects/(${NOTE})$`).exec(rest)?.[1];
   if (project !== undefined) return keep(project);
   if (!post && rest === "") return companyView(company, { db, record, userId, emailsOf, now });
+  if (rest === "/reminders") {
+    if (!owner) return failed(403, "Only an owner can do that.");
+    const asked = post ? Switch(body) : undefined;
+    if (asked instanceof type.errors) return failed(400, "Say whether the reminders are on.");
+    const set = await record.companyReminders(caller, asked?.on);
+    return "status" in set ? refusal(set) : json(set);
+  }
   if (!post) return failed(404, "Not found");
 
   if (rest === "/me") {
